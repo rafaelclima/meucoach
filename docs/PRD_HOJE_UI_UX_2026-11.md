@@ -1,0 +1,691 @@
+# PRD — Correção de UI/UX da aba Hoje
+
+**Versão:** 0.2 (P0-01 e P0-02 implementados; demais achados aguardam priorização)
+**Data:** 29/11/2026
+**Status:** P0-01 e P0-02 implementados em 29/11/2026; os demais achados seguem abertos e aguardam priorização do usuário 0.
+**Fonte visual:** três capturas locais da aba Hoje, fornecidas pelo usuário 0 em 29/11/2026. As capturas não estão versionadas.
+**Documentos de referência:** `docs/DESIGN_SYSTEM.md` v1.6, `AGENTS.md`, `docs/PRODUCT.md`, `docs/ARCHITECTURE.md`, `docs/TESTING.md`; código em `app/src/main/kotlin/com/meucoach/app/ui/today/TodayScreen.kt`, `.../ui/replan/ReplanCard.kt`, `.../ui/level/LevelGraduationCard.kt`, `core/designsystem/src/main/kotlin/com/meucoach/core/designsystem/component/McPill.kt`, `McStat.kt`, `McButtons.kt`, `McBottomBar.kt` e `McCharts.kt`.
+**Privacidade:** as capturas contêm dados de saúde reais. Elas não foram copiadas para o repositório e este PRD não reproduz valores; cita apenas rótulos de UI e estrutura. Nenhum dado real deve entrar em teste, golden, log ou fixture.
+
+> **Escopo:** somente apresentação e experiência da aba Hoje. Correção de dados, regras de prescrição, ciência e qualquer mudança que altere o treino estão fora. O objetivo não é redesenhar a marca; é corrigir layout, consistência e hierarquia.
+
+---
+
+## 0. Resumo executivo
+
+### 0.1 O que foi avaliado
+
+As três imagens são a mesma tela **Hoje** em três posições de scroll: topo, meio e fim. A avaliação cobre dark mode, numa largura próxima de 360 dp, com as imagens comprimidas por WhatsApp. Não houve medição no aparelho, leitura de árvore de UI, TalkBack, light mode nem estados de loading/empty/error.
+
+### 0.2 Veredito
+
+A direção visual é boa e tem identidade: dark-first, cartões bem espaçados, tipografia editorial, CTA lima e o bloco **POR QUÊ** estão acima da média. O problema é de execução:
+
+- há colisões de texto e colunas instáveis no plano da semana;
+- badges do mesmo tipo têm shapes e tamanhos diferentes;
+- o gráfico de carga não tem escala, unidade nem legenda;
+- o card de treino tem cinco ações e a explicação vem antes do CTA;
+- a bottom bar fica muito próxima da gesture bar;
+- cores e rótulos carregam significados demais.
+
+O resultado é uma tela que comunica um **relatório** de treino, não um **coach** respondendo “o que eu faço agora?”. A correção é de foco e disciplina de componente, não de redesenho.
+
+### 0.3 Prioridades
+
+| ID | Pri. | Achado em uma linha |
+|---|---|---|
+| UX-HOJE-01 | **P0** | Linhas do plano da semana colidem e não têm colunas estáveis. |
+| UX-HOJE-02 | **P0** | Pill de zona vira elipse de duas linhas. |
+| UX-HOJE-03 | **P0** | Pill de delta da carga domina e espreme o número. |
+| UX-HOJE-04 | **P0** | Gráfico de carga sem escala, unidade, legenda e zero legível. |
+| UX-HOJE-05 | **P0** | Card de treino com cinco ações e CTA abaixo da explicação. |
+| UX-HOJE-06 | **P0** | Bottom bar sem folga suficiente da gesture bar. |
+| UX-HOJE-07 | **P1** | Card de ajuste com três ações e confiança órfã. |
+| UX-HOJE-08 | **P1** | Versões v1/v2 expostas. |
+| UX-HOJE-09 | **P1** | Terminologia mistura “Construção”/“BUILD” e outros pares. |
+| UX-HOJE-10 | **P1** | Links com setas, alinhamentos e pesos inconsistentes. |
+| UX-HOJE-11 | **P1** | Truncamento no meio de palavra e resumo sem separação. |
+| UX-HOJE-12 | **P1** | Métricas sem unidade e hints que quebram no meio. |
+| UX-HOJE-13 | **P1** | Lima/verde/laranja/oliva usados para muitos significados. |
+| UX-HOJE-14 | **P1** | “Planejado” aparece antes do treino real. |
+| UX-HOJE-15 | **P1** | Três entradas de explicação e três de ajuste. |
+| UX-HOJE-16 | **P2** | Check-in concluído com superfície accent e affordance ambígua. |
+| UX-HOJE-17 | **P2** | Ícones da bottom bar com fill/stroke inconsistentes. |
+| UX-HOJE-18 | **P2** | Números sem tabular figures. |
+| UX-HOJE-19 | **P2** | Microcopy com jargão interno. |
+| UX-HOJE-20 | **P2** | Barra do “POR QUÊ” com altura fixa. |
+
+**Status em 29/11/2026:** `UX-HOJE-01` implementado (grid do plano com colunas fixas e status em linha própria; testes de layout e goldens em 100% e 200%) e `UX-HOJE-02` implementado (zona em chip compacto de uma linha acima das métricas, status como ponto + label junto ao título; goldens em 360 dp e 200%). Os demais achados continuam abertos. A validação no aparelho pelo usuário 0 segue pendente.
+
+### 0.4 O que preservar
+
+1. **Dark-first com lima:** identidade forte; não trocar a paleta nem introduzir Material You.
+2. **Cartões e tipografia:** raios, respiro e escala estão bons; o problema é o conteúdo dentro deles.
+3. **Bloco POR QUÊ:** borda lima, rótulo e rationale com negrito. É o melhor componente da tela e o modelo para os outros.
+4. **CTA primário:** “Iniciar” é inequívoco, grande e com bom alvo.
+5. **Bottom bar:** seleção óbvia e labels legíveis; manter o padrão, corrigir folga e ícones.
+6. **Ideia de status:** ajustado/feito/verificado é útil; falta um componente único e discreto.
+
+### 0.5 Fora de escopo
+
+- Corrigir ou questionar os valores exibidos (duração, distância, ritmo, FC, carga, prontidão).
+- Alterar regras de prescrição, periodização, taper, qualidade ou qualquer ciência.
+- Adicionar features, novas telas, social, backend, widgets ou IA.
+- Trocar a stack, adicionar dependência ou usar dynamic color.
+- Redesenhar a marca, a paleta ou a tipografia.
+- Commitar as capturas, dados de saúde ou fixtures privadas.
+- “Consertar” testes reduzindo cobertura ou removendo asserts.
+
+---
+
+## 1. Método, evidência e limites
+
+### 1.1 Evidência
+
+- As três capturas são a mesma tela, em scroll; a análise é do conjunto, não de telas diferentes.
+- A largura aparente é ~360 dp; a escala das imagens é ~2,14 px/dp.
+- As imagens estão comprimidas (JPEG); artefatos de compressão não foram tratados como defeito.
+- Não há medidas de dp, árvore de UI, TalkBack, light mode, estados de erro nem teste em aparelho.
+- O código pode ter evoluído depois das capturas. **Antes de corrigir, reproduza o item no build de `dev`.** Se já estiver corrigido, registre “não reproduzido” e mantenha o teste de regressão.
+- Números citados nas imagens não são avaliados. Quando este PRD fala de “delta”, “carga” ou “duração”, é sobre a apresentação, não sobre a correção do dado.
+
+### 1.2 Regra de evidência para testes
+
+- Dados sintéticos, relógio fixo e `TimeProvider`/`Clock` injetado; nenhum dado real.
+- Layout e estados visuais: screenshot/golden.
+- Ações, labels e semântica: teste de UI/semântica.
+- Formatação, truncamento e regras de coluna: teste de unidade quando a lógica for extraível.
+- Todo bug corrigido ganha teste que falha antes e passa depois.
+- Goldens existentes não são regravados sem justificativa; atualizar apenas os afetados e revisar visualmente.
+- Testar sempre 360 dp, narrow e fonte 200%.
+
+### 1.3 Princípios de design que a correção deve respeitar
+
+1. **Um accent:** lima é ação, seleção e progresso. Não é label decorativo, borda de card concluído ou destaque de dado.
+2. **Números primeiro:** métricas usam numerais tabulares, unidade explícita e um único herói por card.
+3. **Densidade calma:** uma pergunta por card; detalhes sob demanda; não empilhar links e ações.
+4. **Um CTA primário por card:** secundárias com peso visual menor; ações destrutivas ou de estado separadas.
+5. **Acessível por construção:** 48 dp, AA, fonte escalável, sem dependência de cor.
+6. **Componente antes de exceção:** usar `McPill`, `McChip`, `McStat`, `McBarChart`, `McConfidenceBadge`, `McTextButton` e `McCard` antes de criar variações locais.
+7. **Dark e light equivalentes:** toda mudança visual precisa de paridade no tema claro.
+8. **O rationale não some:** o “por quê” pode ir para um sheet, mas continua acessível.
+
+### 1.4 Severidades
+
+- **P0:** bug visível, colisão, corte, risco de toque ou bloqueio de leitura. Corrigir antes de polir.
+- **P1:** inconsistência que confunde, atrasa a decisão ou dilui a confiança.
+- **P2:** polimento, microcopy, ícone ou detalhe de tipografia.
+
+---
+
+## 2. Achados e requisitos
+
+### 2.1 P0 — bugs e bloqueios
+
+#### UX-HOJE-01 — Grid das linhas do plano da semana
+
+**Evidência**
+- Em duas linhas, o título do treino e a duração se tocam; não há espaço entre eles.
+- As durações aparecem em posições diferentes: em uma linha ficam no meio, em outra vão para a borda direita.
+- Os pills de status têm larguras diferentes e empurram a duração; em uma linha o conjunto título + duração + status quase não cabe.
+- Em fonte 200% ou título longo, a linha quebra ou corta.
+
+**Requisito**
+- Grid fixo por linha: dia (`48 dp`), título (peso 1, `maxLines=1`, ellipsis), duração (`56 dp`, alinhada à direita), status em linha própria ou chip compacto.
+- O status nunca define a posição da duração; a duração é uma coluna estável.
+- Se o status não couber ao lado, ele desce para uma segunda linha, alinhado à esquerda do título, sem empurrar a duração.
+- O sublinha “ajustado de …” fica abaixo, alinhada ao título, com `maxLines=2`.
+
+**Aceite**
+- Em 360 dp e 200%, nenhum par título/duração se sobrepõe; o título ellipsiza antes da duração.
+- As durações de todas as linhas compartilham o mesmo `x` à direita.
+- Teste com título de 60 caracteres e com status longo; screenshot `today-plan-dark`, `today-plan-light` e `today-narrow-200-dark` atualizados.
+- `TodayPlanTest` cobre linhas ajustadas, feitas e verificadas.
+
+**Arquivos prováveis:** `PlanWeekCard` em `TodayScreen.kt`.
+
+**Risco:** o pill de status pode continuar sendo medido antes da coluna; resolver com uma linha de status separada ou `FlowRow` com largura controlada.
+
+**Status:** implementado em 29/11/2026.
+
+**Implementação:**
+- A linha agora é dia (48 dp) + título (peso 1, 8 dp de folga, ellipsis) + duração (`widthIn(min = 56.dp)`, alinhada à direita).
+- O status saiu da linha principal e virou uma segunda linha indentada; ele não empurra mais a duração.
+- O sublinha “Ajustado de …”, as notas de qualidade e o “Pular” ficam no mesmo bloco da sessão.
+- Teste de regressão `TodayPlanTest > plan rows keep durations aligned regardless of status width` compara as durações de três linhas com status de larguras diferentes.
+- Goldens novos: `today-plan-adjusted-dark` e `today-plan-adjusted-narrow-200-dark`, com título longo e status de larguras diferentes; o título ellipsiza e a duração permanece intacta. `today-plan-dark`/`light` permaneceram estáveis.
+- `./gradlew :app:testDebugUnitTest --tests TodayPlanTest --tests TodayScreenshotTest`, `:app:verifyRoborazziDebug --tests TodayScreenshotTest`, `spotlessCheck`, `assembleDebug` e `lintDebug` verdes.
+- Pendência de 200% do pill de status: resolvida em `UX-HOJE-02` com `McStatusLabel` de uma linha; “Feito · verificado” não quebra mais. Em 200%, o rótulo do dia “Dom” ainda quebra na coluna de 48 dp — é anterior a esta fatia e fica para a revisão de grid/`UX-HOJE-12`. O `v1` do header também quebra; fica para `UX-HOJE-08`.
+
+---
+
+#### UX-HOJE-02 — Pill de zona em elipse
+
+**Evidência**
+- O pill de zona aparece como uma elipse de duas linhas, com o separador “·” órfão no fim da primeira linha.
+- Ele é muito mais alto que o pill de status ao lado e tem escala de texto diferente.
+- O header usa `SpaceBetween` com label + dois pills; a largura restante comprime o pill de zona.
+
+**Requisito**
+- Pill compacto de uma linha, com altura máxima de 36 dp (padrão de chip do design system) e `maxLines=1`.
+- Status e zona são categorias diferentes: status perto do título; zona perto das métricas ou em uma segunda linha do header.
+- Se os dois pills não couberem, usar `FlowRow` ou uma linha dedicada; nunca comprimir o texto.
+- Adicionar `contentDescription` de zona legível (“Zona 2, leve”).
+
+**Aceite**
+- “Z2 · leve” (ou equivalente) renderiza em uma linha, sem “·” órfão, em 360 dp e 200%.
+- Nenhum pill do header passa de 36 dp de altura.
+- Screenshot e teste de UI confirmam `maxLines=1` e ausência de overflow.
+
+**Arquivos prováveis:** `NextWorkoutCard` em `TodayScreen.kt`; `McPill.kt` (variante compacta, sem mudar o default).
+
+**Risco:** mudar o default de `McPill` afeta outras telas; criar variante explícita.
+
+**Status:** implementado em 29/11/2026.
+
+**Implementação:**
+- **Reprodução no build de `dev`:** o golden `today-narrow-200-dark` mostrava o pill de zona comprimido a uma tira na borda do card; o teste novo `TodayWorkoutHeaderTest` falhou no HEAD porque `today-zone-chip` não existia. Não estava corrigido.
+- **Design system:** `McCompactPill` — uma linha, `softWrap=false`, ellipsis, `heightIn(min = 28.dp)`, 28 dp a 100% e 33 dp a 200%, `contentDescription` opcional. `McStatusLabel` — ponto + label, sem cápsula. O default de `McPill` não mudou.
+- **Header do treino:** o status (“Ajustado hoje”, “Concluído”, “Encerrado”) fica logo abaixo do título; a zona vira chip acima das métricas. O chip usa a cor da zona (Z1–Z5) quando o rótulo traz `Z1..Z5`, mas o texto continua sendo a fonte de verdade. `contentDescription`: “Zona 2, leve”; “Forte · Z4” vira “Zona 4, forte”.
+- **Plano da semana:** os status das linhas passaram de `McPill` para `McStatusLabel`, fechando a pendência de 200% da P0-01; o grid dia/título/duração ficou intacto.
+- **Testes:** `TodayWorkoutHeaderTest` cobre `lineCount=1`, `maxLines=1`, `softWrap=false`, altura ≤36 dp em 200%, `contentDescription` e a ordem título → status → zona. `TodayPlanTest` segue verde; `TodayBriefingTest` passou a rolar até o selo encerrado.
+- **Goldens:** novos `today-workout-header-narrow-dark`, `today-workout-header-narrow-light` e `today-workout-header-narrow-200-dark` (360 dp; o último em 200%); atualizados `today-dark/light`, `today-narrow-dark/200-dark`, `today-next-week-dark`, `today-plan-dark/light` e `today-plan-adjusted-dark/narrow-200-dark`.
+- **Pendente:** em 200%, as labels das métricas do card ainda quebram (“DISTÂNCIA”, “INTENSIDADE”) e o dia “Dom” do plano quebra na coluna de 48 dp; ambos são anteriores e ficam para `UX-HOJE-12`/revisão do grid. O `v1` do header do plano continua em `UX-HOJE-08`.
+
+---
+
+#### UX-HOJE-03 — Cabeçalho da carga desequilibrado
+
+**Evidência**
+- O pill de delta ocupa duas linhas, é mais alto que o número principal e espreme a unidade “km”.
+- O olho vai para o pill, não para o número; a hierarquia está invertida.
+- Em fonte maior, o pill e o número colidem.
+
+**Requisito**
+- O número é o herói; a unidade fica na mesma linha de base.
+- O delta vira um chip de uma linha abaixo do número (“0,91× vs. 4 sem”) ou uma frase curta; sem pill de duas linhas.
+- Se o texto do delta for longo, truncar com `contentDescription` ou mover o detalhe para “Ver tendências”.
+- A cor do delta segue o papel definido em UX-HOJE-13; não usar verde só porque é “aumento”.
+
+**Aceite**
+- Em 360 dp e 200%, número, unidade e delta não se sobrepõem.
+- O delta tem no máximo uma linha; o número continua sendo o maior elemento do header.
+- Screenshot de carga atualizado; teste de layout com delta longo.
+
+**Arquivos prováveis:** `WeeklyLoadCard` em `TodayScreen.kt`; `McPill.kt`.
+
+**Risco:** a copy do delta pode ser longa por natureza; a solução deve ser estrutural, não só encurtar o texto.
+
+---
+
+#### UX-HOJE-04 — Gráfico de carga sem escala, unidade e zero legível
+
+**Evidência**
+- O gráfico de barras não tem eixo, unidade, gridlines nem valores.
+- Dias sem carga são barras de 2 dp que parecem ticks; o dia de hoje, quando não tem carga, é um traço lima que parece uma aba selecionada.
+- O label do dia de hoje fica branco e os outros cinza; não há legenda explicando o destaque.
+- Não há leitura de “como a carga se distribui na semana”.
+
+**Requisito**
+- O gráfico responde a uma pergunta: “como a carga se distribui na semana?”.
+- Adicionar eixo/scale em km (ou valores no toque), unidade visível e uma frase de leitura.
+- Dias com zero não são barras de dado; usar track/base vazio ou espaço reservado.
+- O marcador de “hoje” é separado do dado (ponto, label ou underline), não uma barra colorida de 2 dp.
+- Adicionar legenda ou rótulo para o destaque; `contentDescription` com os valores diários.
+- Semana toda zerada tem estado vazio claro, não uma fileira de traços.
+
+**Aceite**
+- Screenshot com dia de hoje zerado e com semana toda zerada; nenhum traço de 2 dp é confundível com dado.
+- Eixo/scale ou labels diretos estão visíveis; unidade em km.
+- Semântica lista os valores diários; teste de UI.
+- Preferir `McBarChart` (Vico) se ele couber; se mantiver o gráfico custom, ele precisa cumprir o mesmo contrato.
+
+**Arquivos prováveis:** `WeeklyLoadCard`/`WeeklyLoadBars` em `TodayScreen.kt`; `McCharts.kt`.
+
+**Risco:** eixo adiciona altura; usar escala compacta ou labels diretos.
+
+---
+
+#### UX-HOJE-05 — Card de treino com cinco ações e hierarquia invertida
+
+**Evidência**
+- O card tem “Ver explicação”, “Como correr hoje” (botão full-width), “Trocar”, “Iniciar” e “Concluir treino”.
+- “Como correr hoje” tem mais peso visual que “Trocar”, que é uma ação de mesma ou maior consequência.
+- “Concluir treino” é um link alinhado à direita embaixo de “Iniciar”; parece uma legenda do botão.
+- “Iniciar” e “Concluir” aparecem ao mesmo tempo, sem estado que explique a diferença.
+- A explicação vem antes do CTA; em tela menor ou fonte maior, o “Iniciar” pode cair abaixo da dobra.
+- “Ver explicação” duplica o bloco “POR QUÊ”.
+
+**Requisito**
+- Uma ação primária por card: “Iniciar”.
+- “Trocar” como secundária.
+- “Como executar” como terciária (texto ou botão menor), não um botão full-width.
+- “Concluir” dependente de estado: só depois de iniciar, ou como “Já corri” secundária com confirmação.
+- “Ver explicação” fundido ao “POR QUÊ” ou movido para o sheet; uma entrada de explicação por contexto.
+- O CTA fica acima da rationale longa ou em barra sticky; a explicação continua acessível.
+
+**Aceite**
+- No máximo dois botões visíveis (“Iniciar” e “Trocar”) e um link terciário (“Como executar”); “Concluir” só aparece no estado próprio.
+- “Iniciar” é o único botão preenchido e fica visível sem rolar pela rationale em 360×640 e 200%.
+- “Concluir” não aparece antes de iniciar; o fluxo de estado é testado.
+- Screenshot e teste de UI de ações.
+
+**Arquivos prováveis:** `NextWorkoutCard` em `TodayScreen.kt`.
+
+**Risco:** mudar o fluxo de conclusão; manter “Concluir” acessível e testar todos os estados (`PLANNED`, `DONE`, `CLOSED`).
+
+---
+
+#### UX-HOJE-06 — Bottom bar sem folga suficiente da gesture bar
+
+**Evidência**
+- Os labels da bottom bar ficam muito próximos do pill de gesto do sistema.
+- A captura mostra a barra sem uma separação forte do conteúdo acima.
+- O design system especifica **72 dp + safe area**; o componente usa `heightIn(min = 68.dp)`.
+- Em fonte 200%, “Tendências” pode truncar.
+
+**Requisito**
+- Altura mínima de 72 dp + `navigationBarsPadding`.
+- Folga adicional de 12–16 dp entre labels e gesture bar.
+- Divisória ou scrim sutil entre conteúdo e barra; conteúdo não deve parecer “cortado” pela barra.
+- Alvos de 48 dp; labels com `maxLines=2` e sem corte em 200%.
+- Testar gesture nav e 3-button nav.
+
+**Aceite**
+- Screenshot com gesture nav e 3-button nav; labels não encostam no pill de gesto.
+- Altura ≥72 dp + inset; teste de UI/screenshot `bottom-bar-*`.
+- Nenhum label crítico truncado em 200%.
+
+**Arquivos prováveis:** `McBottomBar.kt`; `BottomBarScreenshotTest`.
+
+**Risco:** afeta todas as telas; rodar a suíte de screenshots e revisar.
+
+---
+
+### 2.2 P1 — consistência e compreensão
+
+#### UX-HOJE-07 — Card de ajuste com três ações e confiança órfã
+
+**Evidência**
+- O card tem “Ajustar a semana” (primária), “Agora não” e “Não sugerir hoje” (duas text buttons lima, mesmo peso).
+- “Não sugerir hoje” é ambíguo: não sugerir este ajuste ou não sugerir treino hoje?
+- “Confiança média na sugestão” aparece sozinha no rodapé, sem valor, escala ou ícone; parece um rótulo que perdeu o dado.
+
+**Requisito**
+- Uma primária e uma secundária visíveis; a supressão mais forte vai para overflow/menu com confirmação e copy que explicita a consequência.
+- A confiança usa `McConfidenceBadge` perto do título ou uma escala de 3 níveis; não deixar caption solta.
+- O mesmo padrão vale para `LevelGraduationCard`, que compartilha o desenho.
+
+**Aceite**
+- No máximo duas ações visíveis; supressão exige confirmação.
+- `McConfidenceBadge` visível com label; sem caption “confiança” sem contexto.
+- Screenshot e teste de UI de recusa/supressão.
+
+**Arquivos prováveis:** `ReplanCard.kt`, `LevelGraduationCard.kt`, `ReplanUi`/`LevelGraduationUi`.
+
+---
+
+#### UX-HOJE-08 — Versões v1/v2 expostas
+
+**Evidência**
+- “v1” aparece no canto do card de plano; “v1 → v2” aparece no card de ajuste.
+- São números internos, sem explicação do que mudou; parecem debug.
+
+**Requisito**
+- Remover versões do scroll principal. Usar “Plano atual”/“Nova versão” quando necessário.
+- Se a auditoria precisar do número, mostrar em um sheet “Detalhes do plano”, junto de rule IDs/evidence IDs.
+- Não usar o número como título ou pill principal.
+
+**Aceite**
+- Nenhum `v1`/`v2` no conteúdo principal da aba Hoje; teste de semântica.
+- O sheet de detalhes continua acessível e testado.
+
+**Arquivos prováveis:** `PlanWeekCard`, `ReplanCard`, `ReplanUi`.
+
+---
+
+#### UX-HOJE-09 — Terminologia inconsistente
+
+**Evidência**
+- “Construção” no pill e “Fase BUILD” no texto do mesmo card.
+- “Ajustado hoje” e “Feito · ajustado” descrevem o mesmo estado com palavras diferentes.
+- “Replanejar minha semana” e “Ajustar a semana” competem; “Trocar” e “Replanejar” também.
+- “Hoje é fácil” (frase) convive com “Rodagem” (substantivo) na mesma lista.
+- “Ver caminho” é vago; “motor do plano” é interno; “Ajustado de Intervalado” soa traduzido.
+
+**Requisito**
+- Um glossário único, em pt-BR, aplicado à UI:
+  - fase: “Construção” (nunca “BUILD”);
+  - status: “Ajustado” / “Feito” com critérios claros;
+  - ação de semana: “Ajustar semana” (aplicar sugestão) vs. “Replanejar semana” (gerar novo plano), com descrição;
+  - treino: nomes substantivos (“Rodagem”, “Intervalado”, “Longão”);
+  - links: “Ver plano completo” em vez de “Ver caminho”;
+  - rationale: “O plano foi atualizado” em vez de “O motor evoluiu”;
+  - ajuste: “Era Intervalado” ou “Substituiu Intervalado” em vez de “Ajustado de Intervalado”.
+- Atualizar o glossário/vocabulary gate se a mudança for global.
+
+**Aceite**
+- Busca por “BUILD”, “motor do plano” e “Ajustado de” não encontra UI em pt-BR.
+- Testes de copy/vocabulário; screenshot atualizado.
+
+**Arquivos prováveis:** `TodayScreen`, `CycleSummary`, `ReplanCard`, `ExplanationCatalog`, `MesoPhaseLabels`, `strings.xml`, `ForbiddenVocabulary`.
+
+---
+
+#### UX-HOJE-10 — Links com setas, alinhamentos e pesos inconsistentes
+
+**Evidência**
+- Alguns links têm seta (“Ver recuperação”, “Ver tendências”, “Revisar”); outros não (“Ver mais”, “Por que este plano?”, “Replanejar minha semana”, “Ver explicação”).
+- Alguns ficam à esquerda; outros à direita, no mesmo tipo de card.
+- “Ver recuperação” em cinza parece desabilitado.
+- Todos usam lima, competindo com o CTA.
+
+**Requisito**
+- Política única: link de navegação tem seta; ação no lugar não tem.
+- Alinhamento consistente por tipo de card (rodapé à direita ou tudo à esquerda).
+- Link secundário usa `textSecondary`, não lima; lima fica para ação.
+- Alvos de 48 dp; no máximo 1–2 links por card; o resto em “Mais”/sheet.
+
+**Aceite**
+- Auditoria de todos os `McTextButton` da aba Hoje; nenhum caso fora da política.
+- Screenshot; teste de UI; contraste AA.
+
+**Arquivos prováveis:** `TodayScreen`, `CycleSummary`, `ReplanCard`, `McButtons.kt`.
+
+---
+
+#### UX-HOJE-11 — Truncamento no meio de palavra e resumo sem separação
+
+**Evidência**
+- O resumo da semana termina em “sema…” (palavra cortada).
+- O parágrafo começa logo abaixo da última linha de treino, sem divisória nem rótulo; parece uma nota daquele dia.
+- “Ver mais” aparece depois do corte.
+
+**Requisito**
+- Não cortar no meio de palavra. Mostrar o texto completo se ele couber em poucas linhas; caso contrário, truncar em fim de frase com função testada.
+- Separar o resumo com `McDivider` + overline “RESUMO DA SEMANA” ou um card próprio.
+- “Ver mais” expande sem perder o contexto; “Ver menos” volta ao estado anterior.
+
+**Aceite**
+- Screenshot sem “sema…” e com separação visível.
+- Teste com rationale longo; o texto termina em palavra/frase completa.
+- `TodayPlanTest` cobre expandir/colapsar.
+
+**Arquivos prováveis:** `PlanWeekCard`.
+
+---
+
+#### UX-HOJE-12 — Métricas sem unidade e hints que quebram
+
+**Evidência**
+- Base, fadiga e balanço mostram números grandes sem unidade.
+- O hint de uma coluna quebra “42” e “dias” em linhas diferentes; a terceira coluna quebra em duas linhas; a segunda fica em uma. O rodapé fica irregular.
+- O usuário não sabe se os números são minutos, km, carga ou pontos.
+
+**Requisito**
+- Unidade explícita (“carga”, “UA” ou tooltip “Como calculamos”) ou label que deixe claro o que é.
+- Hints curtos: “média 42 d”, “média 7 d”; sem quebrar unidade.
+- Colunas com largura fixa/equilibrada; baseline comum; `maxLines` definido.
+- Numerais tabulares em todos os valores.
+- Se possível, usar `McMetricRow` com divisores para separar as três métricas.
+
+**Aceite**
+- Nenhum hint quebra unidade em 360 dp ou 200%.
+- As três colunas têm baseline e altura de hint consistentes.
+- Screenshot e teste de UI.
+
+**Arquivos prováveis:** `WeeklyLoadCard`, `McStat`.
+
+---
+
+#### UX-HOJE-13 — Papéis de cor sobrecarregados
+
+**Evidência**
+- Lima é usada em CTA, links, label “POR QUÊ”, destaque do gráfico, borda do check-in, pill de fase e tab selecionada.
+- Verde é usado em sucesso, “aumento”, zona Z2 e fase.
+- Laranja é usado em “ajustado” e “balanço negativo”.
+- Oliva é usado em pill de fase e no card de check-in.
+- A mesma cor muda de significado várias vezes na mesma tela.
+
+**Requisito**
+- Definir uma matriz de uso:
+  - **lima:** ação, seleção, progresso; nunca label decorativo ou borda de estado concluído;
+  - **success green:** concluído/verificado;
+  - **warning amber:** atenção/ajuste;
+  - **zone colors:** apenas zonas (com label, não só cor);
+  - **fase:** superfície neutra ou `accentSoft` como fundo; texto em `textPrimary`/`textSecondary`, nunca lima como texto de fase;
+  - **delta de carga:** definir se é dado (data/green) ou status (success/warning), sem misturar.
+- Atualizar `DESIGN_SYSTEM.md` se a regra não estiver explícita.
+- Nunca depender só de cor; usar ícone, label e posição.
+
+**Aceite**
+- Revisão visual contra a matriz; nenhum uso de lima em label decorativo.
+- Screenshot dark/light; teste de conteúdo semântico das zonas.
+- Se a matriz mudar tokens, atualizar doc e testes de tema.
+
+**Arquivos prováveis:** `TodayScreen`, `CycleSummary`, `CheckInCard`, `McPill`, `McTheme`.
+
+---
+
+#### UX-HOJE-14 — “Planejado” antes do treino real
+
+**Evidência**
+- O card começa com “Planejado: [treino] · [duração]” e só depois mostra o título do treino de hoje.
+- O usuário lê o plano que foi substituído antes da instrução real.
+- O bloco “POR QUÊ” repete o “Planejado”.
+
+**Requisito**
+- Título do treino real primeiro; “No lugar de [treino] · [duração]” como contexto secundário, abaixo do título ou dentro da rationale.
+- Não duplicar a mesma linha em dois lugares.
+- O badge “Ajustado hoje” continua, mas não substitui a hierarquia do título.
+
+**Aceite**
+- Em screenshot, o título é o primeiro texto grande do card; o planejado aparece depois.
+- Teste de copy/estado ajustado.
+
+**Arquivos prováveis:** `NextWorkoutCard`.
+
+---
+
+#### UX-HOJE-15 — Excesso de entradas de explicação e ajuste
+
+**Evidência**
+- Explicação: “Por que esta prontidão?”, “Ver explicação”, “Por que este plano?” (e ainda “Ver caminho”, “Ver mais”).
+- Ajuste: “Trocar”, “Replanejar minha semana”, “Ajustar a semana”.
+- Cada entrada tem peso parecido; o usuário não sabe qual responde o quê.
+
+**Requisito**
+- Uma entrada de explicação por contexto: prontidão, treino e plano; não duplicar dentro do mesmo card.
+- Um fluxo de ajuste: “Ajustar semana” para aplicar a sugestão; “Replanejar semana” para gerar novo plano, com descrição clara; “Trocar” apenas para a sessão.
+- Mover explicações longas para sheet; manter um link por card.
+- Se uma entrada for redundante, remover ou renomear.
+
+**Aceite**
+- Inventário de links da aba Hoje com no máximo uma entrada por contexto.
+- Teste de navegação para cada sheet; nada perdido.
+- Screenshot.
+
+**Arquivos prováveis:** `TodayScreen`, `PlanWeekCard`, `ReplanCard`, `ExplanationSheet`.
+
+---
+
+### 2.3 P2 — polimento
+
+#### UX-HOJE-16 — Check-in concluído com superfície accent e affordance ambígua
+
+**Evidência**
+- O card de check-in concluído usa preenchimento oliva, borda lima e link lima; é o card mais chamativo da tela para uma tarefa já feita.
+- Não fica claro se o card inteiro é tocável ou só “Revisar”.
+
+**Requisito**
+- Estado concluído usa superfície padrão/inset + ícone de sucesso e tinta sutil; não usar a variante accent inteira.
+- Um único alvo de toque: ou o card todo, ou só o link; não os dois sem hierarquia.
+- Título “Check-in de hoje” com check; “Revisar” como ação secundária.
+
+**Aceite:** screenshot; teste de UI de toque; contraste.
+
+**Arquivos prováveis:** `CheckInCard`, `McCard`.
+
+---
+
+#### UX-HOJE-17 — Ícones da bottom bar inconsistentes
+
+**Evidência**
+- O ícone de corrida é sólido; os outros são outline.
+- O ícone de Saúde parece um cartão com uma linha de pulso; a leitura não é óbvia.
+- Pesos e tamanhos ópticos variam.
+
+**Requisito**
+- Material Symbols outlined, 24 dp, mesmo peso; fill só no selecionado, se necessário.
+- Revisar o ícone de Saúde com teste de reconhecimento; manter label.
+- Alinhamento óptico entre os cinco ícones.
+
+**Aceite:** screenshot; revisão visual; teste de conteúdo.
+
+**Arquivos prováveis:** `McBottomBar`, ícones de navegação.
+
+---
+
+#### UX-HOJE-18 — Números sem tabular figures
+
+**Evidência**
+- Métricas, durações e deltas usam números proporcionais; a comparação vertical fica pior.
+- O design system exige `fontFeatureSettings = "tnum"`.
+
+**Requisito**
+- Aplicar tabular figures em `McTextStyles.metric`, `McStat`, `WorkoutMetric`, durações e deltas.
+- Verificar `letterSpacing` de display.
+
+**Aceite:** inspeção de código/teste; screenshot.
+
+**Arquivos prováveis:** `McTextStyles`, `McStat`, `TodayScreen`.
+
+---
+
+#### UX-HOJE-19 — Microcopy com jargão interno
+
+**Evidência**
+- “motor do plano”, “Ajustado de …”, “Confiança média na sugestão” e “Não sugerir hoje” exigem contexto que a tela não dá.
+- “Check-in feito hoje” repete “hoje”.
+
+**Requisito**
+- “O plano foi atualizado”; “Era/Substituiu …”; “Confiança: média” com escala; “Não mostrar este ajuste hoje” com confirmação; “Check-in de hoje”.
+- Manter o tom direto e pt-BR.
+
+**Aceite:** testes de copy/vocabulário; revisão.
+
+**Arquivos prováveis:** `ReplanCard`, `TodayScreen`, `CheckInCard`, `strings.xml`.
+
+---
+
+#### UX-HOJE-20 — Barra do “POR QUÊ” com altura fixa
+
+**Evidência**
+- A barra lima ao lado do “POR QUÊ” tem altura fixa e não acompanha todas as linhas da rationale; parece terminar no meio do texto.
+
+**Requisito**
+- A barra acompanha a altura do bloco (intrínseca) ou vira um marcador menor; não deve parecer cortada.
+
+**Aceite:** screenshot com rationale de 2 e 4 linhas.
+
+**Arquivos prováveis:** `NextWorkoutCard`.
+
+---
+
+## 3. Plano de execução
+
+### 3.1 Fatia 1 — P0 (layout e bloqueios)
+
+**Itens:** UX-HOJE-01 a UX-HOJE-06.
+
+**Ordem sugerida:**
+1. UX-HOJE-01 (grid do plano): bug mais visível e independente de decisões abertas.
+2. UX-HOJE-02 (pill de zona): componente e header.
+3. UX-HOJE-03 (delta da carga): header.
+4. UX-HOJE-04 (gráfico): eixo/zero/legenda.
+5. UX-HOJE-05 (ações do treino): hierarquia e estado.
+6. UX-HOJE-06 (bottom bar): inset e altura.
+
+**Gates da fatia:** `./gradlew check`, `./gradlew spotlessCheck`, `./gradlew koverVerify`; screenshots atualizados; validação manual no aparelho pelo usuário 0.
+
+### 3.2 Fatia 2 — P1 (consistência)
+
+**Itens:** UX-HOJE-07 a UX-HOJE-15.
+
+Agrupar em dois blocos:
+- **Decisão e confiança:** 07 (card de ajuste), 08 (versões), 09 (terminologia), 13 (cores).
+- **Leitura e navegação:** 10 (links), 11 (resumo), 12 (métricas), 14 (planejado), 15 (entradas).
+
+### 3.3 Fatia 3 — P2 (polimento)
+
+**Itens:** UX-HOJE-16 a UX-HOJE-20.
+
+Fechar com uma auditoria visual dark/light/200% e atualizar `DESIGN_SYSTEM.md` se houver mudança de componente/token.
+
+---
+
+## 4. Gates globais de aceite
+
+- **G1:** zero colisões/sobreposições nos goldens da aba Hoje em 360 dp, narrow e 200%.
+- **G2:** nenhum label crítico truncado em 200% (“Iniciar”, “Concluir”, check-in, labels da nav).
+- **G3:** um CTA primário por card; no máximo duas ações visíveis no card de ajuste; card de treino com no máximo dois botões + um link.
+- **G4:** gráfico com eixo/scale ou labels diretos, unidade, legenda e estado zero legível.
+- **G5:** alvos ≥48 dp; texto ≥4.5:1; non-text ≥3:1.
+- **G6:** paridade dark/light nos componentes alterados.
+- **G7:** nenhum dado real em fixtures, goldens, logs ou screenshots.
+- **G8:** `./gradlew check`, `spotlessCheck` e `koverVerify` verdes; lint sem erros.
+
+**Nota de gate (29/11/2026):** `TodayViewModelPersistTest > blocks swapping a session into a race date` falha no `HEAD` e foi reproduzido em um worktree limpo de `3df8d3d` com `NoSuchElementException` em `WeeklyPlanGenerator.selectTaperStridesDay`; **não é regressão desta fatia**. `TutorialSystemBackTest` falhou na suíte completa, mas passou isolado (flake de ordem). Os gates da fatia P0-01 foram validados com os testes focados, `assembleDebug`, `lintDebug`, `spotlessCheck` e `verifyRoborazziDebug`.
+
+---
+
+## 5. Riscos e mitigação
+
+| Risco | Mitigação |
+|---|---|
+| Mudar `McPill`/`McBottomBar` afeta outras telas. | Criar variante explícita; rodar a suíte de screenshots; revisar telas afetadas. |
+| Mover o CTA muda o fluxo de início/conclusão. | Manter “Iniciar” primário; testar todos os estados (`PLANNED`, `DONE`, `CLOSED`); validação manual. |
+| Remover v1/v2 reduz auditabilidade. | Manter versão e rule IDs em sheet “Detalhes do plano”. |
+| Consolidar links esconde funcionalidade. | Inventário de entradas; teste de navegação; nada removido sem substituto. |
+| Eixo do gráfico aumenta a altura. | Escala compacta/labels diretos; medir no aparelho. |
+| Fonte 200% quebra layouts. | Gates G1/G2; goldens narrow-200; teste com títulos longos. |
+| Golden flaky por fonte/data. | Relógio fixo, fonte embarcada, dados sintéticos; sem dados reais. |
+
+---
+
+## 6. Decisões abertas
+
+1. **D1 — “Concluir treino”:** (A) só depois de iniciar; (B) “Já corri” secundária com confirmação; (C) manter as duas. **Recomendado:** A + B.
+2. **D2 — Zona:** (A) segunda linha do header; (B) perto das métricas; (C) chip compacto no header. **Recomendado:** B para leitura, com chip compacto. **Implementado em 29/11/2026:** B — chip compacto imediatamente acima das métricas.
+3. **D3 — Ajuste da semana:** (A) banner no topo do card de plano; (B) card separado depois do plano; (C) banner acima do treino. **Recomendado:** A.
+4. **D4 — Cor do delta de carga:** (A) semântica success/warning; (B) data green/amber; (C) neutra + seta. **Recomendado:** C, para não competir com o número.
+5. **D5 — Versões:** (A) remover; (B) “Plano atual”; (C) sheet de detalhes. **Recomendado:** A + C.
+6. **D6 — “Não sugerir hoje”:** (A) manter como overflow com confirmação; (B) remover; (C) renomear para “Não mostrar este ajuste hoje”. **Recomendado:** C + A.
+
+---
+
+## 7. O que não fazer
+
+- Não redesenhar a marca, a paleta ou a tipografia.
+- Não alterar dados, prescrição, ciência ou copy que mude o treino.
+- Não adicionar dependências, features ou novas telas.
+- Não esconder o “POR QUÊ” ou o rationale; mover para sheet é permitido.
+- Não usar dynamic color nem hex solto em tela.
+- Não commitar capturas, dados de saúde ou fixtures privadas.
+- Não “consertar” teste reduzindo cobertura ou removendo assert.
+- Não regravar goldens sem revisão visual e justificativa.
+- Não reescrever documentos inteiros; editar com precisão.
+
+---
+
+## 8. Próximo passo
+
+**UX-HOJE-01** e **UX-HOJE-02** foram implementados em 29/11/2026 (ver §2.1). A próxima tarefa recomendada é **UX-HOJE-03 — cabeçalho da carga desequilibrado**, porque:
+
+- o pill de delta ainda espreme o número e a unidade no mesmo padrão de header que acabou de ser corrigido no treino;
+- não depende de nenhuma decisão aberta (D1–D6), só da matriz de cor do delta em `UX-HOJE-13`;
+- fecha a família de headers (treino e carga) antes de mexer no gráfico e nas ações.
+
+A alternativa de maior impacto de fluxo é **UX-HOJE-05 — hierarquia de ações do card de treino**, mas ela exige validar D1 (estado de “Concluir treino”).
+
+Depois de cada fatia, atualizar `docs/PROGRESS.md` e `docs/ROADMAP.md` e registrar os goldens alterados.

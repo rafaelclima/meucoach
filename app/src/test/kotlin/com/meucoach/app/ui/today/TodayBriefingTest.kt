@@ -209,6 +209,7 @@ class TodayBriefingTest {
         }
 
         compose.onNodeWithTag("today-briefing-cta").assertDoesNotExist()
+        compose.onNodeWithTag("today-list").performScrollToNode(hasTestTag("today-closed-badge"))
         compose.onNodeWithTag("today-closed-badge").assertIsDisplayed()
     }
 

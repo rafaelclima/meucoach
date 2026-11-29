@@ -1,6 +1,6 @@
 # DESIGN_SYSTEM.md — MeuCoach
 
-**Versão:** 1.5 · **Data:** 26/11/2026 · **Status:** direção aprovada; §11 atualizado para a barra real (Hoje · Corridas · Coach · Tendências · Saúde; Perfil via avatar/engrenagem); §10 registra o empilhamento em 200%; §7.3 normatiza campos de data e duração (U-13 concluído) e a leitura read-only da referência da meta
+**Versão:** 1.6 · **Data:** 29/11/2026 · **Status:** direção aprovada; §11 atualizado para a barra real (Hoje · Corridas · Coach · Tendências · Saúde; Perfil via avatar/engrenagem); §10 registra o empilhamento em 200%; §7.3 normatiza campos de data e duração (U-13 concluído) e a leitura read-only da referência da meta; §7.1 ganha `McCompactPill` e `McStatusLabel` (P0-02 do Hoje)
 
 ## 1. Ideia de marca
 
@@ -211,6 +211,8 @@ Regras:
 | `McSecondaryButton` | borda 1 dp, fundo transparente, texto primary; `loading` troca o ícone por spinner 18 dp |
 | `McDangerButton` | borda 1 dp `danger`, texto `danger`, só para ação destrutiva confirmada |
 | `McChip` | pill, 36 dp, selecionado lima/ink |
+| `McCompactPill` | variante não interativa e compacta para metadado inline (ex.: zona): uma linha, `softWrap=false`, ellipsis, 28 dp a 100% e ≤36 dp até 200%; `contentDescription` opcional. Não altera o default de `McPill` |
+| `McStatusLabel` | ponto + label para status de sessão (concluído/ajustado/encerrado); a cor reforça, o texto carrega o significado; uma linha com ellipsis |
 | `McStat` | label/sm + valor display/md + unidade body/md + delta opcional |
 | `McMetricRow` | 3–4 métricas com divisores |
 | `McGauge` | anel de 220° com score, nível e confiança; espessura 10 dp |

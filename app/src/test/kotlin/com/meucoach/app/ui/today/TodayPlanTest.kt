@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -272,6 +273,110 @@ class TodayPlanTest {
         compose.onNodeWithTag("plan-session-adjusted-$tuesday")
             .assertTextEquals("Ajustado de Intervalado · 40 min")
         compose.onNodeWithText("Feito · ajustado").assertIsDisplayed()
+    }
+
+    @Test
+    fun `plan rows keep durations aligned regardless of status width`() {
+        val today = LocalDate.of(2026, 11, 4)
+        val weekStart = LocalDate.of(2026, 11, 2)
+        val tuesday = weekStart.plusDays(1)
+        val friday = weekStart.plusDays(4)
+        val sunday = weekStart.plusDays(6)
+        val plan = WeeklyPlan(
+            weekStart = weekStart,
+            sessions = listOf(
+                PlannedSession(
+                    date = tuesday,
+                    type = WorkoutType.QUALITY,
+                    title = "Intervalado",
+                    durationMin = 40,
+                    rationale = "Estímulo.",
+                    ruleIds = listOf("R-PER-04"),
+                    evidenceIds = listOf("EV-DANIELS-2014"),
+                    status = SessionStatus.DONE,
+                    qualityKind = QualityKind.INTERVALS,
+                    completionEvidence = com.meucoach.core.model.CompletionEvidence.ACTIVITY,
+                    activityId = "activity-1",
+                ),
+                PlannedSession(
+                    date = friday,
+                    type = WorkoutType.EASY,
+                    title = "Rodagem",
+                    durationMin = 40,
+                    rationale = "Base.",
+                    ruleIds = listOf("R-ZONE-01"),
+                    evidenceIds = listOf("EV-SEILER-2010"),
+                    status = SessionStatus.DONE,
+                    completionEvidence = com.meucoach.core.model.CompletionEvidence.ACTIVITY,
+                    activityId = "activity-2",
+                ),
+                PlannedSession(
+                    date = sunday,
+                    type = WorkoutType.LONG,
+                    title = "Corrida mais longa",
+                    durationMin = 40,
+                    rationale = "Longo.",
+                    ruleIds = listOf("R-PLAN-03"),
+                    evidenceIds = listOf("EV-PFITZINGER-2008"),
+                ),
+            ),
+            weeklyMinutes = 120,
+            longRunMinutes = 40,
+            qualityCount = 1,
+            rationale = "Plano da semana.",
+            confidence = DataConfidence.MEDIUM,
+            ruleIds = listOf("R-PLAN-03"),
+            evidenceIds = listOf("EV-PFITZINGER-2008"),
+        )
+        val adjusted = DailyPrescription(
+            date = tuesday,
+            plannedSessionId = "$weekStart-$tuesday",
+            plannedType = WorkoutType.QUALITY,
+            plannedTitle = "Intervalado",
+            plannedDurationMin = 40,
+            prescribedType = WorkoutType.EASY,
+            title = "Hoje é fácil",
+            prescribedDurationMin = 28,
+            targets = PrescriptionTargets(zone = "Z2", rpe = 4, primary = TargetKind.RPE),
+            adjustment = PrescriptionAdjustment.DOWNGRADE,
+            rationale = "Planejado: Intervalado (40 min). Hoje: fácil, 28 min.",
+            ruleIds = listOf("R-PER-04", "R-READY-03"),
+            evidenceIds = listOf("EV-DANIELS-2014"),
+            confidence = DataConfidence.MEDIUM,
+            engineVersion = "daily-prescription-v6",
+            inputsHash = "inputs-hash",
+            qualityBlockReason = QualityBlockReason.LOW_READINESS,
+            decisionDetail = "prontidão moderada (score 66)",
+            unlockHint = "Recupere até a prontidão ficar verde e confirme no check-in.",
+        )
+
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                TodayScreen(
+                    onDemoAction = {},
+                    state = demoTodayUiState(today).copy(
+                        plan = plan,
+                        weekPrescriptions = mapOf(tuesday to adjusted),
+                    ),
+                )
+            }
+        }
+
+        val list = compose.onNodeWithTag("today-list")
+        list.performScrollToNode(hasText("PLANO DA SEMANA"))
+        val tuesdayDuration = compose
+            .onNodeWithTag("plan-session-duration-$tuesday")
+            .fetchSemanticsNode().boundsInRoot
+        val fridayDuration = compose
+            .onNodeWithTag("plan-session-duration-$friday")
+            .fetchSemanticsNode().boundsInRoot
+        val sundayDuration = compose
+            .onNodeWithTag("plan-session-duration-$sunday")
+            .fetchSemanticsNode().boundsInRoot
+
+        assertThat(kotlin.math.abs(tuesdayDuration.left - fridayDuration.left)).isLessThan(1f)
+        assertThat(kotlin.math.abs(fridayDuration.left - sundayDuration.left)).isLessThan(1f)
+        assertThat(kotlin.math.abs(tuesdayDuration.right - sundayDuration.right)).isLessThan(1f)
     }
 
     @Test
@@ -820,7 +925,7 @@ class TodayPlanTest {
         }
 
         val list = compose.onNodeWithTag("today-list")
-        list.performScrollToNode(hasText("TREINO DE HOJE"))
+        list.performScrollToNode(hasTestTag("today-done-badge"))
         compose.onNodeWithTag("today-done-badge").assertIsDisplayed()
         list.performScrollToNode(hasText("Você já concluiu este treino com uma corrida vinculada."))
         compose.onNodeWithText("Você já concluiu este treino com uma corrida vinculada.").assertIsDisplayed()
@@ -1242,7 +1347,7 @@ class TodayPlanTest {
         }
 
         val list = compose.onNodeWithTag("today-list")
-        list.performScrollToNode(hasText("TREINO DE HOJE"))
+        list.performScrollToNode(hasTestTag("prescription-adjusted"))
         compose.onNodeWithTag("prescription-adjusted").assertIsDisplayed()
         list.performScrollToNode(hasText("Planejado:", substring = true))
         compose.onNodeWithTag("planned-intent").assertIsDisplayed()

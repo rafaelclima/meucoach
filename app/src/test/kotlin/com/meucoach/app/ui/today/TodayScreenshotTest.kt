@@ -7,6 +7,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.Density
 import androidx.test.core.app.ApplicationProvider
@@ -18,7 +19,14 @@ import com.meucoach.app.ui.replan.ReplanUiState
 import com.meucoach.app.ui.replan.ReplanVersionChangeUi
 import com.meucoach.core.designsystem.theme.McTheme
 import com.meucoach.core.domain.load.LoadSnapshot
+import com.meucoach.core.domain.prescription.DailyPrescription
 import com.meucoach.core.domain.prescription.PlannedSession
+import com.meucoach.core.domain.prescription.PrescriptionAdjustment
+import com.meucoach.core.domain.prescription.PrescriptionTargets
+import com.meucoach.core.domain.prescription.QualityBlockReason
+import com.meucoach.core.domain.prescription.QualityKind
+import com.meucoach.core.domain.prescription.SessionStatus
+import com.meucoach.core.domain.prescription.TargetKind
 import com.meucoach.core.domain.prescription.WeeklyPlan
 import com.meucoach.core.domain.prescription.WorkoutType
 import com.meucoach.core.domain.today.TodayDecision
@@ -42,6 +50,9 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.time.LocalDate
 import java.time.LocalTime
+
+/** Greeting (0), readiness (1), next workout (2). */
+private const val WORKOUT_CARD_INDEX = 2
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "w393dp-h852dp-xxhdpi")
@@ -148,6 +159,73 @@ class TodayScreenshotTest {
     }
 
     @Test
+    fun todayPlanAdjustedDark() {
+        val today = LocalDate.of(2026, 10, 30)
+        val weekStart = today.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
+        val tuesday = weekStart.plusDays(1)
+        capture(
+            darkTheme = true,
+            file = "src/test/screenshots/today-plan-adjusted-dark.png",
+            customPlan = planWithStatuses(today),
+            weekPrescriptions = mapOf(tuesday to adjustedPrescription(tuesday)),
+            scrollTo = "PLANO DA SEMANA",
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-xxhdpi")
+    fun todayPlanAdjustedNarrow200Dark() {
+        val today = LocalDate.of(2026, 10, 30)
+        val weekStart = today.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
+        val tuesday = weekStart.plusDays(1)
+        capture(
+            darkTheme = true,
+            file = "src/test/screenshots/today-plan-adjusted-narrow-200-dark.png",
+            customPlan = planWithStatuses(today),
+            weekPrescriptions = mapOf(tuesday to adjustedPrescription(tuesday)),
+            scrollTo = "PLANO DA SEMANA",
+            fontScale = 2f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-xxhdpi")
+    fun todayWorkoutHeaderNarrowDark() {
+        val today = LocalDate.of(2026, 10, 30)
+        capture(
+            darkTheme = true,
+            file = "src/test/screenshots/today-workout-header-narrow-dark.png",
+            prescription = adjustedPrescription(today),
+            scrollToIndex = WORKOUT_CARD_INDEX,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-xxhdpi")
+    fun todayWorkoutHeaderNarrowLight() {
+        val today = LocalDate.of(2026, 10, 30)
+        capture(
+            darkTheme = false,
+            file = "src/test/screenshots/today-workout-header-narrow-light.png",
+            prescription = adjustedPrescription(today),
+            scrollToIndex = WORKOUT_CARD_INDEX,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-xxhdpi")
+    fun todayWorkoutHeaderNarrow200Dark() {
+        val today = LocalDate.of(2026, 10, 30)
+        capture(
+            darkTheme = true,
+            file = "src/test/screenshots/today-workout-header-narrow-200-dark.png",
+            prescription = adjustedPrescription(today),
+            scrollToIndex = WORKOUT_CARD_INDEX,
+            fontScale = 2f,
+        )
+    }
+
+    @Test
     fun todayNextWeekDark() {
         capture(
             darkTheme = true,
@@ -168,6 +246,10 @@ class TodayScreenshotTest {
         scrollTo: String? = null,
         raceEvent: RaceEvent? = null,
         nextWeekPlan: WeeklyPlan? = null,
+        customPlan: WeeklyPlan? = null,
+        weekPrescriptions: Map<LocalDate, DailyPrescription> = emptyMap(),
+        prescription: DailyPrescription? = null,
+        scrollToIndex: Int? = null,
         fontScale: Float = 1f,
     ) {
         val today = LocalDate.of(2026, 10, 30)
@@ -178,36 +260,39 @@ class TodayScreenshotTest {
             today = today,
             // Fixed time so the greeting does not change the golden during the day.
             now = LocalTime.of(8, 0),
-            plan = plan(today),
+            plan = customPlan ?: plan(today),
+            prescription = prescription,
             load = loadSnapshot(),
             kmByDay = mapOf(today.minusDays(2) to 5.11, today to 6.2),
             weeklyLoadKm = 11.31,
         )
-        val state = (
-            raceEvent?.let { event ->
-                baseState.copy(
-                    decision = TodayDecision.Competition(event),
-                    prescription = null,
-                    briefing = null,
-                    raceProjection = com.meucoach.core.domain.race.RaceTargetProjector.project(
-                        event.distance,
-                        event.targetTimeSec,
+        val raced = raceEvent?.let { event ->
+            baseState.copy(
+                decision = TodayDecision.Competition(event),
+                prescription = null,
+                briefing = null,
+                raceProjection = com.meucoach.core.domain.race.RaceTargetProjector.project(
+                    event.distance,
+                    event.targetTimeSec,
+                ),
+                racePrediction = com.meucoach.core.domain.race.RaceTimePredictor.predict(
+                    vdot = 29.6477,
+                    confidence = com.meucoach.core.model.DataConfidence.HIGH,
+                    calibratedAt = today,
+                    reference = com.meucoach.core.domain.race.RaceReference(
+                        distanceM = 5_000.0,
+                        durationSec = 1_859,
                     ),
-                    racePrediction = com.meucoach.core.domain.race.RaceTimePredictor.predict(
-                        vdot = 29.6477,
-                        confidence = com.meucoach.core.model.DataConfidence.HIGH,
-                        calibratedAt = today,
-                        reference = com.meucoach.core.domain.race.RaceReference(
-                            distanceM = 5_000.0,
-                            durationSec = 1_859,
-                        ),
-                        distance = event.distance,
-                        today = today,
-                    ),
-                    eventDates = setOf(event.targetDate),
-                )
-            } ?: baseState
-            ).copy(nextWeekPlan = nextWeekPlan)
+                    distance = event.distance,
+                    today = today,
+                ),
+                eventDates = setOf(event.targetDate),
+            )
+        } ?: baseState
+        val state = raced.copy(
+            nextWeekPlan = nextWeekPlan,
+            weekPrescriptions = weekPrescriptions,
+        )
         compose.setContent {
             val density = LocalDensity.current
             CompositionLocalProvider(
@@ -223,7 +308,9 @@ class TodayScreenshotTest {
                 }
             }
         }
-        if (scrollTo != null) {
+        if (scrollToIndex != null) {
+            compose.onNodeWithTag("today-list").performScrollToIndex(scrollToIndex)
+        } else if (scrollTo != null) {
             compose.onNodeWithTag("today-list").performScrollToNode(hasText(scrollTo))
         }
 
@@ -332,6 +419,78 @@ class TodayScreenshotTest {
             evidenceIds = listOf("EV-PFITZINGER-2008"),
         )
     }
+
+    private fun planWithStatuses(today: LocalDate): WeeklyPlan {
+        val monday = today.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
+        return WeeklyPlan(
+            weekStart = monday,
+            sessions = listOf(
+                PlannedSession(
+                    date = monday.plusDays(1),
+                    type = WorkoutType.QUALITY,
+                    title = "Intervalado",
+                    durationMin = 40,
+                    rationale = "Estímulo.",
+                    ruleIds = listOf("R-PER-04"),
+                    evidenceIds = listOf("EV-DANIELS-2014"),
+                    status = SessionStatus.DONE,
+                    qualityKind = QualityKind.INTERVALS,
+                    completionEvidence = com.meucoach.core.model.CompletionEvidence.ACTIVITY,
+                    activityId = "activity-1",
+                ),
+                PlannedSession(
+                    date = monday.plusDays(3),
+                    type = WorkoutType.EASY,
+                    title = "Rodagem com progressão e cadência controlada no final do treino",
+                    durationMin = 40,
+                    rationale = "Base.",
+                    ruleIds = listOf("R-ZONE-01"),
+                    evidenceIds = listOf("EV-SEILER-2010"),
+                    status = SessionStatus.DONE,
+                    completionEvidence = com.meucoach.core.model.CompletionEvidence.ACTIVITY,
+                    activityId = "activity-2",
+                ),
+                PlannedSession(
+                    date = monday.plusDays(6),
+                    type = WorkoutType.LONG,
+                    title = "Corrida mais longa",
+                    durationMin = 40,
+                    rationale = "Longo.",
+                    ruleIds = listOf("R-PLAN-03"),
+                    evidenceIds = listOf("EV-PFITZINGER-2008"),
+                ),
+            ),
+            weeklyMinutes = 120,
+            longRunMinutes = 40,
+            qualityCount = 1,
+            rationale = "Sem progressão até existir histórico.",
+            confidence = DataConfidence.MEDIUM,
+            ruleIds = listOf("R-PLAN-03"),
+            evidenceIds = listOf("EV-PFITZINGER-2008"),
+        )
+    }
+
+    private fun adjustedPrescription(date: LocalDate) = DailyPrescription(
+        date = date,
+        plannedSessionId = "week-$date",
+        plannedType = WorkoutType.QUALITY,
+        plannedTitle = "Intervalado",
+        plannedDurationMin = 40,
+        prescribedType = WorkoutType.EASY,
+        title = "Hoje é fácil",
+        prescribedDurationMin = 28,
+        targets = PrescriptionTargets(zone = "Z2", rpe = 4, primary = TargetKind.RPE),
+        adjustment = PrescriptionAdjustment.DOWNGRADE,
+        rationale = "Planejado: Intervalado (40 min). Hoje: fácil, 28 min.",
+        ruleIds = listOf("R-PER-04", "R-READY-03"),
+        evidenceIds = listOf("EV-DANIELS-2014"),
+        confidence = DataConfidence.MEDIUM,
+        engineVersion = "daily-prescription-v6",
+        inputsHash = "inputs-hash",
+        qualityBlockReason = QualityBlockReason.LOW_READINESS,
+        decisionDetail = "prontidão moderada (score 66)",
+        unlockHint = "Recupere até a prontidão ficar verde e confirme no check-in.",
+    )
 
     private fun nextWeekPlan(today: LocalDate): WeeklyPlan {
         val monday = today.plusDays(3)

@@ -1,6 +1,72 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 27/11/2026 (Gap 7: visão de ciclo e prova, ADR 0072, projeção somente leitura, 3.340 testes)
+**Atualizado:** 29/11/2026 (UI/UX do Hoje; P0-01 grid do plano e P0-02 pill de zona)
+
+## Sessão 2026-11-29 — UI/UX do Hoje: P0-02 pill de zona
+
+**Objetivo:** eliminar a elipse do pill de zona no header do treino, separar status de zona e fechar a pendência de 200% do status da P0-01, sem tocar em dados, prescrição, ciência ou copy que mude o treino.
+
+### Concluído
+
+- **Reprodução no build de `dev`:** o golden `today-narrow-200-dark` mostrava o pill de zona comprimido na borda do card; o teste novo `TodayWorkoutHeaderTest` falhou no HEAD porque `today-zone-chip` ainda não existia. O defeito não estava corrigido.
+- **Design system:** `McCompactPill` (uma linha, `softWrap=false`, ellipsis, 28 dp a 100% e 33 dp a 200%, `contentDescription` opcional) e `McStatusLabel` (ponto + label, sem cápsula). O default de `McPill` ficou intacto.
+- **Card do treino:** status (“Ajustado hoje”, “Concluído”, “Encerrado”) logo abaixo do título; zona em chip compacto acima das métricas. A cor do chip segue a zona (Z1–Z5), mas o rótulo continua sendo a fonte de verdade. `contentDescription` legível: “Zona 2, leve”.
+- **Plano da semana:** o status das linhas passou de `McPill` para `McStatusLabel`, fechando a pendência de 200% (“Feito · verificado” em uma linha). O grid da P0-01 (dia/título/duração) não regrediu.
+- **Testes:** `TodayWorkoutHeaderTest` cobre uma linha (`lineCount`/`maxLines`/`softWrap`), altura ≤36 dp em 200%, `contentDescription` e a ordem título → status → zona. `TodayPlanTest` segue verde; `TodayBriefingTest` passou a rolar até o selo encerrado.
+- **Goldens:** novos `today-workout-header-narrow-{dark,light}.png` (360 dp) e `today-workout-header-narrow-200-dark.png` (360 dp/200%); atualizados `today-{dark,light}`, `today-narrow-{dark,200-dark}`, `today-next-week-dark`, `today-plan-{dark,light}` e `today-plan-adjusted-{dark,narrow-200-dark}`. Revisão visual dark/light/200% feita.
+
+### Gates
+
+- `TodayPlanTest`, `TodayScreenshotTest` e `TodayWorkoutHeaderTest` verdes.
+- `:app:verifyRoborazziDebug --tests TodayScreenshotTest` verde.
+- `spotlessCheck`, `:app:assembleDebug` e `:app:lintDebug` verdes.
+- Pacote `com.meucoach.app.ui.today.*`: 182 testes, apenas a falha preexistente de `TodayViewModelPersistTest` (a mesma reproduzida em `3df8d3d`).
+- `koverVerify` não fecha porque depende da suíte completa e esbarra nas duas falhas preexistentes: `TodayViewModelPersistTest > blocks swapping a session into a race date` e `TutorialSystemBackTest` (flake de ordem já documentado). Nenhuma delas é regressão desta fatia.
+- Sem dependência nova, sem migração, sem dado real no diff.
+
+### Pendente
+
+- Validar no aparelho: status/zona em 360 dp, 200%, TalkBack (“Zona 2, leve”) e tema claro.
+- Em 200%, labels das métricas do card ainda quebram (“DISTÂNCIA”, “INTENSIDADE”) e o dia “Dom” do plano quebra na coluna de 48 dp; são anteriores a esta fatia e ficam para `UX-HOJE-12`/revisão do grid.
+- O `v1` do header do plano continua quebrando em 200%; fica para `UX-HOJE-08`.
+
+### Próximo
+
+1. `UX-HOJE-03` (header da carga: número herói e delta de uma linha) ou `UX-HOJE-05` (hierarquia de ações do treino).
+2. Validar P0-01/P0-02 no aparelho antes de seguir.
+
+## Sessão 2026-11-29 — UI/UX do Hoje: PRD e P0-01 (grid do plano)
+
+**Objetivo:** registrar a auditoria visual da aba Hoje em uma PRD acionável e corrigir o primeiro P0, sem tocar em dados, regras ou copy de prescrição.
+
+### Concluído
+
+- **PRD `docs/PRD_HOJE_UI_UX_2026-11.md`:** 20 achados (`UX-HOJE-01..20`), 6 P0, 9 P1 e 5 P2, com evidência, requisito, aceite, arquivos prováveis, riscos, gates, decisões abertas e o que não fazer. A fonte visual são três capturas locais de 29/11/2026; nenhum dado real foi copiado para o repo.
+- **P0-01 — grid do plano da semana:** `PlanWeekCard` passou a usar dia (48 dp) + título (peso 1, 8 dp de folga, ellipsis) + duração (`widthIn(min = 56.dp)`, à direita); status em linha própria, sem empurrar a duração; sublinha/notas/Pular no mesmo bloco. Test tags novas para título e duração.
+- **Testes:** `TodayPlanTest > plan rows keep durations aligned regardless of status width` falha antes e passa depois; cobre três linhas com status de larguras diferentes. `TodayPlanTest`, `TodayScreenshotTest` e `verifyRoborazziDebug` verdes.
+- **Goldens novos:** `today-plan-adjusted-dark.png` e `today-plan-adjusted-narrow-200-dark.png` (título longo + status de larguras diferentes; a duração permanece intacta e o título ellipsiza); `today-plan-dark`/`light` estáveis.
+- **Docs:** `PROGRESS.md` e `ROADMAP.md` atualizados; a PRD marca P0-01 como implementado e mantém os demais abertos.
+
+### Gates
+
+- `TodayPlanTest` + `TodayScreenshotTest` verdes.
+- `:app:verifyRoborazziDebug --tests TodayScreenshotTest` verde.
+- `spotlessCheck`, `:app:assembleDebug` e `:app:lintDebug` verdes.
+- `./gradlew check` falhou por **duas falhas preexistentes, não relacionadas a esta fatia**:
+  - `TodayViewModelPersistTest > blocks swapping a session into a race date` — `NoSuchElementException` em `WeeklyPlanGenerator.selectTaperStridesDay`; reproduzido em worktree limpo de `3df8d3d`.
+  - `TutorialSystemBackTest` falhou na suíte completa, mas passou isolado (flake de ordem).
+- Nenhum dado real no diff; sem dependência nova; sem migração.
+
+### Pendente
+
+- Validar no aparelho com o usuário 0: plano com status em 360 dp e 200%, rolagem e TalkBack.
+- O golden de 200% mostrava o pill de status ainda muito grande e “Feito · verificado” em duas linhas; resolvido na sessão P0-02 com `McStatusLabel`.
+- O `v1` do header quebra em 200%; fica para `UX-HOJE-08`.
+
+### Próximo
+
+1. `UX-HOJE-02` (pill de zona) — concluído na sessão seguinte; depois `UX-HOJE-03` ou `UX-HOJE-05`.
+2. Validar a P0-01 no aparelho antes de acumular mudanças de layout.
 
 ## Sessão 2026-11-27 — Gap 7: visão de ciclo e prova (ADR 0072)
 
@@ -11894,3 +11960,5 @@ disponibilidade como teto — sem migração, dependência nova nem saltos quand
 | 16/11/2026 | Ciclo 4/S8: gate do dia no diário, `LOW_READINESS` e motivo auditável (C4-04); 983 testes de domínio |
 | 17/11/2026 | Ciclo 4/S8.1: reavaliação antes do `DONE` restaura a qualidade em nova versão; hash cobre prontidão/carga (C4-05); 985 testes de domínio |
 | 27/11/2026 | ADR 0071: auditoria completa de UX Writing (39 linhas críticas, 80 de melhoria), glossário canônico, voz por contexto e gate de jargão especificado; Ciclo 5 (F1–F9) aberto no Roadmap |
+| 29/11/2026 | PRD UI/UX Hoje (20 achados) e P0-01: grid do plano com colunas fixas, status em linha própria e goldens 100%/200% |
+| 29/11/2026 | P0-02: `McCompactPill` e `McStatusLabel`; zona de uma linha acima das métricas, status junto ao título e goldens 360 dp/200% |

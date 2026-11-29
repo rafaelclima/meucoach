@@ -1,6 +1,6 @@
 # ROADMAP.md — MeuCoach
 
-**Versão:** 1.85 · **Data:** 27/11/2026 · **Mudança:** ADR 0072 — visão de ciclo e prova: projeção somente leitura de 6 semanas ou até a prova, marcos de preparação/redução/prova, descarga confirmada/condicional e sheet no Hoje/Perfil. Nenhuma regra fisiológica nova; `weekly-plan-v12`/`daily-prescription-v9`/`macro-plan-v2` inalterados.
+**Versão:** 1.87 · **Data:** 29/11/2026 · **Mudança:** P0-02 da UI/UX do Hoje — pill de zona compacto de uma linha e status separado junto ao título; `McCompactPill`/`McStatusLabel` no design system. ADR 0072 (visão de ciclo e prova) segue como base; nenhuma regra fisiológica nova; `weekly-plan-v12`/`daily-prescription-v9`/`macro-plan-v2` inalterados.
 
 > Sem prazo. O critério é qualidade e confiança, não velocidade. Cada fase termina com build verde, testes e documentação atualizada.
 
@@ -250,6 +250,7 @@
 - [x] Conclusão com evidência (corrida vinculada ou “fiz sem registro”) e vínculo 1:1; descanso/doença encerram o dia (C1-04).
 - [x] Treino concluído: selo “Concluído”, resumo do que foi feito, plano como contexto e ações escondidas; “feito sem registro” explicado no card e no plano (08/11/2026).
 - [x] Sem streak: dias sem check-in não geram punição nem cobrança (princípio "sem culpa").
+- [x] PRD UI/UX Hoje (29/11/2026): 20 achados; P0-01 corrigido (dia/título/duração em colunas fixas, status em linha própria, goldens 100%/200%) e P0-02 corrigido (`McCompactPill` de uma linha para a zona acima das métricas, `McStatusLabel` junto ao título; goldens 360 dp/200%). Demais P0/P1/P2 abertos em `docs/PRD_HOJE_UI_UX_2026-11.md`.
 
 ### P1-07 · Tendências
 
