@@ -256,6 +256,19 @@ O resultado é uma tela que comunica um **relatório** de treino, não um **coac
 
 **Risco:** eixo adiciona altura; usar escala compacta ou labels diretos.
 
+**Status:** implementado em 29/11/2026.
+
+**Implementação:**
+- **Reprodução no HEAD (`74fddc2`):** os 5 testes novos de `TodayLoadChartTest` falharam no HEAD (sem `today-load-chart`, sem descrição acessível, traço lima de hoje, traços de 2 dp e semana zerada sem estado claro). O golden `today-plan-dark` antigo mostrava a fileira de traços com o traço lima de hoje (Sex, zerado). O defeito não estava corrigido.
+- **Decisão de componente:** `McBarChart` (Vico) **não coube** sem distorcer o contrato: com dias vazios como `null` o Vico corta o domínio de x e some com os labels das pontas (Seg/Dom no dado demo); com `0.0` ele renderiza eixos sem barras na semana toda zerada, sem estado vazio. O gráfico custom foi mantido e cumpre o mesmo contrato (eixo base, unidade, labels diretos, estado vazio, descrição acessível); `McCharts.kt` não mudou e nenhuma dependência entrou.
+- **Chart (`WeeklyLoadChart`, antes `WeeklyLoadBars`):** uma pergunta (“como a carga se distribui na semana?”). Linha de leitura “Carga por dia da semana, em km.”; labels diretos de valor (`tnum`) sobre cada barra, com o máximo em `textPrimary`; eixo base de 1 dp (`borderSubtle`); labels Seg–Dom, com hoje trocado pelo label **“Hoje”** em `textPrimary` (marcador separado do dado; cor nunca é o único sinal).
+- **Zero:** dia sem carga é slot vazio (espaço reservado com label), nunca barra de 2 dp. Semana toda zerada (header com dado da janela móvel, semana sem corrida) renderiza a moldura da semana + “Sem corridas nesta semana.” — sem duplicar o estado vazio do card (“Nenhuma corrida nesta semana”), que continua valendo quando não há dado nenhum.
+- **Escala/altura:** barras 16 dp, proporção relativa ao máximo (64 dp); a altura do gráfico continua 88 dp e a área da barra encolhe conforme a fonte (linha de valor computada via `fontScale`) em vez de cortar contra o card. Labels de dia e de valor têm tamanho visual limitado a ~14/15 sp em fontes grandes para caber no slot de ~35 dp em 360 dp; `TextAutoSize` não engajou sob Robolectric, então o cap é determinístico.
+- **Acessibilidade:** `contentDescription` único no gráfico (`mergeDescendants`): “Carga por dia da semana, em km. Seg: sem corrida. Ter: 4,2 km. … hoje (Sex): sem corrida. …”. Números tabulares; nada dependente só de cor (label “Hoje”).
+- **Testes:** `TodayLoadChartTest` (descrição com valores + unidade, hoje zerado sem barra — zero pixels lima no gráfico —, dias zerados sem traços, hoje com carga destacado, semana zerada com estado claro). `TodayLoadChartScreenshotTest` com 4 goldens: `today-load-chart-narrow-200-{dark,light}` (hoje zerado, 360 dp/200%) e `today-load-chart-empty-{dark,light}` (semana toda zerada).
+- **Goldens:** novos os 4 do gráfico; atualizados `today-plan-dark`, `today-plan-light` e `today-plan-adjusted-dark` após revisão visual (o gráfico entra no viewport). `today-dark/light`, `today-narrow-*`, `today-next-week-dark`, `today-race-*`, `today-checklist-dark`, `today-briefing-*`, `today-plan-adjusted-narrow-200-dark` e os goldens de carga (header) ficaram estáveis.
+- **Pendente:** validar no aparelho (TalkBack no gráfico, 360 dp, 200%, tema claro). O header número + delta não foi tocado; `UX-HOJE-05` segue aberto.
+
 ---
 
 #### UX-HOJE-05 — Card de treino com cinco ações e hierarquia invertida
@@ -692,20 +705,19 @@ Fechar com uma auditoria visual dark/light/200% e atualizar `DESIGN_SYSTEM.md` s
 
 ## 8. Próximo passo
 
-**UX-HOJE-01**, **UX-HOJE-02** e **UX-HOJE-03** foram implementados em 29/11/2026 (ver §2.1). A próxima tarefa recomendada é **UX-HOJE-04 — gráfico de carga sem escala, unidade e zero legível**, porque:
+**UX-HOJE-01**, **UX-HOJE-02**, **UX-HOJE-03** e **UX-HOJE-04** foram implementados em 29/11/2026 (ver §2.1). A próxima tarefa recomendada é **UX-HOJE-05 — hierarquia de ações do card de treino**, porque:
 
-- o header da carga agora está estável o suficiente para mover o foco para o gráfico;
-- o gráfico é o próximo P0 da mesma família e ainda não tem eixo, unidade, legenda nem estado zero legível;
-- o escopo continua independente de D1, D3 e D5, e D4 já está fechada.
+- o gráfico da carga agora tem leitura, unidade, zero legível e marcador de hoje; a família P0 do card de carga está fechada;
+- o card de treino é o P0 restante de maior impacto de fluxo e responde “o que faço agora?”;
+- o escopo depende de validar **D1** (estado de “Concluir treino”) com o usuário 0.
 
-A alternativa de maior impacto de fluxo é **UX-HOJE-05 — hierarquia de ações do card de treino**, mas ela exige validar D1 (estado de “Concluir treino”). Antes de acumular novas mudanças de layout, validar P0-01/P0-02/P0-03 no aparelho com o usuário 0.
+Antes de acumular novas mudanças de layout, validar P0-01 a P0-04 no aparelho com o usuário 0 (TalkBack no gráfico incluído).
 
-### 8.1 O que fica para UX-HOJE-04
+### 8.1 O que fica para UX-HOJE-05
 
-- Eixo/escala em km, unidade visível e uma frase de leitura.
-- Dias sem carga como track vazio, não barra de 2 dp; hoje separado do dado.
-- Semana toda zerada com estado vazio claro.
-- `contentDescription` com os valores diários.
-- Nenhuma mudança no header número + delta desta fatia; o `WeeklyLoadBars` não foi tocado.
+- Uma ação primária (“Iniciar”); “Trocar” secundária; “Como executar” terciária.
+- “Concluir” dependente de estado; validar D1 antes.
+- “Ver explicação” fundido ao “POR QUÊ” ou movido para o sheet.
+- CTA visível sem rolar pela rationale em 360×640 e 200%.
 
 Depois de cada fatia, atualizar `docs/PROGRESS.md` e `docs/ROADMAP.md` e registrar os goldens alterados.

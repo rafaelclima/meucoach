@@ -1,6 +1,39 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 29/11/2026 (UI/UX do Hoje; P0-01 grid, P0-02 pill de zona e P0-03 header da carga)
+**Atualizado:** 29/11/2026 (UI/UX do Hoje; P0-01 grid, P0-02 pill de zona, P0-03 header da carga e P0-04 gráfico da carga)
+
+## Sessão 2026-11-29 — UI/UX do Hoje: P0-04 gráfico da carga
+
+**Objetivo:** dar escala, unidade, zero legível e marcador de “hoje” ao gráfico de carga da semana, sem tocar no header (número + delta), em dados, prescrição, ciência ou copy que mude o treino.
+
+### Concluído
+
+- **Reprodução no HEAD `74fddc2`:** os 5 testes novos de `TodayLoadChartTest` falharam no HEAD — o gráfico não tinha `today-load-chart`, nem `contentDescription`, dias zerados viravam traços de 2 dp com `surfaceInset` e hoje zerado virava traço lima (parecia aba selecionada). O golden `today-plan-dark` antigo registrava a fileira de traços. O defeito não estava corrigido.
+- **Decisão de componente:** `McBarChart` (Vico) não coube — com dias vazios como `null` o domínio de x encurta e os labels das pontas (Seg/Dom) desaparecem; com `0.0` a semana toda zerada renderiza eixos sem barras e sem estado vazio. O gráfico custom foi mantido e cumpre o mesmo contrato; `McCharts.kt` não mudou; nenhuma dependência nova.
+- **`WeeklyLoadChart` (antes `WeeklyLoadBars`):** uma pergunta (“como a carga se distribui na semana?”); linha de leitura “Carga por dia da semana, em km.”; labels diretos de valor com `tnum` (máximo em `textPrimary`); eixo base 1 dp `borderSubtle`; slot vazio para dia sem carga; hoje vira label “Hoje” em `textPrimary` — marcador separado do dado, nada de barra de 2 dp. Semana toda zerada (janela móvel com dado, semana sem corrida) mostra a moldura da semana + “Sem corridas nesta semana.”, sem duplicar o estado vazio do card.
+- **200%:** o primeiro golden capturou os labels de dia quebrando e cortando (“Se/g”, “Hoj/e”) e `TextAutoSize` não engajou sob Robolectric. Corrigido com cap determinístico de tamanho visual (~14 sp para dias, ~15 sp para valores) e linha de altura calculada por `fontScale`; a área de barra encolhe conforme a fonte em vez de cortar contra o card.
+- **Acessibilidade:** um único `contentDescription` no gráfico (`mergeDescendants`): “Carga por dia da semana, em km. Seg: sem corrida. Ter: 4,2 km. … hoje (Sex): sem corrida. …”.
+- **Testes:** `TodayLoadChartTest` (5 testes: descrição com valores + unidade, hoje zerado sem barra com zero pixels lima, dias zerados como espaço reservado, hoje com carga destacado e descrito, semana zerada com estado claro) e `TodayLoadChartScreenshotTest` (4 goldens). Suites do Hoje (`TodayPlanTest`, `TodayScreenshotTest`, `TodayWorkoutHeaderTest`, `TodayLoadHeaderTest`, `TodayLoadDeltaCopyTest`, `TodayLoadScreenshotTest`) verdes.
+- **Goldens:** novos `today-load-chart-narrow-200-{dark,light}` (hoje zerado, 360 dp/200%) e `today-load-chart-empty-{dark,light}` (semana toda zerada); atualizados `today-plan-dark`, `today-plan-light` e `today-plan-adjusted-dark` após revisão visual. Os demais goldens do Hoje e os de carga (header) ficaram estáveis.
+- **Docs:** PRD §UX-HOJE-04 e §8, `DESIGN_SYSTEM.md` (§8.1 regra 13 + §8.2 linha/nota do gráfico), `ROADMAP.md` (v1.89) e `TESTING.md` atualizados.
+
+### Gates
+
+- `:app:testDebugUnitTest` para as suites do Hoje + `TodayLoadChartTest` verdes.
+- `:app:verifyRoborazziDebug --tests TodayScreenshotTest` verde; `verifyRoborazziDebug` completo confirmou zero drift de golden.
+- `spotlessCheck`, `:app:assembleDebug` e `:app:lintDebug` verdes.
+- As falhas preexistentes seguem fora desta fatia: `TodayViewModelPersistTest > blocks swapping a session into a race date` (`NoSuchElementException` em `WeeklyPlanGenerator.selectTaperStridesDay`) e `TutorialSystemBackTest` (flake de ordem). `check` e `koverVerify` não fecham por causa delas.
+- Sem dependência nova, sem migração, sem dado real no diff.
+
+### Pendente
+
+- Validar no aparelho: TalkBack no gráfico (descrição com valores diários), 360 dp, 200% e tema claro.
+- Em 200%, os labels das métricas (“DISTÂNCIA”, “INTENSIDADE”) e o dia “Dom” do plano ainda quebram; seguem para `UX-HOJE-12`/revisão do grid.
+
+### Próximo
+
+1. `UX-HOJE-05` (hierarquia de ações do treino) — depende de validar D1 (“Concluir treino”) com o usuário 0.
+2. Validar P0-01 a P0-04 no aparelho antes de acumular mudanças de layout.
 
 ## Sessão 2026-11-29 — UI/UX do Hoje: P0-03 cabeçalho da carga
 

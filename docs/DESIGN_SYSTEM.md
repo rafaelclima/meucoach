@@ -345,12 +345,17 @@ Regra normativa para **todo** campo de data, hora ou duração do app
     (FC de repouso, HRV, economia), uma nota **logo abaixo do gráfico** diz “Escala ampliada (X a Y
     unidade) para destacar diferenças pequenas”; o eixo carrega a unidade. Sono e SpO₂ usam faixas
     fixas com alvo.
+13. **Zero não é dado em barras.** Um dia/período sem carga usa slot vazio (espaço reservado com
+    rótulo), nunca barra ou traço de 2 dp; um marcador de “hoje/atual” é label, ponto ou underline,
+    separado do dado — nunca uma barra colorida mínima que pareça aba selecionada. Toda barra de
+    dado tem valor direto ou está no `contentDescription`; a unidade aparece na leitura do gráfico.
 
 ### 8.2 Gráficos por tela
 
 | Tela | Gráfico | Pergunta |
 |---|---|---|
 | Hoje | Gauge de prontidão | "Como estou hoje?" |
+| Hoje | Carga por dia da semana (barras 7 dias) | "Como a carga se distribui na semana?" |
 | Hoje | Iniciar/Trocar treino | "O que faço agora?" |
 | Hoje | Explicação do treino | "Por que este treino?" |
 | Check-in | Histórico Hooper | "Como estive?" |
@@ -368,6 +373,13 @@ Regra normativa para **todo** campo de data, hora ou duração do app
 | Tendências | Heatmap de consistência | "Mantive o hábito?" |
 | Saúde | Sono, FC de repouso, HRV e SpO₂ | "Como estou recuperando?" |
 | Saúde | Histórico de prontidão | "Como evoluí nos últimos dias?" |
+
+Gráfico de carga por dia (Hoje): componente custom (`WeeklyLoadChart`), não `McBarChart` — com
+dias vazios o Vico corta o domínio de x e some com os rótulos das pontas. Contrato: linha de
+leitura com a unidade (“em km”), valor direto sobre cada barra com `tnum`, slot vazio para dia sem
+carga, label “Hoje” como marcador, estado vazio para a semana toda zerada e um único
+`contentDescription` com os valores diários. Em fontes grandes, os rótulos do gráfico têm tamanho
+visual limitado (~14–15 sp) para caber no slot; os valores completos ficam na descrição.
 
 ### 8.3 Paleta de séries
 

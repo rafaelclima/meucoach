@@ -185,6 +185,8 @@ Evidência atual (26/11/2026, após D3–D6, Fatias 1–7 e correção de 200%):
 - `TodayPlanTest`: card do plano semanal na tela Hoje.
 - `TodayLoadHeaderTest` (P0-03): em 360 dp/200%, número e unidade na mesma linha de base, delta abaixo e de uma linha com `tnum`, altura do chip ≤36 dp, direções/descrições de aumento/queda/estável, calibração e delta longo; `TodayLoadDeltaCopyTest` cobre a copy e o arredondamento.
 - `TodayLoadScreenshotTest`: goldens focados do header da carga em 360 dp/200% dark e light.
+- `TodayLoadChartTest` (P0-04): contrato do gráfico de carga — `contentDescription` único com os valores diários e a unidade, hoje zerado marcado pelo label “Hoje” e sem barra (zero pixels lima no gráfico), dias zerados como slot vazio (nenhuma barra <8 dp, contagem de barras = dias com carga), hoje com carga destacado e descrito, e semana toda zerada com estado claro “Sem corridas nesta semana.” em vez de traços.
+- `TodayLoadChartScreenshotTest`: goldens focados do gráfico — `today-load-chart-narrow-200-{dark,light}` (360 dp/200%, hoje zerado) e `today-load-chart-empty-{dark,light}` (semana toda zerada).
 - `TodayReplanTest`: selo de versão, botão explícito, diff “o que mudou” e aceitar/recusar/suprimir na tela Hoje.
 - `SessionBriefingEngineTest`: fidelidade de cada campo à prescrição, determinismo, RPE sem calibração, ausência de blocos/intervalos/alternativas, `DONE`/`CLOSED` sem briefing, downgrade `QUALITY → EASY` e IDs preservados.
 - `RaceEventTest`: distâncias suportadas, estados, `resolvedAt`, vínculo só em `COMPLETED` e data passada ainda `PLANNED`.
@@ -428,13 +430,15 @@ Screenshots atuais (124 goldens em `app/src/test/screenshots/`, Roborazzi + Robo
 | Onboarding | `onboarding-dark`, `onboarding-light`, `onboarding-goal-dark`, `onboarding-routine-dark` |
 | Perfil | `profile-dark`, `profile-light`, `profile-health-dark`, `profile-health-light`, `profile-race-dark`, `profile-race-light` |
 | Story | `story-frame-dark`, `story-frame-logo-dark`, `story-final-dark`, `story-map-dark`, `story-final-map-dark`, `story-card-verdict-dark`, `story-final-verdict-dark`, `story-avatar-dark` |
-| Hoje | `today-dark`, `today-light`, `today-narrow-dark`, `today-narrow-200-dark`, `today-checklist-dark`, `today-plan-dark`, `today-plan-light`, `today-next-week-dark`, `today-briefing-dark`, `today-briefing-light`, `today-race-dark`, `today-race-light`, `today-race-narrow-dark`, `today-load-header-narrow-200-dark`, `today-load-header-narrow-200-light` |
+| Hoje | `today-dark`, `today-light`, `today-narrow-dark`, `today-narrow-200-dark`, `today-checklist-dark`, `today-plan-dark`, `today-plan-light`, `today-next-week-dark`, `today-briefing-dark`, `today-briefing-light`, `today-race-dark`, `today-race-light`, `today-race-narrow-dark`, `today-load-header-narrow-200-dark`, `today-load-header-narrow-200-light`, `today-load-chart-narrow-200-dark`, `today-load-chart-narrow-200-light`, `today-load-chart-empty-dark`, `today-load-chart-empty-light` |
 | Replanejamento | `replan-dark`, `replan-light` |
 | Tendências | `trends-dark`, `trends-light`, `trends-charts-dark`, `trends-volume-dark`, `trends-efficiency-dark`, `trends-readiness-dark` |
 | Revisão semanal | `trends-weekly-review-dark`, `trends-weekly-review-light`, `trends-weekly-review-narrow-dark` |
 | Tutorial | `tutorial-dark`, `tutorial-light`, `tutorial-2-dark`, `tutorial-2-light`, `tutorial-3-dark`, `tutorial-3-light` |
 
 Goldens de P0-03 (29/11/2026): `today-load-header-narrow-200-{dark,light}` focam o card de carga em 360 dp/200% (número + unidade na mesma linha de base e delta neutro de uma linha); `today-plan-{dark,light}`, `today-plan-adjusted-dark` e `today-next-week-dark` foram regravados após revisão visual porque mostram o mesmo card. `today-{dark,light}`, `today-narrow-*`, `today-briefing-*` e os goldens de prova permaneceram estáveis.
+
+Goldens de P0-04 (29/11/2026): `today-load-chart-narrow-200-{dark,light}` (360 dp/200%, dia de hoje zerado) e `today-load-chart-empty-{dark,light}` (semana toda zerada) capturam o nó do gráfico; `today-plan-{dark,light}` e `today-plan-adjusted-dark` foram regravados após revisão visual porque o gráfico entrou no viewport. Os demais goldens do Hoje e os de carga (header) permaneceram estáveis. O golden 200% também documenta o cap de tamanho dos rótulos do gráfico (um dia inteiro com labels cortados virou regressão durante a implementação).
 
 `./gradlew :app:recordRoborazziDebug` atualiza os goldens;
 `./gradlew :app:verifyRoborazziDebug --tests "*ScreenshotTest"` falha se a tela mudar.

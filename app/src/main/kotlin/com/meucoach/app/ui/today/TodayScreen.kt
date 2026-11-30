@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -54,10 +55,13 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.meucoach.app.ui.common.ProfileAvatar
 import com.meucoach.app.ui.common.readinessLabel
 import com.meucoach.app.ui.firstrun.FirstRunTipCard
@@ -947,6 +951,9 @@ private val WORKOUT_ZONE_PATTERN = Regex("""Z(\d)""")
 
 private val LoadDeltaTextStyle = McTextStyles.caption.copy(fontFeatureSettings = "tnum")
 
+/** Bar values use tabular figures so day columns align numerically. */
+private val LoadChartValueStyle = McTextStyles.caption.copy(fontFeatureSettings = "tnum")
+
 /** Zone colour follows the zone itself; the label remains the source of meaning. */
 private fun workoutZoneColor(zone: String, colors: McColors): Color =
     when (WORKOUT_ZONE_PATTERN.find(zone)?.groupValues?.get(1)) {
@@ -1048,9 +1055,9 @@ private fun WeeklyLoadCard(state: TodayUiState, onTrendsClick: () -> Unit) {
                 acwrReliable = state.acwrReliable,
             )
         }
-        if (state.days.any { it.loadKm > 0.0 }) {
+        if (state.days.isNotEmpty()) {
             Spacer(modifier = Modifier.height(16.dp))
-            WeeklyLoadBars(days = state.days)
+            WeeklyLoadChart(days = state.days)
         }
         if (hasLoad) {
             Spacer(modifier = Modifier.height(12.dp))
@@ -1187,54 +1194,155 @@ internal fun loadDeltaCopy(acwr: Double): LoadDeltaCopy {
     )
 }
 
+/**
+ * Weekly-load chart (UX-HOJE-04). It answers one question: how the load is
+ * distributed across the week. Direct km labels carry the unit, a day without
+ * load keeps its reserved slot instead of a tick-like bar, and "Hoje" is a
+ * label marker separate from the data, never a coloured dash.
+ */
 @Composable
-private fun WeeklyLoadBars(days: List<DayLoadUi>) {
+private fun WeeklyLoadChart(days: List<DayLoadUi>) {
     val colors = McTheme.colors
-    val maxLoad = days.maxOfOrNull { it.loadKm }?.coerceAtLeast(1.0) ?: 1.0
-    Row(
+    val maxLoad = days.maxOf { it.loadKm }.coerceAtLeast(1.0)
+    val hasAnyLoad = days.any { it.loadKm > 0.0 }
+    // Labels must fit the ~35 dp slot of a 360 dp screen at any font scale, so
+    // their visual size grows with fontScale only up to ~15 sp ("Hoje", the
+    // widest label, needs ~2.2 em). The full values stay in the chart
+    // description for TalkBack.
+    val fontScale = LocalDensity.current.fontScale
+    val valueFontSize = minOf(12f, 15f / fontScale)
+    val valueStyle = LoadChartValueStyle.copy(
+        fontSize = valueFontSize.sp,
+        lineHeight = (valueFontSize * 16f / 12f).sp,
+    )
+    val dayLabelFontSize = minOf(11f, 14f / fontScale)
+    val dayLabelStyle = MaterialTheme.typography.labelSmall.copy(
+        fontSize = dayLabelFontSize.sp,
+        lineHeight = (dayLabelFontSize * 14f / 11f).sp,
+    )
+    // The value label sits inside the chart area, so the tallest bar shrinks at
+    // large font scales instead of clipping against the card.
+    val labelLineHeight = with(LocalDensity.current) { valueStyle.lineHeight.toDp() }
+    val barMaxHeight = (ChartHeight - labelLineHeight - 6.dp).coerceAtMost(64.dp)
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .height(88.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.Bottom,
+            .testTag("today-load-chart")
+            .semantics(mergeDescendants = true) {
+                contentDescription = loadChartDescription(days)
+            },
     ) {
-        days.forEach { day ->
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                    contentAlignment = Alignment.BottomCenter,
+        Text(
+            text = "Carga por dia da semana, em km.",
+            style = McTextStyles.caption,
+            color = colors.textSecondary,
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        Box(modifier = Modifier.fillMaxWidth().height(ChartHeight)) {
+            if (hasAnyLoad) {
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .width(16.dp)
-                            .height(maxOf(2.0, day.loadKm / maxLoad * 64.0).dp)
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(
-                                when {
-                                    day.isToday -> colors.accent
-                                    day.loadKm > 0.0 -> colors.borderStrong
-                                    else -> colors.surfaceInset
-                                },
-                            ),
+                    days.forEach { day ->
+                        LoadDayBars(
+                            day = day,
+                            maxLoad = maxLoad,
+                            barMaxHeight = barMaxHeight,
+                            isMax = day.loadKm == maxLoad,
+                            valueStyle = valueStyle,
+                        )
+                    }
+                }
+            } else {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text(
+                        text = "Sem corridas nesta semana.",
+                        style = McTextStyles.caption,
+                        color = colors.textTertiary,
                     )
                 }
-                Spacer(modifier = Modifier.height(6.dp))
+            }
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(colors.borderSubtle),
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        val dayLabelLineHeight = with(LocalDensity.current) { dayLabelStyle.lineHeight.toDp() }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(dayLabelLineHeight),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            days.forEach { day ->
                 Text(
-                    text = day.label,
-                    style = MaterialTheme.typography.labelSmall,
+                    text = if (day.isToday) "Hoje" else day.label,
+                    style = dayLabelStyle,
                     color = if (day.isToday) colors.textPrimary else colors.textTertiary,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    modifier = Modifier
+                        .weight(1f)
+                        .then(if (day.isToday) Modifier.testTag("today-load-today-label") else Modifier),
                 )
             }
         }
     }
 }
+
+@Composable
+private fun RowScope.LoadDayBars(
+    day: DayLoadUi,
+    maxLoad: Double,
+    barMaxHeight: Dp,
+    isMax: Boolean,
+    valueStyle: TextStyle,
+) {
+    val colors = McTheme.colors
+    Box(
+        modifier = Modifier
+            .weight(1f)
+            .fillMaxHeight(),
+        contentAlignment = Alignment.BottomCenter,
+    ) {
+        if (day.loadKm > 0.0) {
+            val barHeight = barMaxHeight * (day.loadKm / maxLoad).toFloat()
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = formatDecimal(day.loadKm),
+                    style = valueStyle,
+                    color = if (isMax) colors.textPrimary else colors.textSecondary,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Box(
+                    modifier = Modifier
+                        .width(16.dp)
+                        .height(barHeight)
+                        .clip(RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp))
+                        .background(if (day.isToday) colors.accent else colors.borderStrong)
+                        .testTag("today-load-bar"),
+                )
+            }
+        }
+    }
+}
+
+internal fun loadChartDescription(days: List<DayLoadUi>): String {
+    if (days.isEmpty()) return "Carga por dia da semana, em km."
+    val perDay = days.joinToString(separator = ". ") { day ->
+        val name = if (day.isToday) "hoje (${day.label})" else day.label
+        if (day.loadKm > 0.0) "$name: ${formatDecimal(day.loadKm)} km" else "$name: sem corrida"
+    }
+    return "Carga por dia da semana, em km. $perDay."
+}
+
+private val ChartHeight = 88.dp
 
 @Composable
 private fun CheckInCard(done: Boolean, onCheckInClick: () -> Unit) {

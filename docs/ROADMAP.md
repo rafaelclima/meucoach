@@ -1,6 +1,6 @@
 # ROADMAP.md — MeuCoach
 
-**Versão:** 1.88 · **Data:** 29/11/2026 · **Mudança:** P0-03 da UI/UX do Hoje — header da carga com número/unidade na mesma linha de base, delta neutro de uma linha com seta e descrição acessível; `McCompactPill` ganhou ícone opcional. ADR 0072 (visão de ciclo e prova) segue como base; nenhuma regra fisiológica nova; `weekly-plan-v12`/`daily-prescription-v9`/`macro-plan-v2` inalterados.
+**Versão:** 1.89 · **Data:** 29/11/2026 · **Mudança:** P0-04 da UI/UX do Hoje — gráfico de carga com leitura de uma linha, unidade em km, valores diretos por barra, zero como slot vazio (fim dos traços de 2 dp), “Hoje” como marcador separado do dado, estado vazio para a semana toda zerada e descrição acessível com os valores diários. Nenhuma regra fisiológica nova; `weekly-plan-v12`/`daily-prescription-v9`/`macro-plan-v2` inalterados.
 
 > Sem prazo. O critério é qualidade e confiança, não velocidade. Cada fase termina com build verde, testes e documentação atualizada.
 
@@ -250,7 +250,7 @@
 - [x] Conclusão com evidência (corrida vinculada ou “fiz sem registro”) e vínculo 1:1; descanso/doença encerram o dia (C1-04).
 - [x] Treino concluído: selo “Concluído”, resumo do que foi feito, plano como contexto e ações escondidas; “feito sem registro” explicado no card e no plano (08/11/2026).
 - [x] Sem streak: dias sem check-in não geram punição nem cobrança (princípio "sem culpa").
-- [x] PRD UI/UX Hoje (29/11/2026): 20 achados; P0-01 corrigido (dia/título/duração em colunas fixas, status em linha própria, goldens 100%/200%), P0-02 corrigido (`McCompactPill` de uma linha para a zona acima das métricas, `McStatusLabel` junto ao título; goldens 360 dp/200%) e P0-03 corrigido (número + unidade na mesma linha de base, delta neutro de uma linha abaixo com seta, descrição acessível; goldens 360 dp/200% dark/light). Demais P0/P1/P2 abertos em `docs/PRD_HOJE_UI_UX_2026-11.md`.
+- [x] PRD UI/UX Hoje (29/11/2026): 20 achados; P0-01 corrigido (dia/título/duração em colunas fixas, status em linha própria, goldens 100%/200%), P0-02 corrigido (`McCompactPill` de uma linha para a zona acima das métricas, `McStatusLabel` junto ao título; goldens 360 dp/200%), P0-03 corrigido (número + unidade na mesma linha de base, delta neutro de uma linha abaixo com seta, descrição acessível; goldens 360 dp/200% dark/light) e P0-04 corrigido (gráfico de carga com leitura, unidade em km, valores diretos, zero como slot vazio, “Hoje” marcador separado do dado, semana zerada com estado claro e descrição acessível; goldens do gráfico em 360 dp/200% e semana vazia). Demais P0/P1/P2 abertos em `docs/PRD_HOJE_UI_UX_2026-11.md`.
 
 ### P1-07 · Tendências
 
