@@ -1,6 +1,6 @@
 # ROADMAP.md — MeuCoach
 
-**Versão:** 1.97 · **Data:** 30/11/2026 · **Mudança:** P1-12 da UI/UX do Hoje (UX-HOJE-12) — métricas Base/Fadiga/Balanço com unidade “carga” em linha própria, hints curtos com espaço inquebrável (`média 42 d`/`média 7 d`), divisores entre colunas, `labelMaxLines`/`hintMaxLines` no `McStat`; `TodayLoadMetricsTest` verde; 3 goldens do plano regravados. Nenhuma regra fisiológica nova; `weekly-plan-v12`/`daily-prescription-v9`/`macro-plan-v2` inalterados.
+**Versão:** 1.98 · **Data:** 30/11/2026 · **Mudança:** P1-13 da UI/UX do Hoje (UX-HOJE-13) — matriz de cor (POR QUÊ em `textSecondary`, pills de fase/evento com texto `textPrimary`, ícone de corrida em `textSecondary`, `checkin-action` em `textSecondary`, TSB em `warning` só quando negativo); `TodayColorRolesTest` verde; 6 goldens regravados. Nenhuma regra fisiológica nova; `weekly-plan-v12`/`daily-prescription-v9`/`macro-plan-v2` inalterados.
 
 > Sem prazo. O critério é qualidade e confiança, não velocidade. Cada fase termina com build verde, testes e documentação atualizada.
 

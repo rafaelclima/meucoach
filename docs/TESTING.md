@@ -1,6 +1,6 @@
 # TESTING.md — MeuCoach
 
-**Versão:** 1.29 · **Data:** 30/11/2026 · P1-12 (UX-HOJE-12) soma `TodayLoadMetricsTest` (5 testes) à base do ADR 0072; flakes conhecidos documentados (§10.1).
+**Versão:** 1.30 · **Data:** 30/11/2026 · P1-13 (UX-HOJE-13) soma `TodayColorRolesTest` (6 testes) à base do ADR 0072; flakes conhecidos documentados (§10.1).
 
 ## 1. Princípios
 
@@ -196,6 +196,7 @@ Evidência atual (26/11/2026, após D3–D6, Fatias 1–7 e correção de 200%):
 - `PlanRationaleTruncateTest` (P1-11, UX-HOJE-11): `truncatePlanRationalePreview` — curto íntegro, orçamento exato, longo em fim de frase, preferência pela última frase, primeira frase minúscula sem preview minúsculo, fronteira de palavra sem frase, nunca mid-word e trim.
 - `TodayPlanRationaleTest` (P1-11, UX-HOJE-11): divisória `plan-rationale-divider` + overline “RESUMO DA SEMANA”; preview colapsado `plan-rationale` em fronteira de palavra/frase (longo some do layout); “Ver mais” expande para o texto completo sem perder as linhas e “Ver menos” volta ao preview; curto mostra tudo sem toggle mas com separação.
 - `TodayLoadMetricsTest` (P1-12, UX-HOJE-12): unidade “carga” em linha própria por coluna (3 nós exatos), hints curtos com NBSP (`média 42 d`/`média 7 d`) + ausência dos longos, 2 divisores `load-metrics-divider` na linha, hints visíveis a 200% e `tnum` em metric/overline. Falha 2/2 no HEAD `13e3f4c` antes da correção (reprovisório removido).
+- `TodayColorRolesTest` (P1-13, UX-HOJE-13): `loadBalanceColor` (neg → alerta; zero/pos/ausente → neutro), AA de `textPrimary` sobre `accentSoft` nas duas marcas, pill de fase como texto, `checkin-action` com seta + 48 dp, POR QUÊ como texto. Falha no HEAD `ecee73c` antes da correção (provisório TDD removido).
 - `SessionBriefingEngineTest`: fidelidade de cada campo à prescrição, determinismo, RPE sem calibração, ausência de blocos/intervalos/alternativas, `DONE`/`CLOSED` sem briefing, downgrade `QUALITY → EASY` e IDs preservados.
 - `RaceEventTest`: distâncias suportadas, estados, `resolvedAt`, vínculo só em `COMPLETED` e data passada ainda `PLANNED`.
 - `TodayDecisionResolverTest`: treino × competição, evento terminal no dia, ausência de decisão e data divergente.
@@ -463,6 +464,8 @@ Goldens de P1-10 (30/11/2026, UX-HOJE-10): 16 do `TodayScreenshotTest` (`today-d
 Goldens de P1-11 (30/11/2026, UX-HOJE-11): `today-plan-dark/light`, `today-plan-adjusted-dark/narrow-200-dark` e `today-next-week-dark` (só o plano acima) regravados após revisão visual (divisor + overline “RESUMO DA SEMANA”; rationale curto por inteiro, sem colisão/corte; 200% termina em palavra completa). `replan-dark/light`, `today-dark/light`, `today-narrow-*`, `today-race-*`, `today-briefing-*`, `today-load-*`, `today-workout-header-*` e `today-cycle-summary-dark` intactos.
 
 Goldens de P1-12 (30/11/2026, UX-HOJE-12): `today-plan-dark/light` e `today-plan-adjusted-dark` regravados após revisão visual (só métricas: rótulos curtos, unidade “carga” em linha própria, hints de 1 linha, divisores; baselines alinhados, sem colisão/corte). `today-plan-adjusted-narrow-200-dark` (métricas fora do viewport), `today-next-week-dark`, `replan-*`, `today-dark/light`, `today-narrow-*`, `today-race-*`, `today-briefing-*`, `today-load-*`, `today-workout-header-*` e `today-cycle-summary-dark` intactos.
+
+Goldens de P1-13 (30/11/2026, UX-HOJE-13): `today-dark/light`, `today-narrow-dark`, `today-next-week-dark` (Prévia) e `today-workout-header-narrow-dark/light` (POR QUÊ) regravados após revisão visual contra a matriz (só cor de texto/ícone; sem colisão/corte). `replan-*`, `today-plan-*`, `today-race-*`, `today-briefing-*`, `today-load-*` e `today-cycle-summary-dark` intactos.
 
 `./gradlew :app:recordRoborazziDebug` atualiza os goldens;
 `./gradlew :app:verifyRoborazziDebug --tests "*ScreenshotTest"` falha se a tela mudar.

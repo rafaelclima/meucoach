@@ -898,7 +898,9 @@ private fun NextWorkoutCard(
             )
             Spacer(modifier = Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(text = "POR QUÊ", style = McTextStyles.overline, color = colors.accentText)
+                // UX-HOJE-13: o rótulo nunca usa lima decorativa (textSecondary); a barra lima
+                // ao lado é identidade preservada (§0.4) e a altura fixa é da UX-HOJE-20.
+                Text(text = "POR QUÊ", style = McTextStyles.overline, color = colors.textSecondary)
                 Spacer(modifier = Modifier.height(3.dp))
                 Text(
                     text = workout.rationale,
@@ -1141,7 +1143,8 @@ private fun WeeklyLoadCard(state: TodayUiState, onTrendsClick: () -> Unit) {
                     unitBelowValue = "carga",
                     hint = "base − fadiga",
                     modifier = Modifier.weight(1f),
-                    valueColor = colors.warning,
+                    // UX-HOJE-13: warning só para atenção (balanço negativo = descanso, não força).
+                    valueColor = loadBalanceColor(state.tsb, normal = colors.textPrimary, alert = colors.warning),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     labelMaxLines = 2,
                     hintMaxLines = 2,
@@ -1437,6 +1440,8 @@ private fun CheckInCard(done: Boolean, onCheckInClick: () -> Unit) {
                 text = if (done) "Revisar" else "Fazer",
                 onClick = onCheckInClick,
                 trailingArrow = true,
+                // UX-HOJE-13 (lacuna da P1-10): navegação com seta usa textSecondary, nunca lima.
+                contentColor = colors.textSecondary,
                 modifier = Modifier.widthIn(min = 72.dp).heightIn(min = 48.dp).testTag("checkin-action"),
             )
         }
@@ -1463,7 +1468,8 @@ private fun NextWeekPreviewCard(plan: WeeklyPlan) {
             McPill(
                 text = "Prévia",
                 containerColor = colors.accentSoft,
-                contentColor = colors.accentText,
+                // UX-HOJE-13: fundo accentSoft permitido para fase; texto nunca em lima.
+                contentColor = colors.textPrimary,
             )
         }
         Spacer(modifier = Modifier.height(6.dp))
@@ -1708,7 +1714,8 @@ private fun PlanWeekCard(
                             com.meucoach.app.ui.common.raceStatusLabel(it.status)
                         } ?: "Evento",
                         containerColor = colors.accentSoft,
-                        contentColor = colors.accentText,
+                        // UX-HOJE-13: texto de fase/evento nunca em lima; neutro, sem inventar status.
+                        contentColor = colors.textPrimary,
                     )
                 }
                 return@forEachIndexed
@@ -2712,7 +2719,8 @@ private fun RecentActivityCard(activity: RecentActivityUi, onClick: () -> Unit) 
                     imageVector = Icons.AutoMirrored.Outlined.DirectionsRun,
                     contentDescription = null,
                     modifier = Modifier.size(22.dp),
-                    tint = colors.accentText,
+                    // UX-HOJE-13: ícone decorativo usa textSecondary; lima é ação/seleção/progresso.
+                    tint = colors.textSecondary,
                 )
             }
             Spacer(modifier = Modifier.width(12.dp))
@@ -2794,3 +2802,10 @@ private fun TodayScreenLightPreview() {
 private val PLAN_LOCALE = Locale.forLanguageTag("pt-BR")
 
 private const val NO_VALUE = "—"
+
+/**
+ * UX-HOJE-13: a cor do balanço segue a matriz — `warning` só para atenção (balanço negativo
+ * pede descanso, não força); valor ausente, zero ou positivo usa a cor neutra.
+ */
+internal fun loadBalanceColor(tsb: Int?, normal: Color, alert: Color): Color =
+    if (tsb != null && tsb < 0) alert else normal

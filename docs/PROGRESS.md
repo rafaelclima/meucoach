@@ -1,6 +1,36 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 30/11/2026 (UI/UX do Hoje; P1-12 métricas UX-HOJE-12)
+**Atualizado:** 30/11/2026 (UI/UX do Hoje; P1-13 matriz de cor UX-HOJE-13)
+
+## Sessão 2026-11-30 — UI/UX do Hoje: P1-13 papéis de cor sobrecarregados (UX-HOJE-13)
+
+**Objetivo:** aplicar a matriz de cor (lima só ação/seleção; warning só atenção; fase com texto neutro) sem mudar dados, prescrição, regras, ciência ou copy de treino.
+
+### Concluído
+
+- **Reprodução no HEAD `ecee73c`:** provisório `LoadBalanceColorReproTest` (TDD) falhou no HEAD (`UNRESOLVED_REFERENCE`); cinco usos decorativos de `accentText` confirmados por inspeção (POR QUÊ, pills `Prévia`/prova, ícone de corrida, `checkin-action` lima + seta — lacuna da P1-10) e TSB sempre `warning`. **Não reproduzem** (§1.1): delta neutro, zona com label, links na política, seleção em lima, statuses. Provisório removido após virar teste definitivo.
+- **Matriz:** POR QUÊ em `textSecondary` (barra lima preservada, §0.4); pills `Prévia`/prova com texto `textPrimary` sobre `accentSoft`; ícone de corrida em `textSecondary`; `checkin-action` em `textSecondary` com seta; TSB via `loadBalanceColor(tsb)` (`warning` só se negativo).
+- **Mantidos:** barra lima do "Hoje" (foco/seleção + label), TSB negativo em `warning` (atenção legítima), `CheckInCardVariant.ACCENT` (UX-HOJE-16, P2 aberta).
+- **Testes:** `TodayColorRolesTest` novo e verde (6 testes); Hoje/Coach/replan, `TodayLinksPolicyTest` e vocabulário verdes.
+- **Goldens:** regravados após revisão contra a matriz (só cor de texto/ícone): `today-dark/light`, `today-narrow-dark`, `today-next-week-dark`, `today-workout-header-narrow-dark/light`. `replan-*`, `today-plan-*` e demais intactos.
+- **Docs:** PRD §UX-HOJE-13 + §0.3/§8 (v0.12, próximo: UX-HOJE-14), `DESIGN_SYSTEM.md` v2.3 (§3.5 pills de fase), `ROADMAP.md` v1.98, `TESTING.md` (novo teste + goldens).
+
+### Gates
+
+- `TodayColorRolesTest`, `TodayPlanTest`, `TodayReplanTest`, suites do Hoje/Coach/replan e vocabulário verdes.
+- `:app:verifyRoborazziDebug --tests TodayScreenshotTest --tests ReplanScreenshotTest` verde após regravar; `spotlessCheck`, `:app:assembleDebug` e `:app:lintDebug` verdes.
+- Preexistentes seguem fora desta fatia: `TodayViewModelPersistTest`, `TutorialSystemBackTest` (flake de ordem) e `TodayLoadChartScreenshotTest narrow-200` (passa isolado). `check`/`koverVerify` não fecham por causa delas.
+- Sem dependência nova, sem migração, sem dado real no diff.
+
+### Pendente
+
+- Validar no aparelho: matriz de cor, 200%, TalkBack, tema claro.
+- UX-HOJE-14 (“Planejado” antes do treino real) é o próximo P1.
+
+### Próximo
+
+1. `UX-HOJE-14` (título real primeiro, planejado como contexto).
+2. Validar P1-13 no aparelho antes de acumular mudanças.
 
 ## Sessão 2026-11-30 — UI/UX do Hoje: P1-12 métricas sem unidade e hints (UX-HOJE-12)
 
