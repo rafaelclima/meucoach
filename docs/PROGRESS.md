@@ -1,6 +1,35 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 30/11/2026 (UI/UX do Hoje; P2-19 microcopy UX-HOJE-19)
+**Atualizado:** 30/11/2026 (UI/UX do Hoje; P2-20 barra do POR QUÊ UX-HOJE-20 — PRD completa 20/20)
+
+## Sessão 2026-11-30 — UI/UX do Hoje: P2-20 barra do POR QUÊ (UX-HOJE-20)
+
+**Objetivo:** fazer a barra lima acompanhar a altura do bloco (sem parecer cortada), sem mudar dados, regras, ciência ou copy.
+
+### Concluído
+
+- **Reprodução no HEAD `85290ca`:** `TodayWhyBarTest` novo (2 testes) falhou 2/2 no HEAD — `Box(3.dp × 42.dp)` fixa terminava no meio do texto com rationale de 2+ linhas. O defeito não estava corrigido.
+- **Fix (`NextWorkoutCard` em `TodayScreen.kt`):** `Row` com `height(IntrinsicSize.Min)` + barra com `fillMaxHeight()` (lima preservada, §0.4) + `testTag("today-why-bar")`; rótulo em `textSecondary` intacto.
+- **Testes:** `TodayWhyBarTest` verde (barra == bloco com rationale de 1 e 2+ linhas); `TodayPlanTest`, `TodayWorkoutActionsTest`, Hoje/navegação/conteúdo e vocabulário verdes.
+- **Goldens:** 6 regravados após revisão visual dos diffs (só a barra acompanhando o bloco): `today-dark/light`, `today-workout-header-narrow-dark/light`, `today-plan-adjusted-dark/narrow-200-dark`.
+- **Docs:** PRD §UX-HOJE-20 + §0.3/§8 (v0.19, **PRD completa 20/20**), `ROADMAP.md` v1.105, `TESTING.md` (novo teste + goldens).
+
+### Gates
+
+- `TodayWhyBarTest`, suites Hoje/navegação/conteúdo e vocabulário verdes.
+- `:app:recordRoborazziDebug` + `verifyRoborazziDebug --tests TodayScreenshotTest` verdes após regravar; `spotlessCheck`, `:app:assembleDebug` e `:app:lintDebug` verdes.
+- Preexistentes seguem fora desta fatia: `TodayViewModelPersistTest`, `TutorialSystemBackTest` (flake de ordem) e `TodayLoadChartScreenshotTest narrow-200` (passa isolado). `check`/`koverVerify` não fecham por causa delas.
+- Sem dependência nova, sem migração, sem dado real no diff.
+
+### Pendente
+
+- Validar no aparelho: barra em rationale de 4 linhas, 200%, TalkBack, tema claro.
+- Validação das P1/P2 no aparelho com o usuário 0 (P0 + P1-08 já liberadas).
+
+### Próximo
+
+1. Validar o lote P2 (16–20) no aparelho antes de acumular mudanças.
+2. Próximo ciclo de produto a priorizar com o usuário 0 (PRD do Hoje fechada).
 
 ## Sessão 2026-11-30 — UI/UX do Hoje: P2-19 microcopy sem jargão (UX-HOJE-19)
 

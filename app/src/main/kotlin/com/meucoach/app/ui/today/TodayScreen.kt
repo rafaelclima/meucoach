@@ -888,6 +888,7 @@ private fun NextWorkoutCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .height(IntrinsicSize.Min)
                 .clip(RoundedCornerShape(12.dp))
                 .clickable(role = Role.Button, onClick = onWhyClick)
                 .testTag("today-why-open"),
@@ -896,9 +897,10 @@ private fun NextWorkoutCard(
             Box(
                 modifier = Modifier
                     .width(3.dp)
-                    .height(42.dp)
+                    .fillMaxHeight()
                     .clip(RoundedCornerShape(2.dp))
-                    .background(colors.accent),
+                    .background(colors.accent)
+                    .testTag("today-why-bar"),
             )
             Spacer(modifier = Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {

@@ -1,6 +1,6 @@
 # TESTING.md — MeuCoach
 
-**Versão:** 1.36 · **Data:** 30/11/2026 · P2-19 (UX-HOJE-19) soma o sweep de microcopy sem jargão (`TodayMicrocopyTest`); defeito não reproduzido, nenhum golden com drift, sem mudança de produção; flakes conhecidos documentados (§10.1).
+**Versão:** 1.37 · **Data:** 30/11/2026 · P2-20 (UX-HOJE-20, última) soma a barra intrínseca do POR QUÊ (`TodayWhyBarTest`); 6 goldens regravados após revisão; **PRD do Hoje completa 20/20**; flakes conhecidos documentados (§10.1).
 
 ## 1. Princípios
 
@@ -203,6 +203,7 @@ Evidência atual (26/11/2026, após D3–D6, Fatias 1–7 e correção de 200%):
 - `BottomBarIconsTest` (P2-17, UX-HOJE-17): os 5 destinos com ícone da família outlined, labels visíveis por tab (incl. “Saúde”) e rotas únicas. Passa 3/3 no HEAD `95672ee` sem mudança de produção — defeito **não reproduzido** (§1.1). Nenhum golden com drift (`BottomBarScreenshotTest` verde sem regravar).
 - `TodayTabularFiguresTest` (P2-18, UX-HOJE-18): durações com `PlanDurationTextStyle` (caption + tnum); família metric/display com tnum e `letterSpacing` negativo travados; `caption` global segue proporcional. Falha no HEAD `95672ee` (`UNRESOLVED_REFERENCE`) antes da correção. 7 goldens regravados após revisão visual dos diffs (só dígitos): `today-plan-dark/light`, `today-plan-adjusted-dark/narrow-200-dark`, `today-next-week-dark`, `today-workout-header-narrow-dark/light`.
 - `TodayMicrocopyTest` (P2-19, UX-HOJE-19): sweep da aba Hoje (sugestão + sessão DONE ajustada + check-in feito) — canônicos ("Era Intervalado · 40 min", "Ajuste · confiança média", "Check-in de hoje") presentes; jargão ("motor", "Ajustado de", "Feito · ajustado", "Não sugerir hoje", "Confiança média na sugestão", "Replanejar minha semana", "Check-in feito hoje") ausente; badge com dono sem caption órfã. Passa 2/2 no HEAD `95672ee` sem mudança de produção — defeito **não reproduzido** (§1.1). Nenhum golden com drift.
+- `TodayWhyBarTest` (P2-20, UX-HOJE-20): barra `today-why-bar` com a mesma altura do bloco `today-why-open` em rationale curta (1 linha) e longa (2+ linhas, > 42 dp). Falha 2/2 no HEAD `85290ca` antes da correção. 6 goldens regravados após revisão visual dos diffs (só a barra): `today-dark/light`, `today-workout-header-narrow-dark/light`, `today-plan-adjusted-dark/narrow-200-dark`.
 - `TodayPlanTest` (P1-15, UX-HOJE-15): `opens the readiness explanation…` (sheet “Por que esta prontidão?” a partir da própria entrada; cobertura de navegação, sem defeito prévio).
 - `SessionBriefingEngineTest`: fidelidade de cada campo à prescrição, determinismo, RPE sem calibração, ausência de blocos/intervalos/alternativas, `DONE`/`CLOSED` sem briefing, downgrade `QUALITY → EASY` e IDs preservados.
 - `RaceEventTest`: distâncias suportadas, estados, `resolvedAt`, vínculo só em `COMPLETED` e data passada ainda `PLANNED`.
