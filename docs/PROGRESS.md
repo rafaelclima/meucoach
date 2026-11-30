@@ -1,6 +1,20 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 30/11/2026 (UI/UX do Hoje; P2-20 barra do POR QUÊ UX-HOJE-20 — PRD completa 20/20)
+**Atualizado:** 30/11/2026 (UI/UX do Hoje; validação no aparelho do lote P1/P2 — tudo ok)
+
+## Sessão 2026-11-30 — UI/UX do Hoje: validação no aparelho (P1 + P2)
+
+**Objetivo:** confirmar no aparelho as fatias pendentes de validação.
+
+### Concluído
+
+- **Usuário 0 validou no aparelho em 30/11/2026: tudo ok.** Cobrem-se as pendências de validação das P1 (09–15) e do lote P2 (16–20); P0-01 a P0-06 e P1-08 já estavam liberadas.
+- Nenhuma regressão reportada; nenhuma mudança de código nesta sessão (só docs).
+- **PRD do Hoje encerrada: 20/20 implementado e validado.**
+
+### Próximo
+
+1. Priorizar o próximo ciclo de produto com o usuário 0.
 
 ## Sessão 2026-11-30 — UI/UX do Hoje: P2-20 barra do POR QUÊ (UX-HOJE-20)
 
