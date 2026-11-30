@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.sizeIn
@@ -141,7 +142,7 @@ fun ReplanSuggestionCard(state: ReplanUiState, onAccept: () -> Unit, onDecline: 
                 onClick = onDecline,
                 trailingArrow = false,
                 enabled = !state.isApplying,
-                modifier = Modifier.testTag("replan-decline"),
+                modifier = Modifier.heightIn(min = 48.dp).testTag("replan-decline"),
             )
             Box {
                 IconButton(
@@ -196,7 +197,7 @@ fun ReplanSuggestionCard(state: ReplanUiState, onAccept: () -> Unit, onDecline: 
                             onSuppress()
                         },
                         trailingArrow = false,
-                        modifier = Modifier.testTag("replan-suppress-confirm"),
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("replan-suppress-confirm"),
                     )
                 },
                 dismissButton = {
@@ -204,7 +205,8 @@ fun ReplanSuggestionCard(state: ReplanUiState, onAccept: () -> Unit, onDecline: 
                         text = "Voltar",
                         onClick = { showSuppressDialog = false },
                         trailingArrow = false,
-                        modifier = Modifier.testTag("replan-suppress-cancel"),
+                        contentColor = colors.textSecondary,
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("replan-suppress-cancel"),
                     )
                 },
             )
@@ -243,7 +245,8 @@ fun ReplanMessageCard(
                 text = "Entendi",
                 onClick = onDismiss,
                 trailingArrow = false,
-                modifier = Modifier.testTag("replan-dismiss-message"),
+                contentColor = colors.textSecondary,
+                modifier = Modifier.heightIn(min = 48.dp).testTag("replan-dismiss-message"),
             )
         }
         if ((canUndo && onUndo != null) || onShowChanges != null) {
@@ -257,15 +260,16 @@ fun ReplanMessageCard(
                         onClick = onUndo,
                         trailingArrow = false,
                         enabled = !isUndoing,
-                        modifier = Modifier.testTag("replan-undo"),
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("replan-undo"),
                     )
                 }
                 if (onShowChanges != null) {
                     McTextButton(
                         text = "Ver o que mudou",
                         onClick = onShowChanges,
-                        trailingArrow = false,
-                        modifier = Modifier.testTag("replan-show-changes"),
+                        trailingArrow = true,
+                        contentColor = colors.textSecondary,
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("replan-show-changes"),
                     )
                 }
             }
@@ -313,8 +317,10 @@ fun ReplanSuggestionSheet(
                 text = "Fechar",
                 onClick = onDismiss,
                 trailingArrow = false,
+                contentColor = colors.textSecondary,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .heightIn(min = 48.dp)
                     .testTag("replan-suggestion-close"),
             )
         }

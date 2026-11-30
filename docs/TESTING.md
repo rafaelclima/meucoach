@@ -1,6 +1,6 @@
 # TESTING.md — MeuCoach
 
-**Versão:** 1.26 · **Data:** 29/11/2026 · Suíte completa após o ADR 0072 (visão de ciclo e prova): **3.340 testes** (1433 domain / 1621 app / 245 data / 41 model), 0 falhas, 0 erros, 0 skip; flakes conhecidos documentados (§10.1). A contagem anterior era 3.265 após o ADR 0070. A esta base somam-se os testes de P0-01/P0-02/P0-03 do Hoje (grid, pills e header da carga).
+**Versão:** 1.27 · **Data:** 30/11/2026 · P1-10 (UX-HOJE-10) soma `TodayLinksPolicyTest` (6 testes) à base do ADR 0072; flakes conhecidos documentados (§10.1).
 
 ## 1. Princípios
 
@@ -192,6 +192,7 @@ Evidência atual (26/11/2026, após D3–D6, Fatias 1–7 e correção de 200%):
 - `TodayPlanVersionAuditTest` (P1-08, D5 A + C): scroll sem versões internas (`plan-version`/`replan-version` ausentes, sem `v1 → v2`/`Plano v1 → v2`/`v2`); sheet do plano com “Plano atual · versão X” (`plan-details-version`) + `R-`/`EV-` após “Ver fontes e detalhes técnicos”; revisão com “Nova versão” + “Versão 1 → 2”. Falha 3/3 no HEAD `54bd479` (reprodução do defeito).
 - `TodayGlossaryTest` (P1-09): linha `DONE` + ajustada lê “Feito” com sublinha “Era …” (sem “Ajustado de”/“Feito · ajustado”); status ajustado lê “Ajustado” sem “hoje” (pill + status, 2 nós exatos); links “Replanejar semana” (sem “minha”) e “Ver caminho até a prova” (exato); sweep sem “BUILD”/“motor”; sugestão `ENGINE_UPGRADE` fim-a-fim via `toUi` com “O plano foi atualizado” e sem “motor”. Falha 4/4 antes da correção (reprodução do defeito).
 - `ReplanCopyTest` (P1-09): `ENGINE_UPGRADE` com headline “Nova versão do treino disponível” e body começando em “O plano foi atualizado” (sem “motor”); causas combinadas com “nova versão do plano” (sem “motor”). Falha 2/2 antes da correção.
+- `TodayLinksPolicyTest` (P1-10, UX-HOJE-10): navegação com seta + 48 dp (`plan-explanation-link`, `plan-changes`, `cycle-summary-open`, `today-trends-link`, `readiness-health-link`, `replan-show-changes`, `race-open-activity`); ação sem seta + 48 dp (`complete-today`, `plan-replan`, `plan-skip-*`, `replan-undo`, `replan-decline`); rodapé do plano à esquerda e `Pular` à direita; `textSecondary` sobre surface com AA nas duas marcas. Falha no HEAD `67752ce` (`complete-today` 40 dp) antes da correção.
 - `SessionBriefingEngineTest`: fidelidade de cada campo à prescrição, determinismo, RPE sem calibração, ausência de blocos/intervalos/alternativas, `DONE`/`CLOSED` sem briefing, downgrade `QUALITY → EASY` e IDs preservados.
 - `RaceEventTest`: distâncias suportadas, estados, `resolvedAt`, vínculo só em `COMPLETED` e data passada ainda `PLANNED`.
 - `TodayDecisionResolverTest`: treino × competição, evento terminal no dia, ausência de decisão e data divergente.
@@ -453,6 +454,8 @@ Goldens de P1-07 (30/11/2026, D6 C + A): `replan-dark/light` regravados após re
 Goldens de P1-08 (30/11/2026, D5 A + C; validação no aparelho liberada pelo usuário 0 em 30/11/2026): `replan-dark/light`, `today-plan-dark/light`, `today-plan-adjusted-dark/narrow-200-dark`, `today-workout-header-narrow-{dark,light}` e `today-next-week-dark` regravados após revisão visual (só o pill interno `vX`/`vX → vY` sumiu do scroll; o deslocamento no diff é o header mais baixo, sem colisão, corte ou mudança de copy). Demais goldens do Hoje/Coach/nível/perfil/conteúdo estáveis.
 
 Goldens de P1-09 (30/11/2026): `today-plan-dark/light` (“Replanejar semana”), `today-plan-adjusted-dark/narrow-200-dark` (“Feito” + “Era …”), `today-workout-header-narrow-{dark,light,200-dark}` (status “Ajustado”), `today-next-week-dark` (“Replanejar semana”) e `today-cycle-summary-dark` (“Ver caminho até a prova” em uma linha, sem corte) regravados após revisão visual (só copy do glossário). `replan-dark/light` intactos nesta fatia — o verify passou com os bytes da P1-08 antes de regravar (o card `MISSED_SESSIONS` não tem copy de motor).
+
+Goldens de P1-10 (30/11/2026, UX-HOJE-10): 16 do `TodayScreenshotTest` (`today-dark/light/narrow-dark/narrow-200-dark`, `today-plan-dark/light/adjusted-dark/adjusted-narrow-200-dark`, `today-workout-header-narrow-{dark,light,200-dark}`, `today-next-week-dark`, `today-race-dark/light/narrow-dark`, `today-checklist-dark`) regravados após revisão visual (seta em navegação + `textSecondary` em secundários + 48 dp; sem colisão/corte; 200% mantém o wrap pré-existente de `Por que esta prontidão?`, pendente da UX-HOJE-12); `today-cycle-summary-dark` (seta + cinza no caminho) e `profile-race-dark/light` (seta + cinza + 48 dp em `Ver passagens por km`, bloco comum) regravados. `replan-dark/light` intactos (altura já contida pelo overflow de 48 dp).
 
 `./gradlew :app:recordRoborazziDebug` atualiza os goldens;
 `./gradlew :app:verifyRoborazziDebug --tests "*ScreenshotTest"` falha se a tela mudar.

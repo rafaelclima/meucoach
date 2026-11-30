@@ -1,6 +1,6 @@
 # ROADMAP.md — MeuCoach
 
-**Versão:** 1.94 · **Data:** 30/11/2026 · **Mudança:** P1-09 da UI/UX do Hoje (UX-HOJE-09) — glossário único (“Ajustado”/“Feito”, “Era …”, “Replanejar semana”, “Ver caminho até a prova”, “O plano foi atualizado”/“Nova versão do plano”); validação no aparelho da P1-08 liberada pelo usuário 0. Nenhuma regra fisiológica nova; `weekly-plan-v12`/`daily-prescription-v9`/`macro-plan-v2` inalterados.
+**Versão:** 1.95 · **Data:** 30/11/2026 · **Mudança:** P1-10 da UI/UX do Hoje (UX-HOJE-10) — política única de links (navegação com seta + `textSecondary`, ação sem seta, 48 dp, alinhamento por tipo de card); `TodayLinksPolicyTest` verde; 16 goldens do Hoje + ciclo/prova regravados. Nenhuma regra fisiológica nova; `weekly-plan-v12`/`daily-prescription-v9`/`macro-plan-v2` inalterados.
 
 > Sem prazo. O critério é qualidade e confiança, não velocidade. Cada fase termina com build verde, testes e documentação atualizada.
 

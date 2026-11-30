@@ -1,6 +1,38 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 30/11/2026 (UI/UX do Hoje; P1-09 glossário UX-HOJE-09 + validação P1-08 liberada)
+**Atualizado:** 30/11/2026 (UI/UX do Hoje; P1-10 links UX-HOJE-10)
+
+## Sessão 2026-11-30 — UI/UX do Hoje: P1-10 links com setas, alinhamentos e pesos (UX-HOJE-10)
+
+**Objetivo:** política única de links na aba Hoje (navegação com seta + `textSecondary`, ação sem seta, 48 dp, alinhamento por tipo de card), sem mudar dados, prescrição, regras, ciência ou copy de treino.
+
+### Concluído
+
+- **Reprodução no HEAD `67752ce`:** `TodayLinksPolicyReproTest` (provisório) falhou no HEAD — `complete-today` com 40 dp (`expected >= 48.dp`). O defeito não estava corrigido. Removido após virar `TodayLinksPolicyTest` definitivo.
+- **Política:** `McTextButton` com KDoc UX-HOJE-10 + `testTag("mc-link-arrow")` na seta (sem mudar default visual global); `DESIGN_SYSTEM.md` v2.0 (§7.1).
+- **Hoje/replan/ciclo/prova (44 sites + 2 no bloco comum):** navegação com seta + `textSecondary` (`Ver corrida` 2×, `Por que este plano?`, `Ver o que mudou` 2×, `Ver caminho até a prova`, `Ver tendências` 2×, `Ver recuperação`, `Por que esta prontidão?`, `Fazer check-in`, `Revisar`, `Como executar`, `Ver passagens por km`); ação afirmativa em lima sem seta (`Já corri`, `Pular`, `Replanejar semana`, `Agora não`, `Desfazer`, etc.); dispensa neutra em `textSecondary` sem seta (`Entendi`, `Fechar`, `Cancelar`, `Voltar`, `Ver mais/menos`, `Ver fontes`); 48 dp em todos; rodapé único à direita, múltiplo à esquerda, pares em `SpaceBetween`, por-linha à direita.
+- **Não reproduzidos (§1.1):** `Ver explicação` (removido na P0-05) e `Replanejar minha semana` como texto (virou `Replanejar semana` na P1-09).
+- **Testes:** `TodayLinksPolicyTest` novo e verde (6 testes: seta/navegação, 48 dp, alinhamento, AA); `TodayPlanTest`/`TodayReplanTest`/`TodayGlossaryTest`/`ReplanCopyTest`/`TodayPlanVersionAuditTest`, Hoje/Coach/replan e vocabulário verdes.
+- **Goldens:** regravados após revisão visual (seta + cinza + 48 dp, sem colisão/corte): 16 do `TodayScreenshotTest`, `today-cycle-summary-dark`, `profile-race-dark/light`. `replan-dark/light` intactos. 200% mantém o wrap pré-existente de `Por que esta prontidão?` (seta oculta em 2 linhas), pendente do grid da UX-HOJE-12.
+- **Docs:** PRD §UX-HOJE-10 (v0.9, próximo: UX-HOJE-11), `DESIGN_SYSTEM.md` v2.0 (§7.1), `ROADMAP.md`, `TESTING.md`.
+
+### Gates
+
+- `TodayLinksPolicyTest`, `TodayPlanTest`, `TodayReplanTest`, suites do Hoje/Coach/replan e vocabulário verdes.
+- `:app:verifyRoborazziDebug --tests TodayScreenshotTest --tests ReplanScreenshotTest` verde após regravar; ciclo (`CycleOverviewScreenshotTest`) e perfil (`ProfileScreenshotTest`, só bloco comum de prova) verdes após regravar.
+- `spotlessCheck`, `:app:assembleDebug` e `:app:lintDebug` verdes.
+- Preexistentes seguem fora desta fatia: `TodayViewModelPersistTest`, `TutorialSystemBackTest` (flake de ordem) e `TodayLoadChartScreenshotTest narrow-200` (passa isolado). `check`/`koverVerify` não fecham por causa delas.
+- Sem dependência nova, sem migração, sem dado real no diff.
+
+### Pendente
+
+- Validar no aparelho: links com seta anunciados pelo TalkBack, 48 dp de toque, 200%, tema claro.
+- UX-HOJE-11 (truncamento/resumo) é o próximo P1.
+
+### Próximo
+
+1. `UX-HOJE-11` (resumo sem “sema…” + `McDivider` + “Ver mais/menos”).
+2. Validar P1-10 no aparelho antes de acumular mudanças.
 
 ## Sessão 2026-11-30 — UI/UX do Hoje: P1-09 terminologia e validação P1-08 liberada
 

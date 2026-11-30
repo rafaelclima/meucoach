@@ -89,8 +89,9 @@ internal fun RaceTargetProjectionBlock(projection: RaceTargetProjection, modifie
         McTextButton(
             text = "Ver passagens por km",
             onClick = { splitsOpen = true },
-            trailingArrow = false,
-            modifier = Modifier.testTag("race-splits-open"),
+            trailingArrow = true,
+            contentColor = colors.textSecondary,
+            modifier = Modifier.heightIn(min = 48.dp).testTag("race-splits-open"),
         )
     }
 
@@ -142,7 +143,8 @@ private fun RaceSplitsDialog(projection: RaceTargetProjection, onDismiss: () -> 
                 text = "Fechar",
                 onClick = onDismiss,
                 trailingArrow = false,
-                modifier = Modifier.testTag("race-splits-close"),
+                contentColor = colors.textSecondary,
+                modifier = Modifier.heightIn(min = 48.dp).testTag("race-splits-close"),
             )
         },
     )

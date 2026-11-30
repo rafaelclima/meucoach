@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
@@ -170,7 +171,7 @@ internal fun RaceDayCard(
                     text = "Não era a prova",
                     onClick = { onUndoAutoCompletion(event.id) },
                     trailingArrow = false,
-                    modifier = Modifier.testTag("race-undo-auto"),
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("race-undo-auto"),
                 )
             }
             event.activityId?.let { activityId ->
@@ -179,8 +180,9 @@ internal fun RaceDayCard(
                     McTextButton(
                         text = "Ver corrida",
                         onClick = { onActivityClick(activityId) },
-                        trailingArrow = false,
-                        modifier = Modifier.testTag("race-open-activity"),
+                        trailingArrow = true,
+                        contentColor = colors.textSecondary,
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("race-open-activity"),
                     )
                 }
             }
@@ -197,6 +199,8 @@ internal fun RaceDayCard(
                 text = "Entendi",
                 onClick = onConsumeMessage,
                 trailingArrow = false,
+                contentColor = colors.textSecondary,
+                modifier = Modifier.heightIn(min = 48.dp).testTag("race-consume-message"),
             )
         }
     }
@@ -285,7 +289,7 @@ private fun CompleteRaceDialog(
                 text = if (selectedActivityId == null) "Concluir sem corrida" else "Concluir com corrida",
                 onClick = { onConfirm(selectedActivityId) },
                 trailingArrow = false,
-                modifier = Modifier.testTag("race-confirm"),
+                modifier = Modifier.heightIn(min = 48.dp).testTag("race-confirm"),
             )
         },
         dismissButton = {
@@ -293,6 +297,8 @@ private fun CompleteRaceDialog(
                 text = "Voltar",
                 onClick = onDismiss,
                 trailingArrow = false,
+                contentColor = colors.textSecondary,
+                modifier = Modifier.heightIn(min = 48.dp).testTag("race-back"),
             )
         },
     )

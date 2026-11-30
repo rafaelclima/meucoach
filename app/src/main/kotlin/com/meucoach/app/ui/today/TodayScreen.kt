@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -572,7 +573,9 @@ private fun ReadinessCard(
                 McTextButton(
                     text = "Fazer check-in",
                     onClick = onCheckInClick,
-                    modifier = Modifier.testTag("readiness-check-in"),
+                    trailingArrow = true,
+                    contentColor = colors.textSecondary,
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("readiness-check-in"),
                 )
             }
         }
@@ -580,14 +583,18 @@ private fun ReadinessCard(
         McTextButton(
             text = "Por que esta prontidão?",
             onClick = onWhyClick,
-            modifier = Modifier.align(Alignment.Start),
+            trailingArrow = true,
+            contentColor = colors.textSecondary,
+            modifier = Modifier.align(Alignment.Start).heightIn(min = 48.dp).testTag("readiness-why-link"),
         )
         McTextButton(
             text = "Ver recuperação",
             onClick = onHealthClick,
+            trailingArrow = true,
             contentColor = colors.textSecondary,
             modifier = Modifier
                 .align(Alignment.Start)
+                .heightIn(min = 48.dp)
                 .testTag("readiness-health-link"),
         )
     }
@@ -855,8 +862,9 @@ private fun NextWorkoutCard(
                     McTextButton(
                         text = "Como executar",
                         onClick = onBriefingClick,
-                        trailingArrow = false,
-                        modifier = Modifier.testTag("today-briefing-cta"),
+                        trailingArrow = true,
+                        contentColor = colors.textSecondary,
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("today-briefing-cta"),
                     )
                 } else {
                     Spacer(modifier = Modifier.weight(1f))
@@ -866,7 +874,7 @@ private fun NextWorkoutCard(
                     onClick = onCompleteClick,
                     trailingArrow = false,
                     enabled = workout.canTrain && canComplete,
-                    modifier = Modifier.testTag("complete-today"),
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("complete-today"),
                 )
             }
         }
@@ -903,8 +911,9 @@ private fun NextWorkoutCard(
                 McTextButton(
                     text = "Ver corrida",
                     onClick = { onActivityClick(activityId) },
-                    trailingArrow = false,
-                    modifier = Modifier.testTag("today-open-activity"),
+                    trailingArrow = true,
+                    contentColor = colors.textSecondary,
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("today-open-activity"),
                 )
             }
             if (canCorrectManual) {
@@ -913,7 +922,7 @@ private fun NextWorkoutCard(
                     text = "Corrigir registro",
                     onClick = onCorrectClick,
                     trailingArrow = false,
-                    modifier = Modifier.testTag("correct-manual"),
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("correct-manual"),
                 )
             }
         }
@@ -928,7 +937,9 @@ private fun NextWorkoutCard(
                 text = "Entendi",
                 onClick = onConsumeMessage,
                 trailingArrow = false,
+                contentColor = colors.textSecondary,
                 enabled = true,
+                modifier = Modifier.heightIn(min = 48.dp).testTag("today-consume-message"),
             )
         }
     }
@@ -1057,6 +1068,8 @@ private fun WeeklyLoadCard(state: TodayUiState, onTrendsClick: () -> Unit) {
                     text = "Ver tendências",
                     onClick = onTrendsClick,
                     trailingArrow = true,
+                    contentColor = colors.textSecondary,
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("today-trends-empty"),
                 )
             }
             return@McCard
@@ -1107,6 +1120,8 @@ private fun WeeklyLoadCard(state: TodayUiState, onTrendsClick: () -> Unit) {
                 text = "Ver tendências",
                 onClick = onTrendsClick,
                 trailingArrow = true,
+                contentColor = colors.textSecondary,
+                modifier = Modifier.heightIn(min = 48.dp).testTag("today-trends-link"),
             )
         }
     }
@@ -1387,7 +1402,8 @@ private fun CheckInCard(done: Boolean, onCheckInClick: () -> Unit) {
             McTextButton(
                 text = if (done) "Revisar" else "Fazer",
                 onClick = onCheckInClick,
-                modifier = Modifier.widthIn(min = 72.dp),
+                trailingArrow = true,
+                modifier = Modifier.widthIn(min = 72.dp).heightIn(min = 48.dp).testTag("checkin-action"),
             )
         }
     }
@@ -1593,8 +1609,9 @@ private fun PlanWeekCard(
             McTextButton(
                 text = "Por que este plano?",
                 onClick = onExplain,
-                trailingArrow = false,
-                modifier = Modifier.testTag("plan-explanation-link"),
+                trailingArrow = true,
+                contentColor = colors.textSecondary,
+                modifier = Modifier.heightIn(min = 48.dp).testTag("plan-explanation-link"),
             )
             return@McCard
         }
@@ -1785,6 +1802,7 @@ private fun PlanWeekCard(
                             },
                             trailingArrow = false,
                             enabled = prescription?.isRest != true,
+                            modifier = Modifier.heightIn(min = 48.dp).testTag("plan-skip-${session.date}"),
                         )
                     }
                 }
@@ -1822,21 +1840,25 @@ private fun PlanWeekCard(
                 text = if (rationaleExpanded) "Ver menos" else "Ver mais",
                 onClick = { rationaleExpanded = !rationaleExpanded },
                 trailingArrow = false,
+                contentColor = colors.textSecondary,
+                modifier = Modifier.heightIn(min = 48.dp).testTag("plan-rationale-toggle"),
             )
         }
         Spacer(modifier = Modifier.height(4.dp))
         McTextButton(
             text = "Por que este plano?",
             onClick = onExplain,
-            trailingArrow = false,
-            modifier = Modifier.testTag("plan-explanation-link"),
+            trailingArrow = true,
+            contentColor = colors.textSecondary,
+            modifier = Modifier.heightIn(min = 48.dp).testTag("plan-explanation-link"),
         )
         if (replan.lastChange != null) {
             McTextButton(
                 text = "Ver o que mudou",
                 onClick = onShowChanges,
-                trailingArrow = false,
-                modifier = Modifier.testTag("plan-changes"),
+                trailingArrow = true,
+                contentColor = colors.textSecondary,
+                modifier = Modifier.heightIn(min = 48.dp).testTag("plan-changes"),
             )
         }
         if (plan.sessions.any { it.date.isAfter(today) }) {
@@ -1845,7 +1867,7 @@ private fun PlanWeekCard(
                 onClick = onReplan,
                 trailingArrow = false,
                 enabled = !replan.isLoading,
-                modifier = Modifier.testTag("plan-replan"),
+                modifier = Modifier.heightIn(min = 48.dp).testTag("plan-replan"),
             )
         }
     }
@@ -1874,6 +1896,7 @@ private fun PlanWeekCard(
                         skipTarget = null
                     },
                     trailingArrow = false,
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("skip-confirm"),
                 )
             },
             dismissButton = {
@@ -1881,6 +1904,8 @@ private fun PlanWeekCard(
                     text = "Cancelar",
                     onClick = { skipTarget = null },
                     trailingArrow = false,
+                    contentColor = colors.textSecondary,
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("skip-cancel"),
                 )
             },
         )
@@ -2001,7 +2026,8 @@ private fun ExplanationSheet(
                 },
                 onClick = { showTechnicalDetails = !showTechnicalDetails },
                 trailingArrow = false,
-                modifier = Modifier.testTag("explanation-technical-toggle"),
+                contentColor = colors.textSecondary,
+                modifier = Modifier.heightIn(min = 48.dp).testTag("explanation-technical-toggle"),
             )
             if (showTechnicalDetails) {
                 Spacer(modifier = Modifier.height(8.dp))
@@ -2162,6 +2188,8 @@ private fun SwapSessionDialog(
                 text = "Fechar",
                 onClick = onDismiss,
                 trailingArrow = false,
+                contentColor = colors.textSecondary,
+                modifier = Modifier.heightIn(min = 48.dp).testTag("swap-close"),
             )
         },
     )
@@ -2230,7 +2258,7 @@ private fun ReplaceSessionDialog(
                     onClick = { selectedActivityId?.let(onReplace) },
                     trailingArrow = false,
                     enabled = selectedActivityId != null,
-                    modifier = Modifier.testTag("replace-activity"),
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("replace-activity"),
                 )
             }
         },
@@ -2240,6 +2268,8 @@ private fun ReplaceSessionDialog(
                 text = "Cancelar",
                 onClick = onDismiss,
                 trailingArrow = false,
+                contentColor = colors.textSecondary,
+                modifier = Modifier.heightIn(min = 48.dp).testTag("replace-cancel"),
             )
         },
     )
@@ -2353,7 +2383,7 @@ private fun CompleteSessionDialog(
                         onClick = { selectedActivityId?.let { onLinkActivity(it, linkedRpe) } },
                         trailingArrow = false,
                         enabled = selectedActivityId != null,
-                        modifier = Modifier.testTag("link-activity"),
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("link-activity"),
                     )
                 }
                 Spacer(modifier = Modifier.height(10.dp))
@@ -2395,7 +2425,7 @@ private fun CompleteSessionDialog(
                     onClick = { if (manualValid) onManual(requireNotNull(duration), requireNotNull(rpe)) },
                     trailingArrow = false,
                     enabled = manualValid,
-                    modifier = Modifier.testTag("manual-save"),
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("manual-save"),
                 )
             }
         },
@@ -2405,6 +2435,8 @@ private fun CompleteSessionDialog(
                 text = "Cancelar",
                 onClick = onDismiss,
                 trailingArrow = false,
+                contentColor = colors.textSecondary,
+                modifier = Modifier.heightIn(min = 48.dp).testTag("completion-cancel"),
             )
         },
     )
@@ -2520,12 +2552,15 @@ private fun WorkoutSessionDialog(
                     text = "Encerrar treino",
                     onClick = onFinish,
                     trailingArrow = false,
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("workout-finish"),
                 )
             } else {
                 McTextButton(
                     text = "Fechar",
                     onClick = onDismiss,
                     trailingArrow = false,
+                    contentColor = colors.textSecondary,
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("workout-close"),
                 )
             }
         },
@@ -2535,6 +2570,8 @@ private fun WorkoutSessionDialog(
                     text = "Fechar",
                     onClick = onDismiss,
                     trailingArrow = false,
+                    contentColor = colors.textSecondary,
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("workout-close-dismiss"),
                 )
             }
         } else {

@@ -155,6 +155,15 @@ fun McDangerButton(
     }
 }
 
+/**
+ * Tertiary text action following UX-HOJE-10.
+ *
+ * Policy: navigation shows a trailing arrow and uses [McColors.textSecondary];
+ * in-place actions hide the arrow and use [McColors.accentText] for affirmative
+ * actions or [McColors.textSecondary] for neutral dismissals. Callers in the
+ * Hoje tab must also enforce `heightIn(min = 48.dp)` and a consistent alignment
+ * per card type (single footer End, multiple footer Start, paired SpaceBetween).
+ */
 @Composable
 fun McTextButton(
     text: String,
@@ -183,7 +192,7 @@ fun McTextButton(
                 Icon(
                     imageVector = Icons.AutoMirrored.Outlined.ArrowForward,
                     contentDescription = null,
-                    modifier = Modifier.size(16.dp),
+                    modifier = Modifier.size(16.dp).testTag("mc-link-arrow"),
                 )
             }
         }

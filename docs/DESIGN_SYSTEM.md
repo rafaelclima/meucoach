@@ -1,6 +1,6 @@
 # DESIGN_SYSTEM.md — MeuCoach
 
-**Versão:** 1.9 · **Data:** 30/11/2026 · **Status:** direção aprovada; §5/§7 atualizam a bottom bar (UX-HOJE-06: 72 dp + `navigationBarsPadding`, folga de 12 dp, labels em até 2 linhas); §11 atualiza o card do treino (UX-HOJE-05/D1 A+B: Iniciar primária + Trocar secundária acima da rationale, Como executar/Já corri terciárias, POR QUÊ tocável); §10 registra o empilhamento em 200%; §7.3 normatiza campos de data e duração (U-13 concluído) e a leitura read-only da referência da meta; §7.1 ganha `McCompactPill` com ícone opcional e `McStatusLabel` (P0-02/P0-03 do Hoje); §3.5 fixa o delta de carga como dado neutro (D4-C).
+**Versão:** 2.0 · **Data:** 30/11/2026 · **Status:** direção aprovada; §5/§7 atualizam a bottom bar (UX-HOJE-06: 72 dp + `navigationBarsPadding`, folga de 12 dp, labels em até 2 linhas); §11 atualiza o card do treino (UX-HOJE-05/D1 A+B: Iniciar primária + Trocar secundária acima da rationale, Como executar/Já corri terciárias, POR QUÊ tocável); §10 registra o empilhamento em 200%; §7.3 normatiza campos de data e duração (U-13 concluído) e a leitura read-only da referência da meta; §7.1 ganha `McCompactPill` com ícone opcional e `McStatusLabel` (P0-02/P0-03 do Hoje), `McTextButton` com política de links (UX-HOJE-10: navegação com seta + `textSecondary`, ação sem seta, 48 dp); §3.5 fixa o delta de carga como dado neutro (D4-C).
 
 ## 1. Ideia de marca
 
@@ -211,6 +211,7 @@ Regras:
 | `McPrimaryButton` | altura 56, pill, lima, texto ink, ícone opcional; estado pressed `lime-pressed`; `loading` troca o ícone por spinner 18 dp |
 | `McSecondaryButton` | borda 1 dp, fundo transparente, texto primary; `loading` troca o ícone por spinner 18 dp |
 | `McDangerButton` | borda 1 dp `danger`, texto `danger`, só para ação destrutiva confirmada |
+| `McTextButton` | terciária textual (UX-HOJE-10): navegação com seta (`trailingArrow=true`) em `textSecondary`; ação no lugar sem seta (afirmativa em lima, dispensa neutra em `textSecondary`); `heightIn(min = 48.dp)`; rodapé único à direita, múltiplo à esquerda, pares em `SpaceBetween`, por-linha à direita; máx. 1–2 por card |
 | `McChip` | pill, 36 dp, selecionado lima/ink |
 | `McCompactPill` | variante não interativa e compacta para metadado inline (ex.: zona): uma linha, `softWrap=false`, ellipsis, 28 dp a 100% e ≤36 dp até 200%; `contentDescription`, `leadingIcon` e `textStyle` opcionais (use `tnum` em deltas numéricos). Não altera o default de `McPill` |
 | `McStatusLabel` | ponto + label para status de sessão (concluído/ajustado/encerrado); a cor reforça, o texto carrega o significado; uma linha com ellipsis |

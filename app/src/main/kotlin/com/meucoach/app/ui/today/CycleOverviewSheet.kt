@@ -238,6 +238,7 @@ private fun ReadyContent(overview: CycleOverview, onClose: () -> Unit) {
         text = "Fechar",
         onClick = onClose,
         trailingArrow = false,
+        contentColor = McTheme.colors.textSecondary,
         modifier = Modifier
             .heightIn(min = 48.dp)
             .testTag("cycle-close"),
