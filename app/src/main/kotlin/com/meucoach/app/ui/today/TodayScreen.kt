@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -39,6 +40,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -1089,28 +1091,60 @@ private fun WeeklyLoadCard(state: TodayUiState, onTrendsClick: () -> Unit) {
             Spacer(modifier = Modifier.height(12.dp))
             McDivider()
             Spacer(modifier = Modifier.height(12.dp))
-            Row(modifier = Modifier.fillMaxWidth()) {
+            // UX-HOJE-12: três colunas equilibradas com divisores; unidade explícita em linha
+            // própria ("carga") para não espremer valor e unidade lado a lado em 200%; hints
+            // curtos com espaço inquebrável entre número e "d", de modo que a unidade nunca
+            // quebre de linha. Rótulos e hints têm maxLines definido.
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Min)
+                    .testTag("load-metrics"),
+            ) {
                 McStat(
                     label = "Base",
                     value = state.ctl?.toString() ?: NO_VALUE,
-                    hint = "média/dia · 42 dias",
+                    unitBelowValue = "carga",
+                    hint = "média 42\u00A0d",
                     modifier = Modifier.weight(1f),
                     horizontalAlignment = Alignment.CenterHorizontally,
+                    labelMaxLines = 2,
+                    hintMaxLines = 2,
+                )
+                VerticalDivider(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .padding(vertical = 4.dp)
+                        .testTag("load-metrics-divider"),
+                    color = colors.borderSubtle,
                 )
                 McStat(
                     label = "Fadiga",
                     value = state.atl?.toString() ?: NO_VALUE,
-                    hint = "média/dia · 7 dias",
+                    unitBelowValue = "carga",
+                    hint = "média 7\u00A0d",
                     modifier = Modifier.weight(1f),
                     horizontalAlignment = Alignment.CenterHorizontally,
+                    labelMaxLines = 2,
+                    hintMaxLines = 2,
+                )
+                VerticalDivider(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .padding(vertical = 4.dp)
+                        .testTag("load-metrics-divider"),
+                    color = colors.borderSubtle,
                 )
                 McStat(
                     label = "Balanço",
                     value = state.tsb?.toString() ?: NO_VALUE,
-                    hint = "recuperação (base − fadiga)",
+                    unitBelowValue = "carga",
+                    hint = "base − fadiga",
                     modifier = Modifier.weight(1f),
                     valueColor = colors.warning,
                     horizontalAlignment = Alignment.CenterHorizontally,
+                    labelMaxLines = 2,
+                    hintMaxLines = 2,
                 )
             }
         }

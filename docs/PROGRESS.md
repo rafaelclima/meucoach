@@ -1,6 +1,36 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 30/11/2026 (UI/UX do Hoje; P1-11 resumo sem “sema…” UX-HOJE-11)
+**Atualizado:** 30/11/2026 (UI/UX do Hoje; P1-12 métricas UX-HOJE-12)
+
+## Sessão 2026-11-30 — UI/UX do Hoje: P1-12 métricas sem unidade e hints (UX-HOJE-12)
+
+**Objetivo:** dar unidade explícita às métricas Base/Fadiga/Balanço, encurtar os hints sem quebrar a unidade e equilibrar as colunas com divisores, sem mudar dados, prescrição, regras, ciência ou copy de treino.
+
+### Concluído
+
+- **Reprodução no HEAD `13e3f4c`:** teste provisório `TodayLoadMetricsReproTest` (2 testes) falhou 2/2 no HEAD — sem unidade (`load-metric-base-unit` inexistente) e hints longos (`média 42 d` inexistente). O defeito não estava corrigido. Provisório removido após virar teste definitivo. `tnum` **não reproduzido** (§1.1): `McTextStyles.metric`/`overline` já tabulares; só regressão.
+- **Métricas (`WeeklyLoadCard`):** `unitBelowValue="carga"` em linha própria por coluna (lado a lado espremia valor + unidade a 200% — golden intermediário desalinhou o `-7`; linha própria mantém baseline comum), hints `média 42\u00A0d`/`média 7\u00A0d` (NBSP U+00A0, sem quebrar “42 d”) e `base − fadiga`, divisores `VerticalDivider` em `Row(IntrinsicSize.Min)` com `load-metrics`.
+- **Design system (`McStat`, default intacto):** `labelMaxLines`/`hintMaxLines` (default `MAX`) + `unitBelowValue` (caption, 1 linha); 30+ chamadas inalteradas.
+- **Testes:** `TodayLoadMetricsTest` novo e verde (5 testes: unidade, hints com NBSP, 2 divisores, 200%, `tnum`); `TodayPlanTest`/`TodayReplanTest`/`TodayLinksPolicyTest`/`TodayGlossaryTest`/`ReplanCopyTest`/`TodayPlanVersionAuditTest`, Hoje/Coach/replan e vocabulário verdes.
+- **Goldens:** regravados após revisão visual (só métricas, baselines alinhados, sem colisão/corte): `today-plan-dark/light`, `today-plan-adjusted-dark`. `today-plan-adjusted-narrow-200-dark` (fora do viewport), `today-next-week-dark`, `replan-*` e demais intactos.
+- **Docs:** PRD §UX-HOJE-12 + §0.3/§8 (v0.11, próximo: UX-HOJE-13), `DESIGN_SYSTEM.md` v2.2 (`McStat` + bloco de carga), `ROADMAP.md` v1.97, `TESTING.md` (novo teste + goldens).
+
+### Gates
+
+- `TodayLoadMetricsTest`, `TodayPlanTest`, `TodayReplanTest`, suites do Hoje/Coach/replan e vocabulário verdes.
+- `:app:verifyRoborazziDebug --tests TodayScreenshotTest --tests ReplanScreenshotTest` verde após regravar; `spotlessCheck`, `:app:assembleDebug` e `:app:lintDebug` verdes.
+- Preexistentes seguem fora desta fatia: `TodayViewModelPersistTest`, `TutorialSystemBackTest` (flake de ordem) e `TodayLoadChartScreenshotTest narrow-200` (passa isolado). `check`/`koverVerify` não fecham por causa delas.
+- Sem dependência nova, sem migração, sem dado real no diff.
+
+### Pendente
+
+- Validar no aparelho: métricas com unidade, hints a 200%, TalkBack, tema claro.
+- UX-HOJE-13 (papéis de cor sobrecarregados) é o próximo P1.
+
+### Próximo
+
+1. `UX-HOJE-13` (matriz de uso de cor).
+2. Validar P1-12 no aparelho antes de acumular mudanças.
 
 ## Sessão 2026-11-30 — UI/UX do Hoje: P1-11 truncamento e resumo sem separação (UX-HOJE-11)
 

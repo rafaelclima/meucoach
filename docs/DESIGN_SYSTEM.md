@@ -1,6 +1,6 @@
 # DESIGN_SYSTEM.md — MeuCoach
 
-**Versão:** 2.1 · **Data:** 30/11/2026 · **Status:** direção aprovada; §5/§7 atualizam a bottom bar (UX-HOJE-06: 72 dp + `navigationBarsPadding`, folga de 12 dp, labels em até 2 linhas); §11 atualiza o card do treino (UX-HOJE-05/D1 A+B: Iniciar primária + Trocar secundária acima da rationale, Como executar/Já corri terciárias, POR QUÊ tocável) e o resumo do plano (UX-HOJE-11: `McDivider` + overline “RESUMO DA SEMANA”, preview truncado em fim de frase/palavra sem ellipsis no meio de palavra, “Ver mais/menos” 48 dp); §10 registra o empilhamento em 200%; §7.3 normatiza campos de data e duração (U-13 concluído) e a leitura read-only da referência da meta; §7.1 ganha `McCompactPill` com ícone opcional e `McStatusLabel` (P0-02/P0-03 do Hoje), `McTextButton` com política de links (UX-HOJE-10: navegação com seta + `textSecondary`, ação sem seta, 48 dp); §3.5 fixa o delta de carga como dado neutro (D4-C).
+**Versão:** 2.2 · **Data:** 30/11/2026 · **Status:** direção aprovada; §5/§7 atualizam a bottom bar (UX-HOJE-06: 72 dp + `navigationBarsPadding`, folga de 12 dp, labels em até 2 linhas); §11 atualiza o card do treino (UX-HOJE-05/D1 A+B: Iniciar primária + Trocar secundária acima da rationale, Como executar/Já corri terciárias, POR QUÊ tocável) e o resumo do plano (UX-HOJE-11: `McDivider` + overline “RESUMO DA SEMANA”, preview truncado em fim de frase/palavra sem ellipsis no meio de palavra, “Ver mais/menos” 48 dp); §7.1 atualiza `McStat` (UX-HOJE-12: `unitBelowValue`, `labelMaxLines`/`hintMaxLines` sem mudar o default) e o bloco de carga (unidade “carga” em linha própria, hints curtos com espaço inquebrável, divisores entre colunas); §10 registra o empilhamento em 200%; §7.3 normatiza campos de data e duração (U-13 concluído) e a leitura read-only da referência da meta; §7.1 ganha `McCompactPill` com ícone opcional e `McStatusLabel` (P0-02/P0-03 do Hoje), `McTextButton` com política de links (UX-HOJE-10: navegação com seta + `textSecondary`, ação sem seta, 48 dp); §3.5 fixa o delta de carga como dado neutro (D4-C).
 
 ## 1. Ideia de marca
 
@@ -215,7 +215,7 @@ Regras:
 | `McChip` | pill, 36 dp, selecionado lima/ink |
 | `McCompactPill` | variante não interativa e compacta para metadado inline (ex.: zona): uma linha, `softWrap=false`, ellipsis, 28 dp a 100% e ≤36 dp até 200%; `contentDescription`, `leadingIcon` e `textStyle` opcionais (use `tnum` em deltas numéricos). Não altera o default de `McPill` |
 | `McStatusLabel` | ponto + label para status de sessão (concluído/ajustado/encerrado); a cor reforça, o texto carrega o significado; uma linha com ellipsis |
-| `McStat` | label/sm + valor display/md + unidade body/md + delta opcional |
+| `McStat` | label/sm + valor display/md + unidade body/md ou `unitBelowValue` (linha própria em caption, ex.: “carga” nas métricas de CTL/ATL/TSB) + delta opcional; `labelMaxLines`/`hintMaxLines` definidos onde há risco de quebra (hints de carga: máx. 2, com espaço inquebrável entre número e unidade) |
 | `McMetricRow` | 3–4 métricas com divisores |
 | `McGauge` | anel de 220° com score, nível e confiança; espessura 10 dp |
 | `McConfidenceBadge` | HIGH/MEDIUM/LOW com ponto + label; nunca só cor. `owner` opcional quando a confiança não é óbvia na tela (ex.: `Plano · confiança baixa`) |
