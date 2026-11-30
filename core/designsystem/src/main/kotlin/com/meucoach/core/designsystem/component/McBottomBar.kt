@@ -40,13 +40,18 @@ fun McBottomBar(
     modifier: Modifier = Modifier,
 ) {
     val colors = McTheme.colors
-    Column(modifier = modifier.fillMaxWidth()) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(colors.background),
+    ) {
         HorizontalDivider(color = colors.borderSubtle)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .background(colors.background)
                 .navigationBarsPadding()
-                .heightIn(min = 68.dp)
+                .heightIn(min = 72.dp)
                 .testTag("bottom-bar")
                 .selectableGroup(),
             horizontalArrangement = Arrangement.SpaceEvenly,
@@ -57,14 +62,15 @@ fun McBottomBar(
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .heightIn(min = 68.dp)
+                        .heightIn(min = 72.dp)
                         .testTag("bottom-bar-${item.route}")
                         .selectable(
                             selected = selected,
                             onClick = { onSelect(item.route) },
                             role = Role.Tab,
                         )
-                        .padding(vertical = 6.dp, horizontal = 2.dp),
+                        .padding(horizontal = 2.dp)
+                        .padding(top = 8.dp, bottom = 12.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {

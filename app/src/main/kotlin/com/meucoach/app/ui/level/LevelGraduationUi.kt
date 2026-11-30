@@ -36,9 +36,3 @@ internal fun LevelGraduationResult.SuggestUpgrade.toUi(): LevelGraduationSuggest
     confidence = confidence,
     inputsHash = inputsHash,
 )
-
-internal fun levelConfidenceLabel(confidence: DataConfidence): String = when (confidence) {
-    DataConfidence.HIGH -> "Confiança alta na sugestão"
-    DataConfidence.MEDIUM -> "Confiança média na sugestão"
-    DataConfidence.LOW -> "Confiança baixa na sugestão"
-}

@@ -6,6 +6,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import com.meucoach.app.ui.profile.ProfileContent
 import com.meucoach.app.ui.profile.ProfileUiState
@@ -53,7 +54,7 @@ class LevelGraduationProfileTest {
         compose.onNodeWithTag("profile-list")
             .performScrollToNode(hasText("PRONTO PARA SUBIR DE NÍVEL?", substring = false))
         compose.onNodeWithText("De Iniciante para Intermediário").assertIsDisplayed()
-        compose.onNodeWithTag("level-graduation-accept").performClick()
+        compose.onNodeWithTag("level-graduation-accept").performScrollTo().performClick()
 
         assertThat(accepted).isTrue()
     }

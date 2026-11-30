@@ -1,6 +1,67 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 30/11/2026 (UI/UX do Hoje; P0-05 hierarquia de ações do treino, D1 A+B)
+**Atualizado:** 30/11/2026 (UI/UX do Hoje; P1-07 card de ajuste/nível, D6 C + A)
+
+## Sessão 2026-11-30 — UI/UX do Hoje: P1-07 card de ajuste e confiança órfã
+
+**Objetivo:** uma primária + “Agora não” visíveis, supressão em overflow com confirmação (D6 C + A, decisão do usuário 0) e `McConfidenceBadge` com dono, no `ReplanSuggestionCard` e no `LevelGraduationCard`, sem tocar em dados, prescrição, ciência ou copy que mude o treino.
+
+### Concluído
+
+- **D6 fechada com o usuário 0:** **C + A** — “Não mostrar este ajuste hoje” (escopo explícito) em overflow “Mais opções” com diálogo de confirmação; remover (B) descartado porque o adiamento é um uso legítimo.
+- **Reprodução no HEAD `7589e72`:** os 3 testes novos falharam no HEAD — “Não sugerir hoje” + caption órfã no card, sem overflow nem diálogo. O defeito não estava corrigido.
+- **Cards:** `IconButton` “Mais opções” (48 dp) + `DropdownMenu` + `AlertDialog` (“some pelo resto do dia; o plano/nível atual continua valendo”) com “Não mostrar hoje” + “Voltar”; `McConfidenceBadge` com `owner` (“Ajuste · …”, “Nível · …”) junto ao título; `confidenceLabel`/`levelConfidenceLabel` removidas.
+- **Testes:** 2 novos em `TodayReplanTest` (overflow + confirmação, cancelamento sem efeito) + 1 em `LevelGraduationCardTest`; fluxos antigos atualizados para o novo caminho; `LevelGraduationProfileTest` rolando até o aceite (card cresceu). Suites do Hoje/nível/replan/Coach e vocabulário verdes.
+- **Goldens:** `replan-dark/light` regravados após revisão (mudança intencional). `today-*`, `bottom-bar-*` e demais estáveis.
+- **Docs:** PRD §UX-HOJE-07 + D6 + §0.3/§8 (próximo: UX-HOJE-08), `ROADMAP.md` v1.92, `TESTING.md` (novos testes + goldens).
+
+### Gates
+
+- `TodayReplanTest`, `LevelGraduationCardTest`, `LevelGraduationProfileTest`, `ReplanScreenshotTest`, suites do Coach e gates de vocabulário verdes.
+- `:app:verifyRoborazziDebug --tests ReplanScreenshotTest` e `--tests TodayScreenshotTest` verdes.
+- `spotlessCheck`, `:app:assembleDebug` e `:app:lintDebug` verdes.
+- Preexistentes seguem fora desta fatia: `TodayViewModelPersistTest`, `TutorialSystemBackTest` (flake de ordem) e `TodayLoadChartScreenshotTest narrow-200` (passa isolado). `check`/`koverVerify` não fecham por causa delas.
+- Sem dependência nova, sem migração, sem dado real no diff.
+
+### Pendente
+
+- Validar no aparelho quando houver sugestão ativa: overflow, diálogo e badge nos dois cards, 200%, TalkBack com voz, tema claro. Em 30/11/2026 o motor não tinha sugestão ativa (sem “AJUSTE DA SEMANA” no Hoje; Perfil em “PRÓXIMO NÍVEL”/Stay), então o fluxo novo não era exercitável sem fabricar estado — fora de escopo; bancada cobre (goldens + UI). Sweep de regressão no aparelho ok: Perfil a 200% sem sobreposição, paridade light, fonte/tema revertidos, app devolvido ao Hoje.
+- UX-HOJE-08 (versões v1/v2, D5 = A + C) é o próximo P1 e depende de decisão do usuário 0.
+
+### Próximo
+
+1. `UX-HOJE-08` (versões expostas) — depende de validar D5 (“Plano atual” + sheet de detalhes) com o usuário 0.
+2. Validar P1-07 no aparelho antes de acumular mudanças.
+
+## Sessão 2026-11-30 — UI/UX do Hoje: P0-06 bottom bar sem folga da gesture bar
+
+**Objetivo:** dar 72 dp + safe area, folga de 12 dp até o pill de gesto e labels em até 2 linhas a 200%, sem tocar em dados, prescrição, ciência, header do treino, gráfico ou copy.
+
+### Concluído
+
+- **Reprodução no HEAD `7589e72`:** o teste novo `bottom bar meets 72dp minimum before insets` falhou no HEAD (`Actual height is 68.0.dp, expected at least 72.0.dp`); o componente usava `heightIn(min = 68.dp)`. O defeito não estava corrigido.
+- **`McBottomBar`:** `heightIn(min = 68.dp)` → `72 dp` na `Row` e nos itens; `navigationBarsPadding()` mantido (gesture nav e 3-button nav via inset do sistema); padding dos itens de `6 dp` vertical para `top 8 dp / bottom 12 dp` (12 dp de folga além do inset); fundo com tokens + `HorizontalDivider` (`borderSubtle`) como separação; `maxLines = 2` e `Role.Tab` intactos; sem hex solto, sem dynamic color, sem dependência nova.
+- **Testes:** `BottomBarScreenshotTest` com `bottom bar meets 72dp minimum before insets` (72 dp + alvos ≥48 dp e largura ≥48 dp), `labels stay visible with two lines at 200 percent` (“Tendências” visível em 2 linhas) e os existentes (cresce ≥80 dp em 200%, seleção `Role.Tab` + clique).
+- **Goldens:** regravados após revisão (mudança intencional de altura/respiro): `bottom-bar-dark`, `bottom-bar-light`, `bottom-bar-narrow-200-dark` (200% quebra em 2 linhas sem sumir). Suíte completa: só os 3 da bar driftaram; `TodayScreenshotTest` verde (telas não embutem a bar).
+- **Docs:** PRD §UX-HOJE-06 + §0.3/§8 (P0-01 a P0-06; próximo: validar no aparelho), `DESIGN_SYSTEM.md` v1.9 (§5/§7), `ROADMAP.md` v1.91, `TESTING.md` (novos testes + goldens).
+
+### Gates
+
+- `:app:testDebugUnitTest` para `TodayPlanTest`, `TodayScreenshotTest`, `TodayWorkoutHeaderTest`, `TodayLoadHeaderTest` verdes.
+- `:app:verifyRoborazziDebug --tests TodayScreenshotTest` e `--tests BottomBarScreenshotTest` (após regravar) verdes.
+- `spotlessCheck`, `:app:assembleDebug` e `:app:lintDebug` verdes.
+- Preexistentes seguem fora desta fatia: `TodayViewModelPersistTest > blocks swapping a session into a race date`, `TutorialSystemBackTest` (flake de ordem) e `TodayLoadChartScreenshotTest narrow-200` (`Unable to find the image of the target root component` na suíte cheia, passa isolado). `check`/`koverVerify` não fecham por causa delas.
+- Sem dependência nova, sem migração, sem dado real no diff.
+
+### Pendente
+
+- 3-button nav e TalkBack com voz: cobertos por `navigationBarsPadding()` + `Role.Tab` em teste; confirmação manual no aparelho fica a critério do usuário 0.
+- P0-01 a P0-06 validados em bancada e no aparelho (usuário 0 confirmou em 30/11/2026: gesture nav, dark/light, 200%, troca de tabs).
+
+### Próximo
+
+1. Validar P0-01 a P0-06 no aparelho com o usuário 0.
+2. Priorizar a fatia P1 (consistência) com o usuário 0.
 
 ## Sessão 2026-11-30 — UI/UX do Hoje: P0-05 hierarquia de ações do treino
 

@@ -1,6 +1,6 @@
 # DESIGN_SYSTEM.md — MeuCoach
 
-**Versão:** 1.8 · **Data:** 30/11/2026 · **Status:** direção aprovada; §11 atualiza o card do treino (UX-HOJE-05/D1 A+B: Iniciar primária + Trocar secundária acima da rationale, Como executar/Já corri terciárias, POR QUÊ tocável); §10 registra o empilhamento em 200%; §7.3 normatiza campos de data e duração (U-13 concluído) e a leitura read-only da referência da meta; §7.1 ganha `McCompactPill` com ícone opcional e `McStatusLabel` (P0-02/P0-03 do Hoje); §3.5 fixa o delta de carga como dado neutro (D4-C).
+**Versão:** 1.9 · **Data:** 30/11/2026 · **Status:** direção aprovada; §5/§7 atualizam a bottom bar (UX-HOJE-06: 72 dp + `navigationBarsPadding`, folga de 12 dp, labels em até 2 linhas); §11 atualiza o card do treino (UX-HOJE-05/D1 A+B: Iniciar primária + Trocar secundária acima da rationale, Como executar/Já corri terciárias, POR QUÊ tocável); §10 registra o empilhamento em 200%; §7.3 normatiza campos de data e duração (U-13 concluído) e a leitura read-only da referência da meta; §7.1 ganha `McCompactPill` com ícone opcional e `McStatusLabel` (P0-02/P0-03 do Hoje); §3.5 fixa o delta de carga como dado neutro (D4-C).
 
 ## 1. Ideia de marca
 
@@ -168,7 +168,7 @@ Regras:
 - Margem lateral: **20 dp** (compacto) / 24 dp (médio) / 32 dp (tablet).
 - Largura máxima de conteúdo: 640 dp.
 - Altura mínima de toque: **48 dp**.
-- Bottom bar: 72 dp + safe area; ação central circular de 56 dp.
+- Bottom bar: 72 dp de conteúdo + `navigationBarsPadding`, folga de 12 dp até o pill de gesto, labels em até 2 linhas.
 
 | Token | Valor | Uso |
 |---|---|---|
@@ -232,7 +232,7 @@ Regras:
 | `TutorialActionCard` | ação de primeiro uso: ícone, título, meta, descrição e chevron; alvo 48 dp |
 | `FirstRunChecklistCard` | checklist de 3 passos no Hoje, com progresso, deep links e dismiss |
 | `FirstRunTipCard` | dica contextual única, dismissível, com ação opcional |
-| `McBottomBar` | 4 destinos + ação central circular lima |
+| `McBottomBar` | 5 destinos, 72 dp + `navigationBarsPadding`, folga de 12 dp até o pill de gesto, divisória `borderSubtle`, alvos ≥48 dp, labels `maxLines=2` (cresce em 200%) |
 
 ### 7.2 Estados
 

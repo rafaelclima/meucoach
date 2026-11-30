@@ -62,6 +62,33 @@ class LevelGraduationCardTest {
     }
 
     @Test
+    fun `suppressing requires the overflow menu and a confirmation`() {
+        var suppressed = false
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                LevelGraduationCard(
+                    state = LevelGraduationUiState(suggestion = suggestion()),
+                    onAccept = {},
+                    onDecline = {},
+                    onSuppress = { suppressed = true },
+                )
+            }
+        }
+
+        // Uma primária + uma secundária visíveis; a supressão saiu do card.
+        compose.onNodeWithText("Não sugerir hoje").assertDoesNotExist()
+        compose.onNodeWithText("Nível · confiança média", substring = false).assertIsDisplayed()
+        compose.onNodeWithTag("level-graduation-suppress").performClick()
+        compose.onNodeWithText("Não mostrar esta sugestão hoje").performClick()
+
+        compose.onNodeWithTag("level-graduation-suppress-dialog").assertIsDisplayed()
+        compose.onNodeWithTag("level-graduation-suppress-confirm").performClick()
+
+        assertThat(suppressed).isTrue()
+        compose.onNodeWithTag("level-graduation-suppress-dialog").assertDoesNotExist()
+    }
+
+    @Test
     fun `accept decline and suppress actions are reachable`() {
         var accepted = false
         var declined = false
@@ -80,6 +107,8 @@ class LevelGraduationCardTest {
         compose.onNodeWithTag("level-graduation-accept").assertHasClickAction().performClick()
         compose.onNodeWithTag("level-graduation-decline").performClick()
         compose.onNodeWithTag("level-graduation-suppress").performClick()
+        compose.onNodeWithText("Não mostrar esta sugestão hoje").performClick()
+        compose.onNodeWithTag("level-graduation-suppress-confirm").performClick()
 
         assertThat(accepted).isTrue()
         assertThat(declined).isTrue()

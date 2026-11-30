@@ -212,12 +212,6 @@ private val ReplanSuggestion.missedSentence: String
         else -> "$missedTrainableCount treinos desta semana não aconteceram."
     }
 
-internal fun confidenceLabel(confidence: DataConfidence): String = when (confidence) {
-    DataConfidence.HIGH -> "Confiança alta na sugestão"
-    DataConfidence.MEDIUM -> "Confiança média na sugestão"
-    DataConfidence.LOW -> "Confiança baixa na sugestão"
-}
-
 /** Short weekday used by change rows and pickers: "Seg", "Qua". */
 internal fun formatDay(date: LocalDate): String {
     val locale = Locale.forLanguageTag("pt-BR")

@@ -1,6 +1,7 @@
 package com.meucoach.app.ui.replan
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -8,15 +9,27 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -24,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import com.meucoach.app.application.ReplanChangeKind
 import com.meucoach.core.designsystem.component.McCard
 import com.meucoach.core.designsystem.component.McCardVariant
+import com.meucoach.core.designsystem.component.McConfidenceBadge
 import com.meucoach.core.designsystem.component.McDivider
 import com.meucoach.core.designsystem.component.McPill
 import com.meucoach.core.designsystem.component.McPrimaryButton
@@ -38,6 +52,8 @@ import java.time.LocalDate
 fun ReplanSuggestionCard(state: ReplanUiState, onAccept: () -> Unit, onDecline: () -> Unit, onSuppress: () -> Unit) {
     val suggestion = state.suggestion ?: return
     val colors = McTheme.colors
+    var menuOpen by rememberSaveable { mutableStateOf(false) }
+    var showSuppressDialog by rememberSaveable { mutableStateOf(false) }
     McCard(modifier = Modifier.testTag("replan-card")) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -61,6 +77,12 @@ fun ReplanSuggestionCard(state: ReplanUiState, onAccept: () -> Unit, onDecline: 
             text = suggestion.headline,
             style = MaterialTheme.typography.titleMedium,
             color = colors.textPrimary,
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        McConfidenceBadge(
+            confidence = suggestion.confidence,
+            owner = "Ajuste",
+            modifier = Modifier.testTag("replan-confidence"),
         )
         Spacer(modifier = Modifier.height(6.dp))
         Text(
@@ -125,6 +147,7 @@ fun ReplanSuggestionCard(state: ReplanUiState, onAccept: () -> Unit, onDecline: 
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             McTextButton(
                 text = "Agora não",
@@ -133,19 +156,72 @@ fun ReplanSuggestionCard(state: ReplanUiState, onAccept: () -> Unit, onDecline: 
                 enabled = !state.isApplying,
                 modifier = Modifier.testTag("replan-decline"),
             )
-            McTextButton(
-                text = "Não sugerir hoje",
-                onClick = onSuppress,
-                trailingArrow = false,
-                enabled = !state.isApplying,
-                modifier = Modifier.testTag("replan-suppress"),
+            Box {
+                IconButton(
+                    onClick = { menuOpen = true },
+                    enabled = !state.isApplying,
+                    modifier = Modifier
+                        .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("replan-suppress"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.MoreVert,
+                        contentDescription = "Mais opções",
+                        tint = colors.textSecondary,
+                    )
+                }
+                DropdownMenu(
+                    expanded = menuOpen,
+                    onDismissRequest = { menuOpen = false },
+                    containerColor = colors.surface,
+                ) {
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = "Não mostrar este ajuste hoje",
+                                color = colors.textPrimary,
+                            )
+                        },
+                        onClick = {
+                            menuOpen = false
+                            showSuppressDialog = true
+                        },
+                        modifier = Modifier.testTag("replan-suppress-option"),
+                    )
+                }
+            }
+        }
+        if (showSuppressDialog) {
+            AlertDialog(
+                onDismissRequest = { showSuppressDialog = false },
+                modifier = Modifier.testTag("replan-suppress-dialog"),
+                title = { Text(text = "Não mostrar este ajuste hoje?") },
+                text = {
+                    Text(
+                        text = "Este ajuste some pelo resto do dia. O plano atual continua valendo.",
+                    )
+                },
+                confirmButton = {
+                    McTextButton(
+                        text = "Não mostrar hoje",
+                        onClick = {
+                            showSuppressDialog = false
+                            onSuppress()
+                        },
+                        trailingArrow = false,
+                        modifier = Modifier.testTag("replan-suppress-confirm"),
+                    )
+                },
+                dismissButton = {
+                    McTextButton(
+                        text = "Voltar",
+                        onClick = { showSuppressDialog = false },
+                        trailingArrow = false,
+                        modifier = Modifier.testTag("replan-suppress-cancel"),
+                    )
+                },
             )
         }
-        Text(
-            text = confidenceLabel(suggestion.confidence),
-            style = McTextStyles.caption,
-            color = colors.textTertiary,
-        )
     }
 }
 

@@ -1,8 +1,8 @@
 # PRD — Correção de UI/UX da aba Hoje
 
-**Versão:** 0.4 (P0-01 a P0-05 implementados; demais achados aguardam priorização)
+**Versão:** 0.6 (P0-01 a P0-06 e P1-07 implementados; demais achados aguardam priorização)
 **Data:** 30/11/2026
-**Status:** P0-01 a P0-05 implementados em 29–30/11/2026; os demais achados seguem abertos e aguardam priorização do usuário 0.
+**Status:** P0-01 a P0-06 e P1-07 implementados em 29–30/11/2026; os demais achados seguem abertos e aguardam priorização do usuário 0.
 **Fonte visual:** três capturas locais da aba Hoje, fornecidas pelo usuário 0 em 29/11/2026. As capturas não estão versionadas.
 **Documentos de referência:** `docs/DESIGN_SYSTEM.md` v1.7, `AGENTS.md`, `docs/PRODUCT.md`, `docs/ARCHITECTURE.md`, `docs/TESTING.md`; código em `app/src/main/kotlin/com/meucoach/app/ui/today/TodayScreen.kt`, `.../ui/replan/ReplanCard.kt`, `.../ui/level/LevelGraduationCard.kt`, `core/designsystem/src/main/kotlin/com/meucoach/core/designsystem/component/McPill.kt`, `McStat.kt`, `McButtons.kt`, `McBottomBar.kt` e `McCharts.kt`.
 **Privacidade:** as capturas contêm dados de saúde reais. Elas não foram copiadas para o repositório e este PRD não reproduz valores; cita apenas rótulos de UI e estrutura. Nenhum dado real deve entrar em teste, golden, log ou fixture.
@@ -55,7 +55,7 @@ O resultado é uma tela que comunica um **relatório** de treino, não um **coac
 | UX-HOJE-19 | **P2** | Microcopy com jargão interno. |
 | UX-HOJE-20 | **P2** | Barra do “POR QUÊ” com altura fixa. |
 
-**Status em 30/11/2026:** `UX-HOJE-01` implementado (grid do plano com colunas fixas e status em linha própria; testes de layout e goldens em 100% e 200%), `UX-HOJE-02` implementado (zona em chip compacto de uma linha acima das métricas, status como ponto + label junto ao título; goldens em 360 dp e 200%), `UX-HOJE-03` implementado (número + unidade na mesma linha de base, delta neutro de uma linha abaixo com seta e descrição acessível; goldens 360 dp/200% dark e light), `UX-HOJE-04` implementado (gráfico com leitura, unidade, valores diretos, zero como slot vazio, “Hoje” separado do dado e estado vazio; goldens do gráfico) e `UX-HOJE-05` implementado (D1 A+B: CTA acima da rationale, “Trocar” secundária, “Como executar” terciária, “Já corri” com confirmação, POR QUÊ clicável; goldens do Hoje regravados). Os demais achados continuam abertos. A validação no aparelho pelo usuário 0 segue pendente.
+**Status em 30/11/2026:** `UX-HOJE-01` implementado (grid do plano com colunas fixas e status em linha própria; testes de layout e goldens em 100% e 200%), `UX-HOJE-02` implementado (zona em chip compacto de uma linha acima das métricas, status como ponto + label junto ao título; goldens em 360 dp e 200%), `UX-HOJE-03` implementado (número + unidade na mesma linha de base, delta neutro de uma linha abaixo com seta e descrição acessível; goldens 360 dp/200% dark e light), `UX-HOJE-04` implementado (gráfico com leitura, unidade, valores diretos, zero como slot vazio, “Hoje” separado do dado e estado vazio; goldens do gráfico), `UX-HOJE-05` implementado (D1 A+B: CTA acima da rationale, “Trocar” secundária, “Como executar” terciária, “Já corri” com confirmação, POR QUÊ clicável; goldens do Hoje regravados) e `UX-HOJE-06` implementado (bottom bar 72 dp + `navigationBarsPadding`, folga de 12 dp, labels em até 2 linhas a 200%; goldens da bar regravados) e `UX-HOJE-07` implementado (card de ajuste/nível com primária + “Agora não”, supressão em overflow com confirmação D6 C + A, `McConfidenceBadge` com dono; goldens do replan regravados). Os demais achados continuam abertos. A validação no aparelho pelo usuário 0 segue pendente para as fatias P1.
 
 ### 0.4 O que preservar
 
@@ -336,6 +336,15 @@ O resultado é uma tela que comunica um **relatório** de treino, não um **coac
 
 **Risco:** afeta todas as telas; rodar a suíte de screenshots e revisar.
 
+**Status:** implementado em 30/11/2026.
+
+**Implementação:**
+- **Reprodução no HEAD `7589e72`:** o teste novo `bottom bar meets 72dp minimum before insets` falhou no HEAD (`Actual height is 68.0.dp, expected at least 72.0.dp`); o componente usava `heightIn(min = 68.dp)`. O defeito não estava corrigido.
+- **`McBottomBar`:** `heightIn(min = 68.dp)` → `72 dp` na `Row` e nos itens; `navigationBarsPadding()` mantido (cobre gesture nav e 3-button nav via inset do sistema); padding dos itens `6 dp` vertical → `top 8 dp / bottom 12 dp` (folga de 12 dp entre labels e gesture bar além do inset); fundo `background` com tokens + `HorizontalDivider` (`borderSubtle`) mantida como separação; `maxLines = 2` e `Role.Tab` intactos; sem hex solto, sem dependência nova.
+- **Testes:** `bottom bar meets 72dp minimum before insets` (72 dp + alvos ≥48 dp/largura ≥48 dp), `labels stay visible with two lines at 200 percent` (“Tendências” visível em 2 linhas) e os existentes (cresce em 200% ≥80 dp, `Role.Tab` + clique). `TodayPlanTest`, `TodayScreenshotTest`, `TodayWorkoutHeaderTest`, `TodayLoadHeaderTest` verdes; `verifyRoborazziDebug --tests TodayScreenshotTest` verde.
+- **Goldens:** regravados após revisão (mudança intencional de altura/respiro): `bottom-bar-dark`, `bottom-bar-light` e `bottom-bar-narrow-200-dark` (labels quebram em 2 linhas em 200% sem sumir). Suíte completa: só os 3 da bar driftaram; nenhum golden de tela afunda a bar (telas capturam conteúdo, não o `Scaffold`). `TodayLoadChartScreenshotTest narrow-200` falhou na suíte cheia com `Unable to find the image of the target root component` mas passa isolado — flake preexistente documentado, não regressão.
+- **Pendente:** validar no aparelho (gesture nav vs 3-button nav, 200%, TalkBack nos 5 tabs, tema claro).
+
 ---
 
 ### 2.2 P1 — consistência e compreensão
@@ -358,6 +367,16 @@ O resultado é uma tela que comunica um **relatório** de treino, não um **coac
 - Screenshot e teste de UI de recusa/supressão.
 
 **Arquivos prováveis:** `ReplanCard.kt`, `LevelGraduationCard.kt`, `ReplanUi`/`LevelGraduationUi`.
+
+**Status:** implementado em 30/11/2026 (D6 = C + A, decisão do usuário 0).
+
+**Implementação:**
+- **Reprodução no HEAD `7589e72`:** os 3 testes novos falharam no HEAD — “Não sugerir hoje” e a caption órfã “Confiança média na sugestão” visíveis no card, sem overflow nem diálogo. O defeito não estava corrigido.
+- **Hierarquia (D6 C + A):** primária (“Ajustar a semana” / “Subir para …”) + secundária “Agora não” visíveis; a supressão foi para `IconButton` “Mais opções” (48 dp) com `DropdownMenu` (“Não mostrar este ajuste hoje” / “Não mostrar esta sugestão hoje”) que abre `AlertDialog` com consequência explícita (“some pelo resto do dia; o plano/nível atual continua valendo”) e confirmação (“Não mostrar hoje”) + “Voltar”. Sem a confirmação, nada é suprimido.
+- **Confiança com dono:** caption órfã removida (`confidenceLabel`/`levelConfidenceLabel` apagadas); `McConfidenceBadge` com `owner` (“Ajuste · confiança média”, “Nível · confiança média”) junto ao título. Mesmo padrão no `LevelGraduationCard`.
+- **Testes:** 2 novos no `TodayReplanTest` (overflow + confirmação, cancelamento sem efeito) + 1 no `LevelGraduationCardTest`; fluxos antigos atualizados para o novo caminho; `LevelGraduationProfileTest` passou a rolar até o aceite (card cresceu com o badge). Suites do Hoje/nível/replan/Coach e gates de vocabulário verdes.
+- **Goldens:** `replan-dark/light` regravados após revisão (badge + “Agora não” + overflow; mudança intencional). `today-*`, `bottom-bar-*` e demais goldens estáveis.
+- **Pendente:** validar no aparelho (overflow, diálogo e badge nos dois cards, 200%, TalkBack, tema claro); `UX-HOJE-08` (versões v1/v2) é o próximo P1 de decisão.
 
 ---
 
@@ -696,7 +715,7 @@ Fechar com uma auditoria visual dark/light/200% e atualizar `DESIGN_SYSTEM.md` s
 3. **D3 — Ajuste da semana:** (A) banner no topo do card de plano; (B) card separado depois do plano; (C) banner acima do treino. **Recomendado:** A.
 4. **D4 — Cor do delta de carga:** (A) semântica success/warning; (B) data green/amber; (C) neutra + seta. **Recomendado:** C, para não competir com o número. **Decidida em 29/11/2026 pelo usuário 0:** **C**; implementada em `UX-HOJE-03` com `McCompactPill` neutro e seta de direção. A cor nunca julga aumento ou queda.
 5. **D5 — Versões:** (A) remover; (B) “Plano atual”; (C) sheet de detalhes. **Recomendado:** A + C.
-6. **D6 — “Não sugerir hoje”:** (A) manter como overflow com confirmação; (B) remover; (C) renomear para “Não mostrar este ajuste hoje”. **Recomendado:** C + A.
+6. **D6 — “Não sugerir hoje”:** (A) manter como overflow com confirmação; (B) remover; (C) renomear para “Não mostrar este ajuste hoje”. **Recomendado:** C + A. **Decidido em 30/11/2026 pelo usuário 0:** **C + A** — copy explícita de escopo (“este ajuste”, “hoje”) + supressão em overflow com confirmação; implementado em `UX-HOJE-07`.
 
 ---
 
@@ -716,17 +735,23 @@ Fechar com uma auditoria visual dark/light/200% e atualizar `DESIGN_SYSTEM.md` s
 
 ## 8. Próximo passo
 
-**UX-HOJE-01** a **UX-HOJE-05** foram implementados em 29–30/11/2026 (ver §2.1). A próxima tarefa recomendada é **UX-HOJE-06 — bottom bar sem folga da gesture bar**, porque:
+**UX-HOJE-01** a **UX-HOJE-07** foram implementados em 29–30/11/2026 (ver §2.1) e o P0 validado em bancada + aparelho (usuário 0 confirmou em 30/11/2026; 3-button nav e TalkBack com voz ficam a critério dele). A próxima tarefa recomendada é **UX-HOJE-08 — versões v1/v2 expostas**, porque:
 
-- o card de treino agora tem uma primária (“Iniciar”), “Trocar” secundária, “Como executar” terciária e “Já corri” com confirmação (D1 A+B), com CTA acima da rationale;
-- resta o último P0 de layout: altura 72 dp + safe area, folga da gesture bar e labels em 2 linhas a 200%.
+- o card de ajuste agora tem hierarquia (primária + “Agora não”, supressão em overflow com confirmação) e badge com dono, mas o header ainda expõe o selo interno “v1 → v2”;
+- a auditoria continua dependendo desse número no scroll principal, quando o lugar dele é o sheet “Detalhes do plano” (D5 = A + C).
 
-Antes de acumular novas mudanças de layout, validar P0-01 a P0-05 no aparelho com o usuário 0 (TalkBack no POR QUÊ/Já corri e no gráfico incluídos).
+### 8.1 O que foi entregue em UX-HOJE-07
 
-### 8.1 O que fica para UX-HOJE-06
+- Supressão (“Não mostrar este ajuste/esta sugestão hoje”) em overflow “Mais opções” (48 dp) com diálogo de confirmação e consequência explícita; sem a confirmação, nada é suprimido.
+- Caption órfã de confiança removida; badge com dono (“Ajuste · …”, “Nível · …”) junto ao título, nos dois cards.
+- Goldens `replan-dark/light` regravados após revisão; suíte de screenshots rodada (só o replan driftou + flake preexistente do gráfico).
 
-- Altura mínima de 72 dp + `navigationBarsPadding`; folga de 12–16 dp até o pill de gesto.
-- Divisória/scrim entre conteúdo e barra; alvos de 48 dp; labels com `maxLines=2` sem corte em 200%.
-- Screenshots com gesture nav e 3-button nav; rodar a suíte de screenshots (afeta todas as telas).
+Antes de acumular novas mudanças de layout, o usuário 0 confirmou P0-01 a P0-06 no aparelho em 30/11/2026 (TalkBack com voz e 3-button nav seguem opcionais).
+
+### 8.1 O que foi entregue em UX-HOJE-06
+
+- Altura mínima de 72 dp + `navigationBarsPadding`; folga de 12 dp até o pill de gesto.
+- Divisória entre conteúdo e barra; alvos de 48 dp; labels com `maxLines=2` sem corte em 200%.
+- Goldens `bottom-bar-dark/light/narrow-200-dark` regravados após revisão; suíte de screenshots rodada (só a bar driftou).
 
 Depois de cada fatia, atualizar `docs/PROGRESS.md` e `docs/ROADMAP.md` e registrar os goldens alterados.

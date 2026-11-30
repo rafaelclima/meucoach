@@ -155,6 +155,89 @@ class TodayReplanTest {
     }
 
     @Test
+    fun `suppressing requires the overflow menu and a confirmation`() {
+        var suppressed = false
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                TodayScreen(
+                    onDemoAction = {},
+                    state = demoTodayUiState(today).copy(plan = planWithFuture()),
+                    replan = ReplanUiState(
+                        planVersion = 1,
+                        suggestion = ReplanSuggestionUi(
+                            versionFrom = 1,
+                            versionTo = 2,
+                            trigger = ReplanTrigger.MISSED_SESSIONS,
+                            causes = listOf(ReplanCause.MISSED_SESSIONS),
+                            headline = "Dá para ajustar o resto da semana",
+                            body = "2 treinos desta semana não aconteceram.",
+                            changes = listOf(modifiedChange()),
+                            confidence = DataConfidence.MEDIUM,
+                        ),
+                    ),
+                    onReplanAccept = {},
+                    onReplanDecline = {},
+                    onReplanSuppress = { suppressed = true },
+                )
+            }
+        }
+
+        val list = compose.onNodeWithTag("today-list")
+        list.performScrollToNode(hasText("AJUSTE DA SEMANA"))
+        // Uma primária + uma secundária visíveis; a supressão saiu do card.
+        compose.onNodeWithText("Não sugerir hoje").assertDoesNotExist()
+        list.performScrollToNode(hasText("Ajuste · confiança média"))
+        compose.onNodeWithText("Ajuste · confiança média", substring = false).assertIsDisplayed()
+        compose.onNodeWithTag("replan-suppress").performScrollTo().performClick()
+        compose.onNodeWithText("Não mostrar este ajuste hoje").performClick()
+
+        compose.onNodeWithTag("replan-suppress-dialog").assertIsDisplayed()
+        compose.onNodeWithTag("replan-suppress-confirm").performClick()
+
+        assertThat(suppressed).isTrue()
+        compose.onNodeWithTag("replan-suppress-dialog").assertDoesNotExist()
+    }
+
+    @Test
+    fun `suppressing can be cancelled without side effects`() {
+        var suppressed = false
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                TodayScreen(
+                    onDemoAction = {},
+                    state = demoTodayUiState(today).copy(plan = planWithFuture()),
+                    replan = ReplanUiState(
+                        planVersion = 1,
+                        suggestion = ReplanSuggestionUi(
+                            versionFrom = 1,
+                            versionTo = 2,
+                            trigger = ReplanTrigger.MISSED_SESSIONS,
+                            causes = listOf(ReplanCause.MISSED_SESSIONS),
+                            headline = "Dá para ajustar o resto da semana",
+                            body = "2 treinos desta semana não aconteceram.",
+                            changes = listOf(modifiedChange()),
+                            confidence = DataConfidence.MEDIUM,
+                        ),
+                    ),
+                    onReplanAccept = {},
+                    onReplanDecline = {},
+                    onReplanSuppress = { suppressed = true },
+                )
+            }
+        }
+
+        val list = compose.onNodeWithTag("today-list")
+        list.performScrollToNode(hasText("AJUSTE DA SEMANA"))
+        compose.onNodeWithTag("replan-suppress").performScrollTo().performClick()
+        compose.onNodeWithText("Não mostrar este ajuste hoje").performClick()
+        compose.onNodeWithTag("replan-suppress-dialog").assertIsDisplayed()
+        compose.onNodeWithTag("replan-suppress-cancel").performClick()
+
+        assertThat(suppressed).isFalse()
+        compose.onNodeWithTag("replan-suppress-dialog").assertDoesNotExist()
+    }
+
+    @Test
     fun `offers accept decline and suppress for a suggestion`() {
         var accepted = false
         var declined = false
@@ -187,10 +270,11 @@ class TodayReplanTest {
         val list = compose.onNodeWithTag("today-list")
         list.performScrollToNode(hasText("AJUSTE DA SEMANA"))
         compose.onNodeWithTag("replan-card").assertIsDisplayed()
-        compose.onNodeWithText("Não sugerir hoje").performScrollTo().assertIsDisplayed()
         compose.onNodeWithTag("replan-accept").performScrollTo().performClick()
         compose.onNodeWithTag("replan-decline").performScrollTo().performClick()
         compose.onNodeWithTag("replan-suppress").performScrollTo().performClick()
+        compose.onNodeWithText("Não mostrar este ajuste hoje").performClick()
+        compose.onNodeWithTag("replan-suppress-confirm").performClick()
 
         assertThat(accepted).isTrue()
         assertThat(declined).isTrue()

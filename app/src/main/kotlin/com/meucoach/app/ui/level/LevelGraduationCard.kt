@@ -1,6 +1,7 @@
 package com.meucoach.app.ui.level
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -8,7 +9,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -25,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import com.meucoach.app.ui.profile.experienceLabel
 import com.meucoach.core.designsystem.component.McCard
 import com.meucoach.core.designsystem.component.McCardVariant
+import com.meucoach.core.designsystem.component.McConfidenceBadge
 import com.meucoach.core.designsystem.component.McPrimaryButton
 import com.meucoach.core.designsystem.component.McTextButton
 import com.meucoach.core.designsystem.theme.McTextStyles
@@ -146,6 +156,8 @@ fun LevelGraduationCard(
     val colors = McTheme.colors
     var showWhy by rememberSaveable { mutableStateOf(false) }
     var showSources by rememberSaveable { mutableStateOf(false) }
+    var menuOpen by rememberSaveable { mutableStateOf(false) }
+    var showSuppressDialog by rememberSaveable { mutableStateOf(false) }
     McCard(modifier = modifier.testTag("level-graduation-card")) {
         Text(
             text = "PRONTO PARA SUBIR DE NÍVEL?",
@@ -159,6 +171,12 @@ fun LevelGraduationCard(
             style = MaterialTheme.typography.titleMedium,
             color = colors.textPrimary,
             modifier = Modifier.testTag("level-graduation-transition"),
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        McConfidenceBadge(
+            confidence = suggestion.confidence,
+            owner = "Nível",
+            modifier = Modifier.testTag("level-graduation-confidence"),
         )
         Spacer(modifier = Modifier.height(6.dp))
         Text(
@@ -266,6 +284,7 @@ fun LevelGraduationCard(
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             McTextButton(
                 text = "Agora não",
@@ -276,21 +295,72 @@ fun LevelGraduationCard(
                     .heightIn(min = 48.dp)
                     .testTag("level-graduation-decline"),
             )
-            McTextButton(
-                text = "Não sugerir hoje",
-                onClick = onSuppress,
-                trailingArrow = false,
-                enabled = !state.isApplying,
-                modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .testTag("level-graduation-suppress"),
+            Box {
+                IconButton(
+                    onClick = { menuOpen = true },
+                    enabled = !state.isApplying,
+                    modifier = Modifier
+                        .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("level-graduation-suppress"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.MoreVert,
+                        contentDescription = "Mais opções",
+                        tint = colors.textSecondary,
+                    )
+                }
+                DropdownMenu(
+                    expanded = menuOpen,
+                    onDismissRequest = { menuOpen = false },
+                    containerColor = colors.surface,
+                ) {
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = "Não mostrar esta sugestão hoje",
+                                color = colors.textPrimary,
+                            )
+                        },
+                        onClick = {
+                            menuOpen = false
+                            showSuppressDialog = true
+                        },
+                        modifier = Modifier.testTag("level-graduation-suppress-option"),
+                    )
+                }
+            }
+        }
+        if (showSuppressDialog) {
+            AlertDialog(
+                onDismissRequest = { showSuppressDialog = false },
+                modifier = Modifier.testTag("level-graduation-suppress-dialog"),
+                title = { Text(text = "Não mostrar esta sugestão hoje?") },
+                text = {
+                    Text(
+                        text = "Esta sugestão some pelo resto do dia. Seu nível atual continua valendo.",
+                    )
+                },
+                confirmButton = {
+                    McTextButton(
+                        text = "Não mostrar hoje",
+                        onClick = {
+                            showSuppressDialog = false
+                            onSuppress()
+                        },
+                        trailingArrow = false,
+                        modifier = Modifier.testTag("level-graduation-suppress-confirm"),
+                    )
+                },
+                dismissButton = {
+                    McTextButton(
+                        text = "Voltar",
+                        onClick = { showSuppressDialog = false },
+                        trailingArrow = false,
+                        modifier = Modifier.testTag("level-graduation-suppress-cancel"),
+                    )
+                },
             )
         }
-        Text(
-            text = levelConfidenceLabel(suggestion.confidence),
-            style = McTextStyles.caption,
-            color = colors.textTertiary,
-        )
     }
 }
 

@@ -8,9 +8,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Density
@@ -83,6 +86,52 @@ class BottomBarScreenshotTest {
         destinations.forEach { destination ->
             compose.onNodeWithTag("bottom-bar-${destination.route}").assertExists()
         }
+    }
+
+    @Test
+    fun `bottom bar meets 72dp minimum before insets`() {
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                McBottomBar(
+                    items = items,
+                    selectedRoute = "coach",
+                    onSelect = {},
+                )
+            }
+        }
+
+        // Spec UX-HOJE-06: 72 dp de conteúdo + navigationBarsPadding (inset do sistema).
+        // No Robolectric o inset é 0, então o nó mede só o conteúdo.
+        compose.onNodeWithTag("bottom-bar").assertHeightIsAtLeast(72.dp)
+        destinations.forEach { destination ->
+            compose.onNodeWithTag("bottom-bar-${destination.route}").assertHeightIsAtLeast(48.dp)
+            compose.onNodeWithTag("bottom-bar-${destination.route}").assertWidthIsAtLeast(48.dp)
+        }
+    }
+
+    @Test
+    fun `labels stay visible with two lines at 200 percent`() {
+        compose.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density.density, fontScale = 2f),
+            ) {
+                McTheme(darkTheme = true) {
+                    McBottomBar(
+                        items = items,
+                        selectedRoute = "coach",
+                        onSelect = {},
+                    )
+                }
+            }
+        }
+
+        // “Tendências” é o label mais longo: em 200% ele pode quebrar em 2 linhas,
+        // mas não pode sumir nem ser cortado para fora da barra.
+        destinations.forEach { destination ->
+            compose.onNodeWithTag("bottom-bar-${destination.route}").assertIsDisplayed()
+        }
+        compose.onNodeWithText("Tendências", substring = true).assertIsDisplayed()
     }
 
     @Test

@@ -188,7 +188,7 @@ Evidência atual (26/11/2026, após D3–D6, Fatias 1–7 e correção de 200%):
 - `TodayLoadScreenshotTest`: goldens focados do header da carga em 360 dp/200% dark e light.
 - `TodayLoadChartTest` (P0-04): contrato do gráfico de carga — `contentDescription` único com os valores diários e a unidade, hoje zerado marcado pelo label “Hoje” e sem barra (zero pixels lima no gráfico), dias zerados como slot vazio (nenhuma barra <8 dp, contagem de barras = dias com carga), hoje com carga destacado e descrito, e semana toda zerada com estado claro “Sem corridas nesta semana.” em vez de traços.
 - `TodayLoadChartScreenshotTest`: goldens focados do gráfico — `today-load-chart-narrow-200-{dark,light}` (360 dp/200%, hoje zerado) e `today-load-chart-empty-{dark,light}` (semana toda zerada).
-- `TodayReplanTest`: selo de versão, botão explícito, diff “o que mudou” e aceitar/recusar/suprimir na tela Hoje.
+- `TodayReplanTest` (P1-07, D6 C + A): supressão exige overflow “Mais opções” + diálogo com consequência explícita (confirma chama `onSuppress`, “Voltar” não chama); “Não sugerir hoje” não existe mais como ação; badge “Ajuste · confiança média” junto ao título. `LevelGraduationCardTest` cobre o mesmo fluxo no card de nível (“Nível · confiança média”, overflow 48 dp) e `LevelGraduationProfileTest` rola até o aceite.
 - `SessionBriefingEngineTest`: fidelidade de cada campo à prescrição, determinismo, RPE sem calibração, ausência de blocos/intervalos/alternativas, `DONE`/`CLOSED` sem briefing, downgrade `QUALITY → EASY` e IDs preservados.
 - `RaceEventTest`: distâncias suportadas, estados, `resolvedAt`, vínculo só em `COMPLETED` e data passada ainda `PLANNED`.
 - `TodayDecisionResolverTest`: treino × competição, evento terminal no dia, ausência de decisão e data divergente.
@@ -258,7 +258,7 @@ Evidência atual (26/11/2026, após D3–D6, Fatias 1–7 e correção de 200%):
 - `CoachPlanSourceTest` (Bloco B): `observeWeekRecord` cobre conteúdo, `inputsHash` e versão; aceite de replanejamento emite v2 com o conteúdo novo, sem estado intermediário.
 - `CoachViewModelTest` (Bloco B): replanejamento com o mesmo `inputsHash` invalida o cache e recalcula a explicação.
 - `TrainingPlanRepositoryTest`: `observeWeekRecord` devolve a semana ou `null` com a mesma semântica de `observeWeek`.
-- `BottomBarScreenshotTest`: goldens dark/light da barra (`bottom-bar-*`) com os cinco tabs e o Coach selecionado; também cobre seleção (`Role.Tab`) e clique.
+- `BottomBarScreenshotTest`: goldens dark/light/narrow-200 da barra (`bottom-bar-*`) com os cinco tabs e o Coach selecionado; cobre altura ≥72 dp + inset, alvos ≥48 dp, labels em até 2 linhas a 200% (`Tendências` visível), seleção (`Role.Tab`) e clique.
 - `TrainingPlanRepositoryTest`: round-trip da semana, substituição de sessões, status/motivo, exclusão e semana vazia.
 - `MeuCoachDatabaseMigrationTest`: 7→8 adiciona status da sessão sem perder o plano.
 - `ReadinessHistoryCalculatorTest`: replay por data, doença, confiança e lacunas.
@@ -415,7 +415,7 @@ artificiais.
 
 Ferramentas: Compose UI Test, Robolectric (JVM), Roborazzi (screenshot), AndroidX Test (instrumentado). Sem Espresso puro; Compose-first.
 
-**Regressão de fonte 200% (26/11/2026):** a validação no S24 Ultra encontrou cortes na barra inferior, na lista de corridas, no detalhe da atividade e no card de prontidão do Hoje. A correção usa layouts empilhados quando `fontScale >= 1.5` e a barra com labels de até 2 linhas/altura mínima de 68 dp. Cobertura: `ActivitiesScreenTest`, `ActivitiesScreenshotTest`, `ActivityDetailScreenTest`, `ActivityDetailScreenshotTest`, `ActivityComparisonScreenshotTest`, `TodayPlanTest`, `TodayScreenshotTest` e `BottomBarScreenshotTest`; goldens `activities-narrow-200-dark`, `activity-detail-narrow-200-dark`, `activity-detail-splits-narrow-200-dark`, `activity-comparison-narrow-200-dark`, `today-narrow-200-dark` e `bottom-bar-narrow-200-dark`.
+**Regressão de fonte 200% (26/11/2026; bar em 72 dp em 30/11/2026):** a validação no S24 Ultra encontrou cortes na barra inferior, na lista de corridas, no detalhe da atividade e no card de prontidão do Hoje. A correção usa layouts empilhados quando `fontScale >= 1.5` e a barra com 72 dp + `navigationBarsPadding`, folga de 12 dp e labels de até 2 linhas. Cobertura: `ActivitiesScreenTest`, `ActivitiesScreenshotTest`, `ActivityDetailScreenTest`, `ActivityDetailScreenshotTest`, `ActivityComparisonScreenshotTest`, `TodayPlanTest`, `TodayScreenshotTest` e `BottomBarScreenshotTest`; goldens `activities-narrow-200-dark`, `activity-detail-narrow-200-dark`, `activity-detail-splits-narrow-200-dark`, `activity-comparison-narrow-200-dark`, `today-narrow-200-dark` e `bottom-bar-narrow-200-dark`.
 
 Screenshots atuais (124 goldens em `app/src/test/screenshots/`, Roborazzi + Robolectric Native Graphics):
 
@@ -442,6 +442,10 @@ Goldens de P0-03 (29/11/2026): `today-load-header-narrow-200-{dark,light}` focam
 Goldens de P0-04 (29/11/2026): `today-load-chart-narrow-200-{dark,light}` (360 dp/200%, dia de hoje zerado) e `today-load-chart-empty-{dark,light}` (semana toda zerada) capturam o nó do gráfico; `today-plan-{dark,light}` e `today-plan-adjusted-dark` foram regravados após revisão visual porque o gráfico entrou no viewport. Os demais goldens do Hoje e os de carga (header) permaneceram estáveis. O golden 200% também documenta o cap de tamanho dos rótulos do gráfico (um dia inteiro com labels cortados virou regressão durante a implementação).
 
 Goldens de P0-05 (30/11/2026, D1 A+B): hierarquia nova do card (CTA acima da rationale, “Como executar”/“Já corri” terciárias, POR QUÊ tocável) regravou `today-dark/light`, `today-narrow-dark`, `today-next-week-dark`, `today-plan-dark/light`, `today-plan-adjusted-dark/narrow-200-dark` e `today-workout-header-narrow-{dark,light,200-dark}` após revisão (mudança intencional de layout/labels). `today-race-*`, `today-briefing-*`, `today-load-header-*`, `today-load-chart-*` e `today-narrow-200-dark` ficaram estáveis (sheet, gráfico e header não mudados). `TodayLoadHeaderTest.setLoadState` agora rola até “Ver tendências” porque o card encurtado deixava valor/delta fora do viewport em 200% com scroll mínimo.
+
+Goldens de P0-06 (30/11/2026, UX-HOJE-06): `bottom-bar-dark/light/narrow-200-dark` regravados após revisão (altura 68→72 dp, respiro top 8/bottom 12 dp; 200% quebra `Tendências` em 2 linhas sem sumir). Nenhum golden de tela driftou (as telas capturam conteúdo, não o `Scaffold` com a bar).
+
+Goldens de P1-07 (30/11/2026, D6 C + A): `replan-dark/light` regravados após revisão (badge “Ajuste · confiança média” junto ao título, primária + “Agora não” + overflow “⋮”; caption órfã e “Não sugerir hoje” removidos). Nenhum outro golden driftou além do flake preexistente do gráfico.
 
 `./gradlew :app:recordRoborazziDebug` atualiza os goldens;
 `./gradlew :app:verifyRoborazziDebug --tests "*ScreenshotTest"` falha se a tela mudar.
