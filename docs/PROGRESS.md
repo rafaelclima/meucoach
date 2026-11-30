@@ -1,6 +1,36 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 30/11/2026 (UI/UX do Hoje; P1-14 hierarquia do planejado UX-HOJE-14)
+**Atualizado:** 30/11/2026 (UI/UX do Hoje; P1-15 entradas de explicação e ajuste UX-HOJE-15)
+
+## Sessão 2026-11-30 — UI/UX do Hoje: P1-15 entradas de explicação e ajuste (UX-HOJE-15)
+
+**Objetivo:** uma entrada de explicação por contexto (com navegação testada por sheet) e o fluxo de ajuste com gerar × aplicar separados por descrição clara, sem mudar dados, prescrição, regras, ciência ou copy de treino.
+
+### Concluído
+
+- **Inventário (uma por contexto, confirmado no código):** prontidão → “Por que esta prontidão?”; treino → POR QUÊ; plano → “Por que este plano?”; ciclo → “Ver caminho até a prova”; carga → “Ver tendências”; recuperação → “Ver recuperação” (navegação). “Como executar” (modo de fazer) e “Ver mais/menos” (expande) não são explicação; “Ver o que mudou” é condicional e responde “o que mudou” — mantida com justificativa.
+- **Não reproduzem (§1.1):** “Ver explicação” (P0-05), “Replanejar minha semana” e “Ajustado de …” (P1-09). Nada forçado.
+- **Reproduziu e corrigiu:** “Replanejar semana” sem descrição — caption `plan-replan-note` “Gera uma sugestão; aplicar é opcional.” (`TodayScreen.kt`, `PlanWeekCard`); “Ajustar a semana” (aplica) e “Trocar” (só sessão) intactos.
+- **Testes:** `TodayReplanTest` (nota + clique gera o pedido; falhou no HEAD `cb0c0b7` sem a tag) e `TodayPlanTest` (sheet da prontidão a partir da própria entrada); demais navegações já cobertas; Hoje/Coach/replan e vocabulário verdes.
+- **Goldens:** regravados após revisão visual (só a caption + deslocamento; 200% em 2 linhas sem corte): `today-plan-dark/light`, `today-plan-adjusted-dark/narrow-200-dark`, `today-next-week-dark`. Demais intactos.
+- **Docs:** PRD §UX-HOJE-15 + §0.3/§8 (v0.14, próximo: UX-HOJE-16), `ROADMAP.md` v1.100, `TESTING.md` (novos testes + goldens).
+
+### Gates
+
+- `TodayReplanTest`, `TodayPlanTest`, suites do Hoje/Coach/replan e vocabulário verdes (`:app:testDebugUnitTest` completo: 1704 testes, 0 falhas).
+- `:app:verifyRoborazziDebug --tests TodayScreenshotTest --tests ReplanScreenshotTest` verde após regravar; `spotlessCheck`, `:app:assembleDebug` e `:app:lintDebug` verdes.
+- Preexistentes seguem fora desta fatia: `TodayViewModelPersistTest`, `TutorialSystemBackTest` (flake de ordem) e `TodayLoadChartScreenshotTest narrow-200` (passa isolado). `check`/`koverVerify` não fecham por causa delas.
+- Sem dependência nova, sem migração, sem dado real no diff.
+
+### Pendente
+
+- Validar no aparelho: nota do “Replanejar semana”, fluxos gerar → aplicar, 200%, TalkBack, tema claro.
+- UX-HOJE-16 (check-in concluído com superfície accent, P2) é o próximo item.
+
+### Próximo
+
+1. `UX-HOJE-16` (estado concluído do check-in sem variante accent).
+2. Validar P1-15 no aparelho antes de acumular mudanças.
 
 ## Sessão 2026-11-30 — UI/UX do Hoje: P1-14 “Planejado” antes do treino real (UX-HOJE-14)
 

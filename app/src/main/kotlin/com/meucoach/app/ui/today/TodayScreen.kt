@@ -1952,6 +1952,14 @@ private fun PlanWeekCard(
                 enabled = !replan.isLoading,
                 modifier = Modifier.heightIn(min = 48.dp).testTag("plan-replan"),
             )
+            // UX-HOJE-15: gerar (Replanejar) × aplicar (Ajustar) com descrição clara —
+            // o pedido só gera uma sugestão; o plano continua valendo até a confirmação.
+            Text(
+                text = "Gera uma sugestão; aplicar é opcional.",
+                style = McTextStyles.caption,
+                color = colors.textTertiary,
+                modifier = Modifier.testTag("plan-replan-note"),
+            )
         }
     }
 

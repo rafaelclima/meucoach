@@ -1,6 +1,7 @@
 package com.meucoach.app.ui.today
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -62,6 +63,29 @@ class TodayReplanTest {
         compose.onNodeWithTag("plan-version").assertDoesNotExist()
         compose.onNodeWithText("v2").assertDoesNotExist()
         list.performScrollToNode(hasText("Replanejar semana"))
+        compose.onNodeWithTag("plan-replan").performClick()
+
+        assertThat(requested).isTrue()
+    }
+
+    @Test
+    fun `replan link states that nothing changes without confirmation`() {
+        var requested = false
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                TodayScreen(
+                    onDemoAction = {},
+                    state = demoTodayUiState(today).copy(plan = planWithFuture()),
+                    onReplanRequest = { requested = true },
+                )
+            }
+        }
+
+        // UX-HOJE-15: gerar (Replanejar) × aplicar (Ajustar) com descrição clara.
+        val list = compose.onNodeWithTag("today-list")
+        list.performScrollToNode(hasText("Replanejar semana"))
+        compose.onNodeWithTag("plan-replan-note")
+            .assertTextEquals("Gera uma sugestão; aplicar é opcional.")
         compose.onNodeWithTag("plan-replan").performClick()
 
         assertThat(requested).isTrue()

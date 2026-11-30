@@ -1310,6 +1310,32 @@ class TodayPlanTest {
     }
 
     @Test
+    fun `opens the readiness explanation from its own entry`() {
+        val today = LocalDate.of(2026, 11, 2)
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                TodayScreen(
+                    onDemoAction = {},
+                    state = todayState(
+                        checkIn = checkIn(),
+                        profile = profile(today),
+                        today = today,
+                        plan = planWith(today),
+                    ),
+                )
+            }
+        }
+
+        // UX-HOJE-15: uma entrada de explicação por contexto — a da prontidão abre
+        // o sheet da prontidão, sem perder a navegação das demais entradas.
+        val list = compose.onNodeWithTag("today-list")
+        list.performScrollToNode(hasTestTag("readiness-why-link"))
+        compose.onNodeWithTag("readiness-why-link").performClick()
+
+        compose.onNodeWithTag("explanation-title").assertTextEquals("Por que esta prontidão?")
+    }
+
+    @Test
     fun `shows one primary card and the plan as context without its own completion`() {
         val today = LocalDate.of(2026, 11, 2)
         compose.setContent {
