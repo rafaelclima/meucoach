@@ -1334,7 +1334,7 @@ class TodayPlanTest {
     }
 
     @Test
-    fun `shows the planned intent and an adjusted badge when the day differs`() {
+    fun `shows the real title first with the planned session as secondary context`() {
         val today = LocalDate.of(2026, 11, 2)
         val tempo = tempoPlan(today)
         compose.setContent {
@@ -1352,12 +1352,98 @@ class TodayPlanTest {
         }
 
         val list = compose.onNodeWithTag("today-list")
-        list.performScrollToNode(hasTestTag("prescription-adjusted"))
+        list.performScrollToNode(hasTestTag("planned-intent"))
+        compose.onNodeWithTag("today-workout-title").assertIsDisplayed()
         compose.onNodeWithTag("prescription-adjusted").assertIsDisplayed()
-        list.performScrollToNode(hasText("Planejado:", substring = true))
-        compose.onNodeWithTag("planned-intent").assertIsDisplayed()
+        // UX-HOJE-14: título real primeiro; o planejado como contexto secundário, depois.
+        compose.onNodeWithTag("planned-intent").assertTextEquals("No lugar de Tempo · 40 min")
+        val title = compose.onNodeWithTag("today-workout-title").fetchSemanticsNode().boundsInRoot
+        val planned = compose.onNodeWithTag("planned-intent").fetchSemanticsNode().boundsInRoot
+        assertThat(title.bottom).isLessThanOrEqualTo(planned.top)
         compose.onNodeWithText("Iniciar").assertIsNotEnabled()
         compose.onNodeWithTag("complete-today").assertIsNotEnabled()
+    }
+
+    @Test
+    fun `planned context appears once and the POR QUE preview skips it`() {
+        val today = LocalDate.of(2026, 11, 2)
+        val tempo = tempoPlan(today)
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                TodayScreen(
+                    onDemoAction = {},
+                    state = todayState(
+                        checkIn = checkIn(illnessOrInjury = true),
+                        profile = profile(today),
+                        today = today,
+                        plan = tempo,
+                    ),
+                )
+            }
+        }
+
+        val list = compose.onNodeWithTag("today-list")
+        list.performScrollToNode(hasTestTag("today-why-open"))
+        // UX-HOJE-14: a mesma linha não vive em dois lugares — o contexto ficou no
+        // "No lugar de …" e a prévia do POR QUÊ mostra o restante da rationale.
+        // (O clickable do POR QUÊ funde semântica: a prévia se lê na árvore unmerged.)
+        compose.onAllNodesWithText("Planejado:", substring = true).assertCountEquals(0)
+        compose.onNodeWithTag("planned-intent").assertTextEquals("No lugar de Tempo · 40 min")
+        compose.onNodeWithTag("today-why-preview", useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun `rationale preview strips the planned sentence only when the context shows it`() {
+        val prescription = DailyPrescription(
+            date = LocalDate.of(2026, 11, 2),
+            plannedSessionId = "week-2026-11-02",
+            plannedType = WorkoutType.QUALITY,
+            plannedTitle = "Intervalado",
+            plannedDurationMin = 40,
+            prescribedType = WorkoutType.EASY,
+            title = "Hoje é fácil",
+            prescribedDurationMin = 28,
+            targets = PrescriptionTargets(zone = "Z2", rpe = 4, primary = TargetKind.RPE),
+            adjustment = PrescriptionAdjustment.DOWNGRADE,
+            rationale = "Planejado: Intervalado (40 min). Hoje: fácil, 28 min.",
+            ruleIds = listOf("R-PER-04", "R-READY-03"),
+            evidenceIds = listOf("EV-DANIELS-2014"),
+            confidence = com.meucoach.core.model.DataConfidence.MEDIUM,
+            engineVersion = "daily-prescription-v6",
+            inputsHash = "inputs-hash",
+        )
+
+        assertThat(
+            rationalePreview(
+                rationale = "Planejado: Intervalado (40 min). Hoje: fácil, 28 min.",
+                prescription = prescription,
+                adjusted = true,
+            ),
+        ).isEqualTo("Hoje: fácil, 28 min.")
+        // Rationale de uma frase só continua íntegra (nada some da prévia).
+        assertThat(
+            rationalePreview(
+                rationale = "Planejado: Intervalado (40 min).",
+                prescription = prescription,
+                adjusted = true,
+            ),
+        ).isEqualTo("Planejado: Intervalado (40 min).")
+        // Sem ajuste, a prévia é a rationale integral.
+        assertThat(
+            rationalePreview(
+                rationale = "Planejado: Intervalado (40 min). Hoje: fácil, 28 min.",
+                prescription = prescription,
+                adjusted = false,
+            ),
+        ).isEqualTo("Planejado: Intervalado (40 min). Hoje: fácil, 28 min.")
+        // Formato desconhecido: não inventa corte, mostra tudo.
+        assertThat(
+            rationalePreview(
+                rationale = "Base aeróbica em ritmo fácil.",
+                prescription = prescription,
+                adjusted = true,
+            ),
+        ).isEqualTo("Base aeróbica em ritmo fácil.")
     }
 
     @Test

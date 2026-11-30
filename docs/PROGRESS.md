@@ -1,6 +1,36 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 30/11/2026 (UI/UX do Hoje; P1-13 matriz de cor UX-HOJE-13)
+**Atualizado:** 30/11/2026 (UI/UX do Hoje; P1-14 hierarquia do planejado UX-HOJE-14)
+
+## Sessão 2026-11-30 — UI/UX do Hoje: P1-14 “Planejado” antes do treino real (UX-HOJE-14)
+
+**Objetivo:** mostrar o título do treino real primeiro, com o planejado como contexto secundário (“No lugar de …”) abaixo do título/badge e sem duplicar o “Planejado” na prévia do POR QUÊ, sem mudar dados, prescrição, regras, ciência ou copy de treino.
+
+### Concluído
+
+- **Reprodução no HEAD `da0c152`:** provisório `TodayPlannedContextReproTest` (TDD) falhou 2/2 no HEAD — `planned-intent` (`Planejado: Tempo · 40 min`) acima do título e 2 nós com “Planejado:” no card (`planned-intent` + prévia do POR QUÊ). O defeito não estava corrigido. Provisório removido após virar testes definitivos no `TodayPlanTest`.
+- **Hierarquia:** bloco `planned-intent` saiu de antes do título; card agora: título → badge `Ajustado` → `No lugar de [treino] · [duração]` (caption, mesma tag) → zona → métricas. Badge continua, sem substituir o título.
+- **Sem duplicação:** prévia do POR QUÊ usa `rationalePreview` (pura, `internal`, só apresentação): omite a primeira frase `Planejado: X (N min). ` quando ajustado; frase única, formato desconhecido ou sem ajuste voltam íntegros. Rationale integral + `planComparison` continuam no sheet; domínio intacto.
+- **Testes:** `TodayPlanTest` atualizado (ordem/copy `No lugar de Tempo · 40 min`, zero “Planejado:” no card, 4 casos da função pura); `TodayWorkoutHeaderTest`/`TodayReplanTest`/`TodayLinksPolicyTest`/`TodayGlossaryTest`/`ReplanCopyTest`/`TodayPlanVersionAuditTest`, Hoje/Coach/replan e vocabulário verdes.
+- **Goldens:** regravados após revisão visual contra o layout novo (título primeiro, contexto secundário, POR QUÊ sem repetição; 200% quebra o contexto em 2 linhas em fronteira de palavra, sem colisão/corte): `today-workout-header-narrow-dark/light` e `today-workout-header-narrow-200-dark`. `replan-*`, `today-plan-*` e demais intactos.
+- **Docs:** PRD §UX-HOJE-14 + §0.3/§8 (v0.13, próximo: UX-HOJE-15), `ROADMAP.md` v1.99, `TESTING.md` (novos testes + goldens).
+
+### Gates
+
+- `TodayPlanTest`, `TodayReplanTest`, suites do Hoje/Coach/replan e vocabulário verdes (`:app:testDebugUnitTest` completo: 1702 testes, 0 falhas).
+- `:app:verifyRoborazziDebug --tests TodayScreenshotTest --tests ReplanScreenshotTest` verde após regravar; `spotlessCheck`, `:app:assembleDebug` e `:app:lintDebug` verdes.
+- Preexistentes seguem fora desta fatia: `TodayViewModelPersistTest`, `TutorialSystemBackTest` (flake de ordem) e `TodayLoadChartScreenshotTest narrow-200` (passa isolado). `check`/`koverVerify` não fecham por causa delas.
+- Sem dependência nova, sem migração, sem dado real no diff.
+
+### Pendente
+
+- Validar no aparelho: ordem título → “Ajustado” → contexto, 200%, TalkBack, tema claro.
+- UX-HOJE-15 (“Excesso de entradas de explicação e ajuste”) é o próximo P1.
+
+### Próximo
+
+1. `UX-HOJE-15` (uma entrada de explicação/ajuste por contexto).
+2. Validar P1-14 no aparelho antes de acumular mudanças.
 
 ## Sessão 2026-11-30 — UI/UX do Hoje: P1-13 papéis de cor sobrecarregados (UX-HOJE-13)
 

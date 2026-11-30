@@ -724,17 +724,6 @@ private fun NextWorkoutCard(
                 )
             }
         }
-        if (adjusted) {
-            prescription?.plannedTitle?.let { planned ->
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = "Planejado: $planned · ${prescription.plannedDurationMin?.let { "$it min" } ?: "—"}",
-                    style = McTextStyles.caption,
-                    color = colors.textTertiary,
-                    modifier = Modifier.testTag("planned-intent"),
-                )
-            }
-        }
         if (restored) {
             Spacer(modifier = Modifier.height(6.dp))
             Text(
@@ -758,6 +747,20 @@ private fun NextWorkoutCard(
                 color = it.color,
                 modifier = Modifier.testTag(it.tag),
             )
+        }
+        // UX-HOJE-14: o treino real é o primeiro texto grande do card; o planejado
+        // vira contexto secundário ("No lugar de …") abaixo do título e do badge.
+        // A mesma linha não se repete na prévia do POR QUÊ (ver rationalePreview).
+        if (adjusted) {
+            prescription?.plannedTitle?.let { planned ->
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "No lugar de $planned · ${prescription.plannedDurationMin?.let { "$it min" } ?: "—"}",
+                    style = McTextStyles.caption,
+                    color = colors.textTertiary,
+                    modifier = Modifier.testTag("planned-intent"),
+                )
+            }
         }
         Spacer(modifier = Modifier.height(16.dp))
         zone?.let {
@@ -903,9 +906,10 @@ private fun NextWorkoutCard(
                 Text(text = "POR QUÊ", style = McTextStyles.overline, color = colors.textSecondary)
                 Spacer(modifier = Modifier.height(3.dp))
                 Text(
-                    text = workout.rationale,
+                    text = rationalePreview(workout.rationale, prescription, adjusted),
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.textSecondary,
+                    modifier = Modifier.testTag("today-why-preview"),
                 )
             }
         }
@@ -947,6 +951,29 @@ private fun NextWorkoutCard(
             )
         }
     }
+}
+
+/**
+ * UX-HOJE-14: a prévia do POR QUÊ omite a primeira frase ("Planejado: …") quando o
+ * card já mostra o contexto ("No lugar de …") abaixo do título. Só apresentação: o
+ * dado não muda — a rationale integral e o planComparison continuam no sheet.
+ */
+internal fun rationalePreview(
+    rationale: String,
+    prescription: com.meucoach.core.domain.prescription.DailyPrescription?,
+    adjusted: Boolean,
+): String {
+    if (!adjusted) return rationale
+    val plannedTitle = prescription?.plannedTitle
+    if (plannedTitle.isNullOrBlank()) return rationale
+    val duration = prescription?.plannedDurationMin?.let { "$it min" } ?: "— min"
+    val sentence = "Planejado: $plannedTitle ($duration)."
+    val stripped = when {
+        rationale.startsWith("$sentence ") -> rationale.removePrefix("$sentence ")
+        rationale == sentence -> ""
+        else -> return rationale
+    }
+    return stripped.ifBlank { rationale }
 }
 
 /** Evidence is part of the note; a completed session never pretends to have run data. */

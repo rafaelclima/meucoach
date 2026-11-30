@@ -1,6 +1,6 @@
 # TESTING.md — MeuCoach
 
-**Versão:** 1.30 · **Data:** 30/11/2026 · P1-13 (UX-HOJE-13) soma `TodayColorRolesTest` (6 testes) à base do ADR 0072; flakes conhecidos documentados (§10.1).
+**Versão:** 1.31 · **Data:** 30/11/2026 · P1-14 (UX-HOJE-14) soma ordem/copy do contexto ajustado + `rationalePreview` ao `TodayPlanTest`; flakes conhecidos documentados (§10.1).
 
 ## 1. Princípios
 
@@ -197,6 +197,7 @@ Evidência atual (26/11/2026, após D3–D6, Fatias 1–7 e correção de 200%):
 - `TodayPlanRationaleTest` (P1-11, UX-HOJE-11): divisória `plan-rationale-divider` + overline “RESUMO DA SEMANA”; preview colapsado `plan-rationale` em fronteira de palavra/frase (longo some do layout); “Ver mais” expande para o texto completo sem perder as linhas e “Ver menos” volta ao preview; curto mostra tudo sem toggle mas com separação.
 - `TodayLoadMetricsTest` (P1-12, UX-HOJE-12): unidade “carga” em linha própria por coluna (3 nós exatos), hints curtos com NBSP (`média 42 d`/`média 7 d`) + ausência dos longos, 2 divisores `load-metrics-divider` na linha, hints visíveis a 200% e `tnum` em metric/overline. Falha 2/2 no HEAD `13e3f4c` antes da correção (reprovisório removido).
 - `TodayColorRolesTest` (P1-13, UX-HOJE-13): `loadBalanceColor` (neg → alerta; zero/pos/ausente → neutro), AA de `textPrimary` sobre `accentSoft` nas duas marcas, pill de fase como texto, `checkin-action` com seta + 48 dp, POR QUÊ como texto. Falha no HEAD `ecee73c` antes da correção (provisório TDD removido).
+- `TodayPlanTest` (P1-14, UX-HOJE-14): `shows the real title first…` (título acima de `planned-intent` + copy `No lugar de Tempo · 40 min` + badge/botões), `planned context appears once…` (zero “Planejado:” no card, prévia do POR QUÊ visível via `today-why-preview` unmerged) e `rationale preview strips…` (4 casos de `rationalePreview`: omite a 1ª frase quando ajustado, frase única/formato desconhecido/sem ajuste íntegros). Falha 2/2 no HEAD `da0c152` antes da correção (provisório `TodayPlannedContextReproTest` removido).
 - `SessionBriefingEngineTest`: fidelidade de cada campo à prescrição, determinismo, RPE sem calibração, ausência de blocos/intervalos/alternativas, `DONE`/`CLOSED` sem briefing, downgrade `QUALITY → EASY` e IDs preservados.
 - `RaceEventTest`: distâncias suportadas, estados, `resolvedAt`, vínculo só em `COMPLETED` e data passada ainda `PLANNED`.
 - `TodayDecisionResolverTest`: treino × competição, evento terminal no dia, ausência de decisão e data divergente.
@@ -466,6 +467,8 @@ Goldens de P1-11 (30/11/2026, UX-HOJE-11): `today-plan-dark/light`, `today-plan-
 Goldens de P1-12 (30/11/2026, UX-HOJE-12): `today-plan-dark/light` e `today-plan-adjusted-dark` regravados após revisão visual (só métricas: rótulos curtos, unidade “carga” em linha própria, hints de 1 linha, divisores; baselines alinhados, sem colisão/corte). `today-plan-adjusted-narrow-200-dark` (métricas fora do viewport), `today-next-week-dark`, `replan-*`, `today-dark/light`, `today-narrow-*`, `today-race-*`, `today-briefing-*`, `today-load-*`, `today-workout-header-*` e `today-cycle-summary-dark` intactos.
 
 Goldens de P1-13 (30/11/2026, UX-HOJE-13): `today-dark/light`, `today-narrow-dark`, `today-next-week-dark` (Prévia) e `today-workout-header-narrow-dark/light` (POR QUÊ) regravados após revisão visual contra a matriz (só cor de texto/ícone; sem colisão/corte). `replan-*`, `today-plan-*`, `today-race-*`, `today-briefing-*`, `today-load-*` e `today-cycle-summary-dark` intactos.
+
+Goldens de P1-14 (30/11/2026, UX-HOJE-14): `today-workout-header-narrow-dark/light` e `today-workout-header-narrow-200-dark` regravados após revisão visual (título real primeiro, “No lugar de …” abaixo do badge, POR QUÊ sem a frase repetida; 200% quebra o contexto em 2 linhas em fronteira de palavra, sem colisão/corte). `replan-*`, `today-plan-*`, `today-dark/light`, `today-narrow-*`, `today-race-*`, `today-briefing-*`, `today-load-*` e `today-cycle-summary-dark` intactos.
 
 `./gradlew :app:recordRoborazziDebug` atualiza os goldens;
 `./gradlew :app:verifyRoborazziDebug --tests "*ScreenshotTest"` falha se a tela mudar.
