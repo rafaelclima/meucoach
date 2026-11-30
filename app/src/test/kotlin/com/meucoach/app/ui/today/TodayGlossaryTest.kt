@@ -170,6 +170,9 @@ class TodayGlossaryTest {
 
         val list = compose.onNodeWithTag("today-list")
         list.performScrollToNode(hasText("AJUSTE DA SEMANA"))
+        // UX-HOJE-11: o card do plano cresceu (divisor + "RESUMO DA SEMANA"), então o corpo
+        // da sugestão precisa do próprio scroll antes de afirmar visibilidade.
+        list.performScrollToNode(hasText("O plano foi atualizado", substring = true))
         compose.onNodeWithText("O plano foi atualizado", substring = true).assertIsDisplayed()
         compose.onNodeWithText("motor", substring = true).assertDoesNotExist()
     }

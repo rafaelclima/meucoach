@@ -1521,7 +1521,6 @@ private fun PlanWeekCard(
     var skipTarget by remember { mutableStateOf<LocalDate?>(null) }
     var skipReason by remember { mutableStateOf("") }
     var rationaleExpanded by remember(plan.rationale) { mutableStateOf(false) }
-    var rationaleHasOverflow by remember(plan.rationale) { mutableStateOf(false) }
     McCard(variant = McCardVariant.INSET) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1600,10 +1599,21 @@ private fun PlanWeekCard(
         val weekEvents = eventDates.filter { !it.isBefore(plan.weekStart) && !it.isAfter(weekEnd) }
         val visibleSessions = plan.sessions.filter { it.date !in eventDates }
         if (visibleSessions.isEmpty() && weekEvents.isEmpty()) {
+            Spacer(modifier = Modifier.height(10.dp))
+            McDivider(modifier = Modifier.testTag("plan-rationale-divider"))
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(
+                text = "RESUMO DA SEMANA",
+                style = McTextStyles.overline,
+                color = colors.textTertiary,
+                modifier = Modifier.testTag("plan-rationale-label"),
+            )
+            Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = plan.rationale,
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.textSecondary,
+                modifier = Modifier.testTag("plan-rationale"),
             )
             Spacer(modifier = Modifier.height(4.dp))
             McTextButton(
@@ -1823,19 +1833,24 @@ private fun PlanWeekCard(
             )
         }
         Spacer(modifier = Modifier.height(10.dp))
+        McDivider(modifier = Modifier.testTag("plan-rationale-divider"))
+        Spacer(modifier = Modifier.height(10.dp))
         Text(
-            text = plan.rationale,
+            text = "RESUMO DA SEMANA",
+            style = McTextStyles.overline,
+            color = colors.textTertiary,
+            modifier = Modifier.testTag("plan-rationale-label"),
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        val rationalePreview = remember(plan.rationale) { truncatePlanRationalePreview(plan.rationale) }
+        val isRationaleTruncated = rationalePreview != plan.rationale.trim()
+        Text(
+            text = if (rationaleExpanded) plan.rationale else rationalePreview,
             style = McTextStyles.caption,
             color = colors.textTertiary,
-            maxLines = if (rationaleExpanded) Int.MAX_VALUE else 2,
-            overflow = TextOverflow.Ellipsis,
-            onTextLayout = { layoutResult ->
-                if (!rationaleExpanded && layoutResult.hasVisualOverflow) {
-                    rationaleHasOverflow = true
-                }
-            },
+            modifier = Modifier.testTag("plan-rationale"),
         )
-        if (rationaleHasOverflow || rationaleExpanded) {
+        if (isRationaleTruncated || rationaleExpanded) {
             McTextButton(
                 text = if (rationaleExpanded) "Ver menos" else "Ver mais",
                 onClick = { rationaleExpanded = !rationaleExpanded },

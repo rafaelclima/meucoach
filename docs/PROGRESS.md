@@ -1,6 +1,36 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 30/11/2026 (UI/UX do Hoje; P1-10 links UX-HOJE-10)
+**Atualizado:** 30/11/2026 (UI/UX do Hoje; P1-11 resumo sem “sema…” UX-HOJE-11)
+
+## Sessão 2026-11-30 — UI/UX do Hoje: P1-11 truncamento e resumo sem separação (UX-HOJE-11)
+
+**Objetivo:** separar o resumo com `McDivider` + overline “RESUMO DA SEMANA” e nunca cortar no meio de palavra — texto completo quando cabe, senão preview truncado em fim de frase por função testada — com “Ver mais”/“Ver menos” expandindo sem perder o contexto, sem mudar dados, prescrição, regras, ciência ou copy de treino.
+
+### Concluído
+
+- **Reprodução no HEAD `e4fd601`:** teste provisório `TodayRationaleReproTest` (2 testes) falhou 2/2 no HEAD — sem divisor/rótulo/`testTag` e `maxLines=2` + `Ellipsis` cortando mid-word. O defeito não estava corrigido. Provisório removido após virar testes definitivos.
+- **Truncamento (`PlanRationale.kt`, novo):** `truncatePlanRationalePreview(rationale, maxLength=120)` — curto íntegro; acima do orçamento, último fim de frase (`.`, `!`, `?`, `…`) a partir da metade, senão última fronteira de palavra; sem reticências no meio de token (a continuação é o botão “Ver mais”).
+- **Hoje (`PlanWeekCard`):** `McDivider(plan-rationale-divider)` + overline “RESUMO DA SEMANA” (`plan-rationale-label`) + `Text(plan-rationale)` com preview colapsado ou texto completo expandido, sem `Ellipsis` de layout; toggle `plan-rationale-toggle` intacto (sem seta, `textSecondary`, 48 dp — padrão UX-HOJE-10); `remember(plan.rationale)` preserva o contexto. Mesmo padrão no ramo vazio.
+- **Testes:** `PlanRationaleTruncateTest` (8 testes) + `TodayPlanRationaleTest` (4 testes: divisória + rótulo, preview em fronteira, expandir sem perder contexto + colapsar, curto sem toggle) novos e verdes; `TodayGlossaryTest > engine upgrade…` ganhou scroll até o corpo (o plano cresceu com a divisória; o nó existia, só estava fora do viewport). `TodayPlanTest`/`TodayReplanTest`/`TodayLinksPolicyTest`/`TodayGlossaryTest`/`ReplanCopyTest`/`TodayPlanVersionAuditTest`, Hoje/Coach/replan e vocabulário verdes.
+- **Goldens:** regravados após revisão visual (só divisor + rótulo; rationale curto por inteiro; 200% em palavra completa): `today-plan-dark/light`, `today-plan-adjusted-dark/narrow-200-dark`, `today-next-week-dark` (só o plano acima). `replan-*`, `today-dark/light`, `today-narrow-*`, `today-race-*`, `today-briefing-*`, `today-load-*`, `today-workout-header-*` e `today-cycle-summary-dark` intactos.
+- **Docs:** PRD §UX-HOJE-11 + §0.3/§8 (v0.10, próximo: UX-HOJE-12), `DESIGN_SYSTEM.md` v2.1 (§11 blueprint do resumo), `ROADMAP.md` v1.96, `TESTING.md` (novos testes + goldens).
+
+### Gates
+
+- `TodayPlanRationaleTest`, `PlanRationaleTruncateTest`, `TodayPlanTest`, `TodayReplanTest`, `TodayLinksPolicyTest`, suites do Hoje/Coach/replan e vocabulário verdes.
+- `:app:verifyRoborazziDebug --tests TodayScreenshotTest --tests ReplanScreenshotTest` verde após regravar; `spotlessCheck`, `:app:assembleDebug` e `:app:lintDebug` verdes.
+- Preexistentes seguem fora desta fatia: `TodayViewModelPersistTest`, `TutorialSystemBackTest` (flake de ordem) e `TodayLoadChartScreenshotTest narrow-200` (passa isolado). `check`/`koverVerify` não fecham por causa delas.
+- Sem dependência nova, sem migração, sem dado real no diff.
+
+### Pendente
+
+- Validar no aparelho: resumo com divisor + rótulo, “Ver mais/menos”, 200%, TalkBack, tema claro.
+- UX-HOJE-12 (métricas sem unidade e hints) é o próximo P1.
+
+### Próximo
+
+1. `UX-HOJE-12` (unidade explícita + hints sem quebrar).
+2. Validar P1-11 no aparelho antes de acumular mudanças.
 
 ## Sessão 2026-11-30 — UI/UX do Hoje: P1-10 links com setas, alinhamentos e pesos (UX-HOJE-10)
 

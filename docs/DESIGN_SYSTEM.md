@@ -1,6 +1,6 @@
 # DESIGN_SYSTEM.md — MeuCoach
 
-**Versão:** 2.0 · **Data:** 30/11/2026 · **Status:** direção aprovada; §5/§7 atualizam a bottom bar (UX-HOJE-06: 72 dp + `navigationBarsPadding`, folga de 12 dp, labels em até 2 linhas); §11 atualiza o card do treino (UX-HOJE-05/D1 A+B: Iniciar primária + Trocar secundária acima da rationale, Como executar/Já corri terciárias, POR QUÊ tocável); §10 registra o empilhamento em 200%; §7.3 normatiza campos de data e duração (U-13 concluído) e a leitura read-only da referência da meta; §7.1 ganha `McCompactPill` com ícone opcional e `McStatusLabel` (P0-02/P0-03 do Hoje), `McTextButton` com política de links (UX-HOJE-10: navegação com seta + `textSecondary`, ação sem seta, 48 dp); §3.5 fixa o delta de carga como dado neutro (D4-C).
+**Versão:** 2.1 · **Data:** 30/11/2026 · **Status:** direção aprovada; §5/§7 atualizam a bottom bar (UX-HOJE-06: 72 dp + `navigationBarsPadding`, folga de 12 dp, labels em até 2 linhas); §11 atualiza o card do treino (UX-HOJE-05/D1 A+B: Iniciar primária + Trocar secundária acima da rationale, Como executar/Já corri terciárias, POR QUÊ tocável) e o resumo do plano (UX-HOJE-11: `McDivider` + overline “RESUMO DA SEMANA”, preview truncado em fim de frase/palavra sem ellipsis no meio de palavra, “Ver mais/menos” 48 dp); §10 registra o empilhamento em 200%; §7.3 normatiza campos de data e duração (U-13 concluído) e a leitura read-only da referência da meta; §7.1 ganha `McCompactPill` com ícone opcional e `McStatusLabel` (P0-02/P0-03 do Hoje), `McTextButton` com política de links (UX-HOJE-10: navegação com seta + `textSecondary`, ação sem seta, 48 dp); §3.5 fixa o delta de carga como dado neutro (D4-C).
 
 ## 1. Ideia de marca
 
@@ -442,7 +442,7 @@ ajuda.
 
 Na prontidão, cada sinal ocupa duas linhas (rótulo e valor + hint curto). O rótulo usa `maxLines = 1` com ellipsis e nunca quebra no meio da palavra; o hint só aparece quando acrescenta contexto (ex.: “abaixo de 6 h”, “7 noites”, “média mensal”).
 
-No plano da semana, cada sessão ocupa uma linha (dia · título · duração); o rationale mostra duas linhas e ganha “Ver mais” quando passa do preview. Sem corrida na semana, o card de carga mostra a mensagem e o atalho, sem 0/0/0.
+No plano da semana, cada sessão ocupa uma linha (dia · título · duração); o resumo vem separado por `McDivider` + overline “RESUMO DA SEMANA” e mostra o texto completo quando cabe, senão um preview truncado em fim de frase/palavra (função testada, sem ellipsis no meio de palavra), com “Ver mais”/“Ver menos” de 48 dp que expande sem perder o contexto. Sem corrida na semana, o card de carga mostra a mensagem e o atalho, sem 0/0/0.
 
 ### Atividade
 
