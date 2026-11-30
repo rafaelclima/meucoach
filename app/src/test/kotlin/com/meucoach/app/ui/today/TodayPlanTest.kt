@@ -1086,8 +1086,13 @@ class TodayPlanTest {
         }
 
         val list = compose.onNodeWithTag("today-list")
-        list.performScrollToNode(hasText("Aumento 1,42× · últimos 7 d vs. 4 semanas"))
-        compose.onNodeWithText("Aumento 1,42× · últimos 7 d vs. 4 semanas").assertIsDisplayed()
+        list.performScrollToNode(hasText("1,42× vs. 4 sem"))
+        compose.onNodeWithText("1,42× vs. 4 sem").assertIsDisplayed()
+        compose
+            .onNodeWithContentDescription(
+                "Carga dos últimos 7 dias: 1,42 vezes a média das 4 semanas anteriores.",
+            )
+            .assertIsDisplayed()
     }
 
     @Test

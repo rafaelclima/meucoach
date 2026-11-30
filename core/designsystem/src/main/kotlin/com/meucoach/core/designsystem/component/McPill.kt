@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.meucoach.core.designsystem.theme.McPillShape
@@ -63,11 +64,13 @@ fun McPill(
 }
 
 /**
- * Explicit compact variant for inline metadata such as a training zone.
+ * Explicit compact variant for inline metadata such as a training zone or load delta.
  *
  * Keeps the label on one line and within the chip height budget (28 dp at 100%,
  * up to 36 dp at 200%) so it never competes with surrounding content. The default
- * [McPill] is unchanged for existing screens.
+ * [McPill] is unchanged for existing screens. `contentDescription` replaces the
+ * visible label for TalkBack, `leadingIcon` can carry direction, and `textStyle`
+ * lets numeric metadata opt into tabular figures.
  */
 @Composable
 fun McCompactPill(
@@ -76,6 +79,8 @@ fun McCompactPill(
     containerColor: Color = McTheme.colors.surfaceInset,
     contentColor: Color = McTheme.colors.textSecondary,
     contentDescription: String? = null,
+    leadingIcon: ImageVector? = null,
+    textStyle: TextStyle = McTextStyles.caption,
 ) {
     val semantics = if (contentDescription == null) {
         Modifier
@@ -96,9 +101,17 @@ fun McCompactPill(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            if (leadingIcon != null) {
+                Icon(
+                    imageVector = leadingIcon,
+                    contentDescription = null,
+                    modifier = Modifier.size(13.dp),
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+            }
             Text(
                 text = text,
-                style = McTextStyles.caption,
+                style = textStyle,
                 maxLines = 1,
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis,

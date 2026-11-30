@@ -1,6 +1,39 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 29/11/2026 (UI/UX do Hoje; P0-01 grid do plano e P0-02 pill de zona)
+**Atualizado:** 29/11/2026 (UI/UX do Hoje; P0-01 grid, P0-02 pill de zona e P0-03 header da carga)
+
+## Sessão 2026-11-29 — UI/UX do Hoje: P0-03 cabeçalho da carga
+
+**Objetivo:** corrigir a hierarquia do header de carga em 360 dp/200%, fazer o número voltar a ser o herói e transformar o delta em uma linha neutra, sem tocar em dados, prescrição, ciência, gráfico ou copy que mude o treino.
+
+### Concluído
+
+- **Reprodução no build de `dev` (`836a15c`):** o golden novo `today-load-header-narrow-200-dark` mostrava o `McPill` amber “Aumento 1,42× · últimos 7 d vs. 4 semanas” em quatro linhas, maior que o número e cortando o card; `TodayLoadHeaderTest` falhou no HEAD porque o chip de delta ainda não existia. O defeito não estava corrigido.
+- **D4 confirmada pelo usuário 0:** opção **C — neutra + seta**. O delta é dado, não veredito; o `acwrColor` (success/warning/danger) foi removido do Hoje.
+- **Header da carga:** `WeeklyLoadHeader` em `Column`; número (`metric`) e “km” em `alignByBaseline`; delta em `McCompactPill` de uma linha abaixo, com `softWrap=false`/ellipsis. A copy visível é “1,42× vs. 4 sem”; a descrição acessível carrega “Carga dos últimos 7 dias: 1,42 vezes a média das 4 semanas anteriores.” A seta (`TrendingUp`/`TrendingDown`/`TrendingFlat`) indica a direção. “Carga em calibração” também vira chip compacto e neutro, com descrição de 28 dias insuficientes.
+- **Design system:** `McCompactPill` ganhou `leadingIcon` e `textStyle` opcionais; o delta usa `tnum` e o default de `McPill`/`McCompactPill` não mudou. Nenhuma tela fora do Hoje usa `McCompactPill`.
+- **Testes:** `TodayLoadHeaderTest` cobre 360 dp/200%, linha de base do número/unidade, ausência de sobreposição, delta abaixo e de uma linha, altura ≤36 dp, direções/descrições, calibração e delta longo. `TodayLoadDeltaCopyTest` cobre formatação/arredondamento. `TodayPlanTest` foi atualizado para a copy e a descrição novas.
+- **Goldens:** novos `today-load-header-narrow-200-dark/light`; atualizados `today-plan-dark`, `today-plan-light`, `today-plan-adjusted-dark` e `today-next-week-dark` após revisão visual. `today-dark/light`, `today-narrow-*`, `today-briefing-*` e os goldens de prova permaneceram estáveis.
+- **Docs:** PRD §UX-HOJE-03 e D4, `DESIGN_SYSTEM.md`, `ROADMAP.md` e `TESTING.md` atualizados.
+
+### Gates
+
+- `TodayPlanTest`, `TodayScreenshotTest`, `TodayWorkoutHeaderTest`, `TodayLoadHeaderTest` e `TodayLoadDeltaCopyTest` verdes.
+- `:app:verifyRoborazziDebug` para `TodayScreenshotTest` e `TodayLoadScreenshotTest` verde.
+- `spotlessCheck`, `:app:assembleDebug` e `:app:lintDebug` verdes.
+- As falhas preexistentes seguem fora desta fatia: `TodayViewModelPersistTest > blocks swapping a session into a race date` (`NoSuchElementException` em `WeeklyPlanGenerator.selectTaperStridesDay`) e `TutorialSystemBackTest` (flake de ordem). `koverVerify` não fecha por causa delas.
+- Sem dependência nova, sem migração, sem dado real no diff.
+
+### Pendente
+
+- Validar no aparelho: 360 dp, 200%, TalkBack (descrição longa do delta) e tema claro.
+- O gráfico (`WeeklyLoadBars`) e `UX-HOJE-04` ficaram intocados; o próximo P0 é o eixo/escala/zero do gráfico.
+- Em 200%, os labels das métricas ainda quebram (“DISTÂNCIA”, “INTENSIDADE”) e o dia “Dom” do plano quebra na coluna de 48 dp; seguem para `UX-HOJE-12`/revisão do grid.
+
+### Próximo
+
+1. `UX-HOJE-04` (gráfico de carga) — não depende de decisões abertas.
+2. Validar P0-01/P0-02/P0-03 no aparelho antes de acumular mudanças.
 
 ## Sessão 2026-11-29 — UI/UX do Hoje: P0-02 pill de zona
 
@@ -11962,3 +11995,4 @@ disponibilidade como teto — sem migração, dependência nova nem saltos quand
 | 27/11/2026 | ADR 0071: auditoria completa de UX Writing (39 linhas críticas, 80 de melhoria), glossário canônico, voz por contexto e gate de jargão especificado; Ciclo 5 (F1–F9) aberto no Roadmap |
 | 29/11/2026 | PRD UI/UX Hoje (20 achados) e P0-01: grid do plano com colunas fixas, status em linha própria e goldens 100%/200% |
 | 29/11/2026 | P0-02: `McCompactPill` e `McStatusLabel`; zona de uma linha acima das métricas, status junto ao título e goldens 360 dp/200% |
+| 29/11/2026 | P0-03: header da carga com número + unidade na mesma linha de base, delta neutro de uma linha com seta, descrição acessível e goldens 360 dp/200% dark/light |

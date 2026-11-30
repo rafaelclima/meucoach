@@ -25,6 +25,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.DirectionsRun
+import androidx.compose.material.icons.automirrored.outlined.TrendingDown
+import androidx.compose.material.icons.automirrored.outlined.TrendingFlat
+import androidx.compose.material.icons.automirrored.outlined.TrendingUp
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.WbSunny
@@ -91,6 +94,7 @@ import kotlinx.coroutines.delay
 import java.time.LocalDate
 import java.time.LocalTime
 import java.util.Locale
+import kotlin.math.round
 
 @Composable
 fun TodayScreen(
@@ -941,6 +945,8 @@ private data class WorkoutStatusUi(val label: String, val color: Color, val tag:
 
 private val WORKOUT_ZONE_PATTERN = Regex("""Z(\d)""")
 
+private val LoadDeltaTextStyle = McTextStyles.caption.copy(fontFeatureSettings = "tnum")
+
 /** Zone colour follows the zone itself; the label remains the source of meaning. */
 private fun workoutZoneColor(zone: String, colors: McColors): Color =
     when (WORKOUT_ZONE_PATTERN.find(zone)?.groupValues?.get(1)) {
@@ -990,7 +996,7 @@ private fun WeeklyLoadCard(state: TodayUiState, onTrendsClick: () -> Unit) {
     val colors = McTheme.colors
     val hasLoad = (state.ctl ?: 0) > 0
     val hasDistance = (state.weeklyLoadKm ?: 0.0) > 0.0
-    McCard {
+    McCard(modifier = Modifier.testTag("today-load-card")) {
         Text(text = "CARGA DA SEMANA", style = McTextStyles.overline, color = colors.textTertiary)
         if (state.loadMetric == LoadMetric.SRPE) {
             Spacer(modifier = Modifier.height(4.dp))
@@ -1036,43 +1042,11 @@ private fun WeeklyLoadCard(state: TodayUiState, onTrendsClick: () -> Unit) {
             return@McCard
         }
         if (hasDistance || state.acwr != null) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top,
-            ) {
-                Column {
-                    state.weeklyLoadKm?.let { weeklyKm ->
-                        Row(verticalAlignment = Alignment.Bottom) {
-                            Text(
-                                text = formatDecimal(weeklyKm),
-                                style = McTextStyles.metric,
-                                color = colors.textPrimary,
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = "km",
-                                style = McTextStyles.caption,
-                                color = colors.textSecondary,
-                                modifier = Modifier.padding(bottom = 3.dp),
-                            )
-                        }
-                    }
-                }
-                state.acwr?.let { acwr ->
-                    // ADR 0046 §2.4: an unreliable ratio is "em calibração",
-                    // never a "carga subiu rápido" verdict.
-                    if (state.acwrReliable) {
-                        McPill(
-                            text = "Aumento ${formatTwoDecimals(acwr)}× · últimos 7 d vs. 4 semanas",
-                            containerColor = acwrColor(acwr).copy(alpha = 0.10f),
-                            contentColor = acwrColor(acwr),
-                        )
-                    } else {
-                        McPill(text = "Carga em calibração")
-                    }
-                }
-            }
+            WeeklyLoadHeader(
+                weeklyLoadKm = state.weeklyLoadKm,
+                acwr = state.acwr,
+                acwrReliable = state.acwrReliable,
+            )
         }
         if (state.days.any { it.loadKm > 0.0 }) {
             Spacer(modifier = Modifier.height(16.dp))
@@ -1116,6 +1090,101 @@ private fun WeeklyLoadCard(state: TodayUiState, onTrendsClick: () -> Unit) {
             )
         }
     }
+}
+
+@Composable
+private fun WeeklyLoadHeader(weeklyLoadKm: Double?, acwr: Double?, acwrReliable: Boolean) {
+    val colors = McTheme.colors
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("today-load-header"),
+    ) {
+        weeklyLoadKm?.let { weeklyKm ->
+            Row {
+                Text(
+                    text = formatDecimal(weeklyKm),
+                    style = McTextStyles.metric,
+                    color = colors.textPrimary,
+                    modifier = Modifier
+                        .alignByBaseline()
+                        .testTag("today-load-value"),
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(
+                    text = "km",
+                    style = McTextStyles.caption,
+                    color = colors.textSecondary,
+                    modifier = Modifier
+                        .alignByBaseline()
+                        .testTag("today-load-unit"),
+                )
+            }
+        }
+        acwr?.let { ratio ->
+            Spacer(modifier = Modifier.height(8.dp))
+            if (acwrReliable) {
+                val delta = loadDeltaCopy(ratio)
+                McCompactPill(
+                    text = delta.label,
+                    contentDescription = delta.description,
+                    leadingIcon = when (delta.direction) {
+                        LoadDeltaDirection.UP -> Icons.AutoMirrored.Outlined.TrendingUp
+                        LoadDeltaDirection.DOWN -> Icons.AutoMirrored.Outlined.TrendingDown
+                        LoadDeltaDirection.FLAT -> Icons.AutoMirrored.Outlined.TrendingFlat
+                    },
+                    textStyle = LoadDeltaTextStyle,
+                    modifier = Modifier.testTag("today-load-delta"),
+                )
+            } else {
+                // ADR 0046 §2.4: an unreliable ratio is "em calibração",
+                // never a "carga subiu rápido" verdict.
+                McCompactPill(
+                    text = "Carga em calibração",
+                    contentDescription = "Carga em calibração: histórico de 28 dias ainda insuficiente.",
+                    textStyle = LoadDeltaTextStyle,
+                    modifier = Modifier.testTag("today-load-delta"),
+                )
+            }
+        }
+    }
+}
+
+internal enum class LoadDeltaDirection {
+    UP,
+    DOWN,
+    FLAT,
+}
+
+internal data class LoadDeltaCopy(val label: String, val description: String, val direction: LoadDeltaDirection)
+
+/**
+ * D4 option C: the load delta is data, not a verdict. The ratio and direction
+ * are always neutral; success/warning colours never say that an increase is good.
+ * The full comparison lives in the accessible description.
+ */
+internal fun loadDeltaCopy(acwr: Double): LoadDeltaCopy {
+    val rounded = round(acwr * 100) / 100
+    val direction = when {
+        rounded > 1.0 -> LoadDeltaDirection.UP
+        rounded < 1.0 -> LoadDeltaDirection.DOWN
+        else -> LoadDeltaDirection.FLAT
+    }
+    val ratio = formatTwoDecimals(rounded)
+    return LoadDeltaCopy(
+        label = "$ratio× vs. 4 sem",
+        description = when (direction) {
+            LoadDeltaDirection.UP ->
+                "Carga dos últimos 7 dias: $ratio vezes a média das 4 semanas anteriores."
+
+            LoadDeltaDirection.DOWN ->
+                "Carga dos últimos 7 dias: $ratio vez a média das 4 semanas anteriores."
+
+            LoadDeltaDirection.FLAT ->
+                "Carga dos últimos 7 dias: igual à média das 4 semanas anteriores."
+        },
+        direction = direction,
+    )
 }
 
 @Composable
@@ -2489,17 +2558,6 @@ private fun RecentActivityCard(activity: RecentActivityUi, onClick: () -> Unit) 
 private fun formatDecimal(value: Double): String = String.format(Locale.forLanguageTag("pt-BR"), "%.1f", value)
 
 private fun formatTwoDecimals(value: Double): String = String.format(Locale.forLanguageTag("pt-BR"), "%.2f", value)
-
-/** Same thresholds the trends screen explains; the pill never turns into a goal. */
-@Composable
-private fun acwrColor(acwr: Double): Color {
-    val colors = McTheme.colors
-    return when {
-        acwr > 1.5 -> colors.danger
-        acwr > 1.3 || acwr < 0.8 -> colors.warning
-        else -> colors.success
-    }
-}
 
 @Preview(name = "Hoje — Dark", showBackground = true, widthDp = 393, heightDp = 852)
 @Composable

@@ -1,10 +1,10 @@
 # PRD — Correção de UI/UX da aba Hoje
 
-**Versão:** 0.2 (P0-01 e P0-02 implementados; demais achados aguardam priorização)
+**Versão:** 0.3 (P0-01, P0-02 e P0-03 implementados; demais achados aguardam priorização)
 **Data:** 29/11/2026
-**Status:** P0-01 e P0-02 implementados em 29/11/2026; os demais achados seguem abertos e aguardam priorização do usuário 0.
+**Status:** P0-01, P0-02 e P0-03 implementados em 29/11/2026; os demais achados seguem abertos e aguardam priorização do usuário 0.
 **Fonte visual:** três capturas locais da aba Hoje, fornecidas pelo usuário 0 em 29/11/2026. As capturas não estão versionadas.
-**Documentos de referência:** `docs/DESIGN_SYSTEM.md` v1.6, `AGENTS.md`, `docs/PRODUCT.md`, `docs/ARCHITECTURE.md`, `docs/TESTING.md`; código em `app/src/main/kotlin/com/meucoach/app/ui/today/TodayScreen.kt`, `.../ui/replan/ReplanCard.kt`, `.../ui/level/LevelGraduationCard.kt`, `core/designsystem/src/main/kotlin/com/meucoach/core/designsystem/component/McPill.kt`, `McStat.kt`, `McButtons.kt`, `McBottomBar.kt` e `McCharts.kt`.
+**Documentos de referência:** `docs/DESIGN_SYSTEM.md` v1.7, `AGENTS.md`, `docs/PRODUCT.md`, `docs/ARCHITECTURE.md`, `docs/TESTING.md`; código em `app/src/main/kotlin/com/meucoach/app/ui/today/TodayScreen.kt`, `.../ui/replan/ReplanCard.kt`, `.../ui/level/LevelGraduationCard.kt`, `core/designsystem/src/main/kotlin/com/meucoach/core/designsystem/component/McPill.kt`, `McStat.kt`, `McButtons.kt`, `McBottomBar.kt` e `McCharts.kt`.
 **Privacidade:** as capturas contêm dados de saúde reais. Elas não foram copiadas para o repositório e este PRD não reproduz valores; cita apenas rótulos de UI e estrutura. Nenhum dado real deve entrar em teste, golden, log ou fixture.
 
 > **Escopo:** somente apresentação e experiência da aba Hoje. Correção de dados, regras de prescrição, ciência e qualquer mudança que altere o treino estão fora. O objetivo não é redesenhar a marca; é corrigir layout, consistência e hierarquia.
@@ -55,7 +55,7 @@ O resultado é uma tela que comunica um **relatório** de treino, não um **coac
 | UX-HOJE-19 | **P2** | Microcopy com jargão interno. |
 | UX-HOJE-20 | **P2** | Barra do “POR QUÊ” com altura fixa. |
 
-**Status em 29/11/2026:** `UX-HOJE-01` implementado (grid do plano com colunas fixas e status em linha própria; testes de layout e goldens em 100% e 200%) e `UX-HOJE-02` implementado (zona em chip compacto de uma linha acima das métricas, status como ponto + label junto ao título; goldens em 360 dp e 200%). Os demais achados continuam abertos. A validação no aparelho pelo usuário 0 segue pendente.
+**Status em 29/11/2026:** `UX-HOJE-01` implementado (grid do plano com colunas fixas e status em linha própria; testes de layout e goldens em 100% e 200%), `UX-HOJE-02` implementado (zona em chip compacto de uma linha acima das métricas, status como ponto + label junto ao título; goldens em 360 dp e 200%) e `UX-HOJE-03` implementado (número + unidade na mesma linha de base, delta neutro de uma linha abaixo com seta e descrição acessível; goldens 360 dp/200% dark e light). Os demais achados continuam abertos. A validação no aparelho pelo usuário 0 segue pendente.
 
 ### 0.4 O que preservar
 
@@ -205,7 +205,7 @@ O resultado é uma tela que comunica um **relatório** de treino, não um **coac
 - O número é o herói; a unidade fica na mesma linha de base.
 - O delta vira um chip de uma linha abaixo do número (“0,91× vs. 4 sem”) ou uma frase curta; sem pill de duas linhas.
 - Se o texto do delta for longo, truncar com `contentDescription` ou mover o detalhe para “Ver tendências”.
-- A cor do delta segue o papel definido em UX-HOJE-13; não usar verde só porque é “aumento”.
+- A cor do delta segue o papel definido em **D4**; não usar verde só porque é “aumento”.
 
 **Aceite**
 - Em 360 dp e 200%, número, unidade e delta não se sobrepõem.
@@ -215,6 +215,18 @@ O resultado é uma tela que comunica um **relatório** de treino, não um **coac
 **Arquivos prováveis:** `WeeklyLoadCard` em `TodayScreen.kt`; `McPill.kt`.
 
 **Risco:** a copy do delta pode ser longa por natureza; a solução deve ser estrutural, não só encurtar o texto.
+
+**Status:** implementado em 29/11/2026.
+
+**Implementação:**
+- **Reprodução no build de `dev` (`836a15c`):** o golden novo `today-load-header-narrow-200-dark` mostrava o pill `McPill` amber em quatro linhas (“Aumento 1,42× · últimos 7 d vs. 4 semanas”), maior que o número e cortando o card; `TodayLoadHeaderTest` falhou no HEAD porque o chip de delta ainda não existia. O defeito não estava corrigido.
+- **D4 confirmada pelo usuário 0 em 29/11/2026:** opção **C — neutra + seta**. O delta é dado, não veredito; `success`/`warning`/`danger` não julgam aumento ou queda. O `acwrColor` antigo foi removido.
+- **Header:** `WeeklyLoadHeader` passou a ser uma `Column`. O número (`McTextStyles.metric`) e a unidade “km” usam `alignByBaseline`; o delta vem em um `McCompactPill` de uma linha abaixo, com `softWrap=false` e ellipsis. A copy visível encurtou para “1,42× vs. 4 sem”; a descrição acessível carrega a comparação completa: “Carga dos últimos 7 dias: 1,42 vezes a média das 4 semanas anteriores.” A seta (`TrendingUp`/`TrendingDown`/`TrendingFlat`) indica a direção sem cor semântica.
+- **Calibração:** quando `acwrReliable=false`, o chip vira “Carga em calibração” com descrição “Carga em calibração: histórico de 28 dias ainda insuficiente.”; continua de uma linha e não inventa veredito.
+- **Design system:** `McCompactPill` ganhou `leadingIcon` e `textStyle` opcionais (default inalterado); o delta usa `tnum`. `McPill` não mudou. Nenhuma tela fora do Hoje usa `McCompactPill`.
+- **Testes:** `TodayLoadHeaderTest` cobre, em 360 dp/200%, a linha de base do número/unidade, a separação do delta, a altura ≤36 dp, uma linha sem wrap, direção/descrição para aumento e queda, calibração e delta longo. `TodayLoadDeltaCopyTest` cobre arredondamento (1,004 vira 1,00 e direção neutra) e a copy. `TodayPlanTest` foi atualizado para a nova copy e `contentDescription`.
+- **Goldens:** novos `today-load-header-narrow-200-dark` e `today-load-header-narrow-200-light`; atualizados `today-plan-dark`, `today-plan-light`, `today-plan-adjusted-dark` e `today-next-week-dark` após revisão visual. `today-dark/light`, `today-narrow-*`, `today-briefing-*` e os goldens de prova não mudaram.
+- **Pendente:** validar no aparelho (360 dp, 200%, TalkBack e tema claro). O gráfico (`WeeklyLoadBars`) e `UX-HOJE-04` ficaram intocados.
 
 ---
 
@@ -658,7 +670,7 @@ Fechar com uma auditoria visual dark/light/200% e atualizar `DESIGN_SYSTEM.md` s
 1. **D1 — “Concluir treino”:** (A) só depois de iniciar; (B) “Já corri” secundária com confirmação; (C) manter as duas. **Recomendado:** A + B.
 2. **D2 — Zona:** (A) segunda linha do header; (B) perto das métricas; (C) chip compacto no header. **Recomendado:** B para leitura, com chip compacto. **Implementado em 29/11/2026:** B — chip compacto imediatamente acima das métricas.
 3. **D3 — Ajuste da semana:** (A) banner no topo do card de plano; (B) card separado depois do plano; (C) banner acima do treino. **Recomendado:** A.
-4. **D4 — Cor do delta de carga:** (A) semântica success/warning; (B) data green/amber; (C) neutra + seta. **Recomendado:** C, para não competir com o número.
+4. **D4 — Cor do delta de carga:** (A) semântica success/warning; (B) data green/amber; (C) neutra + seta. **Recomendado:** C, para não competir com o número. **Decidida em 29/11/2026 pelo usuário 0:** **C**; implementada em `UX-HOJE-03` com `McCompactPill` neutro e seta de direção. A cor nunca julga aumento ou queda.
 5. **D5 — Versões:** (A) remover; (B) “Plano atual”; (C) sheet de detalhes. **Recomendado:** A + C.
 6. **D6 — “Não sugerir hoje”:** (A) manter como overflow com confirmação; (B) remover; (C) renomear para “Não mostrar este ajuste hoje”. **Recomendado:** C + A.
 
@@ -680,12 +692,20 @@ Fechar com uma auditoria visual dark/light/200% e atualizar `DESIGN_SYSTEM.md` s
 
 ## 8. Próximo passo
 
-**UX-HOJE-01** e **UX-HOJE-02** foram implementados em 29/11/2026 (ver §2.1). A próxima tarefa recomendada é **UX-HOJE-03 — cabeçalho da carga desequilibrado**, porque:
+**UX-HOJE-01**, **UX-HOJE-02** e **UX-HOJE-03** foram implementados em 29/11/2026 (ver §2.1). A próxima tarefa recomendada é **UX-HOJE-04 — gráfico de carga sem escala, unidade e zero legível**, porque:
 
-- o pill de delta ainda espreme o número e a unidade no mesmo padrão de header que acabou de ser corrigido no treino;
-- não depende de nenhuma decisão aberta (D1–D6), só da matriz de cor do delta em `UX-HOJE-13`;
-- fecha a família de headers (treino e carga) antes de mexer no gráfico e nas ações.
+- o header da carga agora está estável o suficiente para mover o foco para o gráfico;
+- o gráfico é o próximo P0 da mesma família e ainda não tem eixo, unidade, legenda nem estado zero legível;
+- o escopo continua independente de D1, D3 e D5, e D4 já está fechada.
 
-A alternativa de maior impacto de fluxo é **UX-HOJE-05 — hierarquia de ações do card de treino**, mas ela exige validar D1 (estado de “Concluir treino”).
+A alternativa de maior impacto de fluxo é **UX-HOJE-05 — hierarquia de ações do card de treino**, mas ela exige validar D1 (estado de “Concluir treino”). Antes de acumular novas mudanças de layout, validar P0-01/P0-02/P0-03 no aparelho com o usuário 0.
+
+### 8.1 O que fica para UX-HOJE-04
+
+- Eixo/escala em km, unidade visível e uma frase de leitura.
+- Dias sem carga como track vazio, não barra de 2 dp; hoje separado do dado.
+- Semana toda zerada com estado vazio claro.
+- `contentDescription` com os valores diários.
+- Nenhuma mudança no header número + delta desta fatia; o `WeeklyLoadBars` não foi tocado.
 
 Depois de cada fatia, atualizar `docs/PROGRESS.md` e `docs/ROADMAP.md` e registrar os goldens alterados.

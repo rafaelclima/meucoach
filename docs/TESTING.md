@@ -1,6 +1,6 @@
 # TESTING.md — MeuCoach
 
-**Versão:** 1.25 · **Data:** 27/11/2026 · Suíte completa após o ADR 0072 (visão de ciclo e prova): **3.340 testes** (1433 domain / 1621 app / 245 data / 41 model), 0 falhas, 0 erros, 0 skip; flakes conhecidos documentados (§10.1). A contagem anterior era 3.265 após o ADR 0070.
+**Versão:** 1.26 · **Data:** 29/11/2026 · Suíte completa após o ADR 0072 (visão de ciclo e prova): **3.340 testes** (1433 domain / 1621 app / 245 data / 41 model), 0 falhas, 0 erros, 0 skip; flakes conhecidos documentados (§10.1). A contagem anterior era 3.265 após o ADR 0070. A esta base somam-se os testes de P0-01/P0-02/P0-03 do Hoje (grid, pills e header da carga).
 
 ## 1. Princípios
 
@@ -183,6 +183,8 @@ Evidência atual (26/11/2026, após D3–D6, Fatias 1–7 e correção de 200%):
 - `DailyPrescriptionEngineTest`: dentro da janela, `QUALITY`/`LONG` viram fácil com teto, fácil acima do teto é reduzido, dia `DONE` não é reescrito e fora da janela nada muda.
 - `PlanReplannerTest`: `RACE_COMPLETED` sugere revisão quando a semana persistida viola a janela, `NoChange` quando já está compatível e depois da janela; hash muda com o histórico de volume e a candidata respeita a base concluída; a nota do `DATA_READY` usa “dados disponíveis”, nunca “dados completos”.
 - `TodayPlanTest`: card do plano semanal na tela Hoje.
+- `TodayLoadHeaderTest` (P0-03): em 360 dp/200%, número e unidade na mesma linha de base, delta abaixo e de uma linha com `tnum`, altura do chip ≤36 dp, direções/descrições de aumento/queda/estável, calibração e delta longo; `TodayLoadDeltaCopyTest` cobre a copy e o arredondamento.
+- `TodayLoadScreenshotTest`: goldens focados do header da carga em 360 dp/200% dark e light.
 - `TodayReplanTest`: selo de versão, botão explícito, diff “o que mudou” e aceitar/recusar/suprimir na tela Hoje.
 - `SessionBriefingEngineTest`: fidelidade de cada campo à prescrição, determinismo, RPE sem calibração, ausência de blocos/intervalos/alternativas, `DONE`/`CLOSED` sem briefing, downgrade `QUALITY → EASY` e IDs preservados.
 - `RaceEventTest`: distâncias suportadas, estados, `resolvedAt`, vínculo só em `COMPLETED` e data passada ainda `PLANNED`.
@@ -412,7 +414,7 @@ Ferramentas: Compose UI Test, Robolectric (JVM), Roborazzi (screenshot), Android
 
 **Regressão de fonte 200% (26/11/2026):** a validação no S24 Ultra encontrou cortes na barra inferior, na lista de corridas, no detalhe da atividade e no card de prontidão do Hoje. A correção usa layouts empilhados quando `fontScale >= 1.5` e a barra com labels de até 2 linhas/altura mínima de 68 dp. Cobertura: `ActivitiesScreenTest`, `ActivitiesScreenshotTest`, `ActivityDetailScreenTest`, `ActivityDetailScreenshotTest`, `ActivityComparisonScreenshotTest`, `TodayPlanTest`, `TodayScreenshotTest` e `BottomBarScreenshotTest`; goldens `activities-narrow-200-dark`, `activity-detail-narrow-200-dark`, `activity-detail-splits-narrow-200-dark`, `activity-comparison-narrow-200-dark`, `today-narrow-200-dark` e `bottom-bar-narrow-200-dark`.
 
-Screenshots atuais (112 goldens em `app/src/test/screenshots/`, Roborazzi + Robolectric Native Graphics):
+Screenshots atuais (124 goldens em `app/src/test/screenshots/`, Roborazzi + Robolectric Native Graphics):
 
 | Grupo | Arquivos |
 |---|---|
@@ -426,11 +428,13 @@ Screenshots atuais (112 goldens em `app/src/test/screenshots/`, Roborazzi + Robo
 | Onboarding | `onboarding-dark`, `onboarding-light`, `onboarding-goal-dark`, `onboarding-routine-dark` |
 | Perfil | `profile-dark`, `profile-light`, `profile-health-dark`, `profile-health-light`, `profile-race-dark`, `profile-race-light` |
 | Story | `story-frame-dark`, `story-frame-logo-dark`, `story-final-dark`, `story-map-dark`, `story-final-map-dark`, `story-card-verdict-dark`, `story-final-verdict-dark`, `story-avatar-dark` |
-| Hoje | `today-dark`, `today-light`, `today-narrow-dark`, `today-narrow-200-dark`, `today-checklist-dark`, `today-plan-dark`, `today-plan-light`, `today-next-week-dark`, `today-briefing-dark`, `today-briefing-light`, `today-race-dark`, `today-race-light`, `today-race-narrow-dark` |
+| Hoje | `today-dark`, `today-light`, `today-narrow-dark`, `today-narrow-200-dark`, `today-checklist-dark`, `today-plan-dark`, `today-plan-light`, `today-next-week-dark`, `today-briefing-dark`, `today-briefing-light`, `today-race-dark`, `today-race-light`, `today-race-narrow-dark`, `today-load-header-narrow-200-dark`, `today-load-header-narrow-200-light` |
 | Replanejamento | `replan-dark`, `replan-light` |
 | Tendências | `trends-dark`, `trends-light`, `trends-charts-dark`, `trends-volume-dark`, `trends-efficiency-dark`, `trends-readiness-dark` |
 | Revisão semanal | `trends-weekly-review-dark`, `trends-weekly-review-light`, `trends-weekly-review-narrow-dark` |
 | Tutorial | `tutorial-dark`, `tutorial-light`, `tutorial-2-dark`, `tutorial-2-light`, `tutorial-3-dark`, `tutorial-3-light` |
+
+Goldens de P0-03 (29/11/2026): `today-load-header-narrow-200-{dark,light}` focam o card de carga em 360 dp/200% (número + unidade na mesma linha de base e delta neutro de uma linha); `today-plan-{dark,light}`, `today-plan-adjusted-dark` e `today-next-week-dark` foram regravados após revisão visual porque mostram o mesmo card. `today-{dark,light}`, `today-narrow-*`, `today-briefing-*` e os goldens de prova permaneceram estáveis.
 
 `./gradlew :app:recordRoborazziDebug` atualiza os goldens;
 `./gradlew :app:verifyRoborazziDebug --tests "*ScreenshotTest"` falha se a tela mudar.
