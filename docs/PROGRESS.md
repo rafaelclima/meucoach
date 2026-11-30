@@ -1,6 +1,92 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 30/11/2026 (UI/UX do Hoje; P2-16 check-in concluído UX-HOJE-16)
+**Atualizado:** 30/11/2026 (UI/UX do Hoje; P2-19 microcopy UX-HOJE-19)
+
+## Sessão 2026-11-30 — UI/UX do Hoje: P2-19 microcopy sem jargão (UX-HOJE-19)
+
+**Objetivo:** confirmar que o jargão interno sumiu da aba Hoje ("motor", "Ajustado de", "Confiança média na sugestão", "Não sugerir hoje", "Check-in feito hoje") e travar por teste, sem mudar dados, regras ou copy.
+
+### Concluído
+
+- **Reprodução no HEAD `95672ee` (§1.1):** grep em `app/src/main` + `core` + `res` retorna zero ocorrências das 5 cópias (os 4 "Ajustado de" em `McColors.kt` são comentários de hex). Cada item já havia caído em P1-07 (D6), P1-09 ou P2-16. O defeito **não reproduz**; nada forçado.
+- **Trava nova:** `TodayMicrocopyTest` (2 testes, verdes no HEAD sem mudança de produção): sweep com sugestão + sessão DONE ajustada + check-in feito — canônicos presentes, jargão ausente; badge com dono sem caption órfã. Cobertura prévia intacta (`TodayGlossaryTest`, `ReplanCopyTest`, `TodayReplanTest`, `TodayCheckInDoneTest`).
+- **Goldens:** nenhum drift — sem mudança de produção (`TodayScreenshotTest` + `BottomBarScreenshotTest` verdes).
+- **Docs:** PRD §UX-HOJE-19 + §0.3/§8 (v0.18, próximo e último: UX-HOJE-20), `ROADMAP.md` v1.104, `TESTING.md` (novo teste).
+
+### Gates
+
+- `TodayMicrocopyTest`, Hoje/replan/conteúdo e vocabulário verdes.
+- Screenshots Hoje + bar verdes sem regravar; `spotlessCheck` (com `spotlessApply` de import), `:app:assembleDebug` e `:app:lintDebug` verdes.
+- Preexistentes seguem fora desta fatia: `TodayViewModelPersistTest`, `TutorialSystemBackTest` (flake de ordem) e `TodayLoadChartScreenshotTest narrow-200` (passa isolado). `check`/`koverVerify` não fecham por causa delas.
+- Sem dependência nova, sem migração, sem dado real no diff. Nenhum arquivo de produção alterado nesta fatia (só teste + docs).
+
+### Pendente
+
+- Validar no aparelho: leitura das cópias, 200%, TalkBack, tema claro.
+- UX-HOJE-20 (barra do POR QUÊ, P2) é o próximo e último item.
+
+### Próximo
+
+1. `UX-HOJE-20` (barra acompanha a altura do bloco ou vira marcador menor).
+2. Validar P2-19 no aparelho antes de acumular mudanças.
+
+## Sessão 2026-11-30 — UI/UX do Hoje: P2-18 números tabulares (UX-HOJE-18)
+
+**Objetivo:** dar figuras tabulares às durações do plano (coluna alinha verticalmente), sem mudar dados, regras, ciência ou copy.
+
+### Concluído
+
+- **Reprodução no HEAD `95672ee`:** `TodayTabularFiguresTest` novo (4 testes) falhou no HEAD (`UNRESOLVED_REFERENCE PlanDurationTextStyle`). Verificado por inspeção: `metric`-família, `McStat`, `WorkoutMetric`, deltas e display já têm `tnum`; só as durações em `caption` faltavam.
+- **Fix (`TodayScreen.kt`, só Hoje):** `internal PlanDurationTextStyle` (caption + tnum) nas durações das linhas do plano (incl. "Era … · N min"), prévia, troca e total "N dias, M min". `caption` global intacto; `titleSmall`/`bodyMedium` avulsos fora do corte (sem comparação vertical).
+- **Testes:** `TodayTabularFiguresTest` verde; `TodayPlanTest`, `TodayLoadMetricsTest`, Hoje/navegação e vocabulário verdes.
+- **Goldens:** 7 regravados após revisão visual dos diffs (só dígitos tabulares, sem colisão/corte; 200% sem nova quebra): `today-plan-dark/light`, `today-plan-adjusted-dark/narrow-200-dark`, `today-next-week-dark`, `today-workout-header-narrow-dark/light`.
+- **Docs:** PRD §UX-HOJE-18 + §0.3/§8 (v0.17, próximo: UX-HOJE-19), `ROADMAP.md` v1.103, `TESTING.md` (novo teste + goldens).
+
+### Gates
+
+- `TodayTabularFiguresTest`, `TodayPlanTest`, suites Hoje/navegação e vocabulário verdes.
+- `:app:recordRoborazziDebug` + `verifyRoborazziDebug --tests TodayScreenshotTest` verdes após regravar; `spotlessCheck`, `:app:assembleDebug` e `:app:lintDebug` verdes.
+- Preexistentes seguem fora desta fatia: `TodayViewModelPersistTest`, `TutorialSystemBackTest` (flake de ordem) e `TodayLoadChartScreenshotTest narrow-200` (passa isolado). `check`/`koverVerify` não fecham por causa delas.
+- Sem dependência nova, sem migração, sem dado real no diff.
+
+### Pendente
+
+- Validar no aparelho: alinhamento das durações, 200%, tema claro.
+- UX-HOJE-19 (microcopy com jargão, P2) é o próximo item.
+
+### Próximo
+
+1. `UX-HOJE-19` (glossário final: "Check-in de hoje" já feito na P2-16; "Era…", motor→plano já feitos — verificar o que resta).
+2. Validar P2-18 no aparelho antes de acumular mudanças.
+
+## Sessão 2026-11-30 — UI/UX do Hoje: P2-17 ícones da bottom bar (UX-HOJE-17)
+
+**Objetivo:** verificar a consistência dos ícones da bottom bar (fill/stroke, pesos, Saúde) e travar por teste, sem mudar dados, regras ou copy.
+
+### Concluído
+
+- **Reprodução no HEAD `95672ee` (§1.1):** `BottomBarIconsTest` novo (3 testes) passou 3/3 no HEAD sem mudança de produção — o defeito **não reproduz**: os 5 destinos já usam a família outlined, o render é único (`size(20.dp)`, mesma tinta por estado) e cada tab mantém seu label. Nada forçado.
+- **Decisões:** Saúde mantém `MonitorHeart` + label "Saúde" (reconhecimento via label; TalkBack por `Role.Tab`); seleção segue pill lima + `onAccent`; render uniforme 20 dp (grade 24 dp é de desenho, `DESIGN_SYSTEM.md` §6; óptica verificada nos goldens).
+- **Testes:** `BottomBarIconsTest` verde (outlined nos 5, labels visíveis, rotas únicas); `BottomBarScreenshotTest` e vocabulário verdes.
+- **Goldens:** nenhum drift — `verifyRoborazziDebug --tests BottomBarScreenshotTest` verde sem regravar (revisão visual dark: peso parelho, 5 labels, pill de seleção).
+- **Docs:** PRD §UX-HOJE-17 + §0.3/§8 (v0.16, próximo: UX-HOJE-18), `ROADMAP.md` v1.102, `TESTING.md` (novo teste).
+
+### Gates
+
+- `BottomBarIconsTest`, `BottomBarScreenshotTest`, suites de navegação e vocabulário verdes.
+- `:app:verifyRoborazziDebug --tests BottomBarScreenshotTest` verde sem regravar; `spotlessCheck`, `:app:assembleDebug` e `:app:lintDebug` verdes.
+- Preexistentes seguem fora desta fatia: `TodayViewModelPersistTest`, `TutorialSystemBackTest` (flake de ordem) e `TodayLoadChartScreenshotTest narrow-200` (passa isolado). `check`/`koverVerify` não fecham por causa delas.
+- Sem dependência nova, sem migração, sem dado real no diff.
+
+### Pendente
+
+- Validar no aparelho: reconhecimento do ícone de Saúde com o usuário 0, 200%, TalkBack, tema claro.
+- UX-HOJE-18 (números tabulares, P2) é o próximo item.
+
+### Próximo
+
+1. `UX-HOJE-18` (tabular figures em métricas/durações/deltas).
+2. Validar P2-17 no aparelho antes de acumular mudanças.
 
 ## Sessão 2026-11-30 — UI/UX do Hoje: P2-16 check-in concluído sem accent (UX-HOJE-16)
 
