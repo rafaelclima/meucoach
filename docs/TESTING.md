@@ -1,6 +1,6 @@
 # TESTING.md — MeuCoach
 
-**Versão:** 1.32 · **Data:** 30/11/2026 · P1-15 (UX-HOJE-15) soma a nota do “Replanejar semana” + navegação do sheet da prontidão (`TodayReplanTest`/`TodayPlanTest`); flakes conhecidos documentados (§10.1).
+**Versão:** 1.33 · **Data:** 30/11/2026 · P2-16 (UX-HOJE-16) soma o estado concluído do check-in sem accent (`TodayCheckInDoneTest`); nenhum golden com drift; flakes conhecidos documentados (§10.1).
 
 ## 1. Princípios
 
@@ -199,6 +199,7 @@ Evidência atual (26/11/2026, após D3–D6, Fatias 1–7 e correção de 200%):
 - `TodayColorRolesTest` (P1-13, UX-HOJE-13): `loadBalanceColor` (neg → alerta; zero/pos/ausente → neutro), AA de `textPrimary` sobre `accentSoft` nas duas marcas, pill de fase como texto, `checkin-action` com seta + 48 dp, POR QUÊ como texto. Falha no HEAD `ecee73c` antes da correção (provisório TDD removido).
 - `TodayPlanTest` (P1-14, UX-HOJE-14): `shows the real title first…` (título acima de `planned-intent` + copy `No lugar de Tempo · 40 min` + badge/botões), `planned context appears once…` (zero “Planejado:” no card, prévia do POR QUÊ visível via `today-why-preview` unmerged) e `rationale preview strips…` (4 casos de `rationalePreview`: omite a 1ª frase quando ajustado, frase única/formato desconhecido/sem ajuste íntegros). Falha 2/2 no HEAD `da0c152` antes da correção (provisório `TodayPlannedContextReproTest` removido).
 - `TodayReplanTest` (P1-15, UX-HOJE-15): `replan link states that nothing changes…` (`plan-replan-note` + clique gera o pedido; falhou no HEAD `cb0c0b7` sem a tag; provisório `TodayEntryFlowReproTest` removido).
+- `TodayCheckInDoneTest` (P2-16, UX-HOJE-16): concluído com título “Check-in de hoje” + `checkin-done-icon`, superfície neutra (`checkin-card-done`, sem `checkin-card-accent`), alvo único `checkin-action` (“Revisar”, 48 dp, sem click no card) e pendente em `checkin-card-pending`. Falha 4/4 no HEAD `c371edb` antes da correção. `TodayColorRolesTest` atualizado para o título novo (seta/48 dp intactos). Nenhum golden com drift (`TodayScreenshotTest` verde sem regravar; card fora do viewport).
 - `TodayPlanTest` (P1-15, UX-HOJE-15): `opens the readiness explanation…` (sheet “Por que esta prontidão?” a partir da própria entrada; cobertura de navegação, sem defeito prévio).
 - `SessionBriefingEngineTest`: fidelidade de cada campo à prescrição, determinismo, RPE sem calibração, ausência de blocos/intervalos/alternativas, `DONE`/`CLOSED` sem briefing, downgrade `QUALITY → EASY` e IDs preservados.
 - `RaceEventTest`: distâncias suportadas, estados, `resolvedAt`, vínculo só em `COMPLETED` e data passada ainda `PLANNED`.

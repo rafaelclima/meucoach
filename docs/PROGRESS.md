@@ -1,6 +1,35 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 30/11/2026 (UI/UX do Hoje; P1-15 entradas de explicação e ajuste UX-HOJE-15)
+**Atualizado:** 30/11/2026 (UI/UX do Hoje; P2-16 check-in concluído UX-HOJE-16)
+
+## Sessão 2026-11-30 — UI/UX do Hoje: P2-16 check-in concluído sem accent (UX-HOJE-16)
+
+**Objetivo:** tirar o preenchimento oliva/borda lima do card concluído (superfície inset neutra + ícone de sucesso) e dar um único alvo de toque ("Revisar"), sem mudar dados, check-in real, regras, ciência ou copy que mude comportamento.
+
+### Concluído
+
+- **Reprodução no HEAD `c371edb`:** `TodayCheckInDoneTest` novo (4 testes) falhou 4/4 no HEAD — título `"Check-in feito hoje"`, sem `checkin-done-icon`, sem tags de estado. O defeito não estava corrigido.
+- **Concluído (`CheckInCard` em `TodayScreen.kt`):** variante `INSET` + `Icons.Outlined.CheckCircle` (`success`, 20 dp, decorativo) ao lado do título único `"Check-in de hoje"`; corpo `"Sono, fadiga, dor e estresse registrados."` intacto; pendente mantém `ACCENT`. Card sem `onClick`; único alvo é `checkin-action` (`"Revisar"`/`"Fazer"`, seta + `textSecondary` + 48 dp, política P1-10 intacta). Tags `checkin-card-done`/`pending` travam o estado.
+- **Testes:** `TodayCheckInDoneTest` verde (4 testes); `TodayColorRolesTest` (scroll atualizado para o título novo), `TodayLinksPolicyTest`, `TodayPlanTest`, suites Hoje/replan e vocabulário verdes.
+- **Goldens:** nenhum drift — `verifyRoborazziDebug --tests TodayScreenshotTest` verde sem regravar (card fora do viewport dos goldens atuais); `checkin-dark/light` intactos.
+- **Docs:** PRD §UX-HOJE-16 + §0.3/§8 (v0.15, próximo: UX-HOJE-17), `ROADMAP.md` v1.101, `TESTING.md` (novo teste).
+
+### Gates
+
+- `TodayCheckInDoneTest`, `TodayColorRolesTest`, `TodayLinksPolicyTest`, `TodayPlanTest`, suites Hoje/replan e vocabulário verdes.
+- `:app:verifyRoborazziDebug --tests TodayScreenshotTest` verde sem regravar; `spotlessCheck`, `:app:assembleDebug` e `:app:lintDebug` verdes.
+- Preexistentes seguem fora desta fatia: `TodayViewModelPersistTest`, `TutorialSystemBackTest` (flake de ordem) e `TodayLoadChartScreenshotTest narrow-200` (passa isolado). `check`/`koverVerify` não fecham por causa delas.
+- Sem dependência nova, sem migração, sem dado real no diff.
+
+### Pendente
+
+- Validar no aparelho: ícone `success` no inset, 200%, TalkBack no título + "Revisar", tema claro.
+- UX-HOJE-17 (ícones da bottom bar, P2) é o próximo item.
+
+### Próximo
+
+1. `UX-HOJE-17` (ícones fill/stroke da bottom bar).
+2. Validar P2-16 no aparelho antes de acumular mudanças.
 
 ## Sessão 2026-11-30 — UI/UX do Hoje: P1-15 entradas de explicação e ajuste (UX-HOJE-15)
 

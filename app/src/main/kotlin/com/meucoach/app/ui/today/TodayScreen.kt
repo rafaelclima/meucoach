@@ -31,6 +31,7 @@ import androidx.compose.material.icons.automirrored.outlined.DirectionsRun
 import androidx.compose.material.icons.automirrored.outlined.TrendingDown
 import androidx.compose.material.icons.automirrored.outlined.TrendingFlat
 import androidx.compose.material.icons.automirrored.outlined.TrendingUp
+import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.WbSunny
@@ -1439,18 +1440,36 @@ private val ChartHeight = 88.dp
 @Composable
 private fun CheckInCard(done: Boolean, onCheckInClick: () -> Unit) {
     val colors = McTheme.colors
-    McCard(variant = McCardVariant.ACCENT) {
+    // UX-HOJE-16: concluído usa superfície inset neutra + ícone de sucesso com
+    // tinta sutil; o card não é clicável — o único alvo é o link ("Revisar"/"Fazer").
+    McCard(
+        variant = if (done) McCardVariant.INSET else McCardVariant.ACCENT,
+        modifier = Modifier.testTag(if (done) "checkin-card-done" else "checkin-card-pending"),
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = if (done) "Check-in feito hoje" else "Check-in de hoje",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = colors.textPrimary,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (done) {
+                        Icon(
+                            imageVector = Icons.Outlined.CheckCircle,
+                            contentDescription = null,
+                            tint = colors.success,
+                            modifier = Modifier.size(20.dp).testTag("checkin-done-icon"),
+                        )
+                    }
+                    Text(
+                        text = "Check-in de hoje",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = colors.textPrimary,
+                    )
+                }
                 Spacer(modifier = Modifier.height(3.dp))
                 Text(
                     text = if (done) {

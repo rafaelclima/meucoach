@@ -97,7 +97,7 @@ class TodayColorRolesTest {
         }
 
         val list = compose.onNodeWithTag("today-list")
-        list.performScrollToNode(hasText("Check-in feito hoje"))
+        list.performScrollToNode(hasText("Check-in de hoje"))
         // Navegação com seta (lacuna da P1-10 corrigida na matriz) e alvo de 48 dp.
         compose.onAllNodes(hasTestTag("mc-link-arrow"), useUnmergedTree = true)
             .assertAny(hasAnyAncestor(hasTestTag("checkin-action")))
