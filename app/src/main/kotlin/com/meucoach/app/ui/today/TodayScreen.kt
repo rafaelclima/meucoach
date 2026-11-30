@@ -1010,6 +1010,9 @@ private val LoadDeltaTextStyle = McTextStyles.caption.copy(fontFeatureSettings =
 /** Bar values use tabular figures so day columns align numerically. */
 private val LoadChartValueStyle = McTextStyles.caption.copy(fontFeatureSettings = "tnum")
 
+/** UX-HOJE-18: plan durations use tabular figures so the duration column aligns. */
+internal val PlanDurationTextStyle = McTextStyles.caption.copy(fontFeatureSettings = "tnum")
+
 /** Zone colour follows the zone itself; the label remains the source of meaning. */
 private fun workoutZoneColor(zone: String, colors: McColors): Color =
     when (WORKOUT_ZONE_PATTERN.find(zone)?.groupValues?.get(1)) {
@@ -1571,7 +1574,7 @@ private fun NextWeekPreviewCard(plan: WeeklyPlan) {
                 }
                 Text(
                     text = session.durationMin?.let { "$it min" } ?: "—",
-                    style = McTextStyles.caption,
+                    style = PlanDurationTextStyle,
                     color = colors.textSecondary,
                 )
             }
@@ -1579,7 +1582,7 @@ private fun NextWeekPreviewCard(plan: WeeklyPlan) {
         Spacer(modifier = Modifier.height(10.dp))
         Text(
             text = "${plan.sessions.size} dias, ${plan.weeklyMinutes} min no total.",
-            style = McTextStyles.caption,
+            style = PlanDurationTextStyle,
             color = colors.textTertiary,
             modifier = Modifier.testTag("next-week-preview-total"),
         )
@@ -1805,7 +1808,7 @@ private fun PlanWeekCard(
                         } else {
                             session.durationMin?.let { "$it min" } ?: "—"
                         },
-                        style = McTextStyles.caption,
+                        style = PlanDurationTextStyle,
                         color = colors.textSecondary,
                         textAlign = TextAlign.End,
                         maxLines = 1,
@@ -1874,7 +1877,7 @@ private fun PlanWeekCard(
                     Text(
                         text = "Era ${session.title} · " +
                             (session.durationMin?.let { "$it min" } ?: "—"),
-                        style = McTextStyles.caption,
+                        style = PlanDurationTextStyle,
                         color = colors.warning,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
@@ -2271,7 +2274,7 @@ private fun SwapSessionDialog(
                                 )
                                 Text(
                                     text = candidate.durationMin?.let { "$it min" } ?: "—",
-                                    style = McTextStyles.caption,
+                                    style = PlanDurationTextStyle,
                                     color = colors.textSecondary,
                                 )
                             }
