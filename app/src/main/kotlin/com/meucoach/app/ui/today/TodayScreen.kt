@@ -821,8 +821,63 @@ private fun NextWorkoutCard(
                 )
             }
         }
+        // UX-HOJE-05 (D1 A+B): uma primária (Iniciar), Trocar secundária,
+        // Como executar terciária e Já corri com confirmação. CTA acima da rationale.
+        if (!done && !closed) {
+            Spacer(modifier = Modifier.height(16.dp))
+            Row(
+                modifier = Modifier.testTag("today-workout-actions"),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                McSecondaryButton(
+                    text = "Trocar",
+                    onClick = onSwapClick,
+                    enabled = workout.canTrain,
+                    modifier = Modifier.weight(1f),
+                )
+                McPrimaryButton(
+                    text = "Iniciar",
+                    onClick = onStartClick,
+                    enabled = workout.canTrain && canComplete,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("today-start-cta"),
+                    leadingIcon = Icons.Outlined.PlayArrow,
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (briefing != null) {
+                    McTextButton(
+                        text = "Como executar",
+                        onClick = onBriefingClick,
+                        trailingArrow = false,
+                        modifier = Modifier.testTag("today-briefing-cta"),
+                    )
+                } else {
+                    Spacer(modifier = Modifier.weight(1f))
+                }
+                McTextButton(
+                    text = "Já corri",
+                    onClick = onCompleteClick,
+                    trailingArrow = false,
+                    enabled = workout.canTrain && canComplete,
+                    modifier = Modifier.testTag("complete-today"),
+                )
+            }
+        }
         Spacer(modifier = Modifier.height(16.dp))
-        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .clickable(role = Role.Button, onClick = onWhyClick)
+                .testTag("today-why-open"),
+            verticalAlignment = Alignment.Top,
+        ) {
             Box(
                 modifier = Modifier
                     .width(3.dp)
@@ -838,49 +893,6 @@ private fun NextWorkoutCard(
                     text = workout.rationale,
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.textSecondary,
-                )
-            }
-        }
-        Spacer(modifier = Modifier.height(4.dp))
-        McTextButton(
-            text = "Ver explicação",
-            onClick = onWhyClick,
-            trailingArrow = false,
-        )
-        if (!done && !closed && briefing != null) {
-            Spacer(modifier = Modifier.height(8.dp))
-            McSecondaryButton(
-                text = "Como correr hoje",
-                onClick = onBriefingClick,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("today-briefing-cta"),
-            )
-        }
-        if (!done && !closed) {
-            Spacer(modifier = Modifier.height(14.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                McSecondaryButton(
-                    text = "Trocar",
-                    onClick = onSwapClick,
-                    enabled = workout.canTrain,
-                    modifier = Modifier.weight(1f),
-                )
-                McPrimaryButton(
-                    text = "Iniciar",
-                    onClick = onStartClick,
-                    enabled = workout.canTrain && canComplete,
-                    modifier = Modifier.weight(1f),
-                    leadingIcon = Icons.Outlined.PlayArrow,
-                )
-            }
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                McTextButton(
-                    text = "Concluir treino",
-                    onClick = onCompleteClick,
-                    trailingArrow = false,
-                    enabled = workout.canTrain && canComplete,
-                    modifier = Modifier.testTag("complete-today"),
                 )
             }
         }

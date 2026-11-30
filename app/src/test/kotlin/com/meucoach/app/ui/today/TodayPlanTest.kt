@@ -446,7 +446,7 @@ class TodayPlanTest {
         }
 
         val list = compose.onNodeWithTag("today-list")
-        list.performScrollToNode(hasText("Concluir treino"))
+        list.performScrollToNode(hasText("Já corri"))
         compose.onNodeWithTag("complete-today").performClick()
 
         compose.onNodeWithTag("completion-dialog").assertIsDisplayed()
@@ -485,7 +485,7 @@ class TodayPlanTest {
         }
 
         val list = compose.onNodeWithTag("today-list")
-        list.performScrollToNode(hasText("Concluir treino"))
+        list.performScrollToNode(hasText("Já corri"))
         compose.onNodeWithTag("complete-today").performClick()
         compose.onNodeWithTag("suggestion-activity-1").performClick()
         compose.onNodeWithTag("link-activity").performScrollTo().performClick()
@@ -519,7 +519,7 @@ class TodayPlanTest {
         }
 
         val list = compose.onNodeWithTag("today-list")
-        list.performScrollToNode(hasText("Concluir treino"))
+        list.performScrollToNode(hasText("Já corri"))
         compose.onNodeWithTag("complete-today").performClick()
         compose.onNodeWithTag("suggestion-activity-1").performClick()
         compose.onNodeWithTag("linked-rpe-7").performScrollTo().performClick()
@@ -706,8 +706,8 @@ class TodayPlanTest {
         }
 
         val list = compose.onNodeWithTag("today-list")
-        list.performScrollToNode(hasText("Ver explicação"))
-        compose.onNodeWithText("Ver explicação").performClick()
+        list.performScrollToNode(hasTestTag("today-why-open"))
+        compose.onNodeWithTag("today-why-open").performClick()
 
         compose.onNodeWithText("Por que este treino?").assertIsDisplayed()
         compose.onNodeWithText("O QUE USEI").performScrollTo().assertIsDisplayed()
@@ -1329,7 +1329,7 @@ class TodayPlanTest {
         val list = compose.onNodeWithTag("today-list")
         list.performScrollToNode(hasText("PLANO DA SEMANA"))
         compose.onAllNodesWithText("Concluir").assertCountEquals(0)
-        list.performScrollToNode(hasText("Concluir treino"))
+        list.performScrollToNode(hasText("Já corri"))
         compose.onNodeWithTag("complete-today").assertIsDisplayed()
     }
 
@@ -1425,8 +1425,8 @@ class TodayPlanTest {
         }
 
         val list = compose.onNodeWithTag("today-list")
-        list.performScrollToNode(hasText("Ver explicação"))
-        compose.onNodeWithText("Ver explicação").performClick()
+        list.performScrollToNode(hasTestTag("today-why-open"))
+        compose.onNodeWithTag("today-why-open").performClick()
 
         compose.onNodeWithTag("quality-block-title").performScrollTo().assertIsDisplayed()
         compose.onNodeWithTag("quality-block-detail").performScrollTo().assertIsDisplayed()
@@ -1452,8 +1452,8 @@ class TodayPlanTest {
         }
 
         val list = compose.onNodeWithTag("today-list")
-        list.performScrollToNode(hasText("Ver explicação"))
-        compose.onNodeWithText("Ver explicação").performClick()
+        list.performScrollToNode(hasTestTag("today-why-open"))
+        compose.onNodeWithTag("today-why-open").performClick()
 
         compose.onNodeWithTag("explanation-title").assertTextEquals("Por que este treino?")
         compose.onNodeWithTag("explanation-plan-comparison").performScrollTo().assertIsDisplayed()

@@ -1,8 +1,8 @@
 # PRD — Correção de UI/UX da aba Hoje
 
-**Versão:** 0.3 (P0-01, P0-02 e P0-03 implementados; demais achados aguardam priorização)
-**Data:** 29/11/2026
-**Status:** P0-01, P0-02 e P0-03 implementados em 29/11/2026; os demais achados seguem abertos e aguardam priorização do usuário 0.
+**Versão:** 0.4 (P0-01 a P0-05 implementados; demais achados aguardam priorização)
+**Data:** 30/11/2026
+**Status:** P0-01 a P0-05 implementados em 29–30/11/2026; os demais achados seguem abertos e aguardam priorização do usuário 0.
 **Fonte visual:** três capturas locais da aba Hoje, fornecidas pelo usuário 0 em 29/11/2026. As capturas não estão versionadas.
 **Documentos de referência:** `docs/DESIGN_SYSTEM.md` v1.7, `AGENTS.md`, `docs/PRODUCT.md`, `docs/ARCHITECTURE.md`, `docs/TESTING.md`; código em `app/src/main/kotlin/com/meucoach/app/ui/today/TodayScreen.kt`, `.../ui/replan/ReplanCard.kt`, `.../ui/level/LevelGraduationCard.kt`, `core/designsystem/src/main/kotlin/com/meucoach/core/designsystem/component/McPill.kt`, `McStat.kt`, `McButtons.kt`, `McBottomBar.kt` e `McCharts.kt`.
 **Privacidade:** as capturas contêm dados de saúde reais. Elas não foram copiadas para o repositório e este PRD não reproduz valores; cita apenas rótulos de UI e estrutura. Nenhum dado real deve entrar em teste, golden, log ou fixture.
@@ -55,7 +55,7 @@ O resultado é uma tela que comunica um **relatório** de treino, não um **coac
 | UX-HOJE-19 | **P2** | Microcopy com jargão interno. |
 | UX-HOJE-20 | **P2** | Barra do “POR QUÊ” com altura fixa. |
 
-**Status em 29/11/2026:** `UX-HOJE-01` implementado (grid do plano com colunas fixas e status em linha própria; testes de layout e goldens em 100% e 200%), `UX-HOJE-02` implementado (zona em chip compacto de uma linha acima das métricas, status como ponto + label junto ao título; goldens em 360 dp e 200%) e `UX-HOJE-03` implementado (número + unidade na mesma linha de base, delta neutro de uma linha abaixo com seta e descrição acessível; goldens 360 dp/200% dark e light). Os demais achados continuam abertos. A validação no aparelho pelo usuário 0 segue pendente.
+**Status em 30/11/2026:** `UX-HOJE-01` implementado (grid do plano com colunas fixas e status em linha própria; testes de layout e goldens em 100% e 200%), `UX-HOJE-02` implementado (zona em chip compacto de uma linha acima das métricas, status como ponto + label junto ao título; goldens em 360 dp e 200%), `UX-HOJE-03` implementado (número + unidade na mesma linha de base, delta neutro de uma linha abaixo com seta e descrição acessível; goldens 360 dp/200% dark e light), `UX-HOJE-04` implementado (gráfico com leitura, unidade, valores diretos, zero como slot vazio, “Hoje” separado do dado e estado vazio; goldens do gráfico) e `UX-HOJE-05` implementado (D1 A+B: CTA acima da rationale, “Trocar” secundária, “Como executar” terciária, “Já corri” com confirmação, POR QUÊ clicável; goldens do Hoje regravados). Os demais achados continuam abertos. A validação no aparelho pelo usuário 0 segue pendente.
 
 ### 0.4 O que preservar
 
@@ -298,6 +298,17 @@ O resultado é uma tela que comunica um **relatório** de treino, não um **coac
 **Arquivos prováveis:** `NextWorkoutCard` em `TodayScreen.kt`.
 
 **Risco:** mudar o fluxo de conclusão; manter “Concluir” acessível e testar todos os estados (`PLANNED`, `DONE`, `CLOSED`).
+
+**Status:** implementado em 30/11/2026 (D1 = A+B, escolha do usuário 0).
+
+**Implementação:**
+- **Reprodução no HEAD `5992970`:** `TodayWorkoutActionsTest` (novo) falhou em 6/9 no HEAD — “Concluir treino” e “Ver explicação” soltos, “Como correr hoje” full-width (`today-briefing-cta`) e CTA abaixo da rationale. O defeito não estava corrigido.
+- **Hierarquia (D1 A+B):** `Row today-workout-actions` com “Trocar” (`McSecondaryButton`) + “Iniciar” (`McPrimaryButton`, único preenchido, tag `today-start-cta`) acima da rationale; linha terciária com “Como executar” (`McTextButton`, mesma tag `today-briefing-cta`, mesmo sheet, conteúdo intacto) + “Já corri” (`McTextButton`, tag `complete-today`, abre o mesmo `CompleteSessionDialog` com confirmação por evidência). “Concluir treino” não aparece mais no card; a conclusão principal segue via Iniciar → “Encerrar treino” → diálogo (A), com “Já corri” como secundária confirmada (B).
+- **POR QUÊ fundido:** removido o `McTextButton` “Ver explicação”; o bloco POR QUÊ virou `Row today-why-open` clicável (`role=Button`) que abre o mesmo sheet; uma entrada por contexto. Em `DONE`/`CLOSED` sem ações, o POR QUÊ continua acessível.
+- **Estados preservados:** `PLANNED`/`DONE`/`CLOSED`, `canTrain=false` (Iniciar/Já corri desabilitados), `canComplete=false` (dia sem sessão planejada/prova → desabilitados), `completionMessage` + “Entendi”, “Ver corrida”/`today-open-activity` e “Corrigir registro”/`correct-manual` no `done`, briefing ausente (sem “Como executar”, com “Já corri”).
+- **Testes:** `TodayWorkoutActionsTest` (9 testes: hierarquia/ordem CTA × rationale, “Já corri” abre diálogo, POR QUÊ abre sheet, `DONE`/`CLOSED` sem ações, `canTrain=false` desabilitado, briefing ausente, CTA visível em 360×640/200%). `TodayPlanTest`/`TodayBriefingTest` atualizados para “Já corri”/“Como executar”/`today-why-open`. `TodayLoadHeaderTest.setLoadState` agora rola até “Ver tendências” (o card do treino encurtou e o scroll mínimo até “CARGA DA SEMANA” deixava valor/delta fora do viewport em 200%).
+- **Goldens:** regravados após revisão (mudança intencional de layout/labels): `today-dark/light`, `today-narrow-dark`, `today-next-week-dark`, `today-plan-dark/light`, `today-plan-adjusted-dark/narrow-200-dark`, `today-workout-header-narrow-{dark,light,200-dark}`. `today-race-*`, `today-briefing-*`, `today-load-chart-*` e `today-load-header-*` intactos (sheet e gráfico não mudados).
+- **Pendente:** validar no aparelho (360 dp, 200%, TalkBack no POR QUÊ/Já corri, tema claro); `UX-HOJE-06` (bottom bar) é o próximo P0.
 
 ---
 
@@ -680,7 +691,7 @@ Fechar com uma auditoria visual dark/light/200% e atualizar `DESIGN_SYSTEM.md` s
 
 ## 6. Decisões abertas
 
-1. **D1 — “Concluir treino”:** (A) só depois de iniciar; (B) “Já corri” secundária com confirmação; (C) manter as duas. **Recomendado:** A + B.
+1. **D1 — “Concluir treino”:** (A) só depois de iniciar; (B) “Já corri” secundária com confirmação; (C) manter as duas. **Recomendado:** A + B. **Decidido em 30/11/2026 pelo usuário 0:** **A + B** — sem “Concluir” no card; conclusão principal via Iniciar → “Encerrar treino” → diálogo, com “Já corri” terciária que abre o mesmo diálogo com confirmação; implementado em `UX-HOJE-05`.
 2. **D2 — Zona:** (A) segunda linha do header; (B) perto das métricas; (C) chip compacto no header. **Recomendado:** B para leitura, com chip compacto. **Implementado em 29/11/2026:** B — chip compacto imediatamente acima das métricas.
 3. **D3 — Ajuste da semana:** (A) banner no topo do card de plano; (B) card separado depois do plano; (C) banner acima do treino. **Recomendado:** A.
 4. **D4 — Cor do delta de carga:** (A) semântica success/warning; (B) data green/amber; (C) neutra + seta. **Recomendado:** C, para não competir com o número. **Decidida em 29/11/2026 pelo usuário 0:** **C**; implementada em `UX-HOJE-03` com `McCompactPill` neutro e seta de direção. A cor nunca julga aumento ou queda.
@@ -705,19 +716,17 @@ Fechar com uma auditoria visual dark/light/200% e atualizar `DESIGN_SYSTEM.md` s
 
 ## 8. Próximo passo
 
-**UX-HOJE-01**, **UX-HOJE-02**, **UX-HOJE-03** e **UX-HOJE-04** foram implementados em 29/11/2026 (ver §2.1). A próxima tarefa recomendada é **UX-HOJE-05 — hierarquia de ações do card de treino**, porque:
+**UX-HOJE-01** a **UX-HOJE-05** foram implementados em 29–30/11/2026 (ver §2.1). A próxima tarefa recomendada é **UX-HOJE-06 — bottom bar sem folga da gesture bar**, porque:
 
-- o gráfico da carga agora tem leitura, unidade, zero legível e marcador de hoje; a família P0 do card de carga está fechada;
-- o card de treino é o P0 restante de maior impacto de fluxo e responde “o que faço agora?”;
-- o escopo depende de validar **D1** (estado de “Concluir treino”) com o usuário 0.
+- o card de treino agora tem uma primária (“Iniciar”), “Trocar” secundária, “Como executar” terciária e “Já corri” com confirmação (D1 A+B), com CTA acima da rationale;
+- resta o último P0 de layout: altura 72 dp + safe area, folga da gesture bar e labels em 2 linhas a 200%.
 
-Antes de acumular novas mudanças de layout, validar P0-01 a P0-04 no aparelho com o usuário 0 (TalkBack no gráfico incluído).
+Antes de acumular novas mudanças de layout, validar P0-01 a P0-05 no aparelho com o usuário 0 (TalkBack no POR QUÊ/Já corri e no gráfico incluídos).
 
-### 8.1 O que fica para UX-HOJE-05
+### 8.1 O que fica para UX-HOJE-06
 
-- Uma ação primária (“Iniciar”); “Trocar” secundária; “Como executar” terciária.
-- “Concluir” dependente de estado; validar D1 antes.
-- “Ver explicação” fundido ao “POR QUÊ” ou movido para o sheet.
-- CTA visível sem rolar pela rationale em 360×640 e 200%.
+- Altura mínima de 72 dp + `navigationBarsPadding`; folga de 12–16 dp até o pill de gesto.
+- Divisória/scrim entre conteúdo e barra; alvos de 48 dp; labels com `maxLines=2` sem corte em 200%.
+- Screenshots com gesture nav e 3-button nav; rodar a suíte de screenshots (afeta todas as telas).
 
 Depois de cada fatia, atualizar `docs/PROGRESS.md` e `docs/ROADMAP.md` e registrar os goldens alterados.

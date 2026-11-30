@@ -1,6 +1,37 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 29/11/2026 (UI/UX do Hoje; P0-01 grid, P0-02 pill de zona, P0-03 header da carga e P0-04 gráfico da carga)
+**Atualizado:** 30/11/2026 (UI/UX do Hoje; P0-05 hierarquia de ações do treino, D1 A+B)
+
+## Sessão 2026-11-30 — UI/UX do Hoje: P0-05 hierarquia de ações do treino
+
+**Objetivo:** dar uma primária (“Iniciar”), “Trocar” secundária, “Como executar” terciária e “Já corri” com confirmação (D1 A+B), com CTA acima da rationale e POR QUÊ fundido, sem tocar em dados, prescrição, ciência, header do card, gráfico ou conteúdo do briefing/sheet.
+
+### Concluído
+
+- **D1 fechada com o usuário 0:** **A + B** — sem “Concluir treino” no card; conclusão principal via Iniciar → “Encerrar treino” → `CompleteSessionDialog`, com “Já corri” terciária que abre o mesmo diálogo com confirmação por evidência.
+- **Reprodução no HEAD `5992970`:** `TodayWorkoutActionsTest` (novo, 9 testes) falhou em 6/9 no HEAD — “Concluir treino” + “Ver explicação” soltos, “Como correr hoje” full-width e CTA abaixo da rationale. O defeito não estava corrigido.
+- **`NextWorkoutCard` (`TodayScreen.kt`):** `Row today-workout-actions` (Trocar + Iniciar com tag `today-start-cta`) acima da rationale; linha terciária (`SpaceBetween`) com “Como executar” (mesma tag `today-briefing-cta`, mesmo sheet) + “Já corri” (tag `complete-today`); POR QUÊ virou `Row today-why-open` clicável (`role=Button`) sem `McTextButton` solto. Em `DONE`/`CLOSED` sem ações; `canTrain=false`/`canComplete=false` desabilitam Iniciar/Já corri; briefing ausente esconde “Como executar”; `completionMessage` + “Entendi”, “Ver corrida” e “Corrigir registro” intactos.
+- **Testes:** `TodayWorkoutActionsTest` verde (9/9); `TodayPlanTest`/`TodayBriefingTest` atualizados para “Já corri”/“Como executar”/`today-why-open`; `TodayLoadHeaderTest.setLoadState` agora rola até “Ver tendências” (card encurtado mudava o ponto de scroll em 200%).
+- **Goldens:** regravados após revisão (mudança intencional): `today-dark/light`, `today-narrow-dark`, `today-next-week-dark`, `today-plan-dark/light`, `today-plan-adjusted-dark/narrow-200-dark`, `today-workout-header-narrow-{dark,light,200-dark}`. `today-race-*`, `today-briefing-*`, `today-load-*` e `today-narrow-200-dark` estáveis.
+- **Docs:** PRD §UX-HOJE-05 + D1 + §0.3/§8 (próximo: UX-HOJE-06), `DESIGN_SYSTEM.md` v1.8 (§11 blueprint), `ROADMAP.md` v1.90, `TESTING.md` (novo teste + goldens).
+
+### Gates
+
+- `:app:testDebugUnitTest` para `TodayPlanTest`, `TodayScreenshotTest`, `TodayWorkoutHeaderTest`, `TodayLoadHeaderTest`, `TodayLoadDeltaCopyTest`, `TodayLoadChartTest`, `TodayBriefingTest`, `TodayExplanationBlockTest` e `TodayWorkoutActionsTest` verdes.
+- `:app:verifyRoborazziDebug --tests TodayScreenshotTest` verde; `TodayLoadChartScreenshotTest` passa isolado (flake de ordem em suíte cheia, como `TutorialSystemBackTest`).
+- `spotlessCheck`, `:app:assembleDebug` e `:app:lintDebug` verdes.
+- Preexistentes seguem fora desta fatia: `TodayViewModelPersistTest > blocks swapping a session into a race date` e `TutorialSystemBackTest` (flake de ordem). `check`/`koverVerify` não fecham por causa delas.
+- Sem dependência nova, sem migração, sem dado real no diff.
+
+### Pendente
+
+- Validar no aparelho: 360 dp, 200%, TalkBack (POR QUÊ/Já corri anunciados, estado desabilitado), tema claro.
+- Em 200%, labels “DISTÂNCIA”/“INTENSIDADE” e dia “Dom” ainda quebram; ficam para `UX-HOJE-12`/revisão do grid.
+
+### Próximo
+
+1. `UX-HOJE-06` (bottom bar: 72 dp + safe area, folga da gesture bar, labels ≤2 linhas em 200%).
+2. Validar P0-01 a P0-05 no aparelho antes de acumular mudanças.
 
 ## Sessão 2026-11-29 — UI/UX do Hoje: P0-04 gráfico da carga
 

@@ -1,6 +1,6 @@
 # DESIGN_SYSTEM.md — MeuCoach
 
-**Versão:** 1.7 · **Data:** 29/11/2026 · **Status:** direção aprovada; §11 atualizado para a barra real (Hoje · Corridas · Coach · Tendências · Saúde; Perfil via avatar/engrenagem); §10 registra o empilhamento em 200%; §7.3 normatiza campos de data e duração (U-13 concluído) e a leitura read-only da referência da meta; §7.1 ganha `McCompactPill` com ícone opcional e `McStatusLabel` (P0-02/P0-03 do Hoje); §3.5 fixa o delta de carga como dado neutro (D4-C).
+**Versão:** 1.8 · **Data:** 30/11/2026 · **Status:** direção aprovada; §11 atualiza o card do treino (UX-HOJE-05/D1 A+B: Iniciar primária + Trocar secundária acima da rationale, Como executar/Já corri terciárias, POR QUÊ tocável); §10 registra o empilhamento em 200%; §7.3 normatiza campos de data e duração (U-13 concluído) e a leitura read-only da referência da meta; §7.1 ganha `McCompactPill` com ícone opcional e `McStatusLabel` (P0-02/P0-03 do Hoje); §3.5 fixa o delta de carga como dado neutro (D4-C).
 
 ## 1. Ideia de marca
 
@@ -429,8 +429,9 @@ ajuda.
 [ Próximo treino ]
 [ Fácil Z2 · 40 min · 6,5 km ]
 [ Pace 7:40–8:20/km · FC 145–160 ]
-[ Por que: base aeróbica + prontidão ]
-[ Iniciar / Trocar / Concluir ]
+[ Iniciar (primária) + Trocar (secundária) ]
+[ Como executar · Já corri (terciárias; Já corri abre o diálogo com confirmação) ]
+[ Por quê (tocável; abre a explicação) ]
 
 [ Carga da semana: mini PMC + 18 km · delta neutro de uma linha, ou "Nenhuma corrida nesta semana" ]
 [ Check-in pendente · 15 s ]

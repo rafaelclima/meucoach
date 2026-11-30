@@ -85,7 +85,7 @@ class TodayBriefingTest {
             }
         }
 
-        compose.onNodeWithTag("today-list").performScrollToNode(hasText("Como correr hoje"))
+        compose.onNodeWithTag("today-list").performScrollToNode(hasText("Como executar"))
         compose.onNodeWithTag("today-briefing-cta").performClick()
 
         compose.onNodeWithTag("briefing-sheet").assertIsDisplayed()
@@ -132,7 +132,7 @@ class TodayBriefingTest {
             }
         }
 
-        compose.onNodeWithTag("today-list").performScrollToNode(hasText("Como correr hoje"))
+        compose.onNodeWithTag("today-list").performScrollToNode(hasText("Como executar"))
         compose.onNodeWithTag("today-briefing-cta").performClick()
 
         compose.onNodeWithTag("briefing-hydration").assertExists()
@@ -244,7 +244,7 @@ class TodayBriefingTest {
             }
         }
 
-        compose.onNodeWithTag("today-list").performScrollToNode(hasText("Como correr hoje"))
+        compose.onNodeWithTag("today-list").performScrollToNode(hasText("Como executar"))
         compose.onNodeWithTag("today-briefing-cta").performClick()
 
         compose.onNodeWithTag("briefing-target-rpe").assertIsDisplayed()

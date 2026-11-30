@@ -145,6 +145,10 @@ class TodayLoadHeaderTest {
             }
         }
         compose.onNodeWithTag("today-list").performScrollToNode(hasText("CARGA DA SEMANA"))
+        // UX-HOJE-05 encurtou o card do treino; o scroll mínimo até o título
+        // pode deixar o delta fora do viewport em 200%. Rola até o fim do card
+        // para garantir que valor/unidade/delta estejam compostos e visíveis.
+        compose.onNodeWithTag("today-list").performScrollToNode(hasText("Ver tendências"))
     }
 
     private fun bounds(tag: String): Rect = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
