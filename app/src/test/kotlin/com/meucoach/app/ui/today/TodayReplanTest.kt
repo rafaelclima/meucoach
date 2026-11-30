@@ -44,7 +44,7 @@ class TodayReplanTest {
     private val future = today.plusDays(2)
 
     @Test
-    fun `shows the version badge and asks to replan the week explicitly`() {
+    fun `asks to replan the week without exposing internal versions`() {
         var requested = false
         compose.setContent {
             McTheme(darkTheme = true) {
@@ -59,8 +59,9 @@ class TodayReplanTest {
 
         val list = compose.onNodeWithTag("today-list")
         list.performScrollToNode(hasText("PLANO DA SEMANA"))
-        compose.onNodeWithText("v2").assertIsDisplayed()
-        list.performScrollToNode(hasText("Replanejar minha semana"))
+        compose.onNodeWithTag("plan-version").assertDoesNotExist()
+        compose.onNodeWithText("v2").assertDoesNotExist()
+        list.performScrollToNode(hasText("Replanejar semana"))
         compose.onNodeWithTag("plan-replan").performClick()
 
         assertThat(requested).isTrue()
@@ -95,7 +96,10 @@ class TodayReplanTest {
         compose.onNodeWithTag("plan-changes").performClick()
 
         compose.onNodeWithTag("replan-changes-sheet").assertIsDisplayed()
-        compose.onNodeWithText("Plano v1 → v2").assertIsDisplayed()
+        compose.onNodeWithText("Plano v1 → v2").assertDoesNotExist()
+        compose.onNodeWithText("Nova versão").assertIsDisplayed()
+        compose.onNodeWithTag("replan-changes-version").assertIsDisplayed()
+        compose.onNodeWithText("Versão 1 → 2").assertIsDisplayed()
         compose.onNodeWithText("Tempo · 30 min → Fácil e conversável · 30 min").assertIsDisplayed()
     }
 

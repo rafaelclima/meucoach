@@ -1,8 +1,8 @@
 # PRD — Correção de UI/UX da aba Hoje
 
-**Versão:** 0.6 (P0-01 a P0-06 e P1-07 implementados; demais achados aguardam priorização)
+**Versão:** 0.8 (P0-01 a P0-06, P1-07 a P1-09 implementados; demais achados aguardam priorização)
 **Data:** 30/11/2026
-**Status:** P0-01 a P0-06 e P1-07 implementados em 29–30/11/2026; os demais achados seguem abertos e aguardam priorização do usuário 0.
+**Status:** P0-01 a P0-06, P1-07 a P1-09 implementados em 29–30/11/2026; validação no aparelho da P1-08 liberada pelo usuário 0 em 30/11/2026; os demais achados seguem abertos e aguardam priorização do usuário 0.
 **Fonte visual:** três capturas locais da aba Hoje, fornecidas pelo usuário 0 em 29/11/2026. As capturas não estão versionadas.
 **Documentos de referência:** `docs/DESIGN_SYSTEM.md` v1.7, `AGENTS.md`, `docs/PRODUCT.md`, `docs/ARCHITECTURE.md`, `docs/TESTING.md`; código em `app/src/main/kotlin/com/meucoach/app/ui/today/TodayScreen.kt`, `.../ui/replan/ReplanCard.kt`, `.../ui/level/LevelGraduationCard.kt`, `core/designsystem/src/main/kotlin/com/meucoach/core/designsystem/component/McPill.kt`, `McStat.kt`, `McButtons.kt`, `McBottomBar.kt` e `McCharts.kt`.
 **Privacidade:** as capturas contêm dados de saúde reais. Elas não foram copiadas para o repositório e este PRD não reproduz valores; cita apenas rótulos de UI e estrutura. Nenhum dado real deve entrar em teste, golden, log ou fixture.
@@ -55,7 +55,7 @@ O resultado é uma tela que comunica um **relatório** de treino, não um **coac
 | UX-HOJE-19 | **P2** | Microcopy com jargão interno. |
 | UX-HOJE-20 | **P2** | Barra do “POR QUÊ” com altura fixa. |
 
-**Status em 30/11/2026:** `UX-HOJE-01` implementado (grid do plano com colunas fixas e status em linha própria; testes de layout e goldens em 100% e 200%), `UX-HOJE-02` implementado (zona em chip compacto de uma linha acima das métricas, status como ponto + label junto ao título; goldens em 360 dp e 200%), `UX-HOJE-03` implementado (número + unidade na mesma linha de base, delta neutro de uma linha abaixo com seta e descrição acessível; goldens 360 dp/200% dark e light), `UX-HOJE-04` implementado (gráfico com leitura, unidade, valores diretos, zero como slot vazio, “Hoje” separado do dado e estado vazio; goldens do gráfico), `UX-HOJE-05` implementado (D1 A+B: CTA acima da rationale, “Trocar” secundária, “Como executar” terciária, “Já corri” com confirmação, POR QUÊ clicável; goldens do Hoje regravados) e `UX-HOJE-06` implementado (bottom bar 72 dp + `navigationBarsPadding`, folga de 12 dp, labels em até 2 linhas a 200%; goldens da bar regravados) e `UX-HOJE-07` implementado (card de ajuste/nível com primária + “Agora não”, supressão em overflow com confirmação D6 C + A, `McConfidenceBadge` com dono; goldens do replan regravados). Os demais achados continuam abertos. A validação no aparelho pelo usuário 0 segue pendente para as fatias P1.
+**Status em 30/11/2026:** `UX-HOJE-01` implementado (grid do plano com colunas fixas e status em linha própria; testes de layout e goldens em 100% e 200%), `UX-HOJE-02` implementado (zona em chip compacto de uma linha acima das métricas, status como ponto + label junto ao título; goldens em 360 dp e 200%), `UX-HOJE-03` implementado (número + unidade na mesma linha de base, delta neutro de uma linha abaixo com seta e descrição acessível; goldens 360 dp/200% dark e light), `UX-HOJE-04` implementado (gráfico com leitura, unidade, valores diretos, zero como slot vazio, “Hoje” separado do dado e estado vazio; goldens do gráfico), `UX-HOJE-05` implementado (D1 A+B: CTA acima da rationale, “Trocar” secundária, “Como executar” terciária, “Já corri” com confirmação, POR QUÊ clicável; goldens do Hoje regravados) e `UX-HOJE-06` implementado (bottom bar 72 dp + `navigationBarsPadding`, folga de 12 dp, labels em até 2 linhas a 200%; goldens da bar regravados), `UX-HOJE-07` implementado (card de ajuste/nível com primária + “Agora não”, supressão em overflow com confirmação D6 C + A, `McConfidenceBadge` com dono; goldens do replan regravados) e `UX-HOJE-08` implementado (D5 A + C: pills `vX`/`vX → vY` fora do scroll, auditoria no sheet com “Plano atual · versão X” + rule/evidence IDs e “Nova versão” + “Versão X → Y”; goldens do Hoje/replan regravados; validado no aparelho e liberado pelo usuário 0 em 30/11/2026) e `UX-HOJE-09` implementado (glossário: status “Ajustado”/“Feito”, sublinha “Era …”, “Replanejar semana”, “Ver caminho até a prova”, “O plano foi atualizado”/“Nova versão do plano”; “Hoje é fácil” do domínio fora de escopo; goldens do Hoje/ciclo regravados). Os demais achados continuam abertos. A validação no aparelho pelo usuário 0 segue pendente para as fatias P1.
 
 ### 0.4 O que preservar
 
@@ -397,6 +397,16 @@ O resultado é uma tela que comunica um **relatório** de treino, não um **coac
 
 **Arquivos prováveis:** `PlanWeekCard`, `ReplanCard`, `ReplanUi`.
 
+**Status:** implementado em 30/11/2026 (D5 = A + C, decisão do usuário 0).
+
+**Implementação:**
+- **Reprodução no HEAD `54bd479`:** o teste novo `TodayPlanVersionAuditTest` (3 testes) falhou 3/3 no HEAD — `plan-version` (`v2`) no header do plano, `replan-version` (`v1 → v2`) no card de ajuste e título “Plano v1 → v2” no sheet. O defeito não estava corrigido.
+- **A (remover do scroll):** pill `v${planVersion}` removido do header do `PlanWeekCard` (só restam “Recuperação”/“Ajustado hoje” quando aplicáveis); pill `vFrom → vTo` removido do header do `ReplanSuggestionCard` (só o overline “AJUSTE DA SEMANA”); import `McPill` removido do `ReplanCard.kt`. Mesma correção vale para o Coach, que reutiliza o card no sheet de sugestão.
+- **C (auditoria no sheet):** `ReplanChangesSheet` trocou o título-número por título “Nova versão” (`replan-changes-title`) + linha de auditoria “Versão X → Y” (`replan-changes-version`, caption `textTertiary`); `ExplanationSheet` do plano ganhou `planVersion` opcional e linha “Plano atual · versão X” (`plan-details-version`) dentro de “Ver fontes e detalhes técnicos”, junto às regras/evidências já existentes. Nenhum número virou título/pill principal.
+- **Testes:** `TodayPlanVersionAuditTest` (scroll sem `plan-version`/`replan-version`/`v1 → v2`/`Plano v1 → v2`/`v2`; sheet do plano com versão + `R-`/`EV-` após o toggle; sheet de revisão com “Nova versão” + “Versão 1 → 2”); `TodayReplanTest` atualizado (sem badge, “Nova versão” no diff) e `CoachScreenTest` atualizado (sheet sem selo de versão, headline preservada). Suites do Hoje/Coach/conteúdo/nível/perfil verdes.
+- **Goldens:** regravados após revisão visual (só o pill interno sumiu; o deslocamento vertical do diff é o header mais baixo): `replan-dark/light`, `today-plan-dark/light`, `today-plan-adjusted-dark/narrow-200-dark`, `today-workout-header-narrow-{dark,light}` e `today-next-week-dark`. `today-dark/light`, `today-narrow-*`, `today-race-*`, `today-briefing-*`, `today-load-*`, `today-checklist-dark` e `bottom-bar-*` estáveis.
+- **Pendente:** ~~validar no aparelho (scroll sem versões, sheet “Por que este plano?” com versão + IDs, sheet “O QUE MUDOU” com “Nova versão”, 200%, TalkBack, tema claro);~~ **validado no aparelho e liberado pelo usuário 0 em 30/11/2026;** `UX-HOJE-09` (terminologia) é o próximo P1.
+
 ---
 
 #### UX-HOJE-09 — Terminologia inconsistente
@@ -424,6 +434,21 @@ O resultado é uma tela que comunica um **relatório** de treino, não um **coac
 - Testes de copy/vocabulário; screenshot atualizado.
 
 **Arquivos prováveis:** `TodayScreen`, `CycleSummary`, `ReplanCard`, `ExplanationCatalog`, `MesoPhaseLabels`, `strings.xml`, `ForbiddenVocabulary`.
+
+**Status:** implementado em 30/11/2026. Validação no aparelho da P1-08 liberada pelo usuário 0 em 30/11/2026.
+
+**Implementação:**
+- **Reprodução no HEAD `54bd479` + P1-08:** `TodayGlossaryTest` (4 testes) e `ReplanCopyTest` (2 testes), novos, falharam 6/6 antes da correção — “Ajustado de …” na sublinha, “Feito · ajustado”, “Ajustado hoje” (pill + status), “Replanejar minha semana”, “Ver caminho” e “O motor do plano evoluiu”/“nova versão do motor” ainda na UI.
+- **Motor → plano:** `ReplanUi.body()` do `ENGINE_UPGRADE` agora “O plano foi atualizado. Posso regenerar…” (prescrito na PRD); causa `ENGINE_UPGRADE` virou “nova versão do plano” no app (`ReplanUi`) e no domínio (`PlanReplanner.label()` + `rationale()` “Nova versão do plano disponível. …”). Troca só de substantivo, sem mudar regra, gatilho ou causas; recusa por versão/hash intacta (texto do motivo é livre e só flui para o sheet). `ApplyReplanTest` atualizado para a nova copy; `PlanReplannerTest` (`suggests an engine upgrade…`) agora ancora “Nova versão do plano” sem “motor”. “Referência do motor”/“O motor decide o treino” mantidos — são [OK] da auditoria F6, decisão do usuário 0.
+- **Status “Ajustado”/“Feito”:** linha `DONE` + ajustada agora “Feito” (a sublinha “Era …” preserva que houve ajuste); pill do plano e status do treino agora “Ajustado” (antes “Ajustado hoje”). Padrão passa a ser ponto + label único, igual a “Feito · verificado”.
+- **Ajuste:** sublinha “Ajustado de X · N min” → “Era X · N min” (`maxLines=2` intacto).
+- **Ações da semana:** “Replanejar minha semana” → “Replanejar semana” (gera novo plano); “Ajustar a semana” (aplica a sugestão) e “Trocar” (só sessão) mantidos — validados na P1-07. A distinção aplicar-vs-gerar já vive nos contextos (primária do card vs. link do plano).
+- **Link do ciclo:** “Ver caminho” → “Ver caminho até a prova” — desvio justificado da PRD (“Ver plano completo” abriria expectativa errada: o destino é o sheet “Caminho até a prova”, cujo título o link agora espelha; `contentDescription` já dizia “Ver caminho até a prova.”). `McTextButton` em `FlowRow`, 48 dp intactos.
+- **Fase:** nenhum “BUILD” na UI — `MesoPhaseLabels` já centraliza (“Construção”, “Pico”, “Semana de prova”; ADR 0071 §2.2); enum `MesoPhase.BUILD` é código, não texto (exceção canônica do gate).
+- **“Hoje é fácil” (frase vs. substantivo):** verificado e **fora do escopo desta fatia** — são `title`s de prescrição produzidos pelo domínio (`QualityOpportunity.cardTitle`), não copy de UI; mudá-los altera dado/prescrição (fora de escopo da PRD §0.5/§7) e exige bump de engine + revisão de ciência. Fica para a fatia dona, com ADR.
+- **Testes:** `TodayGlossaryTest` (Era/Feito, “Ajustado” sem “hoje”, links do glossário + sweep sem BUILD/motor, sugestão ENGINE_UPGRADE fim-a-fim via `toUi`) e `ReplanCopyTest` (headline/body/causa sem “motor”); `TodayPlanTest` (“Era …”/“Feito”), `TodayReplanTest` (“Replanejar semana”), `ApplyReplanTest` e `PlanReplannerTest` atualizados. Suites do Hoje/Coach/replan/perfil/conteúdo/application e `:core:domain:test` verdes; gates de vocabulário verdes (nenhum termo novo proibido).
+- **Goldens:** regravados após revisão visual (só copy do glossário, sem colisão/corte): `today-plan-dark/light`, `today-plan-adjusted-dark/narrow-200-dark`, `today-workout-header-narrow-{dark,light,200-dark}`, `today-next-week-dark`, `today-cycle-summary-dark`. `replan-dark/light` **não mudaram nesta fatia** (verify passou com os bytes da P1-08 antes de regravar; o card MISSED_SESSIONS não tem copy de motor). Demais goldens estáveis.
+- **Pendente:** validar a copy no aparelho (200%, TalkBack, tema claro); `UX-HOJE-10` (links/setas) é o próximo P1.
 
 ---
 
@@ -714,7 +739,7 @@ Fechar com uma auditoria visual dark/light/200% e atualizar `DESIGN_SYSTEM.md` s
 2. **D2 — Zona:** (A) segunda linha do header; (B) perto das métricas; (C) chip compacto no header. **Recomendado:** B para leitura, com chip compacto. **Implementado em 29/11/2026:** B — chip compacto imediatamente acima das métricas.
 3. **D3 — Ajuste da semana:** (A) banner no topo do card de plano; (B) card separado depois do plano; (C) banner acima do treino. **Recomendado:** A.
 4. **D4 — Cor do delta de carga:** (A) semântica success/warning; (B) data green/amber; (C) neutra + seta. **Recomendado:** C, para não competir com o número. **Decidida em 29/11/2026 pelo usuário 0:** **C**; implementada em `UX-HOJE-03` com `McCompactPill` neutro e seta de direção. A cor nunca julga aumento ou queda.
-5. **D5 — Versões:** (A) remover; (B) “Plano atual”; (C) sheet de detalhes. **Recomendado:** A + C.
+5. **D5 — Versões:** (A) remover; (B) “Plano atual”; (C) sheet de detalhes. **Recomendado:** A + C. **Decidido em 30/11/2026 pelo usuário 0:** **A + C** — pills `vX`/`vX → vY` fora do scroll; versão + rule IDs/evidence IDs no sheet (“Plano atual · versão X” nos detalhes técnicos do plano; “Nova versão” + “Versão X → Y” no “O QUE MUDOU”); implementado em `UX-HOJE-08`.
 6. **D6 — “Não sugerir hoje”:** (A) manter como overflow com confirmação; (B) remover; (C) renomear para “Não mostrar este ajuste hoje”. **Recomendado:** C + A. **Decidido em 30/11/2026 pelo usuário 0:** **C + A** — copy explícita de escopo (“este ajuste”, “hoje”) + supressão em overflow com confirmação; implementado em `UX-HOJE-07`.
 
 ---
@@ -735,10 +760,22 @@ Fechar com uma auditoria visual dark/light/200% e atualizar `DESIGN_SYSTEM.md` s
 
 ## 8. Próximo passo
 
-**UX-HOJE-01** a **UX-HOJE-07** foram implementados em 29–30/11/2026 (ver §2.1) e o P0 validado em bancada + aparelho (usuário 0 confirmou em 30/11/2026; 3-button nav e TalkBack com voz ficam a critério dele). A próxima tarefa recomendada é **UX-HOJE-08 — versões v1/v2 expostas**, porque:
+**UX-HOJE-01** a **UX-HOJE-09** foram implementados em 29–30/11/2026 (ver §2.1); o P0 e a P1-08 validados em bancada + aparelho (usuário 0 confirmou P0-01 a P0-06 e liberou a P1-08 em 30/11/2026; 3-button nav e TalkBack com voz ficam a critério dele). A próxima tarefa recomendada é **UX-HOJE-10 — links com setas, alinhamentos e pesos**, porque:
 
-- o card de ajuste agora tem hierarquia (primária + “Agora não”, supressão em overflow com confirmação) e badge com dono, mas o header ainda expõe o selo interno “v1 → v2”;
-- a auditoria continua dependendo desse número no scroll principal, quando o lugar dele é o sheet “Detalhes do plano” (D5 = A + C).
+- o glossário único agora rege status, sublinha, ações, link do ciclo e copy do replan;
+- a auditoria de `McTextButton` (seta só em navegação, alinhamento por card, lima só em ação) é o próximo bloco de consistência P1.
+
+### 8.1 O que foi entregue em UX-HOJE-08
+
+- Pills `vX`/`vX → vY` removidos do scroll (header do plano e card de ajuste, valendo também para o Coach que reutiliza o card).
+- Auditoria no sheet: “Plano atual · versão X” nos detalhes técnicos do plano (junto a rule/evidence IDs) e “Nova versão” + “Versão X → Y” no “O QUE MUDOU”.
+- Goldens `replan-dark/light`, `today-plan-dark/light`, `today-plan-adjusted-dark/narrow-200-dark`, `today-workout-header-narrow-{dark,light}` e `today-next-week-dark` regravados após revisão; suíte de screenshots rodada (só esses driftaram, pelo header mais baixo).
+
+### 8.1 O que foi entregue em UX-HOJE-09
+
+- Glossário aplicado: “Ajustado”/“Feito”, “Era …”, “Replanejar semana”, “Ver caminho até a prova” (desvio justificado: espelha o título do sheet “Caminho até a prova”), “O plano foi atualizado”/“Nova versão do plano”.
+- “Hoje é fácil” do domínio verificado e mantido — título de prescrição, fora de escopo sem bump/ADR.
+- Goldens `today-plan-dark/light`, `today-plan-adjusted-dark/narrow-200-dark`, `today-workout-header-narrow-{dark,light,200-dark}`, `today-next-week-dark` e `today-cycle-summary-dark` regravados após revisão (só copy); `replan-dark/light` intactos nesta fatia.
 
 ### 8.1 O que foi entregue em UX-HOJE-07
 

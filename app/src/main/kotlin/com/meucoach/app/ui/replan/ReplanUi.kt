@@ -140,7 +140,7 @@ private fun ReplanSuggestion.body(): String = when {
             "sem aumentar a carga e sem mexer no que já passou."
 
     trigger == ReplanTrigger.ENGINE_UPGRADE ->
-        "O motor do plano evoluiu. Posso regenerar só os próximos dias, " +
+        "O plano foi atualizado. Posso regenerar só os próximos dias, " +
             "sem aumentar a carga e sem mexer no que já passou."
 
     trigger == ReplanTrigger.DATA_READY ->
@@ -175,7 +175,7 @@ private fun ReplanCause.label(): String = when (this) {
     ReplanCause.USER_REQUEST -> "pedido seu"
     ReplanCause.RACE_COMPLETED -> "recuperação após a prova"
     ReplanCause.DATA_READY -> "dados da sincronização"
-    ReplanCause.ENGINE_UPGRADE -> "nova versão do motor"
+    ReplanCause.ENGINE_UPGRADE -> "nova versão do plano"
     ReplanCause.TEMPORARY_AVAILABILITY -> "tempo reduzido"
 }
 

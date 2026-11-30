@@ -1,6 +1,6 @@
 # ROADMAP.md — MeuCoach
 
-**Versão:** 1.92 · **Data:** 30/11/2026 · **Mudança:** P1-07 da UI/UX do Hoje (UX-HOJE-07, D6 C + A) — card de ajuste/nível com primária + “Agora não”, supressão em overflow com confirmação e `McConfidenceBadge` com dono. Nenhuma regra fisiológica nova; `weekly-plan-v12`/`daily-prescription-v9`/`macro-plan-v2` inalterados.
+**Versão:** 1.94 · **Data:** 30/11/2026 · **Mudança:** P1-09 da UI/UX do Hoje (UX-HOJE-09) — glossário único (“Ajustado”/“Feito”, “Era …”, “Replanejar semana”, “Ver caminho até a prova”, “O plano foi atualizado”/“Nova versão do plano”); validação no aparelho da P1-08 liberada pelo usuário 0. Nenhuma regra fisiológica nova; `weekly-plan-v12`/`daily-prescription-v9`/`macro-plan-v2` inalterados.
 
 > Sem prazo. O critério é qualidade e confiança, não velocidade. Cada fase termina com build verde, testes e documentação atualizada.
 

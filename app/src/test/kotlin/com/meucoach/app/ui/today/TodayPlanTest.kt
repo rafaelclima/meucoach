@@ -271,8 +271,8 @@ class TodayPlanTest {
         compose.onNodeWithText("Hoje é fácil").assertIsDisplayed()
         compose.onNodeWithTag("plan-session-adjusted-$tuesday").assertIsDisplayed()
         compose.onNodeWithTag("plan-session-adjusted-$tuesday")
-            .assertTextEquals("Ajustado de Intervalado · 40 min")
-        compose.onNodeWithText("Feito · ajustado").assertIsDisplayed()
+            .assertTextEquals("Era Intervalado · 40 min")
+        compose.onNodeWithText("Feito").assertIsDisplayed()
     }
 
     @Test

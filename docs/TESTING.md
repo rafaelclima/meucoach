@@ -188,7 +188,10 @@ Evidência atual (26/11/2026, após D3–D6, Fatias 1–7 e correção de 200%):
 - `TodayLoadScreenshotTest`: goldens focados do header da carga em 360 dp/200% dark e light.
 - `TodayLoadChartTest` (P0-04): contrato do gráfico de carga — `contentDescription` único com os valores diários e a unidade, hoje zerado marcado pelo label “Hoje” e sem barra (zero pixels lima no gráfico), dias zerados como slot vazio (nenhuma barra <8 dp, contagem de barras = dias com carga), hoje com carga destacado e descrito, e semana toda zerada com estado claro “Sem corridas nesta semana.” em vez de traços.
 - `TodayLoadChartScreenshotTest`: goldens focados do gráfico — `today-load-chart-narrow-200-{dark,light}` (360 dp/200%, hoje zerado) e `today-load-chart-empty-{dark,light}` (semana toda zerada).
-- `TodayReplanTest` (P1-07, D6 C + A): supressão exige overflow “Mais opções” + diálogo com consequência explícita (confirma chama `onSuppress`, “Voltar” não chama); “Não sugerir hoje” não existe mais como ação; badge “Ajuste · confiança média” junto ao título. `LevelGraduationCardTest` cobre o mesmo fluxo no card de nível (“Nível · confiança média”, overflow 48 dp) e `LevelGraduationProfileTest` rola até o aceite.
+- `TodayReplanTest` (P1-07, D6 C + A; P1-08, D5 A + C): supressão exige overflow “Mais opções” + diálogo com consequência explícita (confirma chama `onSuppress`, “Voltar” não chama); “Não sugerir hoje” não existe mais como ação; badge “Ajuste · confiança média” junto ao título; scroll sem `plan-version`/`replan-version`; sheet de revisão com “Nova versão” + “Versão 1 → 2” (`replan-changes-version`) em vez do título-número. `LevelGraduationCardTest` cobre o mesmo fluxo no card de nível (“Nível · confiança média”, overflow 48 dp) e `LevelGraduationProfileTest` rola até o aceite.
+- `TodayPlanVersionAuditTest` (P1-08, D5 A + C): scroll sem versões internas (`plan-version`/`replan-version` ausentes, sem `v1 → v2`/`Plano v1 → v2`/`v2`); sheet do plano com “Plano atual · versão X” (`plan-details-version`) + `R-`/`EV-` após “Ver fontes e detalhes técnicos”; revisão com “Nova versão” + “Versão 1 → 2”. Falha 3/3 no HEAD `54bd479` (reprodução do defeito).
+- `TodayGlossaryTest` (P1-09): linha `DONE` + ajustada lê “Feito” com sublinha “Era …” (sem “Ajustado de”/“Feito · ajustado”); status ajustado lê “Ajustado” sem “hoje” (pill + status, 2 nós exatos); links “Replanejar semana” (sem “minha”) e “Ver caminho até a prova” (exato); sweep sem “BUILD”/“motor”; sugestão `ENGINE_UPGRADE` fim-a-fim via `toUi` com “O plano foi atualizado” e sem “motor”. Falha 4/4 antes da correção (reprodução do defeito).
+- `ReplanCopyTest` (P1-09): `ENGINE_UPGRADE` com headline “Nova versão do treino disponível” e body começando em “O plano foi atualizado” (sem “motor”); causas combinadas com “nova versão do plano” (sem “motor”). Falha 2/2 antes da correção.
 - `SessionBriefingEngineTest`: fidelidade de cada campo à prescrição, determinismo, RPE sem calibração, ausência de blocos/intervalos/alternativas, `DONE`/`CLOSED` sem briefing, downgrade `QUALITY → EASY` e IDs preservados.
 - `RaceEventTest`: distâncias suportadas, estados, `resolvedAt`, vínculo só em `COMPLETED` e data passada ainda `PLANNED`.
 - `TodayDecisionResolverTest`: treino × competição, evento terminal no dia, ausência de decisão e data divergente.
@@ -226,7 +229,7 @@ Evidência atual (26/11/2026, após D3–D6, Fatias 1–7 e correção de 200%):
 - `TrainingPlanRepositoryTest` (undo 3.3-A): restaura o futuro substituído como nova revisão `UNDO`, recalcula agregados, recusa versão obsoleta, não reescreve sem revisão anterior e aborta diante de sessão futura `DONE`.
 - `ReplanViewModelTest`: sugestão automática, supressão do dia, recusa por proposta, aceite, stale, undo (restaura o futuro e limpa a oferta) e ausência de semana.
 - `ReplanSuggestionStoreTest`: recusa por semana/versão/hash, supressão por dia, clear e reset.
-- `CoachViewModelTest`/`CoachScreenTest` (3.3-A): ação rápida avalia T3, aceite/undo na aba Coach, ausência de semana, sheet de diff com selo de versão e “Desfazer” após aplicar.
+- `CoachViewModelTest`/`CoachScreenTest` (3.3-A; P1-08 sem selo): ação rápida avalia T3, aceite/undo na aba Coach, ausência de semana, sheet de diff sem selo de versão (headline preservada) e “Desfazer” após aplicar.
 - `CoachNextLabelsTest`/`CoachOpeningLabelsTest`/`CoachScreenTest` (voz única): títulos canônicos do motor já em fala de corredor (`Rodagem`, `Intervalado`, `Subidas`, `Acelerações curtas`); headline/abertura sem camada de tradução.
 - `SessionTitleUpgradesTest` + `TrainingPlanRepositoryTest` (reparo): legado mapeia 1:1, atual passa direto, `retitleLegacySessions` só toca `PLANNED`, histórico intacto e idempotente.
 - `CoachViewModelTest` (ADR 0056): mensagem digitada roteia por intent (determinísticas sem rede; semana/revisão via `free-answer` validado e gravado como `ANSWER`; ajuste via replan existente), fora-escopo cai em fallback honesto, sem consentimento ignora e retry não duplica a pergunta.
@@ -246,9 +249,9 @@ Evidência atual (26/11/2026, após D3–D6, Fatias 1–7 e correção de 200%):
 - `CoachHistoryTest` (auditoria): resumo substitui o turno `REVIEW`, review sem resumo permanece, payload diferente não é ocultado e explicação/revisão correntes não se repetem no arquivo.
 - `CoachExplanationCardTest` (auditoria): explicação longa começa recolhida, expande bullets e explicação curta sem bullets não mostra o toggle.
 - `DataManagementViewModelTest` (Room v21): a mensagem de exclusão cita os turnos do Coach.
-- `TodayScreenshotTest`: golden dark/light da Hoje com prontidão, treino, CTA do briefing e plano (inclui o card do plano com versão).
+- `TodayScreenshotTest`: golden dark/light da Hoje com prontidão, treino, CTA do briefing e plano (P1-08: header do plano sem pill de versão).
 - `SessionBriefingScreenshotTest`: golden dark/light do conteúdo do briefing (foco, alvo, rationale, como correr e se estiver difícil).
-- `ReplanScreenshotTest`: golden dark/light do card de sugestão de replanejamento.
+- `ReplanScreenshotTest`: golden dark/light do card de sugestão de replanejamento (P1-08: header sem pill de versão).
 - `CoachNextResolverTest` (Bloco A): prova vence hoje/amanhã mesmo sem sessão na data; prova no domingo com plano encerrado no sábado aparece antes de “semana concluída”; treino antes de uma prova distante continua sendo o próximo.
 - `CoachNextSourceTest` (Bloco A): prova hoje/amanhã sem sessão e sem prescrição, prontidão/score/sono derivados do check-in e métricas, ausência de check-in como dados insuficientes (nunca “moderada 50”).
 - `CoachNextLabelsTest`/`CoachScreenTest` (Bloco A): headline segue a prescrição (DOWNGRADE/REST), planejado só como linha secundária, descanso sem duração, semáforo com rótulo+score, amanhã sem semáforo inventado, `unlockHint`/ACWR fora do card, fallback sem código interno e onboarding único com CTAs.
@@ -446,6 +449,10 @@ Goldens de P0-05 (30/11/2026, D1 A+B): hierarquia nova do card (CTA acima da rat
 Goldens de P0-06 (30/11/2026, UX-HOJE-06): `bottom-bar-dark/light/narrow-200-dark` regravados após revisão (altura 68→72 dp, respiro top 8/bottom 12 dp; 200% quebra `Tendências` em 2 linhas sem sumir). Nenhum golden de tela driftou (as telas capturam conteúdo, não o `Scaffold` com a bar).
 
 Goldens de P1-07 (30/11/2026, D6 C + A): `replan-dark/light` regravados após revisão (badge “Ajuste · confiança média” junto ao título, primária + “Agora não” + overflow “⋮”; caption órfã e “Não sugerir hoje” removidos). Nenhum outro golden driftou além do flake preexistente do gráfico.
+
+Goldens de P1-08 (30/11/2026, D5 A + C; validação no aparelho liberada pelo usuário 0 em 30/11/2026): `replan-dark/light`, `today-plan-dark/light`, `today-plan-adjusted-dark/narrow-200-dark`, `today-workout-header-narrow-{dark,light}` e `today-next-week-dark` regravados após revisão visual (só o pill interno `vX`/`vX → vY` sumiu do scroll; o deslocamento no diff é o header mais baixo, sem colisão, corte ou mudança de copy). Demais goldens do Hoje/Coach/nível/perfil/conteúdo estáveis.
+
+Goldens de P1-09 (30/11/2026): `today-plan-dark/light` (“Replanejar semana”), `today-plan-adjusted-dark/narrow-200-dark` (“Feito” + “Era …”), `today-workout-header-narrow-{dark,light,200-dark}` (status “Ajustado”), `today-next-week-dark` (“Replanejar semana”) e `today-cycle-summary-dark` (“Ver caminho até a prova” em uma linha, sem corte) regravados após revisão visual (só copy do glossário). `replan-dark/light` intactos nesta fatia — o verify passou com os bytes da P1-08 antes de regravar (o card `MISSED_SESSIONS` não tem copy de motor).
 
 `./gradlew :app:recordRoborazziDebug` atualiza os goldens;
 `./gradlew :app:verifyRoborazziDebug --tests "*ScreenshotTest"` falha se a tela mudar.

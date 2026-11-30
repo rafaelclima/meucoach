@@ -103,7 +103,7 @@ data class DailyPrescription(
 
     val isRest: Boolean get() = prescribedType == WorkoutType.REST
 
-    /** The day differs from the plan intent; the UI shows "ajustado hoje". */
+    /** The day differs from the plan intent; the UI shows "Ajustado". */
     val differsFromPlan: Boolean
         get() = plannedType != null && (
             adjustment != PrescriptionAdjustment.KEEP ||

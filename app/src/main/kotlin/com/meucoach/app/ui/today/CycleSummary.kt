@@ -62,7 +62,7 @@ internal fun CycleSummaryRow(overview: CycleOverview, onClick: () -> Unit, modif
             color = colors.textSecondary,
         )
         McTextButton(
-            text = "Ver caminho",
+            text = "Ver caminho até a prova",
             onClick = onClick,
             trailingArrow = false,
             modifier = Modifier

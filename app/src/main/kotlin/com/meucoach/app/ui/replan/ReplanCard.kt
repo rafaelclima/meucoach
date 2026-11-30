@@ -39,7 +39,6 @@ import com.meucoach.core.designsystem.component.McCard
 import com.meucoach.core.designsystem.component.McCardVariant
 import com.meucoach.core.designsystem.component.McConfidenceBadge
 import com.meucoach.core.designsystem.component.McDivider
-import com.meucoach.core.designsystem.component.McPill
 import com.meucoach.core.designsystem.component.McPrimaryButton
 import com.meucoach.core.designsystem.component.McSecondaryButton
 import com.meucoach.core.designsystem.component.McTextButton
@@ -55,23 +54,11 @@ fun ReplanSuggestionCard(state: ReplanUiState, onAccept: () -> Unit, onDecline: 
     var menuOpen by rememberSaveable { mutableStateOf(false) }
     var showSuppressDialog by rememberSaveable { mutableStateOf(false) }
     McCard(modifier = Modifier.testTag("replan-card")) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = "AJUSTE DA SEMANA",
-                style = McTextStyles.overline,
-                color = colors.textTertiary,
-            )
-            McPill(
-                text = "v${suggestion.versionFrom} → v${suggestion.versionTo}",
-                containerColor = colors.surfaceInset,
-                contentColor = colors.textSecondary,
-                modifier = Modifier.testTag("replan-version"),
-            )
-        }
+        Text(
+            text = "AJUSTE DA SEMANA",
+            style = McTextStyles.overline,
+            color = colors.textTertiary,
+        )
         Spacer(modifier = Modifier.height(8.dp))
         Text(
             text = suggestion.headline,
@@ -365,9 +352,16 @@ fun ReplanChangesSheet(
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "Plano v${change.fromVersion} → v${change.toVersion}",
+                text = "Nova versão",
                 style = MaterialTheme.typography.titleMedium,
                 color = colors.textPrimary,
+                modifier = Modifier.testTag("replan-changes-title"),
+            )
+            Text(
+                text = "Versão ${change.fromVersion} → ${change.toVersion}",
+                style = McTextStyles.caption,
+                color = colors.textTertiary,
+                modifier = Modifier.testTag("replan-changes-version"),
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(

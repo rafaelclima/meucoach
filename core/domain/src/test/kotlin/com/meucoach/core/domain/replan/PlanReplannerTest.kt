@@ -1383,6 +1383,9 @@ class PlanReplannerTest {
         val suggested = result as ReplanResult.Suggest
         assertThat(suggested.suggestion.trigger).isEqualTo(ReplanTrigger.ENGINE_UPGRADE)
         assertThat(suggested.suggestion.causes).containsExactly(ReplanCause.ENGINE_UPGRADE)
+        assertThat(suggested.suggestion.rationale)
+            .contains("Nova versão do plano")
+            .doesNotContain("motor")
         assertThat(suggested.candidate.sessions.count { it.type == WorkoutType.QUALITY }).isEqualTo(1)
         assertThat(suggested.candidate.engineVersion).isEqualTo(WeeklyPlanGenerator.ENGINE_VERSION)
     }

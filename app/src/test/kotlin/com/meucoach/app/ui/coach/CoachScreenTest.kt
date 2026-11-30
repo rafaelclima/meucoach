@@ -270,7 +270,7 @@ class CoachScreenTest {
     }
 
     @Test
-    fun `sugestao abre o sheet com diff e selo de versao`() {
+    fun `sugestao abre o sheet com diff sem selo de versao`() {
         var accepted = false
         setContent(
             replan = ReplanUiState(
@@ -298,7 +298,9 @@ class CoachScreenTest {
         )
 
         compose.onNodeWithTag("replan-suggestion-sheet").assertIsDisplayed()
-        compose.onNodeWithText("v1 → v2").assertIsDisplayed()
+        compose.onNodeWithTag("replan-version").assertDoesNotExist()
+        compose.onNodeWithText("v1 → v2").assertDoesNotExist()
+        compose.onNodeWithText("Reorganizar o resto da semana?").assertIsDisplayed()
         compose.onNodeWithText("Fácil e conversável · 25 min").assertIsDisplayed()
         compose.onNodeWithTag("replan-accept").performScrollTo().performClick()
 

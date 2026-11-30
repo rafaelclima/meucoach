@@ -368,6 +368,7 @@ fun TodayScreen(
                 explanation = it,
                 onDismiss = { explanationSource = null },
                 confidenceContext = if (source == ExplanationSource.PLAN) "Plano" else null,
+                planVersion = if (source == ExplanationSource.PLAN) replan.planVersion else null,
             )
         }
     }
@@ -676,7 +677,7 @@ private fun NextWorkoutCard(
             "today-closed-badge",
         )
 
-        adjusted -> WorkoutStatusUi("Ajustado hoje", colors.warning, "prescription-adjusted")
+        adjusted -> WorkoutStatusUi("Ajustado", colors.warning, "prescription-adjusted")
 
         else -> null
     }
@@ -1528,15 +1529,9 @@ private fun PlanWeekCard(
                         modifier = Modifier.testTag("plan-recovery"),
                     )
                 }
-                McPill(
-                    text = "v${replan.planVersion}",
-                    containerColor = colors.surfaceInset,
-                    contentColor = colors.textSecondary,
-                    modifier = Modifier.testTag("plan-version"),
-                )
                 if (prescription?.differsFromPlan == true) {
                     McPill(
-                        text = "Ajustado hoje",
+                        text = "Ajustado",
                         containerColor = colors.warning.copy(alpha = 0.12f),
                         contentColor = colors.warning,
                         modifier = Modifier.testTag("plan-adjusted"),
@@ -1664,7 +1659,7 @@ private fun PlanWeekCard(
             }
             val adjusted = dayPrescription?.differsFromPlan == true
             val statusLabel = when {
-                session.status == SessionStatus.DONE && adjusted -> "Feito · ajustado"
+                session.status == SessionStatus.DONE && adjusted -> "Feito"
                 session.status == SessionStatus.PLANNED && adjusted -> "Ajustado"
                 else -> sessionStatusLabel(session)
             }
@@ -1763,7 +1758,7 @@ private fun PlanWeekCard(
                 }
                 if (adjusted) {
                     Text(
-                        text = "Ajustado de ${session.title} · " +
+                        text = "Era ${session.title} · " +
                             (session.durationMin?.let { "$it min" } ?: "—"),
                         style = McTextStyles.caption,
                         color = colors.warning,
@@ -1846,7 +1841,7 @@ private fun PlanWeekCard(
         }
         if (plan.sessions.any { it.date.isAfter(today) }) {
             McTextButton(
-                text = "Replanejar minha semana",
+                text = "Replanejar semana",
                 onClick = onReplan,
                 trailingArrow = false,
                 enabled = !replan.isLoading,
@@ -1899,6 +1894,7 @@ private fun ExplanationSheet(
     explanation: TodayExplanationUi,
     onDismiss: () -> Unit,
     confidenceContext: String? = null,
+    planVersion: Int? = null,
 ) {
     val colors = McTheme.colors
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -2029,6 +2025,14 @@ private fun ExplanationSheet(
                         text = "Para auditoria — $technicalIds.",
                         style = McTextStyles.caption,
                         color = colors.textTertiary,
+                    )
+                }
+                planVersion?.let { version ->
+                    Text(
+                        text = "Plano atual · versão $version",
+                        style = McTextStyles.caption,
+                        color = colors.textTertiary,
+                        modifier = Modifier.testTag("plan-details-version"),
                     )
                 }
                 Spacer(modifier = Modifier.height(14.dp))

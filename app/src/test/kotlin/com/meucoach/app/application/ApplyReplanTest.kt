@@ -285,7 +285,7 @@ class ApplyReplanTest {
             expectedFingerprint = PlanningFingerprints.of(replanProfile()).hash,
             profileSnapshot = PlanningFingerprints.of(replanProfile()).snapshot,
             expectedTemporalContextHash = PlanningFingerprints.temporalContextHash(replanProfile()),
-            rationale = "Nova versão do motor do plano disponível.",
+            rationale = "Nova versão do plano disponível.",
             ruleIds = listOf("R-PLAN-03"),
             evidenceIds = listOf("EV-PFITZINGER-2008"),
             confidence = DataConfidence.MEDIUM,

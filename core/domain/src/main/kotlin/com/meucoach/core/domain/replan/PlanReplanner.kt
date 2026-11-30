@@ -464,7 +464,7 @@ class PlanReplanner(private val generator: WeeklyPlanGenerator = WeeklyPlanGener
 
             else -> when (trigger) {
                 ReplanTrigger.ENGINE_UPGRADE ->
-                    "Nova versão do motor do plano disponível. " +
+                    "Nova versão do plano disponível. " +
                         "O restante da semana foi regenerado sem repor treinos perdidos."
 
                 ReplanTrigger.DATA_READY ->
@@ -562,7 +562,7 @@ private fun ReplanCause.label(): String = when (this) {
     ReplanCause.USER_REQUEST -> "pedido seu"
     ReplanCause.RACE_COMPLETED -> "recuperação após a prova"
     ReplanCause.DATA_READY -> "dados da sincronização"
-    ReplanCause.ENGINE_UPGRADE -> "nova versão do motor"
+    ReplanCause.ENGINE_UPGRADE -> "nova versão do plano"
     ReplanCause.TEMPORARY_AVAILABILITY -> "tempo reduzido"
 }
 

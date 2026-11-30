@@ -1,6 +1,69 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 30/11/2026 (UI/UX do Hoje; P1-07 card de ajuste/nível, D6 C + A)
+**Atualizado:** 30/11/2026 (UI/UX do Hoje; P1-09 glossário UX-HOJE-09 + validação P1-08 liberada)
+
+## Sessão 2026-11-30 — UI/UX do Hoje: P1-09 terminologia e validação P1-08 liberada
+
+**Objetivo:** aplicar o glossário único da UX-HOJE-09 (status “Ajustado”/“Feito”, sublinha “Era …”, ações da semana, link do ciclo, copy do replan sem “motor”) e registrar a validação no aparelho da P1-08, liberada pelo usuário 0. Sem mudar dados, prescrição, regras, ciência ou copy de treino.
+
+### Concluído
+
+- **Validação P1-08 liberada:** o usuário 0 validou no aparelho em 30/11/2026 (scroll sem versões, sheets de detalhes, 200%, TalkBack com voz, tema claro) e liberou a fatia.
+- **Reprodução no HEAD `54bd479` + P1-08:** `TodayGlossaryTest` (4 testes) e `ReplanCopyTest` (2 testes), novos, falharam 6/6 antes da correção. O defeito não estava corrigido.
+- **Motor → plano:** “O motor do plano evoluiu” → “O plano foi atualizado” (`ReplanUi.body`); “nova versão do motor” → “nova versão do plano” (`ReplanUi` + `PlanReplanner.label()`/`rationale()`); “Nova versão do motor do plano disponível.” → “Nova versão do plano disponível.” (motivo de revisão, texto livre sem gate de versão). “Referência do motor”/“O motor decide o treino” mantidos ([OK] F6).
+- **Glossário:** “Feito · ajustado” → “Feito” (sublinha “Era …” preserva o ajuste); “Ajustado hoje” → “Ajustado” (pill + status); “Ajustado de X” → “Era X”; “Replanejar minha semana” → “Replanejar semana”; “Ver caminho” → “Ver caminho até a prova” (desvio justificado: espelha o sheet “Caminho até a prova”); “Ajustar a semana”/“Trocar” mantidos (P1-07). “Hoje é fácil” (título de prescrição do domínio) fora de escopo sem bump/ADR.
+- **Testes:** `TodayGlossaryTest` + `ReplanCopyTest` novos e verdes; `TodayPlanTest`/`TodayReplanTest`/`ApplyReplanTest`/`PlanReplannerTest` atualizados; Hoje/Coach/replan/perfil/conteúdo/application + `:core:domain:test` verdes; vocabulário verde.
+- **Goldens:** regravados após revisão (só copy): `today-plan-dark/light`, `today-plan-adjusted-dark/narrow-200-dark`, `today-workout-header-narrow-{dark,light,200-dark}`, `today-next-week-dark`, `today-cycle-summary-dark`. `replan-dark/light` intactos (verify passou com os bytes da P1-08).
+- **Docs:** PRD §UX-HOJE-09 + §0.3/§8 (v0.8, próximo: UX-HOJE-10), `ROADMAP.md` v1.94, `TESTING.md` (novos testes + goldens).
+
+### Gates
+
+- `TodayGlossaryTest`, `ReplanCopyTest`, `TodayPlanTest`, `TodayReplanTest`, `PlanReplannerTest`, `ApplyReplanTest` e suites do Hoje/Coach/replan/perfil/conteúdo/application verdes.
+- `:app:verifyRoborazziDebug` (Hoje + replan + ciclo + perfil) verde após regravar; `spotlessCheck`, `:app:assembleDebug` e `:app:lintDebug` verdes.
+- Preexistentes seguem fora desta fatia: `TodayViewModelPersistTest`, `TutorialSystemBackTest` (flake de ordem) e `TodayLoadChartScreenshotTest narrow-200` (passa isolado). `check`/`koverVerify` não fecham por causa delas.
+- Sem dependência nova, sem migração, sem dado real no diff. Copies do domínio alteradas são texto livre de motivo de revisão (sem gate de versão; refusal usa versão/hash).
+
+### Pendente
+
+- Validar a copy da P1-09 no aparelho (200%, TalkBack com voz, tema claro).
+- UX-HOJE-10 (links com setas, alinhamentos e pesos) é o próximo P1.
+
+### Próximo
+
+1. `UX-HOJE-10` (auditoria de `McTextButton`: seta, alinhamento, peso).
+2. Validar P1-09 no aparelho antes de acumular mudanças.
+
+## Sessão 2026-11-30 — UI/UX do Hoje: P1-08 versões expostas e auditoria no sheet
+
+**Objetivo:** tirar `v1`/`v1 → v2` do scroll principal (D5 A + C, decisão do usuário 0) e levar a auditoria (versão + rule IDs/evidence IDs) para o sheet, sem tocar em dados, prescrição, regras, ciência ou copy que mude o treino.
+
+### Concluído
+
+- **D5 fechada com o usuário 0:** **A + C** — remover os pills do scroll; auditoria no sheet. B (“Plano atual” no scroll) descartado como rótulo principal; “Plano atual · versão X” e “Nova versão” vivem só no sheet.
+- **Reprodução no HEAD `54bd479`:** o teste novo `TodayPlanVersionAuditTest` (3 testes) falhou 3/3 no HEAD — `plan-version` (`v2`) no header, `replan-version` (`v1 → v2`) no card e título “Plano v1 → v2” no sheet. O defeito não estava corrigido.
+- **Scroll:** pill `v${planVersion}` removido do `PlanWeekCard`; pill `vFrom → vTo` removido do `ReplanSuggestionCard` (o Coach reutiliza o card no sheet de sugestão, então herda a correção); import `McPill` removido do `ReplanCard.kt`.
+- **Auditoria no sheet:** `ReplanChangesSheet` com título “Nova versão” (`replan-changes-title`) + “Versão X → Y” (`replan-changes-version`, caption `textTertiary`); `ExplanationSheet` do plano com `planVersion` opcional e “Plano atual · versão X” (`plan-details-version`) dentro de “Ver fontes e detalhes técnicos”, junto às regras/evidências. Nenhum número como título/pill principal.
+- **Testes:** `TodayPlanVersionAuditTest` novo (scroll sem versões; sheet do plano com versão + `R-`/`EV-`; revisão com “Nova versão” + “Versão 1 → 2”); `TodayReplanTest` atualizado (sem badge, “Nova versão” no diff) e `CoachScreenTest` atualizado (sheet sem selo, headline preservada). Suites do Hoje/Coach/replan/conteúdo/nível/perfil verdes.
+- **Goldens:** regravados após revisão visual (só o pill interno sumiu; o deslocamento do diff é o header mais baixo): `replan-dark/light`, `today-plan-dark/light`, `today-plan-adjusted-dark/narrow-200-dark`, `today-workout-header-narrow-{dark,light}` e `today-next-week-dark`. Demais goldens estáveis.
+- **Docs:** PRD §UX-HOJE-08 + D5 + §0.3/§8 (próximo: UX-HOJE-09), `ROADMAP.md` v1.93, `TESTING.md` (novo teste + goldens).
+
+### Gates
+
+- `TodayPlanVersionAuditTest`, `TodayPlanTest`, `TodayReplanTest`, `CoachScreenTest` e suites do Hoje/Coach/replan/conteúdo/nível/perfil verdes.
+- `:app:verifyRoborazziDebug --tests TodayScreenshotTest --tests ReplanScreenshotTest` verde após regravar.
+- `spotlessCheck`, `:app:assembleDebug` e `:app:lintDebug` verdes.
+- Preexistentes seguem fora desta fatia: `TodayViewModelPersistTest`, `TutorialSystemBackTest` (flake de ordem) e `TodayLoadChartScreenshotTest narrow-200` (passa isolado). `check`/`koverVerify` não fecham por causa delas.
+- Sem dependência nova, sem migração, sem dado real no diff.
+
+### Pendente
+
+- ~~Validar no aparelho quando houver sugestão ativa: scroll sem versões, sheet “Por que este plano?” (versão + IDs no toggle), sheet “O QUE MUDOU” (“Nova versão” + “Versão X → Y”), 200%, TalkBack com voz, tema claro.~~ **Validado no aparelho e liberado pelo usuário 0 em 30/11/2026** (scroll sem versões, sheets de detalhes, 200%, TalkBack com voz, tema claro).
+- UX-HOJE-09 (terminologia inconsistente) é o próximo P1.
+
+### Próximo
+
+1. `UX-HOJE-09` (glossário único).
+2. Validar P1-08 no aparelho antes de acumular mudanças.
 
 ## Sessão 2026-11-30 — UI/UX do Hoje: P1-07 card de ajuste e confiança órfã
 
