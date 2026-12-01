@@ -3,6 +3,7 @@ package com.meucoach.app.ui.profile
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -74,6 +75,7 @@ class RaceEventSectionTest {
         compose.onNodeWithText("1:04:27").assertIsDisplayed()
         compose.onNodeWithText("1:02:31–1:06:23").assertIsDisplayed()
         compose.onNodeWithText("Confiança alta").assertIsDisplayed()
+        compose.onNodeWithTag("race-prediction-confidence").assertIsDisplayed()
         compose.onNodeWithText("Previsão de referência, não", substring = true).assertIsDisplayed()
         compose.onNodeWithText("R-RACE-03", substring = true).assertDoesNotExist()
         compose.onNodeWithText("EV-", substring = true).assertDoesNotExist()
@@ -106,6 +108,33 @@ class RaceEventSectionTest {
         compose.onNodeWithText("mais rápida · ambiciosa", substring = true).assertIsDisplayed()
         compose.onNodeWithTag("race-prediction-gap-note").assertIsDisplayed()
         compose.onNodeWithText("O ritmo do plano usa a previsão, não a meta.").assertIsDisplayed()
+    }
+
+    @Test
+    fun `goal gap label and value keep a readable gap`() {
+        val event = plannedEvent()
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                ProfileContent(
+                    state = state(
+                        events = listOf(event),
+                        projection = RaceTargetProjector.project(event.distance, event.targetTimeSec),
+                        prediction = RaceTimePredictor.predict(calibratedProfile(), event.distance, today),
+                        athlete = calibratedProfile(),
+                    ),
+                    onEdit = {},
+                    onCalibrate = {},
+                    onOpenHealth = {},
+                    onManageData = {},
+                    onShowTutorial = {},
+                )
+            }
+        }
+
+        compose.onNodeWithTag("profile-list").performScrollToNode(hasTestTag("race-prediction-gap"))
+        val label = compose.onNodeWithTag("race-prediction-gap-label").getBoundsInRoot()
+        val value = compose.onNodeWithTag("race-prediction-gap").getBoundsInRoot()
+        assertThat(value.left.value).isGreaterThanOrEqualTo(label.right.value + 11f)
     }
 
     @Test

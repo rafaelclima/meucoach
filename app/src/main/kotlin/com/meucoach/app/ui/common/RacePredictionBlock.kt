@@ -13,7 +13,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.meucoach.core.designsystem.component.McConfidenceBadge
 import com.meucoach.core.designsystem.theme.McTextStyles
 import com.meucoach.core.designsystem.theme.McTheme
 import com.meucoach.core.domain.prescription.GoalAlignment
@@ -99,18 +101,22 @@ private fun PredictionContent(prediction: RacePrediction, goalSec: Int?) {
         Spacer(modifier = Modifier.height(6.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
                 text = "Meta × previsão",
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.textSecondary,
+                modifier = Modifier.testTag("race-prediction-gap-label"),
             )
             Text(
                 text = goalGapLabel(gap),
                 style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
                 color = colors.textPrimary,
-                modifier = Modifier.testTag("race-prediction-gap"),
+                textAlign = TextAlign.End,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("race-prediction-gap"),
             )
         }
         Text(
@@ -120,12 +126,12 @@ private fun PredictionContent(prediction: RacePrediction, goalSec: Int?) {
             modifier = Modifier.testTag("race-prediction-gap-note"),
         )
     }
-    Spacer(modifier = Modifier.height(4.dp))
-    Text(
-        text = confidenceLabel(prediction.confidence),
-        style = McTextStyles.caption,
-        color = colors.textTertiary,
+    Spacer(modifier = Modifier.height(12.dp))
+    McConfidenceBadge(
+        confidence = prediction.confidence,
+        modifier = Modifier.testTag("race-prediction-confidence"),
     )
+    Spacer(modifier = Modifier.height(4.dp))
     Text(
         text = sourceLabel(prediction.confidence),
         style = McTextStyles.caption,
@@ -144,12 +150,6 @@ private fun PredictionContent(prediction: RacePrediction, goalSec: Int?) {
         style = McTextStyles.caption,
         color = colors.textTertiary,
     )
-}
-
-private fun confidenceLabel(confidence: DataConfidence): String = when (confidence) {
-    DataConfidence.HIGH -> "Confiança alta"
-    DataConfidence.MEDIUM -> "Confiança média"
-    DataConfidence.LOW -> "Confiança baixa"
 }
 
 private fun goalGapLabel(gap: GoalGap): String {
