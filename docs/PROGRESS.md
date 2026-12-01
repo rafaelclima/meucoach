@@ -1,13 +1,65 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 01/12/2026 (Docs Fase 3 fechados, não commitado; anterior f5282f7 commitado+pushado)
+**Atualizado:** 01/12/2026 (Eval Flash 30/30 coarse concluído; anterior b31d918 pushado)
+
+## Sessão 2026-12-01 — Eval Flash full (30/30 coarse)
+
+**Objetivo:** completar os 27 cenários restantes no aparelho com o usuário 0 e
+consolidar Flash vs Pro/thinking para `ASK_COACHING`.
+
+### Concluído (reporte coarse do usuário 0, sem dado real no diff)
+
+- **Lotes:** locais 8/8 (10,11,20,21,22,26,27,29), conceitos 4/4 (18,19,23,28),
+  dossiê 6/6 (12,13,14,15,24,25), replan 3/3 (16,17,30), aberturas 6/6 (01–06);
+  somados a 07 parcial pré-prompt + 08–09 ok = 30/30 com 07 como único parcial.
+- **Arquivo:** `results-flash-baseline.md` com 30 linhas + agregado (97% respondeu,
+  100% treinador/recusa/sem-número por reporte; p95 pendente) e decisão Flash
+  mantido confirmada pós-redeploy.
+- **Efeito:** eval dado como completo em nível coarse; latências finas seguem
+  pendentes sem bloquear. Motor decide, IA só reescreve; sem schema/dependência;
+  sem nome/GPS; `recentTurns` só do dia.
+
+### Pendente
+
+- Anotar latências finas p95 (se quiser fechar o número). `P1-12` (4 semanas de uso real).
+  Full `check`/`koverVerify` no fecho (s Pulado a pedido).
+
+### Próximo
+
+1. `P1-12` em background ou fechar docs finais.
+2. Commit/push só com pedido explícito.
+
+## Sessão 2026-12-01 — Redeploy + validação no aparelho (usuário 0)
+
+**Objetivo:** marcar como concluídos o redeploy do proxy (prompt apertado) e a
+validação no aparelho (turno 1 + chips/sheets), reportados pelo usuário 0.
+
+### Concluído (reportado pelo usuário 0, sem dado real no diff)
+
+- **Redeploy:** proxy no Dokploy com o `SYSTEM_FREE_ANSWER` apertado.
+- **Validação:** turno 1 + roteiro Por quê? → Ajustar → Olhar pra trás ok no
+  aparelho (dark/light, 200%, TalkBack, sem repetição Hoje/Tendências, por
+  reporte do usuário 0; latências p95 detalhadas pendentes de anotação no eval).
+- **Efeito:** Fase 3 code dada como validada no aparelho; pendente só o eval
+  full (27/30), `P1-12` e o fecho `check`/`koverVerify`.
+
+### Pendente
+
+- Completar 27/30 do eval para confirmar o Flash. `P1-12` (4 semanas de uso real).
+  Full `check`/`koverVerify` no fecho.
+
+### Próximo
+
+1. Eval full fatiado (sem pressa) ou fecho `check`/`koverVerify`.
+2. `P1-12` em background.
+3. Commit/push só com pedido explícito.
 
 ## Sessão 2026-12-01 — Docs Fase 3 (PRD + ROADMAP)
 
 **Objetivo:** fechar a Fase 3 code nos docs (PRD v0.4 + ROADMAP P1-18) sem mudar
 código, schema, payload ou dependência.
 
-### Concluído (não commitado — aguardando pedido do usuário 0)
+### Concluído (commit b31d918 + push)
 
 - **PRD:** `PRD_COACH_CHAT.md` v0.4 (travas sob demanda, chips ≤3 + sheets,
   Flash mantido + prompt turno 1, pendências de aparelho/eval explicitadas).
@@ -16,7 +68,7 @@ código, schema, payload ou dependência.
   eval full e validação no aparelho.
 - **Gates da fatia:** docs-only; `spotlessCheck` verde (sem código alterado).
 
-### Pendente
+### Pendente (atualizado: redeploy + validação concluídos acima)
 
 - Redeploy do proxy no Dokploy (manual) + revalidar turno 1 no aparelho.
 - Roteiro no aparelho (usuário 0): Por quê? → Ajustar → Olhar pra trás; dark/light,
