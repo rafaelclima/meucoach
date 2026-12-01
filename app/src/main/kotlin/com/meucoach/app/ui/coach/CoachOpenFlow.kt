@@ -4,6 +4,7 @@ import com.meucoach.app.coach.CoachSources
 import com.meucoach.core.domain.coach.CoachOpenAnswer
 import com.meucoach.core.domain.coach.CoachOpenContext
 import com.meucoach.core.domain.coach.CoachProgress
+import com.meucoach.core.domain.coach.CoachRecentTurn
 import com.meucoach.core.domain.coach.CoachSessionReference
 import com.meucoach.core.domain.coach.FreeInputParse
 import kotlinx.coroutines.flow.first
@@ -20,6 +21,7 @@ internal suspend fun answerOpenContent(
     exchangeId: String,
     today: LocalDate,
     sources: CoachSources,
+    recentTurns: List<CoachRecentTurn> = emptyList(),
     send: suspend (FreeAnswerRequest) -> Unit,
 ) {
     val planContext = sources.plans.observeCurrent().first()
@@ -90,6 +92,7 @@ internal suspend fun answerOpenContent(
             forbiddenCodes = forbidden,
             engineContext = answer.engineContext,
             conditionalReference = reference,
+            recentTurns = recentTurns,
         ),
     )
 }

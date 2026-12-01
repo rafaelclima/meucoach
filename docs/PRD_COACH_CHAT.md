@@ -1,6 +1,6 @@
 # PRD — Coach como Conversa (chat com treinador)
 
-**Versão:** 0.2 · **Data:** 01/12/2026 · **Status:** v4 implementada (abertura mínima + IA sob demanda); DeepSeek upstream implementado no proxy (deploy/eval pendentes); conversa do dia, contexto/consentimento v3 e hierarquia no plano de execução.
+**Versão:** 0.3 · **Data:** 01/12/2026 · **Status:** v4 + Fase 2 implementadas (thread do dia, histórico por dia, contexto do dia com consentimento v3, parser conversacional); DeepSeek upstream live no proxy (deploy feito, eval pendente); hierarquia/chips (Fase 3) no plano.
 **Base:** `docs/PRD_IA_COACH.md` (contrato IA) + `docs/PRD_EVOLUCAO_COACH.md` (F1–F4) + `docs/VISAO_PRODUTO_IA_COACH_CORRIDA.md` (visão original) + código
 **Fonte verdade:** código + `docs/SPORTS_SCIENCE.md`. Este PRD não muda ciência, motor ou schema. Ele muda **a cara da aba Coach**.
 **Objetivo:** sair de "dashboard que repete o app" para **"conversa no WhatsApp com meu treinador"** — o feeling planejado desde o início.
@@ -410,10 +410,24 @@ Testes da fatia: zero chamadas de `explain`/`review` na abertura; estados de
 abertura (com/sem nome, check-in feito/pendente, treino/descanso/prova/concluído);
 anexo compacto; ausência de “15 s”, “motor” e “tudo certo”; 200%/TalkBack.
 
-Fora desta fatia, na sequência: conversa do dia + histórico por dia (Fase 2),
-contexto do dia no prompt com consentimento v3, hierarquia/chips (Fase 3) e o
-upstream DeepSeek com política de qualidade primeiro (Fase 0; implementado no
-proxy, deploy/eval pendentes). Plano completo em
+### v0.3 — conversa do dia + contexto (01/12/2026, Fase 2 implementada)
+
+Feed principal vira cabeçalho do dia + anexo do plano + timeline de hoje
+(`YOU` + `ANSWER` do dia, ascendente); a conversa não fica depois dos cards.
+`_exchanges` só carrega o que está em voo, sem duplicar o persistido.
+Reabrir preserva a conversa; o dia anterior vai para "Conversas anteriores"
+(sheet agrupado por data, leitura + apagar, sem prometer memória do modelo).
+
+`CoachFreeAnswerPrompt.recentTurns` leva os últimos 4 turnos do dia
+(sanitizados, ≤500 chars, nunca dias anteriores) ao proxy, que os usa como
+mensagens `user`/`assistant` no DeepSeek/OpenRouter, mantendo
+`{title, body, bullets[]}`. Consentimento v3 com copy explícita; revogar apaga
+e bloqueia. Parser ganha `SMALL_TALK`/`ACK` locais ("valeu" → "Valeu! Bom
+treino.", sem recusa médica), "não entendi" → clarify e follow-up curto
+("e amanhã?") → `ASK_SESSION`. ADR 0074.
+
+Fora desta fatia: hierarquia/chips (Fase 3) e o eval de 30 cenários com a
+decisão Flash vs Pro/thinking. Plano completo em
 `/home/rafaellima/.opencode/plan/2026-12-01-coach-v2-deepseek.md`.
 
 ### F4 — Roteiros diários (abertura/pós-evento)

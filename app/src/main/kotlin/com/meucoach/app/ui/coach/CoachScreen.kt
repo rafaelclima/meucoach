@@ -68,6 +68,9 @@ fun CoachRoute(
     val guards by viewModel.guards.collectAsStateWithLifecycle()
     val progress by viewModel.progress.collectAsStateWithLifecycle()
     val replan by viewModel.replan.collectAsStateWithLifecycle()
+    val todayTurns by viewModel.todayTurns.collectAsStateWithLifecycle()
+    val today by viewModel.today.collectAsStateWithLifecycle()
+    val zoneId by viewModel.zoneId.collectAsStateWithLifecycle()
     CoachScreen(
         consented = consented,
         aiAvailable = viewModel.aiAvailable,
@@ -81,6 +84,9 @@ fun CoachRoute(
         progress = progress,
         replan = replan,
         exchanges = exchanges,
+        todayTurns = todayTurns,
+        today = today,
+        zoneId = zoneId,
         onSendFreeText = {
             viewModel.sendFreeText(it)
         },
@@ -158,6 +164,9 @@ fun CoachScreen(
     onEchoQuestion: (String) -> Unit = {},
     onRetryFreeAnswer: (String) -> Unit = {},
     exchanges: List<FreeExchange> = emptyList(),
+    todayTurns: List<ChatTurn> = emptyList(),
+    today: LocalDate? = null,
+    zoneId: java.time.ZoneId = java.time.ZoneId.systemDefault(),
     onOnboardingProfile: () -> Unit = {},
     onOnboardingCalibration: () -> Unit = {},
     onOnboardingImport: () -> Unit = {},
@@ -237,6 +246,20 @@ fun CoachScreen(
                 onImport = onOnboardingImport,
             )
             if (!onboarding) {
+                // Fase 2a: the main feed is header + plan attachment + today's
+                // timeline. Persisted turns come first (oldest), in-flight
+                // exchanges follow without duplicating what is already stored.
+                val inFlightQuestions = exchanges.map { it.question }.toSet()
+                val persistedThread = filterPersistedThread(todayTurns, inFlightQuestions)
+                persistedThread.forEach { turn ->
+                    TodayTurnRow(turn = turn)
+                }
+                exchanges.forEach { exchange ->
+                    FreeExchangeRow(
+                        exchange = exchange,
+                        onRetryFreeAnswer = onRetryFreeAnswer,
+                    )
+                }
                 CoachGuardsCard(state = guards, onRetry = onGuardsRetry)
                 if (replan.suggestion == null) {
                     replan.message?.let { message ->
@@ -334,12 +357,6 @@ fun CoachScreen(
                             onTrends = onProgressTrends,
                         )
                     }
-                }
-                exchanges.forEach { exchange ->
-                    FreeExchangeRow(
-                        exchange = exchange,
-                        onRetryFreeAnswer = onRetryFreeAnswer,
-                    )
                 }
             }
         }
@@ -440,6 +457,8 @@ fun CoachScreen(
                     onClear = onClearHistory,
                     onRetry = onRetryHistory,
                     onDeleteTurn = onDeleteHistoryTurn,
+                    today = today,
+                    zoneId = zoneId,
                 )
             }
         }
@@ -511,8 +530,8 @@ private fun CoachAiInviteCard(
     ) {
         CoachBubble(
             text = if (expanded) {
-                "Quer ligar a IA? Ela responde suas perguntas e explica a semana. " +
-                    "Sem nome e sem mapa."
+                "Quer ligar a IA? Ela recebe a pergunta atual, as últimas mensagens do dia e " +
+                    "um resumo do treino e da prontidão. Sem nome e sem mapa."
             } else {
                 "A IA está desligada. Quer ligar?"
             },
@@ -543,6 +562,79 @@ private fun CoachAiInviteCard(
                 modifier = Modifier.testTag("coach-ai-grant"),
             ) {
                 Text(text = "Ativar IA", color = colors.accentText)
+            }
+        }
+    }
+}
+
+/**
+ * Dedupe for the main feed (Fase 2a): persisted turns whose question is
+ * already in `_exchanges` stay hidden there, so the same Q&A never appears
+ * twice. The in-flight question (and its answer, once it arrives) renders
+ * via [FreeExchangeRow]; everything else renders from `chat_turns`.
+ *
+ * A `YOU` in the in-flight set hides itself plus the next `ANSWER`, which
+ * is its reply in the ascending thread. Closing and reopening the app empties
+ * `_exchanges`, so the full thread reappears from storage.
+ */
+internal fun filterPersistedThread(todayTurns: List<ChatTurn>, inFlightQuestions: Set<String>): List<ChatTurn> {
+    if (todayTurns.isEmpty() || inFlightQuestions.isEmpty()) return todayTurns
+    val hidden = mutableSetOf<String>()
+    val result = mutableListOf<ChatTurn>()
+    var skipNextAnswer = false
+    todayTurns.forEach { turn ->
+        when {
+            turn is ChatTurn.You && turn.body in inFlightQuestions -> {
+                hidden.add(turn.id)
+                skipNextAnswer = true
+            }
+
+            skipNextAnswer && turn is ChatTurn.Coach && turn.origin == ChatTurn.Origin.ANSWER -> {
+                hidden.add(turn.id)
+                skipNextAnswer = false
+            }
+
+            else -> {
+                skipNextAnswer = false
+                result.add(turn)
+            }
+        }
+    }
+    return result
+}
+
+@Composable
+internal fun TodayTurnRow(turn: ChatTurn, modifier: Modifier = Modifier) {
+    when (turn) {
+        is ChatTurn.You -> UserBubble(
+            text = turn.body,
+            modifier = modifier,
+            testTag = "coach-today-you",
+        )
+
+        is ChatTurn.Coach -> {
+            val texts = if (turn.body.isBlank() || turn.body == turn.title) {
+                listOf(turn.title)
+            } else {
+                listOf(turn.title) + CoachBubbles.split(turn.body)
+            }
+            androidx.compose.foundation.layout.Column(
+                modifier = modifier,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                CoachBubbleSequence(
+                    texts = texts,
+                    testTag = "coach-today-answer",
+                )
+                val reference = turn.bullets.filter { bullet ->
+                    bullet.startsWith("Ritmo:") ||
+                        bullet.startsWith("FC:") ||
+                        bullet.startsWith("Esforço:") ||
+                        bullet.startsWith("Zona ")
+                }
+                if (reference.isNotEmpty()) {
+                    CoachReferenceCard(lines = reference)
+                }
             }
         }
     }

@@ -452,8 +452,9 @@ internal fun CoachHowItWorksSheet(onDismiss: () -> Unit, onRevoke: () -> Unit = 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     text = "As decisões de treino vêm do app; a IA só reescreve em linguagem de treinador. " +
-                        "Sem IA, o plano continua igual. O histórico fica só neste aparelho e " +
-                        "apaga ao desativar a IA.",
+                        "Ela recebe a pergunta atual, as últimas mensagens do dia e um resumo do " +
+                        "treino e da prontidão. Sem nome e sem mapa. Sem IA, o plano continua igual. " +
+                        "O histórico fica só neste aparelho e apaga ao desativar a IA.",
                 )
                 Text(
                     text = if (aiActive) {

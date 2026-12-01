@@ -34,7 +34,6 @@ import com.meucoach.core.designsystem.component.McSecondaryButton
 import com.meucoach.core.designsystem.theme.McTextStyles
 import com.meucoach.core.designsystem.theme.McTheme
 import com.meucoach.core.domain.coach.ChatTurn
-import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -51,6 +50,10 @@ private val SUMMARY_DATE: DateTimeFormatter =
  * It only exposes copy that already passed `CoachResponseValidator` and was
  * stored with opt-in. There is no edit path and no rule/number here: the engine
  * remains the authority for load, pace and planning.
+ *
+ * Fase 2a: grouped by day in the profile zone ("Conversas anteriores").
+ * Today's thread lives in the main feed, so the sheet shows previous days;
+ * the copy never promises model memory.
  */
 @Composable
 internal fun CoachHistoryCard(
@@ -58,6 +61,8 @@ internal fun CoachHistoryCard(
     onClear: () -> Unit,
     onRetry: () -> Unit,
     onDeleteTurn: (ChatTurn) -> Unit,
+    today: LocalDate? = null,
+    zoneId: ZoneId = ZoneId.systemDefault(),
     modifier: Modifier = Modifier,
 ) {
     val colors = McTheme.colors
@@ -66,14 +71,14 @@ internal fun CoachHistoryCard(
 
     McCard(modifier = modifier.testTag("coach-history-card")) {
         Text(
-            text = "Nossa conversa",
+            text = "Conversas anteriores",
             style = McTextStyles.overline,
             color = colors.textTertiary,
             modifier = Modifier.semantics { heading() },
         )
         Text(
-            text = "Só você vê este histórico. Ele lembra a conversa, mas as decisões " +
-                "de treino continuam vindo do app.",
+            text = "Só neste aparelho. A conversa de hoje está na tela; aqui ficam os dias " +
+                "anteriores. O Coach não promete lembrar de tudo.",
             style = MaterialTheme.typography.bodyMedium,
             color = colors.textSecondary,
         )
@@ -134,48 +139,55 @@ internal fun CoachHistoryCard(
             }
 
             is CoachHistoryState.Ready -> {
-                var expanded by rememberSaveable { mutableStateOf(false) }
-                val totalItems = state.turns.size
-                val showTurns = if (expanded) state.turns else state.turns.take(3)
-                var firstRow = true
-                showTurns.forEach { turn ->
-                    if (!firstRow) McDivider(modifier = Modifier.padding(vertical = 8.dp))
-                    firstRow = false
-                    when (turn) {
-                        is ChatTurn.Coach -> TurnRow(
-                            turn = turn,
-                            onDelete = { pendingDeleteTurn = turn },
+                val groups = com.meucoach.core.domain.coach.ChatTurns.groupByDay(state.turns, zoneId)
+                    .filterNot { today != null && it.date == today }
+                if (groups.isEmpty()) {
+                    Text(
+                        text = "Nada guardado ainda. As explicações e revisões antigas aparecem aqui.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.textSecondary,
+                        modifier = Modifier.testTag("coach-history-empty"),
+                    )
+                } else {
+                    var firstGroup = true
+                    groups.forEach { group ->
+                        if (!firstGroup) McDivider(modifier = Modifier.padding(vertical = 8.dp))
+                        firstGroup = false
+                        Text(
+                            text = HISTORY_DATE.format(group.date),
+                            style = McTextStyles.caption,
+                            color = colors.textTertiary,
+                            modifier = Modifier.testTag("coach-history-day-${group.date}"),
                         )
+                        var firstRow = true
+                        group.turns.forEach { turn ->
+                            if (!firstRow) McDivider(modifier = Modifier.padding(vertical = 8.dp))
+                            firstRow = false
+                            when (turn) {
+                                is ChatTurn.Coach -> TurnRow(
+                                    turn = turn,
+                                    zoneId = zoneId,
+                                    onDelete = { pendingDeleteTurn = turn },
+                                )
 
-                        is ChatTurn.You -> YouRow(
-                            turn = turn,
-                            onDelete = { pendingDeleteTurn = turn },
-                        )
+                                is ChatTurn.You -> YouRow(
+                                    turn = turn,
+                                    zoneId = zoneId,
+                                    onDelete = { pendingDeleteTurn = turn },
+                                )
+                            }
+                        }
                     }
-                }
-                if (!expanded && totalItems > 3) {
-                    McSecondaryButton(
-                        text = "Ver conversa completa",
-                        onClick = { expanded = true },
-                        modifier = Modifier.testTag("coach-history-more"),
-                    )
-                }
-                if (expanded && totalItems > 3) {
-                    McSecondaryButton(
-                        text = "Mostrar menos",
-                        onClick = { expanded = false },
-                        modifier = Modifier.testTag("coach-history-less"),
-                    )
-                }
-                TextButton(
-                    onClick = { confirmingClear = true },
-                    modifier = Modifier
-                        .align(Alignment.End)
-                        .padding(top = 8.dp)
-                        .semantics { contentDescription = "Apagar todo o histórico do Coach" }
-                        .testTag("coach-history-clear"),
-                ) {
-                    Text(text = "Apagar histórico", color = colors.danger)
+                    TextButton(
+                        onClick = { confirmingClear = true },
+                        modifier = Modifier
+                            .align(Alignment.End)
+                            .padding(top = 8.dp)
+                            .semantics { contentDescription = "Apagar todo o histórico do Coach" }
+                            .testTag("coach-history-clear"),
+                    ) {
+                        Text(text = "Apagar histórico", color = colors.danger)
+                    }
                 }
             }
         }
@@ -250,18 +262,19 @@ internal fun CoachHistoryCard(
 }
 
 @Composable
-private fun TurnRow(turn: ChatTurn.Coach, onDelete: () -> Unit) {
+private fun TurnRow(turn: ChatTurn.Coach, zoneId: ZoneId, onDelete: () -> Unit) {
+    val date = turn.createdAt.atZone(zoneId).toLocalDate()
     val meta = when (turn.origin) {
         ChatTurn.Origin.SUMMARY -> {
-            val week = turn.weekStart ?: turn.dateInSystemZone()
+            val week = turn.weekStart ?: date
             "Resumo da semana de ${SUMMARY_DATE.format(week)}"
         }
 
-        ChatTurn.Origin.EXPLAIN -> "Explicação da semana · ${HISTORY_DATE.format(turn.dateInSystemZone())}"
+        ChatTurn.Origin.EXPLAIN -> "Explicação da semana · ${HISTORY_DATE.format(date)}"
 
-        ChatTurn.Origin.REVIEW -> "Revisão da semana · ${HISTORY_DATE.format(turn.dateInSystemZone())}"
+        ChatTurn.Origin.REVIEW -> "Revisão da semana · ${HISTORY_DATE.format(date)}"
 
-        ChatTurn.Origin.ANSWER -> "Resposta do Coach · ${HISTORY_DATE.format(turn.dateInSystemZone())}"
+        ChatTurn.Origin.ANSWER -> "Resposta do Coach · ${HISTORY_DATE.format(date)}"
     }
     HistoryRow(
         tag = "coach-history-turn-${turn.id}",
@@ -276,8 +289,9 @@ private fun TurnRow(turn: ChatTurn.Coach, onDelete: () -> Unit) {
 }
 
 @Composable
-private fun YouRow(turn: ChatTurn.You, onDelete: () -> Unit) {
+private fun YouRow(turn: ChatTurn.You, zoneId: ZoneId, onDelete: () -> Unit) {
     val colors = McTheme.colors
+    val date = turn.createdAt.atZone(zoneId).toLocalDate()
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -290,7 +304,7 @@ private fun YouRow(turn: ChatTurn.You, onDelete: () -> Unit) {
                 .semantics(mergeDescendants = true) {},
         ) {
             Text(
-                text = "Você · ${HISTORY_DATE.format(turn.dateInSystemZone())}",
+                text = "Você · ${HISTORY_DATE.format(date)}",
                 style = McTextStyles.caption,
                 color = colors.textTertiary,
             )
@@ -378,7 +392,3 @@ private fun HistoryRow(
         }
     }
 }
-
-private fun Instant.dateInSystemZone(): LocalDate = atZone(ZoneId.systemDefault()).toLocalDate()
-
-private fun ChatTurn.dateInSystemZone(): LocalDate = createdAt.dateInSystemZone()

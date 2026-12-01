@@ -303,4 +303,43 @@ class FreeInputParserTest {
         val parsed = FreeInputParser.parse("qual a capital da França?", DayOfWeek.MONDAY)
         assertEquals(FreeInputIntent.ASK_COACHING, parsed.intent)
     }
+
+    @Test
+    fun `valeu vira ACK sem rede e sem recusa medica`() {
+        val parsed = FreeInputParser.parse("valeu", DayOfWeek.MONDAY)
+        assertEquals(FreeInputIntent.ACK, parsed.intent)
+    }
+
+    @Test
+    fun `obrigado e ok viram ACK`() {
+        assertEquals(FreeInputIntent.ACK, FreeInputParser.parse("obrigado!", DayOfWeek.MONDAY).intent)
+        assertEquals(FreeInputIntent.ACK, FreeInputParser.parse("ok", DayOfWeek.MONDAY).intent)
+    }
+
+    @Test
+    fun `bom dia vira SMALL_TALK`() {
+        assertEquals(
+            FreeInputIntent.SMALL_TALK,
+            FreeInputParser.parse("bom dia!", DayOfWeek.MONDAY).intent,
+        )
+    }
+
+    @Test
+    fun `nao entendi vira ASK_CLARIFY e nao recusa medica`() {
+        val parsed = FreeInputParser.parse("não entendi", DayOfWeek.MONDAY)
+        assertEquals(FreeInputIntent.ASK_CLARIFY, parsed.intent)
+    }
+
+    @Test
+    fun `e amanha sozinho vira ASK_SESSION com o dia seguinte`() {
+        val parsed = FreeInputParser.parse("e amanhã?", DayOfWeek.MONDAY)
+        assertEquals(FreeInputIntent.ASK_SESSION, parsed.intent)
+        assertEquals(FreeInputSlots(dayOfWeek = DayOfWeek.TUESDAY, dayOffset = 1), parsed.slots)
+    }
+
+    @Test
+    fun `bom dia com pergunta de treino continua sessao`() {
+        val parsed = FreeInputParser.parse("bom dia, o que tem hoje?", DayOfWeek.MONDAY)
+        assertEquals(FreeInputIntent.ASK_SESSION, parsed.intent)
+    }
 }

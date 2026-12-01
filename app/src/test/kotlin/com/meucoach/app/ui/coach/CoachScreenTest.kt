@@ -1545,6 +1545,55 @@ class CoachScreenTest {
         assertThat(retriedId).isEqualTo("e1")
     }
 
+    @Test
+    fun `timeline de hoje mostra a conversa persistida em ordem`() {
+        val now = java.time.Instant.parse("2026-12-01T12:00:00Z")
+        setContent(
+            next = CoachNextUiState.Empty,
+            todayTurns = listOf(
+                com.meucoach.core.domain.coach.ChatTurn.You(
+                    "you-1",
+                    "por que hoje é fácil?",
+                    now.minusSeconds(120),
+                ),
+                com.meucoach.core.domain.coach.ChatTurn.Coach(
+                    "message-1",
+                    title = "Fácil",
+                    body = "Porque o sono foi curto. Bora?",
+                    bullets = emptyList(),
+                    createdAt = now.minusSeconds(60),
+                    origin = com.meucoach.core.domain.coach.ChatTurn.Origin.ANSWER,
+                ),
+            ),
+        )
+
+        compose.onNodeWithText("por que hoje é fácil?").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Fácil", substring = true).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun `thread persistida nao duplica a pergunta em voo`() {
+        val now = java.time.Instant.parse("2026-12-01T12:00:00Z")
+        val persisted = listOf(
+            com.meucoach.core.domain.coach.ChatTurn.You("you-1", "o que tem hoje?", now),
+        )
+        val filtered = filterPersistedThread(persisted, setOf("o que tem hoje?"))
+
+        assertThat(filtered).isEmpty()
+    }
+
+    @Test
+    fun `thread persistida mantem o dia anterior fora do voo`() {
+        val now = java.time.Instant.parse("2026-12-01T12:00:00Z")
+        val persisted = listOf(
+            com.meucoach.core.domain.coach.ChatTurn.You("you-old", "ontem?", now.minusSeconds(3600)),
+            com.meucoach.core.domain.coach.ChatTurn.You("you-1", "o que tem hoje?", now),
+        )
+        val filtered = filterPersistedThread(persisted, setOf("o que tem hoje?"))
+
+        assertThat(filtered.map { it.id }).containsExactly("you-old")
+    }
+
     private fun setContent(
         explanation: CoachExplanationState = CoachExplanationState.Unavailable,
         next: CoachNextUiState = CoachNextUiState.Hidden,
@@ -1556,6 +1605,7 @@ class CoachScreenTest {
         replan: ReplanUiState = ReplanUiState(),
         consented: Boolean = true,
         exchanges: List<FreeExchange> = emptyList(),
+        todayTurns: List<com.meucoach.core.domain.coach.ChatTurn> = emptyList(),
         onSendFreeText: (String) -> Unit = {},
         onEchoQuestion: (String) -> Unit = {},
         onRetryFreeAnswer: (String) -> Unit = {},
@@ -1592,6 +1642,7 @@ class CoachScreenTest {
                     history = history,
                     replan = replan,
                     exchanges = exchanges,
+                    todayTurns = todayTurns,
                     onSendFreeText = onSendFreeText,
                     onEchoQuestion = onEchoQuestion,
                     onRetryFreeAnswer = onRetryFreeAnswer,

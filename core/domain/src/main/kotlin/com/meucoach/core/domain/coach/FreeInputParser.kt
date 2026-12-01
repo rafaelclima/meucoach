@@ -25,6 +25,12 @@ enum class FreeInputIntent {
     ASK_CAPABILITIES,
     ASK_CLARIFY,
     OUT_OF_SCOPE,
+
+    /** Short human greeting or thanks: answered locally, never hits the network. */
+    SMALL_TALK,
+
+    /** Short acknowledgement ("ok", "valeu", "fechado"): answered locally. */
+    ACK,
 }
 
 /** Validated slots extracted from the text; absent means the text had none. */
@@ -186,6 +192,36 @@ object FreeInputParser {
         Regex("""\b(ajuda|ajudar|como funciona|como usar)\b"""),
     )
 
+    /**
+     * Short human turns answered locally, never hitting the network (Fase 2).
+     * Greetings stay separate from thanks/acks so "bom dia" and "valeu" get
+     * the right one-line voice.
+     */
+    private val smallTalkPatterns = listOf(
+        Regex("""\b(bom dia|boa tarde|boa noite|boa madrugada)\b"""),
+        Regex("""^(oi|ola|opa|opa!|fala|fala!|e ai|eai)\b"""),
+        Regex("""\btudo bem\??$"""),
+        Regex("""\btudo bem\b.*\?"""),
+    )
+
+    private val ackPatterns = listOf(
+        Regex("""\b(valeu|valew|vlw|brigad\w*|obrigad\w*|tks|thanks)\b"""),
+        Regex("""^(ok|okay|ok!|beleza|fechado|fechou|combinado|entendi|certo|show|top|perfeito|massa)\b"""),
+        Regex("""\b(fe chado|fechado!|combinado!|entendi!)\b"""),
+    )
+
+    /**
+     * "Não entendi" is a request for clarification, not a medical refusal
+     * (Fase 2): one question back, never the OUT_OF_SCOPE paragraph.
+     * Bare "o que?" stays here; "o que é ..." keeps its own intent.
+     */
+    private val clarifyPatterns = listOf(
+        Regex("""\bnao entendi\b"""),
+        Regex("""\bnao (sei|ficou claro|entendo)\b"""),
+        Regex("""\b(como assim|repete|pode repetir|explica de novo)\b"""),
+        Regex("""^(h|o que|que|como)\??$"""),
+    )
+
     private data class WeekdayHit(val start: Int, val day: DayOfWeek)
 
     /**
@@ -205,17 +241,27 @@ object FreeInputParser {
     }
 
     private fun resolveIntent(normalized: String): FreeInputIntent {
-        if (normalized.isEmpty()) return FreeInputIntent.ASK_CLARIFY
-        if (scopePatterns.any { it.containsMatchIn(normalized) }) return FreeInputIntent.OUT_OF_SCOPE
         val flags = matchFlags(normalized)
-        if (flags.matches >= 2) return FreeInputIntent.ASK_CLARIFY
-        if (flags.adjust && needsClarification(normalized)) return FreeInputIntent.ASK_CLARIFY
         val decided = decideIntent(flags)
-        if (decided != FreeInputIntent.OUT_OF_SCOPE) return decided
-        return if (looksLikeQuestion(normalized) || runningTopics.any { it.containsMatchIn(normalized) }) {
-            FreeInputIntent.ASK_COACHING
-        } else {
-            FreeInputIntent.OUT_OF_SCOPE
+        // Bare day follow-up ("e amanhã?"): the day is the question. It uses
+        // the session context of that day instead of the open dossier.
+        val bareDay = isBareDayFollowUp(normalized)
+        val isClarify = clarifyPatterns.any { it.containsMatchIn(normalized) }
+        val isSmallTalk = smallTalkPatterns.any { it.containsMatchIn(normalized) }
+        val isAck = ackPatterns.any { it.containsMatchIn(normalized) }
+        val isOpen = looksLikeQuestion(normalized) || runningTopics.any { it.containsMatchIn(normalized) }
+        return when {
+            normalized.isEmpty() -> FreeInputIntent.ASK_CLARIFY
+            scopePatterns.any { it.containsMatchIn(normalized) } -> FreeInputIntent.OUT_OF_SCOPE
+            flags.matches >= 2 -> FreeInputIntent.ASK_CLARIFY
+            flags.adjust && needsClarification(normalized) -> FreeInputIntent.ASK_CLARIFY
+            decided != FreeInputIntent.OUT_OF_SCOPE -> decided
+            isClarify -> FreeInputIntent.ASK_CLARIFY
+            bareDay -> FreeInputIntent.ASK_SESSION
+            isSmallTalk -> FreeInputIntent.SMALL_TALK
+            isAck -> FreeInputIntent.ACK
+            isOpen -> FreeInputIntent.ASK_COACHING
+            else -> FreeInputIntent.OUT_OF_SCOPE
         }
     }
 
@@ -253,6 +299,21 @@ object FreeInputParser {
     }
 
     private fun looksLikeQuestion(normalized: String): Boolean = questionCues.any { it.containsMatchIn(normalized) }
+
+    /**
+     * Short follow-up carrying only a day ("e amanhã?", "e hoje?").
+     * Without a training keyword the generic path would send it to the open
+     * dossier; as a session intent it uses the day's session context
+     * directly, which is what "e amanhã?" means after "por que hoje é fácil?".
+     */
+    private fun isBareDayFollowUp(normalized: String): Boolean {
+        val hasDay = Regex("""\b(hoje|amanha|ontem)\b""").containsMatchIn(normalized) ||
+            namedDay(normalized) != null
+        if (!hasDay) return false
+        if (normalized.length > 24) return false
+        // Training keywords already decided above; here only the day remains.
+        return true
+    }
 
     private fun decideIntent(flags: MatchFlags): FreeInputIntent = when {
         flags.adjust -> FreeInputIntent.REQUEST_ADJUST

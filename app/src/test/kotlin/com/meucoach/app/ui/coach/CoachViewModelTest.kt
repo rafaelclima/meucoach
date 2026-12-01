@@ -2190,4 +2190,178 @@ class CoachViewModelTest {
             return gate.await()
         }
     }
+
+    @Test
+    fun `valeu responde curto local sem rede e sem recusa medica`(): Unit = runBlocking {
+        consent.grant()
+        val api = FakeCoachApi(CoachRawResponse(title = "T", body = "Ok."))
+        val vm = viewModel(api)
+        vm.sendFreeText("valeu")
+
+        val state = awaitFreeAnswer(vm)
+        assertThat(state).isInstanceOf(FreeAnswerUiState.Ready::class.java)
+        val copy = (state as FreeAnswerUiState.Ready).texts.joinToString(" ")
+        assertThat(copy).contains("Valeu", "Bom treino")
+        assertThat(copy).doesNotContain("diagnostico", "lesão", "doença")
+        assertThat(api.freeAnswerCalls).isZero()
+        val turns = memory.observeTurns().first()
+        assertThat(turns.filterIsInstance<ChatTurn.You>().map { it.body })
+            .contains("valeu")
+    }
+
+    @Test
+    fun `bom dia responde curto local sem rede`(): Unit = runBlocking {
+        consent.grant()
+        val api = FakeCoachApi(CoachRawResponse(title = "T", body = "Ok."))
+        val vm = viewModel(api)
+        vm.sendFreeText("bom dia!")
+
+        val state = awaitFreeAnswer(vm)
+        assertThat(state).isInstanceOf(FreeAnswerUiState.Ready::class.java)
+        assertThat(api.freeAnswerCalls).isZero()
+    }
+
+    @Test
+    fun `nao entendi pede clarificacao sem rede`(): Unit = runBlocking {
+        consent.grant()
+        val api = FakeCoachApi(CoachRawResponse(title = "T", body = "Ok."))
+        val vm = viewModel(api)
+        vm.sendFreeText("não entendi")
+
+        val state = awaitFreeAnswer(vm)
+        assertThat(state).isInstanceOf(FreeAnswerUiState.Ready::class.java)
+        assertThat((state as FreeAnswerUiState.Ready).texts.joinToString(" ")).contains("o dia")
+        assertThat(api.freeAnswerCalls).isZero()
+    }
+
+    @Test
+    fun `todayTurns reune a conversa de hoje em ordem sem duplicar o voo`(): Unit = runBlocking {
+        consent.grant()
+        plans.value = CoachPlanContext(sessionWeek(LocalDate.of(2026, 11, 2), LocalDate.of(2026, 11, 5)), "hash-s")
+        next.value = sessionNextContext(LocalDate.of(2026, 11, 5))
+        val api = FakeCoachApi(
+            CoachRawResponse(title = "Entendido", body = "Semana leve e consistente. Bora?"),
+        )
+        val vm = viewModel(api)
+        vm.sendFreeText("explica minha semana?")
+        assertThat(awaitFreeAnswer(vm)).isInstanceOf(FreeAnswerUiState.Ready::class.java)
+
+        val thread = withTimeout(2_000) {
+            var current = vm.todayTurns.value
+            while (current.size < 2) {
+                kotlinx.coroutines.delay(1)
+                current = vm.todayTurns.value
+            }
+            current
+        }
+        assertThat(thread.filterIsInstance<ChatTurn.You>().map { it.body })
+            .containsExactly("explica minha semana?")
+        assertThat(thread.map { it.id }).doesNotHaveDuplicates()
+        assertThat(thread.zipWithNext { a, b -> a.createdAt <= b.createdAt }.all { it }).isTrue()
+    }
+
+    @Test
+    fun `reabrir o app mantem a conversa de hoje`(): Unit = runBlocking {
+        consent.grant()
+        plans.value = CoachPlanContext(sessionWeek(LocalDate.of(2026, 11, 2), LocalDate.of(2026, 11, 5)), "hash-s")
+        next.value = sessionNextContext(LocalDate.of(2026, 11, 5))
+        val api = FakeCoachApi(
+            CoachRawResponse(title = "Entendido", body = "Semana leve e consistente. Bora?"),
+        )
+        val first = viewModel(api)
+        first.sendFreeText("explica minha semana?")
+        assertThat(awaitFreeAnswer(first)).isInstanceOf(FreeAnswerUiState.Ready::class.java)
+        withTimeout(2_000) {
+            while (first.todayTurns.value.size < 2) {
+                kotlinx.coroutines.delay(1)
+            }
+        }
+
+        val second = viewModel(api)
+        val reopened = withTimeout(2_000) {
+            var current = second.todayTurns.value
+            while (current.size < 2) {
+                kotlinx.coroutines.delay(1)
+                current = second.todayTurns.value
+            }
+            current
+        }
+        assertThat(reopened.filterIsInstance<ChatTurn.You>().map { it.body })
+            .containsExactly("explica minha semana?")
+    }
+
+    @Test
+    fun `recentTurns no payload traz so o dia atual com no maximo 4`(): Unit = runBlocking {
+        consent.grant()
+        plans.value = CoachPlanContext(sessionWeek(LocalDate.of(2026, 11, 2), LocalDate.of(2026, 11, 5)), "hash-s")
+        next.value = sessionNextContext(LocalDate.of(2026, 11, 5))
+        // Yesterday's turn must never cross into today's context (Fase 2b).
+        database.chatTurnDao().insert(
+            com.meucoach.core.data.db.entity.ChatTurnEntity(
+                id = "you-yesterday",
+                role = "YOU",
+                title = "",
+                body = "ontem?",
+                bulletsJson = "[]",
+                origin = null,
+                weekStart = null,
+                createdAt = java.time.Instant.parse("2026-11-03T12:00:00Z").toEpochMilli(),
+                expiresAt = java.time.Instant.parse("2027-02-01T12:00:00Z").toEpochMilli(),
+                inputsHash = null,
+            ),
+        )
+        val api = FakeCoachApi(
+            CoachRawResponse(title = "Entendido", body = "Semana leve e consistente. Bora?"),
+        )
+        val vm = viewModel(api)
+        vm.sendFreeText("explica minha semana?")
+        assertThat(awaitFreeAnswer(vm)).isInstanceOf(FreeAnswerUiState.Ready::class.java)
+        vm.sendFreeText("e como foi?")
+        assertThat(awaitFreeAnswer(vm)).isInstanceOf(FreeAnswerUiState.Ready::class.java)
+
+        val prompt = api.lastFreeAnswerPrompt
+        assertThat(prompt).isNotNull
+        assertThat(prompt!!.recentTurns.size).isLessThanOrEqualTo(4)
+        assertThat(prompt.recentTurns.flatMap { listOf(it.text) }.joinToString(" "))
+            .doesNotContain("ontem?")
+    }
+
+    @Test
+    fun `tres turnos do feeling e reabertura`(): Unit = runBlocking {
+        consent.grant()
+        plans.value = CoachPlanContext(sessionWeek(LocalDate.of(2026, 11, 2), LocalDate.of(2026, 11, 5)), "hash-s")
+        next.value = sessionNextContext(LocalDate.of(2026, 11, 5))
+        val api = FakeCoachApi(
+            response = CoachRawResponse(title = "Foco", body = "Vamos manter os 40 min."),
+        ).apply {
+            freeAnswerResponse = CoachRawResponse(
+                title = "Entendido",
+                body = "Amanhã tem rodagem 40 min. Bora?",
+            )
+        }
+        val vm = viewModel(api)
+        vm.sendFreeText("por que hoje é fácil?")
+        assertThat(awaitFreeAnswer(vm)).isInstanceOf(FreeAnswerUiState.Ready::class.java)
+        vm.sendFreeText("e amanhã?")
+        assertThat(awaitFreeAnswer(vm)).isInstanceOf(FreeAnswerUiState.Ready::class.java)
+        vm.sendFreeText("valeu")
+        assertThat(awaitFreeAnswer(vm)).isInstanceOf(FreeAnswerUiState.Ready::class.java)
+
+        val turns = memory.observeTurns().first()
+        assertThat(turns.filterIsInstance<ChatTurn.You>()).hasSize(3)
+        val reopened = viewModel(api)
+        val thread = withTimeout(2_000) {
+            var current = reopened.todayTurns.value
+            while (current.filterIsInstance<ChatTurn.You>().size < 3) {
+                kotlinx.coroutines.delay(1)
+                current = reopened.todayTurns.value
+            }
+            current
+        }
+        // Fixed test clock stamps every turn with the same millis; order is
+        // proven by the domain test with distinct times. Here we prove the
+        // thread survives a reopen with all three questions.
+        assertThat(thread.filterIsInstance<ChatTurn.You>().map { it.body })
+            .containsExactlyInAnyOrder("por que hoje é fácil?", "e amanhã?", "valeu")
+    }
 }

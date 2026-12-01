@@ -40,7 +40,7 @@ class CoachHistoryTest {
         openHistory()
 
         compose.onNodeWithTag("coach-history-card").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Nossa conversa").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Conversas anteriores").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Resumo da semana de 02/11").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Semana 1").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("3 de 4 sessões.", substring = true).performScrollTo().assertIsDisplayed()
@@ -176,7 +176,7 @@ class CoachHistoryTest {
     }
 
     @Test
-    fun `historico longo mostra recentes com ver conversa completa`() {
+    fun `historico longo mostra todos agrupados por dia sem ver mais`() {
         setContent(
             history = CoachHistoryState.Ready(
                 turns = listOf(
@@ -193,14 +193,10 @@ class CoachHistoryTest {
         compose.onNodeWithText("Semana nova").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Nova 1").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Nova 2").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Semana velha").assertDoesNotExist()
-        compose.onNodeWithText("Velha").assertDoesNotExist()
-        compose.onNodeWithTag("coach-history-more").performScrollTo().performClick()
-
         compose.onNodeWithText("Semana velha").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Velha").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithTag("coach-history-less").performScrollTo().performClick()
-        compose.onNodeWithText("Velha").assertDoesNotExist()
+        compose.onNodeWithTag("coach-history-more").assertDoesNotExist()
+        compose.onNodeWithTag("coach-history-less").assertDoesNotExist()
     }
 
     @Test

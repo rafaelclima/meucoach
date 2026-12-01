@@ -30,7 +30,7 @@ class CoachConsentStore(context: Context, prefsName: String = PREFS_NAME) {
 
     companion object {
         const val PREFS_NAME = "meucoach_coach"
-        const val CONSENT_VERSION = 2
+        const val CONSENT_VERSION = 3
         private const val KEY_CONSENTED = "consented"
         private const val KEY_VERSION = "consentVersion"
     }

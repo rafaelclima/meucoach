@@ -29,6 +29,7 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
@@ -178,15 +179,27 @@ fun main() {
  * Manual string interpolation used to emit the inner `{"title":...}` of the
  * system prompts unescaped, which OpenRouter rejected with 400 for explain
  * while review (no inner quotes) kept working.
+ *
+ * `recentTurns` from the app (Fase 2b, consent v3) travel as chat history:
+ * `you` becomes `user` and `coach` becomes `assistant`, between the system
+ * prompt and the current payload. The contract stays `{title, body,
+ * bullets[]}` and the guardrails stay on the model side.
  */
 internal fun buildOpenRouterBody(model: String, kind: String, payload: String): String {
     val system = systemPrompt(kind)
+    val history = recentTurnMessages(payload)
     return buildJsonObject {
         put("model", model)
         putJsonArray("messages") {
             addJsonObject {
                 put("role", "system")
                 put("content", system)
+            }
+            history.forEach { (role, text) ->
+                addJsonObject {
+                    put("role", role)
+                    put("content", text)
+                }
             }
             addJsonObject {
                 put("role", "user")
@@ -200,9 +213,51 @@ internal fun buildOpenRouterBody(model: String, kind: String, payload: String): 
 }
 
 /**
+ * Recent conversational turns of today parsed from the app payload.
+ *
+ * The app sends `recentTurns: [{role: "you"|"coach", text}]`, sanitized and
+ * capped, oldest first, never from another day (ADR 0074). The proxy maps
+ * them to OpenAI chat roles (`you` → `user`, `coach` → `assistant`) and
+ * caps defensively; anything malformed is ignored instead of breaking the
+ * call. No payload is ever logged.
+ */
+internal fun recentTurnMessages(payload: String): List<Pair<String, String>> {
+    val root = try {
+        Json.parseToJsonElement(payload).jsonObject
+    } catch (_: Exception) {
+        return emptyList()
+    }
+    val rawArray = root["recentTurns"] ?: return emptyList()
+    val array = try {
+        rawArray.jsonArray
+    } catch (_: Exception) {
+        return emptyList()
+    }
+    return array.take(4).mapNotNull { element ->
+        val obj = try {
+            element.jsonObject
+        } catch (_: Exception) {
+            return@mapNotNull null
+        }
+        val role = obj["role"]?.jsonPrimitive?.content?.lowercase() ?: return@mapNotNull null
+        val text = obj["text"]?.jsonPrimitive?.content?.trim()?.takeIf { it.isNotBlank() }
+            ?: return@mapNotNull null
+        val chatRole = when (role) {
+            "you", "user" -> "user"
+            "coach", "assistant" -> "assistant"
+            else -> return@mapNotNull null
+        }
+        chatRole to text.take(500)
+    }
+}
+
+/**
  * DeepSeek uses the OpenAI format but exposes an explicit thinking toggle.
  * Routine rewrites keep it disabled (short JSON, low latency); open coaching
  * answers may enable it when the eval proves the quality gain.
+ *
+ * Like OpenRouter, the recent turns of today travel as chat history between
+ * the system prompt and the current payload (Fase 2b, ADR 0074).
  */
 internal fun buildDeepSeekBody(
     model: String,
@@ -215,6 +270,12 @@ internal fun buildDeepSeekBody(
         addJsonObject {
             put("role", "system")
             put("content", systemPrompt(kind))
+        }
+        recentTurnMessages(payload).forEach { (role, text) ->
+            addJsonObject {
+                put("role", role)
+                put("content", text)
+            }
         }
         addJsonObject {
             put("role", "user")
@@ -331,6 +392,8 @@ private const val SYSTEM_FREE_ANSWER =
     "Você é o Coach do Rafael, treinador de corrida, falando no WhatsApp com ele, em português do Brasil, sem culpa. " +
         "Use acentuação correta (você, não, máximo, ação, revisão, sessões, então). " +
         "Você recebe a pergunta do atleta em `question`, o intent/slots e um dossiê do motor em `engineContext`. " +
+        "Quando houver mensagens anteriores do dia antes do dossiê (histórico `user`/`assistant`), " +
+        "use-as para entender follow-ups curtos como \"e amanhã?\": a pergunta atual completa o assunto anterior. " +
         "Responda à pergunta de verdade, curta e direta, usando SÓ os fatos do dossiê. " +
         "Pode explicar conceitos de corrida e o plano com conhecimento geral, mas nunca invente dado pessoal, " +
         "número, pace, FC, carga, volume, VDOT ou ACWR: " +

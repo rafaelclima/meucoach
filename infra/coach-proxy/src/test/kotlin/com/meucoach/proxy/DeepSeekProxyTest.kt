@@ -36,6 +36,46 @@ class DeepSeekProxyTest {
     }
 
     @Test
+    fun `deepseek body carries today history as chat messages and keeps the contract`() {
+        val payload = """{"intent":"ASK_COACHING","question":"e amanhã?","engineContext":"dossiê","recentTurns":""" +
+            """[{"role":"you","text":"por que hoje é fácil?"},{"role":"coach","text":"Porque o sono foi curto."}]}"""
+        val body = buildDeepSeekBody("deepseek-flash", "free-answer", payload)
+        val parsed = Json.parseToJsonElement(body).jsonObject
+        val messages = parsed["messages"]!!.jsonArray
+
+        assertEquals(4, messages.size)
+        assertEquals("system", messages[0].jsonObject["role"]!!.jsonPrimitive.content)
+        assertEquals("user", messages[1].jsonObject["role"]!!.jsonPrimitive.content)
+        assertEquals("por que hoje é fácil?", messages[1].jsonObject["content"]!!.jsonPrimitive.content)
+        assertEquals("assistant", messages[2].jsonObject["role"]!!.jsonPrimitive.content)
+        assertEquals(
+            "json_object",
+            parsed["response_format"]!!.jsonObject["type"]!!.jsonPrimitive.content,
+        )
+    }
+
+    @Test
+    fun `openrouter body carries today history without breaking the contract`() {
+        val payload = """{"intent":"ASK_COACHING","recentTurns":[{"role":"you","text":"valeu"}]}"""
+        val body = buildOpenRouterBody("openrouter/free", "free-answer", payload)
+        val parsed = Json.parseToJsonElement(body).jsonObject
+        val messages = parsed["messages"]!!.jsonArray
+
+        assertEquals(3, messages.size)
+        assertEquals("user", messages[1].jsonObject["role"]!!.jsonPrimitive.content)
+        assertEquals("valeu", messages[1].jsonObject["content"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun `recent turns ignore malformed entries instead of breaking the call`() {
+        assertTrue(recentTurnMessages("{}").isEmpty())
+        assertTrue(recentTurnMessages("""{"recentTurns":"oops"}""").isEmpty())
+        assertTrue(
+            recentTurnMessages("""{"recentTurns":[{"role":"alien","text":"x"}]}""").isEmpty(),
+        )
+    }
+
+    @Test
     fun `deepseek thinking tier is explicit when enabled`() {
         val body = buildDeepSeekBody("deepseek-v4-pro", "free-answer", "{}", DeepSeekThinking.Low)
         val parsed = Json.parseToJsonElement(body).jsonObject

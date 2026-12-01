@@ -183,6 +183,65 @@ class ChatTurnTest {
         assertThat(visible.map { it.id }).containsExactly("you-1", "message-old")
     }
 
+    @Test
+    fun `todayTurns mostra so YOU e ANSWER de hoje em ordem ascendente`() {
+        val zone = java.time.ZoneId.of("America/Sao_Paulo")
+        val today = java.time.LocalDate.of(2026, 11, 18)
+        val yesterday = today.minusDays(1)
+        fun instantOf(date: java.time.LocalDate, hour: Int): java.time.Instant =
+            date.atTime(hour, 0).atZone(zone).toInstant()
+        val youToday = ChatTurn.You("you-1", "por que hoje é fácil?", instantOf(today, 7))
+        val answerToday = turn("message-a1", ChatTurn.Origin.ANSWER, "a1", instantOf(today, 8))
+        val youYesterday = ChatTurn.You("you-old", "e ontem?", instantOf(yesterday, 7))
+        val explainToday = turn("message-e1", ChatTurn.Origin.EXPLAIN, "e1", instantOf(today, 6))
+
+        val todays = ChatTurns.todayTurns(
+            listOf(answerToday, youYesterday, explainToday, youToday),
+            today,
+            zone,
+        )
+
+        assertThat(todays.map { it.id }).containsExactly("you-1", "message-a1")
+    }
+
+    @Test
+    fun `groupByDay agrupa por dia com dias recentes primeiro e turnos em ordem`() {
+        val zone = java.time.ZoneId.of("America/Sao_Paulo")
+        val today = java.time.LocalDate.of(2026, 11, 18)
+        fun instantOf(date: java.time.LocalDate, hour: Int): java.time.Instant =
+            date.atTime(hour, 0).atZone(zone).toInstant()
+        val turns = listOf(
+            ChatTurn.You("you-2", "e amanhã?", instantOf(today, 9)),
+            ChatTurn.You("you-1", "por que hoje é fácil?", instantOf(today, 7)),
+            ChatTurn.You("you-old", "ontem?", instantOf(today.minusDays(1), 7)),
+        )
+
+        val groups = ChatTurns.groupByDay(turns, zone)
+
+        assertThat(groups.map { it.date }).containsExactly(today, today.minusDays(1))
+        assertThat(groups.first().turns.map { it.id }).containsExactly("you-1", "you-2")
+    }
+
+    @Test
+    fun `recentOfDay pega no maximo 4 do dia atual sem cruzar dias`() {
+        val zone = java.time.ZoneId.of("America/Sao_Paulo")
+        val today = java.time.LocalDate.of(2026, 11, 18)
+        fun instantOf(date: java.time.LocalDate, hour: Int, minute: Int = 0): java.time.Instant =
+            date.atTime(hour, minute).atZone(zone).toInstant()
+        val turns = buildList {
+            add(ChatTurn.You("you-old", "ontem?", instantOf(today.minusDays(1), 7)))
+            for (i in 1..6) {
+                add(ChatTurn.You("you-$i", "pergunta $i", instantOf(today, 6, i)))
+            }
+        }
+
+        val recent = ChatTurns.recentOfDay(turns, today, zone)
+
+        assertThat(recent).hasSize(4)
+        assertThat(recent.map { it.id }).containsExactly("you-3", "you-4", "you-5", "you-6")
+        assertThat(recent.map { it.id }).doesNotContain("you-old")
+    }
+
     private fun turn(
         id: String,
         origin: ChatTurn.Origin,

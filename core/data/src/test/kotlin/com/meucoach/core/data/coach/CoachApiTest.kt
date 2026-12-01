@@ -167,6 +167,56 @@ class CoachApiTest {
     }
 
     @Test
+    fun `freeAnswer envia recentTurns do dia atual sanitizados`() {
+        val inner = """{"title":"Entendido","body":"Fechado, mexo só quinta e sexta."}"""
+        val escaped = inner.replace("\\", "\\\\").replace("\"", "\\\"")
+        var received = ""
+        val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress(0), 0)
+        server.createContext("/api/v1/coach/free-answer") { exchange ->
+            received = exchange.requestBody.bufferedReader().readText()
+            val res = """{"choices":[{"message":{"content":"$escaped"}}]}""".toByteArray()
+            exchange.sendResponseHeaders(200, res.size.toLong())
+            exchange.responseBody.use { it.write(res) }
+        }
+        server.start()
+        try {
+            val api = HttpCoachApi(baseUrl = "http://localhost:${server.address.port}", token = "t")
+            val out = runBlocking {
+                api.freeAnswer(
+                    CoachFreeAnswerPrompt(
+                        inputsHash = "coach-free-v1|hash",
+                        intent = FreeInputIntent.ASK_COACHING,
+                        allowedMinutes = setOf(30),
+                        allowedPercents = emptySet(),
+                        allowedDistancesKm = emptySet(),
+                        question = "e amanhã?",
+                        engineContext = "dossiê",
+                        recentTurns = listOf(
+                            com.meucoach.core.domain.coach.CoachRecentTurn(
+                                com.meucoach.core.domain.coach.CoachRecentTurn.Speaker.YOU,
+                                "por que hoje é fácil?",
+                            ),
+                            com.meucoach.core.domain.coach.CoachRecentTurn(
+                                com.meucoach.core.domain.coach.CoachRecentTurn.Speaker.COACH,
+                                "Porque o sono foi curto.",
+                            ),
+                        ),
+                    ),
+                )
+            }
+
+            assertThat(out.title).isEqualTo("Entendido")
+            assertThat(received).contains("\"recentTurns\"")
+            assertThat(received).contains("\"role\":\"you\"")
+            assertThat(received).contains("por que hoje")
+            assertThat(received).contains("\"role\":\"coach\"")
+            assertThat(received).doesNotContain("Rafael")
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test
     fun `parse rejeita body que nao e texto`() {
         assertThatThrownBy {
             HttpCoachApi.parse("""{"title":"Coach","body":{"":": "Semana de 09/11 a 15/11."}}""")

@@ -172,6 +172,23 @@ class HttpCoachApi(
         .put("allowedCounts", prompt.allowedCounts.sorted())
         .put("question", prompt.question ?: JSONObject.NULL)
         .put("engineContext", prompt.engineContext)
+        .put(
+            "recentTurns",
+            prompt.recentTurns.map {
+                JSONObject()
+                    .put(
+                        "role",
+                        if (it.speaker ==
+                            com.meucoach.core.domain.coach.CoachRecentTurn.Speaker.YOU
+                        ) {
+                            "you"
+                        } else {
+                            "coach"
+                        },
+                    )
+                    .put("text", it.text)
+            },
+        )
         .toString()
 
     private fun CoachReviewAdherence.toJson(): JSONObject = JSONObject()

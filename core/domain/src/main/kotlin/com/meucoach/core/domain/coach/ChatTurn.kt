@@ -2,6 +2,7 @@ package com.meucoach.core.domain.coach
 
 import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 
 /**
  * One persisted turn of the Coach conversation (ADR 0054, Room v20; single table since v21/ADR 0055).
@@ -74,6 +75,52 @@ object ChatTurns {
                     .thenBy { if (it is ChatTurn.Coach && it.origin == ChatTurn.Origin.SUMMARY) 0 else 1 },
             )
     }
+
+    /**
+     * Today's thread for the main feed (Fase 2a).
+     *
+     * Only the conversational turns (`You` + `ANSWER`) of [today] in the
+     * profile zone, oldest first. Explanations, reviews and summaries keep
+     * their own cards/sheets and never join the thread, so the feed does not
+     * duplicate what is already on screen.
+     */
+    fun todayTurns(turns: List<ChatTurn>, today: LocalDate, zone: ZoneId): List<ChatTurn> = turns
+        .filter { it.dateInZone(zone) == today && it.isConversational() }
+        .sortedBy { it.createdAt }
+
+    /** One day of history, oldest turn first so it reads as a thread. */
+    data class DayGroup(val date: LocalDate, val turns: List<ChatTurn>)
+
+    /**
+     * History grouped by day for "Conversas anteriores" (Fase 2a).
+     *
+     * Days newest first; turns inside each day oldest first. The copy never
+     * promises model memory: it is a local file, not a brain.
+     */
+    fun groupByDay(turns: List<ChatTurn>, zone: ZoneId): List<DayGroup> = turns
+        .groupBy { it.dateInZone(zone) }
+        .map { (date, dayTurns) -> DayGroup(date, dayTurns.sortedBy { it.createdAt }) }
+        .sortedByDescending { it.date }
+
+    /**
+     * Last conversational turns of today for the prompt context (Fase 2b).
+     * Never crosses days: only [today] in [zone], oldest first, capped.
+     */
+    fun recentOfDay(
+        turns: List<ChatTurn>,
+        today: LocalDate,
+        zone: ZoneId,
+        max: Int = MAX_RECENT_TURNS,
+    ): List<ChatTurn> = todayTurns(turns, today, zone).takeLast(max.coerceAtLeast(0))
+
+    private fun ChatTurn.dateInZone(zone: ZoneId): LocalDate = createdAt.atZone(zone).toLocalDate()
+
+    private fun ChatTurn.isConversational(): Boolean = when (this) {
+        is ChatTurn.You -> true
+        is ChatTurn.Coach -> origin == ChatTurn.Origin.ANSWER
+    }
+
+    const val MAX_RECENT_TURNS = 4
 
     private fun hides(
         turn: ChatTurn.Coach,

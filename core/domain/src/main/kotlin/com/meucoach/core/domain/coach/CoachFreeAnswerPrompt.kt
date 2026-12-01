@@ -3,6 +3,47 @@ package com.meucoach.core.domain.coach
 import java.time.DayOfWeek
 
 /**
+ * One conversational turn of today sent as chat context (Fase 2b, ADR 0074).
+ *
+ * Only the sanitized text travels: `YOU` is the parser-capped question,
+ * `COACH` is the validated answer (title + body, capped). No name, GPS or
+ * exact timestamps; never from another day.
+ */
+data class CoachRecentTurn(val speaker: Speaker, val text: String) {
+    enum class Speaker { YOU, COACH }
+
+    init {
+        require(text.isNotBlank()) { "recent turn text must not be blank" }
+        require(text.length <= MAX_CHARS) { "recent turn text must fit $MAX_CHARS chars" }
+    }
+
+    companion object {
+        const val MAX_CHARS = FreeInputParser.MAX_CHARS
+
+        /** Maps a persisted thread turn to prompt context; non-conversational turns return null. */
+        fun fromTurn(turn: ChatTurn): CoachRecentTurn? = when (turn) {
+            is ChatTurn.You -> {
+                val clean = turn.body.trim().take(MAX_CHARS)
+                if (clean.isBlank()) null else CoachRecentTurn(Speaker.YOU, clean)
+            }
+
+            is ChatTurn.Coach -> {
+                if (turn.origin != ChatTurn.Origin.ANSWER) {
+                    null
+                } else {
+                    val joined = listOf(turn.title, turn.body)
+                        .map { it.trim() }
+                        .filter { it.isNotBlank() }
+                        .joinToString(" ").take(MAX_CHARS)
+                        .trim()
+                    if (joined.isBlank()) null else CoachRecentTurn(Speaker.COACH, joined)
+                }
+            }
+        }
+    }
+}
+
+/**
  * Payload the app sends to the `free-answer` proxy kind (ADR 0056/0063).
  *
  * It carries the parser intent with validated slots, the sanitized question
@@ -12,6 +53,11 @@ import java.time.DayOfWeek
  * is sent only after the local safety gate and only with opt-in; the app never
  * adds name, GPS or exact timestamps (the typed question may contain whatever
  * the athlete wrote).
+ *
+ * [recentTurns] is the chat context of today (Fase 2b, consent v3): at most
+ * the last 4 conversational turns of the current day, sanitized and capped,
+ * oldest first. It never crosses days and never carries name, GPS or exact
+ * timestamps.
  */
 data class CoachFreeAnswerPrompt(
     val inputsHash: String,
@@ -27,12 +73,16 @@ data class CoachFreeAnswerPrompt(
     /** Sanitized typed question; closed to `null` only for legacy callers. */
     val question: String? = null,
     val engineContext: String,
+    val recentTurns: List<CoachRecentTurn> = emptyList(),
 ) {
     init {
         require(inputsHash.isNotBlank()) { "inputsHash must not be blank" }
         require(engineContext.isNotBlank()) { "engineContext must not be blank" }
         require(intent != FreeInputIntent.ASK_COACHING || !question.isNullOrBlank()) {
             "An open answer requires the sanitized question"
+        }
+        require(recentTurns.size <= ChatTurns.MAX_RECENT_TURNS) {
+            "recentTurns must hold at most ${ChatTurns.MAX_RECENT_TURNS} turns"
         }
     }
 }

@@ -249,6 +249,23 @@ class CoachViewModel @Inject constructor(
     /** Free-text round trips in send order; answers settle in place, never overwrite each other. */
     val exchanges: StateFlow<List<FreeExchange>> = _exchanges
 
+    private val _todayTurns = MutableStateFlow<List<ChatTurn>>(emptyList())
+
+    /**
+     * Today's thread for the main feed (Fase 2a).
+     *
+     * Conversational turns (`YOU` + `ANSWER`) of the profile day, oldest
+     * first. The opening of the day stays an ephemeral header, never a
+     * persisted message; `_exchanges` keeps only what is still in flight.
+     * Closing and reopening the app preserves the thread because it comes
+     * from `chat_turns`.
+     */
+    val todayTurns: StateFlow<List<ChatTurn>> = _todayTurns
+
+    /** Profile day and zone for grouping (Fase 2a); the feed never uses UTC directly. */
+    val today: StateFlow<java.time.LocalDate> = timeProvider.today
+    val zoneId: StateFlow<java.time.ZoneId> = timeProvider.zoneId
+
     private val _next = MutableStateFlow<CoachNextUiState>(CoachNextUiState.Loading)
     val next: StateFlow<CoachNextUiState> = _next
 
@@ -269,6 +286,7 @@ class CoachViewModel @Inject constructor(
         observeNext()
         observeGuards()
         observeProgress()
+        observeTodayTurns()
         viewModelScope.launch {
             combine(_consented, historyRetryTick) { isConsented, tick -> isConsented to tick }
                 .collectLatest { (isConsented, _) ->
@@ -378,6 +396,29 @@ class CoachViewModel @Inject constructor(
         profile = context.profile,
         today = context.today,
     )
+
+    /**
+     * Today's thread from `chat_turns` in the profile zone (Fase 2a).
+     * Without consent there is no thread; revoking clears it via the
+     * repository wipe. Oldest first so the feed reads as a conversation.
+     */
+    private fun observeTodayTurns() {
+        viewModelScope.launch {
+            combine(
+                _consented,
+                memory.observeTurns(),
+                timeProvider.today,
+                timeProvider.zoneId,
+            ) { consented, turns, today, zone ->
+                if (!consented) emptyList() else ChatTurns.todayTurns(turns, today, zone)
+            }
+                .catch { error ->
+                    android.util.Log.d("Coach", "today turns failed: ${error.message}")
+                    emit(emptyList())
+                }
+                .collect { _todayTurns.value = it }
+        }
+    }
 
     fun grant() {
         consent.grant()
@@ -490,6 +531,12 @@ class CoachViewModel @Inject constructor(
             FreeInputIntent.ASK_CAPABILITIES ->
                 answerLocal(exchangeId, FreeAnswerCopy.CAPABILITIES, localHash("STATIC", parsed))
 
+            FreeInputIntent.SMALL_TALK ->
+                answerLocal(exchangeId, FreeAnswerCopy.SMALL_TALK, localHash("STATIC", parsed))
+
+            FreeInputIntent.ACK ->
+                answerLocal(exchangeId, FreeAnswerCopy.ACK, localHash("STATIC", parsed))
+
             FreeInputIntent.REPORT_DONE ->
                 answerLocal(exchangeId, FreeAnswerCopy.REPORT_ACK, localHash("STATIC", parsed))
 
@@ -508,8 +555,10 @@ class CoachViewModel @Inject constructor(
 
             FreeInputIntent.ASK_PROGRESS -> answerProgress(parsed, exchangeId)
 
-            FreeInputIntent.ASK_COACHING ->
-                answerOpenContent(parsed, exchangeId, timeProvider.currentDate(), sources, ::freeAnswer)
+            FreeInputIntent.ASK_COACHING -> {
+                val recent = recentTurnsFor(parsed.sanitized)
+                answerOpenContent(parsed, exchangeId, timeProvider.currentDate(), sources, recent, ::freeAnswer)
+            }
         }
     }
 
@@ -554,6 +603,27 @@ class CoachViewModel @Inject constructor(
         return listOf("coach-free-v1", "local", scope, today.toString(), parsed.intent.name).joinToString("|")
     }
 
+    /**
+     * Chat context of today for the prompt (Fase 2b, consent v3).
+     *
+     * Last conversational turns before [currentQuestion], oldest first, at
+     * most 4, never from another day. The current question itself is excluded
+     * so the payload does not carry it twice (once as `question`, once as
+     * history). Sanitized and capped by [CoachRecentTurn.fromTurn].
+     */
+    private suspend fun recentTurnsFor(currentQuestion: String): List<com.meucoach.core.domain.coach.CoachRecentTurn> {
+        val turns = runCatching { memory.observeTurns().first() }.getOrDefault(emptyList())
+        val today = timeProvider.currentDate()
+        val zone = timeProvider.zoneId.value
+        val todays = com.meucoach.core.domain.coach.ChatTurns.todayTurns(turns, today, zone)
+        val lastQuestionIndex = todays.indexOfLast {
+            it is com.meucoach.core.domain.coach.ChatTurn.You && it.body == currentQuestion
+        }
+        val before = if (lastQuestionIndex >= 0) todays.take(lastQuestionIndex) else todays
+        return before.mapNotNull { com.meucoach.core.domain.coach.CoachRecentTurn.fromTurn(it) }
+            .takeLast(com.meucoach.core.domain.coach.ChatTurns.MAX_RECENT_TURNS)
+    }
+
     private suspend fun answerWeek(parsed: FreeInputParse, exchangeId: String) {
         val context = sources.plans.observeCurrent().first()
         if (context == null) {
@@ -572,6 +642,7 @@ class CoachViewModel @Inject constructor(
                 allowedDistancesKm = context.plan.sessions.mapNotNull { it.targets.distanceKm }.toSet(),
                 forbiddenCodes = prompt.ruleIds.toSet(),
                 engineContext = prompt.rationale,
+                recentTurns = recentTurnsFor(parsed.sanitized),
             ),
         )
     }
@@ -591,6 +662,7 @@ class CoachViewModel @Inject constructor(
             exchangeId = exchangeId,
             today = timeProvider.currentDate(),
             sources = sources,
+            recentTurns = recentTurnsFor(parsed.sanitized),
             callbacks = AnswerCallbacks(::settle, ::answerLocal, ::localHash, ::freeAnswer),
         )
     }
@@ -613,6 +685,7 @@ class CoachViewModel @Inject constructor(
                 allowedDistancesKm = emptySet(),
                 forbiddenCodes = (prompt.observations + prompt.ruleIds).toSet(),
                 engineContext = reviewLine(prompt),
+                recentTurns = recentTurnsFor(parsed.sanitized),
             ),
         )
     }
@@ -642,6 +715,7 @@ class CoachViewModel @Inject constructor(
                 allowedDistancesKm = allowedDistancesKm,
                 question = parsed.sanitized,
                 engineContext = engineContext,
+                recentTurns = request.recentTurns,
             )
             val raw = api.freeAnswer(prompt)
             if (!_consented.value) return
@@ -749,6 +823,7 @@ class CoachViewModel @Inject constructor(
             exchangeId = exchangeId,
             progress = sources.progress,
             noProgressHash = localHash("STATIC", parsed),
+            recentTurns = recentTurnsFor(parsed.sanitized),
             answerLocal = ::answerLocal,
             send = ::freeAnswer,
         )
@@ -849,6 +924,8 @@ internal data class FreeAnswerRequest(
      * the honest connection fallback stays.
      */
     val fallbackCopy: String? = null,
+    /** Last conversational turns of today for follow-ups (Fase 2b, consent v3). */
+    val recentTurns: List<com.meucoach.core.domain.coach.CoachRecentTurn> = emptyList(),
 )
 
 private data class AnswerCallbacks(
@@ -864,6 +941,7 @@ private suspend fun answerSessionContent(
     exchangeId: String,
     today: LocalDate,
     sources: CoachSources,
+    recentTurns: List<com.meucoach.core.domain.coach.CoachRecentTurn> = emptyList(),
     callbacks: AnswerCallbacks,
 ) {
     val planContext = sources.plans.observeCurrent().first()
@@ -918,6 +996,7 @@ private suspend fun answerSessionContent(
             engineContext = answer.engineContext,
             reference = CoachSessionReference.lines(session, prescribed),
             fallbackCopy = answer.fallback.takeIf { it.isNotBlank() },
+            recentTurns = recentTurns,
         ),
     )
 }
@@ -927,6 +1006,7 @@ private suspend fun answerProgressContent(
     exchangeId: String,
     progress: CoachProgressSource,
     noProgressHash: String,
+    recentTurns: List<com.meucoach.core.domain.coach.CoachRecentTurn> = emptyList(),
     answerLocal: suspend (String, String, String) -> Unit,
     send: suspend (FreeAnswerRequest) -> Unit,
 ) {
@@ -950,6 +1030,7 @@ private suspend fun answerProgressContent(
             forbiddenCodes = forbidden,
             engineContext = answer.engineContext,
             fallbackCopy = answer.fallback,
+            recentTurns = recentTurns,
         ),
     )
 }
@@ -1111,6 +1192,14 @@ private object FreeAnswerCopy {
     const val SESSION_PAST =
         "Esse dia já passou por aqui — conta como foi lá no Hoje? Posso explicar a semana atual."
     const val SESSION_DONE = "Hoje já foi — boa! Marca lá no Hoje pra entrar na conta."
+
+    /**
+     * Short human turns answered locally (Fase 2): greetings and thanks never
+     * hit the network. "Valeu" gets "Valeu! Bom treino.", never the medical
+     * refusal paragraph.
+     */
+    const val SMALL_TALK = "Opa! Bora ver o treino de hoje?"
+    const val ACK = "Valeu! Bom treino."
 
     fun dayRest(day: String): String =
         "$day é descanso — sem treino planejado. Dorme bem hoje que conta. Quer ver a semana?"

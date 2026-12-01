@@ -1,6 +1,30 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 01/12/2026 (Coach v4 + upstream DeepSeek no proxy)
+**Atualizado:** 01/12/2026 (Fase 2: thread do dia + contexto v3 + parser conversacional)
+
+## Sessão 2026-12-01 — Fase 2: conversa do dia + contexto do dia (2a + 2b + parser)
+
+**Objetivo:** thread de hoje persistida e reidratada, histórico por dia, contexto do dia no prompt com consentimento v3 e porteira que não medicaliza "valeu".
+
+### Concluído
+
+- **Thread do dia (2a):** `ChatTurns.todayTurns/groupByDay/recentOfDay` puros (só `YOU`+`ANSWER` do dia, ascendente; dias recentes primeiro); `CoachViewModel.todayTurns` via `combine(consented, observeTurns, today, zoneId)` no fuso do perfil; abertura continua efêmera; `_exchanges` só em voo com `filterPersistedThread` sem duplicar; feed vira cabeçalho + anexo + timeline antes dos cards; "Conversas anteriores" agrupa por dia, exclui hoje, leitura + apagar, sem prometer memória do modelo.
+- **Contexto + consentimento v3 (2b):** `CONSENT_VERSION = 3` com copy explícita (pergunta atual + últimas do dia + resumo treino/prontidão; sem nome/mapa); `CoachRecentTurn`/`CoachFreeAnswerPrompt.recentTurns` (máx. 4, só dia, ≤500 chars); `HttpCoachApi` envia `recentTurns`; proxy insere como `user`/`assistant` no DeepSeek/OpenRouter mantendo `{title, body, bullets[]}`; revogar apaga e bloqueia; TTL/export preservados.
+- **Parser conversacional:** `SMALL_TALK` (bom dia/oi) e `ACK` (valeu/obrigado/ok) locais sem rede; "não entendi" → clarify; recusa médica só para tema médico/nutrição/plano novo; follow-up curto ("e amanhã?") → `ASK_SESSION` com o dia.
+- **Testes:** parser (small talk/ack/clarify/follow-up), `todayTurns`/agrupamento/recent, `recentTurns` no payload (só dia, ≤4), proxy com histórico, VM (thread, reopen, recent, small talk, 3 turnos), tela (timeline, sem duplicata, histórico por dia) e consentimento v2→v3. ADR 0074 criado; `PRD_COACH_CHAT` v0.3, `PRD_IA_COACH` v0.4 e este handoff atualizados.
+- **Gates:** `:core:domain:test`, `:core:data` coach, proxy `test`, `:app:testDebugUnitTest` (Coach), `assembleDebug`, `spotlessCheck`, `:app:detekt`, `:app:lintDebug` verdes; `koverVerify`/`check` completos no fecho.
+
+### Pendente
+
+- Reinstalar o APK com `./install.sh` (token) e validar no aparelho o teste dos 3 turnos + reabertura (conversa de hoje intacta, sem "15 s"/"motor", dark/light, 200%, TalkBack).
+- Rodar o eval de 30 cenários da Fase 0/2 e decidir Flash vs Pro/thinking para `ASK_COACHING`.
+- Fase 3 (hierarquia/chips) e `P1-12` (4 semanas de uso real).
+
+### Próximo
+
+1. Validar a Fase 2 no aparelho com o usuário 0.
+2. Eval de qualidade + decisão de modelo.
+3. Fase 3 (hierarquia/chips).
 
 ## Sessão 2026-12-01 — Fase 0: upstream DeepSeek no proxy
 

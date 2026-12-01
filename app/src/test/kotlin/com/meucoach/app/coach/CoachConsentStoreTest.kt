@@ -48,4 +48,18 @@ class CoachConsentStoreTest {
         store.grant()
         assertThat(store.isConsented()).isTrue()
     }
+
+    @Test
+    fun `a v2 consent does not cover the v3 day context`() {
+        context.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean("consented", true)
+            .putInt("consentVersion", 2)
+            .apply()
+
+        assertThat(store.isConsented()).isFalse()
+
+        store.grant()
+        assertThat(store.isConsented()).isTrue()
+    }
 }
