@@ -175,6 +175,7 @@ fun CoachScreen(
     var historyOpen by rememberSaveable { mutableStateOf(false) }
     var showReview by rememberSaveable { mutableStateOf(false) }
     var showProgress by rememberSaveable { mutableStateOf(false) }
+    var fallbackExpanded by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val feedScroll = rememberScrollState()
     var explainY by remember { mutableStateOf<Int?>(null) }
@@ -272,6 +273,8 @@ fun CoachScreen(
                             }
 
                             is CoachExplanationState.Fallback -> {
+                                val planBubbles = CoachBubbles.split(explanation.planRationale)
+                                val visible = if (fallbackExpanded) planBubbles else planBubbles.take(2)
                                 Column(
                                     verticalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
@@ -280,9 +283,20 @@ fun CoachScreen(
                                         testTag = "coach-fallback-reason",
                                     )
                                     CoachBubbleSequence(
-                                        texts = CoachBubbles.split(explanation.planRationale),
+                                        texts = visible,
                                         testTag = "coach-fallback-plan",
                                     )
+                                    if (planBubbles.size > 2) {
+                                        TextButton(
+                                            onClick = { fallbackExpanded = !fallbackExpanded },
+                                            modifier = Modifier.testTag("coach-fallback-plan-toggle"),
+                                        ) {
+                                            Text(
+                                                text = if (fallbackExpanded) "Mostrar menos" else "Ver detalhes",
+                                                color = McTheme.colors.accentText,
+                                            )
+                                        }
+                                    }
                                 }
                                 TextButton(
                                     onClick = onRetry,

@@ -46,19 +46,52 @@ object CoachPromptBuilder {
     }
 
     /**
-     * Counts the explain narrative may quote: total sessions and the
-     * per-type/per-status counts that exist in the weekly prompt. Nothing else
-     * is a computed count (COACH-10/U-1).
+     * Counts the explain narrative may quote: total sessions, per-type and
+     * per-status counts, plus every number printed in the rationale the model
+     * was asked to rewrite. Without the rationale numbers, the model echoes
+     * "2 semanas" or "127 min" from its own context and the validator rejects
+     * an honest answer (DeepSeek is especially literal).
      */
     fun allowedCounts(prompt: CoachPrompt): Set<Int> = buildSet {
         add(prompt.sessions.size)
         prompt.sessions.groupingBy { it.type }.eachCount().values.forEach(::add)
         prompt.sessions.groupingBy { it.status }.eachCount().values.forEach(::add)
+        addAll(rationaleNumbers(prompt.rationale).counts)
+    }
+
+    /** Minutes the narrative may quote, including every minute in the rationale. */
+    fun allowedMinutes(prompt: CoachPrompt): Set<Int> = buildSet {
+        addAll(prompt.sessions.mapNotNull { it.durationMin })
+        add(prompt.weeklyMinutes)
+        prompt.executedMinutes?.let(::add)
+        addAll(rationaleNumbers(prompt.rationale).minutes)
     }
 
     /** Share the explain narrative may quote, only when the prompt carries it. */
-    fun allowedPercents(prompt: CoachPrompt): Set<Int> = setOfNotNull(
-        prompt.adherenceRatio?.let { ratio -> (ratio * 100).roundToInt() },
+    fun allowedPercents(prompt: CoachPrompt): Set<Int> = buildSet {
+        prompt.adherenceRatio?.let { ratio -> add((ratio * 100).roundToInt()) }
+        addAll(rationaleNumbers(prompt.rationale).percents)
+    }
+
+    private data class RationaleNumbers(
+        val minutes: Set<Int> = emptySet(),
+        val percents: Set<Int> = emptySet(),
+        val counts: Set<Int> = emptySet(),
+    )
+
+    private fun rationaleNumbers(text: String): RationaleNumbers = RationaleNumbers(
+        minutes = CoachNumberPatterns.minutes.findAll(text)
+            .mapNotNull { it.groupValues[1].toIntOrNull() }
+            .toSet(),
+        percents = CoachNumberPatterns.percent.findAll(text)
+            .mapNotNull { it.groupValues[1].toIntOrNull() }
+            .toSet(),
+        counts = CoachNumberPatterns.bareNumber.findAll(text)
+            .mapNotNull { match ->
+                val raw = match.value.replace(',', '.')
+                raw.toDoubleOrNull()?.takeIf { it == it.toInt().toDouble() }?.toInt()
+            }
+            .toSet(),
     )
 
     private fun PlannedSession.toSummary(): CoachSessionSummary = CoachSessionSummary(

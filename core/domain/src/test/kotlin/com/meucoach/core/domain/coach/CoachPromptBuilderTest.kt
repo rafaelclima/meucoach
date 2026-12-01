@@ -58,4 +58,35 @@ class CoachPromptBuilderTest {
         val second = CoachPromptBuilder.build(plan(), inputsHash = "abc123")
         assertEquals(first, second)
     }
+
+    @Test
+    fun `numeros do rationale entram na allow-list e validam`() {
+        val prompt = CoachPromptBuilder.build(
+            plan().copy(
+                rationale = "Faltam 2 semanas para a prova. Na semana anterior você fez 127 min " +
+                    "e 75% do volume planejado.",
+            ),
+            inputsHash = "abc123",
+        )
+
+        assertTrue(2 in CoachPromptBuilder.allowedCounts(prompt))
+        assertTrue(127 in CoachPromptBuilder.allowedMinutes(prompt))
+        assertTrue(75 in CoachPromptBuilder.allowedPercents(prompt))
+
+        val allowed = CoachNumberAllowList(
+            minutes = CoachPromptBuilder.allowedMinutes(prompt),
+            percents = CoachPromptBuilder.allowedPercents(prompt),
+            counts = CoachPromptBuilder.allowedCounts(prompt),
+        )
+        val validated = CoachResponseValidator.validate(
+            raw = CoachRawResponse(
+                title = "Faltam 2 semanas",
+                body = "Você fez 127 min, 75% do volume planejado.",
+            ),
+            allowed = allowed,
+            forbiddenCodes = prompt.ruleIds.toSet(),
+        )
+
+        assertTrue(validated is CoachValidationResult.Valid)
+    }
 }

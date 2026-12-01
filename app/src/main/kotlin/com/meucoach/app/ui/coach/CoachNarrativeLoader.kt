@@ -91,9 +91,7 @@ internal class CoachNarrativeLoader(
                     val prompt = CoachPromptBuilder.build(plan, context.inputsHash)
                     val raw = api.explain(prompt, CoachKind.EXPLAIN)
                     if (!consent.value) return@collect
-                    val allowed = prompt.sessions.mapNotNull { it.durationMin }.toSet() +
-                        prompt.weeklyMinutes +
-                        listOfNotNull(prompt.executedMinutes)
+                    val allowed = CoachPromptBuilder.allowedMinutes(prompt)
                     val validated = CoachResponseValidator.validate(
                         raw,
                         allowed = CoachNumberAllowList(

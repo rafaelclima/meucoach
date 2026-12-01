@@ -561,17 +561,14 @@ class CoachViewModel @Inject constructor(
             return
         }
         val prompt = CoachPromptBuilder.build(context.plan, context.inputsHash)
-        val allowed = prompt.sessions.mapNotNull { it.durationMin }.toSet() +
-            prompt.weeklyMinutes +
-            listOfNotNull(prompt.executedMinutes)
         freeAnswer(
             FreeAnswerRequest(
                 parsed = parsed,
                 exchangeId = exchangeId,
                 contextHash = context.inputsHash,
-                allowedMinutes = allowed,
-                allowedPercents = emptySet(),
-                allowedCounts = planCounts(context.plan),
+                allowedMinutes = CoachPromptBuilder.allowedMinutes(prompt),
+                allowedPercents = CoachPromptBuilder.allowedPercents(prompt),
+                allowedCounts = CoachPromptBuilder.allowedCounts(prompt),
                 allowedDistancesKm = context.plan.sessions.mapNotNull { it.targets.distanceKm }.toSet(),
                 forbiddenCodes = prompt.ruleIds.toSet(),
                 engineContext = prompt.rationale,

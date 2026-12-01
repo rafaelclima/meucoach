@@ -732,11 +732,7 @@ private suspend fun attemptModel(
 }
 
 /** Token usage returned by the upstream; never contains prompt/response text. */
-internal data class ModelUsage(
-    val promptTokens: Int?,
-    val completionTokens: Int?,
-    val cacheHitTokens: Int?,
-) {
+internal data class ModelUsage(val promptTokens: Int?, val completionTokens: Int?, val cacheHitTokens: Int?) {
     fun logLine(): String = "prompt=${promptTokens ?: "-"} completion=${completionTokens ?: "-"} " +
         "cacheHit=${cacheHitTokens ?: "-"}"
 }

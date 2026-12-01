@@ -429,6 +429,29 @@ class CoachScreenTest {
     }
 
     @Test
+    fun `fallback longo comeca curto e expande os detalhes`() {
+        val rationale = "Primeira frase com detalhe suficiente para ocupar uma bolha inteira e nao ser " +
+            "engolida pela seguinte, mantendo o texto longo. " +
+            "Segunda frase com detalhe suficiente para ocupar outra bolha inteira e manter o texto longo. " +
+            "Terceira frase com detalhe suficiente para ocupar mais uma bolha inteira e garantir a expansao. " +
+            "Quarta frase com detalhe suficiente para aparecer somente depois de tocar em ver detalhes."
+        setContent(
+            explanation = CoachExplanationState.Fallback(
+                reason = "Resposta contém número fora do contexto: 2",
+                planRationale = rationale,
+            ),
+        )
+
+        compose.onNodeWithTag("coach-fallback-plan-toggle").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Quarta frase", substring = true).assertDoesNotExist()
+
+        compose.onNodeWithTag("coach-fallback-plan-toggle").performClick()
+
+        compose.onNodeWithText("Quarta frase", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Mostrar menos").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
     fun `proximo treino aparece no topo com o planejado`() {
         setContent(next = CoachNextUiState.Ready(trainingContext(monday.plusDays(1))))
 

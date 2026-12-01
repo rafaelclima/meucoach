@@ -13,12 +13,13 @@
 - **Política por kind (`DeepSeekPolicy`):** rotina usa o modelo rotineiro com thinking off; `ASK_COACHING` pode ser promovido por `DEEPSEEK_OPEN_MODEL`/`DEEPSEEK_OPEN_THINKING` sem mudar código. A decisão final é do eval, não do preço.
 - **Telemetria:** log de `upstream`, `model`, `status`, `thinking`, latência, `promptTokens`, `completionTokens` e `cacheHitTokens`, sem payload. Custo estimado por chamada e alerta mensal não bloqueante (`COACH_MONTHLY_BUDGET_USD`, default 10).
 - **Operação:** `/health` mostra os upstreams configurados; startup loga a cadeia e a política (sem chaves). `docker-compose.yml`/`.env.example` atualizados; ADR 0073 criado.
-- **Testes:** body DeepSeek, thinking, cadeia, política, usage/custo, budget e integração com servidor HTTP falso; suíte do proxy verde (`7` novos testes).
+- **Correção pós-aparelho (12:02):** o primeiro explain no DeepSeek voltou 200 (`877` prompt / `148` completion / `2,4 s`), mas o validador rejeitou com “número fora do contexto: 2” porque a allow-list do explain não cobria números impressos no próprio rationale (“Faltam 2 semanas”, “127 min”, “3/3”). `CoachPromptBuilder.allowedMinutes/Counts/Percents` agora derivam também do rationale; `answerWeek` usa as mesmas listas (fim do mismatch em ASK_WEEK). O fallback da explicação passou a mostrar 2 bolhas + “Ver detalhes” em vez do rationale inteiro.
+- **Testes:** body DeepSeek, thinking, cadeia, política, usage/custo, budget e integração com servidor HTTP falso; regressão de allow-list no `CoachPromptBuilderTest` e de fallback recolhido no `CoachScreenTest`. Suíte do proxy e suíte completa do app verdes.
 
 ### Gates
 
 - `./gradlew -p infra/coach-proxy test` verde.
-- App intocado nesta sessão (sem APK novo); a mudança é toda no proxy.
+- Após a correção de allow-list/fallback: `:app:testDebugUnitTest --no-parallel`, `:app:assembleDebug`, `:app:lintDebug`, `:app:koverVerify`, `check -x :app:testDebugUnitTest`, `spotlessCheck` e `:app:detekt` verdes.
 - Sem chave/payload/dado de saúde em log ou repo.
 
 ### Pendente

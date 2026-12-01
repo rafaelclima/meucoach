@@ -131,8 +131,9 @@ class DeepSeekProxyTest {
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         server.createContext("/") { exchange ->
             captured.set(exchange.requestBody.readBytes().decodeToString())
-            val response = """{"choices":[{"message":{"content":"{\"title\":\"T\",\"body\":\"B\",\"bullets\":[]}"}}],""" +
-                """"usage":{"prompt_tokens":100,"completion_tokens":20,"prompt_cache_hit_tokens":50}}"""
+            val response =
+                """{"choices":[{"message":{"content":"{\"title\":\"T\",\"body\":\"B\",\"bullets\":[]}"}}],""" +
+                    """"usage":{"prompt_tokens":100,"completion_tokens":20,"prompt_cache_hit_tokens":50}}"""
             val bytes = response.toByteArray()
             exchange.responseHeaders.add("Content-Type", "application/json")
             exchange.sendResponseHeaders(200, bytes.size.toLong())
