@@ -384,6 +384,7 @@ internal fun CoachQuickReplies(
     onReview: () -> Unit,
     onProgress: () -> Unit,
     onHistory: () -> Unit,
+    aiAvailable: Boolean = true,
     reviewAvailable: Boolean = false,
     progressAvailable: Boolean = false,
     historyAvailable: Boolean = false,
@@ -397,7 +398,9 @@ internal fun CoachQuickReplies(
                 .horizontalScroll(rememberScrollState())
                 .testTag("coach-quick-replies"),
         ) {
-            QuickChip(text = "Explica a semana", testTag = "coach-quick-explain", onClick = onExplain)
+            if (aiAvailable) {
+                QuickChip(text = "Explica a semana", testTag = "coach-quick-explain", onClick = onExplain)
+            }
             QuickChip(text = "Perdi treino", testTag = "coach-quick-missed", onClick = onMissed)
             QuickChip(text = "Tenho menos tempo", testTag = "coach-quick-less-time", onClick = onLessTime)
             QuickChip(text = "Ajustar semana", testTag = "coach-quick-adjust", onClick = onAdjust)
@@ -448,7 +451,7 @@ internal fun CoachHowItWorksSheet(onDismiss: () -> Unit, onRevoke: () -> Unit = 
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "O motor decide o treino; a IA só reescreve em linguagem de treinador. " +
+                    text = "As decisões de treino vêm do app; a IA só reescreve em linguagem de treinador. " +
                         "Sem IA, o plano continua igual. O histórico fica só neste aparelho e " +
                         "apaga ao desativar a IA.",
                 )

@@ -31,6 +31,7 @@ import com.meucoach.app.time.FakeTimeProvider
 import com.meucoach.app.time.TimeProvider
 import com.meucoach.app.ui.replan.LessTimeChange
 import com.meucoach.core.data.coach.CoachMemoryRepository
+import com.meucoach.core.data.coach.DisabledCoachApi
 import com.meucoach.core.data.coach.FakeCoachApi
 import com.meucoach.core.data.db.MeuCoachDatabase
 import com.meucoach.core.data.repository.ActivityRepository
@@ -287,11 +288,10 @@ class CoachViewModelTest {
     )
 
     private fun awaitSettled(vm: CoachViewModel): CoachExplanationState = runBlocking {
+        vm.loadExplanation()
         withTimeout(2000) {
             var state = vm.explanation.value
-            while (state is CoachExplanationState.Loading ||
-                (state is CoachExplanationState.Unavailable && consent.isConsented() && plans.value != null)
-            ) {
+            while (state is CoachExplanationState.Loading || state is CoachExplanationState.Unavailable) {
                 kotlinx.coroutines.delay(1)
                 state = vm.explanation.value
             }
@@ -593,6 +593,13 @@ class CoachViewModelTest {
     )
 
     @Test
+    fun `sem api configurada o coach nao se diz pronto`() {
+        val vm = viewModel(DisabledCoachApi())
+
+        assertThat(vm.aiAvailable).isFalse()
+    }
+
+    @Test
     fun `sem consentimento nao chama a api`(): Unit = runBlocking {
         plans.value = CoachPlanContext(plan(), "hash1")
         val api = FakeCoachApi(error = IOException("nao deveria chamar"))
@@ -600,6 +607,22 @@ class CoachViewModelTest {
 
         assertThat(vm.explanation.value).isInstanceOf(CoachExplanationState.Unavailable::class.java)
         assertThat(api.calls).isEqualTo(0)
+        assertThat(database.chatTurnDao().getAll()).isEmpty()
+    }
+
+    @Test
+    fun `sem pedido a abertura nao chama explain nem review`(): Unit = runBlocking {
+        consent.grant()
+        plans.value = CoachPlanContext(plan(), "hash1")
+        reviews.value = weeklyReview()
+        val api = FakeCoachApi(CoachRawResponse(title = "Foco", body = "Vamos manter os 30 min."))
+        val vm = viewModel(api)
+
+        assertThat(vm.explanation.value).isInstanceOf(CoachExplanationState.Unavailable::class.java)
+        assertThat(vm.reviewState.value).isInstanceOf(CoachReviewState.Unavailable::class.java)
+        assertThat(vm.review.value).isNotNull
+        assertThat(api.calls).isEqualTo(0)
+        assertThat(api.reviewCalls).isEqualTo(0)
         assertThat(database.chatTurnDao().getAll()).isEmpty()
     }
 
@@ -612,7 +635,7 @@ class CoachViewModelTest {
         assertThat(awaitSettled(vm)).isInstanceOf(CoachExplanationState.Ready::class.java)
         assertThat(api.calls).isEqualTo(1)
 
-        vm.retry()
+        vm.retryExplanation()
 
         runBlocking {
             withTimeout(2000) {
@@ -1145,11 +1168,10 @@ class CoachViewModelTest {
     }
 
     private fun awaitReviewSettled(vm: CoachViewModel): CoachReviewState = runBlocking {
+        vm.loadReview()
         withTimeout(2000) {
             var state = vm.reviewState.value
-            while (state is CoachReviewState.Loading ||
-                (state is CoachReviewState.Unavailable && consent.isConsented() && reviews.value != null)
-            ) {
+            while (state is CoachReviewState.Loading || state is CoachReviewState.Unavailable) {
                 kotlinx.coroutines.delay(1)
                 state = vm.reviewState.value
             }

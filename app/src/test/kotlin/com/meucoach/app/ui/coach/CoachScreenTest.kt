@@ -1,5 +1,7 @@
 package com.meucoach.app.ui.coach
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
@@ -17,6 +19,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.Density
 import com.meucoach.app.application.ReplanChangeKind
 import com.meucoach.app.coach.CoachGuardsContext
 import com.meucoach.app.coach.CoachNextContext
@@ -459,8 +462,11 @@ class CoachScreenTest {
         )
 
         compose.onNodeWithText("Hoje · Rodagem · 25 min").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Planejado: Ritmo forte · 35 min.").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithTag("coach-next-planned").assertExists()
+        compose.onNodeWithText("Ajustado para fácil. Falta seu check-in de hoje.", substring = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+        compose.onNodeWithTag("coach-next-motive").assertExists()
+        compose.onNodeWithTag("coach-next-planned").assertDoesNotExist()
     }
 
     @Test
@@ -481,7 +487,8 @@ class CoachScreenTest {
         )
 
         compose.onNodeWithText("Hoje · Descanso").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Descanso prescrito", substring = true)
+        compose.onNodeWithTag("coach-next-checkin").assertDoesNotExist()
+        compose.onNodeWithText("Dia de cuidado: o corpo pede descanso.", substring = true)
             .performScrollTo()
             .assertIsDisplayed()
     }
@@ -532,7 +539,7 @@ class CoachScreenTest {
     }
 
     @Test
-    fun `prontidao alta aparece com rotulo e score`() {
+    fun `coach nao repete o score de prontidao no anexo`() {
         setContent(
             next = CoachNextUiState.Ready(
                 trainingContext(
@@ -543,8 +550,9 @@ class CoachScreenTest {
             ),
         )
 
-        compose.onNodeWithTag("coach-next-readiness").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Prontidão alta · 82/100.").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("coach-next-card").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("coach-next-readiness").assertDoesNotExist()
+        compose.onNodeWithText("82/100", substring = true).assertDoesNotExist()
     }
 
     @Test
@@ -565,9 +573,7 @@ class CoachScreenTest {
             ),
         )
 
-        compose.onNodeWithText("ainda não medida", substring = true)
-            .performScrollTo()
-            .assertIsDisplayed()
+        compose.onNodeWithText("ainda não medida", substring = true).assertDoesNotExist()
         compose.onNodeWithText("Prontidão Moderada", substring = true).assertDoesNotExist()
     }
 
@@ -778,11 +784,12 @@ class CoachScreenTest {
         today = monday,
         hasPlan = true,
         hasProfile = true,
+        athleteName = "Rafael",
         prescription = prescription,
         readiness = readiness,
         hasCheckIn = hasCheckIn,
         sleepMinutes = sleepMinutes,
-        todaySession = todaySession,
+        todaySession = todaySession ?: session(date).takeIf { date == monday },
         importedToday = importedToday,
     )
 
@@ -1091,15 +1098,66 @@ class CoachScreenTest {
     }
 
     @Test
+    fun `sem api configurada o header diz plano no aparelho`() {
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                CoachScreen(
+                    consented = true,
+                    aiAvailable = false,
+                    showConsent = false,
+                    explanation = CoachExplanationState.Unavailable,
+                    onGrant = {},
+                    onDismiss = {},
+                    onRevoke = {},
+                    onRetry = {},
+                )
+            }
+        }
+
+        compose.onNodeWithText("plano no aparelho").assertIsDisplayed()
+        compose.onNodeWithTag("coach-quick-explain").assertDoesNotExist()
+    }
+
+    @Test
+    fun `sem api e sem consentimento nao convida para ligar`() {
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                CoachScreen(
+                    consented = false,
+                    aiAvailable = false,
+                    showConsent = true,
+                    explanation = CoachExplanationState.Unavailable,
+                    onGrant = {},
+                    onDismiss = {},
+                    onRevoke = {},
+                    onRetry = {},
+                )
+            }
+        }
+
+        compose.onNodeWithTag("coach-ai-invite").assertDoesNotExist()
+        compose.onNodeWithTag("coach-ai-unavailable").assertIsDisplayed()
+    }
+
+    @Test
+    fun `header e composer expoem descricoes de TalkBack`() {
+        setContent(consented = true)
+
+        compose.onNodeWithContentDescription("Como funciona o Coach").assertExists()
+        compose.onNodeWithContentDescription("Digite sua mensagem para o Coach").assertExists()
+        compose.onNodeWithContentDescription("Enviar mensagem").assertExists()
+    }
+
+    @Test
     fun `chat header abre como funciona sem tecnices no corpo`() {
         setContent()
 
         compose.onNodeWithTag("coach-chat-header").assertIsDisplayed()
-        compose.onNodeWithText("tudo certo").assertIsDisplayed()
+        compose.onNodeWithText("IA ligada").assertIsDisplayed()
         compose.onNodeWithText("IA ativa").assertDoesNotExist()
         compose.onNodeWithTag("coach-chat-info").performClick()
         compose.onNodeWithTag("coach-how-it-works-sheet").assertIsDisplayed()
-        compose.onNodeWithText("O motor decide o treino", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("As decisões de treino vêm do app", substring = true).assertIsDisplayed()
         compose.onNodeWithText("IA ativa neste aparelho.", substring = true).assertIsDisplayed()
         compose.onNodeWithTag("coach-how-it-works-close").performClick()
         compose.onNodeWithTag("coach-how-it-works-sheet").assertDoesNotExist()
@@ -1135,7 +1193,7 @@ class CoachScreenTest {
         setContent(next = CoachNextUiState.Ready(trainingContext(monday.plusDays(1))))
 
         compose.onAllNodesWithTag("coach-chat-opening").onFirst().performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Amanhã tem rodagem, 30 min", substring = true)
+        compose.onNodeWithText("Amanhã · Planejado: Rodagem · 30 min")
             .performScrollTo()
             .assertIsDisplayed()
     }
@@ -1163,14 +1221,14 @@ class CoachScreenTest {
     }
 
     @Test
-    fun `quick reply explica semana emite pergunta e pede retry`() {
-        var retried = 0
+    fun `quick reply explica semana emite pergunta e pede a explicacao`() {
+        var explained = 0
         val echoes = mutableListOf<String>()
-        setContent(onRetry = { retried++ }, onEchoQuestion = { echoes += it })
+        setContent(onExplain = { explained++ }, onEchoQuestion = { echoes += it })
 
         compose.onNodeWithTag("coach-quick-explain").performScrollTo().performClick()
         assertThat(echoes).containsExactly("Pode explicar minha semana?")
-        assertThat(retried).isEqualTo(1)
+        assertThat(explained).isEqualTo(1)
     }
 
     @Test
@@ -1218,37 +1276,36 @@ class CoachScreenTest {
     }
 
     @Test
-    fun `importacao de hoje mostra system turn de carga`() {
+    fun `importacao de hoje nao vira mensagem no feed`() {
         setContent(next = CoachNextUiState.Ready(trainingContext(importedToday = true)))
 
-        compose.onNodeWithTag("coach-system-import").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithTag("coach-import-ack").performScrollTo().assertTextContains(
-            "Já entrou na carga",
-            substring = true,
-        )
+        compose.onNodeWithTag("coach-system-import").assertDoesNotExist()
+        compose.onNodeWithTag("coach-import-ack").assertDoesNotExist()
+        compose.onNodeWithText("Recebi sua corrida", substring = true).assertDoesNotExist()
     }
 
     @Test
-    fun `treino feito mostra system turn comemorando`() {
+    fun `treino feito aparece na abertura sem system turn`() {
         setContent(next = CoachNextUiState.Ready(trainingContext(todaySession = doneSession())))
 
-        compose.onNodeWithTag("coach-system-done").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithTag("coach-done-cheer").performScrollTo().assertTextContains(
-            "Boa! Treino concluído.",
+        compose.onNodeWithTag("coach-chat-opening").assertTextContains(
+            "Treino de hoje concluído",
             substring = true,
         )
-    }
-
-    @Test
-    fun `treino pendente nao mostra system turn de conclusao`() {
-        setContent(next = CoachNextUiState.Ready(trainingContext()))
-
         compose.onNodeWithTag("coach-system-done").assertDoesNotExist()
         compose.onNodeWithTag("coach-done-cheer").assertDoesNotExist()
     }
 
     @Test
-    fun `check-in feito mostra system turn com resposta curta`() {
+    fun `treino pendente nao mostra conclusao`() {
+        setContent(next = CoachNextUiState.Ready(trainingContext()))
+
+        compose.onNodeWithTag("coach-chat-opening").assertTextContains("Hoje é descanso", substring = true)
+        compose.onNodeWithTag("coach-system-done").assertDoesNotExist()
+    }
+
+    @Test
+    fun `check-in feito aparece na abertura sem system turn`() {
         setContent(
             next = CoachNextUiState.Ready(
                 trainingContext(
@@ -1261,27 +1318,48 @@ class CoachScreenTest {
             ),
         )
 
-        compose.onNodeWithTag("coach-system-checkin").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Check-in feito", substring = true).performScrollTo().assertIsDisplayed()
-        compose.onNodeWithTag("coach-checkin-ack").performScrollTo().assertTextContains(
-            "como planejado",
-            substring = true,
-        )
-    }
-
-    @Test
-    fun `sem check-in nao mostra system turn`() {
-        setContent(next = CoachNextUiState.Ready(trainingContext(date = monday)))
-
+        compose.onAllNodesWithTag("coach-chat-opening").onFirst()
+            .assertTextContains("Check-in feito", substring = true)
         compose.onNodeWithTag("coach-system-checkin").assertDoesNotExist()
         compose.onNodeWithTag("coach-checkin-ack").assertDoesNotExist()
     }
 
     @Test
-    fun `abertura de prova fala boa prova`() {
-        setContent(next = CoachNextUiState.Ready(raceContext(monday.plusDays(1))))
+    fun `sem check-in a abertura pede check-in`() {
+        setContent(next = CoachNextUiState.Ready(trainingContext(date = monday)))
 
-        compose.onNodeWithTag("coach-chat-opening").assertTextContains("dia de prova", substring = true)
+        compose.onNodeWithTag("coach-chat-opening").assertTextContains("check-in", substring = true)
+        compose.onNodeWithTag("coach-system-checkin").assertDoesNotExist()
+    }
+
+    @Test
+    fun `abertura e anexo sobrevivem a fonte 200 porcento`() {
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(1f, 2f)) {
+                McTheme(darkTheme = true) {
+                    CoachScreen(
+                        consented = true,
+                        showConsent = false,
+                        explanation = CoachExplanationState.Unavailable,
+                        onGrant = {},
+                        onDismiss = {},
+                        onRevoke = {},
+                        onRetry = {},
+                        next = CoachNextUiState.Ready(trainingContext(date = monday)),
+                    )
+                }
+            }
+        }
+
+        compose.onAllNodesWithTag("coach-chat-opening").onFirst().assertIsDisplayed()
+        compose.onNodeWithTag("coach-next-card").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun `abertura de prova fala boa prova`() {
+        setContent(next = CoachNextUiState.Ready(raceContext(monday)))
+
+        compose.onNodeWithTag("coach-chat-opening").assertTextContains("Boa prova", substring = true)
     }
 
     @Test
@@ -1376,7 +1454,7 @@ class CoachScreenTest {
         )
 
         compose.onNodeWithTag("coach-reference").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Referência do motor", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Referência do treino", substring = true).performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Ritmo: entre 6:04 e 6:32 por km", substring = true).performScrollTo()
             .assertIsDisplayed()
     }
@@ -1445,11 +1523,7 @@ class CoachScreenTest {
     }
 
     private fun setContent(
-        explanation: CoachExplanationState = CoachExplanationState.Ready(
-            title = "Semana atual",
-            body = "Plano da semana.",
-            bullets = emptyList(),
-        ),
+        explanation: CoachExplanationState = CoachExplanationState.Unavailable,
         next: CoachNextUiState = CoachNextUiState.Hidden,
         guards: CoachGuardsUiState = CoachGuardsUiState.Hidden,
         progress: CoachProgressUiState = CoachProgressUiState.Hidden,
@@ -1470,6 +1544,7 @@ class CoachScreenTest {
         onReplanAccept: () -> Unit = {},
         onReplanUndo: () -> Unit = {},
         onRetry: () -> Unit = {},
+        onExplain: () -> Unit = {},
     ) {
         compose.setContent {
             McTheme(darkTheme = true) {
@@ -1481,6 +1556,7 @@ class CoachScreenTest {
                     onDismiss = {},
                     onRevoke = {},
                     onRetry = onRetry,
+                    onExplain = onExplain,
                     next = next,
                     onNextCheckIn = {},
                     onNextRetry = {},

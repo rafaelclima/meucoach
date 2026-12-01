@@ -1,6 +1,6 @@
 # ROADMAP.md — MeuCoach
 
-**Versão:** 1.106 · **Data:** 30/11/2026 · **Mudança:** UI/UX do Hoje validada no aparelho pelo usuário 0 (P1 + lote P2, tudo ok; sem regressão, sem mudança de código). **PRD do Hoje encerrada: 20/20 implementado e validado.** Nenhuma regra fisiológica nova; `weekly-plan-v12`/`daily-prescription-v9`/`macro-plan-v2` inalterados.
+**Versão:** 1.107 · **Data:** 30/11/2026 · **Mudança:** correção visual do bloco de previsão da prova (linha "Meta × previsão" com gap mínimo e valor à direita; confiança via `McConfidenceBadge`), após a validação da UI/UX do Hoje no aparelho. **PRD do Hoje encerrada: 20/20 implementado e validado.** Nenhuma regra fisiológica nova; `weekly-plan-v12`/`daily-prescription-v9`/`macro-plan-v2` inalterados.
 
 > Sem prazo. O critério é qualidade e confiança, não velocidade. Cada fase termina com build verde, testes e documentação atualizada.
 
@@ -382,7 +382,7 @@ Fluxo completo com dados reais; 4 semanas de uso; ajuste de pesos e paces.
 
 ### P1-18 · IA Coach (fora dos ciclos 1–4)
 
-**Status:** concluído no MVP em 18/11/2026 e ampliado até 26/11/2026 (3.1 + 3.2 + 3.3-A/B/C + Room v22 + histórico + goldens da bar + input livre + conversa aberta + dossiê do executado + lembrete fiel + docs da Fatia 7). **Pendente:** redeploy do proxy no Dokploy com os prompts novos e validação no aparelho com token (Fatia 8); nada disso é substituível por teste JVM.
+**Status:** concluído no MVP em 18/11/2026 e ampliado até 01/12/2026 (3.1 + 3.2 + 3.3-A/B/C + Room v22 + histórico + goldens da bar + input livre + conversa aberta + dossiê do executado + lembrete fiel + docs da Fatia 7 + aba Coach v4 + upstream DeepSeek). **Pendente:** redeploy do proxy no Dokploy com `DEEPSEEK_API_KEY` (chave já cadastrada), eval de 30 cenários e validação no aparelho com token; nada disso é substituível por teste JVM.
 
 - [x] Proxy stateless no Dokploy, `X-Coach-Token`, cadeia com fallback e sem log de payload ([ADR 0051](adr/0051-ia-coach-proxy.md)).
 - [x] Aba central Coach, opt-in/revogação, explicação da semana com validação e fallback determinístico.
@@ -396,6 +396,9 @@ Fluxo completo com dados reais; 4 semanas de uso; ajuste de pesos e paces.
 - [x] F3-bolhas (20/11/2026): `CoachBubbles` puro (≤140, palavra inteira, pergunta final), explicação/revisão em bolhas, “Ver números” para review/progresso, observações sempre no anexo, fallback sem duplicação, header “motor no comando”, chips com end-padding, histórico sem “Conversa” duplicada e composer de uma linha. 131 testes do Coach + gates verdes.
 - [x] Coach v2 estilo WhatsApp (20/11/2026): feed sem os três cartões grandes, anexo compacto do dia, travas só quando existem, replan via quick replies (card removido), explicação recolhida em 3 bolhas + “Ver detalhes”, retrovisor sob demanda (revisão/evolução no feed, histórico em sheet) e sem avatares repetidos. 133 testes do Coach verdes.
 - [x] Coach v3 (20/11/2026, validada no aparelho via adb): ecos deduplicados, chip “Retrovisor” rolando até o prompt, fade suavizado e acentos da IA após redeploy. Spec em `docs/HANDOFF_COACH_V3.md`.
+- [x] Coach v4 — abertura mínima e IA sob demanda (01/12/2026): abertura determinística com nome + check-in + plano do dia, anexo compacto (título + duração + motivo + CTA), `explain`/`review` só ao pedir, zero chamadas de IA no primeiro paint, remoção das linhas de sistema de check-in/treino/importação, status honesto no header e varredura de “15 s”/“motor”/“tudo certo”; testes de abertura, anexo e zero chamadas verdes. Próxima fase: DeepSeek + thread do dia.
+- [x] Upstream DeepSeek (01/12/2026): cadeia DeepSeek → Go → OpenRouter, `deepseek-flash` com thinking desligado por padrão, política por kind (`ASK_COACHING` promovível por env), telemetria de tokens/custo, alerta mensal não bloqueante, `/health` com upstreams e ADR 0073; 7 testes novos do proxy verdes ([ADR 0073](adr/0073-deepseek-coach-upstream.md)).
+- [ ] Redeploy do proxy com `DEEPSEEK_API_KEY` + eval de 30 cenários (Fase 0) e validação da conversa do dia no aparelho (Fase 2).
 - [ ] Validação visual do card Ready/histórico real no build com token; depois, pós-MVP (input livre, memória em prompt, “quero mais tempo”).
 - [x] ADR 0056 proposto (21/11/2026): input livre digitado com parser determinístico local, validador estendido, `You` persistido em `chat_turns` v22 futura e `System` efêmero ([ADR 0056](adr/0056-coach-free-input.md)).
 - [x] ADR 0056 fatia 2 (21/11/2026): `FreeInputParser` puro em `core:domain` (7 intents, slots dia/minutos, escopo antes de slot, `ASK_CLARIFY` em ambíguo/sem-número, 20 testes verdes, `check` + `spotlessCheck` verdes).

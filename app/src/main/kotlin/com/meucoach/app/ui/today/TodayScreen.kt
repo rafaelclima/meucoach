@@ -1480,7 +1480,7 @@ private fun CheckInCard(done: Boolean, onCheckInClick: () -> Unit) {
                     text = if (done) {
                         "Sono, fadiga, dor e estresse registrados."
                     } else {
-                        "15 s para calibrar sono, fadiga, dor e estresse."
+                        "Calibre sono, fadiga, dor e estresse."
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.textSecondary,

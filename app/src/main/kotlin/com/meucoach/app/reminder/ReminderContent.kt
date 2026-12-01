@@ -44,7 +44,7 @@ object ReminderContent {
             id = CHECK_IN_ID,
             kind = ReminderKind.CHECK_IN,
             title = "Check-in de hoje",
-            body = "15 s para registrar sono, energia e dor antes do treino. " +
+            body = "Registre sono, energia e dor antes do treino. " +
                 "Isso ajusta a leitura da sua prontidão.",
             deepLink = DEEP_LINK_CHECK_IN,
         )

@@ -244,6 +244,8 @@ Evidência atual (26/11/2026, após D3–D6, Fatias 1–7 e correção de 200%):
 - `ReplanSuggestionStoreTest`: recusa por semana/versão/hash, supressão por dia, clear e reset.
 - `CoachViewModelTest`/`CoachScreenTest` (3.3-A; P1-08 sem selo): ação rápida avalia T3, aceite/undo na aba Coach, ausência de semana, sheet de diff sem selo de versão (headline preservada) e “Desfazer” após aplicar.
 - `CoachNextLabelsTest`/`CoachOpeningLabelsTest`/`CoachScreenTest` (voz única): títulos canônicos do motor já em fala de corredor (`Rodagem`, `Intervalado`, `Subidas`, `Acelerações curtas`); headline/abertura sem camada de tradução.
+- `CoachViewModelTest`/`CoachScreenTest`/`CoachOpeningLabelsTest` (v4, 01/12/2026): abertura determinística com nome/check-in/plano, anexo compacto (título + duração + motivo + CTA), zero chamadas de `explain`/`review` na abertura, explicação/revisão só sob demanda, header “IA ligada” só com API configurada, sem “15 s”/“motor”/“tudo certo”, sem system turns de check-in/treino/importação, fonte 200% e descrições de TalkBack do header/composer.
+- `infra/coach-proxy` (DeepSeek, 01/12/2026): corpo DeepSeek com thinking desligado/ligado, cadeia DeepSeek → Go → OpenRouter, política `ASK_COACHING`, parse de `usage`, estimativa de custo/budget e integração com servidor HTTP falso; rodar com `./gradlew -p infra/coach-proxy test`.
 - `SessionTitleUpgradesTest` + `TrainingPlanRepositoryTest` (reparo): legado mapeia 1:1, atual passa direto, `retitleLegacySessions` só toca `PLANNED`, histórico intacto e idempotente.
 - `CoachViewModelTest` (ADR 0056): mensagem digitada roteia por intent (determinísticas sem rede; semana/revisão via `free-answer` validado e gravado como `ANSWER`; ajuste via replan existente), fora-escopo cai em fallback honesto, sem consentimento ignora e retry não duplica a pergunta.
 - `CoachScreenTest` (ADR 0056): composer habilitado com opt-in (envia como eco + callback, descrições de TalkBack), dica sem opt-in, bolhas da resposta livre e fallback com tentar de novo.
@@ -488,6 +490,8 @@ artifacts. Não há dados de saúde nas imagens (fixture sintética).
 Goldens de C3-06: `profile-race-{dark,light}` e `today-race-{dark,light,narrow-dark}` foram regravados com o bloco “Referência da meta” e os mesmos fixtures sintéticos.
 
 Goldens de D6-B (ADR 0036): os mesmos `profile-race-{dark,light}` e `today-race-{dark,light,narrow-dark}` foram regravados com o bloco “Previsão de referência” (tempo, faixa, confiança, fonte e aviso de não garantia), ainda com fixtures sintéticos.
+
+Correção visual da previsão (30/11/2026): `profile-race-{dark,light}` e `today-race-{dark,light}` regravados com a linha “Meta × previsão” sem colisão (gap mínimo de 12 dp, valor à direita) e confiança via `McConfidenceBadge`; `today-race-narrow-dark` intacto (bloco fora do viewport). Regressão: `RaceEventSectionTest` compara os bounds de `race-prediction-gap-label` e `race-prediction-gap` (≥11 dp) e exige `race-prediction-confidence`.
 
 Goldens de FR-010: `activity-comparison-{dark,light}` e `activity-comparison-free-dark` capturam o card isolado (tema escuro/claro e treino livre).
 

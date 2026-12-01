@@ -239,6 +239,33 @@ class CoachNextLabelsTest {
         assertThat(CoachNextLabels.readinessLevel(context)).isNull()
     }
 
+    @Test
+    fun `motivo do anexo compacto so aparece quando ha ajuste ou bloqueio`() {
+        val kept = context(
+            subject = CoachNextSubject.Training(session(monday)),
+            prescription = prescription(adjustment = PrescriptionAdjustment.KEEP),
+        )
+        assertThat(CoachNextLabels.motiveLine(kept)).isNull()
+
+        val adjusted = context(
+            subject = CoachNextSubject.Training(session(monday)),
+            prescription = prescription(
+                adjustment = PrescriptionAdjustment.DOWNGRADE,
+                reason = QualityBlockReason.SUBJECTIVE_MISSING,
+            ),
+        )
+        assertThat(CoachNextLabels.motiveLine(adjusted))
+            .isEqualTo("Ajustado para fácil. Falta seu check-in de hoje.")
+
+        val future = context()
+        assertThat(CoachNextLabels.motiveLine(future))
+            .isEqualTo("Planejado; a confirmação sai no check-in da manhã.")
+
+        val todayWithoutDecision = context(subject = CoachNextSubject.Training(session(monday)))
+        assertThat(CoachNextLabels.motiveLine(todayWithoutDecision))
+            .isEqualTo("A decisão de hoje sai depois do check-in.")
+    }
+
     private fun context(
         subject: CoachNextSubject? = CoachNextSubject.Training(session(monday.plusDays(1))),
         prescription: DailyPrescription? = null,

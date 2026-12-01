@@ -9,6 +9,7 @@ import com.meucoach.core.domain.prescription.PrescriptionTargets
 import com.meucoach.core.domain.prescription.SessionStatus
 import com.meucoach.core.domain.prescription.TargetKind
 import com.meucoach.core.domain.prescription.WorkoutType
+import com.meucoach.core.model.CompletionEvidence
 import com.meucoach.core.model.DataConfidence
 import com.meucoach.core.model.RaceDistance
 import com.meucoach.core.model.RaceEvent
@@ -26,11 +27,13 @@ class CoachOpeningLabelsTest {
     private val monday = LocalDate.of(2026, 11, 16)
 
     @Test
-    fun `saudacao varia com a hora`() {
+    fun `saudacao varia com a hora e usa o nome quando existe`() {
         assertThat(CoachOpeningLabels.greeting(8)).isEqualTo("Bom dia!")
         assertThat(CoachOpeningLabels.greeting(15)).isEqualTo("Boa tarde!")
         assertThat(CoachOpeningLabels.greeting(22)).isEqualTo("Boa noite!")
         assertThat(CoachOpeningLabels.greeting(4)).isEqualTo("Boa noite!")
+        assertThat(CoachOpeningLabels.greeting(8, "Rafael")).isEqualTo("Bom dia, Rafael.")
+        assertThat(CoachOpeningLabels.greeting(8, "  ")).isEqualTo("Bom dia!")
     }
 
     @Test
@@ -38,7 +41,7 @@ class CoachOpeningLabelsTest {
         val text = CoachOpeningLabels.opening(raceContext(monday), 8)
 
         assertThat(text).contains("dia de prova")
-        assertThat(text).contains("boa prova")
+        assertThat(text).contains("Boa prova")
     }
 
     @Test
@@ -49,28 +52,41 @@ class CoachOpeningLabelsTest {
     }
 
     @Test
-    fun `vespera de treino mostra o planejado`() {
+    fun `dia de descanso nao antecipa o treino de amanha`() {
         val text = CoachOpeningLabels.opening(trainingContext(date = monday.plusDays(1)), 20)
 
-        assertThat(text).contains("Amanhã tem rodagem, 30 min")
+        assertThat(text).contains("Hoje é descanso")
+        assertThat(text).doesNotContain("Amanhã tem")
     }
 
     @Test
-    fun `hoje sem check-in e sem prescricao pede check-in`() {
+    fun `hoje sem check-in pede check-in`() {
         val text = CoachOpeningLabels.opening(trainingContext(date = monday), 8)
 
         assertThat(text).contains("check-in")
-        assertThat(text).doesNotContain("Planejado:")
+        assertThat(text).doesNotContain("Rodagem")
     }
 
     @Test
-    fun `hoje com prescricao mantem abertura curta`() {
+    fun `hoje com check-in feito mantem abertura curta`() {
         val text = CoachOpeningLabels.opening(
-            trainingContext(date = monday, prescription = prescription()),
+            trainingContext(date = monday, prescription = prescription(), hasCheckIn = true),
             8,
         )
 
-        assertThat(text).contains("Bora ver o que importa?")
+        assertThat(text).contains("Check-in feito")
+        assertThat(text).doesNotContain("Rodagem")
+        assertThat(text).doesNotContain("Bora ver o que importa?")
+    }
+
+    @Test
+    fun `treino concluido aparece na abertura`() {
+        val text = CoachOpeningLabels.opening(
+            trainingContext(date = monday, session = doneSession()),
+            8,
+        )
+
+        assertThat(text).contains("Treino de hoje concluído")
     }
 
     @Test
@@ -79,8 +95,10 @@ class CoachOpeningLabelsTest {
             raceContext(monday),
             raceContext(monday.plusDays(1)),
             trainingContext(date = monday),
+            trainingContext(date = monday, hasCheckIn = true),
+            trainingContext(date = monday, prescription = prescription(), hasCheckIn = true),
+            trainingContext(date = monday, session = doneSession()),
             trainingContext(date = monday.plusDays(1)),
-            trainingContext(date = monday, prescription = prescription()),
         )
 
         contexts.forEach { context ->
@@ -91,23 +109,20 @@ class CoachOpeningLabelsTest {
         }
     }
 
-    private fun trainingContext(date: LocalDate, prescription: DailyPrescription? = null) = CoachNextContext(
-        subject = CoachNextSubject.Training(
-            PlannedSession(
-                date = date,
-                type = WorkoutType.EASY,
-                title = "Rodagem",
-                durationMin = 30,
-                rationale = "Base.",
-                ruleIds = listOf("R-ZONE-01"),
-                evidenceIds = listOf("EV-SEILER-2010"),
-                status = SessionStatus.PLANNED,
-            ),
-        ),
+    private fun trainingContext(
+        date: LocalDate,
+        prescription: DailyPrescription? = null,
+        hasCheckIn: Boolean = false,
+        session: PlannedSession = session(date),
+    ) = CoachNextContext(
+        subject = CoachNextSubject.Training(session),
         today = monday,
         hasPlan = true,
         hasProfile = true,
+        athleteName = "Rafael",
         prescription = prescription,
+        hasCheckIn = hasCheckIn,
+        todaySession = session.takeIf { it.date == monday },
     )
 
     private fun raceContext(date: LocalDate) = CoachNextContext(
@@ -123,6 +138,23 @@ class CoachOpeningLabelsTest {
         today = monday,
         hasPlan = true,
         hasProfile = true,
+        athleteName = "Rafael",
+    )
+
+    private fun session(date: LocalDate) = PlannedSession(
+        date = date,
+        type = WorkoutType.EASY,
+        title = "Rodagem",
+        durationMin = 30,
+        rationale = "Base.",
+        ruleIds = listOf("R-ZONE-01"),
+        evidenceIds = listOf("EV-SEILER-2010"),
+        status = SessionStatus.PLANNED,
+    )
+
+    private fun doneSession() = session(monday).copy(
+        status = SessionStatus.DONE,
+        completionEvidence = CompletionEvidence.MANUAL,
     )
 
     private fun prescription() = DailyPrescription(

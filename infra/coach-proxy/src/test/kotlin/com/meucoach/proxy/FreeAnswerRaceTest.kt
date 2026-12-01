@@ -42,6 +42,7 @@ class FreeAnswerRaceTest {
                 url = "http://127.0.0.1:${server.address.port}/",
                 key = "key",
                 models = listOf("mimo-v2.6-flash", "glm-5.3-flash"),
+                provider = UpstreamProvider.GO,
             )
             val started = System.nanoTime()
             val result = tryModels(

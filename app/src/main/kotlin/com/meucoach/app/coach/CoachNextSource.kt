@@ -46,6 +46,8 @@ data class CoachNextContext(
     val today: LocalDate,
     val hasPlan: Boolean,
     val hasProfile: Boolean,
+    /** Local display name from the profile; never sent to the proxy. */
+    val athleteName: String? = null,
     val prescription: DailyPrescription? = null,
     /** Prescription of [today], independent of which subject the next card points to. */
     val todayPrescription: DailyPrescription? = null,
@@ -86,6 +88,7 @@ class RoomCoachNextSource @Inject constructor(
         val subject: CoachNextSubject?,
         val hasPlan: Boolean,
         val hasProfile: Boolean,
+        val athleteName: String?,
         val readiness: ReadinessResult,
         val hasCheckIn: Boolean,
         val sleepMinutes: Int?,
@@ -107,6 +110,7 @@ class RoomCoachNextSource @Inject constructor(
             today = today,
             hasPlan = hasPlan,
             hasProfile = hasProfile,
+            athleteName = athleteName,
             prescription = prescription,
             todayPrescription = todayPrescription,
             todayExecution = toExecution(todaySession, todayActivity, todayExecutionRow, todayPrescription),
@@ -219,6 +223,7 @@ class RoomCoachNextSource @Inject constructor(
                     subject = next?.subject,
                     hasPlan = plan != null,
                     hasProfile = profile != null,
+                    athleteName = profile?.name?.trim()?.takeIf { it.isNotEmpty() },
                     readiness = readinessResult(checkIn, dailyMetrics, today),
                     hasCheckIn = checkIn != null,
                     sleepMinutes = inputs.sleep?.durationMin,

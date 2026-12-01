@@ -1,6 +1,6 @@
 # PRD — Coach como Conversa (chat com treinador)
 
-**Versão:** 0.1 · **Data:** 20/11/2026 · **Status:** proposta para execução
+**Versão:** 0.2 · **Data:** 01/12/2026 · **Status:** v4 implementada (abertura mínima + IA sob demanda); DeepSeek upstream implementado no proxy (deploy/eval pendentes); conversa do dia, contexto/consentimento v3 e hierarquia no plano de execução.
 **Base:** `docs/PRD_IA_COACH.md` (contrato IA) + `docs/PRD_EVOLUCAO_COACH.md` (F1–F4) + `docs/VISAO_PRODUTO_IA_COACH_CORRIDA.md` (visão original) + código
 **Fonte verdade:** código + `docs/SPORTS_SCIENCE.md`. Este PRD não muda ciência, motor ou schema. Ele muda **a cara da aba Coach**.
 **Objetivo:** sair de "dashboard que repete o app" para **"conversa no WhatsApp com meu treinador"** — o feeling planejado desde o início.
@@ -380,6 +380,41 @@ empilhados. A v2 muda a **hierarquia**, não o motor:
 **Próxima revisão (v3):** deduplicar ecos do rodapé (mesmo chip tocado duas vezes),
 deixar um chip “Retrovisor” sempre alcançável, suavizar o fade do último quick reply e
 verificar a acentuação da IA. Spec e prompt em `docs/HANDOFF_COACH_V3.md`.
+
+### v4 — conversa mínima (01/12/2026, implementada na Fase 1a)
+
+O feedback do usuário 0 foi direto: abrir o Coach ainda parecia abrir um relatório.
+A tela chamava `explain` e `review` sozinha, mostrava a explicação da semana no
+primeiro paint, repetia prontidão/planejado do Hoje, usava uma saudação genérica e
+um status fixo (`"tudo certo"`). A v4 corrige a **iniciativa** e a **hierarquia**,
+sem mudar motor, schema ou ciência.
+
+Decisões:
+
+- **Abertura determinística:** nome (quando existe), estado do check-in e estado
+  do dia (treino, descanso, prova ou concluído). Nenhuma chamada de IA no
+  primeiro paint.
+- **Anexo compacto do dia:** título + duração + motivo (só quando o dia foi
+  ajustado/bloqueado) + um CTA. Prontidão, score e plano original ficam no Hoje.
+- **IA sob demanda:** `explain` só carrega ao tocar “Explica a semana” (ou após
+  pergunta equivalente); `review` só carrega ao abrir “Semana passada”. O
+  determinístico continua visível imediatamente.
+- **Sem turnos automáticos:** as linhas de sistema de check-in/treino/importação
+  saem do feed; o estado do dia já vive na abertura e no anexo.
+- **Copy:** sai “15 s” do check-in (Coach, Hoje e lembrete), sai “motor” da UI e
+  sai o status fixo. O header mostra “IA ligada” só com consentimento **e** API
+  configurada; caso contrário, “plano no aparelho”.
+- **Convite de IA curto:** ação, não parede de texto; `grant()` não dispara IA.
+
+Testes da fatia: zero chamadas de `explain`/`review` na abertura; estados de
+abertura (com/sem nome, check-in feito/pendente, treino/descanso/prova/concluído);
+anexo compacto; ausência de “15 s”, “motor” e “tudo certo”; 200%/TalkBack.
+
+Fora desta fatia, na sequência: conversa do dia + histórico por dia (Fase 2),
+contexto do dia no prompt com consentimento v3, hierarquia/chips (Fase 3) e o
+upstream DeepSeek com política de qualidade primeiro (Fase 0; implementado no
+proxy, deploy/eval pendentes). Plano completo em
+`/home/rafaellima/.opencode/plan/2026-12-01-coach-v2-deepseek.md`.
 
 ### F4 — Roteiros diários (abertura/pós-evento)
 

@@ -5,7 +5,6 @@ import androidx.lifecycle.viewModelScope
 import com.meucoach.app.coach.CoachConsentStore
 import com.meucoach.app.coach.CoachGuardsContext
 import com.meucoach.app.coach.CoachNextContext
-import com.meucoach.app.coach.CoachPlanContext
 import com.meucoach.app.coach.CoachProgressContext
 import com.meucoach.app.coach.CoachProgressSource
 import com.meucoach.app.coach.CoachSources
@@ -17,6 +16,7 @@ import com.meucoach.app.ui.replan.ReplanUiState
 import com.meucoach.core.data.coach.CoachApi
 import com.meucoach.core.data.coach.CoachKind
 import com.meucoach.core.data.coach.CoachMemoryRepository
+import com.meucoach.core.data.coach.DisabledCoachApi
 import com.meucoach.core.domain.coach.ChatTurn
 import com.meucoach.core.domain.coach.ChatTurns
 import com.meucoach.core.domain.coach.CoachFreeAnswerPrompt
@@ -210,6 +210,9 @@ class CoachViewModel @Inject constructor(
     private val _consented = MutableStateFlow(consent.isConsented())
     val consented: StateFlow<Boolean> = _consented
 
+    /** True only when the build has a Coach API configured; consent alone is not enough. */
+    val aiAvailable: Boolean = api !is DisabledCoachApi
+
     private val _dismissed = MutableStateFlow(false)
     val dismissed: StateFlow<Boolean> = _dismissed
 
@@ -218,15 +221,20 @@ class CoachViewModel @Inject constructor(
     /** Same acceptance machine as Today/Perfil; the Coach tab never duplicates it. */
     val replan: StateFlow<ReplanUiState> = replanController.uiState
 
-    private val _explanation =
-        MutableStateFlow<CoachExplanationState>(CoachExplanationState.Unavailable)
-    val explanation: StateFlow<CoachExplanationState> = _explanation
+    private val narrative = CoachNarrativeLoader(
+        consent = _consented,
+        plans = sources.plans,
+        reviews = sources.reviews,
+        api = api,
+        memory = memory,
+        scope = viewModelScope,
+    )
 
-    private val _review = MutableStateFlow<WeeklyReview?>(null)
-    val review: StateFlow<WeeklyReview?> = _review
+    val explanation: StateFlow<CoachExplanationState> = narrative.explanation
 
-    private val _reviewState = MutableStateFlow<CoachReviewState>(CoachReviewState.Unavailable)
-    val reviewState: StateFlow<CoachReviewState> = _reviewState
+    val review: StateFlow<WeeklyReview?> = narrative.review
+
+    val reviewState: StateFlow<CoachReviewState> = narrative.reviewState
 
     private val _history = MutableStateFlow<CoachHistoryState>(CoachHistoryState.Hidden)
     val history: StateFlow<CoachHistoryState> = _history
@@ -250,13 +258,8 @@ class CoachViewModel @Inject constructor(
     private val _progress = MutableStateFlow<CoachProgressUiState>(CoachProgressUiState.Loading)
     val progress: StateFlow<CoachProgressUiState> = _progress
 
-    /** Hash of the explanation currently rendered; excluded from the archive. */
-    private val currentExplainHash = MutableStateFlow<String?>(null)
-
     private val retryTick = MutableStateFlow(0)
     private val historyRetryTick = MutableStateFlow(0)
-    private var lastExplainContext: CoachPlanContext? = null
-    private var lastReviewHash: String? = null
 
     init {
         viewModelScope.launch {
@@ -275,8 +278,8 @@ class CoachViewModel @Inject constructor(
                     }
                     combine(
                         memory.observeTurns(),
-                        currentExplainHash,
-                        _review,
+                        narrative.currentExplainHash,
+                        narrative.review,
                     ) { turns, explainHash, review ->
                         val visible = ChatTurns.visibleTurns(
                             turns = turns,
@@ -296,156 +299,6 @@ class CoachViewModel @Inject constructor(
                         }
                         .collect { _history.value = it }
                 }
-        }
-        viewModelScope.launch {
-            combine(_consented, sources.plans.observeCurrent(), retryTick) { isConsented, context, tick ->
-                Triple(isConsented, context, tick)
-            }.collect { (isConsented, context, _) ->
-                val plan = context?.plan
-                if (!isConsented || plan == null) {
-                    lastExplainContext = null
-                    currentExplainHash.value = null
-                    _explanation.value = CoachExplanationState.Unavailable
-                    return@collect
-                }
-                if (context == lastExplainContext && _explanation.value is CoachExplanationState.Ready) {
-                    return@collect
-                }
-                currentExplainHash.value = context.inputsHash
-                _explanation.value = CoachExplanationState.Loading
-                try {
-                    val prompt = CoachPromptBuilder.build(plan, context.inputsHash)
-                    val raw = api.explain(prompt, CoachKind.EXPLAIN)
-                    if (!_consented.value) return@collect
-                    val allowed = prompt.sessions.mapNotNull { it.durationMin }.toSet() +
-                        prompt.weeklyMinutes +
-                        listOfNotNull(prompt.executedMinutes)
-                    val validated = CoachResponseValidator.validate(
-                        raw,
-                        allowed = CoachNumberAllowList(
-                            minutes = allowed,
-                            percents = CoachPromptBuilder.allowedPercents(prompt),
-                            counts = CoachPromptBuilder.allowedCounts(prompt),
-                        ),
-                        forbiddenCodes = prompt.ruleIds.toSet(),
-                    )
-                    when (validated) {
-                        is CoachValidationResult.Valid -> {
-                            val response = validated.response
-                            recordSafely {
-                                memory.recordMessage(
-                                    kind = CoachMessageKind.EXPLAIN,
-                                    inputsHash = context.inputsHash,
-                                    title = response.title,
-                                    body = response.body,
-                                    bullets = response.bullets,
-                                )
-                            }
-                            lastExplainContext = context
-                            currentExplainHash.value = context.inputsHash
-                            android.util.Log.d("Coach", "explain ok hash=${context.inputsHash}")
-                            _explanation.value = CoachExplanationState.Ready(
-                                title = response.title,
-                                body = response.body,
-                                bullets = response.bullets,
-                            )
-                        }
-
-                        is CoachValidationResult.Invalid -> {
-                            android.util.Log.d("Coach", "explain rejected: ${validated.reason}")
-                            _explanation.value = CoachExplanationState.Fallback(
-                                reason = validated.reason,
-                                planRationale = plan.rationale,
-                            )
-                        }
-                    }
-                } catch (e: IOException) {
-                    if (!_consented.value) return@collect
-                    android.util.Log.d("Coach", "explain io: ${e.message}")
-                    _explanation.value = CoachExplanationState.Fallback(
-                        reason = "Sem conexão com o Coach. Mostrando o resumo do seu plano.",
-                        planRationale = plan.rationale,
-                    )
-                } catch (e: Exception) {
-                    if (!_consented.value) return@collect
-                    android.util.Log.d("Coach", "explain failed: ${e.message}")
-                    _explanation.value = CoachExplanationState.Fallback(
-                        reason = "O Coach não respondeu. Mostrando o resumo do seu plano.",
-                        planRationale = plan.rationale,
-                    )
-                }
-            }
-        }
-        viewModelScope.launch {
-            combine(_consented, sources.reviews.observeLastClosedWeek(), retryTick) { isConsented, review, tick ->
-                Triple(isConsented, review, tick)
-            }.collect { (isConsented, review, _) ->
-                _review.value = review
-                if (!isConsented || review == null) {
-                    lastReviewHash = null
-                    _reviewState.value = CoachReviewState.Unavailable
-                    return@collect
-                }
-                val prompt = CoachReviewPromptBuilder.build(review)
-                if (prompt.inputsHash == lastReviewHash && _reviewState.value is CoachReviewState.Ready) {
-                    return@collect
-                }
-                _reviewState.value = CoachReviewState.Loading
-                try {
-                    val raw = api.review(prompt)
-                    if (!_consented.value) return@collect
-                    val validated = CoachResponseValidator.validate(
-                        raw = raw,
-                        allowed = CoachNumberAllowList(
-                            minutes = CoachReviewPromptBuilder.allowedMinutes(prompt),
-                            percents = CoachReviewPromptBuilder.allowedPercents(prompt),
-                            counts = CoachReviewPromptBuilder.allowedCounts(prompt),
-                        ),
-                        forbiddenCodes = (prompt.observations + prompt.ruleIds).toSet(),
-                    )
-                    when (validated) {
-                        is CoachValidationResult.Valid -> {
-                            val response = validated.response
-                            recordSafely {
-                                memory.recordMessage(
-                                    kind = CoachMessageKind.REVIEW,
-                                    inputsHash = prompt.inputsHash,
-                                    title = response.title,
-                                    body = response.body,
-                                    bullets = response.bullets,
-                                )
-                                memory.recordSummary(
-                                    weekStart = review.weekStart,
-                                    inputsHash = prompt.inputsHash,
-                                    title = response.title,
-                                    body = response.body,
-                                    bullets = response.bullets,
-                                )
-                            }
-                            lastReviewHash = prompt.inputsHash
-                            android.util.Log.d("Coach", "review ok hash=${prompt.inputsHash}")
-                            _reviewState.value = CoachReviewState.Ready(
-                                title = response.title,
-                                body = response.body,
-                                bullets = response.bullets,
-                            )
-                        }
-
-                        is CoachValidationResult.Invalid -> {
-                            android.util.Log.d("Coach", "review rejected: ${validated.reason}")
-                            _reviewState.value = CoachReviewState.Fallback(validated.reason)
-                        }
-                    }
-                } catch (e: IOException) {
-                    if (!_consented.value) return@collect
-                    android.util.Log.d("Coach", "review io: ${e.message}")
-                    _reviewState.value = CoachReviewState.Fallback("Sem conexão com o Coach.")
-                } catch (e: Exception) {
-                    if (!_consented.value) return@collect
-                    android.util.Log.d("Coach", "review failed: ${e.message}")
-                    _reviewState.value = CoachReviewState.Fallback("O Coach não respondeu.")
-                }
-            }
         }
     }
 
@@ -535,6 +388,7 @@ class CoachViewModel @Inject constructor(
         consent.revoke()
         _consented.value = false
         _dismissed.value = false
+        narrative.revoke()
         // Nothing the Coach said may remain visible after revoking, including
         // an answer that is still in flight and would settle later.
         _exchanges.value = emptyList()
@@ -889,9 +743,19 @@ class CoachViewModel @Inject constructor(
         }
     }
 
+    /**
+     * The explanation and the closed-week narrative are on-demand; opening the
+     * Coach tab must never spend a network call on its own (PRD_COACH_CHAT v4).
+     */
+    fun loadExplanation() = narrative.loadExplanation()
+
+    fun retryExplanation() = narrative.retryExplanation()
+
+    fun loadReview() = narrative.loadReview()
+
+    fun retryReview() = narrative.retryReview()
+
     fun retry() {
-        lastExplainContext = null
-        lastReviewHash = null
         retryTick.value += 1
     }
 
@@ -1196,6 +1060,7 @@ private const val DAYS_IN_WEEK = 7
  * (ADR 0056). No numbers, no prescription, no diagnosis — just the next step.
  */
 private const val MAX_EXCHANGES = 30
+
 private object FreeAnswerCopy {
     const val OUT_OF_SCOPE =
         "Isso eu não faço por aqui — não diagnostico nem digo se é seguro treinar com dor, " +

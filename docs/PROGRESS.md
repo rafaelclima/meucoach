@@ -1,6 +1,100 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 30/11/2026 (UI/UX do Hoje; validação no aparelho do lote P1/P2 — tudo ok)
+**Atualizado:** 01/12/2026 (Coach v4 + upstream DeepSeek no proxy)
+
+## Sessão 2026-12-01 — Fase 0: upstream DeepSeek no proxy
+
+**Objetivo:** colocar o DeepSeek como upstream preferencial do Coach, com política de modelo/thinking por kind, telemetria de tokens/custo e alerta de orçamento, sem mudar o app.
+
+### Concluído
+
+- **Cadeia:** DeepSeek → Go → OpenRouter; cada alvo só entra com chave. `DEEPSEEK_API_KEY` é a chave preferencial; `DEEPSEEK_URL` default `https://api.deepseek.com/chat/completions` e `DEEPSEEK_MODELS` default `deepseek-flash`.
+- **Corpo DeepSeek:** OpenAI-compatible com `response_format=json_object` e `thinking` explícito; thinking **desligado** por padrão e `reasoning_effort` quando habilitado. Sem headers de OpenRouter/Go no alvo DeepSeek.
+- **Política por kind (`DeepSeekPolicy`):** rotina usa o modelo rotineiro com thinking off; `ASK_COACHING` pode ser promovido por `DEEPSEEK_OPEN_MODEL`/`DEEPSEEK_OPEN_THINKING` sem mudar código. A decisão final é do eval, não do preço.
+- **Telemetria:** log de `upstream`, `model`, `status`, `thinking`, latência, `promptTokens`, `completionTokens` e `cacheHitTokens`, sem payload. Custo estimado por chamada e alerta mensal não bloqueante (`COACH_MONTHLY_BUDGET_USD`, default 10).
+- **Operação:** `/health` mostra os upstreams configurados; startup loga a cadeia e a política (sem chaves). `docker-compose.yml`/`.env.example` atualizados; ADR 0073 criado.
+- **Testes:** body DeepSeek, thinking, cadeia, política, usage/custo, budget e integração com servidor HTTP falso; suíte do proxy verde (`7` novos testes).
+
+### Gates
+
+- `./gradlew -p infra/coach-proxy test` verde.
+- App intocado nesta sessão (sem APK novo); a mudança é toda no proxy.
+- Sem chave/payload/dado de saúde em log ou repo.
+
+### Pendente
+
+- Redeploy do proxy no Dokploy com `DEEPSEEK_API_KEY` (a chave já foi cadastrada pelo usuário 0).
+- Verificar `/health` (`ok upstreams=deepseek,...`) e o primeiro log `coach upstream=deepseek model=deepseek-flash ... (served)` ao pedir uma explicação no Coach.
+- Rodar o eval de 30 cenários da Fase 0; decidir `ASK_COACHING` Flash vs Pro/thinking.
+- Validar a abertura v4 no aparelho.
+
+### Próximo
+
+1. Redeploy + smoke test do proxy.
+2. Eval de qualidade.
+3. Fase 2 (conversa do dia + histórico por dia + consentimento v3).
+
+## Sessão 2026-12-01 — Coach v4: abertura mínima e IA sob demanda
+
+**Objetivo:** tirar a aba Coach do modo relatório: abertura determinística (nome + check-in + plano do dia), IA só sob demanda, sem chamadas automáticas de explain/review e sem repetir Hoje/Tendências no primeiro paint.
+
+### Concluído
+
+- **Abertura determinística (`CoachOpeningLabels`):** saudação com nome (quando o perfil tem), estado do check-in e estado do dia (treino, descanso, prova ou concluído). Nenhuma chamada de IA no primeiro paint. O nome é local e não vai ao proxy.
+- **Anexo compacto (`CoachNextCard`/`CoachNextLabels`):** título + duração + motivo (só quando o dia foi ajustado/bloqueado) + um CTA. Prontidão, score, planejado e original ficam no Hoje; o Coach deixa de repetir o card do Hoje.
+- **CTA coerente:** check-in só em dia de treino; descanso, prova e dia concluído usam o link de navegação, sem pedir check-in sem motivo.
+- **`CoachNarrativeLoader` novo:** explicação e revisão sob demanda, com request/retry separados, fallback determinístico e gravação validada em `chat_turns`. O `CoachViewModel` só delega; a classe deixou de crescer e o detekt voltou a passar.
+- **Zero IA automática:** `api.explain` e `api.review` saíram do `init`; explicação só no chip/ação, revisão só ao abrir “Semana passada”. `grant()` não dispara chamada.
+- **Feed sem system turns:** as linhas de check-in/treino/importação saíram do primeiro paint; o estado do dia vive na abertura/anexo.
+- **Header honesto:** “IA ligada” só quando há consentimento **e** API configurada; caso contrário, “plano no aparelho”. O antigo “tudo certo” saiu.
+- **Copy:** “15 s” saiu do Coach, do Hoje e do lembrete; “motor” saiu do sheet “Como funciona” e da referência determinística (“Referência do treino”); convite de IA ficou curto.
+- **Testes:** zero chamadas de `explain`/`review` na abertura, estados de abertura (com/sem nome, check-in feito/pendente, treino/descanso/prova/concluído), anexo compacto, ausência de “15 s”/“motor”/“tudo certo” e ausência dos system turns.
+- **Docs:** `PRD_COACH_CHAT` v4, `PRD_IA_COACH` v0.3, `ROADMAP`, `TESTING` e este `PROGRESS`.
+
+### Gates
+
+- `:app:testDebugUnitTest` verde com `--no-parallel` (suíte completa; Coach, conteúdo, Hoje e reminders inclusos). O `TodayViewModelPersistTest` (flake conhecido de ordem) e o `ArtStudioContentTest` (timeout uma vez na execução paralela) passaram isolados.
+- `:app:assembleDebug`, `:app:lintDebug`, `:app:koverVerify`, `:core:domain:test`, `check -x :app:testDebugUnitTest`, `spotlessCheck`, `:app:detekt` verdes.
+- Sem migração, proxy, dependência nova ou dado real no diff.
+
+### Pendente
+
+- Validar no aparelho a abertura e o anexo em dark/light, 200% e TalkBack.
+- Fase 0 do plano (DeepSeek + eval), Fase 2 (conversa do dia, histórico por dia, contexto/consentimento v3) e Fase 3 (hierarquia/chips).
+
+### Próximo
+
+1. Validar a v4 no aparelho.
+2. Iniciar a Fase 0 do plano `2026-12-01-coach-v2-deepseek.md` (upstream DeepSeek, política de modelo, telemetria e eval de 30 cenários).
+
+## Sessão 2026-11-30 — Correção visual: linha "Meta × previsão" e confiança
+
+**Objetivo:** corrigir a colisão entre rótulo e valor na linha "Meta × previsão" e devolver hierarquia à confiança no bloco de previsão do card de prova, sem mudar dados, regras ou copy.
+
+### Concluído
+
+- **Reprodução no aparelho (384 dp) e em teste:** `RaceEventSectionTest` novo falhou no HEAD — o valor longo ocupava toda a largura restante e encostava no rótulo ("Meta × previsãometa 4% mais rápida ·"), deixando "alinhada/ambiciosa" sozinho na segunda linha.
+- **Fix (`RacePredictionBlock.kt`):** `Row` com `spacedBy(12.dp)` + valor com `weight(1f)` e `TextAlign.End`; o gap mínimo de 12 dp impede a colisão e a quebra fica alinhada à direita. A confiança saiu do caption solto e virou `McConfidenceBadge` (12 dp antes, 4 dp para a fonte), como nas outras telas.
+- **Testes:** `RaceEventSectionTest` (+1 teste de bounds: valor ≥ rótulo + 11 dp; badge presente); `TodayRaceTest`, `ProfileScreenTest` e `ContentVocabularyUiTest` verdes.
+- **Goldens:** `profile-race-{dark,light}` e `today-race-{dark,light}` regravados e revisados (linha sem colisão, valor à direita, badge com ponto); `today-race-narrow-dark` intacto (bloco fora do viewport).
+- **Docs:** este PROGRESS; `TESTING.md` com o teste e os goldens.
+
+### Gates
+
+- `:app:testDebugUnitTest --tests RaceEventSectionTest`, `TodayRaceTest`, `ProfileScreenTest`, `ContentVocabularyUiTest` verdes.
+- `:app:verifyRoborazziDebug` dos 5 goldens afetados verde; `spotlessCheck`, `:app:assembleDebug` e `:app:lintDebug` verdes.
+- `./gradlew check` completo verde (216 tasks), incluindo `:core:domain:koverVerify`, `lint` e `detekt`.
+- Sem dependência nova, sem migração, sem dado real no diff.
+
+### Pendente
+
+- Validar no aparelho a linha e o badge.
+- Nits da revisão visual que não entraram nesta fatia: inset dos links textuais e cor/ação de "Cancelar prova".
+
+### Próximo
+
+1. Validar no aparelho.
+2. Decidir sobre os nits de hierarquia restantes.
 
 ## Sessão 2026-11-30 — UI/UX do Hoje: validação no aparelho (P1 + P2)
 

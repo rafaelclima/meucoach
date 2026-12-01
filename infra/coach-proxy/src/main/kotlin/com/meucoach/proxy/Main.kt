@@ -54,11 +54,43 @@ fun main() {
         ?.filter { it.isNotBlank() }
         ?.takeIf { it.isNotEmpty() }
         ?: DEFAULT_GO_MODELS
-    require(openRouterKey.isNotBlank() || goKey.isNotBlank()) {
-        "OPENROUTER_API_KEY or COACH_GO_API_KEY required"
+    val deepSeekUrl = System.getenv("DEEPSEEK_URL")?.takeIf { it.isNotBlank() }
+        ?: DEFAULT_DEEPSEEK_URL
+    val deepSeekKey = System.getenv("DEEPSEEK_API_KEY").orEmpty()
+    val deepSeekModels = System.getenv("DEEPSEEK_MODELS")?.split(",")
+        ?.map { it.trim() }
+        ?.filter { it.isNotBlank() }
+        ?.takeIf { it.isNotEmpty() }
+        ?: DEFAULT_DEEPSEEK_MODELS
+    val deepSeekPolicy = DeepSeekPolicy(
+        routineModel = deepSeekModels.first(),
+        openModel = System.getenv("DEEPSEEK_OPEN_MODEL")?.takeIf { it.isNotBlank() },
+        routineThinking = parseDeepSeekThinking(System.getenv("DEEPSEEK_THINKING")),
+        openThinking = parseDeepSeekThinking(System.getenv("DEEPSEEK_OPEN_THINKING")),
+    )
+    require(openRouterKey.isNotBlank() || goKey.isNotBlank() || deepSeekKey.isNotBlank()) {
+        "DEEPSEEK_API_KEY, OPENROUTER_API_KEY or COACH_GO_API_KEY required"
     }
     require(proxyToken.isNotBlank()) { "COACH_PROXY_TOKEN required" }
-    val chain = buildChain(openRouterKey, models, goUrl, goKey, goModels)
+    val chain = buildChain(
+        openRouterKey = openRouterKey,
+        openRouterModels = models,
+        goUrl = goUrl,
+        goKey = goKey,
+        goModels = goModels,
+        deepSeekUrl = deepSeekUrl,
+        deepSeekKey = deepSeekKey,
+        deepSeekModels = deepSeekModels,
+    )
+    println(
+        "coach upstreams=${chain.joinToString(",") { it.label }} " +
+            "deepseekModels=${deepSeekModels.joinToString(",")} " +
+            "deepseekOpenModel=${deepSeekPolicy.openModel ?: "-"} " +
+            "deepseekThinking=${deepSeekPolicy.routineThinking.name.lowercase()} " +
+            "deepseekOpenThinking=${deepSeekPolicy.openThinking.name.lowercase()}",
+    )
+    val monthlyBudgetUsd = System.getenv("COACH_MONTHLY_BUDGET_USD")?.toDoubleOrNull() ?: 10.0
+    val budget = monthlyBudgetUsd.takeIf { it > 0.0 }?.let(::CoachBudgetTracker)
     val upstreamTimeoutMs = System.getenv("COACH_UPSTREAM_TIMEOUT_MS")?.toLongOrNull()
         ?: System.getenv("OPENROUTER_TIMEOUT_MS")?.toLongOrNull()
         ?: 15_000
@@ -78,7 +110,12 @@ fun main() {
 
     embeddedServer(Netty, port = port) {
         routing {
-            get("/health") { call.respondText("ok", ContentType.Text.Plain) }
+            get("/health") {
+                call.respondText(
+                    "ok upstreams=${chain.joinToString(",") { it.label }}",
+                    ContentType.Text.Plain,
+                )
+            }
             post("/api/v1/coach/{kind}") {
                 if (call.request.headers["X-Coach-Token"] != proxyToken) {
                     call.respondText("unauthorized", status = HttpStatusCode.Unauthorized)
@@ -103,6 +140,15 @@ fun main() {
                         payload = payload,
                         attemptCapMs = attemptCapMs,
                         totalBudgetMs = totalBudgetMs,
+                        deepSeekPolicy = deepSeekPolicy,
+                        onUsage = { model, usage ->
+                            val costUsd = estimateDeepSeekCostUsd(model, usage)
+                            println(
+                                "coach usage upstream=deepseek model=$model " +
+                                    "costUsd=$costUsd",
+                            )
+                            budget?.record(costUsd)
+                        },
                     )
                     if (upstream == null) {
                         call.respondText(
@@ -134,12 +180,7 @@ fun main() {
  * while review (no inner quotes) kept working.
  */
 internal fun buildOpenRouterBody(model: String, kind: String, payload: String): String {
-    val system = when (kind) {
-        "review" -> SYSTEM_REVIEW
-        "replan-suggest" -> SYSTEM_REPLAN
-        "free-answer" -> SYSTEM_FREE_ANSWER
-        else -> SYSTEM_EXPLAIN
-    }
+    val system = systemPrompt(kind)
     return buildJsonObject {
         put("model", model)
         putJsonArray("messages") {
@@ -157,6 +198,98 @@ internal fun buildOpenRouterBody(model: String, kind: String, payload: String): 
         }
     }.toString()
 }
+
+/**
+ * DeepSeek uses the OpenAI format but exposes an explicit thinking toggle.
+ * Routine rewrites keep it disabled (short JSON, low latency); open coaching
+ * answers may enable it when the eval proves the quality gain.
+ */
+internal fun buildDeepSeekBody(
+    model: String,
+    kind: String,
+    payload: String,
+    thinking: DeepSeekThinking = DeepSeekThinking.Disabled,
+): String = buildJsonObject {
+    put("model", model)
+    putJsonArray("messages") {
+        addJsonObject {
+            put("role", "system")
+            put("content", systemPrompt(kind))
+        }
+        addJsonObject {
+            put("role", "user")
+            put("content", payload)
+        }
+    }
+    putJsonObject("response_format") {
+        put("type", "json_object")
+    }
+    when (thinking) {
+        DeepSeekThinking.Disabled -> putJsonObject("thinking") {
+            put("type", "disabled")
+        }
+
+        DeepSeekThinking.Low -> {
+            putJsonObject("thinking") { put("type", "enabled") }
+            put("reasoning_effort", "low")
+        }
+
+        DeepSeekThinking.High -> {
+            putJsonObject("thinking") { put("type", "enabled") }
+            put("reasoning_effort", "high")
+        }
+    }
+}.toString()
+
+internal fun systemPrompt(kind: String): String = when (kind) {
+    "review" -> SYSTEM_REVIEW
+    "replan-suggest" -> SYSTEM_REPLAN
+    "free-answer" -> SYSTEM_FREE_ANSWER
+    else -> SYSTEM_EXPLAIN
+}
+
+/** Thinking tiers supported by the DeepSeek API for this proxy. */
+enum class DeepSeekThinking { Disabled, Low, High }
+
+internal fun parseDeepSeekThinking(value: String?): DeepSeekThinking = when (value?.trim()?.lowercase()) {
+    "low", "enabled" -> DeepSeekThinking.Low
+    "high", "max" -> DeepSeekThinking.High
+    else -> DeepSeekThinking.Disabled
+}
+
+/**
+ * Quality-first routing for DeepSeek. Routine rewrites use the routine model
+ * with thinking off; an open coaching answer can be promoted to another model
+ * and/or thinking tier by env, without a code change.
+ */
+internal data class DeepSeekPolicy(
+    val routineModel: String = DEFAULT_DEEPSEEK_MODELS.first(),
+    val openModel: String? = null,
+    val routineThinking: DeepSeekThinking = DeepSeekThinking.Disabled,
+    val openThinking: DeepSeekThinking = DeepSeekThinking.Disabled,
+) {
+    fun modelsFor(kind: String, payload: String, models: List<String>): List<String> {
+        val preferred = if (isOpenIntent(kind, payload)) openModel else routineModel
+        if (preferred.isNullOrBlank()) return models
+        return listOf(preferred) + models.filterNot { it == preferred }
+    }
+
+    fun thinkingFor(kind: String, payload: String, model: String): DeepSeekThinking {
+        val open = isOpenIntent(kind, payload)
+        return if (open && (openModel.isNullOrBlank() || model == openModel)) {
+            openThinking
+        } else {
+            routineThinking
+        }
+    }
+}
+
+internal fun payloadIntent(payload: String): String? = runCatching {
+    Json.parseToJsonElement(payload).jsonObject["intent"]?.jsonPrimitive?.content
+}.getOrNull()
+
+internal fun isOpenIntent(kind: String, payload: String): Boolean =
+    kind == "free-answer" && payloadIntent(payload) == "ASK_COACHING"
 
 private const val SYSTEM_EXPLAIN =
     "Você é o Coach do Rafael, treinador de corrida, falando no WhatsApp com ele, em português do Brasil, sem culpa. " +
@@ -226,16 +359,18 @@ private const val SYSTEM_FREE_ANSWER =
         "title e body devem ser strings; body nunca pode ser objeto ou JSON serializado."
 
 /**
- * Upstream targets in failover order. Go (assinatura) primeiro; OpenRouter
- * free como fallback. Cada alvo só entra na cadeia com chave presente, então
- * sem `COACH_GO_API_KEY` o comportamento é o de antes (só OpenRouter).
+ * Upstream targets in failover order. DeepSeek direct first, Go next and
+ * OpenRouter free last. Cada alvo só entra na cadeia com chave presente.
  */
+enum class UpstreamProvider { OPENROUTER, GO, DEEPSEEK }
+
 data class UpstreamTarget(
     val label: String,
     val url: String,
     val key: String,
     val models: List<String>,
     val userAgent: String? = null,
+    val provider: UpstreamProvider = UpstreamProvider.OPENROUTER,
 )
 
 internal fun buildChain(
@@ -244,12 +379,43 @@ internal fun buildChain(
     goUrl: String,
     goKey: String,
     goModels: List<String>,
+    deepSeekUrl: String = DEFAULT_DEEPSEEK_URL,
+    deepSeekKey: String = "",
+    deepSeekModels: List<String> = DEFAULT_DEEPSEEK_MODELS,
 ): List<UpstreamTarget> = buildList {
+    if (deepSeekKey.isNotBlank() && deepSeekModels.isNotEmpty()) {
+        add(
+            UpstreamTarget(
+                label = "deepseek",
+                url = deepSeekUrl,
+                key = deepSeekKey,
+                models = deepSeekModels,
+                provider = UpstreamProvider.DEEPSEEK,
+            ),
+        )
+    }
     if (goKey.isNotBlank() && goModels.isNotEmpty()) {
-        add(UpstreamTarget("go", goUrl, goKey, goModels, userAgent = "MeuCoach-Coach/1.0"))
+        add(
+            UpstreamTarget(
+                label = "go",
+                url = goUrl,
+                key = goKey,
+                models = goModels,
+                userAgent = "MeuCoach-Coach/1.0",
+                provider = UpstreamProvider.GO,
+            ),
+        )
     }
     if (openRouterKey.isNotBlank() && openRouterModels.isNotEmpty()) {
-        add(UpstreamTarget("openrouter", OPENROUTER_URL, openRouterKey, openRouterModels))
+        add(
+            UpstreamTarget(
+                label = "openrouter",
+                url = OPENROUTER_URL,
+                key = openRouterKey,
+                models = openRouterModels,
+                provider = UpstreamProvider.OPENROUTER,
+            ),
+        )
     }
 }
 
@@ -268,6 +434,14 @@ internal fun sessionIdFor(kind: String, payload: String): String {
 }
 
 private const val OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
+
+internal const val DEFAULT_DEEPSEEK_URL = "https://api.deepseek.com/chat/completions"
+
+/**
+ * DeepSeek's current Flash model (V4.1-Flash-1017). The Pro model can be set
+ * via `DEEPSEEK_MODELS` or `DEEPSEEK_OPEN_MODEL` after the quality eval.
+ */
+internal val DEFAULT_DEEPSEEK_MODELS = listOf("deepseek-flash")
 
 /**
  * Documented Go base URL (`https://opencode.ai/inference/go`) plus the OpenAI
@@ -364,14 +538,20 @@ internal suspend fun tryModels(
     payload: String,
     attemptCapMs: Long,
     totalBudgetMs: Long?,
+    deepSeekPolicy: DeepSeekPolicy = DeepSeekPolicy(),
+    onUsage: (String, ModelUsage) -> Unit = { _, _ -> },
 ): Pair<String, HttpStatusCode>? {
     var hardError: Pair<String, HttpStatusCode>? = null
     val session = sessionIdFor(kind, payload)
     val startedAt = System.nanoTime()
     for (target in chain) {
-        val models = modelsForKind(kind, target.models)
+        val models = if (target.provider == UpstreamProvider.DEEPSEEK) {
+            deepSeekPolicy.modelsFor(kind, payload, target.models)
+        } else {
+            modelsForKind(kind, target.models)
+        }
         var startIndex = 0
-        if (kind == "free-answer" && target === chain.first()) {
+        if (kind == "free-answer" && target === chain.first() && target.provider == UpstreamProvider.GO) {
             val racers = models.take(2)
             if (racers.size == 2 && racers.all { it in FREE_ANSWER_MODEL_PRIORITY }) {
                 val remainingMs = totalBudgetMs?.let { it - elapsedMs(startedAt) }
@@ -388,6 +568,8 @@ internal suspend fun tryModels(
                     payload = payload,
                     session = session,
                     timeoutMs = timeoutMs,
+                    deepSeekPolicy = deepSeekPolicy,
+                    onUsage = onUsage,
                 )
                 if (hardError == null) hardError = outcome.hardError
                 outcome.winner?.response?.let { return it }
@@ -409,6 +591,8 @@ internal suspend fun tryModels(
                 payload = payload,
                 session = session,
                 timeoutMs = timeoutMs,
+                deepSeekPolicy = deepSeekPolicy,
+                onUsage = onUsage,
             )
             attempt.response?.let { return it }
             if (hardError == null) hardError = attempt.hardError
@@ -431,6 +615,8 @@ private suspend fun raceModels(
     payload: String,
     session: String,
     timeoutMs: Long,
+    deepSeekPolicy: DeepSeekPolicy,
+    onUsage: (String, ModelUsage) -> Unit,
 ): RaceOutcome = supervisorScope {
     val results = Channel<ModelAttempt>(models.size)
     val jobs = models.map { model ->
@@ -444,6 +630,8 @@ private suspend fun raceModels(
                     payload = payload,
                     session = session,
                     timeoutMs = timeoutMs,
+                    deepSeekPolicy = deepSeekPolicy,
+                    onUsage = onUsage,
                 ),
             )
         }
@@ -468,10 +656,23 @@ private suspend fun attemptModel(
     payload: String,
     session: String,
     timeoutMs: Long,
+    deepSeekPolicy: DeepSeekPolicy,
+    onUsage: (String, ModelUsage) -> Unit,
 ): ModelAttempt {
     val startedAt = System.nanoTime()
+    val thinking = if (target.provider == UpstreamProvider.DEEPSEEK) {
+        deepSeekPolicy.thinkingFor(kind, payload, model)
+    } else {
+        null
+    }
+    val body = if (thinking == null) {
+        buildOpenRouterBody(model, kind, payload)
+    } else {
+        buildDeepSeekBody(model, kind, payload, thinking)
+    }
+    val thinkingLog = thinking?.let { " thinking=${it.name.lowercase()}" }.orEmpty()
     return try {
-        val (status, body) = withTimeout(timeoutMs) {
+        val (status, responseBody) = withTimeout(timeoutMs) {
             val res = client.post(target.url) {
                 timeout {
                     requestTimeoutMillis = timeoutMs
@@ -480,29 +681,37 @@ private suspend fun attemptModel(
                 }
                 header(HttpHeaders.Authorization, "Bearer ${target.key}")
                 header(HttpHeaders.ContentType, ContentType.Application.Json.toString())
-                header("HTTP-Referer", "https://meucoach.app")
-                header("X-Title", "MeuCoach Coach")
-                header("x-opencode-session", session)
+                if (target.provider == UpstreamProvider.OPENROUTER) {
+                    header("HTTP-Referer", "https://meucoach.app")
+                    header("X-Title", "MeuCoach Coach")
+                }
+                if (target.provider == UpstreamProvider.GO) {
+                    header("x-opencode-session", session)
+                }
                 target.userAgent?.let { header(HttpHeaders.UserAgent, it) }
-                setBody(buildOpenRouterBody(model, kind, payload))
+                setBody(body)
             }
             res.status to res.bodyAsText()
         }
         val elapsed = elapsedMs(startedAt)
+        val usage = parseUsage(responseBody)
         if (status.value in 200..299) {
             println(
-                "coach upstream=${target.label} model=$model status=${status.value} " +
-                    "elapsedMs=$elapsed (served)",
+                "coach upstream=${target.label} model=$model status=${status.value}$thinkingLog " +
+                    "elapsedMs=$elapsed tokens=${usage?.logLine()} (served)",
             )
-            ModelAttempt(model = model, response = body to status)
+            if (target.provider == UpstreamProvider.DEEPSEEK && usage != null) {
+                onUsage(model, usage)
+            }
+            ModelAttempt(model = model, response = responseBody to status)
         } else {
             println(
-                "coach upstream=${target.label} model=$model status=${status.value} " +
+                "coach upstream=${target.label} model=$model status=${status.value}$thinkingLog " +
                     "elapsedMs=$elapsed (trying next)",
             )
             ModelAttempt(
                 model = model,
-                hardError = if (status.value in HARD_ERROR_STATUSES) body to status else null,
+                hardError = if (status.value in HARD_ERROR_STATUSES) responseBody to status else null,
             )
         }
     } catch (e: TimeoutCancellationException) {
@@ -520,6 +729,41 @@ private suspend fun attemptModel(
         )
         ModelAttempt(model = model)
     }
+}
+
+/** Token usage returned by the upstream; never contains prompt/response text. */
+internal data class ModelUsage(
+    val promptTokens: Int?,
+    val completionTokens: Int?,
+    val cacheHitTokens: Int?,
+) {
+    fun logLine(): String = "prompt=${promptTokens ?: "-"} completion=${completionTokens ?: "-"} " +
+        "cacheHit=${cacheHitTokens ?: "-"}"
+}
+
+internal fun parseUsage(body: String): ModelUsage? = runCatching {
+    val usage = Json.parseToJsonElement(body).jsonObject["usage"]?.jsonObject ?: return@runCatching null
+    ModelUsage(
+        promptTokens = usage["prompt_tokens"]?.jsonPrimitive?.content?.toIntOrNull(),
+        completionTokens = usage["completion_tokens"]?.jsonPrimitive?.content?.toIntOrNull(),
+        cacheHitTokens = usage["prompt_cache_hit_tokens"]?.jsonPrimitive?.content?.toIntOrNull(),
+    )
+}.getOrNull()
+
+/**
+ * Conservative peak-price estimate (USD) for DeepSeek usage. The proxy is
+ * stateless; the budget tracker is an operational alert, not billing.
+ */
+internal fun estimateDeepSeekCostUsd(model: String, usage: ModelUsage): Double {
+    val pro = model.contains("pro", ignoreCase = true)
+    val inputMiss = if (pro) 1.32 else 0.30
+    val inputHit = if (pro) 0.044 else 0.006
+    val output = if (pro) 3.96 else 1.20
+    val prompt = usage.promptTokens ?: 0
+    val hit = (usage.cacheHitTokens ?: 0).coerceIn(0, prompt)
+    val miss = (prompt - hit).coerceAtLeast(0)
+    val completion = usage.completionTokens ?: 0
+    return (miss * inputMiss + hit * inputHit + completion * output) / 1_000_000.0
 }
 
 private fun elapsedMs(startedAtNanos: Long): Long = (System.nanoTime() - startedAtNanos) / 1_000_000

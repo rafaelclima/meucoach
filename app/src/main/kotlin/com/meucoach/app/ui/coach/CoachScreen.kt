@@ -70,6 +70,7 @@ fun CoachRoute(
     val replan by viewModel.replan.collectAsStateWithLifecycle()
     CoachScreen(
         consented = consented,
+        aiAvailable = viewModel.aiAvailable,
         showConsent = !consented && !dismissed,
         explanation = explanation,
         review = review,
@@ -88,7 +89,9 @@ fun CoachRoute(
         onGrant = { viewModel.grant() },
         onDismiss = { viewModel.dismiss() },
         onRevoke = { viewModel.revoke() },
-        onRetry = { viewModel.retry() },
+        onRetry = { viewModel.retryExplanation() },
+        onExplain = { viewModel.loadExplanation() },
+        onReview = { viewModel.loadReview() },
         onNextRetry = { viewModel.retry() },
         onNextCheckIn = onCheckInClick,
         onNextToday = onTodayClick,
@@ -120,12 +123,15 @@ fun CoachRoute(
 @Composable
 fun CoachScreen(
     consented: Boolean,
+    aiAvailable: Boolean = true,
     showConsent: Boolean,
     explanation: CoachExplanationState,
     onGrant: () -> Unit,
     onDismiss: () -> Unit,
     onRevoke: () -> Unit,
     onRetry: () -> Unit,
+    onExplain: () -> Unit = {},
+    onReview: () -> Unit = {},
     review: WeeklyReview? = null,
     reviewState: CoachReviewState = CoachReviewState.Unavailable,
     history: CoachHistoryState = CoachHistoryState.Hidden,
@@ -194,7 +200,7 @@ fun CoachScreen(
     }
     val onboarding = next is CoachNextUiState.Onboarding
     val hour = remember { LocalTime.now().hour }
-    val status = "tudo certo"
+    val status = if (consented && aiAvailable) "IA ligada" else "plano no aparelho"
     val reviewAvailable = consented && review != null
     val historyAvailable = consented && history != CoachHistoryState.Hidden
     val progressAvailable = progress != CoachProgressUiState.Hidden
@@ -220,42 +226,6 @@ fun CoachScreen(
                 texts = CoachBubbles.split(openingText(next, hour)),
                 testTag = "coach-chat-opening",
             )
-            (next as? CoachNextUiState.Ready)?.context?.let { context ->
-                CoachCheckInLabels.ack(context)?.let { ack ->
-                    CoachSystemLine(
-                        text = CoachCheckInLabels.SYSTEM_LINE,
-                        testTag = "coach-system-checkin",
-                    )
-                    CoachBubble(
-                        text = ack,
-                        testTag = "coach-checkin-ack",
-                    )
-                }
-            }
-            (next as? CoachNextUiState.Ready)?.context?.let { context ->
-                CoachDoneLabels.cheer(context)?.let { cheer ->
-                    CoachSystemLine(
-                        text = CoachDoneLabels.SYSTEM_LINE,
-                        testTag = "coach-system-done",
-                    )
-                    CoachBubble(
-                        text = cheer,
-                        testTag = "coach-done-cheer",
-                    )
-                }
-            }
-            (next as? CoachNextUiState.Ready)?.context?.let { context ->
-                CoachImportLabels.ack(context)?.let { ack ->
-                    CoachSystemLine(
-                        text = CoachImportLabels.SYSTEM_LINE,
-                        testTag = "coach-system-import",
-                    )
-                    CoachBubble(
-                        text = ack,
-                        testTag = "coach-import-ack",
-                    )
-                }
-            }
             CoachNextCard(
                 state = next,
                 onRetry = onNextRetry,
@@ -324,11 +294,18 @@ fun CoachScreen(
                         }
                     }
                 } else {
-                    CoachAiInviteCard(
-                        expanded = showConsent,
-                        onGrant = onGrant,
-                        onDismiss = onDismiss,
-                    )
+                    if (aiAvailable) {
+                        CoachAiInviteCard(
+                            expanded = showConsent,
+                            onGrant = onGrant,
+                            onDismiss = onDismiss,
+                        )
+                    } else {
+                        CoachBubble(
+                            text = "A IA não está configurada neste build. Seu plano segue no aparelho.",
+                            testTag = "coach-ai-unavailable",
+                        )
+                    }
                 }
                 if (reviewAvailable && showReview) {
                     Column(modifier = Modifier.bringIntoViewRequester(reviewBring)) {
@@ -376,7 +353,7 @@ fun CoachScreen(
                 CoachQuickReplies(
                     onExplain = {
                         onEchoQuestion("Pode explicar minha semana?")
-                        onRetry()
+                        onExplain()
                         scrollTo(explainY)
                     },
                     onMissed = {
@@ -394,7 +371,10 @@ fun CoachScreen(
                     onReview = {
                         onEchoQuestion("Como foi minha semana passada?")
                         showReview = !showReview
-                        if (showReview) showProgress = false
+                        if (showReview) {
+                            showProgress = false
+                            onReview()
+                        }
                     },
                     onProgress = {
                         onEchoQuestion("Como estou evoluindo?")
@@ -402,6 +382,7 @@ fun CoachScreen(
                         if (showProgress) showReview = false
                     },
                     onHistory = { historyOpen = true },
+                    aiAvailable = consented && aiAvailable,
                     reviewAvailable = reviewAvailable,
                     progressAvailable = progressAvailable,
                     historyAvailable = historyAvailable,
@@ -424,7 +405,7 @@ fun CoachScreen(
         CoachHowItWorksSheet(
             onDismiss = { infoOpen = false },
             onRevoke = onRevoke,
-            aiActive = consented,
+            aiActive = consented && aiAvailable,
         )
     }
     if (historyOpen) {
@@ -516,11 +497,10 @@ private fun CoachAiInviteCard(
     ) {
         CoachBubble(
             text = if (expanded) {
-                "A IA é opcional: seu treino, as travas e a evolução já funcionam no aparelho. " +
-                    "Quer que eu escreva a explicação, a revisão e responda suas perguntas? " +
-                    "Envio um resumo do treino, da prontidão e o que você digitar, sem nome e sem mapa."
+                "Quer ligar a IA? Ela responde suas perguntas e explica a semana. " +
+                    "Sem nome e sem mapa."
             } else {
-                "A explicação em texto está desligada. Quer ligar a IA?"
+                "A IA está desligada. Quer ligar?"
             },
             testTag = "coach-ai-invite-bubble",
         )
@@ -556,14 +536,9 @@ private fun CoachAiInviteCard(
 
 private fun openingText(next: CoachNextUiState, hour: Int): String = when (next) {
     CoachNextUiState.Empty -> "Fechamos a semana. Descansa que segunda eu trago a próxima."
-
-    is CoachNextUiState.Onboarding ->
-        "Opa! Pra eu montar seus treinos, preciso de 3 coisas. " +
-            "Me conta aqui embaixo que eu já organizo."
-
-    is CoachNextUiState.Error -> "Não consegui carregar aqui. Tenta de novo?"
-
+    is CoachNextUiState.Onboarding -> "Oi! Vamos montar seu plano?"
+    is CoachNextUiState.Error -> "Não consegui carregar seu dia agora. Tenta de novo?"
     is CoachNextUiState.Ready -> CoachOpeningLabels.opening(next.context, hour)
-
-    else -> "Oi! Bora ver o que importa?"
+    CoachNextUiState.Loading -> "Só um instante…"
+    CoachNextUiState.Hidden -> "Oi!"
 }

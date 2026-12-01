@@ -1,6 +1,6 @@
 # PRD — IA Coach de Corrida (MVP)
 
-**Versão:** 0.2 · **Data:** 26/11/2026 · **Status:** MVP implementado + conversa aberta + Fatia 7 de documentação (decisões 8/21 e escopo médico reconciliados; Room v22; validação no aparelho e redeploy do proxy pendentes)
+**Versão:** 0.3 · **Data:** 01/12/2026 · **Status:** MVP implementado + conversa aberta + aba Coach v4 (abertura determinística, IA sob demanda) + Fatia 7 de documentação (decisões 8/21 e escopo médico reconciliados; Room v22; validação no aparelho e redeploy do proxy pendentes; DeepSeek upstream implementado no proxy, deploy/eval pendentes)
 **Visão base:** `docs/VISAO_PRODUTO_IA_COACH_CORRIDA.md` · **Fonte verdade:** código + `SPORTS_SCIENCE.md`
 **MVP decidido:** 3.1 explicar semana + 3.2 revisão semana anterior + 3.3 replanejar imprevisto
 
@@ -68,7 +68,7 @@ Fora do MVP (pós-MVP):
 ## 4. UX aba Coach (MVP)
 
 - Bottom bar: Hoje · Corridas · **Coach** (centro) · Tendências · Saúde; Perfil sai da bar → destino via avatar/config no topo (a definir com melhores práticas, sem quebrar deep links `meucoach://profile`).
-- Tela Coach: resumo da semana (IA ou fallback) + revisão anterior + lista de conversas + ações rápidas ("Explicar semana", "Perdi treino", "Menos tempo"). A explicação começa recolhida (5 linhas) e expande sob demanda; a lista de histórico é somente leitura, aparece só com opt-in e funciona como arquivo do que não está no card atual (sem repetir explicação/revisão correntes), com apagar em bloco ou item a item. O input livre foi entregue no pós-MVP (ADRs 0056/0057/0063).
+- Tela Coach: **abertura determinística** (nome + check-in + plano do dia em um anexo compacto com título, duração, motivo e CTA) e **IA sob demanda**: a explicação da semana só carrega ao tocar “Explica a semana”; a revisão anterior só carrega ao abrir “Semana passada”. O primeiro paint não faz chamada de IA. O histórico é somente leitura, aparece só com opt-in e funciona como arquivo do que não está na tela, com apagar em bloco ou item a item. O input livre foi entregue no pós-MVP (ADRs 0056/0057/0063). O **DeepSeek é o upstream preferencial** do proxy (ADR 0073), com `deepseek-flash` e thinking desligado por padrão; `DEEPSEEK_OPEN_MODEL`/`DEEPSEEK_OPEN_THINKING` permitem promover só `ASK_COACHING` após o eval de 30 cenários. Plano: `/home/rafaellima/.opencode/plan/2026-12-01-coach-v2-deepseek.md`.
 - Replanejo: bottom-sheet diff (antes/depois) + Confirmar/Desfazer; reusa copy e selo `v{n}` do replanejamento.
 
 ## 5. Guardrails / segurança

@@ -1,36 +1,32 @@
 package com.meucoach.app.ui.coach
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import com.meucoach.app.coach.CoachNextContext
 import com.meucoach.core.designsystem.component.McPrimaryButton
 import com.meucoach.core.designsystem.component.McSecondaryButton
-import com.meucoach.core.designsystem.component.McSignalDot
 import com.meucoach.core.designsystem.theme.McTextStyles
 import com.meucoach.core.designsystem.theme.McTheme
 import com.meucoach.core.domain.coach.CoachNextSubject
+import com.meucoach.core.domain.prescription.PrescriptionAdjustment
 import com.meucoach.core.domain.prescription.QualityBlockReason
-import com.meucoach.core.model.ReadinessLevel
+import com.meucoach.core.domain.prescription.WorkoutType
 
 /**
- * Next relevant event as a chat attachment (PRD evolução F1 + WhatsApp redesign).
+ * Today's plan as a compact chat attachment (PRD_COACH_CHAT v4).
  *
- * Display-only: the headline follows the persisted prescription when one
- * exists, a race needs no artificial session and readiness is shown only for
- * today. The attachment stays compact: the conversation carries the narrative,
- * the attachment carries the proven numbers and one action.
+ * The headline follows the persisted prescription when one exists, a race
+ * needs no artificial session, and the motive appears only when the day was
+ * adjusted or blocked. Readiness scores and the original plan stay in the
+ * Hoje screen; the Coach keeps one title, one duration, one motive and one
+ * action.
  */
 @Composable
 internal fun CoachNextCard(
@@ -99,20 +95,7 @@ internal fun CoachNextCard(
             }
         }
 
-        CoachNextUiState.Empty -> {
-            CoachAttachment(testTag = "coach-next-empty", modifier = modifier) {
-                Text(
-                    text = "Semana concluída.",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = colors.textPrimary,
-                )
-                Text(
-                    text = "Os próximos treinos aparecem aqui.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.textSecondary,
-                )
-            }
-        }
+        CoachNextUiState.Empty -> Unit
 
         is CoachNextUiState.Error -> {
             CoachAttachment(testTag = "coach-next-error", modifier = modifier) {
@@ -144,69 +127,43 @@ internal fun CoachNextCard(
 private fun ReadyCard(state: CoachNextUiState.Ready, onCheckIn: () -> Unit, onToday: () -> Unit, modifier: Modifier) {
     val colors = McTheme.colors
     val context = state.context
+    val restDay = context.todaySession?.type == WorkoutType.REST ||
+        context.prescription?.adjustment == PrescriptionAdjustment.REST ||
+        context.prescription?.prescribedType == WorkoutType.REST
+    val needsCheckIn = context.isToday &&
+        context.subject !is CoachNextSubject.Race &&
+        !restDay &&
+        (
+            !context.hasCheckIn ||
+                context.prescription?.qualityBlockReason == QualityBlockReason.SUBJECTIVE_MISSING
+            )
+    val actionLabel = when {
+        context.subject is CoachNextSubject.Race -> "Ver no Hoje"
+        context.isToday -> "Ver como correr hoje"
+        else -> "Ver o plano"
+    }
     CoachAttachment(testTag = "coach-next-card", modifier = modifier) {
         Text(
             text = CoachNextLabels.headline(context),
             style = MaterialTheme.typography.titleSmall,
             color = colors.textPrimary,
         )
-        CoachNextLabels.plannedLine(context)?.let { planned ->
+        CoachNextLabels.motiveLine(context)?.let { motive ->
             Text(
-                text = planned,
+                text = motive,
                 style = MaterialTheme.typography.bodySmall,
-                color = colors.textTertiary,
-                modifier = Modifier.testTag("coach-next-planned"),
+                color = colors.textSecondary,
+                modifier = Modifier.testTag("coach-next-motive"),
             )
-        }
-        Text(
-            text = CoachNextLabels.statusLine(context),
-            style = MaterialTheme.typography.bodySmall,
-            color = colors.textSecondary,
-        )
-        val readiness = CoachNextLabels.readinessLine(context)
-        if (readiness != null) {
-            Row(
-                modifier = Modifier.testTag("coach-next-readiness"),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                McSignalDot(color = readinessColor(context))
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = readiness,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.textSecondary,
-                )
-            }
-        }
-        val needsCheckIn = context.isToday && (
-            !context.hasCheckIn ||
-                context.prescription?.qualityBlockReason == QualityBlockReason.SUBJECTIVE_MISSING
-            )
-        val actionLabel = when {
-            context.subject is CoachNextSubject.Race -> "Ver no Hoje"
-            context.isToday -> "Ver como correr hoje"
-            else -> "Ver o plano"
         }
         if (needsCheckIn) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                McPrimaryButton(
-                    text = "Fazer check-in",
-                    onClick = onCheckIn,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("coach-next-checkin"),
-                )
-                TextButton(
-                    onClick = onToday,
-                    modifier = Modifier.testTag("coach-next-today"),
-                ) {
-                    Text(text = actionLabel, color = colors.accentText)
-                }
-            }
+            McPrimaryButton(
+                text = "Fazer check-in",
+                onClick = onCheckIn,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("coach-next-checkin"),
+            )
         } else {
             TextButton(
                 onClick = onToday,
@@ -216,14 +173,4 @@ private fun ReadyCard(state: CoachNextUiState.Ready, onCheckIn: () -> Unit, onTo
             }
         }
     }
-}
-
-@Composable
-private fun readinessColor(context: CoachNextContext) = when (
-    CoachNextLabels.readinessLevel(context)
-) {
-    ReadinessLevel.GREEN -> McTheme.colors.success
-    ReadinessLevel.AMBER -> McTheme.colors.warning
-    ReadinessLevel.RED -> McTheme.colors.danger
-    null -> McTheme.colors.textTertiary
 }

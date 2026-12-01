@@ -8,12 +8,12 @@ import com.meucoach.core.domain.prescription.WorkoutType
  * Deterministic training targets for the Coach answers (ADR 0057).
  *
  * Pace and heart-rate numbers only ever come from here — rendered by the UI
- * as a "Referência do motor" card, never written by the LLM. The validator
+ * as a "Referência do treino" card, never written by the LLM. The validator
  * keeps barring every pace/bpm in prose; this card bypasses prose entirely,
  * so there is nothing to misquote, invert or invent.
  */
 object CoachSessionReference {
-    const val TITLE = "Referência do motor"
+    const val TITLE = "Referência do treino"
 
     /**
      * One line per decided target, preferring the persisted prescription

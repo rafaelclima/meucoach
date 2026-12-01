@@ -64,6 +64,38 @@ object CoachNextLabels {
         return "Planejado: $title$duration."
     }
 
+    /**
+     * One short motive line for the compact day attachment.
+     *
+     * A kept session without a block has no motive and returns null: the
+     * headline already carries the plan. An adjusted or blocked day names the
+     * reason without reciting readiness scores or the original plan, which
+     * live in the Hoje screen.
+     */
+    fun motiveLine(context: CoachNextContext): String? {
+        val prescription = context.prescription ?: return plannedMotive(context)
+        val reason = prescription.qualityBlockReason?.let(::blockCopy)
+        val adjustment = when (prescription.adjustment) {
+            PrescriptionAdjustment.KEEP -> null
+            PrescriptionAdjustment.REDUCE -> "Reduzido para o dia."
+            PrescriptionAdjustment.DOWNGRADE -> "Ajustado para fácil."
+            PrescriptionAdjustment.REST -> null
+            PrescriptionAdjustment.NO_PLAN -> "Leve conservador."
+        }
+        return listOfNotNull(adjustment, reason).joinToString(" ").ifBlank { null }
+    }
+
+    private fun plannedMotive(context: CoachNextContext): String = when {
+        context.isToday && context.hasCheckIn -> "A decisão de hoje ainda não saiu."
+
+        context.isToday -> "A decisão de hoje sai depois do check-in."
+
+        context.subject?.date == context.today.plusDays(1) ->
+            "Planejado; a confirmação sai no check-in da manhã."
+
+        else -> "Planejado. A decisão do dia sai no Hoje."
+    }
+
     fun statusLine(context: CoachNextContext): String = when (val subject = context.subject) {
         null -> "Semana concluída."
         is CoachNextSubject.Race -> raceLine(context.today, subject.event.targetDate)
@@ -89,7 +121,7 @@ object CoachNextLabels {
         if (!context.isToday) return null
         val result = context.readiness ?: return null
         if (ReadinessFlag.INSUFFICIENT_DATA in result.flags) {
-            return "Prontidão ainda não medida — faça o check-in de 15 s."
+            return "Prontidão ainda não medida — faça o check-in de hoje."
         }
         val level = readinessLabelLowercase(result.level)
         val reasons = buildList {

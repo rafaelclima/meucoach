@@ -6,9 +6,22 @@ services:
       - "8080:8080"
     environment:
       PORT: "8080"
-      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:?required}
       COACH_PROXY_TOKEN: ${COACH_PROXY_TOKEN:?required}
+      # DeepSeek direto (primeiro alvo quando a chave existe).
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      DEEPSEEK_MODELS: ${DEEPSEEK_MODELS:-deepseek-flash}
+      DEEPSEEK_OPEN_MODEL: ${DEEPSEEK_OPEN_MODEL:-}
+      DEEPSEEK_THINKING: ${DEEPSEEK_THINKING:-disabled}
+      DEEPSEEK_OPEN_THINKING: ${DEEPSEEK_OPEN_THINKING:-disabled}
+      COACH_MONTHLY_BUDGET_USD: ${COACH_MONTHLY_BUDGET_USD:-10}
+      # Fallbacks opcionais: Go e OpenRouter.
+      COACH_GO_API_KEY: ${COACH_GO_API_KEY:-}
+      COACH_GO_MODELS: ${COACH_GO_MODELS:-glm-5.3-flash,mimo-v2.6-flash,deepseek-v4.1-flash}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       OPENROUTER_MODEL: ${OPENROUTER_MODEL:-nvidia/nemotron-3-ultra-550b-a55b:free}
       OPENROUTER_TIMEOUT_MS: "15000"
+      COACH_UPSTREAM_TIMEOUT_MS: ${COACH_UPSTREAM_TIMEOUT_MS:-15000}
+      COACH_FREE_ANSWER_TIMEOUT_MS: ${COACH_FREE_ANSWER_TIMEOUT_MS:-18000}
+      COACH_FREE_ANSWER_BUDGET_MS: ${COACH_FREE_ANSWER_BUDGET_MS:-20000}
     # Dokploy: aponte o domínio (ex.: coach.sua-vps) para este serviço;
     # o TLS é terminado pelo Traefik do Dokploy, sem config extra aqui.

@@ -2,47 +2,55 @@ package com.meucoach.app.ui.coach
 
 import com.meucoach.app.coach.CoachNextContext
 import com.meucoach.core.domain.coach.CoachNextSubject
+import com.meucoach.core.domain.prescription.PrescriptionAdjustment
+import com.meucoach.core.domain.prescription.SessionStatus
+import com.meucoach.core.domain.prescription.WorkoutType
 
 /**
- * Data-driven opening line for the Coach chat (PRD_COACH_CHAT F4, first slice).
+ * Deterministic opening of the Coach day (PRD_COACH_CHAT v4).
  *
- * The bubble greets by time of day and points at what matters using only the
- * [CoachNextContext] the screen already has: race day, tomorrow's session
- * (planned, never presented as prescribed) or a missing check-in. Anything
- * else stays with the short generic invite — the cards below carry the detail.
- * Every variant fits in a single ≤140 bubble.
+ * The first paint is local: greeting with the athlete's name, the check-in
+ * state and today's state (training, rest, race or done). The plan itself is
+ * carried by the compact attachment next to the bubbles; this object never
+ * repeats title/duration and never invents a number. The AI is only called
+ * when the athlete asks for something.
  */
 object CoachOpeningLabels {
-    fun greeting(hour: Int): String = when (hour) {
-        in 5..11 -> "Bom dia!"
-        in 12..17 -> "Boa tarde!"
-        else -> "Boa noite!"
+    fun greeting(hour: Int, name: String? = null): String {
+        val hello = when (hour) {
+            in 5..11 -> "Bom dia"
+            in 12..17 -> "Boa tarde"
+            else -> "Boa noite"
+        }
+        val clean = name?.trim()?.takeIf { it.isNotEmpty() }
+        return if (clean == null) "$hello!" else "$hello, $clean."
     }
 
     fun opening(context: CoachNextContext, hour: Int): String {
-        val hello = greeting(hour)
-        return when (val subject = context.subject) {
-            is CoachNextSubject.Race -> when (subject.event.targetDate) {
-                context.today -> "$hello Hoje é dia de prova. Sem treino — boa prova!"
-                context.today.plusDays(1) -> "$hello Amanhã é dia de prova. Dorme bem hoje que conta."
-                else -> "Oi! Bora ver o que importa?"
+        val hello = greeting(hour, context.athleteName)
+        val raceToday = (context.subject as? CoachNextSubject.Race)?.event?.targetDate == context.today
+        val raceTomorrow = (context.subject as? CoachNextSubject.Race)?.event?.targetDate == context.today.plusDays(1)
+        val session = context.todaySession
+        val dayPrescription = context.todayPrescription ?: context.prescription.takeIf { context.isToday }
+        val prescribedRest = dayPrescription?.adjustment == PrescriptionAdjustment.REST ||
+            dayPrescription?.prescribedType == WorkoutType.REST
+        return when {
+            raceToday -> "$hello Hoje é dia de prova. Boa prova!"
+
+            !context.hasProfile || !context.hasPlan -> "$hello Vamos montar seu plano?"
+
+            session?.status == SessionStatus.DONE || session?.status == SessionStatus.CLOSED ->
+                "$hello Treino de hoje concluído. Boa."
+
+            session == null || session.type == WorkoutType.REST || prescribedRest -> if (raceTomorrow) {
+                "$hello Hoje é descanso. Amanhã é dia de prova — dorme bem."
+            } else {
+                "$hello Hoje é descanso. Sem treino — dorme bem que conta."
             }
 
-            is CoachNextSubject.Training -> when {
-                !context.isToday -> {
-                    val day = CoachNextLabels.dayLabel(context.today, subject.date, false)
-                    val duration = subject.session.durationMin?.let { ", $it min" }.orEmpty()
-                    val workout = subject.session.title.replaceFirstChar { it.lowercase() }
-                    "$hello $day tem $workout$duration. Dorme bem hoje que conta."
-                }
+            context.hasCheckIn -> "$hello Check-in feito. Bora ver o treino de hoje?"
 
-                context.prescription == null && !context.hasCheckIn ->
-                    "$hello Falta seu check-in de 15 s pra eu liberar o treino de hoje."
-
-                else -> "Oi! Bora ver o que importa?"
-            }
-
-            null -> "Oi! Bora ver o que importa?"
+            else -> "$hello Falta seu check-in de hoje. É ele que libera o treino."
         }
     }
 }

@@ -29,7 +29,7 @@ class ReminderContentTest {
 
         assertThat(message.kind).isEqualTo(ReminderKind.CHECK_IN)
         assertThat(message.deepLink).isEqualTo(DEEP_LINK_CHECK_IN)
-        assertThat(message.body).contains("15 s")
+        assertThat(message.body).contains("Registre sono")
     }
 
     @Test

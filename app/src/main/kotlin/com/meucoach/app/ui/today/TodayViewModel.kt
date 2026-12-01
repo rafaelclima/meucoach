@@ -1108,7 +1108,7 @@ private fun buildSignals(
                 label = "Check-in",
                 value = checkIn?.let { "Recuperação ${it.hooperSum}/20" } ?: "Pendente",
                 hint = when {
-                    checkIn == null -> "15 s para medir o dia"
+                    checkIn == null -> "sono, energia e dor"
                     illness -> "sinal de alerta"
                     warning -> "revisar o dia"
                     else -> "menor é melhor"
