@@ -682,9 +682,7 @@ class CoachViewModel @Inject constructor(
 
                 is CoachValidationResult.Invalid -> {
                     android.util.Log.d("Coach", "free answer rejected: ${validated.reason}")
-                    val copy = CoachFallbackLabels.freeAnswerReasonCopy(validated.reason)
-                    storeAnswerCopy(freeHash, copy, ::storeTurn)
-                    settle(exchangeId, FreeAnswerUiState.Fallback(copy))
+                    settleInvalidFreeAnswer(request, freeHash, validated.reason, exchangeId)
                 }
             }
         } catch (e: IOException) {
@@ -710,6 +708,39 @@ class CoachViewModel @Inject constructor(
                 ::storeTurn,
             )
         }
+    }
+
+    private suspend fun settleInvalidFreeAnswer(
+        request: FreeAnswerRequest,
+        freeHash: String,
+        reason: String,
+        exchangeId: String,
+    ) {
+        val deterministic = request.fallbackCopy?.takeIf { it.isNotBlank() }
+        if (deterministic != null) {
+            // The session/how-to answer already has validated motor copy. A
+            // rejected model prose must not hide the actual guidance behind a
+            // generic "me passei".
+            val bubbles = CoachBubbles.split(deterministic)
+            val title = bubbles.firstOrNull()
+            if (title != null) {
+                val body = bubbles.drop(1).joinToString(" ").ifBlank { title }
+                recordSafely {
+                    memory.recordMessage(
+                        kind = CoachMessageKind.ANSWER,
+                        inputsHash = "coach-free-v1|fallback|$freeHash",
+                        title = title,
+                        body = body,
+                        bullets = request.reference.take(5),
+                    )
+                }
+                settle(exchangeId, FreeAnswerUiState.Ready(bubbles, request.reference))
+                return
+            }
+        }
+        val copy = CoachFallbackLabels.freeAnswerReasonCopy(reason)
+        storeAnswerCopy(freeHash, copy, ::storeTurn)
+        settle(exchangeId, FreeAnswerUiState.Fallback(copy))
     }
 
     private suspend fun answerProgress(parsed: FreeInputParse, exchangeId: String) {

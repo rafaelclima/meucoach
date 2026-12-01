@@ -1827,6 +1827,33 @@ class CoachViewModelTest {
     }
 
     @Test
+    fun `resposta de sessao invalida cai na dica do motor e grava`(): Unit = runBlocking {
+        consent.grant()
+        plans.value = CoachPlanContext(
+            sessionWeek(
+                weekStart = LocalDate.of(2026, 11, 2),
+                sessionDate = LocalDate.of(2026, 11, 4),
+                targets = PrescriptionTargets(primary = TargetKind.RPE, rpe = 7),
+            ),
+            "hash-s",
+        )
+        next.value = sessionNextContext(LocalDate.of(2026, 11, 4))
+        val api = FakeCoachApi(CoachRawResponse(title = "T", body = "Mantém 5:30/km hoje."))
+        val vm = viewModel(api)
+        vm.sendFreeText("qual a dica para o treino de hoje?")
+
+        val state = awaitFreeAnswer(vm)
+        assertThat(state).isInstanceOf(FreeAnswerUiState.Ready::class.java)
+        val ready = state as FreeAnswerUiState.Ready
+        assertThat(ready.texts.joinToString(" ")).contains("Hoje tem Rodagem")
+        assertThat(ready.reference).isNotEmpty()
+        val answers = memory.observeTurns().first().filterIsInstance<ChatTurn.Coach>()
+            .filter { it.origin == ChatTurn.Origin.ANSWER }
+        assertThat(answers).hasSize(1)
+        assertThat(answers.single().inputsHash).contains("fallback")
+    }
+
+    @Test
     fun `falha de rede no progresso responde com o quadro e grava`(): Unit = runBlocking {
         consent.grant()
         progress.value = progressContext()
