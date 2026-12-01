@@ -892,6 +892,9 @@ class CoachScreenTest {
     @Test
     fun `travas aparecem com titulo e detalhe`() {
         setContent(
+            next = CoachNextUiState.Ready(
+                trainingContext(prescription = prescription(PrescriptionAdjustment.DOWNGRADE)),
+            ),
             guards = CoachGuardsUiState.Ready(
                 CoachGuardsContext(
                     listOf(
@@ -929,7 +932,12 @@ class CoachScreenTest {
                 "Detalhe $it.",
             )
         }
-        setContent(guards = CoachGuardsUiState.Ready(CoachGuardsContext(five)))
+        setContent(
+            next = CoachNextUiState.Ready(
+                trainingContext(prescription = prescription(PrescriptionAdjustment.DOWNGRADE)),
+            ),
+            guards = CoachGuardsUiState.Ready(CoachGuardsContext(five)),
+        )
 
         compose.onNodeWithText("Trava 2", substring = true).performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Trava 3", substring = true).assertDoesNotExist()
@@ -943,6 +951,48 @@ class CoachScreenTest {
 
         compose.onNodeWithTag("coach-guards-card").assertDoesNotExist()
         compose.onNodeWithText("Nenhum bloqueio ativo — siga o plano.").assertDoesNotExist()
+    }
+
+    @Test
+    fun `travas escondidas quando dia mantido`() {
+        setContent(
+            next = CoachNextUiState.Ready(
+                trainingContext(prescription = prescription(PrescriptionAdjustment.KEEP)),
+            ),
+            guards = CoachGuardsUiState.Ready(
+                CoachGuardsContext(
+                    listOf(
+                        CoachGuard(
+                            CoachGuardKind.STRAIN,
+                            "Pico de esforço.",
+                            "Carga da semana acima do dobro da base — dia leve.",
+                        ),
+                    ),
+                ),
+            ),
+        )
+
+        compose.onNodeWithTag("coach-guards-card").assertDoesNotExist()
+    }
+
+    @Test
+    fun `travas escondidas sem dia pronto`() {
+        setContent(
+            next = CoachNextUiState.Hidden,
+            guards = CoachGuardsUiState.Ready(
+                CoachGuardsContext(
+                    listOf(
+                        CoachGuard(
+                            CoachGuardKind.STRAIN,
+                            "Pico de esforço.",
+                            "Carga da semana acima do dobro da base — dia leve.",
+                        ),
+                    ),
+                ),
+            ),
+        )
+
+        compose.onNodeWithTag("coach-guards-card").assertDoesNotExist()
     }
 
     @Test

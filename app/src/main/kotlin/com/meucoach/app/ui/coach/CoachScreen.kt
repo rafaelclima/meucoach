@@ -260,7 +260,9 @@ fun CoachScreen(
                         onRetryFreeAnswer = onRetryFreeAnswer,
                     )
                 }
-                CoachGuardsCard(state = guards, onRetry = onGuardsRetry)
+                if (shouldShowGuards(next, guards)) {
+                    CoachGuardsCard(state = guards, onRetry = onGuardsRetry)
+                }
                 if (replan.suggestion == null) {
                     replan.message?.let { message ->
                         ReplanMessageCard(
@@ -565,6 +567,19 @@ private fun CoachAiInviteCard(
             }
         }
     }
+}
+
+/**
+ * Fase 3: guards only explain an adjusted day. A kept day without a block has
+ * no motive line, so a green week never occupies the feed. Loading/error stay
+ * visible because they are transient, not a fixed card.
+ */
+internal fun shouldShowGuards(next: CoachNextUiState, guards: CoachGuardsUiState): Boolean {
+    if (guards is CoachGuardsUiState.Loading || guards is CoachGuardsUiState.Error) return true
+    val ready = guards as? CoachGuardsUiState.Ready ?: return false
+    if (ready.context.guards.isEmpty()) return false
+    val context = (next as? CoachNextUiState.Ready)?.context ?: return false
+    return CoachNextLabels.motiveLine(context) != null
 }
 
 /**

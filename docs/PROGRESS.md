@@ -1,6 +1,55 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 01/12/2026 (Fase 2: thread do dia + contexto v3 + parser conversacional)
+**Atualizado:** 01/12/2026 (Fase 2 validável + eval scaffold + Fase 3 travas sob demanda, não commitado)
+
+## Sessão 2026-12-01 — Validação Fase 2 + eval Flash + Fase 3 (travas)
+
+**Objetivo:** deixar a Fase 2 validável no aparelho (build c9ca676 já instalado),
+scaffoldar o eval de 30 cenários (Flash baseline) e iniciar a Fase 3 com uma
+fatia pequena: travas só quando explicam o ajuste do dia.
+
+### Concluído (não commitado — aguardando pedido do usuário 0)
+
+- **Pré-validação:** working tree limpo em c9ca676; APK instalado em
+  01/12 15:07 (1 min após o commit) = build Fase 2; proxy `/health` =
+  `ok upstreams=deepseek,go,openrouter` (DeepSeek primeiro, com `recentTurns`).
+  Sem necessidade de redeploy nem reinstall antes do teste.
+- **Eval scaffold:** `fixtures/coach-eval/` com `README.md` (como rodar manual,
+  barra §5.3, decisão Flash vs Pro), `scenarios.json` (30 cenários sintéticos,
+  sem dado real) e `results-flash-baseline.md` (tabela + agregado). Baseline:
+  `deepseek-flash` + thinking off. Run manual pendente com o usuário 0.
+- **Fase 3 (fatia 1):** `shouldShowGuards(next, guards)` puro na tela —
+  `Ready` não-vazio só aparece com `next Ready` + `motiveLine != null`
+  (dia ajustado/bloqueado); semana mantida ou dia desconhecido não ocupa o
+  feed. `Loading`/`Error` continuam visíveis (transientes). Testes: guardas
+  com dia ajustado (2 atualizados) + dia mantido/sem dia (2 novos).
+- **Gates da fatia:** `CoachScreenTest`, `ui.coach.*`, proxy `test`,
+  `:core:domain:test`, `assembleDebug`, `spotlessCheck`, `:app:detekt`,
+  `:app:lintDebug` verdes. Sem schema, sem dependência, sem nome/GPS no
+  payload, `recentTurns` só do dia. Grep confirma sem "15 s"/"motor" na UI.
+
+### Pendente
+
+- Roteiro no aparelho (usuário 0, build atual): "por que hoje é fácil?" →
+  "e amanhã?" → "valeu" + reabertura; checar sem "15 s"/"motor", dark/light,
+  200%, TalkBack. Anotar latências para o eval.
+- Preencher `results-flash-baseline.md` e decidir Flash vs Pro/thinking para
+  `ASK_COACHING` (custo é desempate).
+- Fase 3 restante: chips ≤3 (Por quê?/Ajustar/Olhar pra trás), revisão/evolução/
+  histórico sob demanda, sem repetição Hoje/Tendências + goldens.
+- `P1-12` (4 semanas de uso real). Full `check`/`koverVerify` no fecho.
+
+### Próximo
+
+1. Teste dos 3 turnos no aparelho + preencher eval Flash. **(01/12 15:36–15:41,
+   com o usuário 0 digitando, eu analisando por screenshot): turno 1 parcial
+   (fatos do dossiê ok, ~4 s, mas 4+ bolhas longas, foco no "como" em vez do
+   "porquê", sem pergunta final); turno 2 passou (follow-up no contexto, 2
+   bolhas curtas, fecha com pergunta); turno 3 passou (ACK local instantâneo).
+   Reabertura com kill + relaunch: thread dos 3 turnos intacta. Falta: resto
+   dos 30 cenários + decisão Flash vs Pro.**
+2. Fatiar chips ≤3.
+3. Commit/push só com pedido explícito.
 
 ## Sessão 2026-12-01 — Fase 2: conversa do dia + contexto do dia (2a + 2b + parser)
 
