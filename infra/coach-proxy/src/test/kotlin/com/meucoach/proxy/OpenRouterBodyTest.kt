@@ -219,6 +219,17 @@ class OpenRouterBodyTest {
     }
 
     @Test
+    fun `free-answer answers why before how and always closes with a question`() {
+        val body = buildOpenRouterBody("some-model:free", "free-answer", "{}")
+        val system = Json.parseToJsonElement(body)
+            .jsonObject["messages"]!!.jsonArray[0]
+            .jsonObject["content"]!!.jsonPrimitive.content
+
+        assertTrue(system.contains("Para 'por que...'"), "free-answer must lead with the motive")
+        assertTrue(system.contains("Feche sempre com pergunta"), "free-answer must close even with a card")
+    }
+
+    @Test
     fun `system prompts keep runner talk and forbid taper`() {
         for (kind in listOf("explain", "review", "free-answer")) {
             val body = buildOpenRouterBody("some-model:free", kind, "{}")

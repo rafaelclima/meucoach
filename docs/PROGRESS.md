@@ -1,6 +1,37 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 01/12/2026 (Fase 3 chips ≤3, não commitado; anterior 5de1b2d commitado)
+**Atualizado:** 01/12/2026 (Flash mantido + prompt turno 1 apertado, não commitado; anterior 6a18f32 commitado)
+
+## Sessão 2026-12-01 — Flash mantido + prompt do turno 1 (fatia 1+2)
+
+**Objetivo:** registrar a decisão do usuário 0 (manter `deepseek-flash`) e apertar
+o prompt do `free-answer` para o turno 1 parcial (verboso, sem pergunta final).
+
+### Concluído (não commitado — aguardando pedido do usuário 0)
+
+- **Decisão Flash:** `results-flash-baseline.md` com `[x] Flash mantido` (preliminar,
+  3/30: turno 1 parcial por verbosidade/prompt, 2–3 ok; custo é desempate). Full 30
+  segue pendente para confirmar, sem bloquear a Fase 3. Sem trocar modelo/thinking.
+- **Prompt turno 1:** `SYSTEM_FREE_ANSWER` agora exige motivo em 1 frase + o que
+  fazer hoje em 1 frase para "por que...", detalhe do como só se perguntarem
+  "como", e fechar sempre com pergunta mesmo com cartão de referência. Sem mudar
+  contrato, payload, schema ou dependência.
+- **Testes:** `OpenRouterBodyTest` novo (porquê antes do como + fecha com pergunta);
+  proxy `test` verde.
+- **Gates da fatia:** proxy `test` verde. App inalterado nesta fatia.
+
+### Pendente
+
+- Redeploy do proxy no Dokploy (manual) + revalidar turno 1 no aparelho.
+- Roteiro no aparelho: Por quê? → Ajustar → Olhar pra trás; dark/light, 200%,
+  TalkBack, sem repetição Hoje/Tendências.
+- Completar 27/30 do eval para confirmar o Flash. `P1-12`. Full `check`/`koverVerify` no fecho.
+
+### Próximo
+
+1. Validar turno 1 + chips/sheets no aparelho com o usuário 0.
+2. Polish Fase 3 (TalkBack/48dp/dark-light/200% nos sheets) ou fechar docs.
+3. Commit/push só com pedido explícito.
 
 ## Sessão 2026-12-01 — Fase 3 (fatia 2: chips ≤3)
 
@@ -8,7 +39,23 @@
 composer como ação principal; revisão/evolução/histórico e opções de ajuste
 atrás de sheets, sem eco-órfão.
 
-### Concluído (não commitado — aguardando pedido do usuário 0)
+### Concluído (commit 6a18f32)
+
+- **Chips:** `CoachQuickReplies` com 3 chips (`coach-quick-explain`="Por quê?",
+  `coach-quick-adjust`="Ajustar", `coach-quick-lookback`="Olhar pra trás");
+  `lookBackAvailable = review||progress||history`. Sem scroll horizontal longo.
+- **Sheets:** `CoachChipsSheets.kt` novo — `CoachAdjustSheet`
+  (`coach-adjust-missed/less-time/generic`, eco igual ao chip antigo, nada muda
+  sem confirmar) e `CoachLookBackSheet` (`coach-lookback-review/progress/history`;
+  review/progress revelam o card inline + bring-into-view, histórico abre o
+  sheet existente). Tocar o chip não emite eco; só a escolha interna emite.
+- **Testes:** `CoachScreenTest` migrado (review/progress via lookback, adjust via
+  sheet, ≤3 chips, sem tags antigas, lookback sem bolha-pergunta + abre os dois
+  cards) + `CoachHistoryTest` via lookback. `ui.coach.*`, `:core:domain:test`,
+  proxy `test`, `assembleDebug`, `spotlessCheck`, `:app:detekt`, `:app:lintDebug`
+  verdes. Sem schema, sem dependência, sem nome/GPS no payload,
+  `recentTurns` só do dia. Sem "15 s"/"motor" na UI do Coach.
+- **Docs:** este `PROGRESS` + `TESTING.md` (Fase 3 chips).
 
 - **Chips:** `CoachQuickReplies` com 3 chips (`coach-quick-explain`="Por quê?",
   `coach-quick-adjust`="Ajustar", `coach-quick-lookback`="Olhar pra trás");

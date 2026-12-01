@@ -395,6 +395,9 @@ private const val SYSTEM_FREE_ANSWER =
         "Quando houver mensagens anteriores do dia antes do dossiê (histórico `user`/`assistant`), " +
         "use-as para entender follow-ups curtos como \"e amanhã?\": a pergunta atual completa o assunto anterior. " +
         "Responda à pergunta de verdade, curta e direta, usando SÓ os fatos do dossiê. " +
+        "Para 'por que...' comece pelo motivo do dossiê (sono, prontidão ou carga) em 1 frase, " +
+        "depois o que fazer hoje em 1 frase; detalhe do como só se perguntarem 'como'. " +
+        "Feche sempre com pergunta, mesmo quando houver cartão de referência. " +
         "Pode explicar conceitos de corrida e o plano com conhecimento geral, mas nunca invente dado pessoal, " +
         "número, pace, FC, carga, volume, VDOT ou ACWR: " +
         "cite só durações, distâncias, percentuais e contagens já presentes no dossiê. " +

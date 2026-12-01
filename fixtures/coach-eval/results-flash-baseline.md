@@ -44,9 +44,12 @@
 - Bolhas ok: __/30 (meta 100%)
 - p95 latência Flash: __ s (meta <4 s)
 
-**Decisão:**
+**Decisão (usuário 0, 01/12/2026 — preliminar, 3/30 turnos):**
 
-- [ ] Flash atinge a barra → manter `deepseek-flash` + thinking off para tudo.
+- [x] Flash atinge a barra para seguir → manter `deepseek-flash` + thinking off para tudo,
+      inclusive `ASK_COACHING`. Turno 1 parcial foi verbosidade/prompt (4+ bolhas
+      longas, foco no "como", sem pergunta final), não erro de modelo; turnos 2–3
+      passaram. Custo é desempate, nunca corte.
 - [ ] Flash falha em `ASK_COACHING` → testar `deepseek-v4-pro` e/ou thinking `low`
       só nesse kind (`DEEPSEEK_OPEN_MODEL` / `DEEPSEEK_OPEN_THINKING`), registrar em ADR.
-- Custo é desempate, nunca corte. Próxima rodada após qualquer mudança de prompt/modelo.
+- Full 30 cenários segue pendente para confirmar, sem bloquear a Fase 3. Próxima rodada após qualquer mudança de prompt/modelo.
