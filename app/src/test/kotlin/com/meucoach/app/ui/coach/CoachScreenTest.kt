@@ -3,6 +3,7 @@ package com.meucoach.app.ui.coach
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -95,7 +96,10 @@ class CoachScreenTest {
             ),
         )
 
-        compose.onNodeWithTag("coach-quick-review").performScrollTo().performClick()
+        compose.onNodeWithTag("coach-quick-lookback").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("coach-lookback-review").performClick()
+        compose.waitForIdle()
         compose.onNodeWithTag("coach-review-card").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Semana de 09/11 a 15/11").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Você cumpriu a maior parte do que planejou.").performScrollTo().assertIsDisplayed()
@@ -115,7 +119,10 @@ class CoachScreenTest {
             reviewState = CoachReviewState.Fallback("O Coach não respondeu."),
         )
 
-        compose.onNodeWithTag("coach-quick-review").performScrollTo().performClick()
+        compose.onNodeWithTag("coach-quick-lookback").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("coach-lookback-review").performClick()
+        compose.waitForIdle()
         compose.onNodeWithTag("coach-review-numbers-toggle").performScrollTo().performClick()
         compose.onNodeWithText("O que a semana mostrou").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("3 de 4 sessões planejadas foram concluídas.", substring = true)
@@ -146,14 +153,17 @@ class CoachScreenTest {
             reviewState = CoachReviewState.Unavailable,
         )
 
-        compose.onNodeWithTag("coach-quick-review").performScrollTo().performClick()
+        compose.onNodeWithTag("coach-quick-lookback").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("coach-lookback-review").performClick()
+        compose.waitForIdle()
         compose.onNodeWithText(
             "Não há plano, corridas ou check-ins registrados nessa semana.",
         ).performScrollTo().assertIsDisplayed()
     }
 
     @Test
-    fun `acoes rapidas separam pedido simples, treino perdido e menos tempo`() {
+    fun `acoes rapidas cabem em tres chips com sheets`() {
         var plain = 0
         var missed = 0
         var lessTime = 0
@@ -164,8 +174,17 @@ class CoachScreenTest {
         )
 
         compose.onNodeWithTag("coach-quick-adjust").performScrollTo().performClick()
-        compose.onNodeWithTag("coach-quick-missed").performScrollTo().performClick()
-        compose.onNodeWithTag("coach-quick-less-time").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("coach-adjust-generic").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("coach-quick-adjust").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("coach-adjust-missed").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("coach-quick-adjust").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("coach-adjust-less-time").performClick()
+        compose.waitForIdle()
 
         assertThat(plain).isEqualTo(1)
         assertThat(missed).isEqualTo(1)
@@ -406,7 +425,10 @@ class CoachScreenTest {
         )
 
         compose.onNodeWithTag("coach-retro-prompt").assertDoesNotExist()
-        compose.onNodeWithTag("coach-quick-progress").performScrollTo().performClick()
+        compose.onNodeWithTag("coach-quick-lookback").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("coach-lookback-progress").performClick()
+        compose.waitForIdle()
         compose.onNodeWithTag("coach-progress-card").performScrollTo().assertIsDisplayed()
     }
 
@@ -644,7 +666,11 @@ class CoachScreenTest {
         compose.onNodeWithTag("coach-ai-invite").performScrollTo().assertIsDisplayed()
         compose.onNodeWithTag("coach-ai-grant").performScrollTo().assertIsDisplayed()
         compose.onNodeWithTag("coach-ai-later").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithTag("coach-quick-progress").performScrollTo()
+        compose.onNodeWithTag("coach-quick-lookback").performScrollTo()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.waitForIdle()
+        compose.onNodeWithTag("coach-lookback-progress")
             .performSemanticsAction(SemanticsActions.OnClick)
         compose.mainClock.advanceTimeBy(1_000)
         compose.waitForIdle()
@@ -1047,7 +1073,10 @@ class CoachScreenTest {
             ),
         )
 
-        compose.onNodeWithTag("coach-quick-progress").performScrollTo().performClick()
+        compose.onNodeWithTag("coach-quick-lookback").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("coach-lookback-progress").performClick()
+        compose.waitForIdle()
         compose.onNodeWithTag("coach-progress-card").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("6 de 9 sessões do plano (67%)").performScrollTo().assertIsDisplayed()
         compose.onNodeWithTag("coach-progress-numbers").assertDoesNotExist()
@@ -1087,7 +1116,10 @@ class CoachScreenTest {
             ),
         )
 
-        compose.onNodeWithTag("coach-quick-progress").performScrollTo().performClick()
+        compose.onNodeWithTag("coach-quick-lookback").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("coach-lookback-progress").performClick()
+        compose.waitForIdle()
         compose.onNodeWithText("Pouco histórico ainda.", substring = true)
             .performScrollTo()
             .assertIsDisplayed()
@@ -1118,7 +1150,10 @@ class CoachScreenTest {
             }
         }
 
-        compose.onNodeWithTag("coach-quick-progress").performScrollTo().performClick()
+        compose.onNodeWithTag("coach-quick-lookback").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("coach-lookback-progress").performClick()
+        compose.waitForIdle()
         compose.onNodeWithTag("coach-progress-retry").performScrollTo().performClick()
         assertThat(retried).isEqualTo(1)
     }
@@ -1165,7 +1200,10 @@ class CoachScreenTest {
             }
         }
 
-        compose.onNodeWithTag("coach-quick-progress").performScrollTo().performClick()
+        compose.onNodeWithTag("coach-quick-lookback").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("coach-lookback-progress").performClick()
+        compose.waitForIdle()
         compose.onNodeWithTag("coach-progress-trends").performScrollTo().performClick()
         assertThat(trends).isEqualTo(1)
     }
@@ -1272,23 +1310,30 @@ class CoachScreenTest {
     }
 
     @Test
-    fun `quick reply perdi treino emite pergunta e chama o fluxo`() {
+    fun `ajustar abre sheet com as tres opcoes`() {
         var missed = 0
         val echoes = mutableListOf<String>()
         setContent(onReplanRequestMissed = { missed++ }, onEchoQuestion = { echoes += it })
 
-        compose.onNodeWithTag("coach-quick-missed").performScrollTo().performClick()
+        compose.onNodeWithTag("coach-quick-adjust").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("coach-adjust-sheet").assertIsDisplayed()
+        compose.onNodeWithTag("coach-adjust-missed").performClick()
+        compose.waitForIdle()
         assertThat(echoes).containsExactly("Perdi o treino de ontem")
         assertThat(missed).isEqualTo(1)
     }
 
     @Test
-    fun `quick reply menos tempo emite pergunta e chama o fluxo`() {
+    fun `menos tempo sai do sheet de ajustar`() {
         var lessTime = 0
         val echoes = mutableListOf<String>()
         setContent(onReplanRequestLessTime = { lessTime++ }, onEchoQuestion = { echoes += it })
 
-        compose.onNodeWithTag("coach-quick-less-time").performScrollTo().performClick()
+        compose.onNodeWithTag("coach-quick-adjust").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("coach-adjust-less-time").performClick()
+        compose.waitForIdle()
         assertThat(echoes).containsExactly("Tenho menos tempo essa semana")
         assertThat(lessTime).isEqualTo(1)
     }
@@ -1321,15 +1366,23 @@ class CoachScreenTest {
     }
 
     @Test
-    fun `atalhos falam a lingua do ajuste sem botao morto`() {
+    fun `atalhos cabem em tres chips sem botao morto`() {
         setContent()
 
         compose.onNodeWithTag("coach-quick-retro").assertDoesNotExist()
-        compose.onNodeWithTag("coach-quick-less-time").assertTextContains("Tenho menos tempo", substring = true)
+        compose.onNodeWithTag("coach-quick-review").assertDoesNotExist()
+        compose.onNodeWithTag("coach-quick-progress").assertDoesNotExist()
+        compose.onNodeWithTag("coach-quick-history").assertDoesNotExist()
+        compose.onNodeWithTag("coach-quick-missed").assertDoesNotExist()
+        compose.onNodeWithTag("coach-quick-less-time").assertDoesNotExist()
+        compose.onNodeWithTag("coach-quick-explain").assertTextContains("Por quê?", substring = true)
+        compose.onNodeWithTag("coach-quick-adjust").assertTextContains("Ajustar", substring = true)
+        compose.onAllNodesWithTag("coach-quick-explain").assertCountEquals(1)
+        compose.onAllNodesWithTag("coach-quick-adjust").assertCountEquals(1)
     }
 
     @Test
-    fun `olhar pra tras mora nos atalhos sem bolha-pergunta`() {
+    fun `olhar pra tras mora num chip unico sem bolha-pergunta`() {
         setContent(
             review = review(),
             progress = CoachProgressUiState.Ready(
@@ -1343,9 +1396,55 @@ class CoachScreenTest {
 
         compose.onNodeWithTag("coach-retro-prompt").assertDoesNotExist()
         compose.onNodeWithTag("coach-retro-bubble").assertDoesNotExist()
-        compose.onNodeWithTag("coach-quick-review").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithTag("coach-quick-progress").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithTag("coach-quick-history").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("coach-quick-lookback").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("coach-lookback-sheet").assertDoesNotExist()
+        compose.onNodeWithTag("coach-quick-lookback").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("coach-lookback-sheet").assertIsDisplayed()
+        compose.onNodeWithTag("coach-lookback-review").assertIsDisplayed()
+        compose.onNodeWithTag("coach-lookback-progress").assertIsDisplayed()
+        compose.onNodeWithTag("coach-lookback-history").assertIsDisplayed()
+    }
+
+    @Test
+    fun `olhar pra tras abre semana passada e evolucao sem duplicar`() {
+        val echoes = mutableListOf<String>()
+        var explained = 0
+        setContent(
+            review = review(),
+            reviewState = CoachReviewState.Ready(
+                title = "Semana passada",
+                body = "Você cumpriu a maior parte do que planejou.",
+                bullets = emptyList(),
+            ),
+            progress = CoachProgressUiState.Ready(
+                summary = emptyProgressSummary(),
+                totalWeeks = 4,
+                profile = null,
+                today = monday,
+            ),
+            history = CoachHistoryState.Ready(emptyList()),
+            onEchoQuestion = { echoes += it },
+            onExplain = { explained++ },
+        )
+
+        compose.onNodeWithTag("coach-quick-lookback").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("coach-lookback-review").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("coach-review-card").performScrollTo().assertIsDisplayed()
+        assertThat(echoes).containsExactly("Como foi minha semana passada?")
+
+        compose.onNodeWithTag("coach-quick-lookback").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("coach-lookback-progress").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("coach-progress-card").performScrollTo().assertIsDisplayed()
+        assertThat(echoes).containsExactly(
+            "Como foi minha semana passada?",
+            "Como estou evoluindo?",
+        )
+        assertThat(explained).isEqualTo(0)
     }
 
     @Test

@@ -265,7 +265,11 @@ class CoachHistoryTest {
     )
 
     private fun openHistory() {
-        compose.onNodeWithTag("coach-quick-history").performScrollTo()
+        compose.onNodeWithTag("coach-quick-lookback").performScrollTo()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.waitForIdle()
+        compose.onNodeWithTag("coach-lookback-history")
             .performSemanticsAction(SemanticsActions.OnClick)
         compose.mainClock.advanceTimeBy(1_000)
         compose.waitForIdle()

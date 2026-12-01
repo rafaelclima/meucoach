@@ -182,6 +182,8 @@ fun CoachScreen(
     var replanChangesOpen by rememberSaveable { mutableStateOf(false) }
     var infoOpen by rememberSaveable { mutableStateOf(false) }
     var historyOpen by rememberSaveable { mutableStateOf(false) }
+    var adjustOpen by rememberSaveable { mutableStateOf(false) }
+    var lookBackOpen by rememberSaveable { mutableStateOf(false) }
     var showReview by rememberSaveable { mutableStateOf(false) }
     var showProgress by rememberSaveable { mutableStateOf(false) }
     var fallbackExpanded by rememberSaveable { mutableStateOf(false) }
@@ -389,36 +391,10 @@ fun CoachScreen(
                         onExplain()
                         scrollTo(explainY)
                     },
-                    onMissed = {
-                        onEchoQuestion("Perdi o treino de ontem")
-                        onReplanRequestMissed()
-                    },
-                    onLessTime = {
-                        onEchoQuestion("Tenho menos tempo essa semana")
-                        onReplanRequestLessTime()
-                    },
-                    onAdjust = {
-                        onEchoQuestion("Quero ajustar a semana")
-                        onReplanRequest()
-                    },
-                    onReview = {
-                        onEchoQuestion("Como foi minha semana passada?")
-                        showReview = !showReview
-                        if (showReview) {
-                            showProgress = false
-                            onReview()
-                        }
-                    },
-                    onProgress = {
-                        onEchoQuestion("Como estou evoluindo?")
-                        showProgress = !showProgress
-                        if (showProgress) showReview = false
-                    },
-                    onHistory = { historyOpen = true },
+                    onAdjust = { adjustOpen = true },
+                    onLookBack = { lookBackOpen = true },
                     aiAvailable = consented && aiAvailable,
-                    reviewAvailable = reviewAvailable,
-                    progressAvailable = progressAvailable,
-                    historyAvailable = historyAvailable,
+                    lookBackAvailable = reviewAvailable || progressAvailable || historyAvailable,
                 )
                 if (consented) {
                     CoachComposer(
@@ -464,6 +440,51 @@ fun CoachScreen(
                 )
             }
         }
+    }
+    if (adjustOpen) {
+        CoachAdjustSheet(
+            onPickMissed = {
+                adjustOpen = false
+                onEchoQuestion("Perdi o treino de ontem")
+                onReplanRequestMissed()
+            },
+            onPickLessTime = {
+                adjustOpen = false
+                onEchoQuestion("Tenho menos tempo essa semana")
+                onReplanRequestLessTime()
+            },
+            onPickGeneric = {
+                adjustOpen = false
+                onEchoQuestion("Quero ajustar a semana")
+                onReplanRequest()
+            },
+            onDismiss = { adjustOpen = false },
+        )
+    }
+    if (lookBackOpen) {
+        CoachLookBackSheet(
+            reviewAvailable = reviewAvailable,
+            progressAvailable = progressAvailable,
+            historyAvailable = historyAvailable,
+            onPickReview = {
+                lookBackOpen = false
+                onEchoQuestion("Como foi minha semana passada?")
+                showReview = true
+                showProgress = false
+                onReview()
+            },
+            onPickProgress = {
+                lookBackOpen = false
+                onEchoQuestion("Como estou evoluindo?")
+                showProgress = true
+                showReview = false
+            },
+            onPickHistory = {
+                lookBackOpen = false
+                historyOpen = true
+            },
+            onDismiss = { lookBackOpen = false },
+        )
     }
     if (replanSheetOpen && replan.suggestion != null) {
         ReplanSuggestionSheet(

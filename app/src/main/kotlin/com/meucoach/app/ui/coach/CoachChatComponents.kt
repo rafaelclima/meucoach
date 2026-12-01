@@ -371,23 +371,17 @@ internal fun CoachTyping(modifier: Modifier = Modifier) {
 }
 
 /**
- * Quick replies of the Coach tab: actions first, look-back last. Every tap
- * is a question or a request — the reply lands inline in the feed, never
- * floating over it.
+ * Quick replies of the Coach tab: at most 3 chips (Fase 3). Every tap
+ * is a question or opens a sheet — the reply lands inline in the feed,
+ * never floating over it. The composer stays the primary action.
  */
 @Composable
 internal fun CoachQuickReplies(
     onExplain: () -> Unit,
-    onMissed: () -> Unit,
-    onLessTime: () -> Unit,
     onAdjust: () -> Unit,
-    onReview: () -> Unit,
-    onProgress: () -> Unit,
-    onHistory: () -> Unit,
+    onLookBack: () -> Unit,
     aiAvailable: Boolean = true,
-    reviewAvailable: Boolean = false,
-    progressAvailable: Boolean = false,
-    historyAvailable: Boolean = false,
+    lookBackAvailable: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     Box(modifier = modifier.fillMaxWidth()) {
@@ -399,19 +393,11 @@ internal fun CoachQuickReplies(
                 .testTag("coach-quick-replies"),
         ) {
             if (aiAvailable) {
-                QuickChip(text = "Explica a semana", testTag = "coach-quick-explain", onClick = onExplain)
+                QuickChip(text = "Por quê?", testTag = "coach-quick-explain", onClick = onExplain)
             }
-            QuickChip(text = "Perdi treino", testTag = "coach-quick-missed", onClick = onMissed)
-            QuickChip(text = "Tenho menos tempo", testTag = "coach-quick-less-time", onClick = onLessTime)
-            QuickChip(text = "Ajustar semana", testTag = "coach-quick-adjust", onClick = onAdjust)
-            if (reviewAvailable) {
-                QuickChip(text = "Semana passada", testTag = "coach-quick-review", onClick = onReview)
-            }
-            if (progressAvailable) {
-                QuickChip(text = "Evolução", testTag = "coach-quick-progress", onClick = onProgress)
-            }
-            if (historyAvailable) {
-                QuickChip(text = "Histórico", testTag = "coach-quick-history", onClick = onHistory)
+            QuickChip(text = "Ajustar", testTag = "coach-quick-adjust", onClick = onAdjust)
+            if (lookBackAvailable) {
+                QuickChip(text = "Olhar pra trás", testTag = "coach-quick-lookback", onClick = onLookBack)
             }
             Spacer(modifier = Modifier.width(40.dp))
         }

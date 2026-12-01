@@ -1,6 +1,46 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 01/12/2026 (Fase 2 validável + eval scaffold + Fase 3 travas sob demanda, não commitado)
+**Atualizado:** 01/12/2026 (Fase 3 chips ≤3, não commitado; anterior 5de1b2d commitado)
+
+## Sessão 2026-12-01 — Fase 3 (fatia 2: chips ≤3)
+
+**Objetivo:** feed padrão com no máximo 3 chips (Por quê?/Ajustar/Olhar pra trás);
+composer como ação principal; revisão/evolução/histórico e opções de ajuste
+atrás de sheets, sem eco-órfão.
+
+### Concluído (não commitado — aguardando pedido do usuário 0)
+
+- **Chips:** `CoachQuickReplies` com 3 chips (`coach-quick-explain`="Por quê?",
+  `coach-quick-adjust`="Ajustar", `coach-quick-lookback`="Olhar pra trás");
+  `lookBackAvailable = review||progress||history`. Sem scroll horizontal longo.
+- **Sheets:** `CoachChipsSheets.kt` novo — `CoachAdjustSheet`
+  (`coach-adjust-missed/less-time/generic`, eco igual ao chip antigo, nada muda
+  sem confirmar) e `CoachLookBackSheet` (`coach-lookback-review/progress/history`;
+  review/progress revelam o card inline + bring-into-view, histórico abre o
+  sheet existente). Tocar o chip não emite eco; só a escolha interna emite.
+- **Testes:** `CoachScreenTest` migrado (review/progress via lookback, adjust via
+  sheet, ≤3 chips, sem tags antigas, lookback sem bolha-pergunta + abre os dois
+  cards) + `CoachHistoryTest` via lookback. `ui.coach.*`, `:core:domain:test`,
+  proxy `test`, `assembleDebug`, `spotlessCheck`, `:app:detekt`, `:app:lintDebug`
+  verdes. Sem schema, sem dependência, sem nome/GPS no payload,
+  `recentTurns` só do dia. Sem "15 s"/"motor" na UI do Coach.
+- **Docs:** este `PROGRESS` + `TESTING.md` (Fase 3 chips).
+
+### Pendente
+
+- Roteiro no aparelho (usuário 0): Por quê? → Ajustar → Olhar pra trás;
+  checar dark/light, 200%, TalkBack, sem repetição Hoje/Tendências.
+- Preencher `results-flash-baseline.md` (27/30 restantes) e decidir Flash vs
+  Pro/thinking para `ASK_COACHING` (custo é desempate).
+- Fase 3 restante: revisão/evolução/histórico sob demanda final (goldens
+  dark/light/200%), sem repetição Hoje/Tendências.
+- `P1-12` (4 semanas de uso real). Full `check`/`koverVerify` no fecho.
+
+### Próximo
+
+1. Validar chips + sheets no aparelho com o usuário 0.
+2. Completar eval Flash ou fatiar revisão/evolução sob demanda final.
+3. Commit/push só com pedido explícito.
 
 ## Sessão 2026-12-01 — Validação Fase 2 + eval Flash + Fase 3 (travas)
 
