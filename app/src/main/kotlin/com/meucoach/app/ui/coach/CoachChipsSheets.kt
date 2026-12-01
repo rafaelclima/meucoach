@@ -3,6 +3,7 @@ package com.meucoach.app.ui.coach
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -15,6 +16,8 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.meucoach.core.designsystem.component.McSecondaryButton
 import com.meucoach.core.designsystem.component.McTextButton
@@ -57,6 +60,9 @@ internal fun CoachAdjustSheet(
                 text = "AJUSTAR A SEMANA",
                 style = McTextStyles.overline,
                 color = colors.textTertiary,
+                modifier = Modifier
+                    .semantics { heading() }
+                    .testTag("coach-adjust-title"),
             )
             Text(
                 text = "Escolha como ajustar. Nada muda sem você confirmar.",
@@ -90,6 +96,7 @@ internal fun CoachAdjustSheet(
                 trailingArrow = false,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .heightIn(min = 48.dp)
                     .testTag("coach-adjust-close"),
             )
         }
@@ -128,6 +135,9 @@ internal fun CoachLookBackSheet(
                 text = "OLHAR PRA TRÁS",
                 style = McTextStyles.overline,
                 color = colors.textTertiary,
+                modifier = Modifier
+                    .semantics { heading() }
+                    .testTag("coach-lookback-title"),
             )
             Text(
                 text = "Revisão e evolução aparecem só quando você pede. " +
@@ -168,6 +178,7 @@ internal fun CoachLookBackSheet(
                 trailingArrow = false,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .heightIn(min = 48.dp)
                     .testTag("coach-lookback-close"),
             )
         }

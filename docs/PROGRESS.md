@@ -1,13 +1,44 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 01/12/2026 (Flash mantido + prompt turno 1 apertado, não commitado; anterior 6a18f32 commitado)
+**Atualizado:** 01/12/2026 (Polish Fase 3 sheets, não commitado; anterior febbb90 commitado+pushado)
+
+## Sessão 2026-12-01 — Polish Fase 3 (sheets acessíveis)
+
+**Objetivo:** fechar a Fase 3 code com sheets usáveis por TalkBack em dark/light e
+200%: heading, alvo ≥48 dp, sem número do Hoje/Tendências no corpo.
+
+### Concluído (não commitado — aguardando pedido do usuário 0)
+
+- **Sheets:** `CoachAdjustSheet`/`CoachLookBackSheet` com título `heading()` +
+  `coach-adjust-title`/`coach-lookback-title`; `Fechar` com `heightIn(min=48.dp)`
+  (opções `McSecondaryButton` já têm 56 dp). Sem mudar fluxo, payload ou schema.
+- **Sem repetição:** sheets só têm texto estático + ações; review/progresso seguem
+  com números atrás de "Ver números" (cobertos por `CoachScreenTest` existente).
+- **Testes:** `CoachChipsSheetsTest` novo (4 testes): 3 opções com click + ≥48 dp e
+  callbacks; lookback com 3 opções + fechar ≥48 dp; claro + 200% nos dois sheets.
+  `ui.coach.*`, `:core:domain:test`, proxy `test`, `assembleDebug`,
+  `spotlessCheck`, `:app:detekt`, `:app:lintDebug` verdes.
+- **Docs:** este `PROGRESS` + `TESTING.md`.
+
+### Pendente
+
+- Redeploy do proxy no Dokploy (manual) + revalidar turno 1 no aparelho.
+- Roteiro no aparelho (usuário 0): Por quê? → Ajustar → Olhar pra trás; dark/light,
+  200%, TalkBack, sem repetição Hoje/Tendências. Anotar latências p95.
+- Completar 27/30 do eval para confirmar o Flash. `P1-12`. Full `check`/`koverVerify` no fecho.
+
+### Próximo
+
+1. Validar sheets + turno 1 no aparelho com o usuário 0.
+2. Fechar docs/ADR se necessário ou partir para P1-12.
+3. Commit/push só com pedido explícito.
 
 ## Sessão 2026-12-01 — Flash mantido + prompt do turno 1 (fatia 1+2)
 
 **Objetivo:** registrar a decisão do usuário 0 (manter `deepseek-flash`) e apertar
 o prompt do `free-answer` para o turno 1 parcial (verboso, sem pergunta final).
 
-### Concluído (não commitado — aguardando pedido do usuário 0)
+### Concluído (commit febbb90 + push)
 
 - **Decisão Flash:** `results-flash-baseline.md` com `[x] Flash mantido` (preliminar,
   3/30: turno 1 parcial por verbosidade/prompt, 2–3 ok; custo é desempate). Full 30
