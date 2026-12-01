@@ -1,13 +1,40 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 01/12/2026 (Polish Fase 3 sheets, não commitado; anterior febbb90 commitado+pushado)
+**Atualizado:** 01/12/2026 (Docs Fase 3 fechados, não commitado; anterior f5282f7 commitado+pushado)
+
+## Sessão 2026-12-01 — Docs Fase 3 (PRD + ROADMAP)
+
+**Objetivo:** fechar a Fase 3 code nos docs (PRD v0.4 + ROADMAP P1-18) sem mudar
+código, schema, payload ou dependência.
+
+### Concluído (não commitado — aguardando pedido do usuário 0)
+
+- **PRD:** `PRD_COACH_CHAT.md` v0.4 (travas sob demanda, chips ≤3 + sheets,
+  Flash mantido + prompt turno 1, pendências de aparelho/eval explicitadas).
+- **ROADMAP:** P1-18 com status ampliado (Fase 3 code + Flash mantido) e itens
+  marcados (travas/chips/sheets + Flash preliminar 3/30); pendente redeploy,
+  eval full e validação no aparelho.
+- **Gates da fatia:** docs-only; `spotlessCheck` verde (sem código alterado).
+
+### Pendente
+
+- Redeploy do proxy no Dokploy (manual) + revalidar turno 1 no aparelho.
+- Roteiro no aparelho (usuário 0): Por quê? → Ajustar → Olhar pra trás; dark/light,
+  200%, TalkBack, sem repetição Hoje/Tendências. Anotar latências p95.
+- Completar 27/30 do eval para confirmar o Flash. `P1-12`. Full `check`/`koverVerify` no fecho.
+
+### Próximo
+
+1. Validar sheets + turno 1 no aparelho com o usuário 0.
+2. Partir para P1-12 quando o usuário 0 liberar.
+3. Commit/push só com pedido explícito.
 
 ## Sessão 2026-12-01 — Polish Fase 3 (sheets acessíveis)
 
 **Objetivo:** fechar a Fase 3 code com sheets usáveis por TalkBack em dark/light e
 200%: heading, alvo ≥48 dp, sem número do Hoje/Tendências no corpo.
 
-### Concluído (não commitado — aguardando pedido do usuário 0)
+### Concluído (commit f5282f7 + push)
 
 - **Sheets:** `CoachAdjustSheet`/`CoachLookBackSheet` com título `heading()` +
   `coach-adjust-title`/`coach-lookback-title`; `Fechar` com `heightIn(min=48.dp)`

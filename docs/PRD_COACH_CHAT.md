@@ -1,6 +1,6 @@
 # PRD — Coach como Conversa (chat com treinador)
 
-**Versão:** 0.3 · **Data:** 01/12/2026 · **Status:** v4 + Fase 2 implementadas (thread do dia, histórico por dia, contexto do dia com consentimento v3, parser conversacional); DeepSeek upstream live no proxy (deploy feito, eval pendente); hierarquia/chips (Fase 3) no plano.
+**Versão:** 0.4 · **Data:** 01/12/2026 · **Status:** v4 + Fase 2 + Fase 3 code implementadas (travas sob demanda, chips ≤3 com sheets, Flash mantido com prompt do turno 1 apertado); DeepSeek upstream live no proxy (redeploy pendente); eval parcial 3/30 + validação no aparelho pendentes.
 **Base:** `docs/PRD_IA_COACH.md` (contrato IA) + `docs/PRD_EVOLUCAO_COACH.md` (F1–F4) + `docs/VISAO_PRODUTO_IA_COACH_CORRIDA.md` (visão original) + código
 **Fonte verdade:** código + `docs/SPORTS_SCIENCE.md`. Este PRD não muda ciência, motor ou schema. Ele muda **a cara da aba Coach**.
 **Objetivo:** sair de "dashboard que repete o app" para **"conversa no WhatsApp com meu treinador"** — o feeling planejado desde o início.
@@ -429,6 +429,25 @@ treino.", sem recusa médica), "não entendi" → clarify e follow-up curto
 Fora desta fatia: hierarquia/chips (Fase 3) e o eval de 30 cenários com a
 decisão Flash vs Pro/thinking. Plano completo em
 `/home/rafaellima/.opencode/plan/2026-12-01-coach-v2-deepseek.md`.
+
+### v0.4 — hierarquia Fase 3 + Flash mantido (01/12/2026, code implementado)
+
+Feed padrão: cabeçalho do dia + anexo do plano + ≤3 chips + composer.
+Travas (`shouldShowGuards`) só quando explicam o dia ajustado/bloqueado;
+semana mantida ou dia desconhecido não ocupa o feed. Chips: Por quê?
+(explica a semana), Ajustar (sheet: Perdi um treino/Tenho menos tempo/
+Ajustar semana, nada muda sem confirmar), Olhar pra trás (sheet: Semana
+passada/Evolução/Conversas anteriores; review/progresso revelam o card inline,
+histórico abre o sheet existente). Tocar o chip não emite eco; só a escolha
+interna emite. Sheets com título `heading()` e Fechar ≥48 dp; opções com
+56 dp; claro + 200% cobertos por `CoachChipsSheetsTest`.
+
+Flash mantido (`deepseek-flash` + thinking off, preliminar 3/30 — turno 1
+parcial por verbosidade, 2–3 ok); `SYSTEM_FREE_ANSWER` apertado (motivo em
+1 frase + o que fazer hoje em 1 frase, fecha sempre com pergunta).
+
+Fora desta fatia: redeploy do proxy, validação no aparelho (dark/light, 200%,
+TalkBack, sem repetição Hoje/Tendências) e os 27/30 restantes do eval.
 
 ### F4 — Roteiros diários (abertura/pós-evento)
 

@@ -382,7 +382,7 @@ Fluxo completo com dados reais; 4 semanas de uso; ajuste de pesos e paces.
 
 ### P1-18 · IA Coach (fora dos ciclos 1–4)
 
-**Status:** concluído no MVP em 18/11/2026 e ampliado até 01/12/2026 (3.1 + 3.2 + 3.3-A/B/C + Room v22 + histórico + goldens da bar + input livre + conversa aberta + dossiê do executado + lembrete fiel + docs da Fatia 7 + aba Coach v4 + upstream DeepSeek + Fase 2). **Pendente:** eval de 30 cenários e validação da Fase 2 no aparelho com token; nada disso é substituível por teste JVM.
+**Status:** concluído no MVP em 18/11/2026 e ampliado até 01/12/2026 (3.1 + 3.2 + 3.3-A/B/C + Room v22 + histórico + goldens da bar + input livre + conversa aberta + dossiê do executado + lembrete fiel + docs da Fatia 7 + aba Coach v4 + upstream DeepSeek + Fase 2 + Fase 3 code + Flash mantido). **Pendente:** redeploy do proxy com o prompt apertado, eval full de 30 cenários (parcial 3/30) e validação no aparelho (chips/sheets, dark/light, 200%, TalkBack); nada disso é substituível por teste JVM.
 
 - [x] Proxy stateless no Dokploy, `X-Coach-Token`, cadeia com fallback e sem log de payload ([ADR 0051](adr/0051-ia-coach-proxy.md)).
 - [x] Aba central Coach, opt-in/revogação, explicação da semana com validação e fallback determinístico.
@@ -399,6 +399,8 @@ Fluxo completo com dados reais; 4 semanas de uso; ajuste de pesos e paces.
 - [x] Coach v4 — abertura mínima e IA sob demanda (01/12/2026): abertura determinística com nome + check-in + plano do dia, anexo compacto (título + duração + motivo + CTA), `explain`/`review` só ao pedir, zero chamadas de IA no primeiro paint, remoção das linhas de sistema de check-in/treino/importação, status honesto no header e varredura de “15 s”/“motor”/“tudo certo”; testes de abertura, anexo e zero chamadas verdes. Próxima fase: DeepSeek + thread do dia.
 - [x] Upstream DeepSeek (01/12/2026): cadeia DeepSeek → Go → OpenRouter, `deepseek-flash` com thinking desligado por padrão, política por kind (`ASK_COACHING` promovível por env), telemetria de tokens/custo, alerta mensal não bloqueante, `/health` com upstreams e ADR 0073; 7 testes novos do proxy verdes ([ADR 0073](adr/0073-deepseek-coach-upstream.md)).
 - [x] Fase 2 — conversa do dia + contexto (01/12/2026, ADR 0074): thread de hoje (`YOU`+`ANSWER`, ascendente) + "Conversas anteriores" por dia + `recentTurns` (4 do dia) no DeepSeek/OpenRouter + consentimento v3 + `SMALL_TALK`/`ACK` locais e follow-up ("e amanhã?"); teste dos 3 turnos + reabertura verdes.
+- [x] Fase 3 code — travas sob demanda + chips ≤3 (01/12/2026): `shouldShowGuards` (só dia ajustado/bloqueado), `Por quê?`/`Ajustar`/`Olhar pra trás` com sheets (`CoachChipsSheetsTest`: heading, ≥48 dp, claro + 200%), sem eco-órfão, sem repetir Hoje/Tendências no corpo.
+- [x] Flash mantido (01/12/2026, preliminar 3/30): `deepseek-flash` + thinking off para tudo incl. `ASK_COACHING`; turno 1 parcial tratado como prompt (motivo em 1 frase + fecha com pergunta, `OpenRouterBodyTest`); custo é desempate.
 - [ ] Eval de 30 cenários (Fase 0/2) e validação da Fase 2 no aparelho (teste dos 3 turnos + reabertura).
 - [ ] Validação visual do card Ready/histórico real no build com token; depois, pós-MVP (input livre, memória em prompt, “quero mais tempo”).
 - [x] ADR 0056 proposto (21/11/2026): input livre digitado com parser determinístico local, validador estendido, `You` persistido em `chat_turns` v22 futura e `System` efêmero ([ADR 0056](adr/0056-coach-free-input.md)).
