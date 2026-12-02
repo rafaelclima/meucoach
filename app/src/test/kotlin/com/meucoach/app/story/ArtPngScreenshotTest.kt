@@ -26,7 +26,9 @@ import com.meucoach.core.domain.story.ArtFont
 import com.meucoach.core.domain.story.ArtFormat
 import com.meucoach.core.domain.story.ArtLayout
 import com.meucoach.core.domain.story.ArtRecipe
+import com.meucoach.core.domain.story.ArtScrimMode
 import com.meucoach.core.domain.story.ArtTemplate
+import com.meucoach.core.domain.story.RouteData
 import com.meucoach.core.domain.story.StoryExtra
 import com.meucoach.core.domain.story.StoryPlan
 import com.meucoach.core.domain.story.StoryPlanCalculator
@@ -92,6 +94,58 @@ class ArtPngScreenshotTest {
     }
 
     @Test
+    fun artPng4x5Stack() {
+        val recipe = ArtRecipe(
+            extras = listOf(StoryExtra.DATE, StoryExtra.AVG_HR),
+            layout = ArtLayout(template = ArtTemplate.STACK),
+        )
+        capture(recipe = recipe, name = "art-png-4x5-stack.png")
+    }
+
+    @Test
+    fun artPng9x16Stack() {
+        val recipe = ArtRecipe(
+            format = ArtFormat.PORTRAIT_9_16,
+            layout = ArtLayout(template = ArtTemplate.STACK),
+        )
+        capture(recipe = recipe, name = "art-png-9x16-stack.png")
+    }
+
+    @Test
+    fun artPng1x1Stack() {
+        val recipe = ArtRecipe(
+            format = ArtFormat.SQUARE,
+            layout = ArtLayout(template = ArtTemplate.STACK),
+        )
+        capture(recipe = recipe, name = "art-png-1x1-stack.png")
+    }
+
+    @Test
+    fun artPng4x5NoGps() {
+        val routeless = fiveKPlan().copy(route = RouteData(emptyList()))
+        capture(recipe = ArtRecipe(), name = "art-png-4x5-no-gps.png", plan = routeless)
+    }
+
+    @Test
+    fun artPng4x5StackNoGps() {
+        val routeless = fiveKPlan().copy(route = RouteData(emptyList()))
+        val recipe = ArtRecipe(layout = ArtLayout(template = ArtTemplate.STACK))
+        capture(recipe = recipe, name = "art-png-4x5-stack-no-gps.png", plan = routeless)
+    }
+
+    @Test
+    fun artPhoto4x5StackNoScrim() {
+        capturePhoto(
+            recipe = ArtRecipe(
+                background = ArtBackgroundMode.PHOTO,
+                scrim = ArtScrimMode.OFF,
+                layout = ArtLayout(template = ArtTemplate.STACK),
+            ),
+            name = "art-photo-4x5-stack-noscrim.png",
+        )
+    }
+
+    @Test
     fun artPng4x5Neon() {
         capture(
             recipe = ArtRecipe(routeStroke = StoryRouteStroke.NEON),
@@ -145,9 +199,8 @@ class ArtPngScreenshotTest {
     }
 
     /** The card floats over the dark checkerboard, the same preview the Studio shows. */
-    private fun capture(recipe: ArtRecipe, name: String) {
+    private fun capture(recipe: ArtRecipe, name: String, plan: StoryPlan = fiveKPlan()) {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val plan = fiveKPlan()
         val bitmap = checkNotNull(
             StoryArtRenderer(recipe, recipe.font.typeface(context), StoryBranding.logo(context))
                 .render(plan, plan.localDate, recipe.format.width, recipe.format.height),

@@ -129,15 +129,18 @@ Ambas são embarcadas como fontes variáveis. Sem fontes proprietárias (Satoshi
 **Famílias da Arte PNG** (ADR 0058 §2.5; exclusivas do card, não usadas na UI do app):
 **Bebas Neue**, **Anton**, **Oswald** (500 + 700, arquivos estáticos) e **Archivo Black**, todas OFL 1.1, com NOTICE em `core/designsystem/src/main/res/raw/notice_art_fonts.txt`. O picker mostra os nomes em Inter + preview único da família selecionada; o card usa a receita (`ArtRecipe.font`).
 
-**Arte com foto** (ADR 0061; valores em unidades de design de 1080 px, não em dp de tela):
+**Arte com foto** (ADR 0061/0075; valores em unidades de design de 1080 px, não em dp de tela):
 
-- **Scrim `art/photo-scrim`:** preto `#000000` a **58% (alpha 148)**, raio 48, padding 36. Só no modo Foto, atrás da marca e dos blocos de texto; a rota mantém a casca a 70%. O aviso de contraste é calculado sobre o composto, não sobre o checker.
+- **Scrim `art/photo-scrim`:** preto `#000000` a **58% (alpha 148)**, raio 48, padding 36. Só no modo Foto e com `ArtScrimMode.ON` (default), atrás da marca e dos blocos de texto; a rota mantém a casca a 70%. `OFF` deixa texto/rota diretos na foto e usa o aviso dos dois extremos claro/escuro; a escolha é persistida no estilo.
 - **Safe area:** 4:5/1:1 e 9:16 transparente usam margem 88 nas laterais/topo e 150 na base; 9:16 Foto usa topo 250, base 340 e laterais 88 (UI do story). A rota é sempre quadrada, com lado máximo de 640.
-- **Escala de texto:** 80–130% em passos de 5%; multiplica tamanho, altura de linha e padding internos dos blocos; não escala marca/logo, rota, marcadores ou casca.
+- **Modelos (ADR 0061/0075):** `Topo`, `Centro`, `Base` e `Empilhado`. O `Empilhado` centraliza distância/ritmo/tempo e extras em uma coluna compacta, coloca a rota/ícone logo abaixo (lado máximo 360) e a marca imediatamente depois; valores 72/56/32 e gaps 6/12/20/20. A marca é **móvel** em todos os modelos (bloco “Logo”, offset 2%, clamp), mas **não removível**.
+- **Sem GPS (ADR 0075):** `StoryPlanCalculator.calculateWithoutRoute` alimenta só a arte; rota/splits/timeline ficam vazios e o vídeo/capa/pôster continuam route-gated. Sem 2 pontos, o card desenha o ícone `directions_run` (Material, Apache 2.0) na cor do traçado, no lugar da rota, com lado máximo 240 design px; a UI explica e mantém Compartilhar/Salvar habilitados.
+- **Escala de texto:** 80–130% em passos de 5%; multiplica tamanho, altura de linha e padding internos dos blocos; não escala marca/logo, rota, marcadores ou casca. No `Empilhado`, os gaps de rota/marca ficam fixos para a rota não colapsar em 1:1/130%.
 - **Crop:** foco normalizado + zoom (1–4), com setas, `−/+`, `Centralizar` e `Enquadrar` em 48 dp; o gesto pan/zoom é acelerador, não o único caminho.
-- **Copy:** aba “Arte”; “Salvar JPG”/“Salvar PNG” e confirmações por modo; checker só no transparente; “Salvar como padrão” salva apenas o estilo, a foto fica na atividade.
+- **Copy:** aba “Arte”; “Salvar JPG”/“Salvar PNG” e confirmações por modo; checker só no transparente; “Salvar como padrão” salva apenas o estilo, a foto fica na atividade. Em Foto, o controle “Com scrim / Sem scrim” fica em “MÉTRICAS SOBRE A FOTO”.
 - **Traçado da rota (ADR 0062):** quatro estilos fechados — **sólido** (default), **neon** (halo mais largo atrás da casca), **tracejado** e **pontilhado** (casca + linha com o mesmo `PathEffect`). A cor do traçado é escolhida à parte; a casca `#08090B` a 70% não muda. No vídeo, a cor continua fixa à marca/zonas e o neon ilumina só o trecho percorrido.
 - **Imagem:** JPG q92 1080 no modo Foto; PNG transparente preservado no modo Transparente.
+- **Share (ADR 0076):** “Compartilhar” é o chooser Android; “Instagram Story” é uma ação opcional, só no transparente, com App ID configurado e Instagram instalado. O PNG vai como figurinha (`interactive_asset_uri` via FileProvider, cores `#08090B`) e o fallback é o chooser. Sem App ID, o botão não aparece.
 
 ### 4.2 Escala
 

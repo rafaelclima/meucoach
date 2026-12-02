@@ -6,6 +6,8 @@
 **Fonte verdade:** este PRD + [ADR 0058](adr/0058-art-png-route.md) + [ADR 0059](adr/0059-min-sdk-31.md) + [ADR 0060](adr/0060-art-png-9x16-layout.md) + [ADR 0061](adr/0061-art-photo-studio.md) + `docs/SPORTS_SCIENCE.md` + `docs/DESIGN_SYSTEM.md`.
 **Depende de:** ADR 0058/0059/0060 implementados; PhotoPicker do sistema; nenhum backend/rede novo.
 
+> **Emenda (ADR 0075, 01/12/2026):** o scrim do modo Foto passa a ser **opcional** (`ArtScrimMode.ON/OFF`, default ON), persistido no estilo e com aviso adaptado. Entra o modelo **Empilhado** compacto (métricas + rota/ícone + marca próximos) e a marca vira bloco móvel (sem remoção). A arte deixa de exigir GPS: sem rota, usa o ícone de corrida; vídeo/capa/pôster continuam route-gated. O share direto no Instagram (ADR 0076) é opcional e só aparece com App ID configurado + Instagram instalado.
+
 ---
 
 ## 0. O que mudou na v0.3 (correções da auditoria)
@@ -336,10 +338,10 @@ Tamanhos de texto base em 100% (design px): distância **135** em 4:5/9:16 e **1
 
 ### 5.7 Persistência e export
 
-#### Estilo (`ArtRecipeCodec` v2 em `meucoach_art`)
+#### Estilo (`ArtRecipeCodec` v5 em `meucoach_art`)
 
-- Campos: `v`, `format`, `extras`, `font`, `textColor`, `routeColor`, `template`, `offsets` (distance/paceTime/extras/route com `dx`/`dy`), `textScalePercent`.
-- v1 → v2: preserva formato, extras, fonte e cores; `template=TOP`, offsets 0, `textScalePercent=100`.
+- Campos: `v`, `format`, `extras`, `font`, `textColor`, `routeColor`, `routeStroke`, `scrim`, `template`, `offsets` (distance/paceTime/extras/route/brand com `dx`/`dy`), `textScalePercent`.
+- v1 → v2: preserva formato, extras, fonte e cores; `template=TOP`, offsets 0, `textScalePercent=100`. v2 → v3 adiciona `routeStroke=SOLID`; v3 → v4 adiciona `scrim=ON`; v4 → v5 adiciona o offset da marca em `(0,0)`.
 - Decode **por campo**:
   - enum desconhecido → default daquele campo;
   - offset inválido/ausente → (0,0) do bloco;

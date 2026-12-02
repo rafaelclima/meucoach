@@ -21,6 +21,7 @@ import com.meucoach.core.domain.story.ArtOffset
 import com.meucoach.core.domain.story.ArtPhotoCrop
 import com.meucoach.core.domain.story.ArtPhotoRef
 import com.meucoach.core.domain.story.ArtRecipe
+import com.meucoach.core.domain.story.ArtScrimMode
 import com.meucoach.core.domain.story.ArtTemplate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -82,6 +83,11 @@ internal fun ActivityDetailViewModel.selectBackground(mode: ArtBackgroundMode) {
 
 internal fun ActivityDetailViewModel.selectTemplate(template: ArtTemplate) {
     updateArtRecipe { it.copy(layout = it.layout.copy(template = template)) }
+}
+
+/** Photo-mode metrics backdrop (ADR 0075 §2.4); transparent mode ignores it. */
+internal fun ActivityDetailViewModel.selectArtScrim(scrim: ArtScrimMode) {
+    updateArtRecipe { it.copy(scrim = scrim) }
 }
 
 internal fun ActivityDetailViewModel.selectBlock(block: ArtBlock) {
@@ -440,7 +446,7 @@ internal fun ActivityDetailViewModel.photoErrorMessage(error: ArtPhotoImportErro
  */
 internal fun ActivityDetailViewModel.effectiveOffsetFor(block: ArtBlock, desired: ArtOffset): ArtOffset? {
     val studio = currentActivityState().storyStudio
-    val plan = studio.plan ?: return null
+    val plan = studio.artPlan ?: return null
     val recipe = studio.artRecipe
     val text = ArtLayoutTextFactory.fromPlan(plan, plan.localDate, recipe) ?: return null
     val typeface = runCatching { recipe.font.typeface(appContext) }.getOrElse { Typeface.DEFAULT }
@@ -459,6 +465,7 @@ internal fun ActivityDetailViewModel.effectiveOffsetFor(block: ArtBlock, desired
             text = text,
             canvasHeight = recipe.format.height.toFloat(),
             logoAspectRatio = logoAspect,
+            scrim = recipe.scrim,
         )
     }.getOrNull()
 }

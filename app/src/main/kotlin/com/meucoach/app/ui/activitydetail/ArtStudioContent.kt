@@ -74,6 +74,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.meucoach.app.story.ArtContrast
+import com.meucoach.app.story.InstagramStoryShare
 import com.meucoach.app.story.StoryArtRenderer
 import com.meucoach.app.story.StoryBranding
 import com.meucoach.app.story.family
@@ -94,6 +95,7 @@ import com.meucoach.core.domain.story.ArtLayout
 import com.meucoach.core.domain.story.ArtPhotoCrop
 import com.meucoach.core.domain.story.ArtPhotoRef
 import com.meucoach.core.domain.story.ArtRecipe
+import com.meucoach.core.domain.story.ArtScrimMode
 import com.meucoach.core.domain.story.ArtTemplate
 import com.meucoach.core.domain.story.StoryExtra
 import com.meucoach.core.domain.story.StoryRouteStroke
@@ -141,11 +143,16 @@ internal fun ArtStudioContent(
     }
 
     val colors = McTheme.colors
-    val hasRoute = state.plan != null && state.plan.route.points.size >= 2
+    val context = LocalContext.current
+    val instagramAvailable = remember(context) { InstagramStoryShare.isAvailable(context) }
+    val artPlan = state.artPlan
+    val hasArtPlan = artPlan != null
+    val hasRoute = (artPlan?.route?.points?.size ?: 0) >= 2
     val artOptions = state.extras.filter { it.extra in ArtRecipe.EXTRA_CHOICES }
     var darkPreview by rememberSaveable { mutableStateOf(true) }
     val isPhoto = state.artRecipe.background == ArtBackgroundMode.PHOTO
-    val warning = if (isPhoto) {
+    val scrimOn = state.artRecipe.scrim == ArtScrimMode.ON
+    val warning = if (isPhoto && scrimOn) {
         ArtContrast.photoWarning(state.artRecipe.textColor, state.artRecipe.routeColor)
     } else {
         ArtContrast.warning(state.artRecipe.textColor, state.artRecipe.routeColor)
@@ -156,7 +163,7 @@ internal fun ArtStudioContent(
     val busy = state.artPhotoBusy
     val controlsEnabled = !busy && !exporting
     val photo = state.artRecipe.photo
-    val canExport = hasRoute && !exporting && !busy && (!isPhoto || photo != null)
+    val canExport = hasArtPlan && !exporting && !busy && (!isPhoto || photo != null)
     // The save confirmation used to live only below the CTAs, off-screen on
     // small displays: the snackbar repeats it where the user is looking.
     val snackbar = remember { SnackbarHostState() }
@@ -254,6 +261,38 @@ internal fun ArtStudioContent(
                                     PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
                                 )
                             },
+                        )
+                        Spacer(modifier = Modifier.height(16.dp))
+                        SectionLabel("MÉTRICAS SOBRE A FOTO")
+                        Spacer(modifier = Modifier.height(8.dp))
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.selectableGroup(),
+                        ) {
+                            StudioPill(
+                                text = "Com scrim",
+                                selected = scrimOn,
+                                enabled = controlsEnabled,
+                                onClick = { actions.onScrim(ArtScrimMode.ON) },
+                                modifier = Modifier.testTag("art-scrim-on"),
+                            )
+                            StudioPill(
+                                text = "Sem scrim",
+                                selected = !scrimOn,
+                                enabled = controlsEnabled,
+                                onClick = { actions.onScrim(ArtScrimMode.OFF) },
+                                modifier = Modifier.testTag("art-scrim-off"),
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = "Sem scrim deixa o texto direto na foto; confira o contraste.",
+                            style = McTextStyles.caption,
+                            color = colors.textTertiary,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("art-scrim-caption"),
                         )
                     } else {
                         Text(
@@ -499,21 +538,54 @@ internal fun ArtStudioContent(
                     LaunchedEffect(export) {
                         val done = export as? ArtExportUiState.Done
                         if (done != null && done.forShare) {
-                            actions.onShare(done.uri)
+                            if (done.target == ArtShareTarget.INSTAGRAM) {
+                                actions.onShareInstagram(done.shareUri, done.uri)
+                            } else {
+                                actions.onShare(done.uri)
+                            }
                             // P0-2: the event belongs to the view model; consuming it keeps
                             // rotation, tab switches and reopen from replaying the same sheet.
                             actions.onShareConsumed()
                         }
                     }
+                    if (instagramAvailable && !isPhoto && hasArtPlan) {
+                        McSecondaryButton(
+                            text = if (inFlight?.target == ArtShareTarget.INSTAGRAM) {
+                                "Abrindo Instagram…"
+                            } else {
+                                "Instagram Story"
+                            },
+                            onClick = { actions.onInstagramShareClick() },
+                            enabled = canExport,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("art-share-instagram"),
+                            minHeight = 48.dp,
+                            loading = inFlight?.target == ArtShareTarget.INSTAGRAM,
+                            loadingTag = "art-share-instagram-progress",
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = "Abre o Instagram com a arte como figurinha; escolha a foto lá.",
+                            style = McTextStyles.caption,
+                            color = colors.textTertiary,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("art-share-instagram-caption"),
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                    }
+                    val sharingGeneric = inFlight?.forShare == true &&
+                        inFlight.target == ArtShareTarget.GENERIC
                     McPrimaryButton(
-                        text = if (inFlight?.forShare == true) "Compartilhando…" else "Compartilhar",
+                        text = if (sharingGeneric) "Compartilhando…" else "Compartilhar",
                         onClick = { actions.onShareClick() },
                         enabled = canExport,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("art-share"),
                         minHeight = 56.dp,
-                        loading = inFlight?.forShare == true,
+                        loading = sharingGeneric,
                         loadingTag = "art-share-progress",
                     )
                     Spacer(modifier = Modifier.height(10.dp))
@@ -605,10 +677,18 @@ internal fun ArtStudioContent(
 
                         else -> Unit
                     }
-                    if (!hasRoute) {
+                    if (!hasArtPlan) {
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = "Esta atividade não tem rota GPS; a arte precisa de pelo menos 2 pontos.",
+                            text = "Sem distância e tempo suficientes para a arte.",
+                            style = McTextStyles.caption,
+                            color = colors.textSecondary,
+                            modifier = Modifier.testTag("art-no-data"),
+                        )
+                    } else if (!hasRoute) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = "Sem rota GPS: a arte usa o ícone de corrida no lugar do traçado.",
                             style = McTextStyles.caption,
                             color = colors.textSecondary,
                             modifier = Modifier.testTag("art-no-route"),
@@ -674,7 +754,7 @@ private fun ArtPreviewCard(
     val context = LocalContext.current
     val logo = remember(context) { StoryBranding.logo(context) }
     val recipe = state.artRecipe
-    val plan = state.plan
+    val plan = state.artPlan
     val format = recipe.format
     val previewHeight = (ART_PREVIEW_WIDTH * format.height / format.width)
     val previewDescription = buildString {
@@ -687,11 +767,15 @@ private fun ArtPreviewCard(
         }
         if (recipe.background == ArtBackgroundMode.PHOTO) {
             append(", fundo foto")
+            append(if (recipe.scrim == ArtScrimMode.ON) ", métricas com scrim" else ", métricas sem scrim")
         } else {
             append(", fundo transparente")
         }
         append(", layout ${templateLabel(recipe.layout.template)}")
         append(", texto ${recipe.layout.textScalePercent}%")
+        if (plan != null && plan.route.points.size < 2) {
+            append(", sem rota GPS, ícone de corrida")
+        }
     }
     val photoRef = recipe.photo
     val isPhoto = recipe.background == ArtBackgroundMode.PHOTO
@@ -703,7 +787,7 @@ private fun ArtPreviewCard(
         photoRef,
     ) {
         when {
-            plan == null || plan.route.points.size < 2 -> value = ArtPreviewState.Empty
+            plan == null -> value = ArtPreviewState.Empty
 
             isPhoto && photoRef == null -> value = ArtPreviewState.PhotoEmpty
 
@@ -829,7 +913,7 @@ private fun ArtPreviewCard(
                         )
 
                         ArtPreviewState.Empty -> Text(
-                            text = "Sem rota suficiente para a arte",
+                            text = "Sem dados suficientes para a arte",
                             style = McTextStyles.caption,
                             color = colors.textSecondary,
                             modifier = Modifier
@@ -1125,7 +1209,7 @@ private fun ArtPositionCard(state: StoryStudioUiState, actions: ArtStudioActions
         StudioCardHeader(
             overline = "POSIÇÃO",
             title = "Posição dos blocos",
-            subtitle = "Presets movem tudo; o ajuste fino move o bloco selecionado em passos de 2%.",
+            subtitle = "Presets mudam o arranjo; o ajuste fino move o bloco selecionado em passos de 2%.",
         )
         Spacer(modifier = Modifier.height(12.dp))
         SectionLabel("Modelo")
@@ -1496,6 +1580,7 @@ internal fun templateLabel(template: ArtTemplate): String = when (template) {
     ArtTemplate.TOP -> "Topo"
     ArtTemplate.CENTER -> "Centro"
     ArtTemplate.BOTTOM -> "Base"
+    ArtTemplate.STACK -> "Empilhado"
 }
 
 internal fun blockLabel(block: ArtBlock): String = when (block) {
@@ -1503,6 +1588,7 @@ internal fun blockLabel(block: ArtBlock): String = when (block) {
     ArtBlock.PACE_TIME -> "Ritmo/tempo"
     ArtBlock.EXTRAS -> "Extras"
     ArtBlock.ROUTE -> "Rota"
+    ArtBlock.BRAND -> "Logo"
 }
 
 private fun ceilOf(value: Float): Int = Math.ceil(value.toDouble()).toInt().coerceAtLeast(1)

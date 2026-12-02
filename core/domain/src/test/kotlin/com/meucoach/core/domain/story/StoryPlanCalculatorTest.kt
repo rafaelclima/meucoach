@@ -264,6 +264,48 @@ class StoryPlanCalculatorTest {
         assertThat(StoryPlanCalculator.calculate(activity)).isNull()
     }
 
+    @Test
+    fun `summary plan keeps art metrics without a route`() {
+        val activity = activity(
+            samples = listOf(
+                sample(offsetSec = 0, latitude = null, longitude = null, hr = 140),
+                sample(offsetSec = 900, latitude = null, longitude = null, hr = 146),
+                sample(offsetSec = 1_800, latitude = null, longitude = null, hr = 150),
+            ),
+            durationSec = 1_800,
+            distanceM = 5_000.0,
+            calories = 300,
+        )
+
+        assertThat(StoryPlanCalculator.calculate(activity)).isNull()
+
+        val plan = checkNotNull(StoryPlanCalculator.calculateWithoutRoute(activity))
+        assertThat(plan.route.points).isEmpty()
+        assertThat(plan.splits).isEmpty()
+        assertThat(plan.allSplits).isEmpty()
+        assertThat(plan.segments).isEmpty()
+        assertThat(plan.boundingBox).isNull()
+        assertThat(plan.geoPoints).isEmpty()
+        assertThat(plan.distanceKm).isEqualTo(5.0)
+        assertThat(plan.durationTotalSec).isEqualTo(1_800)
+        assertThat(plan.averagePace).isEqualTo(Pace.fromSecondsPerKm(360))
+        assertThat(plan.averageHeartRate).isEqualTo(145)
+        assertThat(plan.maxHeartRate).isEqualTo(150)
+        assertThat(plan.calories).isEqualTo(300)
+    }
+
+    @Test
+    fun `summary plan rejects an activity without distance`() {
+        val activity = activity(
+            samples = emptyList(),
+            durationSec = 600,
+            distanceM = 0.0,
+            calories = null,
+        )
+
+        assertThat(StoryPlanCalculator.calculateWithoutRoute(activity)).isNull()
+    }
+
     private fun easySession() = PlannedSession(
         date = LocalDate.parse("2026-10-30"),
         type = WorkoutType.EASY,

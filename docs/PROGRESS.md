@@ -1,6 +1,65 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 01/12/2026 (Eval Flash 30/30 coarse concluído; anterior b31d918 pushado)
+**Atualizado:** 01/12/2026 (arte sem GPS + Empilhado + scrim opcional + share Instagram)
+
+## Sessão 2026-12-01 — Arte sem GPS, modelo Empilhado, scrim opcional e Instagram Story
+
+**Objetivo:** atender às referências do Strava em três frentes: arte sem GPS
+com ícone de corrida, modelo empilhado compacto com marca móvel e métricas
+diretas na foto; por fim, o share como figurinha no Instagram Stories
+(ADR 0075/0076).
+
+### Concluído
+
+- **ADR 0075:** plano resumido sem rota (`StoryPlanCalculator.calculateWithoutRoute`),
+  `artPlan` separado do plano do vídeo, `ArtTemplate.STACK`, `ArtScrimMode`
+  (`ON`/`OFF`), `ArtBlock.BRAND`/`brandOffset` e constantes do modelo;
+  vídeo/capa/pôster continuam route-gated.
+- **Layout (`ArtLayoutEngine`):** `CENTER`; no `STACK`, coluna compacta de
+  distância/ritmo/tempo/extras, rota/ícone logo abaixo (máx. 360) e marca
+  imediatamente depois (gaps 6/12/20/20), sem espalhar até a base; a marca
+  ficou móvel em todos os modelos, sem remoção; offsets e escala 80–130
+  preservados; não sobreposição/clipping cobertos nos 3 formatos e 3 escalas.
+- **Renderer (`StoryArtRenderer`):** remove o `null` sem rota e desenha o
+  ícone `directions_run` (Material, Apache 2.0) na cor do traçado;
+  `ArtTextAlign.CENTER`; scrim só com `ArtScrimMode.ON`.
+- **Codec v5:** `scrim` e offset da marca persistidos; v1–v4 migram para os defaults;
+  desconhecido cai em `ON` sem apagar o restante.
+- **VM/UI:** `StoryStudioUiState.artPlan`; CTAs habilitados sem GPS com
+  legenda “Sem rota GPS: a arte usa o ícone de corrida...”; preview e a11y
+  descrevem “sem rota” e “métricas sem scrim”; toggle “Com scrim / Sem
+  scrim” no modo Foto (só quando há foto); modelos Topo/Centro/Base/Empilhado.
+- **Share Instagram (ADR 0076):** `InstagramStoryShare` com
+  `com.instagram.share.ADD_TO_STORY`, `interactive_asset_uri`,
+  `source_application` via `BuildConfig.INSTAGRAM_APP_ID`, cores `#08090B`,
+  FileProvider `cache/art/`; botão só no transparente com App ID + Instagram
+  instalado; `ArtShareTarget.INSTAGRAM` no VM, abertura única e fallback no
+  chooser. `INSTAGRAM_APP_ID=... ./install.sh` habilita o build.
+- **Testes:** domínio do plano resumido/codec/layout/renderer, VM sem GPS e
+  alvo Instagram, intent/configuração, UI (Empilhado, scrim, sem GPS,
+  descrições e botão IG). Goldens novos: `art-png-4x5-stack`,
+  `art-png-1x1-stack`, `art-png-9x16-stack`, `art-png-4x5-no-gps`,
+  `art-png-4x5-stack-no-gps`, `art-photo-4x5-stack-noscrim`,
+  `art-studio-tab-stack-dark`, `art-studio-tab-photo-scrim-dark`.
+- **Gates:** `check`, `spotlessCheck`, `koverVerify` e `assembleDebug`
+  verdes; `verifyRoborazziDebug --tests "*Art*" --tests "*StoryStudio*"`
+  verde.
+
+### Pendente
+
+- **Aparelho (usuário 0):** esteira/sem GPS no card, `Empilhado` em
+  4:5/1:1/9:16 e 80/100/130%, scrim `OFF` em foto clara e dark/light/200%.
+- **Instagram:** configurar um Facebook App ID para o botão direto; sem ele
+  o botão fica oculto e o chooser genérico continua. Validar o FileProvider
+  e o intent no S24; o Robolectric não é gate confiável para o FileProvider.
+- **FileProvider:** conferir no aparelho que o PNG em `cache/art/` continua
+  vivo no momento do toque e que o Instagram aceita o sticker.
+
+### Próximo
+
+1. Validação no aparelho dos quatro fluxos acima.
+2. Se houver App ID, testar “Instagram Story”; senão manter o chooser.
+3. Commit/push só com pedido explícito.
 
 ## Sessão 2026-12-01 — Eval Flash full (30/30 coarse)
 

@@ -21,8 +21,10 @@ import com.meucoach.core.domain.story.ArtBackgroundMode
 import com.meucoach.core.domain.story.ArtColor
 import com.meucoach.core.domain.story.ArtFont
 import com.meucoach.core.domain.story.ArtFormat
+import com.meucoach.core.domain.story.ArtLayout
 import com.meucoach.core.domain.story.ArtPhotoRef
 import com.meucoach.core.domain.story.ArtRecipe
+import com.meucoach.core.domain.story.ArtTemplate
 import com.meucoach.core.domain.story.StoryExtra
 import com.meucoach.core.domain.story.StoryMetricCatalog
 import com.meucoach.core.domain.story.StoryPlanCalculator
@@ -145,6 +147,17 @@ class StoryStudioScreenshotTest {
     }
 
     @Test
+    fun artStudioStackDark() {
+        captureArtTab(
+            name = "art-studio-tab-stack-dark.png",
+            fontScale = 1f,
+            darkTheme = true,
+            sectionTag = "art-position-card",
+            template = ArtTemplate.STACK,
+        )
+    }
+
+    @Test
     @Config(qualifiers = "w360dp-h800dp-xxhdpi")
     fun artStudioTabNarrow200Dark() {
         captureArtTab(name = "art-studio-tab-narrow-200-dark.png", fontScale = 2f, darkTheme = true)
@@ -153,6 +166,16 @@ class StoryStudioScreenshotTest {
     @Test
     fun artStudioTabPhotoDark() {
         captureArtTabPhoto(name = "art-studio-tab-photo-dark.png", fontScale = 1f, darkTheme = true)
+    }
+
+    @Test
+    fun artStudioTabPhotoScrimDark() {
+        captureArtTabPhoto(
+            name = "art-studio-tab-photo-scrim-dark.png",
+            fontScale = 1f,
+            darkTheme = true,
+            sectionTag = "art-scrim-caption",
+        )
     }
 
     @Test
@@ -226,6 +249,7 @@ class StoryStudioScreenshotTest {
         darkTheme: Boolean,
         sectionTag: String? = null,
         format: ArtFormat = ArtFormat.PORTRAIT_4_5,
+        template: ArtTemplate = ArtTemplate.TOP,
     ) {
         compose.setContent {
             val density = LocalDensity.current
@@ -243,12 +267,15 @@ class StoryStudioScreenshotTest {
                                 recipe = StoryRecipe(),
                                 plan = checkNotNull(plan())
                                     .copy(localDate = java.time.LocalDate.parse("2026-10-24")),
+                                artPlan = checkNotNull(plan())
+                                    .copy(localDate = java.time.LocalDate.parse("2026-10-24")),
                                 extras = options(),
                                 artRecipe = ArtRecipe(
                                     format = format,
                                     extras = listOf(StoryExtra.DATE, StoryExtra.AVG_HR),
                                     font = ArtFont.ANTON,
                                     routeColor = ArtColor.CORAL,
+                                    layout = ArtLayout(template = template),
                                 ),
                             ),
                             avatar = null,
@@ -283,6 +310,7 @@ class StoryStudioScreenshotTest {
         fontScale: Float,
         darkTheme: Boolean,
         format: ArtFormat = ArtFormat.PORTRAIT_4_5,
+        sectionTag: String? = null,
     ) {
         val photoRef = ArtPhotoRef(
             photoId = "123e4567-e89b-12d3-a456-426614174000",
@@ -303,6 +331,8 @@ class StoryStudioScreenshotTest {
                             state = StoryStudioUiState(
                                 recipe = StoryRecipe(),
                                 plan = checkNotNull(plan())
+                                    .copy(localDate = java.time.LocalDate.parse("2026-10-24")),
+                                artPlan = checkNotNull(plan())
                                     .copy(localDate = java.time.LocalDate.parse("2026-10-24")),
                                 extras = options(),
                                 artRecipe = ArtRecipe(
@@ -343,6 +373,9 @@ class StoryStudioScreenshotTest {
             compose.onAllNodesWithTag("art-preview-ready-anton").fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithTag("art-photo-thumbnail").performScrollTo()
+        if (sectionTag != null) {
+            compose.onNodeWithTag(sectionTag).performScrollTo()
+        }
         compose.onRoot().captureRoboImage("src/test/screenshots/$name")
     }
 

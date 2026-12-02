@@ -27,6 +27,9 @@ sealed interface StoryExportUiState {
     data class Error(val message: String) : StoryExportUiState
 }
 
+/** Destination requested by Compartilhar (ADR 0076). */
+enum class ArtShareTarget { GENERIC, INSTAGRAM }
+
 /**
  * Sync export of the transparent art card (ADR 0058 §2.7): the Studio stays
  * open, the CTA shows busy and the failure comes back inline with a retry.
@@ -35,7 +38,7 @@ sealed interface ArtExportUiState {
     data object Idle : ArtExportUiState
 
     /** One render+publish in flight; the CTAs disable themselves. */
-    data class Exporting(val forShare: Boolean) : ArtExportUiState
+    data class Exporting(val forShare: Boolean, val target: ArtShareTarget = ArtShareTarget.GENERIC) : ArtExportUiState
 
     data class Done(
         val uri: Uri,
@@ -43,6 +46,9 @@ sealed interface ArtExportUiState {
         /** True when this export was requested by Compartilhar. */
         val forShare: Boolean,
         val reused: Boolean,
+        val target: ArtShareTarget = ArtShareTarget.GENERIC,
+        /** FileProvider URI for Instagram; null for the generic share. */
+        val shareUri: Uri? = null,
     ) : ArtExportUiState
 
     /**
@@ -82,7 +88,10 @@ data class StoryExtraOption(
 data class StoryStudioUiState(
     val isOpen: Boolean = false,
     val recipe: StoryRecipe = StoryRecipe(),
+    /** Route-based plan used by the video/capa/poster; null without GPS. */
     val plan: StoryPlan? = null,
+    /** Plan used only by the art: the route plan when available, else a summary. */
+    val artPlan: StoryPlan? = null,
     val extras: List<StoryExtraOption> = emptyList(),
     /** Whether the recipe is written to `meucoach_story` when the video is generated. */
     val saveAsDefault: Boolean = true,

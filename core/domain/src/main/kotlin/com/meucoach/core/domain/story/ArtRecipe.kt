@@ -62,6 +62,8 @@ data class ArtRecipe(
     val routeColor: ArtColor = ArtColor.LIME,
     val routeStroke: StoryRouteStroke = StoryRouteStroke.SOLID,
     val background: ArtBackgroundMode = ArtBackgroundMode.TRANSPARENT,
+    /** Photo-mode text backdrop (ADR 0075 §2.4); transparent mode ignores it. */
+    val scrim: ArtScrimMode = ArtScrimMode.ON,
     val layout: ArtLayout = ArtLayout(),
     val photo: ArtPhotoRef? = null,
 ) {

@@ -15,7 +15,6 @@ import java.time.LocalDate
  */
 internal object ArtLayoutTextFactory {
     fun fromPlan(plan: StoryPlan, localDate: LocalDate?, recipe: ArtRecipe): ArtLayoutText? {
-        if (plan.route.points.size < 2) return null
         val spec = StoryRenderSpecResolver.fromPlan(plan, localDate, recipe.toStoryRecipe())
         val distance = spec.closing.firstOrNull { it.id == StoryEssential.DISTANCE.name } ?: return null
         val pace = spec.closing.firstOrNull { it.id == StoryEssential.AVG_PACE.name } ?: return null

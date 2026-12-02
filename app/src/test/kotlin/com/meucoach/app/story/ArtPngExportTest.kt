@@ -347,11 +347,13 @@ class ArtPngExportTest {
     }
 
     @Test
-    fun `returns no route without gps points`() {
-        val export =
-            runBlockingExport(plan().copy(route = com.meucoach.core.domain.story.RouteData(emptyList())), ArtRecipe())
+    fun `exports a no-gps plan with the sport icon fallback`() {
+        val export = runBlockingExport(
+            plan().copy(route = com.meucoach.core.domain.story.RouteData(emptyList())),
+            ArtRecipe(),
+        )
 
-        assertThat(export).isEqualTo(ArtPngExport.NoRoute)
+        assertThat(export).isInstanceOf(ArtPngExport.Published::class.java)
     }
 
     @Test

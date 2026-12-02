@@ -6,7 +6,9 @@ import com.meucoach.core.domain.story.ArtBackgroundMode
 import com.meucoach.core.domain.story.ArtFont
 import com.meucoach.core.domain.story.ArtFormat
 import com.meucoach.core.domain.story.ArtLayout
+import com.meucoach.core.domain.story.ArtLayoutSpec
 import com.meucoach.core.domain.story.ArtOffset
+import com.meucoach.core.domain.story.ArtScrimMode
 import com.meucoach.core.domain.story.ArtTemplate
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.within
@@ -145,6 +147,25 @@ class ArtLayoutEngineTest {
     }
 
     @Test
+    fun `brand offset moves only the brand`() {
+        val base = layout(format = ArtFormat.PORTRAIT_4_5)
+        val moved = engine.layout(
+            format = ArtFormat.PORTRAIT_4_5,
+            background = ArtBackgroundMode.TRANSPARENT,
+            layout = ArtLayout(brandOffset = ArtOffset(0.02f, 0.02f)),
+            text = text(),
+            canvasHeight = 1350f,
+            logoAspectRatio = LOGO_ASPECT,
+        )
+
+        assertThat(moved.brand.bounds.left).isCloseTo(base.brand.bounds.left + 21.6f, within(0.01f))
+        assertThat(moved.brand.bounds.top).isCloseTo(base.brand.bounds.top + 27f, within(0.01f))
+        assertThat(moved.distance.bounds).isEqualTo(base.distance.bounds)
+        assertThat(moved.paceTime.bounds).isEqualTo(base.paceTime.bounds)
+        assertThat(moved.route).isEqualTo(base.route)
+    }
+
+    @Test
     fun `offsets are not multiplied by the text scale`() {
         val small = layout(format = ArtFormat.PORTRAIT_4_5, textScalePercent = 80)
         val large = layout(format = ArtFormat.PORTRAIT_4_5, textScalePercent = 130)
@@ -216,6 +237,80 @@ class ArtLayoutEngineTest {
         assertInside(clamped.route.square, free)
         assertThat(clamped.route.square.width).isCloseTo(clamped.route.square.height, within(0.001f))
         assertThat(clamped.route.square.width).isLessThanOrEqualTo(640f)
+    }
+
+    @Test
+    fun `stack template centers the metrics and keeps the brand right after the route`() {
+        val layout = layout(format = ArtFormat.PORTRAIT_4_5, template = ArtTemplate.STACK)
+
+        assertThat(layout.brand.bounds.centerX).isCloseTo(540f, within(0.01f))
+        assertThat(layout.distance.bounds.centerX).isCloseTo(540f, within(0.01f))
+        assertThat(layout.paceTime.bounds.centerX).isCloseTo(540f, within(0.01f))
+        assertThat(layout.brand.bounds.top)
+            .isCloseTo(layout.route.square.bottom + ArtLayoutSpec.STACK_BRAND_GAP, within(0.01f))
+        assertThat(layout.route.square.width)
+            .isCloseTo(ArtLayoutSpec.STACK_MAX_ROUTE_SIDE.toFloat(), within(0.01f))
+        assertThat(layout.route.square.width).isCloseTo(layout.route.square.height, within(0.001f))
+    }
+
+    @Test
+    fun `stack keeps a positive route at the tightest square scale`() {
+        val layout = layout(
+            format = ArtFormat.SQUARE,
+            template = ArtTemplate.STACK,
+            textScalePercent = 130,
+        )
+
+        assertThat(layout.route.square.width).isGreaterThan(0f)
+        assertThat(layout.brand.bounds.top)
+            .isCloseTo(layout.route.square.bottom + ArtLayoutSpec.STACK_BRAND_GAP, within(0.01f))
+        assertThat(layout.brand.bounds.bottom).isLessThanOrEqualTo(layout.safeArea.bottom)
+        assertThat(layout.extras).isNotNull
+    }
+
+    @Test
+    fun `photo scrim off removes every scrim without changing the text boxes`() {
+        val withScrim = layout(format = ArtFormat.PORTRAIT_4_5, background = ArtBackgroundMode.PHOTO)
+        val withoutScrim = engine.layout(
+            format = ArtFormat.PORTRAIT_4_5,
+            background = ArtBackgroundMode.PHOTO,
+            layout = ArtLayout(template = ArtTemplate.STACK),
+            text = text(),
+            canvasHeight = 1350f,
+            logoAspectRatio = LOGO_ASPECT,
+            scrim = ArtScrimMode.OFF,
+        )
+
+        assertThat(withScrim.scrims).hasSize(4)
+        assertThat(withoutScrim.scrims).isEmpty()
+        assertThat(withoutScrim.brand.bounds).isEqualTo(
+            layout(format = ArtFormat.PORTRAIT_4_5, template = ArtTemplate.STACK).brand.bounds,
+        )
+    }
+
+    @Test
+    fun `stack photo respects every safe area without overlap`() {
+        ArtFormat.entries.forEach { format ->
+            listOf(80, 100, 130).forEach { scale ->
+                val layout = layout(
+                    format = format,
+                    background = ArtBackgroundMode.PHOTO,
+                    template = ArtTemplate.STACK,
+                    textScalePercent = scale,
+                )
+
+                assertInside(layout.distance.bounds, layout.safeArea)
+                assertInside(layout.paceTime.bounds, layout.safeArea)
+                assertInside(checkNotNull(layout.extras).bounds, layout.safeArea)
+                assertInside(layout.route.square, layout.safeArea)
+                assertInside(layout.brand.bounds, layout.safeArea)
+                assertNoOverlap(layout)
+                assertThat(layout.route.square.width)
+                    .describedAs("%s photo stack %d", format, scale)
+                    .isGreaterThan(0f)
+                assertThat(layout.scrims).hasSize(4)
+            }
+        }
     }
 
     @Test

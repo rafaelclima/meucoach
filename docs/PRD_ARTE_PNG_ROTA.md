@@ -20,6 +20,10 @@ Gerar um **card PNG** com fundo transparente contendo o traçado da rota e infor
 > **Emenda (ADR 0061, 23/11/2026):** o modo Foto pode gerar uma **imagem final 9:16 full-bleed com foto**; a proibição de overlay 9:16 opaco continua valendo para **mapa/tiles**. O card transparente 9:16 segue igual.
 >
 > **Emenda (ADR 0062, 24/11/2026):** o traçado da rota deixa de ser fixo. A arte (transparente e foto) oferece **quatro estilos** — sólido, neon, tracejado e pontilhado —, com a mesma cor de swatch; o vídeo e o pôster usam o mesmo valor da receita. A cor do vídeo continua fixa à marca/zonas.
+>
+> **Emenda (ADR 0075, 01/12/2026):** a arte **não exige mais GPS**. Sem 2 pontos, o card usa um ícone de corrida (`directions_run`) no lugar do traçado; a UI explica e mantém os CTAs habilitados. Entra o modelo **Empilhado** compacto (métricas + rota/ícone + marca próximos) e o controle **Com scrim / Sem scrim** no modo Foto. A marca é um bloco **móvel** (offset/Logo), mas não pode ser removida. O vídeo, a capa e o pôster continuam exigindo rota.
+>
+> **Emenda (ADR 0076, 01/12/2026):** o card transparente ganha a ação opcional **“Instagram Story”**, que abre o Stories com o PNG como figurinha. Depende de um Facebook App ID (`-PinstagramAppId`/`INSTAGRAM_APP_ID`) e do Instagram instalado; sem isso o botão fica oculto e o **Compartilhar** genérico continua.
 
 ## 3. Decisões de produto (fechadas em 22/11/2026)
 
@@ -167,7 +171,7 @@ Copy:
 
 Estados:
 - **Loading:** spinner no botão durante render/salvar; prévia anterior permanece visível.
-- **Empty:** `plan == null`/rota insuficiente → “Sem rota suficiente para a arte”; controles visíveis, `Salvar`/`Compartilhar` desabilitados.
+- **Empty (atualizado pelo ADR 0075):** `artPlan == null` (sem distância/tempo) → “Sem dados suficientes para a arte”; controles visíveis, `Salvar`/`Compartilhar` desabilitados. Sem GPS, mas com métricas → card com ícone de corrida e CTAs habilitados.
 - **Error:** render/salvar falhou → mensagem inline + “Tentar novamente”; sem fechar o Studio.
 
 Acessibilidade:

@@ -134,6 +134,49 @@ object StoryPlanCalculator {
         return if (secondsPerKm > 0) Pace.fromSecondsPerKm(secondsPerKm) else null
     }
 
+    /**
+     * Summary-only plan for the transparent art of an activity without a usable
+     * route (ADR 0075 §2.1). The route, splits, timeline, verdict and map stay
+     * empty; the video, cover and poster keep using [calculate] and remain
+     * route-gated. Returns null when the activity has no distance or pace.
+     */
+    fun calculateWithoutRoute(activity: ImportedActivity): StoryPlan? {
+        val distanceKm = activity.distanceM / 1_000.0
+        if (distanceKm <= 0.0 || activity.durationSec <= 0) return null
+        val samples = activity.samples
+        return StoryPlan(
+            route = RouteData(emptyList()),
+            splits = emptyList(),
+            allSplits = emptyList(),
+            splitBar = StorySplitBar.Empty,
+            segments = emptyList(),
+            durationSec = activity.durationSec.toFloat(),
+            distanceKm = distanceKm,
+            durationTotalSec = activity.durationSec,
+            calories = activity.calories,
+            averagePace = activity.averagePace ?: averagePace(activity.durationSec, distanceKm) ?: return null,
+            averageHeartRate = activity.averageHeartRate ?: averageSampleHeartRate(samples),
+            maxHeartRate = activity.maxHeartRate ?: samples.mapNotNull { it.heartRate }.maxOrNull(),
+            elevationGainM = activity.elevationGainM ?: StoryElevation.gain(samples.mapNotNull { it.altitudeM }),
+            averageCadenceSpm = activity.averageCadenceSpm ?: averageSampleCadence(samples),
+            boundingBox = null,
+        )
+    }
+
+    private fun averageSampleHeartRate(samples: List<ActivitySample>): Int? = samples
+        .mapNotNull { it.heartRate }
+        .filter { it > 0 }
+        .takeIf { it.isNotEmpty() }
+        ?.average()
+        ?.roundToInt()
+
+    private fun averageSampleCadence(samples: List<ActivitySample>): Int? = samples
+        .mapNotNull { it.cadenceSpm }
+        .filter { it > 0 }
+        .takeIf { it.isNotEmpty() }
+        ?.average()
+        ?.roundToInt()
+
     private fun averageHeartRate(points: List<GeoPoint>): Int? = points
         .mapNotNull { it.heartRate }
         .filter { it > 0 }

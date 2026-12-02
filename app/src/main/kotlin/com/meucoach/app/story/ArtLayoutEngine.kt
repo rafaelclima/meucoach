@@ -8,10 +8,11 @@ import com.meucoach.core.domain.story.ArtFormat
 import com.meucoach.core.domain.story.ArtLayout
 import com.meucoach.core.domain.story.ArtLayoutSpec
 import com.meucoach.core.domain.story.ArtOffset
+import com.meucoach.core.domain.story.ArtScrimMode
 import com.meucoach.core.domain.story.ArtTemplate
 
 /** Horizontal anchoring of one measured text run. */
-enum class ArtTextAlign { LEFT, RIGHT }
+enum class ArtTextAlign { LEFT, CENTER, RIGHT }
 
 /** Immutable rectangle in design units; the renderer only scales it to the canvas. */
 data class ArtRect(val left: Float, val top: Float, val right: Float, val bottom: Float) {
@@ -23,6 +24,7 @@ data class ArtRect(val left: Float, val top: Float, val right: Float, val bottom
     val width: Float get() = right - left
     val height: Float get() = bottom - top
     val centerX: Float get() = (left + right) / 2f
+    val centerY: Float get() = (top + bottom) / 2f
 
     fun shifted(dx: Float, dy: Float): ArtRect = copy(
         left = left + dx,
@@ -179,6 +181,7 @@ class ArtLayoutEngine(private val typeface: Typeface) {
         text: ArtLayoutText,
         canvasHeight: Float,
         logoAspectRatio: Float? = null,
+        scrim: ArtScrimMode = ArtScrimMode.ON,
     ): ArtCardLayout {
         require(canvasHeight > 0f) { "Canvas height must be positive." }
         val width = ArtLayoutSpec.DESIGN_WIDTH.toFloat()
@@ -186,18 +189,25 @@ class ArtLayoutEngine(private val typeface: Typeface) {
         val safe = safeArea(format, background, canvasHeight)
         val free = freeClamp(canvasHeight)
         val brandTop = brandTop(format, background)
-        val brand = brand(brandTop, logoAspectRatio)
+        val baseBrand = if (layout.template == ArtTemplate.STACK) {
+            null
+        } else {
+            brand(brandTop, logoAspectRatio)
+        }
         val paceWidth = paceWidth(text, textScale)
         val placed = when (layout.template) {
             ArtTemplate.TOP -> topTemplate(format, text, paceWidth, safe, textScale, brandTop)
             ArtTemplate.CENTER -> centerTemplate(format, text, paceWidth, safe, textScale)
-            ArtTemplate.BOTTOM -> bottomTemplate(format, text, paceWidth, safe, textScale, brand)
+            ArtTemplate.BOTTOM -> bottomTemplate(format, text, paceWidth, safe, textScale, checkNotNull(baseBrand))
+            ArtTemplate.STACK -> stackTemplate(text, safe, textScale, logoAspectRatio)
         }
+        val baseBrandLayout = placed.brand ?: checkNotNull(baseBrand)
+        val brand = baseBrandLayout.shiftedBy(layout.brandOffset, width, canvasHeight, free)
         val distance = placed.distance.shiftedBy(layout.distanceOffset, width, canvasHeight, free)
         val paceTime = placed.paceTime.shiftedBy(layout.paceTimeOffset, width, canvasHeight, free)
         val extras = placed.extras?.shiftedBy(layout.extrasOffset, width, canvasHeight, free)
         val route = placed.route.shiftedBy(layout.routeOffset, width, canvasHeight, free)
-        val scrims = scrims(background, brand, distance, paceTime, extras)
+        val scrims = scrims(background, scrim, brand, distance, paceTime, extras)
         return ArtCardLayout(
             width = width,
             height = canvasHeight,
@@ -231,6 +241,7 @@ class ArtLayoutEngine(private val typeface: Typeface) {
         text: ArtLayoutText,
         canvasHeight: Float,
         logoAspectRatio: Float? = null,
+        scrim: ArtScrimMode = ArtScrimMode.ON,
     ): ArtOffset {
         require(canvasHeight > 0f) { "Canvas height must be positive." }
         val safeDesired = ArtOffset(
@@ -245,6 +256,7 @@ class ArtLayoutEngine(private val typeface: Typeface) {
             text = text,
             canvasHeight = canvasHeight,
             logoAspectRatio = logoAspectRatio,
+            scrim = scrim,
         )
         val candidate = layout(
             format = format,
@@ -253,6 +265,7 @@ class ArtLayoutEngine(private val typeface: Typeface) {
             text = text,
             canvasHeight = canvasHeight,
             logoAspectRatio = logoAspectRatio,
+            scrim = scrim,
         )
         val baseBounds = boundsOf(base, block) ?: return safeDesired
         val candidateBounds = boundsOf(candidate, block) ?: return safeDesired
@@ -268,6 +281,7 @@ class ArtLayoutEngine(private val typeface: Typeface) {
         ArtBlock.PACE_TIME -> card.paceTime.bounds
         ArtBlock.EXTRAS -> card.extras?.bounds
         ArtBlock.ROUTE -> card.route.square
+        ArtBlock.BRAND -> card.brand.bounds
     }
 
     private fun topTemplate(
@@ -342,6 +356,116 @@ class ArtLayoutEngine(private val typeface: Typeface) {
         val routeBottom = groupTop - ArtLayoutSpec.ROUTE_GAP * textScale
         val route = route(safe, routeTop, routeBottom, centerVertically = false)
         return PlacedBlocks(distance, paceTime, extras, route)
+    }
+
+    /**
+     * Compact stacked story preset (ADR 0075 §2.3): one centered metric column,
+     * the route/icon right below it and the brand immediately after, so the
+     * block reads as one unit. The whole group sits at the top of the safe
+     * area; the user can move any block (including the brand) with offsets.
+     */
+    private fun stackTemplate(
+        text: ArtLayoutText,
+        safe: ArtRect,
+        textScale: Float,
+        logoAspectRatio: Float?,
+    ): PlacedBlocks {
+        val centerX = safe.centerX
+        val labelSize = ArtLayoutSpec.STACK_LABEL_SIZE * textScale
+        val valueSize = ArtLayoutSpec.STACK_VALUE_SIZE * textScale
+        val labelGap = ArtLayoutSpec.STACK_LABEL_GAP * textScale
+        val groupGap = ArtLayoutSpec.STACK_GROUP_GAP * textScale
+        val top = safe.top + ArtLayoutSpec.STACK_TOP_GAP * textScale
+
+        val distance = stackDistance(
+            text = text,
+            centerX = centerX,
+            top = top,
+            textScale = textScale,
+            labelGap = labelGap,
+            safeWidth = safe.width,
+        )
+
+        val paceLabel = measured(text.paceLabel, labelSize, bold = true)
+        val paceLabelBaseline = distance.bounds.bottom + groupGap - paceLabel.ascent
+        val paceValue = fitted(text.paceValue, valueSize, bold = true, maxWidth = safe.width)
+        val paceValueBaseline = paceLabelBaseline + paceLabel.descent + labelGap - paceValue.ascent
+        val paceLabelLayout = paceLabel.layout(centerX, paceLabelBaseline, ArtTextAlign.CENTER)
+        val paceValueLayout = paceValue.layout(centerX, paceValueBaseline, ArtTextAlign.CENTER)
+        val paceBottom = paceValueBaseline + paceValue.descent
+
+        val timeLabel = measured(text.timeLabel, labelSize, bold = true)
+        val timeLabelBaseline = paceBottom + groupGap - timeLabel.ascent
+        val timeValue = fitted(text.timeValue, valueSize, bold = true, maxWidth = safe.width)
+        val timeValueBaseline = timeLabelBaseline + timeLabel.descent + labelGap - timeValue.ascent
+        val timeLabelLayout = timeLabel.layout(centerX, timeLabelBaseline, ArtTextAlign.CENTER)
+        val timeValueLayout = timeValue.layout(centerX, timeValueBaseline, ArtTextAlign.CENTER)
+        val paceTimeBounds = paceLabelLayout.bounds
+            .union(paceValueLayout.bounds)
+            .union(timeLabelLayout.bounds)
+            .union(timeValueLayout.bounds)
+        val paceTime = ArtPaceTimeLayout(
+            paceLabel = paceLabelLayout,
+            paceValue = paceValueLayout,
+            timeLabel = timeLabelLayout,
+            timeValue = timeValueLayout,
+            bounds = paceTimeBounds,
+        )
+
+        val extras = extrasMeasure(text.extras, safe, textScale)?.let { line ->
+            val baseline = timeValueBaseline + timeValue.descent + groupGap - line.ascent
+            val layout = line.layout(centerX, baseline, ArtTextAlign.CENTER)
+            ArtExtrasLayout(layout, layout.bounds)
+        }
+        val stackBottom = extras?.bounds?.bottom ?: (timeValueBaseline + timeValue.descent)
+        val brandHeight = ArtLayoutSpec.BRAND_HEIGHT.toFloat()
+        val route = route(
+            safe = safe,
+            top = stackBottom + ArtLayoutSpec.STACK_ROUTE_GAP,
+            bottom = safe.bottom - brandHeight - ArtLayoutSpec.STACK_BRAND_GAP,
+            centerVertically = false,
+            maxSide = ArtLayoutSpec.STACK_MAX_ROUTE_SIDE.toFloat(),
+        )
+        val brand = brandCentered(route.square.bottom + ArtLayoutSpec.STACK_BRAND_GAP, logoAspectRatio)
+        return PlacedBlocks(distance, paceTime, extras, route, brand)
+    }
+
+    private fun stackDistance(
+        text: ArtLayoutText,
+        centerX: Float,
+        top: Float,
+        textScale: Float,
+        labelGap: Float,
+        safeWidth: Float,
+    ): ArtDistanceLayout {
+        val labelSize = ArtLayoutSpec.STACK_LABEL_SIZE * textScale
+        val valueSize = ArtLayoutSpec.STACK_DISTANCE_VALUE_SIZE * textScale
+        val unitSize = ArtLayoutSpec.STACK_UNIT_SIZE * textScale
+        val label = measured(text.distanceLabel, labelSize, bold = true)
+        val labelBaseline = top - label.ascent
+        val unitText = distanceUnit(text)
+        val unit = unitText?.let { measured(it, unitSize, bold = true) }
+        val unitGap = ArtLayoutSpec.STACK_UNIT_GAP * textScale
+        val reservedUnit = unit?.let { it.width + unitGap } ?: 0f
+        val number = fitted(
+            text = distanceNumberText(text),
+            preferred = valueSize,
+            bold = true,
+            maxWidth = (safeWidth - reservedUnit).coerceAtLeast(MIN_TEXT_SIZE),
+        )
+        val combinedWidth = number.width + reservedUnit
+        val left = centerX - combinedWidth / 2f
+        val numberBaseline = labelBaseline + label.descent + labelGap - number.ascent
+        val numberLayout = number.layout(left, numberBaseline, ArtTextAlign.LEFT)
+        val unitLayout = unit?.layout(
+            x = left + number.width + unitGap,
+            baseline = numberBaseline,
+            align = ArtTextAlign.LEFT,
+        )
+        val labelLayout = label.layout(centerX, labelBaseline, ArtTextAlign.CENTER)
+        var bounds = labelLayout.bounds.union(numberLayout.bounds)
+        if (unitLayout != null) bounds = bounds.union(unitLayout.bounds)
+        return ArtDistanceLayout(labelLayout, numberLayout, unitLayout, bounds)
     }
 
     private fun legacyLabelBaseline(format: ArtFormat, brandTop: Float): Float {
@@ -491,9 +615,15 @@ class ArtLayoutEngine(private val typeface: Typeface) {
         )
     }
 
-    private fun route(safe: ArtRect, top: Float, bottom: Float, centerVertically: Boolean): ArtRouteLayout {
+    private fun route(
+        safe: ArtRect,
+        top: Float,
+        bottom: Float,
+        centerVertically: Boolean,
+        maxSide: Float = ArtLayoutSpec.MAX_ROUTE_SIDE.toFloat(),
+    ): ArtRouteLayout {
         val available = (bottom - top).coerceAtLeast(0f)
-        val side = minOf(safe.width, available, ArtLayoutSpec.MAX_ROUTE_SIDE.toFloat())
+        val side = minOf(safe.width, available, maxSide)
         val left = safe.centerX - side / 2f
         val areaTop = if (centerVertically) top + (available - side) / 2f else top
         val square = ArtRect(left, areaTop, left + side, areaTop + side)
@@ -543,14 +673,31 @@ class ArtLayoutEngine(private val typeface: Typeface) {
         return ArtBrandLayout(bounds, text = wordmark, logoBounds = null)
     }
 
+    /** Centered brand at [top], used by [ArtTemplate.STACK] right after its route. */
+    private fun brandCentered(top: Float, logoAspectRatio: Float?): ArtBrandLayout {
+        val height = ArtLayoutSpec.BRAND_HEIGHT.toFloat()
+        val center = ArtLayoutSpec.DESIGN_WIDTH / 2f
+        if (logoAspectRatio != null && logoAspectRatio > 0f) {
+            val width = height * logoAspectRatio
+            val bounds = ArtRect(center - width / 2f, top, center + width / 2f, top + height)
+            return ArtBrandLayout(bounds, text = null, logoBounds = bounds)
+        }
+        val wordmark = measured("MEUCOACH", ArtLayoutSpec.BRAND_TEXT_SIZE.toFloat(), bold = true)
+            .layout(center, top + BRAND_TEXT_BASELINE, ArtTextAlign.CENTER)
+        val width = maxOf(wordmark.bounds.width, 1f)
+        val bounds = ArtRect(center - width / 2f, top, center + width / 2f, top + height)
+        return ArtBrandLayout(bounds, text = wordmark, logoBounds = null)
+    }
+
     private fun scrims(
         background: ArtBackgroundMode,
+        scrim: ArtScrimMode,
         brand: ArtBrandLayout,
         distance: ArtDistanceLayout,
         paceTime: ArtPaceTimeLayout,
         extras: ArtExtrasLayout?,
     ): List<ArtRect> {
-        if (background != ArtBackgroundMode.PHOTO) return emptyList()
+        if (background != ArtBackgroundMode.PHOTO || scrim == ArtScrimMode.OFF) return emptyList()
         return buildList {
             add(brand.bounds.expanded(ArtScrim.PADDING))
             add(distance.bounds.expanded(ArtScrim.PADDING))
@@ -599,7 +746,11 @@ class ArtLayoutEngine(private val typeface: Typeface) {
         val bold: Boolean,
     ) {
         fun layout(x: Float, baseline: Float, align: ArtTextAlign): ArtTextLayout {
-            val left = if (align == ArtTextAlign.LEFT) x else x - width
+            val left = when (align) {
+                ArtTextAlign.LEFT -> x
+                ArtTextAlign.CENTER -> x - width / 2f
+                ArtTextAlign.RIGHT -> x - width
+            }
             return ArtTextLayout(
                 text = text,
                 x = x,
@@ -617,6 +768,8 @@ class ArtLayoutEngine(private val typeface: Typeface) {
         val paceTime: ArtPaceTimeLayout,
         val extras: ArtExtrasLayout?,
         val route: ArtRouteLayout,
+        /** Only [ArtTemplate.STACK] computes its brand after the route. */
+        val brand: ArtBrandLayout? = null,
     )
 
     private data class GroupMetrics(
@@ -634,6 +787,20 @@ class ArtLayoutEngine(private val typeface: Typeface) {
     ): ArtDistanceLayout {
         val (dx, dy) = clampShift(bounds, region, offset.dx * width, offset.dy * height)
         return shifted(dx, dy)
+    }
+
+    private fun ArtBrandLayout.shiftedBy(
+        offset: ArtOffset,
+        width: Float,
+        height: Float,
+        region: ArtRect,
+    ): ArtBrandLayout {
+        val (dx, dy) = clampShift(bounds, region, offset.dx * width, offset.dy * height)
+        return copy(
+            bounds = bounds.shifted(dx, dy),
+            text = text?.shifted(dx, dy),
+            logoBounds = logoBounds?.shifted(dx, dy),
+        )
     }
 
     private fun ArtPaceTimeLayout.shiftedBy(

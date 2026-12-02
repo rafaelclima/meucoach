@@ -4,11 +4,13 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
 import android.util.Log
+import androidx.core.content.FileProvider
 import com.meucoach.core.domain.story.ArtBackgroundMode
 import com.meucoach.core.domain.story.ArtExportKey
 import com.meucoach.core.domain.story.ArtPlanFingerprint
 import com.meucoach.core.domain.story.ArtPlanFingerprints
 import com.meucoach.core.domain.story.ArtRecipe
+import com.meucoach.core.domain.story.ArtScrimMode
 import com.meucoach.core.domain.story.StoryPlan
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -27,14 +29,16 @@ private const val TAG = "ArtPngExporter"
 
 /** Outcome of one art export for the Studio CTAs (ADR 0058 §2.7, ADR 0061 §2.6). */
 sealed interface ArtPngExport {
-    /** The plan has no route; the UI keeps the CTAs disabled instead. */
-    data object NoRoute : ArtPngExport
-
     data class Published(
         val uri: Uri,
         val savedToGallery: Boolean,
         /** True when [Compartilhar] reused the image of an unchanged recipe. */
         val reused: Boolean,
+        /**
+         * FileProvider URI for the Instagram sticker hand-off (ADR 0076);
+         * null when the exporter cannot expose the cache file.
+         */
+        val shareUri: Uri? = null,
     ) : ArtPngExport
 
     /** The recipe or photo changed while rendering; nothing was published. */
@@ -121,12 +125,16 @@ constructor(
         forShare: Boolean,
         currentRecipe: () -> ArtRecipe,
     ): ArtPngExport = withContext(Dispatchers.Default) {
-        if (plan.route.points.size < 2) return@withContext ArtPngExport.NoRoute
         val fingerprint = ArtPlanFingerprints.of(plan)
         val key = keyFor(fingerprint, recipe, activityId)
         if (forShare) {
             reusableUri(key, recipe)?.let { uri ->
-                return@withContext ArtPngExport.Published(uri, savedToGallery = true, reused = true)
+                return@withContext ArtPngExport.Published(
+                    uri = uri,
+                    savedToGallery = true,
+                    reused = true,
+                    shareUri = lastFile?.let(::localShareUri),
+                )
             }
         }
         var rendered: File? = null
@@ -142,7 +150,12 @@ constructor(
             lastUri = published.uri
             lastFile = file
             pruneCache(keep = file)
-            ArtPngExport.Published(published.uri, published.savedToGallery, reused = false)
+            ArtPngExport.Published(
+                uri = published.uri,
+                savedToGallery = published.savedToGallery,
+                reused = false,
+                shareUri = localShareUri(file),
+            )
         } catch (error: Throwable) {
             // The technical detail is useful in the log; the UI gets the copy.
             rendered?.let(::discard)
@@ -181,8 +194,11 @@ constructor(
      * A transparent recipe may still carry the waiting photo; it must not
      * invalidate a PNG that the user can see (ADR 0061 §2.6).
      */
-    private fun ArtRecipe.normalizedForKey(): ArtRecipe =
-        if (background == ArtBackgroundMode.TRANSPARENT) copy(photo = null) else this
+    private fun ArtRecipe.normalizedForKey(): ArtRecipe = if (background == ArtBackgroundMode.TRANSPARENT) {
+        copy(photo = null, scrim = ArtScrimMode.ON)
+    } else {
+        this
+    }
 
     private fun photoExists(recipe: ArtRecipe): Boolean {
         if (recipe.background == ArtBackgroundMode.TRANSPARENT) return true
@@ -195,6 +211,13 @@ constructor(
     private fun canOpen(uri: Uri): Boolean = runCatching {
         context.contentResolver.openInputStream(uri)?.use { true } ?: false
     }.getOrDefault(false)
+
+    /** FileProvider URI for the Instagram sticker share; never leaks a path. */
+    private fun localShareUri(file: File): Uri? = runCatching {
+        FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+    }.onFailure { error ->
+        Log.w(TAG, "FileProvider share uri failed for ${file.absolutePath}", error)
+    }.getOrNull()
 
     private fun publish(file: File, recipe: ArtRecipe): ImagePublishResult =
         if (recipe.background == ArtBackgroundMode.PHOTO) {
@@ -268,7 +291,7 @@ constructor(
         val file = File(dir, StoryFileNames.art(plan, recipe.format, nextStamp(dir)))
         file.outputStream().use { output ->
             check(renderer.writePng(plan, localDate, recipe.format.width, recipe.format.height, output)) {
-                "Sem rota suficiente para a arte."
+                "Sem dados suficientes para a arte."
             }
         }
         return file

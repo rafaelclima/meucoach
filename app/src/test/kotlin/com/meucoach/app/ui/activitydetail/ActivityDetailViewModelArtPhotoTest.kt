@@ -36,7 +36,9 @@ import com.meucoach.core.domain.story.ArtColor
 import com.meucoach.core.domain.story.ArtFormat
 import com.meucoach.core.domain.story.ArtLayout
 import com.meucoach.core.domain.story.ArtRecipe
+import com.meucoach.core.domain.story.ArtScrimMode
 import com.meucoach.core.domain.story.ArtTemplate
+import com.meucoach.core.domain.story.StoryExtra
 import com.meucoach.core.model.ActivitySample
 import com.meucoach.core.model.ActivitySource
 import com.meucoach.core.model.ImportedActivity
@@ -555,6 +557,35 @@ class ActivityDetailViewModelArtPhotoTest {
         assertThat(viewModel.uiState.value.storyStudio.artCropEditing).isFalse()
     }
 
+    @Test
+    fun `a treadmill activity gets an art summary plan and shares it`() = runBlocking<Unit> {
+        repository.saveImportedActivity(treadmillActivity(), "sha")
+        val exporter = FakeArtExporter()
+        val viewModel = viewModel("activity-1", exporter = exporter)
+        val loaded = viewModel.uiState.first { !it.isLoading }.storyStudio
+
+        assertThat(loaded.plan).isNull()
+        val artPlan = checkNotNull(loaded.artPlan)
+        assertThat(artPlan.route.points).isEmpty()
+        assertThat(artPlan.distanceKm).isEqualTo(5.0)
+        assertThat(loaded.extras.first { it.extra == StoryExtra.AVG_HR }.isAvailable).isTrue()
+
+        viewModel.selectArtScrim(ArtScrimMode.OFF)
+        viewModel.shareArt()
+        viewModel.uiState.first { it.storyStudio.artExport is ArtExportUiState.Done }
+
+        assertThat(exporter.exports).isNotEmpty()
+        assertThat(exporter.exports.last().second.scrim).isEqualTo(ArtScrimMode.OFF)
+
+        viewModel.consumeArtShare()
+        viewModel.shareArtToInstagram()
+        val instagram = viewModel.uiState.first {
+            (it.storyStudio.artExport as? ArtExportUiState.Done)?.target == ArtShareTarget.INSTAGRAM
+        }.storyStudio.artExport as ArtExportUiState.Done
+
+        assertThat(instagram.target).isEqualTo(ArtShareTarget.INSTAGRAM)
+    }
+
     private fun viewModel(
         activityId: String,
         artStore: ArtRecipeStore = ArtRecipeStore(ApplicationProvider.getApplicationContext()),
@@ -616,6 +647,21 @@ class ActivityDetailViewModelArtPhotoTest {
             ActivitySample(offsetSec = 0, latitude = -5.790, longitude = -35.210, heartRate = 145),
             ActivitySample(offsetSec = 360, latitude = -5.781, longitude = -35.210, heartRate = 150),
             ActivitySample(offsetSec = 720, latitude = -5.772, longitude = -35.210, heartRate = 155),
+        ),
+    )
+
+    private fun treadmillActivity() = ImportedActivity(
+        source = ActivitySource.FIT,
+        sport = Sport.RUNNING,
+        startTime = Instant.parse("2026-10-25T08:17:10Z"),
+        durationSec = 1_800,
+        distanceM = 5_000.0,
+        calories = 300,
+        averageHeartRate = 148,
+        samples = listOf(
+            ActivitySample(offsetSec = 0, heartRate = 140),
+            ActivitySample(offsetSec = 900, heartRate = 146),
+            ActivitySample(offsetSec = 1_800, heartRate = 150),
         ),
     )
 

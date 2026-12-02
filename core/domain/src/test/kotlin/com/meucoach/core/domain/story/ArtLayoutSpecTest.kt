@@ -57,4 +57,21 @@ class ArtLayoutSpecTest {
         assertThat(ArtLayoutSpec.EXTRA_SIZE).isEqualTo(34)
         assertThat(ArtLayoutSpec.BRAND_TEXT_SIZE).isEqualTo(30)
     }
+
+    @Test
+    fun `stacked story sizes and gaps match the documented values`() {
+        assertThat(ArtLayoutSpec.STACK_LABEL_SIZE).isEqualTo(22)
+        assertThat(ArtLayoutSpec.STACK_VALUE_SIZE).isEqualTo(56)
+        assertThat(ArtLayoutSpec.STACK_DISTANCE_VALUE_SIZE).isEqualTo(72)
+        assertThat(ArtLayoutSpec.STACK_UNIT_SIZE).isEqualTo(32)
+        assertThat(ArtLayoutSpec.STACK_UNIT_GAP).isEqualTo(14)
+        assertThat(ArtLayoutSpec.STACK_LABEL_GAP).isEqualTo(6)
+        assertThat(ArtLayoutSpec.STACK_GROUP_GAP).isEqualTo(12)
+        assertThat(ArtLayoutSpec.STACK_TOP_GAP).isEqualTo(48)
+        assertThat(ArtLayoutSpec.STACK_ROUTE_GAP).isEqualTo(20)
+        assertThat(ArtLayoutSpec.STACK_BRAND_GAP).isEqualTo(20)
+        assertThat(ArtLayoutSpec.STACK_MAX_ROUTE_SIDE).isEqualTo(360)
+        assertThat(ArtLayoutSpec.STACK_ICON_MAX_SIZE).isEqualTo(240)
+        assertThat(ArtLayoutSpec.STACK_ICON_RATIO).isEqualTo(0.72f)
+    }
 }

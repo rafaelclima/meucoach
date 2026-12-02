@@ -873,6 +873,24 @@ Documentos: [`PRD_ARTE_FOTO_EDITOR.md`](PRD_ARTE_FOTO_EDITOR.md) v0.3, [`ADR 006
 - [x] Persistência: `StoryRecipeCodec` v2 e `ArtRecipeCodec` v3 tolerantes; `SOLID` em receitas antigas.
 - [x] Goldens: `art-png-4x5-{neon,dashed,dotted}.png`, `art-photo-4x5-dashed.png`, `story-map-dashed-dark.png`, `story-studio-route-strokes-dark.png`; `story-studio-*`/`story-frame-*` sem mapa regravados com a base `textTertiary` (prévia/offline legível).
 
+### P3-12 · Arte sem GPS, modelo Empilhado e scrim opcional
+
+**Status:** implementada em 01/12/2026 (ADR 0075; validação no aparelho pendente).
+
+- [x] Domínio: `StoryPlanCalculator.calculateWithoutRoute` (resumo sem rota/splits), `ArtTemplate.STACK`, `ArtScrimMode`/`ArtRecipe.scrim`, offset de marca e constantes do modelo; codec v5 tolerante.
+- [x] Layout/renderer: coluna compacta, marca logo após a rota e móvel (`ArtBlock.BRAND`), `CENTER`, ícone `directions_run` sem GPS, scrims condicionais; goldens `art-png-4x5-stack`, `art-png-1x1-stack`, `art-png-9x16-stack`, `art-png-4x5-no-gps`, `art-png-4x5-stack-no-gps`, `art-photo-4x5-stack-noscrim`.
+- [x] VM/UI: `artPlan` separado do plano do vídeo; CTAs habilitados sem GPS com legenda; controle “Com scrim / Sem scrim”; preview/a11y e test tags; goldens de estúdio.
+- [x] Testes: domínio/layout/renderer/codec/VM/UI; `:core:domain:test` e `:app:testDebugUnitTest` verdes.
+
+### P3-13 · Share direto como figurinha no Instagram Stories
+
+**Status:** implementado em 01/12/2026 (ADR 0076; botão oculto até configurar um Facebook App ID; validação no aparelho pendente).
+
+- [x] Contrato `com.instagram.share.ADD_TO_STORY` com `interactive_asset_uri`, cores `#08090B`, `source_application` via `BuildConfig.INSTAGRAM_APP_ID` e FileProvider `cache/art/`.
+- [x] `BuildConfig.INSTAGRAM_APP_ID` por `-PinstagramAppId`/`INSTAGRAM_APP_ID`; `<queries>` do pacote; botão só com App ID + Instagram instalado + fundo transparente.
+- [x] Fluxo `ArtShareTarget.INSTAGRAM` no VM/UI, abertura única e fallback no chooser; “Tentar novamente” preserva o alvo.
+- [x] Testes do intent, configuração e UI; FileProvider fica como gate de aparelho por instabilidade do Robolectric.
+
 ---
 
 ## Backlog de apresentação (Fase 3)

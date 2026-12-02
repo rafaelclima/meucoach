@@ -3,4 +3,8 @@
     <cache-path
         name="stories"
         path="stories/" />
+    <!-- FileProvider URI for the Instagram sticker share (ADR 0076). -->
+    <cache-path
+        name="art"
+        path="art/" />
 </paths>

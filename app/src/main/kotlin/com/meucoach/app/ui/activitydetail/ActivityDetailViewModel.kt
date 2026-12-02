@@ -120,7 +120,7 @@ class ActivityDetailViewModel @Inject constructor(
     private var studioRevision = 0
 
     /** Target of the last art export, so "Tentar novamente" re-runs it. */
-    private var lastArtExport: Boolean? = null
+    private var lastArtExport: ArtExportRequest? = null
 
     /** Last picker URI, so an import failure can retry without reopening the picker. */
     internal var lastPhotoUri: Uri? = null
@@ -135,8 +135,9 @@ class ActivityDetailViewModel @Inject constructor(
             }
             val recipe = sanitizeRecipe(storyRecipe.load())
             val plan = activity?.let { stored -> calculateStoryPlan(stored, recipe, lthr) }
+            val artPlan = activity?.let { stored -> calculateArtPlan(stored, plan) }
             val values = activity?.let { stored ->
-                plan?.let { StoryMetricValuesResolver.from(it, stored.localDate) }
+                artPlan?.let { StoryMetricValuesResolver.from(it, stored.localDate) }
             }
             val comparison = activity?.let { comparisons.forActivity(it) }
             val artStyle = artRecipeStore.load()
@@ -175,6 +176,7 @@ class ActivityDetailViewModel @Inject constructor(
                     storyStudio = it.storyStudio.copy(
                         recipe = recipe,
                         plan = plan,
+                        artPlan = artPlan,
                         extras = storyExtraOptions(values),
                         artRecipe = artEffective,
                         artMissingPhotoWarning = photoSnapshot.missingPhoto,
@@ -389,6 +391,11 @@ class ActivityDetailViewModel @Inject constructor(
         exportArt(forShare = true)
     }
 
+    /** Direct Instagram Stories hand-off with the transparent card as a sticker (ADR 0076). */
+    fun shareArtToInstagram() {
+        exportArt(forShare = true, target = ArtShareTarget.INSTAGRAM)
+    }
+
     /** Salvar: render + publish without opening the share sheet (JPG in photo, PNG transparent). */
     fun saveArtPng() {
         exportArt(forShare = false)
@@ -396,7 +403,7 @@ class ActivityDetailViewModel @Inject constructor(
 
     /** Re-runs the last Compartilhar/Salvar after a failure. */
     fun retryArtExport() {
-        lastArtExport?.let { exportArt(forShare = it) }
+        lastArtExport?.let { exportArt(forShare = it.forShare, target = it.target) }
     }
 
     /**
@@ -415,22 +422,25 @@ class ActivityDetailViewModel @Inject constructor(
         }
     }
 
-    private fun exportArt(forShare: Boolean) {
+    private fun exportArt(forShare: Boolean, target: ArtShareTarget = ArtShareTarget.GENERIC) {
         val state = _uiState.value
         val stored = state.activity ?: return
         val studio = state.storyStudio
-        val plan = studio.plan ?: return
-        val ready = plan.route.points.size >= 2 &&
-            studio.artExport !is ArtExportUiState.Exporting && !studio.artPhotoBusy
+        val plan = studio.artPlan ?: return
+        val ready = studio.artExport !is ArtExportUiState.Exporting && !studio.artPhotoBusy
         if (!ready) return
         val recipe = studio.artRecipe
         // The documented switch persists only the style (format, extras, font,
         // colors, template, offsets, scale); the photo lives per activity and
         // ArtRecipeStore normalizes it out.
         if (studio.artSaveAsDefault) artRecipeStore.save(recipe)
-        lastArtExport = forShare
+        lastArtExport = ArtExportRequest(forShare, target)
         _uiState.update {
-            it.copy(storyStudio = it.storyStudio.copy(artExport = ArtExportUiState.Exporting(forShare)))
+            it.copy(
+                storyStudio = it.storyStudio.copy(
+                    artExport = ArtExportUiState.Exporting(forShare = forShare, target = target),
+                ),
+            )
         }
         viewModelScope.launch {
             val export = artPngExporter.export(
@@ -445,7 +455,7 @@ class ActivityDetailViewModel @Inject constructor(
                 val inFlight = current.storyStudio.artExport as? ArtExportUiState.Exporting ?: return@update current
                 // Only the request that is still on screen may publish its
                 // outcome; a stale response after leaving must not resurrect it.
-                if (inFlight.forShare != forShare) return@update current
+                if (inFlight.forShare != forShare || inFlight.target != target) return@update current
                 // P0-3: the control changed while rendering, so the image on
                 // disk no longer matches the recipe the user sees. Discard it.
                 val next = if (current.storyStudio.artRecipe != recipe) {
@@ -457,9 +467,9 @@ class ActivityDetailViewModel @Inject constructor(
                             savedToGallery = export.savedToGallery,
                             forShare = forShare,
                             reused = export.reused,
+                            target = target,
+                            shareUri = export.shareUri,
                         )
-
-                        ArtPngExport.NoRoute -> ArtExportUiState.Error(StoryMessages.ART_NO_ROUTE)
 
                         ArtPngExport.Stale -> ArtExportUiState.Stale
 
@@ -471,6 +481,8 @@ class ActivityDetailViewModel @Inject constructor(
             }
         }
     }
+
+    private data class ArtExportRequest(val forShare: Boolean, val target: ArtShareTarget)
 
     /**
      * Every real edit invalidates a previous confirmation or error (P1-4).
@@ -524,11 +536,13 @@ class ActivityDetailViewModel @Inject constructor(
         viewModelScope.launch {
             val plan = calculateStoryPlan(stored, recipe, state.lthr)
             if (revision != studioRevision) return@launch
-            val values = plan?.let { StoryMetricValuesResolver.from(it, stored.localDate) }
+            val artPlan = calculateArtPlan(stored, plan)
+            val values = artPlan?.let { StoryMetricValuesResolver.from(it, stored.localDate) }
             _uiState.update {
                 it.copy(
                     storyStudio = it.storyStudio.copy(
                         plan = plan,
+                        artPlan = artPlan,
                         extras = storyExtraOptions(values),
                     ),
                 )
@@ -548,6 +562,15 @@ class ActivityDetailViewModel @Inject constructor(
             )?.copy(localDate = stored.localDate)
         }
     }
+
+    /**
+     * Art-only fallback (ADR 0075 §2.1): a route-based plan is reused when it
+     * exists; otherwise the summary plan keeps the card available for indoor
+     * activities without GPS. Video/cover/poster continue using [plan].
+     */
+    private fun calculateArtPlan(stored: StoredActivity, routePlan: StoryPlan?): StoryPlan? =
+        routePlan ?: StoryPlanCalculator.calculateWithoutRoute(stored.imported)
+            ?.copy(localDate = stored.localDate)
 
     private fun storyValues(state: ActivityDetailUiState): StoryMetricValues? = state.storyStudio.plan?.let { plan ->
         StoryMetricValuesResolver.from(plan, state.activity?.localDate)

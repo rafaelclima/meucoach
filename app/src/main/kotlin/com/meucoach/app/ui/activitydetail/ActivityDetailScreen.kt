@@ -49,6 +49,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.meucoach.app.story.InstagramStoryShare
 import com.meucoach.app.story.toStoryPalette
 import com.meucoach.app.ui.activities.formatDateTime
 import com.meucoach.app.ui.activities.formatDuration
@@ -76,6 +77,7 @@ import com.meucoach.core.domain.story.ArtFont
 import com.meucoach.core.domain.story.ArtFormat
 import com.meucoach.core.domain.story.ArtPhotoCrop
 import com.meucoach.core.domain.story.ArtPhotoRef
+import com.meucoach.core.domain.story.ArtScrimMode
 import com.meucoach.core.domain.story.ArtTemplate
 import com.meucoach.core.domain.story.StoryDuration
 import com.meucoach.core.domain.story.StoryExtra
@@ -135,10 +137,15 @@ fun ActivityDetailScreen(
                 onReset = viewModel::resetArtRecipe,
                 onShareClick = viewModel::shareArt,
                 onShare = { uri -> shareMedia(context, uri, "image/*", "Compartilhar arte") },
+                onInstagramShareClick = viewModel::shareArtToInstagram,
+                onShareInstagram = { stickerUri, fallbackUri ->
+                    shareArtToInstagram(context, stickerUri, fallbackUri)
+                },
                 onShareConsumed = viewModel::consumeArtShare,
                 onSave = viewModel::saveArtPng,
                 onRetry = viewModel::retryArtExport,
                 onBackground = viewModel::selectBackground,
+                onScrim = viewModel::selectArtScrim,
                 onTemplate = viewModel::selectTemplate,
                 onBlock = viewModel::selectBlock,
                 onNudge = viewModel::nudgeBlock,
@@ -203,12 +210,17 @@ internal data class ArtStudioActions(
     val onShareClick: () -> Unit = {},
     /** Opens the share sheet with the published URI when the export is Done. */
     val onShare: (Uri) -> Unit = {},
+    /** Starts the export for the direct Instagram Stories sticker hand-off. */
+    val onInstagramShareClick: () -> Unit = {},
+    /** Opens Instagram with the FileProvider sticker URI, falling back to the share sheet. */
+    val onShareInstagram: (Uri?, Uri) -> Unit = { _, _ -> },
     /** Marks the share handoff as delivered so it never replays (P0-2). */
     val onShareConsumed: () -> Unit = {},
     /** Starts the render+publish of Salvar (PNG transparent, JPG photo). */
     val onSave: () -> Unit = {},
     val onRetry: () -> Unit = {},
     val onBackground: (ArtBackgroundMode) -> Unit = {},
+    val onScrim: (ArtScrimMode) -> Unit = {},
     val onTemplate: (ArtTemplate) -> Unit = {},
     val onBlock: (ArtBlock) -> Unit = {},
     val onNudge: (ArtBlock, Float, Float) -> Unit = { _, _, _ -> },
@@ -968,4 +980,20 @@ private fun shareMedia(context: Context, uri: Uri, mimeType: String, title: Stri
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
     context.startActivity(Intent.createChooser(intent, title))
+}
+
+/**
+ * Direct Instagram Stories sticker hand-off (ADR 0076). Falls back to the
+ * Android chooser when the app is missing, the App ID is not configured or the
+ * FileProvider URI is unavailable, so the CTA never dead-ends.
+ */
+private fun shareArtToInstagram(context: Context, stickerUri: Uri?, fallbackUri: Uri) {
+    val intent = stickerUri?.let { InstagramStoryShare.createStickerIntent(context, it) }
+    if (intent != null) {
+        runCatching { InstagramStoryShare.grantRead(context, checkNotNull(stickerUri)) }
+        runCatching { context.startActivity(intent) }
+            .onFailure { shareMedia(context, fallbackUri, "image/png", "Compartilhar arte") }
+    } else {
+        shareMedia(context, fallbackUri, "image/png", "Compartilhar arte")
+    }
 }

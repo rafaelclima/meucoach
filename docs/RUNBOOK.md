@@ -120,6 +120,7 @@ O script da raiz pergunta o token do proxy a cada reinstalação; ele não fica 
 - Enter vazio: instala o APK sem token; a aba Coach usa o fallback determinístico.
 - O script usa `mise exec` quando disponível (JDK 17.x), encontra o `adb` em `ADB`/`ANDROID_HOME`/`ANDROID_SDK_ROOT`/`local.properties` e usa `adb install -r` para preservar os dados.
 - Para trocar a URL: `COACH_PROXY_URL=https://... ./install.sh`.
+- Para habilitar o botão direto “Instagram Story” (ADR 0076), use um Facebook App ID: `INSTAGRAM_APP_ID=<id> ./install.sh`. Sem ele, o botão fica oculto e o Compartilhar genérico continua.
 - Com mais de um aparelho conectado: `ANDROID_SERIAL=<serial> ./install.sh`.
 
 #### Duas máquinas de desenvolvimento

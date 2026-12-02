@@ -10,6 +10,7 @@ import android.graphics.PorterDuffColorFilter
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
+import androidx.core.graphics.PathParser
 import com.meucoach.app.story.render.applyRouteStroke
 import com.meucoach.core.domain.story.ArtBackgroundMode
 import com.meucoach.core.domain.story.ArtColor
@@ -28,12 +29,13 @@ import kotlin.math.max
 
 /**
  * Route card renderer (ADR 0058/0060), extended by the photo studio (ADR
- * 0061). A transparent card starts on an empty canvas — no `drawColor` — so
- * only text, route and markers are opaque. In photo mode the caller passes a
- * bitmap already cropped, upright and sized by [ArtPhotoLoader]; the renderer
- * only draws it full-bleed and never re-crops. Layout, baselines, offsets,
- * clamping and scrims come from [ArtLayoutEngine], so preview, export and the
- * Studio share one source of coordinates.
+ * 0061) and by the no-GPS/stacked variants (ADR 0075). A transparent card
+ * starts on an empty canvas — no `drawColor` — so only text, route/icon and
+ * markers are opaque. In photo mode the caller passes a bitmap already
+ * cropped, upright and sized by [ArtPhotoLoader]; the renderer only draws it
+ * full-bleed and never re-crops. Layout, baselines, offsets, clamping and
+ * scrims come from [ArtLayoutEngine], so preview, export and the Studio share
+ * one source of coordinates.
  */
 class StoryArtRenderer(
     private val recipe: ArtRecipe,
@@ -42,11 +44,11 @@ class StoryArtRenderer(
 ) {
     /**
      * Renders the card at the requested size — preview uses ~540 px, export
-     * 1080. Returns `null` without a route or when photo mode lacks a bitmap;
-     * the caller owns the returned bitmap.
+     * 1080. Returns `null` when photo mode lacks a bitmap; without a usable
+     * route the card still renders with the sport icon (ADR 0075 §2.2). The
+     * caller owns the returned bitmap.
      */
     fun render(plan: StoryPlan, localDate: LocalDate?, width: Int, height: Int, photoBitmap: Bitmap? = null): Bitmap? {
-        if (plan.route.points.size < 2) return null
         if (recipe.background == ArtBackgroundMode.PHOTO && photoBitmap == null) return null
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         try {
@@ -106,6 +108,7 @@ class StoryArtRenderer(
             text = layoutText(spec, localDate),
             canvasHeight = height / scale,
             logoAspectRatio = logoBitmap?.let { it.width.toFloat() / it.height },
+            scrim = recipe.scrim,
         )
         if (recipe.background == ArtBackgroundMode.PHOTO) {
             photoBitmap?.let { drawPhoto(canvas, it, width, height) }
@@ -120,7 +123,11 @@ class StoryArtRenderer(
         drawText(canvas, layout.paceTime.timeLabel, withAlpha(recipe.textColor.argb, LABEL_ALPHA), scale)
         drawText(canvas, layout.paceTime.timeValue, recipe.textColor.argb, scale)
         layout.extras?.let { drawText(canvas, it.line, withAlpha(recipe.textColor.argb, LABEL_ALPHA), scale) }
-        drawRoute(canvas, spec.plan, layout.route, recipe.routeColor.argb, scale)
+        if (spec.plan.route.points.size >= 2) {
+            drawRoute(canvas, spec.plan, layout.route, recipe.routeColor.argb, scale)
+        } else {
+            drawSportIcon(canvas, layout.route, recipe.routeColor.argb, scale)
+        }
     }
 
     private fun layoutText(spec: StoryRenderSpec, localDate: LocalDate?): ArtLayoutText {
@@ -156,6 +163,7 @@ class StoryArtRenderer(
         val paint = storyTextPaint(color, layout.size * scale, typeface, layout.bold).apply {
             textAlign = when (layout.align) {
                 ArtTextAlign.LEFT -> Paint.Align.LEFT
+                ArtTextAlign.CENTER -> Paint.Align.CENTER
                 ArtTextAlign.RIGHT -> Paint.Align.RIGHT
             }
         }
@@ -220,6 +228,37 @@ class StoryArtRenderer(
         drawMarker(canvas, path, atStart = false, color = ArtColor.CORAL.argb, scale = scale)
     }
 
+    /** No-GPS fallback (ADR 0075 §2.2): sport icon centered in the route slot. */
+    private fun drawSportIcon(canvas: Canvas, route: ArtRouteLayout, color: Int, scale: Float) {
+        val side = route.square.width
+        if (side <= 0f) return
+        val size = minOf(
+            side * ArtLayoutSpec.STACK_ICON_RATIO,
+            ArtLayoutSpec.STACK_ICON_MAX_SIZE.toFloat(),
+        )
+        val left = (route.square.centerX - size / 2f) * scale
+        val top = (route.square.centerY - size / 2f) * scale
+        val iconScale = size * scale / SPORT_ICON_VIEWPORT
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.color = color
+            style = Paint.Style.FILL
+        }
+        val casing = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.color = withAlpha(ROUTE_CASING, ROUTE_CASING_ALPHA)
+            style = Paint.Style.STROKE
+            strokeWidth = SPORT_ICON_CASING_WIDTH
+            strokeJoin = Paint.Join.ROUND
+            strokeCap = Paint.Cap.ROUND
+        }
+        val path = PathParser.createPathFromPathData(SPORT_ICON_PATH)
+        canvas.save()
+        canvas.translate(left, top)
+        canvas.scale(iconScale, iconScale)
+        canvas.drawPath(path, casing)
+        canvas.drawPath(path, paint)
+        canvas.restore()
+    }
+
     private fun drawMarker(canvas: Canvas, path: Path, atStart: Boolean, color: Int, scale: Float) {
         val measure = PathMeasure(path, false)
         if (measure.length <= 0f) return
@@ -262,5 +301,13 @@ class StoryArtRenderer(
         private const val ROUTE_WIDTH = 14f
         private const val LABEL_ALPHA = 178
         private const val JPG_QUALITY = 92
+
+        /** Material Symbols `directions_run` (Apache 2.0), drawn in the route slot without GPS. */
+        private const val SPORT_ICON_VIEWPORT = 24f
+        private const val SPORT_ICON_CASING_WIDTH = 2.5f
+        private const val SPORT_ICON_PATH =
+            "M13.49 5.48c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm-3.6 13.9l1-4.4 " +
+                "2.1 2v6h2v-7.5l-2.1-2 .6-3c1.3 1.5 3.3 2.5 5.5 2.5v-2c-1.9 0-3.5-1-4.3-2.4l-1-1.6c-.4-.6-1-1-" +
+                "1.7-1-.3 0-.5.1-.8.1l-5.2 2.2v4.7h2v-3.4l1.8-.7-1.6 8.1-4.9-1-.4 2 7 1.4z"
     }
 }

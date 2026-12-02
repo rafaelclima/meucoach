@@ -24,6 +24,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import com.meucoach.app.story.InstagramStoryShare
 import com.meucoach.core.designsystem.theme.McTheme
 import com.meucoach.core.domain.story.ArtBackgroundMode
 import com.meucoach.core.domain.story.ArtBlock
@@ -35,6 +36,7 @@ import com.meucoach.core.domain.story.ArtOffset
 import com.meucoach.core.domain.story.ArtPhotoCrop
 import com.meucoach.core.domain.story.ArtPhotoRef
 import com.meucoach.core.domain.story.ArtRecipe
+import com.meucoach.core.domain.story.ArtScrimMode
 import com.meucoach.core.domain.story.ArtTemplate
 import com.meucoach.core.domain.story.RouteData
 import com.meucoach.core.domain.story.StoryExtra
@@ -44,6 +46,7 @@ import com.meucoach.core.domain.story.StoryPlanCalculator
 import com.meucoach.core.domain.story.StoryRecipe
 import com.meucoach.core.domain.story.StoryRouteStroke
 import org.assertj.core.api.Assertions.assertThat
+import org.junit.After
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -57,6 +60,11 @@ import org.robolectric.annotation.GraphicsMode
 class ArtStudioContentTest {
     @get:Rule
     val compose = createComposeRule()
+
+    @After
+    fun resetInstagramOverride() {
+        InstagramStoryShare.availabilityOverride = null
+    }
 
     @Test
     fun `the chrome segment switches between video and art`() {
@@ -228,13 +236,13 @@ class ArtStudioContentTest {
     }
 
     @Test
-    fun `keeps share and save disabled without a route`() {
+    fun `enables share and save without a route`() {
         setContent(plan = plan().copy(route = RouteData(emptyList())))
 
         compose.onNodeWithTag("story-tab-art").performClick()
-        compose.onNodeWithTag("art-share").performScrollTo().assertIsNotEnabled()
-        compose.onNodeWithTag("art-save").assertIsNotEnabled()
-        compose.onNodeWithTag("art-preview-empty").assertIsDisplayed()
+        compose.onNodeWithTag("art-share").performScrollTo().assertIsEnabled()
+        compose.onNodeWithTag("art-save").assertIsEnabled()
+        compose.onNodeWithTag("art-preview-empty").assertDoesNotExist()
         compose.onNodeWithTag("art-no-route").performScrollTo().assertIsDisplayed()
     }
 
@@ -379,6 +387,72 @@ class ArtStudioContentTest {
         compose.waitForIdle()
 
         assertThat(shared).hasSize(1)
+    }
+
+    @Test
+    fun `a done instagram share hands the sticker uri to the instagram action`() {
+        InstagramStoryShare.availabilityOverride = true
+        val sticker = android.net.Uri.parse("content://com.meucoach.app.fileprovider/art/arte.png")
+        val fallback = android.net.Uri.parse("content://media/external/images/1")
+        var handedSticker: android.net.Uri? = null
+        var handedFallback: android.net.Uri? = null
+        setContent(
+            artExport = ArtExportUiState.Done(
+                uri = fallback,
+                savedToGallery = true,
+                forShare = true,
+                reused = false,
+                target = ArtShareTarget.INSTAGRAM,
+                shareUri = sticker,
+            ),
+            onShareInstagram = { stickerUri, fallbackUri ->
+                handedSticker = stickerUri
+                handedFallback = fallbackUri
+            },
+        )
+
+        compose.onNodeWithTag("story-tab-art").performClick()
+        compose.waitForIdle()
+
+        assertThat(handedSticker).isEqualTo(sticker)
+        assertThat(handedFallback).isEqualTo(fallback)
+    }
+
+    @Test
+    fun `the instagram action is shown only for transparent art when available`() {
+        InstagramStoryShare.availabilityOverride = true
+        var clicked = 0
+        setContent(onInstagramShareClick = { clicked += 1 })
+
+        compose.onNodeWithTag("story-tab-art").performClick()
+        compose.onNodeWithTag("art-share-instagram").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("art-share-instagram").performClick()
+
+        assertThat(clicked).isEqualTo(1)
+    }
+
+    @Test
+    fun `the instagram action is hidden in photo mode`() {
+        InstagramStoryShare.availabilityOverride = true
+        val photo = ArtPhotoRef(
+            photoId = "123e4567-e89b-12d3-a456-426614174000",
+            activityId = "activity-1",
+        )
+        setContent(artRecipe = ArtRecipe(background = ArtBackgroundMode.PHOTO, photo = photo))
+
+        compose.onNodeWithTag("story-tab-art").performClick()
+
+        compose.onNodeWithTag("art-share-instagram").assertDoesNotExist()
+    }
+
+    @Test
+    fun `the instagram action is hidden when the app is not configured`() {
+        InstagramStoryShare.availabilityOverride = null
+        setContent()
+
+        compose.onNodeWithTag("story-tab-art").performClick()
+
+        compose.onNodeWithTag("art-share-instagram").assertDoesNotExist()
     }
 
     @Test
@@ -704,9 +778,12 @@ class ArtStudioContentTest {
         onArtSaveAsDefault: (Boolean) -> Unit = {},
         onArtReset: () -> Unit = {},
         onShare: (android.net.Uri) -> Unit = {},
+        onInstagramShareClick: () -> Unit = {},
+        onShareInstagram: (android.net.Uri?, android.net.Uri) -> Unit = { _, _ -> },
         onShareConsumed: () -> Unit = {},
         onRetry: () -> Unit = {},
         onBackground: (ArtBackgroundMode) -> Unit = {},
+        onScrim: (ArtScrimMode) -> Unit = {},
         onTemplate: (ArtTemplate) -> Unit = {},
         onBlock: (ArtBlock) -> Unit = {},
         onNudge: (ArtBlock, Float, Float) -> Unit = { _, _, _ -> },
@@ -734,6 +811,7 @@ class ArtStudioContentTest {
                         state = StoryStudioUiState(
                             recipe = StoryRecipe(),
                             plan = plan,
+                            artPlan = plan,
                             extras = extraOptions,
                             saveAsDefault = true,
                             artRecipe = recipeState?.value ?: artRecipe,
@@ -768,9 +846,12 @@ class ArtStudioContentTest {
                             onSaveAsDefault = onArtSaveAsDefault,
                             onReset = onArtReset,
                             onShare = onShare,
+                            onInstagramShareClick = onInstagramShareClick,
+                            onShareInstagram = onShareInstagram,
                             onShareConsumed = onShareConsumed,
                             onRetry = onRetry,
                             onBackground = onBackground,
+                            onScrim = onScrim,
                             onTemplate = onTemplate,
                             onBlock = onBlock,
                             onNudge = onNudge,
@@ -891,6 +972,16 @@ class ArtStudioContentTest {
     }
 
     @Test
+    fun `the position card exposes the movable logo block`() {
+        setContent()
+
+        compose.onNodeWithTag("story-tab-art").performClick()
+
+        compose.onNodeWithTag("art-block-brand").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Logo").assertExists()
+    }
+
+    @Test
     fun `the position card is always visible with templates and blocks`() {
         setContent()
 
@@ -902,6 +993,100 @@ class ArtStudioContentTest {
         compose.onNodeWithTag("art-template-bottom").performScrollTo().assertIsDisplayed()
         compose.onNodeWithTag("art-block-distance").performScrollTo().assertIsDisplayed()
         compose.onNodeWithTag("art-nudge-up").performScrollTo().assertHeightIsAtLeast(48.dp)
+    }
+
+    @Test
+    fun `selects the stacked template`() {
+        var template: ArtTemplate? = null
+        setContent(onTemplate = { template = it })
+
+        compose.onNodeWithTag("story-tab-art").performClick()
+        compose.onNodeWithTag("art-template-stack").performScrollTo().performClick()
+
+        assertThat(template).isEqualTo(ArtTemplate.STACK)
+        compose.onNodeWithText("Empilhado").assertExists()
+    }
+
+    @Test
+    fun `the stacked template keeps the art tab usable`() {
+        setContent(artRecipe = ArtRecipe(layout = ArtLayout(template = ArtTemplate.STACK)))
+
+        compose.onNodeWithTag("story-tab-art").performClick()
+
+        compose.onNodeWithTag("art-preview").assertIsDisplayed()
+        compose.onNodeWithTag("art-template-stack").performScrollTo().assertIsSelected()
+        compose.onNodeWithTag("art-share").performScrollTo().assertIsEnabled()
+    }
+
+    @Test
+    fun `photo mode explicitly toggles the scrim`() {
+        var scrim: ArtScrimMode? = null
+        val photo = ArtPhotoRef(
+            photoId = "123e4567-e89b-12d3-a456-426614174000",
+            activityId = "activity-1",
+        )
+        setContent(
+            artRecipe = ArtRecipe(background = ArtBackgroundMode.PHOTO, photo = photo),
+            onScrim = { scrim = it },
+        )
+
+        compose.onNodeWithTag("story-tab-art").performClick()
+        compose.onNodeWithTag("art-scrim-off").performScrollTo().performClick()
+
+        assertThat(scrim).isEqualTo(ArtScrimMode.OFF)
+        compose.onNodeWithText("Sem scrim deixa o texto direto na foto; confira o contraste.")
+            .assertExists()
+    }
+
+    @Test
+    fun `no gps names the sport icon in the preview description`() {
+        val routeless = plan().copy(route = RouteData(emptyList()))
+        setContent(plan = routeless)
+
+        compose.onNodeWithTag("story-tab-art").performClick()
+
+        compose.onNode(
+            hasContentDescription(
+                "Prévia da arte 4:5, texto branco, traçado lima, fonte Inter, " +
+                    "fundo transparente, layout Topo, texto 100%, sem rota GPS, ícone de corrida",
+            ),
+        ).assertExists()
+    }
+
+    @Test
+    fun `photo without scrim names the transparent metrics in the preview description`() {
+        val photo = ArtPhotoRef(
+            photoId = "123e4567-e89b-12d3-a456-426614174000",
+            activityId = "activity-1",
+        )
+        setContent(
+            artRecipe = ArtRecipe(
+                background = ArtBackgroundMode.PHOTO,
+                photo = photo,
+                scrim = ArtScrimMode.OFF,
+            ),
+        )
+
+        compose.onNodeWithTag("story-tab-art").performClick()
+
+        compose.onNode(
+            hasContentDescription(
+                "Prévia da arte 4:5, texto branco, traçado lima, fonte Inter, " +
+                    "fundo foto, métricas sem scrim, layout Topo, texto 100%",
+            ),
+        ).assertExists()
+    }
+
+    @Test
+    fun `without an art plan the preview is empty and the ctas are disabled`() {
+        setContent(plan = null)
+
+        compose.onNodeWithTag("story-tab-art").performClick()
+
+        compose.onNodeWithTag("art-preview-empty").assertIsDisplayed()
+        compose.onNodeWithTag("art-share").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithTag("art-save").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithTag("art-no-data").performScrollTo().assertIsDisplayed()
     }
 
     @Test
@@ -973,7 +1158,7 @@ class ArtStudioContentTest {
         compose.onNode(
             hasContentDescription(
                 "Prévia da arte 4:5, texto branco, traçado lima, fonte Inter, " +
-                    "fundo foto, layout Centro, texto 100%",
+                    "fundo foto, métricas com scrim, layout Centro, texto 100%",
             ),
         ).assertExists()
     }

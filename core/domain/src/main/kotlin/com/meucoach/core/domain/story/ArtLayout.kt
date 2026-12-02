@@ -3,11 +3,22 @@ package com.meucoach.core.domain.story
 /** Background of the art card (ADR 0061 §2.1); transparent remains the default. */
 enum class ArtBackgroundMode { TRANSPARENT, PHOTO }
 
-/** Independently movable groups of the art layout (ADR 0061 §2.4). */
-enum class ArtBlock { DISTANCE, PACE_TIME, EXTRAS, ROUTE }
+/**
+ * Photo-mode backdrop of the text blocks (ADR 0075 §2.4). `ON` keeps the 58%
+ * scrim from ADR 0061; `OFF` leaves the text direct on the photo. Ignored by
+ * the transparent background.
+ */
+enum class ArtScrimMode { ON, OFF }
 
-/** Preset that anchors the blocks before the per-block offsets are applied. */
-enum class ArtTemplate { TOP, CENTER, BOTTOM }
+/** Independently movable groups of the art layout (ADR 0061 §2.4, ADR 0075 §2.5). */
+enum class ArtBlock { DISTANCE, PACE_TIME, EXTRAS, ROUTE, BRAND }
+
+/**
+ * Preset that anchors the blocks before the per-block offsets are applied.
+ * `STACK` (ADR 0075 §2.3) is the exception: it centers the metrics in a single
+ * column and places the brand right after the route, forming one compact block.
+ */
+enum class ArtTemplate { TOP, CENTER, BOTTOM, STACK }
 
 /**
  * Offset of one block as a fraction of the canvas: [dx] of the width and [dy]
@@ -32,10 +43,11 @@ data class ArtOffset(val dx: Float = 0f, val dy: Float = 0f) {
 }
 
 /**
- * Position and scale of the four art blocks. Each block keeps its own offset
- * so moving the distance never moves the route. [textScalePercent] multiplies
+ * Position and scale of the art blocks. Each block keeps its own offset so
+ * moving the distance never moves the route. [textScalePercent] multiplies
  * text sizes, line heights and internal paddings in the layout engine; the
- * brand, route and casing do not scale (ADR 0061 §2.4).
+ * brand, route and casing do not scale (ADR 0061 §2.4). The brand has an
+ * offset but no removal (ADR 0075 §2.5).
  */
 data class ArtLayout(
     val template: ArtTemplate = ArtTemplate.TOP,
@@ -43,6 +55,8 @@ data class ArtLayout(
     val paceTimeOffset: ArtOffset = ArtOffset(),
     val extrasOffset: ArtOffset = ArtOffset(),
     val routeOffset: ArtOffset = ArtOffset(),
+    /** The brand cannot be removed, but the user may move it (ADR 0075 §2.5). */
+    val brandOffset: ArtOffset = ArtOffset(),
     val textScalePercent: Int = DEFAULT_TEXT_SCALE_PERCENT,
 ) {
     init {
@@ -56,6 +70,7 @@ data class ArtLayout(
         ArtBlock.PACE_TIME -> paceTimeOffset
         ArtBlock.EXTRAS -> extrasOffset
         ArtBlock.ROUTE -> routeOffset
+        ArtBlock.BRAND -> brandOffset
     }
 
     fun withOffset(block: ArtBlock, offset: ArtOffset): ArtLayout = when (block) {
@@ -63,6 +78,7 @@ data class ArtLayout(
         ArtBlock.PACE_TIME -> copy(paceTimeOffset = offset)
         ArtBlock.EXTRAS -> copy(extrasOffset = offset)
         ArtBlock.ROUTE -> copy(routeOffset = offset)
+        ArtBlock.BRAND -> copy(brandOffset = offset)
     }
 
     companion object {
@@ -126,4 +142,27 @@ object ArtLayoutSpec {
     const val PACE_TIME_VALUE_SIZE = 52
     const val EXTRA_SIZE = 34
     const val BRAND_TEXT_SIZE = 30
+
+    /**
+     * Stacked story preset (ADR 0075 §2.3): one centered metric column, the
+     * brand right after the route. Values are smaller than the editorial
+     * distance so all three metrics read as a block.
+     */
+    const val STACK_LABEL_SIZE = 22
+    const val STACK_VALUE_SIZE = 56
+    const val STACK_DISTANCE_VALUE_SIZE = 72
+    const val STACK_UNIT_SIZE = 32
+    const val STACK_UNIT_GAP = 14
+    const val STACK_LABEL_GAP = 6
+    const val STACK_GROUP_GAP = 12
+    const val STACK_TOP_GAP = 48
+
+    /** Compact route/icon and brand gaps inside the stacked block; not scaled. */
+    const val STACK_ROUTE_GAP = 20
+    const val STACK_BRAND_GAP = 20
+    const val STACK_MAX_ROUTE_SIDE = 360
+
+    /** Largest sport-icon fallback when the activity has no usable route. */
+    const val STACK_ICON_MAX_SIZE = 240
+    const val STACK_ICON_RATIO = 0.72f
 }

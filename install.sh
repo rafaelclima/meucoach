@@ -18,6 +18,7 @@ cd "$ROOT_DIR"
 
 PKG="com.meucoach.app"
 COACH_PROXY_URL="${COACH_PROXY_URL:-https://meucoach-api.hojeafestaenossa.site}"
+INSTAGRAM_APP_ID="${INSTAGRAM_APP_ID:-}"
 APK="$ROOT_DIR/app/build/outputs/apk/debug/app-debug.apk"
 
 MODE="install"
@@ -57,6 +58,8 @@ Variáveis opcionais:
   ADB              caminho do adb
   ANDROID_SERIAL   serial do aparelho quando há mais de um conectado
   COACH_PROXY_URL  URL do proxy (padrão: produção)
+  INSTAGRAM_APP_ID Facebook App ID opcional para o botão direto "Instagram Story"
+                   (sem ele, o botão fica oculto e o Compartilhar genérico continua)
   BACKUP_FILE      arquivo de backup padrão no fluxo de instalação
 EOF
 }
@@ -486,6 +489,14 @@ if [[ -n "$COACH_PROXY_TOKEN" ]]; then
 else
     unset ORG_GRADLE_PROJECT_coachProxyUrl ORG_GRADLE_PROJECT_coachProxyToken
     echo "Coach: sem token; a aba usará o fallback determinístico."
+fi
+
+if [[ -n "$INSTAGRAM_APP_ID" ]]; then
+    export ORG_GRADLE_PROJECT_instagramAppId="$INSTAGRAM_APP_ID"
+    echo "Instagram Story: App ID configurado; botão direto habilitado."
+else
+    unset ORG_GRADLE_PROJECT_instagramAppId
+    echo "Instagram Story: App ID ausente; botão direto oculto."
 fi
 
 resolve_jdk || exit 1

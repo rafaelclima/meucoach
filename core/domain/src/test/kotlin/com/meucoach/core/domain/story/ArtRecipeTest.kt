@@ -15,6 +15,7 @@ class ArtRecipeTest {
         assertThat(recipe.textColor).isEqualTo(ArtColor.WHITE)
         assertThat(recipe.routeColor).isEqualTo(ArtColor.LIME)
         assertThat(recipe.background).isEqualTo(ArtBackgroundMode.TRANSPARENT)
+        assertThat(recipe.scrim).isEqualTo(ArtScrimMode.ON)
         assertThat(recipe.layout).isEqualTo(ArtLayout())
         assertThat(recipe.photo).isNull()
         assertThat(recipe.routeStroke).isEqualTo(StoryRouteStroke.SOLID)
@@ -37,6 +38,16 @@ class ArtRecipeTest {
         assertThat(recipe.layout.template).isEqualTo(ArtTemplate.BOTTOM)
         assertThat(recipe.layout.textScalePercent).isEqualTo(130)
         assertThat(recipe.photo).isEqualTo(photo)
+    }
+
+    @Test
+    fun `photo background can drop the metric scrim`() {
+        val recipe = ArtRecipe(
+            background = ArtBackgroundMode.PHOTO,
+            scrim = ArtScrimMode.OFF,
+        )
+
+        assertThat(recipe.scrim).isEqualTo(ArtScrimMode.OFF)
     }
 
     @Test

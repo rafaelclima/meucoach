@@ -6,6 +6,7 @@ import com.meucoach.core.domain.story.ArtFormat
 import com.meucoach.core.domain.story.ArtLayout
 import com.meucoach.core.domain.story.ArtOffset
 import com.meucoach.core.domain.story.ArtRecipe
+import com.meucoach.core.domain.story.ArtScrimMode
 import com.meucoach.core.domain.story.ArtTemplate
 import com.meucoach.core.domain.story.StoryExtra
 import com.meucoach.core.domain.story.StoryRouteStroke
@@ -17,8 +18,10 @@ import org.json.JSONObject
  * and ADR 0062).
  *
  * v2 adds the template, the four per-block offsets and `textScalePercent`; v3
- * adds the route stroke. Older payloads keep their existing style and receive
- * [StoryRouteStroke.SOLID]. The codec is deliberately forgiving: unknown enum
+ * adds the route stroke; v4 adds the photo-mode scrim switch; v5 adds the
+ * movable brand offset. Older payloads keep their existing style and receive
+ * [StoryRouteStroke.SOLID] / scrim ON / brand offset 0.
+ * The codec is deliberately forgiving: unknown enum
  * values, invalid offsets and an invalid text scale fall back per field, and a
  * corrupt payload or an unknown version falls back to [ArtRecipe] instead of
  * throwing to the Studio.
@@ -28,7 +31,7 @@ import org.json.JSONObject
  * always returns the transparent default for them.
  */
 object ArtRecipeCodec {
-    const val VERSION = 3
+    const val VERSION = 5
 
     private const val LAYOUT_VERSION = 2
     private const val LEGACY_VERSION = 1
@@ -40,6 +43,7 @@ object ArtRecipeCodec {
     private const val KEY_TEXT_COLOR = "textColor"
     private const val KEY_ROUTE_COLOR = "routeColor"
     private const val KEY_ROUTE_STROKE = "routeStroke"
+    private const val KEY_SCRIM = "scrim"
     private const val KEY_TEMPLATE = "template"
     private const val KEY_OFFSETS = "offsets"
     private const val KEY_TEXT_SCALE = "textScalePercent"
@@ -50,6 +54,7 @@ object ArtRecipeCodec {
     private const val BLOCK_PACE_TIME = "paceTime"
     private const val BLOCK_EXTRAS = "extras"
     private const val BLOCK_ROUTE = "route"
+    private const val BLOCK_BRAND = "brand"
 
     fun encode(recipe: ArtRecipe): String = JSONObject().apply {
         put(KEY_VERSION, VERSION)
@@ -59,6 +64,7 @@ object ArtRecipeCodec {
         put(KEY_TEXT_COLOR, recipe.textColor.name)
         put(KEY_ROUTE_COLOR, recipe.routeColor.name)
         put(KEY_ROUTE_STROKE, recipe.routeStroke.name)
+        put(KEY_SCRIM, recipe.scrim.name)
         put(KEY_TEMPLATE, recipe.layout.template.name)
         put(
             KEY_OFFSETS,
@@ -67,6 +73,7 @@ object ArtRecipeCodec {
                 put(BLOCK_PACE_TIME, offsetJson(recipe.layout.paceTimeOffset))
                 put(BLOCK_EXTRAS, offsetJson(recipe.layout.extrasOffset))
                 put(BLOCK_ROUTE, offsetJson(recipe.layout.routeOffset))
+                put(BLOCK_BRAND, offsetJson(recipe.layout.brandOffset))
             },
         )
         put(KEY_TEXT_SCALE, recipe.layout.textScalePercent)
@@ -77,7 +84,7 @@ object ArtRecipeCodec {
         return runCatching {
             val root = JSONObject(json)
             val version = root.optInt(KEY_VERSION, 0)
-            require(version == VERSION || version == LAYOUT_VERSION || version == LEGACY_VERSION) {
+            require(version in LEGACY_VERSION..VERSION) {
                 "Unsupported art recipe version"
             }
             ArtRecipe(
@@ -87,6 +94,7 @@ object ArtRecipeCodec {
                 textColor = enumOr(root.optString(KEY_TEXT_COLOR), ArtColor.WHITE),
                 routeColor = enumOr(root.optString(KEY_ROUTE_COLOR), ArtColor.LIME),
                 routeStroke = enumOr(root.optString(KEY_ROUTE_STROKE), StoryRouteStroke.SOLID),
+                scrim = enumOr(root.optString(KEY_SCRIM), ArtScrimMode.ON),
                 layout = if (version >= LAYOUT_VERSION) decodeLayout(root) else ArtLayout(),
             )
         }.getOrElse { ArtRecipe() }
@@ -105,6 +113,7 @@ object ArtRecipeCodec {
             paceTimeOffset = decodeOffset(offsets, BLOCK_PACE_TIME),
             extrasOffset = decodeOffset(offsets, BLOCK_EXTRAS),
             routeOffset = decodeOffset(offsets, BLOCK_ROUTE),
+            brandOffset = decodeOffset(offsets, BLOCK_BRAND),
             textScalePercent = decodeTextScale(root),
         )
     }

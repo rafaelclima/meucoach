@@ -14,6 +14,7 @@ class ArtLayoutTest {
         assertThat(layout.paceTimeOffset).isEqualTo(ArtOffset())
         assertThat(layout.extrasOffset).isEqualTo(ArtOffset())
         assertThat(layout.routeOffset).isEqualTo(ArtOffset())
+        assertThat(layout.brandOffset).isEqualTo(ArtOffset())
         assertThat(layout.textScalePercent).isEqualTo(100)
     }
 
@@ -24,12 +25,14 @@ class ArtLayoutTest {
             paceTimeOffset = ArtOffset(0.06f, 0.08f),
             extrasOffset = ArtOffset(-0.1f, 0.12f),
             routeOffset = ArtOffset(0.14f, -0.16f),
+            brandOffset = ArtOffset(-0.18f, 0.2f),
         )
 
         assertThat(layout.offset(ArtBlock.DISTANCE)).isEqualTo(ArtOffset(0.02f, -0.04f))
         assertThat(layout.offset(ArtBlock.PACE_TIME)).isEqualTo(ArtOffset(0.06f, 0.08f))
         assertThat(layout.offset(ArtBlock.EXTRAS)).isEqualTo(ArtOffset(-0.1f, 0.12f))
         assertThat(layout.offset(ArtBlock.ROUTE)).isEqualTo(ArtOffset(0.14f, -0.16f))
+        assertThat(layout.offset(ArtBlock.BRAND)).isEqualTo(ArtOffset(-0.18f, 0.2f))
     }
 
     @Test
@@ -44,6 +47,7 @@ class ArtLayoutTest {
         val paceTime = original.withOffset(ArtBlock.PACE_TIME, ArtOffset(0.06f, 0.06f))
         val extras = original.withOffset(ArtBlock.EXTRAS, ArtOffset(0.08f, 0.08f))
         val route = original.withOffset(ArtBlock.ROUTE, ArtOffset(-0.1f, 0.2f))
+        val brand = original.withOffset(ArtBlock.BRAND, ArtOffset(0.12f, 0.14f))
 
         assertThat(distance.distanceOffset).isEqualTo(ArtOffset(0.04f, 0.04f))
         assertThat(distance.paceTimeOffset).isEqualTo(ArtOffset())
@@ -53,6 +57,8 @@ class ArtLayoutTest {
         assertThat(extras.routeOffset).isEqualTo(ArtOffset())
         assertThat(route.routeOffset).isEqualTo(ArtOffset(-0.1f, 0.2f))
         assertThat(route.distanceOffset).isEqualTo(ArtOffset(0.02f, 0.02f))
+        assertThat(brand.brandOffset).isEqualTo(ArtOffset(0.12f, 0.14f))
+        assertThat(brand.routeOffset).isEqualTo(ArtOffset())
         assertThat(route.template).isEqualTo(ArtTemplate.CENTER)
         assertThat(route.textScalePercent).isEqualTo(115)
     }
@@ -103,11 +109,13 @@ class ArtLayoutTest {
             ArtBlock.PACE_TIME,
             ArtBlock.EXTRAS,
             ArtBlock.ROUTE,
+            ArtBlock.BRAND,
         )
         assertThat(ArtTemplate.entries).containsExactly(
             ArtTemplate.TOP,
             ArtTemplate.CENTER,
             ArtTemplate.BOTTOM,
+            ArtTemplate.STACK,
         )
     }
 }

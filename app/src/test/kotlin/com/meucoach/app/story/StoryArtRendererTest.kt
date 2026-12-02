@@ -149,10 +149,19 @@ class StoryArtRendererTest {
     }
 
     @Test
-    fun `returns null without a route`() {
+    fun `renders the sport icon without a route`() {
         val routeless = plan().copy(route = RouteData(emptyList()))
 
-        assertThat(renderer.render(routeless, routeless.localDate, 1080, 1350)).isNull()
+        val bitmap = checkNotNull(renderer.render(routeless, routeless.localDate, 1080, 1350))
+        val pixels = IntArray(bitmap.width * bitmap.height)
+        bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+        val iconPixels = pixels.count { it == ArtColor.LIME.argb }
+
+        assertThat(bitmap.width).isEqualTo(1080)
+        assertThat(bitmap.height).isEqualTo(1350)
+        assertThat(bitmap.getPixel(0, 0) and 0xFF000000.toInt()).isEqualTo(0)
+        assertThat(iconPixels).isGreaterThan(50)
+        bitmap.recycle()
     }
 
     @Test

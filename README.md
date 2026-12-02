@@ -61,6 +61,8 @@ No Android Studio: abra a raiz do repositório e rode a configuração `app`.
 
 O token é lido sem eco e não é gravado no repositório. O script usa o `mise.toml` (JDK 17.x), encontra o `adb` por `ADB`, `ANDROID_HOME`, `ANDROID_SDK_ROOT` ou `local.properties`, e respeita `ANDROID_SERIAL` quando há mais de um aparelho. Requer depuração USB autorizada.
 
+Para habilitar o botão direto **Instagram Story** (ADR 0076), informe um Facebook App ID: `INSTAGRAM_APP_ID=<id> ./install.sh`. Sem ele, o botão fica oculto e o Compartilhar genérico continua funcionando.
+
 Com duas máquinas de desenvolvimento, use o **mesmo debug keystore** nas duas para o `adb install -r` preservar os dados:
 
 ```bash

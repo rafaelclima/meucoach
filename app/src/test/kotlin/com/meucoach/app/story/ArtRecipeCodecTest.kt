@@ -9,6 +9,7 @@ import com.meucoach.core.domain.story.ArtOffset
 import com.meucoach.core.domain.story.ArtPhotoCrop
 import com.meucoach.core.domain.story.ArtPhotoRef
 import com.meucoach.core.domain.story.ArtRecipe
+import com.meucoach.core.domain.story.ArtScrimMode
 import com.meucoach.core.domain.story.ArtTemplate
 import com.meucoach.core.domain.story.StoryExtra
 import com.meucoach.core.domain.story.StoryRouteStroke
@@ -32,12 +33,14 @@ class ArtRecipeCodecTest {
             textColor = ArtColor.CYAN,
             routeColor = ArtColor.CORAL,
             routeStroke = StoryRouteStroke.DASHED,
+            scrim = ArtScrimMode.OFF,
             layout = ArtLayout(
                 template = ArtTemplate.CENTER,
                 distanceOffset = ArtOffset(0.25f, -0.5f),
                 paceTimeOffset = ArtOffset(-0.125f, 0.5f),
                 extrasOffset = ArtOffset(0.5f, 0.25f),
                 routeOffset = ArtOffset(-0.5f, -0.125f),
+                brandOffset = ArtOffset(0.125f, -0.25f),
                 textScalePercent = 115,
             ),
         )
@@ -55,22 +58,23 @@ class ArtRecipeCodecTest {
     }
 
     @Test
-    fun `writes version 3 json with the documented style keys`() {
+    fun `writes version 5 json with the documented style keys`() {
         val json = JSONObject(ArtRecipeCodec.encode(ArtRecipe()))
 
-        assertThat(ArtRecipeCodec.VERSION).isEqualTo(3)
-        assertThat(json.getInt("v")).isEqualTo(3)
+        assertThat(ArtRecipeCodec.VERSION).isEqualTo(5)
+        assertThat(json.getInt("v")).isEqualTo(5)
         assertThat(json.getString("format")).isEqualTo("PORTRAIT_4_5")
         assertThat(json.getJSONArray("extras").length()).isZero()
         assertThat(json.getString("font")).isEqualTo("INTER")
         assertThat(json.getString("textColor")).isEqualTo("WHITE")
         assertThat(json.getString("routeColor")).isEqualTo("LIME")
         assertThat(json.getString("routeStroke")).isEqualTo("SOLID")
+        assertThat(json.getString("scrim")).isEqualTo("ON")
         assertThat(json.getString("template")).isEqualTo("TOP")
         assertThat(json.getInt("textScalePercent")).isEqualTo(100)
 
         val offsets = json.getJSONObject("offsets")
-        for (block in listOf("distance", "paceTime", "extras", "route")) {
+        for (block in listOf("distance", "paceTime", "extras", "route", "brand")) {
             val offset = offsets.getJSONObject(block)
             assertThat(offset.getDouble("dx")).isZero()
             assertThat(offset.getDouble("dy")).isZero()
@@ -101,6 +105,7 @@ class ArtRecipeCodecTest {
         assertThat(decoded.routeStroke).isEqualTo(StoryRouteStroke.SOLID)
         assertThat(decoded.layout).isEqualTo(ArtLayout())
         assertThat(decoded.background).isEqualTo(ArtBackgroundMode.TRANSPARENT)
+        assertThat(decoded.scrim).isEqualTo(ArtScrimMode.ON)
         assertThat(decoded.photo).isNull()
     }
 
@@ -126,6 +131,67 @@ class ArtRecipeCodecTest {
         assertThat(decoded.routeStroke).isEqualTo(StoryRouteStroke.SOLID)
         assertThat(decoded.layout.template).isEqualTo(ArtTemplate.CENTER)
         assertThat(decoded.layout.textScalePercent).isEqualTo(115)
+    }
+
+    @Test
+    fun `migrates a version 3 payload adding the scrim default`() {
+        val v3 = JSONObject().apply {
+            put("v", 3)
+            put("format", "PORTRAIT_9_16")
+            put("extras", JSONArray(listOf("DATE")))
+            put("font", "INTER")
+            put("textColor", "WHITE")
+            put("routeColor", "LIME")
+            put("routeStroke", "DASHED")
+            put("template", "STACK")
+            put("textScalePercent", 100)
+            put("offsets", JSONObject())
+        }
+
+        val decoded = ArtRecipeCodec.decode(v3.toString())
+
+        assertThat(decoded.format).isEqualTo(ArtFormat.PORTRAIT_9_16)
+        assertThat(decoded.routeStroke).isEqualTo(StoryRouteStroke.DASHED)
+        assertThat(decoded.layout.template).isEqualTo(ArtTemplate.STACK)
+        assertThat(decoded.scrim).isEqualTo(ArtScrimMode.ON)
+        assertThat(decoded.layout.brandOffset).isEqualTo(ArtOffset())
+    }
+
+    @Test
+    fun `migrates a version 4 payload adding the brand offset default`() {
+        val v4 = JSONObject().apply {
+            put("v", 4)
+            put("format", "PORTRAIT_4_5")
+            put("extras", JSONArray())
+            put("font", "INTER")
+            put("textColor", "WHITE")
+            put("routeColor", "LIME")
+            put("routeStroke", "SOLID")
+            put("scrim", "OFF")
+            put("template", "STACK")
+            put("textScalePercent", 100)
+            put("offsets", JSONObject())
+        }
+
+        val decoded = ArtRecipeCodec.decode(v4.toString())
+
+        assertThat(decoded.layout.template).isEqualTo(ArtTemplate.STACK)
+        assertThat(decoded.scrim).isEqualTo(ArtScrimMode.OFF)
+        assertThat(decoded.layout.brandOffset).isEqualTo(ArtOffset())
+    }
+
+    @Test
+    fun `an unknown scrim falls back to on without erasing the recipe`() {
+        val json = JSONObject(
+            ArtRecipeCodec.encode(
+                ArtRecipe(scrim = ArtScrimMode.OFF, layout = ArtLayout(template = ArtTemplate.STACK)),
+            ),
+        ).put("scrim", "BLUR").toString()
+
+        val decoded = ArtRecipeCodec.decode(json)
+
+        assertThat(decoded.scrim).isEqualTo(ArtScrimMode.ON)
+        assertThat(decoded.layout.template).isEqualTo(ArtTemplate.STACK)
     }
 
     @Test

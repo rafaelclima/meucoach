@@ -23,6 +23,8 @@
 
     <queries>
         <package android:name="com.google.android.apps.healthdata" />
+        <!-- Direct Instagram Stories sticker share (ADR 0076); hidden without the app. -->
+        <package android:name="com.instagram.android" />
     </queries>
 
     <application

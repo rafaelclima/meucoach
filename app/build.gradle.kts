@@ -33,6 +33,14 @@ android {
             (project.findProperty("coachProxyToken") as String?)?.let { "\"$it\"" } ?: "\"\"",
         )
 
+        // Facebook App ID for the Instagram Stories SDK (optional). Empty keeps
+        // the direct Instagram action hidden; the generic share still works.
+        buildConfigField(
+            "String",
+            "INSTAGRAM_APP_ID",
+            (project.findProperty("instagramAppId") as String?)?.let { "\"$it\"" } ?: "\"\"",
+        )
+
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
             useSupportLibrary = true

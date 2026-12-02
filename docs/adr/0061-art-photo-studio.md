@@ -1,6 +1,6 @@
 # ADR 0061 — Arte com foto: fundo, layout móvel e escala
 
-**Status:** **Aceito para implementação** — revisão pós-auditoria independente em 23/11/2026. Validação visual/memória no aparelho é gate de release (F4/F5).
+**Status:** **Aceito para implementação** — revisão pós-auditoria independente em 23/11/2026. Validação visual/memória no aparelho é gate de release (F4/F5). **Emendado pelo [ADR 0075](0075-art-no-gps-stacked-and-scrim.md)** em 01/12/2026: scrim opcional (`ArtScrimMode`) e modelo `STACK`; o modo Foto continua JPG e o padrão seguro continua com scrim.
 **Data:** 2026-11-23
 **Responsável:** usuário 0 (decisões de produto) e revisão técnica de implementação
 **Documentos de origem:** [`PRD_ARTE_FOTO_EDITOR.md`](../PRD_ARTE_FOTO_EDITOR.md) v0.3, [`ADR 0058`](0058-art-png-route.md), [`ADR 0059`](0059-min-sdk-31.md), [`ADR 0060`](0060-art-png-9x16-layout.md), `docs/DESIGN_SYSTEM.md`, `docs/SPORTS_SCIENCE.md`
@@ -37,7 +37,7 @@ A auditoria independente de 23/11/2026 encontrou problemas de engenharia no PRD 
 
 ### 2.3 Estilo × foto: dois stores, dois codecs
 
-- `meucoach_art` guarda **somente estilo** (formato, extras, fonte, cores, template, offsets, escala) com `ArtRecipeCodec` **v2**. v1 → defaults novos; decode por campo; campo inválido não apaga o restante.
+- `meucoach_art` guarda **somente estilo** (formato, extras, fonte, cores, template, offsets, escala) com `ArtRecipeCodec` **v2** (atual **v4** após os ADRs 0062/0075: traçado e scrim). v1 → defaults novos; decode por campo; campo inválido não apaga o restante.
 - `files/art_photo/<sha256(activityId)>.json` guarda o **registro por atividade** (`background`, `photoId`, foco/zoom) com `ArtPhotoCodec` v1. Arquivo ausente/corrompido → Transparente + `photo=null` + aviso; nunca crash.
 - `ArtRecipeStore.save` normaliza `background=TRANSPARENT, photo=null`; a foto não vira default global. O switch “Salvar como padrão” salva só o estilo; a foto é salva automaticamente ao importar/ajustar.
 - Essa separação resolve a promessa “excluir atividade apaga a foto” e impede que a foto de uma corrida apareça em outra.
