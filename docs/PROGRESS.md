@@ -1,6 +1,24 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 02/12/2026 (foto viva 2b: export MP4 + Studio)
+**Atualizado:** 02/12/2026 (foto viva 2c: preview com play/scrub)
+
+## Sessão 2026-12-02 — Foto viva 2c: preview animado no Studio
+
+**Objetivo:** ver a animação antes de gerar — play/pause + scrub + tempo no card da foto viva.
+
+**Concluído (não instalado — usuário instala):**
+- `FilmPreview` no card: preview 9:16 do frame real (`PhotoStoryFrameRenderer` a 540×960, foto via `onLoadPhoto`, pin com avatar), play/pause 48 dp, Slider com tempo `mm:ss/total`, `contentDescription` com KM + tempo para TalkBack, reset ao trocar receita/foto/plano.
+- **Testes:** 3 novos (frame pronto + tempo inicial, play/pausa com avanço via relógio de teste, scrub via `SetProgress` absoluto). Aprendizados: `SetProgress` usa valor absoluto na faixa (não fração); `mainClock.advanceTimeBy` em vez de `waitUntil` para loops com delay; `assertExists` (não `assertIsDisplayed`) para imagem do preview.
+- Golden novo `art-studio-tab-photo-film-dark.png` revisado (preview t=0 + HUD + controles).
+- **Gates:** `:app:testDebugUnitTest` (story + detail), `:core:domain:test`, `verifyRoborazziDebug`, `spotlessCheck`, `:core:domain:koverVerify`, `:app:assembleDebug`, `:app:detekt` verdes.
+
+**Pendente:**
+- Validação no aparelho: preview (play/scrub/tempo) + gerar a foto viva + regressão do vídeo com mapa.
+- Commit/push só com pedido explícito.
+
+**Próximo:**
+1. Instalar e validar 2c no aparelho.
+2. Commit/push só com pedido explícito.
 
 ## Sessão 2026-12-02 — Foto viva 2b: export MP4 + fiação no Studio
 

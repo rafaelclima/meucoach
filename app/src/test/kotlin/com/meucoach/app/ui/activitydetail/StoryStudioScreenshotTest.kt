@@ -194,6 +194,17 @@ class StoryStudioScreenshotTest {
     }
 
     @Test
+    fun artStudioTabPhotoFilmDark() {
+        captureArtTabPhoto(
+            name = "art-studio-tab-photo-film-dark.png",
+            fontScale = 1f,
+            darkTheme = true,
+            sectionTag = "photo-film-share",
+            waitFilm = true,
+        )
+    }
+
+    @Test
     @Config(qualifiers = "w360dp-h800dp-xxhdpi")
     fun artStudioTabPhotoNarrow200Dark() {
         captureArtTabPhoto(
@@ -311,6 +322,7 @@ class StoryStudioScreenshotTest {
         darkTheme: Boolean,
         format: ArtFormat = ArtFormat.PORTRAIT_4_5,
         sectionTag: String? = null,
+        waitFilm: Boolean = false,
     ) {
         val photoRef = ArtPhotoRef(
             photoId = "123e4567-e89b-12d3-a456-426614174000",
@@ -371,6 +383,11 @@ class StoryStudioScreenshotTest {
         compose.onNodeWithTag("story-tab-art").performClick()
         compose.waitUntil(timeoutMillis = 10_000) {
             compose.onAllNodesWithTag("art-preview-ready-anton").fetchSemanticsNodes().isNotEmpty()
+        }
+        if (waitFilm) {
+            compose.waitUntil(timeoutMillis = 10_000) {
+                compose.onAllNodesWithTag("photo-film-preview-ready").fetchSemanticsNodes().isNotEmpty()
+            }
         }
         compose.onNodeWithTag("art-photo-thumbnail").performScrollTo()
         if (sectionTag != null) {

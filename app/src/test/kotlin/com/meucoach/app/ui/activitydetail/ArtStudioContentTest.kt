@@ -4,6 +4,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -12,16 +13,19 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.meucoach.app.story.InstagramStoryShare
@@ -563,6 +567,69 @@ class ArtStudioContentTest {
         compose.onNodeWithTag("story-tab-art").performClick()
         compose.onNodeWithTag("photo-film-done").performScrollTo().assertIsDisplayed()
     }
+
+    @Test
+    fun `the foto viva preview renders the film frame with the time`() {
+        val photo = ArtPhotoRef(
+            photoId = "123e4567-e89b-12d3-a456-426614174000",
+            activityId = "activity-1",
+        )
+        setContent(
+            artRecipe = ArtRecipe(background = ArtBackgroundMode.PHOTO, photo = photo),
+            onLoadPhoto = { _, _, _ -> solidPhoto() },
+        )
+
+        compose.onNodeWithTag("story-tab-art").performClick()
+        compose.waitUntil(timeoutMillis = 15_000) {
+            compose.onAllNodesWithTag("photo-film-preview-ready").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("photo-film-preview-ready").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("photo-film-time").performScrollTo().assertTextEquals("0:00 / 0:07")
+    }
+
+    @Test
+    fun `the foto viva preview plays pauses and shows the time`() {
+        val photo = ArtPhotoRef(
+            photoId = "123e4567-e89b-12d3-a456-426614174000",
+            activityId = "activity-1",
+        )
+        setContent(
+            artRecipe = ArtRecipe(background = ArtBackgroundMode.PHOTO, photo = photo),
+            onLoadPhoto = { _, _, _ -> solidPhoto() },
+        )
+
+        compose.onNodeWithTag("story-tab-art").performClick()
+        compose.onNodeWithTag("photo-film-play").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Pausar prévia").assertExists()
+        compose.mainClock.advanceTimeBy(2_000L)
+        compose.onNodeWithText("0:00 / 0:07", substring = true).assertDoesNotExist()
+        compose.onNodeWithTag("photo-film-play").performClick()
+        compose.onNodeWithContentDescription("Reproduzir prévia").assertExists()
+    }
+
+    @Test
+    fun `the foto viva scrub seeks the time`() {
+        val photo = ArtPhotoRef(
+            photoId = "123e4567-e89b-12d3-a456-426614174000",
+            activityId = "activity-1",
+        )
+        setContent(
+            artRecipe = ArtRecipe(background = ArtBackgroundMode.PHOTO, photo = photo),
+            onLoadPhoto = { _, _, _ -> solidPhoto() },
+        )
+
+        compose.onNodeWithTag("story-tab-art").performClick()
+        // SetProgress takes the absolute value in the slider range (0..7 s).
+        compose.onNodeWithTag("photo-film-scrub").performScrollTo()
+            .performSemanticsAction(SemanticsActions.SetProgress) { it(3.5f) }
+
+        compose.onNodeWithTag("photo-film-time").assertTextEquals("0:03 / 0:07")
+    }
+
+    private fun solidPhoto(): android.graphics.Bitmap =
+        android.graphics.Bitmap.createBitmap(540, 960, android.graphics.Bitmap.Config.ARGB_8888).apply {
+            eraseColor(android.graphics.Color.DKGRAY)
+        }
 
     @Test
     fun `a stale export asks for a new render`() {

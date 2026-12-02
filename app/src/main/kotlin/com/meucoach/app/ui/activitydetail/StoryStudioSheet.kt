@@ -326,6 +326,7 @@ internal fun StoryStudioContent(
                 actions = artActions,
                 modifier = Modifier.weight(1f),
                 scrollState = artScroll,
+                avatar = avatar,
             )
         }
     }

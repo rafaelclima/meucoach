@@ -1,6 +1,8 @@
 package com.meucoach.app.ui.activitydetail
 
 import android.graphics.Bitmap
+import android.net.Uri
+import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -16,6 +18,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -32,6 +35,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.ArrowUpward
@@ -42,6 +47,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -50,6 +56,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -75,6 +82,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.meucoach.app.story.ArtContrast
 import com.meucoach.app.story.InstagramStoryShare
+import com.meucoach.app.story.PhotoStoryFrameRenderer
 import com.meucoach.app.story.StoryArtRenderer
 import com.meucoach.app.story.StoryBranding
 import com.meucoach.app.story.family
@@ -97,7 +105,10 @@ import com.meucoach.core.domain.story.ArtPhotoRef
 import com.meucoach.core.domain.story.ArtRecipe
 import com.meucoach.core.domain.story.ArtScrimMode
 import com.meucoach.core.domain.story.ArtTemplate
+import com.meucoach.core.domain.story.PhotoStoryTimeline
+import com.meucoach.core.domain.story.StoryElapsedCalculator
 import com.meucoach.core.domain.story.StoryExtra
+import com.meucoach.core.domain.story.StoryPlan
 import com.meucoach.core.domain.story.StoryRouteStroke
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -106,6 +117,17 @@ import java.util.Locale
 
 /** Preview bitmap size of the art tab: half of the 1080 export width. */
 private const val ART_PREVIEW_WIDTH = 540
+
+/** Preview bitmap size of the foto viva tab: half of the 1080 export width. */
+private const val FILM_PREVIEW_WIDTH = 540
+private const val FILM_PREVIEW_HEIGHT = 960
+
+/** Preview clock: 10 frames per second ticked every 100 ms of wall time. */
+private const val FILM_PREVIEW_FPS = 10f
+private const val FILM_PREVIEW_TICK_MS = 100L
+
+/** Preview box of the foto viva tab: 9:16 at a fixed height inside the scroll. */
+private val FILM_PREVIEW_HEIGHT_DP = 240.dp
 
 /** Confirmation of a gallery save, inline and in the snackbar. */
 private const val ART_SAVED_JPG = "JPG salvo em Pictures/MeuCoach."
@@ -123,6 +145,8 @@ private const val FILM_STALE_COPY = "Receita alterada — grave de novo."
 /** Debounce of the art preview render: one render in flight, at most 540 px. */
 private const val ART_PREVIEW_DEBOUNCE_MS = 120L
 
+private const val TAG = "FilmPreview"
+
 /** Minimum contrast of a swatch border against the Studio surface. */
 private const val SWATCH_BORDER_CONTRAST = 3.0
 
@@ -138,6 +162,7 @@ internal fun ArtStudioContent(
     actions: ArtStudioActions,
     modifier: Modifier = Modifier,
     scrollState: ScrollState = rememberScrollState(),
+    avatar: Bitmap? = null,
 ) {
     if (state.artCropEditing) {
         ArtCropEditor(
@@ -710,6 +735,8 @@ internal fun ArtStudioContent(
                         state = state,
                         actions = actions,
                         enabled = controlsEnabled,
+                        avatar = avatar,
+                        onLoadPhoto = actions.onLoadPhoto,
                     )
                     if (!hasArtPlan) {
                         Spacer(modifier = Modifier.height(6.dp))
@@ -1233,9 +1260,173 @@ private fun PhotoThumbnail(
     }
 }
 
+/** Animated preview of the foto viva: play/pause plus a scrub slider over the film frames. */
+@Composable
+private fun FilmPreview(
+    plan: StoryPlan,
+    recipe: ArtRecipe,
+    photoRef: ArtPhotoRef,
+    avatar: Bitmap?,
+    enabled: Boolean,
+    onLoadPhoto: suspend (ArtPhotoRef, ArtFormat, Int) -> Bitmap?,
+) {
+    val colors = McTheme.colors
+    val context = LocalContext.current
+    val logo = remember(context) { StoryBranding.logo(context) }
+    val total = PhotoStoryTimeline.totalSecFor(plan.distanceKm)
+    var playing by rememberSaveable { mutableStateOf(false) }
+    var previewTime by rememberSaveable { mutableFloatStateOf(0f) }
+    var frameFailed by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(recipe, photoRef, plan) {
+        playing = false
+        previewTime = 0f
+        frameFailed = false
+    }
+    LaunchedEffect(playing, total) {
+        if (!playing) return@LaunchedEffect
+        while (previewTime < total) {
+            delay(FILM_PREVIEW_TICK_MS)
+            previewTime = (previewTime + FILM_PREVIEW_TICK_MS / 1000f).coerceAtMost(total)
+        }
+        playing = false
+    }
+    val bucket = (previewTime * FILM_PREVIEW_FPS).toInt()
+    val photoBitmap by produceState<Bitmap?>(initialValue = null, photoRef) {
+        value = withContext(Dispatchers.Default) {
+            runCatching { onLoadPhoto(photoRef, ArtFormat.PORTRAIT_9_16, FILM_PREVIEW_WIDTH) }.getOrNull()
+        }
+    }
+    val frame by produceState<Bitmap?>(initialValue = null, plan, recipe, bucket, photoBitmap, avatar) {
+        value = withContext(Dispatchers.Default) {
+            val photo = photoBitmap ?: return@withContext null
+            try {
+                // P0-1: the typeface is resolved inside the producer, so it
+                // always belongs to the captured recipe.
+                val typeface = recipe.font.typeface(context)
+                PhotoStoryFrameRenderer(
+                    recipe.copy(format = ArtFormat.PORTRAIT_9_16),
+                    typeface,
+                    logo,
+                    avatar,
+                ).render(
+                    plan,
+                    plan.localDate,
+                    photo,
+                    bucket / FILM_PREVIEW_FPS.toFloat(),
+                    FILM_PREVIEW_WIDTH,
+                    FILM_PREVIEW_HEIGHT,
+                )
+            } catch (error: Throwable) {
+                Log.w(TAG, "Film preview frame failed", error)
+                frameFailed = true
+                null
+            }
+        }
+    }
+    val km = PhotoStoryTimeline.currentKmAt(plan, previewTime)
+    val elapsed = StoryElapsedCalculator.elapsedSecAt(plan, previewTime)
+    val timeLabel = "${formatPreviewMmSs(previewTime)} / ${formatPreviewMmSs(total)}"
+    val frameDescription = "Prévia da foto viva em KM $km, tempo ${formatPreviewMmSs(elapsed.toFloat())}"
+    Column {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics { contentDescription = frameDescription },
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                modifier = Modifier
+                    .height(FILM_PREVIEW_HEIGHT_DP)
+                    .aspectRatio(9f / 16f)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Color.Black)
+                    .testTag("photo-film-preview"),
+                contentAlignment = Alignment.Center,
+            ) {
+                val bmp = frame
+                if (bmp != null) {
+                    Image(
+                        bitmap = bmp.asImageBitmap(),
+                        contentDescription = null,
+                        modifier = Modifier
+                            .matchParentSize()
+                            .testTag("photo-film-preview-ready"),
+                        contentScale = ContentScale.Crop,
+                    )
+                } else if (frameFailed) {
+                    Text(
+                        text = "Não foi possível preparar a prévia.",
+                        style = McTextStyles.caption,
+                        color = colors.textSecondary,
+                        modifier = Modifier
+                            .padding(16.dp)
+                            .testTag("photo-film-preview-error"),
+                    )
+                } else {
+                    Text(
+                        text = "Carregando prévia…",
+                        style = McTextStyles.caption,
+                        color = colors.textSecondary,
+                        modifier = Modifier
+                            .padding(16.dp)
+                            .testTag("photo-film-preview-loading"),
+                    )
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(
+                onClick = { playing = !playing },
+                enabled = enabled,
+                modifier = Modifier
+                    .size(48.dp)
+                    .testTag("photo-film-play"),
+            ) {
+                Icon(
+                    imageVector = if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                    contentDescription = if (playing) "Pausar prévia" else "Reproduzir prévia",
+                    tint = colors.textPrimary,
+                )
+            }
+            Slider(
+                value = previewTime,
+                onValueChange = {
+                    previewTime = it
+                    playing = false
+                },
+                valueRange = 0f..total,
+                enabled = enabled,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("photo-film-scrub"),
+            )
+            Text(
+                text = timeLabel,
+                style = McTextStyles.caption,
+                color = colors.textSecondary,
+                modifier = Modifier.testTag("photo-film-time"),
+            )
+        }
+    }
+}
+
+private fun formatPreviewMmSs(totalSec: Float): String = String.format(
+    Locale.ROOT,
+    "%d:%02d",
+    totalSec.toInt() / 60,
+    totalSec.toInt() % 60,
+)
+
 /** Foto viva card (ADR 0062 §7): the photo with the animated route as a 9:16 MP4. */
 @Composable
-private fun PhotoFilmCard(state: StoryStudioUiState, actions: ArtStudioActions, enabled: Boolean) {
+private fun PhotoFilmCard(
+    state: StoryStudioUiState,
+    actions: ArtStudioActions,
+    enabled: Boolean,
+    avatar: Bitmap?,
+    onLoadPhoto: suspend (ArtPhotoRef, ArtFormat, Int) -> Bitmap?,
+) {
     val colors = McTheme.colors
     val film = state.photoFilm
     val exporting = film as? PhotoFilmExportUiState.Exporting
@@ -1267,6 +1458,18 @@ private fun PhotoFilmCard(state: StoryStudioUiState, actions: ArtStudioActions, 
 
             else -> {
                 val sharing = exporting?.forShare == true
+                val filmPlan = state.plan
+                if (filmPlan != null) {
+                    FilmPreview(
+                        plan = filmPlan,
+                        recipe = state.artRecipe,
+                        photoRef = photo,
+                        avatar = avatar,
+                        enabled = enabled && exporting == null,
+                        onLoadPhoto = onLoadPhoto,
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                }
                 McPrimaryButton(
                     text = if (sharing) "Compartilhando vídeo…" else "Compartilhar vídeo",
                     onClick = { actions.onFilmShareClick() },
