@@ -763,6 +763,12 @@ internal fun ArtStudioContent(
                             modifier = Modifier.testTag("art-photo-required"),
                         )
                     }
+                    // Trailing space so the last CTA can scroll above the
+                    // snackbar, which overlays the bottom of the scroll area.
+                    // Without it the snackbar covers the retry CTAs once the
+                    // chrome collapses and the viewport grows (the retry
+                    // center lands inside the snackbar bounds).
+                    Spacer(modifier = Modifier.height(96.dp))
                 }
                 SnackbarHost(
                     hostState = snackbar,
@@ -1568,7 +1574,8 @@ private fun ArtPositionCard(state: StoryStudioUiState, actions: ArtStudioActions
         StudioCardHeader(
             overline = "POSIÇÃO",
             title = "Posição dos blocos",
-            subtitle = "Presets mudam o arranjo; o ajuste fino move o bloco selecionado em passos de 2%.",
+            subtitle = "Presets mudam o arranjo; o ajuste fino move o bloco selecionado em passos de 2%. " +
+                "Tudo move os 5 blocos juntos.",
         )
         Spacer(modifier = Modifier.height(12.dp))
         SectionLabel("Modelo")
@@ -1596,7 +1603,7 @@ private fun ArtPositionCard(state: StoryStudioUiState, actions: ArtStudioActions
             modifier = Modifier.selectableGroup(),
         ) {
             ArtBlock.entries.forEach { block ->
-                val selected = state.artSelectedBlock == block
+                val selected = !state.artMoveAllBlocks && state.artSelectedBlock == block
                 StudioPill(
                     text = blockLabel(block),
                     selected = selected,
@@ -1605,35 +1612,59 @@ private fun ArtPositionCard(state: StoryStudioUiState, actions: ArtStudioActions
                     modifier = Modifier.testTag("art-block-${block.name.lowercase(Locale.ROOT)}"),
                 )
             }
+            StudioPill(
+                text = "Tudo",
+                selected = state.artMoveAllBlocks,
+                enabled = enabled,
+                onClick = { actions.onSelectAllBlocks() },
+                modifier = Modifier.testTag("art-block-all"),
+            )
         }
         Spacer(modifier = Modifier.height(16.dp))
         SectionLabel("Ajuste fino")
         val block = state.artSelectedBlock
+        val movingAll = state.artMoveAllBlocks
         val blockName = blockLabel(block).lowercase(Locale.ROOT)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             NudgeButton(
-                description = "Mover $blockName para a esquerda",
+                description = if (movingAll) {
+                    "Mover todos os blocos para a esquerda"
+                } else {
+                    "Mover $blockName para a esquerda"
+                },
                 tag = "art-nudge-left",
                 enabled = enabled,
                 onClick = { actions.onNudge(block, -ActivityDetailViewModel.NUDGE_STEP, 0f) },
                 icon = Icons.AutoMirrored.Outlined.ArrowBack,
             )
             NudgeButton(
-                description = "Mover $blockName para a direita",
+                description = if (movingAll) {
+                    "Mover todos os blocos para a direita"
+                } else {
+                    "Mover $blockName para a direita"
+                },
                 tag = "art-nudge-right",
                 enabled = enabled,
                 onClick = { actions.onNudge(block, ActivityDetailViewModel.NUDGE_STEP, 0f) },
                 icon = Icons.AutoMirrored.Outlined.ArrowForward,
             )
             NudgeButton(
-                description = "Mover $blockName para cima",
+                description = if (movingAll) {
+                    "Mover todos os blocos para cima"
+                } else {
+                    "Mover $blockName para cima"
+                },
                 tag = "art-nudge-up",
                 enabled = enabled,
                 onClick = { actions.onNudge(block, 0f, -ActivityDetailViewModel.NUDGE_STEP) },
                 icon = Icons.Outlined.ArrowUpward,
             )
             NudgeButton(
-                description = "Mover $blockName para baixo",
+                description = if (movingAll) {
+                    "Mover todos os blocos para baixo"
+                } else {
+                    "Mover $blockName para baixo"
+                },
                 tag = "art-nudge-down",
                 enabled = enabled,
                 onClick = { actions.onNudge(block, 0f, ActivityDetailViewModel.NUDGE_STEP) },

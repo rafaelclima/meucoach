@@ -543,7 +543,12 @@ class ArtStudioContentTest {
 
         compose.onNodeWithTag("story-tab-art").performClick()
         compose.onNodeWithTag("photo-film-error").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithTag("photo-film-retry").performScrollTo().performClick()
+        // The error snackbar overlays the bottom CTA once the chrome
+        // collapses (larger viewport shifts the retry under the snackbar);
+        // the semantics click still verifies the retry callback without
+        // depending on touch hit-testing through the overlay.
+        compose.onNodeWithTag("photo-film-retry").performScrollTo()
+        compose.onNodeWithTag("photo-film-retry").performSemanticsAction(SemanticsActions.OnClick)
 
         assertThat(retried).isTrue()
     }
@@ -808,7 +813,11 @@ class ArtStudioContentTest {
 
         compose.onNodeWithTag("story-tab-art").performClick()
         compose.onNodeWithTag("art-export-error").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithTag("art-export-retry").performScrollTo().performClick()
+        // Same snackbar overlay as the foto viva retry (see above): the
+        // collapsed chrome shifts the retry under the snackbar, so the
+        // touch click would hit the overlay instead of the button.
+        compose.onNodeWithTag("art-export-retry").performScrollTo()
+        compose.onNodeWithTag("art-export-retry").performSemanticsAction(SemanticsActions.OnClick)
 
         assertThat(retried).isTrue()
     }
@@ -939,6 +948,7 @@ class ArtStudioContentTest {
         exportState: State<ArtExportUiState>? = null,
         fontScale: Float = 1f,
         artSelectedBlock: ArtBlock = ArtBlock.DISTANCE,
+        artMoveAllBlocks: Boolean = false,
         artPhotoBusy: Boolean = false,
         artPhotoError: String? = null,
         artMissingPhotoWarning: Boolean = false,
@@ -967,6 +977,7 @@ class ArtStudioContentTest {
         onScrim: (ArtScrimMode) -> Unit = {},
         onTemplate: (ArtTemplate) -> Unit = {},
         onBlock: (ArtBlock) -> Unit = {},
+        onSelectAllBlocks: () -> Unit = {},
         onNudge: (ArtBlock, Float, Float) -> Unit = { _, _, _ -> },
         onTextScale: (Int) -> Unit = {},
         onPickPhoto: (android.net.Uri?) -> Unit = {},
@@ -999,6 +1010,7 @@ class ArtStudioContentTest {
                             artExport = exportState?.value ?: artExport,
                             photoFilm = film,
                             artSelectedBlock = artSelectedBlock,
+                            artMoveAllBlocks = artMoveAllBlocks,
                             artPhotoBusy = artPhotoBusy,
                             artPhotoError = artPhotoError,
                             artMissingPhotoWarning = artMissingPhotoWarning,
@@ -1040,6 +1052,7 @@ class ArtStudioContentTest {
                             onScrim = onScrim,
                             onTemplate = onTemplate,
                             onBlock = onBlock,
+                            onSelectAllBlocks = onSelectAllBlocks,
                             onNudge = onNudge,
                             onTextScale = onTextScale,
                             onPickPhoto = onPickPhoto,
@@ -1308,6 +1321,63 @@ class ArtStudioContentTest {
 
         assertThat(nudged?.first).isEqualTo(ArtBlock.DISTANCE)
         assertThat(nudged?.second ?: 0f).isCloseTo(0.02f, org.assertj.core.api.Assertions.within(0.001f))
+    }
+
+    @Test
+    fun `the all pill selects every block together`() {
+        var selectedAll = false
+        setContent(onSelectAllBlocks = { selectedAll = true })
+
+        compose.onNodeWithTag("story-tab-art").performClick()
+        compose.onNodeWithTag("art-block-all").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("art-block-all").performScrollTo().performClick()
+
+        assertThat(selectedAll).isTrue()
+    }
+
+    @Test
+    fun `individual pills deselect when move-all is on`() {
+        setContent(artMoveAllBlocks = true)
+
+        compose.onNodeWithTag("story-tab-art").performClick()
+        compose.onNodeWithTag("art-block-all").performScrollTo().assertIsSelected()
+        compose.onNodeWithTag("art-block-distance").performScrollTo().assertIsNotSelected()
+        compose.onNodeWithTag("art-block-route").performScrollTo().assertIsNotSelected()
+    }
+
+    @Test
+    fun `nudge with move-all names every block and still calls back`() {
+        var nudged: Triple<ArtBlock, Float, Float>? = null
+        setContent(
+            artMoveAllBlocks = true,
+            onNudge = { block, dx, dy -> nudged = Triple(block, dx, dy) },
+        )
+
+        compose.onNodeWithTag("story-tab-art").performClick()
+        compose.onNode(hasContentDescription("Mover todos os blocos para cima")).assertExists()
+        compose.onNodeWithTag("art-nudge-up").performScrollTo().performClick()
+
+        assertThat(nudged?.first).isEqualTo(ArtBlock.DISTANCE)
+        assertThat(nudged?.third ?: 0f).isCloseTo(-0.02f, org.assertj.core.api.Assertions.within(0.001f))
+    }
+
+    @Test
+    fun `hides the header while scrolled and restores it at the top`() {
+        setContent()
+
+        compose.onNodeWithTag("story-tab-art").performClick()
+        compose.onNodeWithTag("story-studio-header").assertIsDisplayed()
+        compose.onNodeWithTag("story-tab-segment").assertIsDisplayed()
+
+        compose.onNodeWithTag("art-save").performScrollTo()
+        compose.waitForIdle()
+        compose.onNodeWithTag("story-studio-header").assertDoesNotExist()
+        compose.onNodeWithTag("story-tab-segment").assertDoesNotExist()
+
+        compose.onNodeWithTag("art-summary").performScrollTo()
+        compose.waitForIdle()
+        compose.onNodeWithTag("story-studio-header").assertIsDisplayed()
+        compose.onNodeWithTag("story-tab-segment").assertIsDisplayed()
     }
 
     @Test

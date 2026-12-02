@@ -91,17 +91,46 @@ internal fun ActivityDetailViewModel.selectArtScrim(scrim: ArtScrimMode) {
 }
 
 internal fun ActivityDetailViewModel.selectBlock(block: ArtBlock) {
-    updateActivityState { it.copy(storyStudio = it.storyStudio.copy(artSelectedBlock = block)) }
+    updateActivityState {
+        it.copy(storyStudio = it.storyStudio.copy(artSelectedBlock = block, artMoveAllBlocks = false))
+    }
+}
+
+internal fun ActivityDetailViewModel.selectAllBlocks() {
+    updateActivityState { it.copy(storyStudio = it.storyStudio.copy(artMoveAllBlocks = true)) }
 }
 
 /**
  * Accessible nudge: [dx]/[dy] are fractions of the canvas (step 0.02).
  * The persisted offset is the effective one after the box-aware clamp, so
- * the renderer never corrects silently (PRD §5.3).
+ * the renderer never corrects silently (PRD §5.3). When [artMoveAllBlocks]
+ * is on, all five blocks move together by the same delta.
  */
 internal fun ActivityDetailViewModel.nudgeBlock(block: ArtBlock, dx: Float, dy: Float) {
     val studio = currentActivityState().storyStudio
     if (studio.artPhotoBusy || studio.artExport is ArtExportUiState.Exporting) return
+    if (studio.artMoveAllBlocks) {
+        var nextLayout = studio.artRecipe.layout
+        var changed = false
+        ArtBlock.entries.forEach { each ->
+            val current = studio.artRecipe.layout.offset(each)
+            val desired = ArtOffset(
+                dx = (current.dx + dx).coerceIn(ArtOffset.MIN, ArtOffset.MAX),
+                dy = (current.dy + dy).coerceIn(ArtOffset.MIN, ArtOffset.MAX),
+            )
+            val effective = effectiveOffsetFor(each, desired) ?: desired
+            if (effective != current) {
+                nextLayout = nextLayout.withOffset(each, effective)
+                changed = true
+            }
+        }
+        if (!changed) return
+        val finalLayout = nextLayout
+        updateArtRecipe { recipe ->
+            recipe.copy(layout = finalLayout)
+        }
+        return
+    }
     val current = studio.artRecipe.layout.offset(block)
     val desired = ArtOffset(
         dx = (current.dx + dx).coerceIn(ArtOffset.MIN, ArtOffset.MAX),

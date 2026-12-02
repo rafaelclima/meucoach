@@ -137,6 +137,8 @@ data class StoryStudioUiState(
     val photoFilm: PhotoFilmExportUiState = PhotoFilmExportUiState.Idle,
     /** Block selected for the accessible nudge controls. */
     val artSelectedBlock: ArtBlock = ArtBlock.DISTANCE,
+    /** When true the nudge controls move all five blocks together. */
+    val artMoveAllBlocks: Boolean = false,
     /** True while an import/crop/remove/toggle touches the photo store. */
     val artPhotoBusy: Boolean = false,
     /** User-facing photo failure with retry; never carries URIs or paths. */

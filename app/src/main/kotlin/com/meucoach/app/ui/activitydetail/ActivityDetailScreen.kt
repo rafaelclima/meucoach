@@ -154,6 +154,7 @@ fun ActivityDetailScreen(
                 onScrim = viewModel::selectArtScrim,
                 onTemplate = viewModel::selectTemplate,
                 onBlock = viewModel::selectBlock,
+                onSelectAllBlocks = viewModel::selectAllBlocks,
                 onNudge = viewModel::nudgeBlock,
                 onTextScale = viewModel::setTextScale,
                 onPickPhoto = viewModel::pickPhoto,
@@ -229,6 +230,7 @@ internal data class ArtStudioActions(
     val onScrim: (ArtScrimMode) -> Unit = {},
     val onTemplate: (ArtTemplate) -> Unit = {},
     val onBlock: (ArtBlock) -> Unit = {},
+    val onSelectAllBlocks: () -> Unit = {},
     val onNudge: (ArtBlock, Float, Float) -> Unit = { _, _, _ -> },
     val onTextScale: (Int) -> Unit = {},
     /** Starts the render+publish of Compartilhar vídeo (foto viva). */

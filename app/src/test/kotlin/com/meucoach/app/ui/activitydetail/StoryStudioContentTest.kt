@@ -154,6 +154,31 @@ class StoryStudioContentTest {
     }
 
     @Test
+    fun `hides the header while scrolled and restores it at the top`() {
+        setContent()
+
+        compose.onNodeWithTag("story-studio-header").assertIsDisplayed()
+        compose.onNodeWithTag("story-tab-segment").assertIsDisplayed()
+
+        compose.onNodeWithTag("story-generate").performScrollTo()
+        compose.waitForIdle()
+        compose.onNodeWithTag("story-studio-header").assertDoesNotExist()
+        compose.onNodeWithTag("story-tab-segment").assertDoesNotExist()
+
+        var attempts = 0
+        while (
+            compose.onAllNodesWithTag("story-studio-header").fetchSemanticsNodes().isEmpty() &&
+            attempts < 30
+        ) {
+            compose.onNodeWithTag("story-video-scroll").performTouchInput { swipeDown() }
+            compose.waitForIdle()
+            attempts++
+        }
+        compose.onNodeWithTag("story-studio-header").assertIsDisplayed()
+        compose.onNodeWithTag("story-tab-segment").assertIsDisplayed()
+    }
+
+    @Test
     fun `disables an extra without data and explains why`() {
         setContent(extraOptions = extraOptions(unavailable = setOf(StoryExtra.AVG_HR)))
 

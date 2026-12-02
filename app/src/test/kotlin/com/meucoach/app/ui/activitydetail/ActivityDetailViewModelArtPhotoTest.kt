@@ -425,6 +425,64 @@ class ActivityDetailViewModelArtPhotoTest {
     }
 
     @Test
+    fun `select-all enables move-all and single selection clears it`() = runBlocking<Unit> {
+        repository.saveImportedActivity(gpsActivity(), "sha")
+        val viewModel = viewModel("activity-1")
+        viewModel.uiState.first { !it.isLoading }
+
+        assertThat(viewModel.uiState.value.storyStudio.artMoveAllBlocks).isFalse()
+
+        viewModel.selectAllBlocks()
+        assertThat(viewModel.uiState.value.storyStudio.artMoveAllBlocks).isTrue()
+
+        viewModel.selectBlock(ArtBlock.ROUTE)
+        val studio = viewModel.uiState.value.storyStudio
+        assertThat(studio.artMoveAllBlocks).isFalse()
+        assertThat(studio.artSelectedBlock).isEqualTo(ArtBlock.ROUTE)
+    }
+
+    @Test
+    fun `a single nudge moves only the selected block`() = runBlocking<Unit> {
+        repository.saveImportedActivity(gpsActivity(), "sha")
+        val viewModel = viewModel("activity-1")
+        viewModel.uiState.first { !it.isLoading }
+
+        viewModel.selectBlock(ArtBlock.DISTANCE)
+        viewModel.nudgeBlock(ArtBlock.DISTANCE, 0.02f, 0f)
+
+        val layout = viewModel.uiState.value.storyStudio.artRecipe.layout
+        assertThat(layout.distanceOffset.dx).isCloseTo(0.02f, org.assertj.core.api.Assertions.within(0.02f))
+        assertThat(layout.paceTimeOffset).isEqualTo(com.meucoach.core.domain.story.ArtOffset())
+        assertThat(layout.extrasOffset).isEqualTo(com.meucoach.core.domain.story.ArtOffset())
+        assertThat(layout.routeOffset).isEqualTo(com.meucoach.core.domain.story.ArtOffset())
+        assertThat(layout.brandOffset).isEqualTo(com.meucoach.core.domain.story.ArtOffset())
+    }
+
+    @Test
+    fun `a move-all nudge moves the five blocks by the same delta`() = runBlocking<Unit> {
+        repository.saveImportedActivity(gpsActivity(), "sha")
+        val viewModel = viewModel("activity-1")
+        viewModel.uiState.first { !it.isLoading }
+
+        viewModel.selectAllBlocks()
+        viewModel.nudgeBlock(ArtBlock.DISTANCE, 0.02f, 0f)
+
+        val layout = viewModel.uiState.value.storyStudio.artRecipe.layout
+        val offsets = listOf(
+            layout.distanceOffset,
+            layout.paceTimeOffset,
+            layout.extrasOffset,
+            layout.routeOffset,
+            layout.brandOffset,
+        )
+        assertThat(offsets).hasSize(5)
+        offsets.forEach { offset ->
+            assertThat(offset.dx).isCloseTo(0.02f, org.assertj.core.api.Assertions.within(0.02f))
+            assertThat(offset.dy).isCloseTo(0f, org.assertj.core.api.Assertions.within(0.02f))
+        }
+    }
+
+    @Test
     fun `a far nudge is clamped to the effective offset`() = runBlocking<Unit> {
         repository.saveImportedActivity(gpsActivity(), "sha")
         val viewModel = viewModel("activity-1")

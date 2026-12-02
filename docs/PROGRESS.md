@@ -1,6 +1,40 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 02/12/2026 (foto viva 2c: preview com play/scrub)
+**Atualizado:** 02/12/2026 (merge: Tudo + header que colapsa + foto viva 2c)
+
+## Sessão 2026-12-02 — Merge: mover tudo + header que colapsa + foto viva 2c
+
+**Objetivo:** juntar numa árvore só o preview animado da foto viva (outro agente, commit
+4ce3bbc) com o pill "Tudo" e o cabeçalho que colapsa (worktree isolada), deixando tudo
+pronto para instalar e validar no aparelho de uma vez.
+
+**Concluído (não instalado — usuário instala):**
+- Merge via patch 3-way da worktree sobre o `dev` (4ce3bbc): aplicou limpo nos 8 arquivos
+  (regiões diferentes — FilmPreview × ArtPositionCard/chrome), sem commit, sem conflito.
+- Feature 1 — pill **"Tudo"** (`art-block-all`) em "Posição dos blocos": flag de UI
+  `artMoveAllBlocks` (domínio `ArtBlock` intacto); com "Tudo" ativo as setas movem os 5
+  blocos juntos em passos de 2%, cada um com seu clamp; subtítulo + TalkBack atualizados.
+- Feature 2 — **chrome colapsa ao rolar** (`chromeVisible`, antes só o segmento): título +
+  fechar + segmento saem juntos nas duas abas ao rolar pra cima, preview fixo fica com a
+  tela cheia; voltar ao topo restaura. Dismiss continua por drag/scrim/back do sheet.
+- Detalhe do merge: `Spacer(96.dp)` no fim do scroll da arte (sem ele o snackbar cobre o
+  retry quando o chrome colapsa) + 2 retries de teste migrados para ação semântica.
+- **Testes:** VM (select-all/single, move 1 × move 5) + UI (pill, desseleção, nudge tudo,
+  header some/volta nas duas abas) verdes; `:app:testDebugUnitTest` (suites das telas) +
+  `assembleDebug` + `spotlessCheck` + `:app:detekt` verdes.
+- **Goldens:** 9 `*story-studio*`/`art-studio-*` regravados (pill Tudo + subtítulo + 1º frame
+  com header em animação) e `verifyRoborazziDebug` verde; inclui o novo
+  `art-studio-tab-photo-film-dark` do 2c. Revisão visual dos PNGs pendente do usuário 0.
+
+**Pendente:**
+- Usuário 0 revisar os 9 PNGs regravados + validar no aparelho: pill Tudo (mover os 5),
+  header que some/volta (Vídeo e Arte, 200%, TalkBack), preview da foto viva (play/scrub),
+  gerar foto viva + regressão do vídeo com mapa.
+- `resetArtRecipe()` não zera `artMoveAllBlocks` — alinhar se o esperado for reset total.
+
+**Próximo:**
+1. `./install.sh` e validar o lote no aparelho.
+2. Commit/push só com pedido explícito.
 
 ## Sessão 2026-12-02 — Foto viva 2c: preview animado no Studio
 

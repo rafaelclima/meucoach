@@ -221,9 +221,10 @@ internal fun StoryStudioContent(
         videoScroll.scrollTo(0)
         artScroll.scrollTo(0)
     }
-    // The segment collapses once the content scrolls up, giving the preview
-    // and the controls the full height; scrolling back to the top restores it.
-    val segmentVisible = if (tab == StoryStudioTab.VIDEO) {
+    // The chrome (title + close + segment) collapses once the content scrolls
+    // up, giving the preview and the controls the full height; scrolling back
+    // to the top restores it.
+    val chromeVisible = if (tab == StoryStudioTab.VIDEO) {
         !videoScroll.canScrollBackward
     } else {
         !artScroll.canScrollBackward
@@ -234,48 +235,55 @@ internal fun StoryStudioContent(
             .padding(start = 20.dp, end = 20.dp, bottom = 24.dp)
             .testTag("story-studio-content"),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "STORY DO TREINO",
-                    style = McTextStyles.overline,
-                    color = colors.textTertiary,
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = if (tab == StoryStudioTab.VIDEO) "Personalize seu vídeo" else "Personalize sua arte",
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = colors.textPrimary,
-                )
-                if (tab == StoryStudioTab.VIDEO && !largeFont) {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = state.recipe.summaryLine(),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.textSecondary,
-                    )
-                }
-            }
-            IconButton(
-                onClick = onClose,
-                modifier = Modifier
-                    .size(48.dp)
-                    .testTag("story-studio-close"),
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Close,
-                    contentDescription = "Fechar Story Studio",
-                    tint = colors.textSecondary,
-                )
-            }
-        }
-        Spacer(modifier = Modifier.height(12.dp))
         AnimatedVisibility(
-            visible = segmentVisible,
+            visible = chromeVisible,
             enter = expandVertically() + fadeIn(),
             exit = shrinkVertically() + fadeOut(),
         ) {
             Column {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.testTag("story-studio-header"),
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "STORY DO TREINO",
+                            style = McTextStyles.overline,
+                            color = colors.textTertiary,
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = if (tab == StoryStudioTab.VIDEO) {
+                                "Personalize seu vídeo"
+                            } else {
+                                "Personalize sua arte"
+                            },
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = colors.textPrimary,
+                        )
+                        if (tab == StoryStudioTab.VIDEO && !largeFont) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = state.recipe.summaryLine(),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.textSecondary,
+                            )
+                        }
+                    }
+                    IconButton(
+                        onClick = onClose,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("story-studio-close"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Close,
+                            contentDescription = "Fechar Story Studio",
+                            tint = colors.textSecondary,
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(12.dp))
                 StudioTabSegment(selected = tab, onSelect = { tab = it })
                 Spacer(modifier = Modifier.height(16.dp))
             }
