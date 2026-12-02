@@ -359,6 +359,7 @@ internal fun routeStrokeLabel(stroke: StoryRouteStroke): String = when (stroke) 
     StoryRouteStroke.NEON -> "Neon"
     StoryRouteStroke.DASHED -> "Tracejado"
     StoryRouteStroke.DOTTED -> "Pontilhado"
+    StoryRouteStroke.FINE -> "Fino"
 }
 
 internal fun routeStrokeHint(stroke: StoryRouteStroke): String = when (stroke) {
@@ -366,4 +367,5 @@ internal fun routeStrokeHint(stroke: StoryRouteStroke): String = when (stroke) {
     StoryRouteStroke.NEON -> "Halo suave na linha. Brilha no escuro e na foto."
     StoryRouteStroke.DASHED -> "Linha tracejada. Mais leve na arte e na foto."
     StoryRouteStroke.DOTTED -> "Pontos espaçados. Visual minimalista."
+    StoryRouteStroke.FINE -> "Traço fino contínuo, estilo Strava. Melhor sobre fotos."
 }

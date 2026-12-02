@@ -2,12 +2,14 @@ package com.meucoach.app.di
 
 import com.meucoach.app.story.ArtPngExporter
 import com.meucoach.app.story.CanvasArtPngExporter
+import com.meucoach.app.story.CanvasPhotoStoryExporter
 import com.meucoach.app.story.CanvasStoryVideoExporter
 import com.meucoach.app.story.GalleryImagePublisher
 import com.meucoach.app.story.MapBackgroundRenderer
 import com.meucoach.app.story.MapLibreBackgroundRenderer
 import com.meucoach.app.story.MediaStoreGalleryImagePublisher
 import com.meucoach.app.story.OpenFreeMapTileSource
+import com.meucoach.app.story.PhotoStoryExporter
 import com.meucoach.app.story.StoryExportCoordinator
 import com.meucoach.app.story.StoryTileSource
 import com.meucoach.app.story.StoryVideoExporter
@@ -41,6 +43,10 @@ abstract class StoryModule {
     @Binds
     @Singleton
     abstract fun bindArtPngExporter(exporter: CanvasArtPngExporter): ArtPngExporter
+
+    @Binds
+    @Singleton
+    abstract fun bindPhotoStoryExporter(exporter: CanvasPhotoStoryExporter): PhotoStoryExporter
 
     @Binds
     @Singleton

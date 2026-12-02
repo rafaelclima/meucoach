@@ -248,12 +248,15 @@ class StoryArtRendererTest {
         val neon = card(StoryRouteStroke.NEON)
         val dashed = card(StoryRouteStroke.DASHED)
         val dotted = card(StoryRouteStroke.DOTTED)
+        val fine = card(StoryRouteStroke.FINE)
 
         assertThat(neon.sameAs(solid)).isFalse()
         assertThat(dashed.sameAs(solid)).isFalse()
         assertThat(dotted.sameAs(solid)).isFalse()
         assertThat(dotted.sameAs(dashed)).isFalse()
-        listOf(solid, neon, dashed, dotted).forEach { it.recycle() }
+        assertThat(fine.sameAs(solid)).isFalse()
+        assertThat(fine.sameAs(dotted)).isFalse()
+        listOf(solid, neon, dashed, dotted, fine).forEach { it.recycle() }
     }
 
     @Test

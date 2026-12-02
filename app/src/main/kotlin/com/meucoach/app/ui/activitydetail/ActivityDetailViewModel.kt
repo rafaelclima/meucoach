@@ -23,6 +23,7 @@ import com.meucoach.app.story.ArtPngExport
 import com.meucoach.app.story.ArtPngExporter
 import com.meucoach.app.story.ArtRecipeStore
 import com.meucoach.app.story.MapBackgroundRenderer
+import com.meucoach.app.story.PhotoStoryExporter
 import com.meucoach.app.story.StoryBranding
 import com.meucoach.app.story.StoryExportCoordinator
 import com.meucoach.app.story.StoryExportFailureStore
@@ -93,6 +94,7 @@ class ActivityDetailViewModel @Inject constructor(
     internal val artPhotoLoader: ArtPhotoLoader,
     @ApplicationContext internal val appContext: Context,
     private val artPngExporter: ArtPngExporter,
+    private val photoStoryExporter: PhotoStoryExporter,
     private val profilePhotos: com.meucoach.app.profile.ProfilePhotoStore,
     private val timeProvider: TimeProvider,
     private val comparisons: GetSessionComparison,
@@ -118,9 +120,6 @@ class ActivityDetailViewModel @Inject constructor(
 
     /** Guards the studio plan/availability against out-of-order duration changes. */
     private var studioRevision = 0
-
-    /** Target of the last art export, so "Tentar novamente" re-runs it. */
-    private var lastArtExport: ArtExportRequest? = null
 
     /** Last picker URI, so an import failure can retry without reopening the picker. */
     internal var lastPhotoUri: Uri? = null
@@ -388,22 +387,54 @@ class ActivityDetailViewModel @Inject constructor(
 
     /** Compartilhar: render + publish, then the share sheet opens on Done. */
     fun shareArt() {
-        exportArt(forShare = true)
+        artExport.share()
     }
 
     /** Direct Instagram Stories hand-off with the transparent card as a sticker (ADR 0076). */
     fun shareArtToInstagram() {
-        exportArt(forShare = true, target = ArtShareTarget.INSTAGRAM)
+        artExport.share(ArtShareTarget.INSTAGRAM)
     }
 
     /** Salvar: render + publish without opening the share sheet (JPG in photo, PNG transparent). */
     fun saveArtPng() {
-        exportArt(forShare = false)
+        artExport.save()
     }
 
     /** Re-runs the last Compartilhar/Salvar after a failure. */
     fun retryArtExport() {
-        lastArtExport?.let { exportArt(forShare = it.forShare, target = it.target) }
+        artExport.retry()
+    }
+
+    /**
+     * Compartilhar vídeo: renders the foto viva (photo + animated route, HUD
+     * and avatar pin) and opens the share sheet on Done.
+     */
+    fun sharePhotoStory() {
+        photoFilm.share()
+    }
+
+    /** Salvar vídeo: renders the foto viva without opening the share sheet. */
+    fun savePhotoStory() {
+        photoFilm.save()
+    }
+
+    /** Re-runs the last Compartilhar vídeo/Salvar vídeo after a failure. */
+    fun retryPhotoStory() {
+        photoFilm.retry()
+    }
+
+    /** Cancels an in-flight foto viva encode; the Studio goes back to idle. */
+    fun cancelPhotoStory() {
+        photoFilm.cancel()
+    }
+
+    /**
+     * Marks the film share handoff as delivered: the sheet opens once per
+     * Done; rotating, switching tabs or reopening the Studio must not replay
+     * the same Uri.
+     */
+    fun consumePhotoStoryShare() {
+        photoFilm.consumeShare()
     }
 
     /**
@@ -412,77 +443,30 @@ class ActivityDetailViewModel @Inject constructor(
      * the same Uri from the state that lives in the view model.
      */
     fun consumeArtShare() {
-        _uiState.update { state ->
-            val export = state.storyStudio.artExport
-            if (export is ArtExportUiState.Done && export.forShare) {
-                state.copy(storyStudio = state.storyStudio.copy(artExport = ArtExportUiState.Idle))
-            } else {
-                state
-            }
-        }
+        artExport.consumeShare()
     }
 
-    private fun exportArt(forShare: Boolean, target: ArtShareTarget = ArtShareTarget.GENERIC) {
-        val state = _uiState.value
-        val stored = state.activity ?: return
-        val studio = state.storyStudio
-        val plan = studio.artPlan ?: return
-        val ready = studio.artExport !is ArtExportUiState.Exporting && !studio.artPhotoBusy
-        if (!ready) return
-        val recipe = studio.artRecipe
-        // The documented switch persists only the style (format, extras, font,
-        // colors, template, offsets, scale); the photo lives per activity and
-        // ArtRecipeStore normalizes it out.
-        if (studio.artSaveAsDefault) artRecipeStore.save(recipe)
-        lastArtExport = ArtExportRequest(forShare, target)
-        _uiState.update {
-            it.copy(
-                storyStudio = it.storyStudio.copy(
-                    artExport = ArtExportUiState.Exporting(forShare = forShare, target = target),
-                ),
-            )
-        }
-        viewModelScope.launch {
-            val export = artPngExporter.export(
-                plan = plan,
-                localDate = stored.localDate,
-                recipe = recipe,
-                activityId = activityId,
-                forShare = forShare,
-                currentRecipe = { currentActivityState().storyStudio.artRecipe },
-            )
-            _uiState.update { current ->
-                val inFlight = current.storyStudio.artExport as? ArtExportUiState.Exporting ?: return@update current
-                // Only the request that is still on screen may publish its
-                // outcome; a stale response after leaving must not resurrect it.
-                if (inFlight.forShare != forShare || inFlight.target != target) return@update current
-                // P0-3: the control changed while rendering, so the image on
-                // disk no longer matches the recipe the user sees. Discard it.
-                val next = if (current.storyStudio.artRecipe != recipe) {
-                    ArtExportUiState.Stale
-                } else {
-                    when (export) {
-                        is ArtPngExport.Published -> ArtExportUiState.Done(
-                            uri = export.uri,
-                            savedToGallery = export.savedToGallery,
-                            forShare = forShare,
-                            reused = export.reused,
-                            target = target,
-                            shareUri = export.shareUri,
-                        )
+    /** Transparent art state machine; the view model only delegates its entry points. */
+    private val artExport = ArtExportController(
+        scope = viewModelScope,
+        exporter = artPngExporter,
+        artRecipeStore = artRecipeStore,
+        activityId = activityId,
+        studio = { currentActivityState().storyStudio },
+        activity = { currentActivityState().activity },
+        applyStudio = { next -> updateActivityState { it.copy(storyStudio = next) } },
+    )
 
-                        ArtPngExport.Stale -> ArtExportUiState.Stale
-
-                        // The technical detail belongs in the log, never on screen.
-                        is ArtPngExport.Failure -> ArtExportUiState.Error(StoryMessages.ART_EXPORT_FAILED)
-                    }
-                }
-                current.copy(storyStudio = current.storyStudio.copy(artExport = next))
-            }
-        }
-    }
-
-    private data class ArtExportRequest(val forShare: Boolean, val target: ArtShareTarget)
+    /** Foto viva state machine; the view model only delegates its entry points. */
+    private val photoFilm = PhotoFilmExportController(
+        scope = viewModelScope,
+        exporter = photoStoryExporter,
+        artRecipeStore = artRecipeStore,
+        activityId = activityId,
+        studio = { currentActivityState().storyStudio },
+        activity = { currentActivityState().activity },
+        applyStudio = { next -> updateActivityState { it.copy(storyStudio = next) } },
+    )
 
     /**
      * Every real edit invalidates a previous confirmation or error (P1-4).
@@ -490,17 +474,17 @@ class ActivityDetailViewModel @Inject constructor(
      * captured recipe and discards itself if the art changed (P0-3).
      */
     internal fun updateArtRecipe(transform: (ArtRecipe) -> ArtRecipe) {
+        var changed = false
         _uiState.update { state ->
             val current = state.storyStudio.artRecipe
             val next = transform(current)
             if (next == current) return@update state
-            val export = state.storyStudio.artExport
-            state.copy(
-                storyStudio = state.storyStudio.copy(
-                    artRecipe = next,
-                    artExport = if (export is ArtExportUiState.Exporting) export else ArtExportUiState.Idle,
-                ),
-            )
+            changed = true
+            state.copy(storyStudio = state.storyStudio.copy(artRecipe = next))
+        }
+        if (changed) {
+            artExport.onRecipeChanged()
+            photoFilm.onRecipeChanged()
         }
     }
 
@@ -802,6 +786,8 @@ class ActivityDetailViewModel @Inject constructor(
                     .onFailure { Log.w(TAG, "Art photo delete failed", it) }
                 runCatching { artPngExporter.invalidate() }
                     .onFailure { Log.w(TAG, "Art exporter invalidate failed", it) }
+                runCatching { photoStoryExporter.invalidate() }
+                    .onFailure { Log.w(TAG, "Photo story exporter invalidate failed", it) }
             }
             _uiState.update {
                 if (deleted) {

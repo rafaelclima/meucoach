@@ -20,6 +20,8 @@ import com.meucoach.core.domain.story.StoryRecipe
 import com.meucoach.core.domain.story.StoryRenderSpec
 import com.meucoach.core.domain.story.StoryRenderSpecResolver
 import com.meucoach.core.domain.story.StoryRouteStroke
+import com.meucoach.core.domain.story.StoryRouteSurface
+import com.meucoach.core.domain.story.storyStrokeWidths
 import java.io.OutputStream
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -231,23 +233,29 @@ class StoryPosterRenderer(
         }
 
         val stroke = spec.recipe.routeStroke
+        val widths = storyStrokeWidths(stroke, StoryRouteSurface.POSTER)
         when (stroke) {
             StoryRouteStroke.SOLID -> {
                 canvas.drawPath(path, routePaint(palette.accent, 38f, 22))
-                canvas.drawPath(path, routePaint(palette.border, 20f, 170))
-                canvas.drawPath(path, routePaint(palette.accent, 12f, 255))
+                canvas.drawPath(path, routePaint(palette.border, widths.casing, 170))
+                canvas.drawPath(path, routePaint(palette.accent, widths.line, 255))
             }
 
             StoryRouteStroke.NEON -> {
                 canvas.drawPath(path, routePaint(palette.accent, 46f, 45))
                 canvas.drawPath(path, routePaint(palette.accent, 38f, 22))
-                canvas.drawPath(path, routePaint(palette.border, 20f, 170))
-                canvas.drawPath(path, routePaint(palette.accent, 12f, 255))
+                canvas.drawPath(path, routePaint(palette.border, widths.casing, 170))
+                canvas.drawPath(path, routePaint(palette.accent, widths.line, 255))
             }
 
             StoryRouteStroke.DASHED, StoryRouteStroke.DOTTED -> {
-                canvas.drawPath(path, routePaint(palette.border, 20f, 170).applyRouteStroke(stroke, 1f))
-                canvas.drawPath(path, routePaint(palette.accent, 12f, 255).applyRouteStroke(stroke, 1f))
+                canvas.drawPath(path, routePaint(palette.border, widths.casing, 170).applyRouteStroke(stroke, 1f))
+                canvas.drawPath(path, routePaint(palette.accent, widths.line, 255).applyRouteStroke(stroke, 1f))
+            }
+
+            StoryRouteStroke.FINE -> {
+                canvas.drawPath(path, routePaint(palette.border, widths.casing, 170))
+                canvas.drawPath(path, routePaint(palette.accent, widths.line, 255))
             }
         }
         drawTicks(canvas, plan, path)

@@ -144,6 +144,12 @@ fun ActivityDetailScreen(
                 onShareConsumed = viewModel::consumeArtShare,
                 onSave = viewModel::saveArtPng,
                 onRetry = viewModel::retryArtExport,
+                onFilmShareClick = viewModel::sharePhotoStory,
+                onShareFilm = { uri -> shareMedia(context, uri, "video/mp4", "Compartilhar vídeo") },
+                onFilmShareConsumed = viewModel::consumePhotoStoryShare,
+                onFilmSave = viewModel::savePhotoStory,
+                onFilmRetry = viewModel::retryPhotoStory,
+                onFilmCancel = viewModel::cancelPhotoStory,
                 onBackground = viewModel::selectBackground,
                 onScrim = viewModel::selectArtScrim,
                 onTemplate = viewModel::selectTemplate,
@@ -225,6 +231,16 @@ internal data class ArtStudioActions(
     val onBlock: (ArtBlock) -> Unit = {},
     val onNudge: (ArtBlock, Float, Float) -> Unit = { _, _, _ -> },
     val onTextScale: (Int) -> Unit = {},
+    /** Starts the render+publish of Compartilhar vídeo (foto viva). */
+    val onFilmShareClick: () -> Unit = {},
+    /** Opens the share sheet with the published MP4 when the export is Done. */
+    val onShareFilm: (Uri) -> Unit = {},
+    /** Marks the film share handoff as delivered so it never replays. */
+    val onFilmShareConsumed: () -> Unit = {},
+    /** Starts the render+publish of Salvar vídeo (foto viva). */
+    val onFilmSave: () -> Unit = {},
+    val onFilmRetry: () -> Unit = {},
+    val onFilmCancel: () -> Unit = {},
     /** PhotoPicker result; null is a cancel and stays a no-op. */
     val onPickPhoto: (Uri?) -> Unit = {},
     val onRetryPhoto: () -> Unit = {},
@@ -324,9 +340,18 @@ internal fun ActivityDetailContent(
                     }
                     if (state.activity.imported.samples.any { it.latitude != null && it.longitude != null }) {
                         item { ActivityRouteCard(samples = state.activity.imported.samples) }
+                    }
+                    // Vídeo e mapa exigem GPS; a arte usa o plano resumido
+                    // (ADR 0075) e fica disponível sem rota.
+                    if (state.activity.imported.samples.any { it.latitude != null && it.longitude != null } ||
+                        state.storyStudio.artPlan != null
+                    ) {
                         item {
                             StoryCard(
                                 state = state,
+                                hasGps = state.activity.imported.samples.any {
+                                    it.latitude != null && it.longitude != null
+                                },
                                 onOpenStudio = storyActions.onOpen,
                                 onCancelStory = onCancelStory,
                                 onRetryStory = storyActions.onRetry,
@@ -733,6 +758,7 @@ private fun CalibrationCandidateCard(candidate: CalibrationCandidate, onCalibrat
 @Composable
 private fun StoryCard(
     state: ActivityDetailUiState,
+    hasGps: Boolean,
     onOpenStudio: () -> Unit,
     onCancelStory: () -> Unit,
     onRetryStory: () -> Unit,
@@ -743,15 +769,20 @@ private fun StoryCard(
     val colors = McTheme.colors
     McCard {
         Text(
-            text = "Story do treino",
+            text = if (hasGps) "Story do treino" else "Arte do treino",
             style = MaterialTheme.typography.titleMedium,
             color = colors.textPrimary,
         )
         Spacer(modifier = Modifier.height(4.dp))
         Text(
-            text = "Vídeo 9:16 com a rota colorida pela FC, um card por km e um encerramento com distância, " +
-                "ritmo médio e tempo total. O mapa é baixado de uma fonte pública de mapas; " +
-                "nenhuma coordenada exata é enviada.",
+            text = if (hasGps) {
+                "Vídeo 9:16 com a rota colorida pela FC, um card por km e um encerramento com distância, " +
+                    "ritmo médio e tempo total. O mapa é baixado de uma fonte pública de mapas; " +
+                    "nenhuma coordenada exata é enviada."
+            } else {
+                "Card transparente (PNG) ou com sua foto (JPG) com distância, ritmo e tempo. " +
+                    "Sem rota GPS, a arte usa o ícone de corrida no lugar do traçado."
+            },
             style = McTextStyles.caption,
             color = colors.textSecondary,
         )
@@ -764,7 +795,7 @@ private fun StoryCard(
         Spacer(modifier = Modifier.height(14.dp))
         when (val story = state.storyExport) {
             StoryExportUiState.Idle -> McPrimaryButton(
-                text = "Story Studio",
+                text = if (hasGps) "Story Studio" else "Arte Studio",
                 onClick = onOpenStudio,
                 modifier = Modifier
                     .fillMaxWidth()

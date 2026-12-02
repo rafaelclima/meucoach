@@ -5,10 +5,6 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PathMeasure
-import android.graphics.PorterDuff
-import android.graphics.PorterDuffColorFilter
-import android.graphics.Rect
-import android.graphics.RectF
 import android.graphics.Typeface
 import androidx.core.graphics.PathParser
 import com.meucoach.app.story.render.applyRouteStroke
@@ -23,9 +19,10 @@ import com.meucoach.core.domain.story.StoryPlan
 import com.meucoach.core.domain.story.StoryRenderSpec
 import com.meucoach.core.domain.story.StoryRenderSpecResolver
 import com.meucoach.core.domain.story.StoryRouteStroke
+import com.meucoach.core.domain.story.StoryRouteSurface
+import com.meucoach.core.domain.story.storyStrokeWidths
 import java.io.OutputStream
 import java.time.LocalDate
-import kotlin.math.max
 
 /**
  * Route card renderer (ADR 0058/0060), extended by the photo studio (ADR
@@ -111,18 +108,20 @@ class StoryArtRenderer(
             scrim = recipe.scrim,
         )
         if (recipe.background == ArtBackgroundMode.PHOTO) {
-            photoBitmap?.let { drawPhoto(canvas, it, width, height) }
-            layout.scrims.forEach { drawScrim(canvas, it, scale) }
+            photoBitmap?.let { canvas.drawArtPhoto(it, width, height) }
+            layout.scrims.forEach { canvas.drawArtScrim(it, scale) }
         }
-        drawBrand(canvas, layout.brand, scale)
-        drawText(canvas, layout.distance.label, withAlpha(recipe.textColor.argb, LABEL_ALPHA), scale)
-        drawText(canvas, layout.distance.number, recipe.textColor.argb, scale)
-        layout.distance.unit?.let { drawText(canvas, it, recipe.textColor.argb, scale) }
-        drawText(canvas, layout.paceTime.paceLabel, withAlpha(recipe.textColor.argb, LABEL_ALPHA), scale)
-        drawText(canvas, layout.paceTime.paceValue, recipe.textColor.argb, scale)
-        drawText(canvas, layout.paceTime.timeLabel, withAlpha(recipe.textColor.argb, LABEL_ALPHA), scale)
-        drawText(canvas, layout.paceTime.timeValue, recipe.textColor.argb, scale)
-        layout.extras?.let { drawText(canvas, it.line, withAlpha(recipe.textColor.argb, LABEL_ALPHA), scale) }
+        canvas.drawArtBrand(layout.brand, logoBitmap, recipe.textColor.argb, scale, typeface)
+        canvas.drawArtText(layout.distance.label, withAlpha(recipe.textColor.argb, LABEL_ALPHA), scale, typeface)
+        canvas.drawArtText(layout.distance.number, recipe.textColor.argb, scale, typeface)
+        layout.distance.unit?.let { canvas.drawArtText(it, recipe.textColor.argb, scale, typeface) }
+        canvas.drawArtText(layout.paceTime.paceLabel, withAlpha(recipe.textColor.argb, LABEL_ALPHA), scale, typeface)
+        canvas.drawArtText(layout.paceTime.paceValue, recipe.textColor.argb, scale, typeface)
+        canvas.drawArtText(layout.paceTime.timeLabel, withAlpha(recipe.textColor.argb, LABEL_ALPHA), scale, typeface)
+        canvas.drawArtText(layout.paceTime.timeValue, recipe.textColor.argb, scale, typeface)
+        layout.extras?.let {
+            canvas.drawArtText(it.line, withAlpha(recipe.textColor.argb, LABEL_ALPHA), scale, typeface)
+        }
         if (spec.plan.route.points.size >= 2) {
             drawRoute(canvas, spec.plan, layout.route, recipe.routeColor.argb, scale)
         } else {
@@ -146,53 +145,6 @@ class StoryArtRenderer(
         )
     }
 
-    private fun drawBrand(canvas: Canvas, brand: ArtBrandLayout, scale: Float) {
-        val logo = logoBitmap
-        val logoBounds = brand.logoBounds
-        if (logo != null && logoBounds != null) {
-            val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply {
-                colorFilter = PorterDuffColorFilter(recipe.textColor.argb, PorterDuff.Mode.SRC_IN)
-            }
-            canvas.drawBitmap(logo, null, logoBounds.toRectF(scale), paint)
-        } else {
-            brand.text?.let { drawText(canvas, it, recipe.textColor.argb, scale) }
-        }
-    }
-
-    private fun drawText(canvas: Canvas, layout: ArtTextLayout, color: Int, scale: Float) {
-        val paint = storyTextPaint(color, layout.size * scale, typeface, layout.bold).apply {
-            textAlign = when (layout.align) {
-                ArtTextAlign.LEFT -> Paint.Align.LEFT
-                ArtTextAlign.CENTER -> Paint.Align.CENTER
-                ArtTextAlign.RIGHT -> Paint.Align.RIGHT
-            }
-        }
-        canvas.drawText(layout.text, layout.x * scale, layout.baseline * scale, paint)
-    }
-
-    /** Full-bleed cover: the loader already cropped to the format, this only guards rounding. */
-    private fun drawPhoto(canvas: Canvas, bitmap: Bitmap, width: Float, height: Float) {
-        val cover = max(width / bitmap.width, height / bitmap.height)
-        val sourceWidth = width / cover
-        val sourceHeight = height / cover
-        val sourceLeft = (bitmap.width - sourceWidth) / 2f
-        val sourceTop = (bitmap.height - sourceHeight) / 2f
-        val source = Rect(
-            sourceLeft.toInt(),
-            sourceTop.toInt(),
-            (sourceLeft + sourceWidth).toInt(),
-            (sourceTop + sourceHeight).toInt(),
-        )
-        val destination = RectF(0f, 0f, width, height)
-        canvas.drawBitmap(bitmap, source, destination, Paint(Paint.FILTER_BITMAP_FLAG))
-    }
-
-    private fun drawScrim(canvas: Canvas, scrim: ArtRect, scale: Float) {
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ArtScrim.argb }
-        val radius = ArtScrim.RADIUS * scale
-        canvas.drawRoundRect(scrim.toRectF(scale), radius, radius, paint)
-    }
-
     private fun extraValue(spec: StoryRenderSpec, extra: StoryExtra, localDate: LocalDate?): String? {
         val resolved = spec.closing.firstOrNull { it.id == extra.name && it.isAvailable } ?: return null
         // The art keeps its own date copy; the catalog one belongs to the video.
@@ -209,6 +161,7 @@ class StoryArtRenderer(
         }
 
         val stroke = recipe.routeStroke
+        val widths = storyStrokeWidths(stroke, StoryRouteSurface.ART)
         if (stroke == StoryRouteStroke.NEON) {
             canvas.drawPath(
                 path,
@@ -217,12 +170,12 @@ class StoryArtRenderer(
         }
         canvas.drawPath(
             path,
-            routePaint(withAlpha(ROUTE_CASING, ROUTE_CASING_ALPHA), CASING_WIDTH * scale)
+            routePaint(withAlpha(ROUTE_CASING, ROUTE_CASING_ALPHA), widths.casing * scale)
                 .applyRouteStroke(stroke, scale),
         )
         canvas.drawPath(
             path,
-            routePaint(routeColor, ROUTE_WIDTH * scale).applyRouteStroke(stroke, scale),
+            routePaint(routeColor, widths.line * scale).applyRouteStroke(stroke, scale),
         )
         drawMarker(canvas, path, atStart = true, color = recipe.textColor.argb, scale = scale)
         drawMarker(canvas, path, atStart = false, color = ArtColor.CORAL.argb, scale = scale)
@@ -280,15 +233,6 @@ class StoryArtRenderer(
         it.id == essential.name
     }
 
-    private fun withAlpha(color: Int, alpha: Int): Int = (color and 0x00FFFFFF) or (alpha shl 24)
-
-    private fun ArtRect.toRectF(scale: Float): RectF = RectF(
-        left * scale,
-        top * scale,
-        right * scale,
-        bottom * scale,
-    )
-
     companion object {
         /** Fixed dark shell under the route so it reads on any photo (ADR 0058 §5.2). */
         const val ROUTE_CASING = 0xFF08090B.toInt()
@@ -297,8 +241,6 @@ class StoryArtRenderer(
         /** Halo of the neon stroke: wider than the shell so it stays visible around it. */
         private const val NEON_GLOW_ALPHA = 70
         private const val NEON_GLOW_WIDTH = 44f
-        private const val CASING_WIDTH = 30f
-        private const val ROUTE_WIDTH = 14f
         private const val LABEL_ALPHA = 178
         private const val JPG_QUALITY = 92
 

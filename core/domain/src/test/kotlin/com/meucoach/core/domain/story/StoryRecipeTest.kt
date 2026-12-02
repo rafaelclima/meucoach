@@ -210,12 +210,13 @@ class StoryRecipeTest {
     }
 
     @Test
-    fun `route strokes are the four documented styles`() {
+    fun `route strokes are the five documented styles`() {
         assertThat(StoryRouteStroke.entries).containsExactly(
             StoryRouteStroke.SOLID,
             StoryRouteStroke.NEON,
             StoryRouteStroke.DASHED,
             StoryRouteStroke.DOTTED,
+            StoryRouteStroke.FINE,
         )
     }
 

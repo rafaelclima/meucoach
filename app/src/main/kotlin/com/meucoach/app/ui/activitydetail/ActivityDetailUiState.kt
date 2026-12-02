@@ -31,6 +31,38 @@ sealed interface StoryExportUiState {
 enum class ArtShareTarget { GENERIC, INSTAGRAM }
 
 /**
+ * Sync export of the foto viva video (ADR 0062 §7): photo background with the
+ * animated route, HUD and avatar pin as a 9:16 MP4. Foreground like the art
+ * (no Worker): the Studio stays open, the CTA shows progress and the failure
+ * comes back inline with a retry. Cancellation returns to Idle silently.
+ */
+sealed interface PhotoFilmExportUiState {
+    data object Idle : PhotoFilmExportUiState
+
+    /** One render+encode in flight; the CTAs disable themselves. */
+    data class Exporting(val progress: Float, val forShare: Boolean) : PhotoFilmExportUiState
+
+    data class Done(
+        val uri: Uri,
+        val savedToGallery: Boolean,
+        /** True when this export was requested by Compartilhar. */
+        val forShare: Boolean,
+        val reused: Boolean,
+        /** Still of the finished frame, published as the video cover. */
+        val coverUri: Uri? = null,
+    ) : PhotoFilmExportUiState
+
+    /**
+     * The recipe or photo changed while the render was in flight. The video no
+     * longer matches what the screen shows, so it was discarded instead of
+     * shared.
+     */
+    data object Stale : PhotoFilmExportUiState
+
+    data class Error(val message: String) : PhotoFilmExportUiState
+}
+
+/**
  * Sync export of the transparent art card (ADR 0058 §2.7): the Studio stays
  * open, the CTA shows busy and the failure comes back inline with a retry.
  */
@@ -101,6 +133,8 @@ data class StoryStudioUiState(
     val artSaveAsDefault: Boolean = true,
     /** State of the last Compartilhar/Salvar of the art tab. */
     val artExport: ArtExportUiState = ArtExportUiState.Idle,
+    /** State of the last Compartilhar vídeo/Salvar vídeo of the foto viva. */
+    val photoFilm: PhotoFilmExportUiState = PhotoFilmExportUiState.Idle,
     /** Block selected for the accessible nudge controls. */
     val artSelectedBlock: ArtBlock = ArtBlock.DISTANCE,
     /** True while an import/crop/remove/toggle touches the photo store. */

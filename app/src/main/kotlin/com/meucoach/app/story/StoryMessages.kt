@@ -19,4 +19,7 @@ object StoryMessages {
 
     /** Render/publish failure of the art card; the technical detail stays in the log. */
     const val ART_EXPORT_FAILED = "Não foi possível gerar a imagem da arte. Tente novamente."
+
+    /** Render/publish failure of the foto viva video; the technical detail stays in the log. */
+    const val FILM_EXPORT_FAILED = "Não foi possível gerar o vídeo da foto viva. Tente novamente."
 }

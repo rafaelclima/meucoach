@@ -15,7 +15,7 @@ import com.meucoach.core.domain.story.StoryRouteStroke
  */
 internal fun Paint.applyRouteStroke(stroke: StoryRouteStroke, scale: Float, phase: Float = 0f): Paint = apply {
     pathEffect = when (stroke) {
-        StoryRouteStroke.SOLID, StoryRouteStroke.NEON -> null
+        StoryRouteStroke.SOLID, StoryRouteStroke.NEON, StoryRouteStroke.FINE -> null
 
         StoryRouteStroke.DASHED -> DashPathEffect(
             floatArrayOf(DASH_ON * scale, DASH_OFF * scale),
@@ -32,7 +32,7 @@ internal fun Paint.applyRouteStroke(stroke: StoryRouteStroke, scale: Float, phas
 /** Phase that continues the dash pattern at [distance] along the full route. */
 internal fun routeStrokePhase(stroke: StoryRouteStroke, scale: Float, distance: Float): Float {
     val period = when (stroke) {
-        StoryRouteStroke.SOLID, StoryRouteStroke.NEON -> return 0f
+        StoryRouteStroke.SOLID, StoryRouteStroke.NEON, StoryRouteStroke.FINE -> return 0f
         StoryRouteStroke.DASHED -> (DASH_ON + DASH_OFF) * scale
         StoryRouteStroke.DOTTED -> (DOT_ON + DOT_OFF) * scale
     }

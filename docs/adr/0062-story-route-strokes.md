@@ -21,7 +21,7 @@ O usuário 0 pediu escolha de traçado no vídeo, na arte transparente e na imag
 
 ## 2. Decisão
 
-### 2.1 Catálogo fechado de quatro estilos
+### 2.1 Catálogo fechado de cinco estilos
 
 `core:domain` ganha `StoryRouteStroke`:
 
@@ -31,6 +31,7 @@ O usuário 0 pediu escolha de traçado no vídeo, na arte transparente e na imag
 | `NEON` | halo suave atrás da linha | mapa escuro e foto |
 | `DASHED` | travessões com casca | arte/foto, leitura editorial |
 | `DOTTED` | pontos redondos com casca | arte/foto, visual minimalista |
+| `FINE` | linha fina contínua com casca estreita, estilo Strava | foto (adendo 02/12/2026); disponível em todos os outputs |
 
 O catálogo é fechado. Gradiente ao longo do path, espessura variável (tapered), setas de direção e linhas animadas por shader ficam fora desta decisão: exigem mais mudanças no renderer e nos goldens, sem ganho proporcional no MVP.
 
@@ -52,7 +53,8 @@ O catálogo é fechado. Gradiente ao longo do path, espessura variável (tapered
 - **Vídeo:** casca e base recebem o mesmo padrão do trecho percorrido; em tracejado/pontilhado a casca não vira uma linha escura contínua. O neon adiciona halo apenas no trecho percorrido, preservando o spotlight e as zonas.
 - **Fase do tracejado:** `StoryRoutePainter` calcula a fase a partir da distância já percorrida em cada run de zona, para o padrão continuar em vez de reiniciar em cada fronteira.
 - **Arte/foto:** casca e linha recebem o mesmo `PathEffect`; neon desenha um halo mais largo antes da casca. Marcadores de início/fim e ticks de km continuam iguais.
-- **Pôster:** sólido mantém a composição atual; neon ganha halo extra; tracejado/pontilhado desenham casca e linha com o mesmo padrão, sem halo contínuo.
+- **Pôster:** sólido mantém a composição atual; neon ganha halo extra; tracejado/pontilhado desenham casca e linha com o mesmo padrão, sem halo contínuo; fino desenha só casca estreita + linha, sem halo.
+- **Larguras (adendo 02/12/2026, calibrado com uso real em voltas):** `storyStrokeWidths(stroke, surface)` no domínio (`StoryStrokeWidths.kt`) é a única fonte — vídeo 19/10/11, arte 30/14, pôster 20/12 para os quatro originais (inalterados); `FINE` é hairline (vídeo 5/2.5, arte 6/3, pôster 5/3) com a casca mínima mantida para leitura sobre foto clara; voltas próximas voltam a ler como fios separados.
 
 ### 2.5 Persistência
 
@@ -63,7 +65,7 @@ O catálogo é fechado. Gradiente ao longo do path, espessura variável (tapered
 
 ### 2.6 UI
 
-- Aba **Vídeo:** card “ROTA · Traçado” com quatro pills de 48 dp, tag `story-route-stroke-*`, legenda que descreve o estilo selecionado.
+- Aba **Vídeo:** card “ROTA · Traçado” com cinco pills de 48 dp, tag `story-route-stroke-*`, legenda que descreve o estilo selecionado.
 - Aba **Arte:** seção “ESTILO DO TRAÇADO” dentro do card de cores, tags `art-route-stroke-*`.
 - TalkBack anuncia nome + estado selecionado; a seleção não depende só de cor. O estilo entra no `produceState` da prévia, então muda ao toque.
 - O resumo textual existente não ganhou o estilo para não alongar a linha; o estado fica visível nas pills e na prévia.
@@ -86,14 +88,14 @@ O catálogo é fechado. Gradiente ao longo do path, espessura variável (tapered
 
 **Boas**
 
-- Quatro estilos com um único enum e uma única receita; preview, vídeo, arte e pôster não divergem.
+- Cinco estilos com um único enum e uma única receita; preview, vídeo, arte e pôster não divergem.
 - Zero dependência nova; o desenho continua em Canvas e determinístico.
 - Codecs compatíveis com receitas antigas; jobs do WorkManager antigos continuam decodificando.
 - Testes de renderer provam que cada estilo produz pixels distintos; UI cobre seleção e TalkBack.
 
 **Ruins / limites**
 
-- Mais quatro entradas de UI e quatro tags de teste; o Studio fica um pouco mais longo.
+- Mais cinco entradas de UI e cinco tags de teste; o Studio fica um pouco mais longo.
 - Tracejado/pontilhado sobre mapa perdem parte da leitura de “progresso” do vídeo; a cor e os ticks continuam compensando.
 - O neon depende de alpha e pode ficar mais sutil no reencode do Instagram; a validação visual no aparelho é gate.
 - A arte transparente não promete contraste AA sobre qualquer foto; o aviso existente continua valendo.
@@ -116,5 +118,16 @@ O catálogo é fechado. Gradiente ao longo do path, espessura variável (tapered
 
 - `./gradlew :core:domain:test` e `:app:testDebugUnitTest` verdes.
 - `./gradlew :app:verifyRoborazziDebug --tests "*Art*"` e `...StoryStudioScreenshotTest` verdes; goldens novos revisados.
-- `StoryArtRendererTest`, `StoryFrameRendererTest` e `StoryPosterRendererTest` comparam os quatro estilos com `Bitmap.sameAs`.
+- `StoryArtRendererTest`, `StoryFrameRendererTest` e `StoryPosterRendererTest` comparam os cinco estilos com `Bitmap.sameAs`.
 - Sem dados reais no diff; sem permissão nova; sem rede nova.
+
+## 7. Adendo — `FINE` e tempo decorrido da foto viva (02/12/2026)
+
+A pedido do usuário 0 para a futura foto viva (foto + rota animada + HUD mínimo):
+
+- `StoryRouteStroke.FINE`: linha fina contínua estilo Strava, disponível em **todos** os outputs por decisão do usuário (não só na foto). Sem `PathEffect` (sólido) e fase zero, como `SOLID`/`NEON`.
+- `StoryElapsedCalculator.elapsedSecAt(plan, progress)`: tempo decorrido da atividade num progresso da rota, por soma dos paces dos splits com interpolação linear; sem splits, fração proporcional da duração total. Base do HUD “km atual + tempo” da foto viva.
+- Codecs sem bump: o stroke é serializado pelo nome e o fallback para desconhecido continua `SOLID`, então receitas antigas decodificam e `FINE` faz round-trip.
+- Golden `story-studio-route-strokes-dark.png` regravado (só o pill “Fino” novo, revisado no compare).
+- Fatia 2b (02/12, com export): `StoryMp4Encoder` extraído verbatim do vídeo com mapa (mesmo loop, goldens intactos); `PhotoStoryExporter` foreground com reuse/stale/cancel e capa PNG; `PhotoFilmExportUiState` + `PhotoFilmExportController` e `ArtExportController` extraídos do VM; card “Foto viva” na aba Arte (`VÍDEO 9:16`, `photo-film-*`, sem GPS avisa, sem foto pede foto).
+- Fatia 2a (02/12, sem export): `PhotoStoryTimeline` + `PhotoStoryFrameRenderer` (foto 9:16 + composição estática idêntica à arte + rota parcial + pin + HUD `KM · mm:ss` só durante a animação); pin e estáticos extraídos para reuso single-source (`StoryAvatarPin`, `StoryArtDraw`); 3 goldens `photo-story-{mid,final,fine}.png` revisados.

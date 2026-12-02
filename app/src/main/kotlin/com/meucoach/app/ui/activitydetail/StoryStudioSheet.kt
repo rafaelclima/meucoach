@@ -205,7 +205,12 @@ internal fun StoryStudioContent(
     artActions: ArtStudioActions = ArtStudioActions(),
 ) {
     val colors = McTheme.colors
-    var tab by rememberSaveable { mutableStateOf(StoryStudioTab.VIDEO) }
+    // Sem GPS o vídeo fica indisponível; abre direto na arte (ADR 0075).
+    var tab by rememberSaveable(state.plan == null && state.artPlan != null) {
+        mutableStateOf(
+            if (state.plan == null && state.artPlan != null) StoryStudioTab.ART else StoryStudioTab.VIDEO,
+        )
+    }
     val largeFont = LocalDensity.current.fontScale >= 1.5f
     val videoScroll = rememberScrollState()
     val artScroll = rememberScrollState()

@@ -556,6 +556,8 @@ class ArtPngExportTest {
         override fun publish(file: File): ImagePublishResult = error("Permission denied")
 
         override fun publishJpg(file: File): ImagePublishResult = error("Permission denied")
+
+        override fun publishVideo(file: File): ImagePublishResult = error("Permission denied")
     }
 
     private companion object {

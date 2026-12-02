@@ -6,12 +6,13 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PathMeasure
 import android.graphics.RadialGradient
-import android.graphics.RectF
 import android.graphics.Shader
 import com.meucoach.app.story.StoryMapSnapshot
 import com.meucoach.app.story.StoryMotion
 import com.meucoach.core.domain.story.StoryPlan
 import com.meucoach.core.domain.story.StoryRouteStroke
+import com.meucoach.core.domain.story.StoryRouteSurface
+import com.meucoach.core.domain.story.storyStrokeWidths
 
 /**
  * Stroke styling of the story route: casing, base, traveled zones, km ticks,
@@ -34,6 +35,7 @@ internal class StoryRoutePainter(
         val palette = scope.palette
         val overlayScale = frame.overlayScale
         val side = frame.square.side
+        val widths = storyStrokeWidths(stroke, StoryRouteSurface.VIDEO)
         val routePath = Path()
         for (index in 0 until route.size) {
             val point = route.pointAt(index)
@@ -49,7 +51,7 @@ internal class StoryRoutePainter(
         if (route.hasMap) {
             val casing = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
-                strokeWidth = 19f * overlayScale
+                strokeWidth = widths.casing * overlayScale
                 strokeCap = Paint.Cap.ROUND
                 strokeJoin = Paint.Join.ROUND
                 color = palette.mapCasing
@@ -60,7 +62,7 @@ internal class StoryRoutePainter(
         }
         val base = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
-            strokeWidth = 10f * overlayScale
+            strokeWidth = widths.line * overlayScale
             strokeCap = Paint.Cap.ROUND
             strokeJoin = Paint.Join.ROUND
             color = if (route.hasMap) palette.mapBaseRoute else palette.textTertiary
@@ -112,53 +114,11 @@ internal class StoryRoutePainter(
     }
 
     /**
-     * Profile photo as the moving pin. A circular badge with an accent ring and
-     * a small pointer keeps the runner visible at 1080×1920 without covering
-     * the route; the size is kept in screen space by [scale].
+     * Profile photo as the moving pin. The drawing lives in [drawAvatarPin]
+     * so the foto viva reuses the same badge.
      */
     fun drawAvatarPin(canvas: Canvas, x: Float, y: Float, scale: Float) {
-        val avatar = avatarBitmap ?: return
-        val palette = scope.palette
-        val radius = 38f * scale
-        val centerY = y - radius - 9f * scale
-
-        val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = palette.accent
-            alpha = 55
-        }
-        canvas.drawCircle(x, centerY, radius + 14f * scale, glow)
-
-        val pointer = Path().apply {
-            moveTo(x - 9f * scale, centerY + radius - 2f * scale)
-            lineTo(x + 9f * scale, centerY + radius - 2f * scale)
-            lineTo(x, y)
-            close()
-        }
-        canvas.drawPath(
-            pointer,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = palette.mapCasing
-                alpha = 225
-            },
-        )
-        canvas.drawCircle(
-            x,
-            centerY,
-            radius + 5f * scale,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply { color = palette.accent },
-        )
-
-        canvas.save()
-        canvas.clipPath(
-            Path().apply { addCircle(x, centerY, radius, Path.Direction.CW) },
-        )
-        canvas.drawBitmap(
-            avatar,
-            null,
-            RectF(x - radius, centerY - radius, x + radius, centerY + radius),
-            Paint(Paint.FILTER_BITMAP_FLAG),
-        )
-        canvas.restore()
+        canvas.drawAvatarPin(avatarBitmap, x, y, scale, scope.palette.accent, scope.palette.mapCasing)
     }
 
     /** Paints the traveled part of the route with the zone measured on that stretch. */
@@ -174,7 +134,8 @@ internal class StoryRoutePainter(
         if (plan.zoneRuns.isEmpty()) {
             val traveled = Path()
             measure.getSegment(0f, measure.length * progress, traveled, true)
-            val paint = routePaint(scope.palette.accent, overlayScale)
+            val widths = storyStrokeWidths(stroke, StoryRouteSurface.VIDEO)
+            val paint = routePaint(scope.palette.accent, overlayScale, widths.traveled)
                 .applyRouteStroke(stroke, overlayScale)
             drawTraveledGlow(canvas, traveled, scope.palette.accent, overlayScale, stroke)
             canvas.drawPath(traveled, paint)
@@ -193,7 +154,8 @@ internal class StoryRoutePainter(
             )
             val color = scope.palette.zoneColor(run.zone)
             val phase = routeStrokePhase(stroke, overlayScale, measure.length * run.startProgress)
-            val paint = routePaint(color, overlayScale).applyRouteStroke(stroke, overlayScale, phase)
+            val widths = storyStrokeWidths(stroke, StoryRouteSurface.VIDEO)
+            val paint = routePaint(color, overlayScale, widths.traveled).applyRouteStroke(stroke, overlayScale, phase)
             drawTraveledGlow(canvas, segment, color, overlayScale, stroke)
             canvas.drawPath(segment, paint)
         }
@@ -261,12 +223,13 @@ internal class StoryRoutePainter(
         canvas.drawCircle(x, y, radius, Paint(Paint.ANTI_ALIAS_FLAG).apply { this.shader = shader })
     }
 
-    private fun routePaint(color: Int, scale: Float, alpha: Float = 1f): Paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeWidth = 11f * scale
-        strokeCap = Paint.Cap.ROUND
-        strokeJoin = Paint.Join.ROUND
-        this.color = color
-        this.alpha = (255 * alpha).toInt().coerceIn(0, 255)
-    }
+    private fun routePaint(color: Int, scale: Float, width: Float, alpha: Float = 1f): Paint =
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = width * scale
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+            this.color = color
+            this.alpha = (255 * alpha).toInt().coerceIn(0, 255)
+        }
 }

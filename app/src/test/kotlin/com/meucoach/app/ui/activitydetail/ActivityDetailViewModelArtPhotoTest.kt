@@ -16,6 +16,8 @@ import com.meucoach.app.story.ArtPngExport
 import com.meucoach.app.story.ArtPngExporter
 import com.meucoach.app.story.ArtRecipeStore
 import com.meucoach.app.story.MapBackgroundRenderer
+import com.meucoach.app.story.PhotoStoryExport
+import com.meucoach.app.story.PhotoStoryExporter
 import com.meucoach.app.story.StoryExportCoordinator
 import com.meucoach.app.story.StoryExportFailureStore
 import com.meucoach.app.story.StoryIntroStore
@@ -586,11 +588,187 @@ class ActivityDetailViewModelArtPhotoTest {
         assertThat(instagram.target).isEqualTo(ArtShareTarget.INSTAGRAM)
     }
 
+    @Test
+    fun `photo film share publishes and consumes once`() = runBlocking<Unit> {
+        repository.saveImportedActivity(gpsActivity(), "sha")
+        val filmExporter = FakePhotoStoryExporter()
+        val viewModel = viewModel("activity-1", filmExporter = filmExporter)
+        viewModel.uiState.first { !it.isLoading }
+        viewModel.pickPhoto(uriFor(jpegBytes(64, 48)))
+        viewModel.uiState.first {
+            it.storyStudio.artRecipe.photo != null && !it.storyStudio.artPhotoBusy
+        }
+
+        viewModel.sharePhotoStory()
+        val done = viewModel.uiState.first { it.storyStudio.photoFilm is PhotoFilmExportUiState.Done }
+            .storyStudio.photoFilm as PhotoFilmExportUiState.Done
+
+        assertThat(done.forShare).isTrue()
+        assertThat(done.uri).isEqualTo(Uri.parse("content://media/external/video/1"))
+        assertThat(filmExporter.exports).hasSize(1)
+        assertThat(filmExporter.exports.single().first).isTrue()
+
+        viewModel.consumePhotoStoryShare()
+        assertThat(viewModel.uiState.value.storyStudio.photoFilm)
+            .isEqualTo(PhotoFilmExportUiState.Idle)
+    }
+
+    @Test
+    fun `photo film save publishes without opening the share`() = runBlocking<Unit> {
+        repository.saveImportedActivity(gpsActivity(), "sha")
+        val filmExporter = FakePhotoStoryExporter()
+        val viewModel = viewModel("activity-1", filmExporter = filmExporter)
+        viewModel.uiState.first { !it.isLoading }
+        viewModel.pickPhoto(uriFor(jpegBytes(64, 48)))
+        viewModel.uiState.first {
+            it.storyStudio.artRecipe.photo != null && !it.storyStudio.artPhotoBusy
+        }
+
+        viewModel.savePhotoStory()
+        val done = viewModel.uiState.first { it.storyStudio.photoFilm is PhotoFilmExportUiState.Done }
+            .storyStudio.photoFilm as PhotoFilmExportUiState.Done
+
+        assertThat(done.forShare).isFalse()
+        assertThat(filmExporter.exports.single().first).isFalse()
+    }
+
+    @Test
+    fun `photo film reports progress while rendering`() = runBlocking<Unit> {
+        repository.saveImportedActivity(gpsActivity(), "sha")
+        val filmExporter = FakePhotoStoryExporter()
+        filmExporter.gate = kotlinx.coroutines.CompletableDeferred()
+        val viewModel = viewModel("activity-1", filmExporter = filmExporter)
+        viewModel.uiState.first { !it.isLoading }
+        viewModel.pickPhoto(uriFor(jpegBytes(64, 48)))
+        viewModel.uiState.first {
+            it.storyStudio.artRecipe.photo != null && !it.storyStudio.artPhotoBusy
+        }
+
+        viewModel.sharePhotoStory()
+        val exporting = viewModel.uiState.first {
+            (it.storyStudio.photoFilm as? PhotoFilmExportUiState.Exporting)?.progress == 0.5f
+        }.storyStudio.photoFilm as PhotoFilmExportUiState.Exporting
+
+        assertThat(exporting.progress).isEqualTo(0.5f)
+        filmExporter.gate?.complete(Unit)
+        viewModel.uiState.first { it.storyStudio.photoFilm is PhotoFilmExportUiState.Done }
+    }
+
+    @Test
+    fun `photo film without a route stays idle`() = runBlocking<Unit> {
+        repository.saveImportedActivity(treadmillActivity(), "sha")
+        val filmExporter = FakePhotoStoryExporter()
+        val viewModel = viewModel("activity-1", filmExporter = filmExporter)
+        viewModel.uiState.first { !it.isLoading }
+        viewModel.pickPhoto(uriFor(jpegBytes(64, 48)))
+        viewModel.uiState.first {
+            it.storyStudio.artRecipe.photo != null && !it.storyStudio.artPhotoBusy
+        }
+
+        viewModel.sharePhotoStory()
+
+        assertThat(viewModel.uiState.value.storyStudio.photoFilm)
+            .isEqualTo(PhotoFilmExportUiState.Idle)
+        assertThat(filmExporter.exports).isEmpty()
+    }
+
+    @Test
+    fun `photo film without a photo stays idle`() = runBlocking<Unit> {
+        repository.saveImportedActivity(gpsActivity(), "sha")
+        val filmExporter = FakePhotoStoryExporter()
+        val viewModel = viewModel("activity-1", filmExporter = filmExporter)
+        viewModel.uiState.first { !it.isLoading }
+
+        viewModel.sharePhotoStory()
+
+        assertThat(viewModel.uiState.value.storyStudio.photoFilm)
+            .isEqualTo(PhotoFilmExportUiState.Idle)
+        assertThat(filmExporter.exports).isEmpty()
+    }
+
+    @Test
+    fun `photo film error surfaces and retry succeeds`() = runBlocking<Unit> {
+        repository.saveImportedActivity(gpsActivity(), "sha")
+        val filmExporter = FakePhotoStoryExporter()
+        val viewModel = viewModel("activity-1", filmExporter = filmExporter)
+        viewModel.uiState.first { !it.isLoading }
+        viewModel.pickPhoto(uriFor(jpegBytes(64, 48)))
+        viewModel.uiState.first {
+            it.storyStudio.artRecipe.photo != null && !it.storyStudio.artPhotoBusy
+        }
+
+        filmExporter.result = PhotoStoryExport.Failure("boom")
+        viewModel.sharePhotoStory()
+        val error = viewModel.uiState.first { it.storyStudio.photoFilm is PhotoFilmExportUiState.Error }
+            .storyStudio.photoFilm as PhotoFilmExportUiState.Error
+        assertThat(error.message).isEqualTo(com.meucoach.app.story.StoryMessages.FILM_EXPORT_FAILED)
+
+        filmExporter.result = PhotoStoryExport.Published(
+            uri = Uri.parse("content://media/external/video/1"),
+            savedToGallery = true,
+            reused = false,
+        )
+        viewModel.retryPhotoStory()
+        viewModel.uiState.first { it.storyStudio.photoFilm is PhotoFilmExportUiState.Done }
+    }
+
+    @Test
+    fun `photo film stale discards when the recipe changes mid-flight`() = runBlocking<Unit> {
+        repository.saveImportedActivity(gpsActivity(), "sha")
+        val filmExporter = FakePhotoStoryExporter()
+        filmExporter.gate = kotlinx.coroutines.CompletableDeferred()
+        val viewModel = viewModel("activity-1", filmExporter = filmExporter)
+        viewModel.uiState.first { !it.isLoading }
+        viewModel.pickPhoto(uriFor(jpegBytes(64, 48)))
+        viewModel.uiState.first {
+            it.storyStudio.artRecipe.photo != null && !it.storyStudio.artPhotoBusy
+        }
+
+        viewModel.sharePhotoStory()
+        viewModel.uiState.first { it.storyStudio.photoFilm is PhotoFilmExportUiState.Exporting }
+        viewModel.selectTemplate(ArtTemplate.BOTTOM)
+        filmExporter.gate?.complete(Unit)
+        viewModel.uiState.first { it.storyStudio.photoFilm is PhotoFilmExportUiState.Stale }
+    }
+
+    @Test
+    fun `photo film cancel returns to idle`() = runBlocking<Unit> {
+        repository.saveImportedActivity(gpsActivity(), "sha")
+        val filmExporter = FakePhotoStoryExporter()
+        filmExporter.gate = kotlinx.coroutines.CompletableDeferred()
+        val viewModel = viewModel("activity-1", filmExporter = filmExporter)
+        viewModel.uiState.first { !it.isLoading }
+        viewModel.pickPhoto(uriFor(jpegBytes(64, 48)))
+        viewModel.uiState.first {
+            it.storyStudio.artRecipe.photo != null && !it.storyStudio.artPhotoBusy
+        }
+
+        viewModel.sharePhotoStory()
+        viewModel.uiState.first { it.storyStudio.photoFilm is PhotoFilmExportUiState.Exporting }
+        viewModel.cancelPhotoStory()
+
+        viewModel.uiState.first { it.storyStudio.photoFilm is PhotoFilmExportUiState.Idle }
+    }
+
+    @Test
+    fun `delete invalidates the film exporter`() = runBlocking<Unit> {
+        repository.saveImportedActivity(gpsActivity(), "sha")
+        val filmExporter = FakePhotoStoryExporter()
+        val viewModel = viewModel("activity-1", filmExporter = filmExporter)
+        viewModel.uiState.first { !it.isLoading }
+
+        viewModel.deleteActivity()
+        viewModel.uiState.first { it.deleted }
+
+        assertThat(filmExporter.invalidated).isTrue()
+    }
+
     private fun viewModel(
         activityId: String,
         artStore: ArtRecipeStore = ArtRecipeStore(ApplicationProvider.getApplicationContext()),
         photoStore: ArtPhotoStore? = null,
         exporter: ArtPngExporter = FakeArtExporter(),
+        filmExporter: PhotoStoryExporter = FakePhotoStoryExporter(),
     ): ActivityDetailViewModel {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val resolvedPhotoStore = photoStore ?: ArtPhotoStore(context)
@@ -612,6 +790,7 @@ class ActivityDetailViewModelArtPhotoTest {
             artPhotoLoader = ArtPhotoLoader(resolvedPhotoStore),
             appContext = context,
             artPngExporter = exporter,
+            photoStoryExporter = filmExporter,
             profilePhotos = com.meucoach.app.profile.ProfilePhotoStore(context),
             timeProvider = FakeTimeProvider(),
             comparisons = GetSessionComparison(repository, executions, prescriptions, plans),
@@ -741,6 +920,36 @@ class ActivityDetailViewModelArtPhotoTest {
             forShare: Boolean,
         ): ArtPngExport {
             exports += forShare to recipe
+            gate?.await()
+            return result
+        }
+
+        override suspend fun invalidate() {
+            invalidated = true
+        }
+    }
+
+    private class FakePhotoStoryExporter : PhotoStoryExporter {
+        var result: PhotoStoryExport = PhotoStoryExport.Published(
+            uri = Uri.parse("content://media/external/video/1"),
+            savedToGallery = true,
+            reused = false,
+        )
+        var gate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+        val exports = mutableListOf<Pair<Boolean, ArtRecipe>>()
+        var invalidated = false
+
+        override suspend fun export(
+            plan: com.meucoach.core.domain.story.StoryPlan,
+            localDate: java.time.LocalDate?,
+            recipe: ArtRecipe,
+            activityId: String,
+            forShare: Boolean,
+            onProgress: suspend (Float) -> Unit,
+            currentRecipe: () -> ArtRecipe,
+        ): PhotoStoryExport {
+            exports += forShare to recipe
+            onProgress(0.5f)
             gate?.await()
             return result
         }

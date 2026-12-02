@@ -20,4 +20,11 @@ enum class StoryRouteStroke {
 
     /** Round dots with a dark shell; minimal and decorative. */
     DOTTED,
+
+    /**
+     * Thin continuous line with a narrow dark shell, Strava-style. Reads
+     * better over a busy photo than [SOLID]; the shell is kept (narrower)
+     * so the line survives light photos.
+     */
+    FINE,
 }

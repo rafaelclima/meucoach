@@ -288,6 +288,7 @@ class ActivityDetailViewModelTest {
                 com.meucoach.app.story.ArtPhotoLoader(com.meucoach.app.story.ArtPhotoStore(context)),
                 context,
                 FakeArtPngExporter(),
+                FakePhotoStoryExporter(),
                 com.meucoach.app.profile.ProfilePhotoStore(
                     context,
                 ),
@@ -307,6 +308,7 @@ class ActivityDetailViewModelTest {
         ),
         intro: StoryIntroStore = StoryIntroStore(ApplicationProvider.getApplicationContext()),
         artPngExporter: ArtPngExporter = FakeArtPngExporter(),
+        filmExporter: com.meucoach.app.story.PhotoStoryExporter = FakePhotoStoryExporter(),
         artStore: ArtRecipeStore = ArtRecipeStore(ApplicationProvider.getApplicationContext()),
         photoStore: com.meucoach.app.story.ArtPhotoStore? = null,
         photoImporter: com.meucoach.app.story.ArtPhotoImporter? = null,
@@ -336,6 +338,7 @@ class ActivityDetailViewModelTest {
             artPhotoLoader = photoLoader ?: com.meucoach.app.story.ArtPhotoLoader(resolvedPhotoStore),
             appContext = context,
             artPngExporter = artPngExporter,
+            photoStoryExporter = filmExporter,
             profilePhotos = com.meucoach.app.profile.ProfilePhotoStore(
                 context,
             ),
@@ -1422,6 +1425,36 @@ class ActivityDetailViewModelTest {
             activityId: String,
             forShare: Boolean,
         ): ArtPngExport {
+            exports += forShare to recipe
+            gate?.await()
+            return result
+        }
+
+        override suspend fun invalidate() {
+            invalidated = true
+        }
+    }
+
+    internal class FakePhotoStoryExporter : com.meucoach.app.story.PhotoStoryExporter {
+        var result: com.meucoach.app.story.PhotoStoryExport =
+            com.meucoach.app.story.PhotoStoryExport.Published(
+                uri = android.net.Uri.parse("content://media/external/video/1"),
+                savedToGallery = true,
+                reused = false,
+            )
+        var gate: CompletableDeferred<Unit>? = null
+        val exports = mutableListOf<Pair<Boolean, ArtRecipe>>()
+        var invalidated = false
+
+        override suspend fun export(
+            plan: com.meucoach.core.domain.story.StoryPlan,
+            localDate: java.time.LocalDate?,
+            recipe: ArtRecipe,
+            activityId: String,
+            forShare: Boolean,
+            onProgress: suspend (Float) -> Unit,
+            currentRecipe: () -> ArtRecipe,
+        ): com.meucoach.app.story.PhotoStoryExport {
             exports += forShare to recipe
             gate?.await()
             return result

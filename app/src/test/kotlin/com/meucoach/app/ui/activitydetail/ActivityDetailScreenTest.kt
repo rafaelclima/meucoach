@@ -204,6 +204,63 @@ class ActivityDetailScreenTest {
     }
 
     @Test
+    fun `shows the art studio without gps when the art plan exists`() {
+        val base = ActivityDetailTestData.activity()
+        val noGpsImported = base.imported.copy(
+            samples = base.imported.samples.map { it.copy(latitude = null, longitude = null) },
+        )
+        val noGpsActivity = base.copy(imported = noGpsImported)
+        val artPlan = StoryPlanCalculator.calculateWithoutRoute(noGpsImported)
+            ?.copy(localDate = noGpsActivity.localDate)
+        assertThat(artPlan).isNotNull()
+
+        setContent {
+            ActivityDetailContent(
+                state = ActivityDetailUiState(
+                    isLoading = false,
+                    activity = noGpsActivity,
+                    storyStudio = StoryStudioUiState(artPlan = artPlan),
+                ),
+                onBack = {},
+            )
+        }
+
+        val list = compose.onNodeWithTag("activity-detail-list")
+        list.performScrollToNode(hasText("Arte do treino"))
+        compose.onNodeWithText("Arte do treino").assertIsDisplayed()
+        list.performScrollToNode(hasText("Sem rota GPS, a arte usa o ícone", substring = true))
+        compose.onNodeWithText("Sem rota GPS, a arte usa o ícone", substring = true).assertIsDisplayed()
+        list.performScrollToNode(hasTestTag("story-studio-open"))
+        compose.onNodeWithTag("story-studio-open").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Arte Studio").assertIsDisplayed()
+        compose.onNodeWithText("Story do treino").assertDoesNotExist()
+    }
+
+    @Test
+    fun `hides the studio without gps and without an art plan`() {
+        val base = ActivityDetailTestData.activity()
+        val noGpsImported = base.imported.copy(
+            samples = base.imported.samples.map { it.copy(latitude = null, longitude = null) },
+        )
+        val noGpsActivity = base.copy(imported = noGpsImported)
+
+        setContent {
+            ActivityDetailContent(
+                state = ActivityDetailUiState(
+                    isLoading = false,
+                    activity = noGpsActivity,
+                    storyStudio = StoryStudioUiState(artPlan = null),
+                ),
+                onBack = {},
+            )
+        }
+
+        compose.onNodeWithTag("story-studio-open").assertDoesNotExist()
+        compose.onNodeWithText("Arte do treino").assertDoesNotExist()
+        compose.onNodeWithText("Story do treino").assertDoesNotExist()
+    }
+
+    @Test
     fun `forwards the route stroke selected in the video studio`() {
         var selected: StoryRouteStroke? = null
         setContent {

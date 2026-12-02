@@ -456,6 +456,115 @@ class ArtStudioContentTest {
     }
 
     @Test
+    fun `the foto viva share is offered with a photo and a route`() {
+        var shared = false
+        var saved = false
+        val photo = ArtPhotoRef(
+            photoId = "123e4567-e89b-12d3-a456-426614174000",
+            activityId = "activity-1",
+        )
+        setContent(
+            artRecipe = ArtRecipe(background = ArtBackgroundMode.PHOTO, photo = photo),
+            onFilmShareClick = { shared = true },
+            onFilmSave = { saved = true },
+        )
+
+        compose.onNodeWithTag("story-tab-art").performClick()
+        compose.onNodeWithTag("photo-film-share").performScrollTo().assertIsEnabled()
+        compose.onNodeWithTag("photo-film-save").assertIsEnabled()
+        compose.onNodeWithTag("photo-film-share").performScrollTo().performClick()
+        compose.onNodeWithTag("photo-film-save").performScrollTo().performClick()
+
+        assertThat(shared).isTrue()
+        assertThat(saved).isTrue()
+    }
+
+    @Test
+    fun `the foto viva explains a missing route`() {
+        val photo = ArtPhotoRef(
+            photoId = "123e4567-e89b-12d3-a456-426614174000",
+            activityId = "activity-1",
+        )
+        setContent(
+            artRecipe = ArtRecipe(background = ArtBackgroundMode.PHOTO, photo = photo),
+            plan = null,
+        )
+
+        compose.onNodeWithTag("story-tab-art").performClick()
+        compose.onNodeWithTag("photo-film-no-gps").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("photo-film-share").assertDoesNotExist()
+    }
+
+    @Test
+    fun `the foto viva asks for a photo in transparent mode`() {
+        setContent()
+
+        compose.onNodeWithTag("story-tab-art").performClick()
+        compose.onNodeWithTag("photo-film-no-photo").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("photo-film-share").assertDoesNotExist()
+    }
+
+    @Test
+    fun `the foto viva shows progress with cancel`() {
+        var cancelled = false
+        val photo = ArtPhotoRef(
+            photoId = "123e4567-e89b-12d3-a456-426614174000",
+            activityId = "activity-1",
+        )
+        setContent(
+            artRecipe = ArtRecipe(background = ArtBackgroundMode.PHOTO, photo = photo),
+            film = PhotoFilmExportUiState.Exporting(progress = 0.4f, forShare = true),
+            onFilmCancel = { cancelled = true },
+        )
+
+        compose.onNodeWithTag("story-tab-art").performClick()
+        compose.onNodeWithText("Gerando vídeo… 40%").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("photo-film-cancel").performScrollTo().performClick()
+
+        assertThat(cancelled).isTrue()
+    }
+
+    @Test
+    fun `a failed foto viva asks for a retry`() {
+        var retried = false
+        val photo = ArtPhotoRef(
+            photoId = "123e4567-e89b-12d3-a456-426614174000",
+            activityId = "activity-1",
+        )
+        setContent(
+            artRecipe = ArtRecipe(background = ArtBackgroundMode.PHOTO, photo = photo),
+            film = PhotoFilmExportUiState.Error("Não foi possível gerar o vídeo da foto viva. Tente novamente."),
+            onFilmRetry = { retried = true },
+        )
+
+        compose.onNodeWithTag("story-tab-art").performClick()
+        compose.onNodeWithTag("photo-film-error").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("photo-film-retry").performScrollTo().performClick()
+
+        assertThat(retried).isTrue()
+    }
+
+    @Test
+    fun `a saved foto viva shows the gallery confirmation`() {
+        val photo = ArtPhotoRef(
+            photoId = "123e4567-e89b-12d3-a456-426614174000",
+            activityId = "activity-1",
+        )
+        setContent(
+            artRecipe = ArtRecipe(background = ArtBackgroundMode.PHOTO, photo = photo),
+            film = PhotoFilmExportUiState.Done(
+                uri = android.net.Uri.parse("content://media/external/video/1"),
+                savedToGallery = true,
+                forShare = false,
+                reused = false,
+            ),
+        )
+
+        compose.onNodeWithTag("story-tab-art").performClick()
+        compose.onNodeWithTag("photo-film-done").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
     fun `a stale export asks for a new render`() {
         setContent(artExport = ArtExportUiState.Stale)
 
@@ -758,6 +867,7 @@ class ArtStudioContentTest {
         extraOptions: List<StoryExtraOption> = extraOptions(),
         plan: StoryPlan? = plan(),
         artExport: ArtExportUiState = ArtExportUiState.Idle,
+        film: PhotoFilmExportUiState = PhotoFilmExportUiState.Idle,
         recipeState: State<ArtRecipe>? = null,
         exportState: State<ArtExportUiState>? = null,
         fontScale: Float = 1f,
@@ -778,6 +888,10 @@ class ArtStudioContentTest {
         onArtSaveAsDefault: (Boolean) -> Unit = {},
         onArtReset: () -> Unit = {},
         onShare: (android.net.Uri) -> Unit = {},
+        onFilmShareClick: () -> Unit = {},
+        onFilmSave: () -> Unit = {},
+        onFilmRetry: () -> Unit = {},
+        onFilmCancel: () -> Unit = {},
         onInstagramShareClick: () -> Unit = {},
         onShareInstagram: (android.net.Uri?, android.net.Uri) -> Unit = { _, _ -> },
         onShareConsumed: () -> Unit = {},
@@ -816,6 +930,7 @@ class ArtStudioContentTest {
                             saveAsDefault = true,
                             artRecipe = recipeState?.value ?: artRecipe,
                             artExport = exportState?.value ?: artExport,
+                            photoFilm = film,
                             artSelectedBlock = artSelectedBlock,
                             artPhotoBusy = artPhotoBusy,
                             artPhotoError = artPhotoError,
@@ -846,6 +961,10 @@ class ArtStudioContentTest {
                             onSaveAsDefault = onArtSaveAsDefault,
                             onReset = onArtReset,
                             onShare = onShare,
+                            onFilmShareClick = onFilmShareClick,
+                            onFilmSave = onFilmSave,
+                            onFilmRetry = onFilmRetry,
+                            onFilmCancel = onFilmCancel,
                             onInstagramShareClick = onInstagramShareClick,
                             onShareInstagram = onShareInstagram,
                             onShareConsumed = onShareConsumed,

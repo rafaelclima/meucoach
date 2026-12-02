@@ -164,12 +164,14 @@ class StoryFrameRendererTest {
         val neon = frame(StoryRouteStroke.NEON)
         val dashed = frame(StoryRouteStroke.DASHED)
         val dotted = frame(StoryRouteStroke.DOTTED)
+        val fine = frame(StoryRouteStroke.FINE)
 
         assertThat(neon.sameAs(solid)).isFalse()
         assertThat(dashed.sameAs(solid)).isFalse()
         assertThat(dotted.sameAs(solid)).isFalse()
         assertThat(dotted.sameAs(dashed)).isFalse()
-        listOf(solid, neon, dashed, dotted).forEach { it.recycle() }
+        assertThat(fine.sameAs(solid)).isFalse()
+        listOf(solid, neon, dashed, dotted, fine).forEach { it.recycle() }
     }
 
     @Test

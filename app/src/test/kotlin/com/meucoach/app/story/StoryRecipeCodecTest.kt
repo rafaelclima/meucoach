@@ -34,6 +34,13 @@ class StoryRecipeCodecTest {
     }
 
     @Test
+    fun `round-trips the fine stroke`() {
+        val recipe = StoryRecipe(routeStroke = StoryRouteStroke.FINE)
+
+        assertThat(StoryRecipeCodec.decode(StoryRecipeCodec.encode(recipe))).isEqualTo(recipe)
+    }
+
+    @Test
     fun `writes versioned json with the documented keys`() {
         val json = JSONObject(StoryRecipeCodec.encode(StoryRecipe()))
 

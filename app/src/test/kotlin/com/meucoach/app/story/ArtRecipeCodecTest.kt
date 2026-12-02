@@ -58,6 +58,13 @@ class ArtRecipeCodecTest {
     }
 
     @Test
+    fun `round-trips the fine stroke`() {
+        val recipe = ArtRecipe(routeStroke = StoryRouteStroke.FINE)
+
+        assertThat(ArtRecipeCodec.decode(ArtRecipeCodec.encode(recipe))).isEqualTo(recipe)
+    }
+
+    @Test
     fun `writes version 5 json with the documented style keys`() {
         val json = JSONObject(ArtRecipeCodec.encode(ArtRecipe()))
 

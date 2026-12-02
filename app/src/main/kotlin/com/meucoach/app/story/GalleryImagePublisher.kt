@@ -24,6 +24,9 @@ interface GalleryImagePublisher {
 
     /** Publishes the photo art JPEG (`image/jpeg`, ADR 0061 §2.6). */
     fun publishJpg(file: File): ImagePublishResult
+
+    /** Publishes an MP4 story (`video/mp4` into `Movies/MeuCoach`). */
+    fun publishVideo(file: File): ImagePublishResult
 }
 
 class MediaStoreGalleryImagePublisher
@@ -33,6 +36,33 @@ constructor(@ApplicationContext private val context: Context) :
     override fun publish(file: File): ImagePublishResult = publish(file, MIME_PNG)
 
     override fun publishJpg(file: File): ImagePublishResult = publish(file, MIME_JPEG)
+
+    override fun publishVideo(file: File): ImagePublishResult {
+        val resolver = context.contentResolver
+        val values = ContentValues().apply {
+            put(MediaStore.Video.Media.DISPLAY_NAME, file.name)
+            put(MediaStore.Video.Media.MIME_TYPE, MIME_MP4)
+            put(
+                MediaStore.Video.Media.RELATIVE_PATH,
+                "${Environment.DIRECTORY_MOVIES}/MeuCoach",
+            )
+            put(MediaStore.Video.Media.IS_PENDING, 1)
+        }
+        val uri = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
+            ?: error("Não foi possível reservar o vídeo na galeria.")
+        try {
+            resolver.openOutputStream(uri)?.use { output ->
+                file.inputStream().use { input -> input.copyTo(output) }
+            } ?: error("Não foi possível gravar o vídeo na galeria.")
+            values.clear()
+            values.put(MediaStore.Video.Media.IS_PENDING, 0)
+            resolver.update(uri, values, null, null)
+            return ImagePublishResult(uri, savedToGallery = true)
+        } catch (error: Throwable) {
+            resolver.delete(uri, null, null)
+            throw error
+        }
+    }
 
     private fun publish(file: File, mimeType: String): ImagePublishResult {
         val resolver = context.contentResolver
@@ -64,5 +94,6 @@ constructor(@ApplicationContext private val context: Context) :
     private companion object {
         const val MIME_PNG = "image/png"
         const val MIME_JPEG = "image/jpeg"
+        const val MIME_MP4 = "video/mp4"
     }
 }

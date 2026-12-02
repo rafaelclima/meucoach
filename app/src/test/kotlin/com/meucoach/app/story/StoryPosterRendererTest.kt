@@ -82,11 +82,13 @@ class StoryPosterRendererTest {
         val neon = poster(StoryRouteStroke.NEON)
         val dashed = poster(StoryRouteStroke.DASHED)
         val dotted = poster(StoryRouteStroke.DOTTED)
+        val fine = poster(StoryRouteStroke.FINE)
 
         assertThat(neon.sameAs(solid)).isFalse()
         assertThat(dashed.sameAs(solid)).isFalse()
         assertThat(dotted.sameAs(solid)).isFalse()
-        listOf(solid, neon, dashed, dotted).forEach { it.recycle() }
+        assertThat(fine.sameAs(solid)).isFalse()
+        listOf(solid, neon, dashed, dotted, fine).forEach { it.recycle() }
     }
 
     @Test

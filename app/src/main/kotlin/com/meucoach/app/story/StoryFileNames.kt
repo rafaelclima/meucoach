@@ -25,6 +25,12 @@ internal object StoryFileNames {
     fun artPhoto(plan: StoryPlan, format: ArtFormat, stamp: Long): String =
         "${base(plan, stamp)}-arte-foto-${format.fileTag}.jpg"
 
+    /** The foto viva MP4 (ADR 0062 §7): photo background, animated route. */
+    fun photoFilm(plan: StoryPlan, stamp: Long): String = "${base(plan, stamp)}-foto-viva.mp4"
+
+    /** Still of the finished foto viva frame, kept as the video cover. */
+    fun photoFilmCover(plan: StoryPlan, stamp: Long): String = "${base(plan, stamp)}-foto-viva-capa-9x16.png"
+
     private fun base(plan: StoryPlan, stamp: Long): String {
         val date = plan.localDate?.toString() ?: "sem-data"
         val distance = String.format(Locale.US, "%.2f", plan.distanceKm)

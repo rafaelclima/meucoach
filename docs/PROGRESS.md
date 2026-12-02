@@ -1,6 +1,89 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 01/12/2026 (arte sem GPS + Empilhado + scrim opcional + share Instagram)
+**Atualizado:** 02/12/2026 (foto viva 2b: export MP4 + Studio)
+
+## Sessão 2026-12-02 — Foto viva 2b: export MP4 + fiação no Studio
+
+**Objetivo:** exportar a foto viva (foto + rota animada + HUD + pin) como MP4 9:16 pelo mesmo loop MediaCodec do story com mapa, sem Worker (foreground, offline, sem tiles) e com CTA no Studio.
+
+**Concluído (não instalado — usuário instala):**
+- `StoryMp4Encoder` extraído verbatim do `CanvasStoryVideoExporter` (mesmo codec/YUV/muxer); mapa delega — comportamento idêntico, goldens intactos.
+- `PhotoStoryExporter`/`CanvasPhotoStoryExporter` (foreground `Dispatchers.Default`, reuse por chave, stale check, cancel silencioso, capa PNG do frame final, prune `cache/films`, `publishVideo` no `GalleryImagePublisher`); `StoryFileNames.photoFilm/photoFilmCover`.
+- VM: `PhotoFilmExportUiState` + `PhotoFilmExportController` e `ArtExportController` extraídos (LargeClass/complexidade de volta ao verde, sem mudar API pública); foto viva: compartilhar/salvar/retry/cancelar/consumir + progresso 1 pp.
+- UI: card “Foto viva” na aba Arte (modo foto, `photo-film-*`, progresso/cancel/erro/retry, sem GPS → `photo-film-no-gps`, sem foto → `photo-film-no-photo`), share `video/mp4`.
+- **Testes:** 8 VM (share/save/progresso/sem GPS/sem foto/erro+retry/stale/cancel/delete) + 7 UI (share/save/progresso+cancel/erro+retry/done/sem GPS/sem foto). Peguei 1 hang real no caminho (assert de estado transitório com fake sem gate) e corrigi o teste.
+- **Gates:** `:app:testDebugUnitTest` (story + detail, 637 testes), `verifyRoborazziDebug`, `spotlessCheck`, `:core:domain:koverVerify`, `:app:assembleDebug`, `:app:detekt` verdes.
+
+**Pendente:**
+- ~~Validação no aparelho~~ **validado pelo usuário 0 em 02/12: vídeo correto, ~5 s para gerar** (regressão do vídeo preto corrigida via `renderInto` + teste). Falta: gerar um story com mapa (regressão do refactor do encoder).
+- Fatia 2c (opcional): preview animado com play/scrub no Studio.
+- Commit/push só com pedido explícito.
+
+**Próximo:**
+1. Instalar e validar 2b no aparelho (foto viva + regressão do vídeo com mapa).
+2. 2c ou commit, conforme o usuário pedir.
+
+## Sessão 2026-12-02 — Foto viva 2a: timeline + frame renderer (sem export ainda)
+
+**Objetivo:** um frame da foto viva = arte estática de hoje + rota se desenhando + pin do avatar + HUD mínimo; frame final = arte + pin (sem card novo, sem HUD).
+
+**Concluído (não instalado — usuário instala):**
+- Domínio: `PhotoStoryTimeline` (1 s/km, 5–15 s + hold de 2 s, `progressAt`, `currentKmAt`) + testes.
+- App: `PhotoStoryFrameRenderer` (foto 9:16 full-bleed + composição estática via helpers compartilhados + rota parcial FINE/SÓLIDA/etc. + pin + pill `KM k · mm:ss` ancorada ao slot da rota, some no final); pin extraído para `StoryAvatarPin` (vídeo delega, pixels intactos); helpers estáticos extraídos para `StoryArtDraw` (`StoryArtRenderer` só delega — goldens confirmam zero drift).
+- **Testes:** `PhotoStoryTimelineTest`, `PhotoStoryFrameRendererTest` (nulo sem foto/sem rota, rota cresce, hold estável, sem avatar, FINE≠SOLID) + 3 goldens novos revisados (`photo-story-mid/final/fine.png`).
+- **Gates:** `:core:domain:test`, `:app:testDebugUnitTest` (story + detail), `verifyRoborazziDebug`, `spotlessCheck`, `:core:domain:koverVerify`, `:app:assembleDebug`, `:app:detekt` verdes.
+- Calibragem Fino pós-uso-real: voltas em área soldavam numa faixa única — virou hairline de verdade (vídeo 5/2.5, arte 6/3, pôster 5/3); teste trava `line ≤ 3`; golden `photo-story-fine.png` regravado e revisado.
+
+**Pendente:**
+- Fatia 2b: export MP4 (reuso do MediaCodec/WorkManager com fundo foto, sem mapa/tiles — offline) + cover.
+- Fatia 2c: Studio (foto obrigatória, plano com GPS, formato 9:16, preview com play, extras 0..2 já existentes).
+- Commit/push só com pedido explícito.
+
+**Próximo:**
+1. Fatia 2b (export) ou validação dos goldens no aparelho.
+2. Commit/push só com pedido explícito.
+
+## Sessão 2026-12-02 — Foto viva: traço Fino (Strava) + `elapsedSecAt` no domínio
+
+**Objetivo:** preparar a foto viva (foto + rota animada, HUD só km atual + tempo, frame final = arte estática de hoje + pin do avatar) sem mudar pixels existentes.
+
+**Decisões do usuário 0:** frame final sem card de encerramento novo (só o pin; o resto é a arte como hoje); `FINE` disponível em todos os outputs, não só na foto.
+
+**Concluído (não instalado — usuário instala):**
+- `StoryRouteStroke.FINE` (fino contínuo, sem dash/phase); `storyStrokeWidths(stroke, surface)` como única fonte de larguras (existentes intactos: vídeo 19/10/11, arte 30/14, pôster 20/12; fino ~metade com casca mínima); `StoryElapsedCalculator.elapsedSecAt` puro (splits + interpolação, fallback proporcional).
+- Fiação: `StoryRoutePainter`/`StoryArtRenderer`/`StoryPosterRenderer` via tabela; labels “Fino” + hint; codecs sem bump (nome + fallback `SOLID`).
+- **Testes:** `StoryStrokeWidthsTest` + `StoryElapsedCalculatorTest` novos; distinctness dos 5 estilos nos 3 renderers; round-trip `FINE` nos 2 codecs; `StoryRecipeTest` com 5 estilos. `story-studio-route-strokes-dark.png` regravado (só pill novo, revisado).
+- **Gates:** `:core:domain:test` (story), `:app:testDebugUnitTest` (story + activitydetail), `verifyRoborazziDebug` (Art + StoryStudio), `spotlessCheck`, `:core:domain:koverVerify`, `:app:assembleDebug`, `:app:detekt` verdes.
+- **Docs:** ADR 0062 com §2.1/§2.4/§2.6/§4 atualizados + §7 (adendo FINE/elapsed).
+
+**Pendente:**
+- Fatia 2: HUD mínimo + composição foto viva (fundo foto 9:16 + rota animada + pin) e export em vídeo via WorkManager; Studio (foto obrigatória, picker com Fino, extras 0..2, preview com play).
+- Usuário instala e valida o Fino sobre fotos claras vs Sólido.
+- Commit/push só com pedido explícito.
+
+**Próximo:**
+1. Especificar a composição da foto viva (reuso `StoryFrameRenderer` + `ArtPhotoLoader`, sem mapa/tiles).
+2. Commit/push só com pedido explícito.
+
+## Sessão 2026-12-02 — Fix: Studio indisponível em corrida sem GPS (4,10 km)
+
+**Objetivo:** liberar o Story Studio/arte para corridas já cadastradas sem rota GPS.
+
+**Diagnóstico (aparelho do usuário 0):** corrida `01a20fcf` (24/11, 4.100 m, 1.692 s, pace 413 s/km) com `sample_blobs` mask `0b1110001` (offset/speed/FC/cadência, sem lat/lon). `StoryPlanCalculator.calculateWithoutRoute` gera `artPlan` válido, mas `ActivityDetailScreen` só mostrava o `StoryCard` dentro do `if (samples.any lat/lon)`, junto ao mapa — sem GPS, sem card, sem como abrir o Studio.
+
+**Concluído (não instalado — usuário instala):**
+- `ActivityDetailScreen`: `ActivityRouteCard` segue route-gated; `StoryCard` aparece com `hasGps || artPlan != null`. Sem GPS vira `“Arte do treino”` + copy da arte + botão `“Arte Studio”` (mesmo `testTag story-studio-open`).
+- `StoryStudioSheet`: sem `plan` e com `artPlan`, abre direto na aba `ART` (vídeo segue desabilitado com `“Esta atividade não tem rota GPS...”`).
+- **Testes:** `ActivityDetailScreenTest` novo (2): card de arte sem GPS com `artPlan` (título/copy/CTA) e ausência do card sem GPS e sem `artPlan`. `activitydetail.*` + `spotlessCheck` + `assembleDebug` verdes.
+- DB do aparelho inspecionado via `run-as` (somente leitura): 15 atividades ativas; 4,10 km confirmada sem coluna GPS.
+
+**Pendente:**
+- Usuário instala (`./install.sh` com/sem token) e valida na corrida de 4,10 km: card `“Arte do treino”`, Studio abrindo na arte, Compartilhar/Salvar PNG + ícone `directions_run` na cor do traçado, fundo transparente.
+- Se a corrida tiver distância/tempo insuficientes, o card continua oculto (`artPlan == null`) — comportamento esperado.
+
+**Próximo:**
+1. Validação no aparelho do fluxo sem GPS.
+2. Commit/push só com pedido explícito.
 
 ## Sessão 2026-12-01 — Arte sem GPS, modelo Empilhado, scrim opcional e Instagram Story
 

@@ -114,6 +114,12 @@ private const val ART_SAVED_PNG = "PNG salvo em Pictures/MeuCoach."
 /** Stale-export copy, inline and in the snackbar. */
 private const val ART_STALE_COPY = "Receita alterada — gere de novo."
 
+/** Confirmation of a foto viva gallery save, inline and in the snackbar. */
+private const val FILM_SAVED_COPY = "Vídeo salvo em Movies/MeuCoach."
+
+/** Stale-export copy of the foto viva, inline and in the snackbar. */
+private const val FILM_STALE_COPY = "Receita alterada — grave de novo."
+
 /** Debounce of the art preview render: one render in flight, at most 540 px. */
 private const val ART_PREVIEW_DEBOUNCE_MS = 120L
 
@@ -160,6 +166,7 @@ internal fun ArtStudioContent(
     val export = state.artExport
     val inFlight = export as? ArtExportUiState.Exporting
     val exporting = inFlight != null
+    val film = state.photoFilm
     val busy = state.artPhotoBusy
     val controlsEnabled = !busy && !exporting
     val photo = state.artRecipe.photo
@@ -177,6 +184,20 @@ internal fun ArtStudioContent(
             is ArtExportUiState.Error -> snackbar.showSnackbar(export.message)
 
             ArtExportUiState.Stale -> snackbar.showSnackbar(ART_STALE_COPY)
+
+            else -> Unit
+        }
+    }
+    LaunchedEffect(film) {
+        when (film) {
+            is PhotoFilmExportUiState.Done ->
+                if (!film.forShare) {
+                    snackbar.showSnackbar(FILM_SAVED_COPY)
+                }
+
+            is PhotoFilmExportUiState.Error -> snackbar.showSnackbar(film.message)
+
+            PhotoFilmExportUiState.Stale -> snackbar.showSnackbar(FILM_STALE_COPY)
 
             else -> Unit
         }
@@ -548,6 +569,13 @@ internal fun ArtStudioContent(
                             actions.onShareConsumed()
                         }
                     }
+                    LaunchedEffect(film) {
+                        val done = film as? PhotoFilmExportUiState.Done
+                        if (done != null && done.forShare) {
+                            actions.onShareFilm(done.uri)
+                            actions.onFilmShareConsumed()
+                        }
+                    }
                     if (instagramAvailable && !isPhoto && hasArtPlan) {
                         McSecondaryButton(
                             text = if (inFlight?.target == ArtShareTarget.INSTAGRAM) {
@@ -677,6 +705,12 @@ internal fun ArtStudioContent(
 
                         else -> Unit
                     }
+                    Spacer(modifier = Modifier.height(16.dp))
+                    PhotoFilmCard(
+                        state = state,
+                        actions = actions,
+                        enabled = controlsEnabled,
+                    )
                     if (!hasArtPlan) {
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
@@ -1195,6 +1229,128 @@ private fun PhotoThumbnail(
                 style = McTextStyles.caption,
                 color = colors.textTertiary,
             )
+        }
+    }
+}
+
+/** Foto viva card (ADR 0062 §7): the photo with the animated route as a 9:16 MP4. */
+@Composable
+private fun PhotoFilmCard(state: StoryStudioUiState, actions: ArtStudioActions, enabled: Boolean) {
+    val colors = McTheme.colors
+    val film = state.photoFilm
+    val exporting = film as? PhotoFilmExportUiState.Exporting
+    val isPhoto = state.artRecipe.background == ArtBackgroundMode.PHOTO
+    val photo = state.artRecipe.photo
+    val hasFilmPlan = state.plan != null
+    val canFilm = hasFilmPlan && isPhoto && photo != null && exporting == null && enabled
+    McCard(variant = McCardVariant.DEFAULT) {
+        StudioCardHeader(
+            overline = "VÍDEO 9:16",
+            title = "Foto viva",
+            subtitle = "A foto com a rota se desenhando, KM e tempo. Para Stories e Reels.",
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+        when {
+            !hasFilmPlan -> Text(
+                text = "A foto viva precisa de rota GPS.",
+                style = McTextStyles.caption,
+                color = colors.textSecondary,
+                modifier = Modifier.testTag("photo-film-no-gps"),
+            )
+
+            !isPhoto || photo == null -> Text(
+                text = "Troque o fundo para Foto e escolha uma imagem.",
+                style = McTextStyles.caption,
+                color = colors.textSecondary,
+                modifier = Modifier.testTag("photo-film-no-photo"),
+            )
+
+            else -> {
+                val sharing = exporting?.forShare == true
+                McPrimaryButton(
+                    text = if (sharing) "Compartilhando vídeo…" else "Compartilhar vídeo",
+                    onClick = { actions.onFilmShareClick() },
+                    enabled = canFilm,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("photo-film-share"),
+                    minHeight = 56.dp,
+                    loading = sharing,
+                    loadingTag = "photo-film-share-progress",
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                McSecondaryButton(
+                    text = if (exporting != null && !exporting.forShare) "Salvando vídeo…" else "Salvar vídeo",
+                    onClick = { actions.onFilmSave() },
+                    enabled = canFilm,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("photo-film-save"),
+                    minHeight = 48.dp,
+                    loading = exporting != null && !exporting.forShare,
+                    loadingTag = "photo-film-save-progress",
+                )
+                exporting?.let { inFlight ->
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "Gerando vídeo… ${(inFlight.progress * 100).toInt()}%",
+                        style = McTextStyles.caption,
+                        color = colors.textSecondary,
+                        modifier = Modifier.testTag("photo-film-progress"),
+                    )
+                    McTextButton(
+                        text = "Cancelar",
+                        onClick = { actions.onFilmCancel() },
+                        modifier = Modifier.testTag("photo-film-cancel"),
+                    )
+                }
+                when (film) {
+                    is PhotoFilmExportUiState.Done -> {
+                        if (!film.forShare) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = FILM_SAVED_COPY,
+                                style = McTextStyles.caption,
+                                color = colors.textSecondary,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("photo-film-done"),
+                            )
+                        }
+                    }
+
+                    is PhotoFilmExportUiState.Error -> {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = film.message,
+                            style = McTextStyles.caption,
+                            color = colors.danger,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("photo-film-error"),
+                        )
+                        McTextButton(
+                            text = "Tentar de novo",
+                            onClick = { actions.onFilmRetry() },
+                            modifier = Modifier.testTag("photo-film-retry"),
+                        )
+                    }
+
+                    PhotoFilmExportUiState.Stale -> {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = FILM_STALE_COPY,
+                            style = McTextStyles.caption,
+                            color = colors.textSecondary,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("photo-film-stale"),
+                        )
+                    }
+
+                    else -> Unit
+                }
+            }
         }
     }
 }
