@@ -1,6 +1,6 @@
 # ROADMAP.md — MeuCoach
 
-**Versão:** 1.119 · **Data:** 03/12/2026 · **Mudança:** P1-20 BV-10 — "Prontidão atualizada" passa a ser armada pelo check-in salvo e fica independente do card do checklist. Nenhuma alteração de regra fisiológica, schema ou dependência.
+**Versão:** 1.120 · **Data:** 03/12/2026 · **Mudança:** P1-20 — validação parcial em aparelho dos lotes BV-08 a BV-11, dark/light e 200%; resta instalação limpa, import/permissões, TalkBack e virada de dia. Nenhuma alteração de código nesta rodada.
 
 > Sem prazo. O critério é qualidade e confiança, não velocidade. Cada fase termina com build verde, testes e documentação atualizada.
 
@@ -439,7 +439,7 @@ Fluxo completo com dados reais; 4 semanas de uso; ajuste de pesos e paces.
 
 ### P1-20 · Boas-vindas e primeiro uso
 
-**Status:** BV-01 a BV-11 implementados em 03/12/2026; validação em aparelho pendente. Fonte de execução: [`GUIA_IMPLEMENTACAO_BOAS_VINDAS.md`](GUIA_IMPLEMENTACAO_BOAS_VINDAS.md).
+**Status:** BV-01 a BV-11 implementados em 03/12/2026; validação em aparelho **parcial** em 03/12/2026 (BV-08/BV-09/BV-10/BV-11, dark/light e 200%); faltam instalação limpa, import/permissões, TalkBack e virada de dia. Fonte de execução: [`GUIA_IMPLEMENTACAO_BOAS_VINDAS.md`](GUIA_IMPLEMENTACAO_BOAS_VINDAS.md).
 
 - [x] Mapear onboarding do perfil, tutorial, checklist, dicas, Coach, permissões e testes atuais.
 - [x] Registrar divergências de fonte de verdade, checklist recorrente, privacidade, ativação e descoberta de recursos.
@@ -452,7 +452,7 @@ Fluxo completo com dados reais; 4 semanas de uso; ajuste de pesos e paces.
 - [x] Versionar o tutorial sem transformar conteúdo novo em tela bloqueante. (BV-09: `isIntroDone()` segue como único gate; `isIntroUpdateAvailable()` compara a versão vista com a atual (v3); v1/v2 concluídas continuam vistas e ganham apenas "Versão nova do tutorial disponível." em Perfil → Ajuda; "Rever tutorial" abre as 3 cenas completas; flag recarregado no resume; testes de store, ViewModels e UI; sem drift nos goldens; validação em aparelho pendente.)
 - [x] Ligar a dica "Prontidão atualizada" ao check-in salvo, independente do checklist. (BV-10: `FirstRunTipStore` ganhou pendente/devida; `CheckInViewModel` arma só depois do save real; a dica aparece com checklist concluído/dispensado e persiste até ação/dismiss; `hasCheckedInToday` e `TimeProvider` removidos do checklist; testes de store, check-in, checklist e Hoje; sem drift nos goldens; validação em aparelho pendente.)
 - [x] Remover durações fixas não medidas e alinhar a copy de primeiro uso ao vocabulário. (BV-11: cena 3 sem "30 segundos"/"1 min"/"2 min"; metadados "Prontidão", "Histórico" e "Opcional"; `TutorialCopyTest` de regressão; goldens `tutorial-3-dark/light` revisados; `COMMUNICATION.md` §6.16 e `PRODUCT.md` §6.1 reconciliados; validação em aparelho pendente.)
-- [ ] Validar acessibilidade, instalação limpa, permissões e jornada em aparelho.
+- [ ] Validar acessibilidade, instalação limpa, permissões e jornada em aparelho. (Parcial em 03/12/2026: tutorial/versionamento, guia + back, dica do check-in com checklist concluído, dark/light e 200% no Hoje/Perfil; faltam instalação limpa, import picker/share, HC autorizar/negar, virada de dia, TalkBack e export/reset.)
 
 **Aceite:** uma pessoa nova entende o que o app faz e como o Coach decide; consegue
 começar sem Health Connect/IA/calibração; vê estados honestos; o tutorial não altera

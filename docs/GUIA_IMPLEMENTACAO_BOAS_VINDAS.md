@@ -2,7 +2,7 @@
 
 **Auditoria:** 03/12/2026
 
-**Estado:** implementação concluída — BV-01 a BV-11 concluídos em 03/12/2026; validação em aparelho pendente.
+**Estado:** implementação concluída — BV-01 a BV-11 concluídos em 03/12/2026; validação em aparelho parcial (BV-08/BV-09/BV-10/BV-11, dark/light e 200%), faltando instalação limpa, import/permissões, TalkBack e virada de dia.
 
 **Escopo:** primeira abertura, criação do perfil, tutorial, checklist, dicas contextuais,
 descoberta do Coach e acesso posterior ao guia.

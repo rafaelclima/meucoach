@@ -1,6 +1,26 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 03/12/2026 (P1-20 BV-10)
+**Atualizado:** 03/12/2026 (P1-20 validação parcial em aparelho)
+
+## Sessão 2026-12-03 — P1-20: validação parcial em aparelho (S24 Ultra)
+
+**Objetivo:** validar no aparelho físico o lote BV-08/BV-09/BV-10/BV-11 sem instalação limpa, com dados sintéticos já existentes.
+
+### Validado
+
+- **BV-09:** com `introVersion` 2, a linha "Versão nova do tutorial disponível." apareceu em Perfil → Ajuda. "Rever tutorial" abriu as 3 cenas completas; ao concluir, a versão 3 foi gravada e a linha desapareceu no retorno ao Perfil.
+- **BV-11:** a cena 3 exibiu "Comece com um check-in rápido.", metadados "Prontidão/Histórico/Opcional" (ou "Feito/Conectado" quando concluídos) e nenhuma duração fixa.
+- **BV-08:** "Abrir guia" abriu os capítulos; "Abrir Hoje" navegou para a tela real; back a partir do Guia voltou ao Perfil preservando o scroll.
+- **BV-10:** a dica "Prontidão atualizada" apareceu no Hoje depois de um check-in salvo, com o checklist já concluído (sem o card). "Agora não" removeu a dica e gravou `first-win-checkin=true` sem pendente, preservando `first-import`.
+- Dark/light alternaram corretamente (sistema restaurado para dark). Fonte 200% empilhou os cards do Hoje/Perfil sem corte; a barra inferior quebra "Corridas"/"Tendências" em duas linhas no meio da palavra, comportamento já coberto/aceito pelo `BottomBarScreenshotTest`.
+- Para testar a BV-10, a preferência `first-win-checkin` foi removida por `run-as` (build debug) e o check-in existente foi re-salvo com os mesmos valores; nenhum dado real entrou no repo.
+
+### Não validado
+
+- Instalação limpa e onboarding com teclado real.
+- Import via picker e share; Health Connect autorizar/negar.
+- Virada de dia real, TalkBack, export/reset e fonte 200% no Guia.
+- Fontes: escala restaurada para 1.0 e modo noturno para "yes" ao final.
 
 ## Sessão 2026-12-03 — P1-20 BV-10: dica de primeiro check-in ligada ao sucesso
 
