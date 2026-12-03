@@ -300,7 +300,7 @@ Evidência atual (26/11/2026, após D3–D6, Fatias 1–7 e correção de 200%):
 
 - `TutorialScreenTest`: 3 cenas, progresso, back, CTAs dinâmicos, fallback de carregamento/erro, fonte 200% e fonte escalável.
 - `TutorialSystemBackTest`: back do sistema na primeira cena marca como visto.
-- `TutorialViewModelTest`: perfil, plano real gerado/persistido, prontidão, Health Connect e `markSeen`.
+- `TutorialViewModelTest`: somente leitura — não gera/não persiste semana, mostra a semana armazenada e a prescrição persistida, dia de prova sem prévia de treino, gate aberto segue em loading; perfil, prontidão, Health Connect e `markSeen`.
 - `TutorialStoreTest`: flag de intro e dismiss do checklist por 7 dias.
 - `FirstRunChecklistViewModelTest`: estado inicial, check-in, Health Connect, dismiss e conclusão dos 3 passos.
 - `FirstRunChecklistCardTest` e `TodayPlanTest`: card no Hoje, ações e dismiss.

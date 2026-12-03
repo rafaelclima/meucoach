@@ -1,6 +1,64 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 02/12/2026 (merge: Tudo + header que colapsa + foto viva 2c)
+**Atualizado:** 03/12/2026 (P1-20 BV-01: tutorial somente leitura)
+
+## Sessão 2026-12-03 — P1-20 BV-01: tutorial consome a decisão do Hoje, sem gerar nem persistir
+
+**Objetivo:** primeira fatia do guia — eliminar a segunda autoridade de plano/prescrição do tutorial (BV-01). Sem checklist, redesign ou consentimento.
+
+### Concluído
+
+- `TutorialViewModel` reescrito como somente leitura e reativo: combina perfil + `TrainingSignalSource.observeSignals()` + `observeWeek` (armazenada) + `observeLatest` da prescrição + `observeAll` de provas + `HealthSyncGate`; resolve com `TodayDecisionResolver` puro e passa `decision` + `prescription` ao `todayState()`, o mesmo que o Hoje persiste. Removidos `WeeklyPlanGenerator.generate()` e `saveWeek()` do tutorial; nenhuma gravação de plano, prescrição, sessão ou perfil a partir do tutorial.
+- Comportamento honesto: gate aberto (`Idle`/`Syncing`) + nada armazenado → `isLoading`; gate assentado + sem semana → vazio honesto (prontidão vem dos sinais, nenhuma sessão inventada); semana sem decisão ainda → `isLoading` com a semana visível; `Competition` → semana visível sem prévia de treino (`workoutPreview` nulo).
+- Sem injetar ViewModel em outro (só repositórios, `TrainingSignalSource` e `HealthSyncCoordinator` via Hilt), sem duplicar o gerador, sem mudar regra esportiva, schema ou dependência. `@Suppress("LongParameterList")` segue o precedente de `ProfileViewModel`/`ActivityDetailViewModel`. O `combine` de 6 fluxos não resolveu o overload neste setup; aninhado em `combine` de 5 + `.combine(gate)`, mesmo padrão do `TodayViewModel`. Nenhum arquivo de produção do Hoje foi alterado.
+- **Testes (`TutorialViewModelTest`, 8/8):** reescrito o que assumia escrita; novos — não gera nem persiste semana; mostra a semana armazenada e a prescrição persistida (mesmos títulos, sem segunda semana); dia de prova sem prévia de treino; gate aberto + nada armazenado segue em `isLoading`. `TutorialScreenTest`/`Screenshot`/`Store`/`SystemBack` intactos (a UI não mudou).
+- **Gates:** `:app:testDebugUnitTest` (tutorial + today + firstrun) verde, incluindo passagem completa com `--rerun-tasks` sem falhas; `check` verde; `spotlessCheck` verde; `:app:detekt` verde; `:app:koverVerify` + `:app:assembleDebug` verdes; `verifyRoborazziDebug --tests "*Tutorial*"` verde.
+- **Ressalvas honestas:** um `check` intermediário falhou sem log aproveitável e não reproduziu (verde antes e depois, incluindo a passagem completa com `--rerun-tasks`); o `verifyRoborazziDebug` completo esbarra em 3 flakes preexistentes e alheios à fatia (`TodayLoadChartScreenshotTest`/`TodayLoadScreenshotTest` narrow-200 e `TodayViewModelPersistTest` — "upgrades a stale stored week"), todos verdes isolados, mesmo padrão das sessões anteriores. Nenhum dado real no diff; sem commit (a pedido).
+
+### Pendente
+
+- BV-02/BV-03 e seguintes do guia (checklist, privacidade/consentimento, estados vazios com CTA, guia progressivo), em fatias.
+- Validação em aparelho (instalação limpa, negar/aceitar Health Connect, replay do tutorial) — não feita.
+- Atualizar o `Estado` do `GUIA_IMPLEMENTACAO_BOAS_VINDAS.md` (ainda diz "não iniciada").
+
+### Próximo
+
+1. `./install.sh` e validar a fatia BV-01 no aparelho.
+2. Fatiar BV-02 (checklist) ou BV-03 (privacidade), conforme o usuário priorizar.
+
+## Sessão 2026-12-03 — Auditoria de Boas-vindas e primeiro uso
+
+**Objetivo:** inspecionar a experiência atual de primeira abertura após as evoluções
+do app e preparar um guia preciso para implementação futura.
+
+### Concluído (docs-only)
+
+- Mapeado o caminho real: gate de perfil → formulário de 3 passos → tutorial de
+  3 cenas → Hoje/checklist → dicas contextuais; também Coach, Saúde, Ajuda e
+  permissões relacionadas.
+- Criado `docs/GUIA_IMPLEMENTACAO_BOAS_VINDAS.md` com inventário de código/testes,
+  achados priorizados, experiência-alvo, copy orientadora, fases técnicas, testes
+  de regressão, matriz das funcionalidades pós-tutorial original e Definition of
+  Done.
+- Registrados como riscos/ajustes prioritários: tutorial gera/persiste plano fora
+  da autoridade do Hoje; checklist pode reaparecer com a virada do dia e trata
+  Health Connect como condição para 3/3; texto de privacidade não contempla IA
+  opcional; primeira ação mede toque no CTA em vez de conclusão.
+- Marcado `docs/TUTORIAL_V2.md` como histórico e ligado ao guia vigente.
+- Roadmap recebeu P1-20 em estado “auditoria/documentação concluídas; implementação
+  pendente”; README ganhou link para o guia.
+- Working tree estava limpo antes da documentação. Nenhum código, dado de saúde,
+  plano, regra ou teste foi alterado nesta sessão.
+
+### Pendente
+
+- Implementação começa por BV-01–BV-03 do guia, em fatias independentes e com
+  testes de regressão. Nenhuma validação física foi feita nesta sessão.
+
+### Próximo
+
+1. Confirmar/priorizar a sequência P1-20 com o usuário.
+2. Corrigir a fonte de verdade do tutorial antes de polimento visual.
 
 ## Sessão 2026-12-02 — Merge: mover tudo + header que colapsa + foto viva 2c
 

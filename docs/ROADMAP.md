@@ -1,6 +1,6 @@
 # ROADMAP.md — MeuCoach
 
-**Versão:** 1.107 · **Data:** 30/11/2026 · **Mudança:** correção visual do bloco de previsão da prova (linha "Meta × previsão" com gap mínimo e valor à direita; confiança via `McConfidenceBadge`), após a validação da UI/UX do Hoje no aparelho. **PRD do Hoje encerrada: 20/20 implementado e validado.** Nenhuma regra fisiológica nova; `weekly-plan-v12`/`daily-prescription-v9`/`macro-plan-v2` inalterados.
+**Versão:** 1.109 · **Data:** 03/12/2026 · **Mudança:** P1-20 BV-01 — tutorial somente leitura (consome semana armazenada, prescrição persistida, prova do dia e `HealthSyncGate`; sem gerar/persistir plano). Nenhuma alteração de regra fisiológica, schema ou dependência.
 
 > Sem prazo. O critério é qualidade e confiança, não velocidade. Cada fase termina com build verde, testes e documentação atualizada.
 
@@ -436,6 +436,23 @@ Fluxo completo com dados reais; 4 semanas de uso; ajuste de pesos e paces.
 - [x] Testes de domínio, ViewModel, UI, acessibilidade e goldens; gate de vocabulário do ciclo.
 
 **Aceite:** o usuário com prova em 6/8/12 semanas vê quando começa a redução, se há descarga no horizonte e como o volume se move; semanas futuras não contam como histórico nem viram segunda prescrição.
+
+### P1-20 · Boas-vindas e primeiro uso
+
+**Status:** BV-01 implementado em 03/12/2026; restante pendente. Fonte de execução: [`GUIA_IMPLEMENTACAO_BOAS_VINDAS.md`](GUIA_IMPLEMENTACAO_BOAS_VINDAS.md).
+
+- [x] Mapear onboarding do perfil, tutorial, checklist, dicas, Coach, permissões e testes atuais.
+- [x] Registrar divergências de fonte de verdade, checklist recorrente, privacidade, ativação e descoberta de recursos.
+- [x] Fazer o tutorial consumir somente a decisão/plano real do caminho de Hoje; não gerar nem persistir plano. (BV-01: `TutorialViewModel` somente leitura e reativo à semana armazenada + prescrição persistida + prova do dia + `HealthSyncGate`, resolvido via `TodayDecisionResolver`; sem `WeeklyPlanGenerator`/`saveWeek` no tutorial, sem regra/schema/dependência nova; 4 testes novos/reescritos em `TutorialViewModelTest`; `check`, `spotlessCheck`, `detekt`, `koverVerify`, `assembleDebug` e `verifyRoborazziDebug --tests "*Tutorial*"` verdes; validação em aparelho pendente.)
+- [ ] Corrigir estados vazios/erro e oferecer próxima ação direta sem disponibilidade.
+- [ ] Definir checklist de ativação estável, Health Connect opcional, replay no Perfil e métricas de sucesso local.
+- [ ] Criar guia progressivo para recursos, Coach determinístico/IA opcional e privacidade.
+- [ ] Validar acessibilidade, instalação limpa, permissões e jornada em aparelho.
+
+**Aceite:** uma pessoa nova entende o que o app faz e como o Coach decide; consegue
+começar sem Health Connect/IA/calibração; vê estados honestos; o tutorial não altera
+treino; o checklist não reaparece por virar o dia; e as promessas de privacidade
+correspondem ao consentimento atual.
 
 ---
 

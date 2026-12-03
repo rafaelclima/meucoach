@@ -4,23 +4,42 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.meucoach.app.application.TrainingSignalSource
+import com.meucoach.app.application.readinessResult
 import com.meucoach.app.firstrun.FirstRunMetricsStore
+import com.meucoach.app.health.HealthSyncCoordinator
+import com.meucoach.app.health.HealthSyncGate
 import com.meucoach.app.time.FakeTimeProvider
+import com.meucoach.app.time.weekStart
 import com.meucoach.core.data.db.MeuCoachDatabase
 import com.meucoach.core.data.health.HealthConnectReadResult
 import com.meucoach.core.data.health.HealthConnectStatus
 import com.meucoach.core.data.health.HealthDailySource
+import com.meucoach.core.data.health.HealthSyncService
+import com.meucoach.core.data.health.HealthSyncStore
 import com.meucoach.core.data.repository.ActivityRepository
 import com.meucoach.core.data.repository.CheckInRepository
 import com.meucoach.core.data.repository.DailyMetricsRepository
+import com.meucoach.core.data.repository.DailyPrescriptionRepository
+import com.meucoach.core.data.repository.NewRaceEvent
 import com.meucoach.core.data.repository.ProfileRepository
+import com.meucoach.core.data.repository.RaceEventOutcome
+import com.meucoach.core.data.repository.RaceEventRepository
 import com.meucoach.core.data.repository.SessionExecutionRepository
 import com.meucoach.core.data.repository.TrainingPlanRepository
+import com.meucoach.core.domain.prescription.ColdStartAllowance
+import com.meucoach.core.domain.prescription.DailyPrescription
+import com.meucoach.core.domain.prescription.DailyPrescriptionEngine
+import com.meucoach.core.domain.prescription.DailyPrescriptionInput
+import com.meucoach.core.domain.prescription.WeeklyPlan
+import com.meucoach.core.domain.prescription.WeeklyPlanGenerator
+import com.meucoach.core.domain.prescription.WeeklyPlanInput
 import com.meucoach.core.model.AthleteProfile
 import com.meucoach.core.model.GoalType
+import com.meucoach.core.model.RaceDistance
 import com.meucoach.core.model.Sex
 import com.meucoach.core.model.TrainingGoal
 import com.meucoach.core.model.WeeklyAvailability
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -62,7 +81,10 @@ class TutorialViewModelTest {
     private lateinit var metricsRepository: DailyMetricsRepository
     private lateinit var activityRepository: ActivityRepository
     private lateinit var planRepository: TrainingPlanRepository
+    private lateinit var prescriptionRepository: DailyPrescriptionRepository
+    private lateinit var raceEventRepository: RaceEventRepository
     private lateinit var executionRepository: SessionExecutionRepository
+    private lateinit var coordinator: HealthSyncCoordinator
 
     @Before
     fun setUp() {
@@ -83,6 +105,8 @@ class TutorialViewModelTest {
         metricsRepository = DailyMetricsRepository(database)
         activityRepository = ActivityRepository(database)
         planRepository = TrainingPlanRepository(database)
+        prescriptionRepository = DailyPrescriptionRepository(database)
+        raceEventRepository = RaceEventRepository(database)
         executionRepository = SessionExecutionRepository(database)
     }
 
@@ -121,35 +145,95 @@ class TutorialViewModelTest {
     }
 
     @Test
-    fun `loads the profile and a real weekly plan`() {
+    fun `does not generate or persist a plan`() {
         runBlocking { profileRepository.saveProfile(profile()) }
         val viewModel = viewModel()
+        settleGate()
 
-        val state = runBlocking {
-            withTimeout(5_000) {
-                viewModel.uiState.first { !it.isLoading }
-            }
-        }
+        val state = awaitLoaded(viewModel)
+
+        assertThat(state.planPreview).isNull()
+        assertThat(state.workoutPreview).isNull()
+        assertThat(
+            runBlocking {
+                planRepository.getWeek(today.weekStart())
+            },
+        ).isNull()
+    }
+
+    @Test
+    fun `shows the stored week and the persisted prescription`() {
+        val saved = profile()
+        runBlocking { profileRepository.saveProfile(saved) }
+        val plan = seedWeek(saved)
+        val prescription = seedPrescription(saved, plan)
+        val viewModel = viewModel()
+        settleGate()
+
+        val state = awaitLoaded(viewModel)
 
         assertThat(state.name).isEqualTo("Rafael")
         assertThat(state.goalLabel).isEqualTo("5 km")
         assertThat(state.planPreview).isNotNull
-        assertThat(state.planPreview?.sessions).isNotEmpty
-        assertThat(state.workoutPreview).isNotNull
+        assertThat(state.planPreview?.sessions?.map { it.title })
+            .isEqualTo(plan.sessions.sortedBy { it.date }.map { it.title })
+        assertThat(state.workoutPreview?.title).isEqualTo(prescription.title)
         assertThat(state.readinessPreview).isNotNull
+        // No second week was generated: the stored one is untouched.
         assertThat(
             runBlocking {
-                planRepository.getWeek(
-                    today.with(java.time.temporal.TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)),
-                )
+                planRepository.getWeek(today.weekStart())?.sessions?.map { it.title }
             },
-        ).isNotNull
+        ).isEqualTo(plan.sessions.sortedBy { it.date }.map { it.title })
+    }
+
+    @Test
+    fun `race day shows the stored week without a training preview`() {
+        val saved = profile()
+        runBlocking { profileRepository.saveProfile(saved) }
+        seedWeek(saved)
+        val outcome = runBlocking {
+            raceEventRepository.create(
+                NewRaceEvent(distance = RaceDistance.FIVE_K, targetDate = today),
+            )
+        }
+        assertThat(outcome).isInstanceOf(RaceEventOutcome.Saved::class.java)
+        val viewModel = viewModel()
+        settleGate()
+
+        val state = awaitLoaded(viewModel)
+
+        assertThat(state.planPreview).isNotNull
+        assertThat(state.workoutPreview).isNull()
+    }
+
+    @Test
+    fun `stays loading while the sync gate is open and nothing is stored`() {
+        runBlocking { profileRepository.saveProfile(profile()) }
+        // Fresh coordinator: the gate is still Idle, never settled.
+        val viewModel = viewModel()
+
+        val state = runBlocking {
+            withTimeout(5_000) {
+                viewModel.uiState.first { it.name != null }
+            }
+        }
+
+        assertThat(state.isLoading).isTrue()
+        assertThat(state.planPreview).isNull()
+        assertThat(state.workoutPreview).isNull()
+        assertThat(
+            runBlocking {
+                planRepository.getWeek(today.weekStart())
+            },
+        ).isNull()
     }
 
     @Test
     fun `loads the health connection state`() {
         runBlocking { profileRepository.saveProfile(profile()) }
         val viewModel = viewModel(healthConnected = true)
+        settleGate()
 
         val state = runBlocking {
             withTimeout(5_000) {
@@ -160,28 +244,84 @@ class TutorialViewModelTest {
         assertThat(state.healthConnected).isTrue()
     }
 
-    private fun awaitLoaded(viewModel: TutorialViewModel) {
+    private fun awaitLoaded(viewModel: TutorialViewModel): TutorialUiState = runBlocking {
+        withTimeout(5_000) {
+            viewModel.uiState.first { !it.isLoading }
+        }
+    }
+
+    private fun settleGate() {
+        coordinator.syncOnResume()
         runBlocking {
             withTimeout(5_000) {
-                viewModel.uiState.first { !it.isLoading }
+                coordinator.gate.first { it is HealthSyncGate.Ready || it is HealthSyncGate.Failed }
             }
         }
     }
 
-    private fun viewModel(healthConnected: Boolean = false): TutorialViewModel = TutorialViewModel(
-        store = store,
-        metrics = metrics,
-        profileRepository = profileRepository,
-        planRepository = planRepository,
-        signalSource = TrainingSignalSource(
-            checkIns = checkInRepository,
-            metrics = metricsRepository,
-            activities = activityRepository,
-            executions = executionRepository,
-        ),
-        healthSource = FakeHealthSource(healthConnected),
-        timeProvider = timeProvider,
-    )
+    private fun seedWeek(profile: AthleteProfile): WeeklyPlan {
+        val readiness = readinessResult(null, emptyList(), today)
+        val plan = WeeklyPlanGenerator().generate(
+            WeeklyPlanInput(
+                profile = profile,
+                readiness = readiness,
+                weekStart = today.weekStart(),
+                today = today,
+            ),
+        )
+        runBlocking { planRepository.saveWeek(plan) }
+        return plan
+    }
+
+    private fun seedPrescription(profile: AthleteProfile, plan: WeeklyPlan): DailyPrescription {
+        val readiness = readinessResult(null, emptyList(), today)
+        val planned = plan.sessions.firstOrNull { it.date == today }
+        val prescription = DailyPrescriptionEngine().prescribe(
+            DailyPrescriptionInput(
+                date = today,
+                profile = profile,
+                readiness = readiness,
+                plannedSession = planned,
+                plannedSessionId = planned?.let { "${plan.weekStart}-${it.date}" },
+                planConfidence = plan.confidence,
+                coldStart = ColdStartAllowance.fromProfile(profile, today),
+            ),
+        )
+        return runBlocking { prescriptionRepository.append(prescription) }
+    }
+
+    private fun viewModel(healthConnected: Boolean = false): TutorialViewModel {
+        val source = FakeHealthSource(healthConnected)
+        val syncStore = HealthSyncStore(context, prefsName = "tutorial-health-${System.nanoTime()}")
+        coordinator = HealthSyncCoordinator(
+            source = source,
+            service = HealthSyncService(
+                source = source,
+                metricsRepository = metricsRepository,
+                profileRepository = profileRepository,
+                syncStore = syncStore,
+            ),
+            store = syncStore,
+            scope = CoroutineScope(dispatcher),
+        )
+        return TutorialViewModel(
+            store = store,
+            metrics = metrics,
+            profileRepository = profileRepository,
+            planRepository = planRepository,
+            prescriptionRepository = prescriptionRepository,
+            raceEventRepository = raceEventRepository,
+            signalSource = TrainingSignalSource(
+                checkIns = checkInRepository,
+                metrics = metricsRepository,
+                activities = activityRepository,
+                executions = executionRepository,
+            ),
+            healthSource = source,
+            timeProvider = timeProvider,
+            healthSyncCoordinator = coordinator,
+        )
+    }
 
     private fun profile() = AthleteProfile(
         id = "athlete-1",

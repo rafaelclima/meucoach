@@ -2,41 +2,46 @@ package com.meucoach.app.ui.tutorial
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.meucoach.app.application.PersistedTrainingSignals
 import com.meucoach.app.application.TrainingSignalSource
-import com.meucoach.app.application.VolumeReferenceProjection
+import com.meucoach.app.application.readinessResult
 import com.meucoach.app.firstrun.FirstActionType
 import com.meucoach.app.firstrun.FirstRunMetricsStore
+import com.meucoach.app.health.HealthSyncCoordinator
+import com.meucoach.app.health.HealthSyncGate
 import com.meucoach.app.time.TimeProvider
 import com.meucoach.app.time.weekStart
 import com.meucoach.app.ui.common.readinessLabel
 import com.meucoach.app.ui.profile.availabilityLabel
 import com.meucoach.app.ui.profile.goalLabel
-import com.meucoach.app.ui.today.TodayUiState
 import com.meucoach.app.ui.today.WorkoutUi
 import com.meucoach.app.ui.today.todayState
 import com.meucoach.core.data.health.HealthConnectStatus
 import com.meucoach.core.data.health.HealthDailySource
+import com.meucoach.core.data.repository.DailyPrescriptionRepository
 import com.meucoach.core.data.repository.ProfileRepository
+import com.meucoach.core.data.repository.RaceEventRepository
 import com.meucoach.core.data.repository.TrainingPlanRepository
+import com.meucoach.core.domain.prescription.DailyPrescription
 import com.meucoach.core.domain.prescription.WeeklyPlan
-import com.meucoach.core.domain.prescription.WeeklyPlanGenerator
-import com.meucoach.core.domain.prescription.WeeklyPlanInput
 import com.meucoach.core.domain.prescription.WorkoutType
-import com.meucoach.core.model.ActivitySummary
+import com.meucoach.core.domain.today.TodayDecision
+import com.meucoach.core.domain.today.TodayDecisionResolver
 import com.meucoach.core.model.AthleteProfile
-import com.meucoach.core.model.DailyCheckIn
 import com.meucoach.core.model.DataConfidence
+import com.meucoach.core.model.RaceEvent
 import com.meucoach.core.model.ReadinessLevel
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.format.TextStyle
-import java.time.temporal.TemporalAdjusters
 import java.util.Locale
 import javax.inject.Inject
 
@@ -78,27 +83,34 @@ data class TutorialUiState(
 )
 
 /**
- * Loads the same real data the Today screen uses, so the first scene can reveal an actual
- * plan instead of a decorative example. The tutorial never invents a number: when a signal
- * is missing, the UI shows an honest fallback.
+ * Read-only view of the first-run intro (BV-01).
+ *
+ * The tutorial never generates or persists a week, prescription, session or
+ * profile: it renders the stored week and the persisted day decision owned by
+ * the Hoje path. While the sync gate is open and nothing is stored, it stays
+ * loading instead of inventing a second decision.
  */
+@Suppress("LongParameterList")
 @HiltViewModel
 class TutorialViewModel @Inject constructor(
     private val store: TutorialStore,
     private val metrics: FirstRunMetricsStore,
     private val profileRepository: ProfileRepository,
     private val planRepository: TrainingPlanRepository,
+    private val prescriptionRepository: DailyPrescriptionRepository,
+    private val raceEventRepository: RaceEventRepository,
     private val signalSource: TrainingSignalSource,
     private val healthSource: HealthDailySource,
     private val timeProvider: TimeProvider,
+    private val healthSyncCoordinator: HealthSyncCoordinator,
 ) : ViewModel() {
-    private val planGenerator = WeeklyPlanGenerator()
     private val _uiState = MutableStateFlow(TutorialUiState(seen = store.isIntroDone()))
     val uiState: StateFlow<TutorialUiState> = _uiState.asStateFlow()
 
     init {
         if (!store.isIntroDone()) metrics.markTutorialStarted()
-        load()
+        observeDay()
+        refreshHealth()
     }
 
     fun markSeen() {
@@ -122,110 +134,176 @@ class TutorialViewModel @Inject constructor(
     }
 
     fun retry() {
-        load()
+        _uiState.update { it.copy(error = null) }
+        refreshHealth()
     }
 
-    private fun load() {
+    private fun refreshHealth() {
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, error = null) }
-            runCatching { buildState() }.fold(
-                onSuccess = { loaded ->
-                    _uiState.update {
-                        it.copy(
-                            isLoading = false,
-                            name = loaded.profile.name,
-                            goalLabel = goalLabel(loaded.profile),
-                            availabilityLabel = availabilityLabel(loaded.profile),
-                            planPreview = loaded.plan.toPreview(),
-                            workoutPreview = loaded.today.workout.toPreview(),
-                            readinessPreview = TutorialReadinessPreview(
-                                score = loaded.today.readinessScore,
-                                level = loaded.today.readinessLevel,
-                                label = readinessLabel(loaded.today.readinessLevel),
-                                confidence = loaded.today.readinessConfidence,
-                            ),
-                            hasCheckedInToday = loaded.checkIn != null,
-                            hasActivities = loaded.activities.isNotEmpty(),
-                            error = null,
-                        )
-                    }
-                    val connected = runCatching {
-                        healthSource.status() == HealthConnectStatus.AVAILABLE &&
-                            healthSource.grantedPermissions().containsAll(healthSource.requiredPermissions)
-                    }.getOrDefault(false)
-                    _uiState.update { it.copy(healthConnected = connected) }
-                },
-                onFailure = { error ->
-                    _uiState.update {
-                        it.copy(
-                            isLoading = false,
-                            error = error.message ?: "Não consegui carregar seu plano agora.",
-                        )
-                    }
-                },
+            val connected = runCatching {
+                healthSource.status() == HealthConnectStatus.AVAILABLE &&
+                    healthSource.grantedPermissions().containsAll(healthSource.requiredPermissions)
+            }.getOrDefault(false)
+            _uiState.update { it.copy(healthConnected = connected) }
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun observeDay() {
+        viewModelScope.launch {
+            timeProvider.today.flatMapLatest { today ->
+                val weekStart = today.weekStart()
+                combine(
+                    profileRepository.observeProfile(),
+                    signalSource.observeSignals(),
+                    planRepository.observeWeek(weekStart),
+                    prescriptionRepository.observeLatest(today),
+                    raceEventRepository.observeAll(),
+                ) { profile, signals, plan, prescription, events ->
+                    DayData(
+                        today = today,
+                        profile = profile,
+                        signals = signals,
+                        plan = plan,
+                        prescription = prescription,
+                        events = events,
+                    )
+                }.combine(healthSyncCoordinator.gate) { data, gate ->
+                    DaySnapshot(
+                        today = data.today,
+                        profile = data.profile,
+                        signals = data.signals,
+                        plan = data.plan,
+                        prescription = data.prescription,
+                        events = data.events,
+                        gate = gate,
+                    )
+                }
+            }.collect(::render)
+        }
+    }
+
+    private fun render(snapshot: DaySnapshot) {
+        val profile = snapshot.profile
+        if (profile == null) {
+            _uiState.update { it.copy(isLoading = false, error = "Perfil não encontrado.") }
+            return
+        }
+        val plan = snapshot.plan
+        if (plan == null) {
+            renderWithoutPlan(snapshot, profile)
+            return
+        }
+        // Same inputs the production day saw: a stored event wins and the
+        // persisted prescription is the training branch. Nothing is resolved
+        // or written here.
+        val event = snapshot.events.firstOrNull { it.targetDate == snapshot.today }
+        val decision = TodayDecisionResolver.resolve(snapshot.today, event, snapshot.prescription)
+        if (decision == null) {
+            _uiState.update {
+                it.withLabels(profile, snapshot)
+                    .copy(
+                        isLoading = true,
+                        error = null,
+                        planPreview = plan.toPreview(),
+                        workoutPreview = null,
+                        readinessPreview = null,
+                    )
+            }
+            return
+        }
+        val training = decision as? TodayDecision.Training
+        val todayUi = todayState(
+            checkIn = snapshot.signals.checkInOn(snapshot.today),
+            metrics = snapshot.signals.metrics,
+            profile = profile,
+            activities = snapshot.signals.activities,
+            today = snapshot.today,
+            now = timeProvider.now().atZone(timeProvider.zoneId.value).toLocalTime(),
+            plan = plan,
+            prescription = training?.prescription,
+            decision = decision,
+            eventDates = snapshot.events.map { it.targetDate }.toSet(),
+            isSyncingData = snapshot.gate is HealthSyncGate.Idle || snapshot.gate is HealthSyncGate.Syncing,
+        )
+        _uiState.update {
+            it.withLabels(profile, snapshot).copy(
+                isLoading = false,
+                planPreview = plan.toPreview(),
+                // On a race day there is no training prescription to preview.
+                workoutPreview = training?.let { todayUi.workout.toPreview() },
+                readinessPreview = TutorialReadinessPreview(
+                    score = todayUi.readinessScore,
+                    level = todayUi.readinessLevel,
+                    label = readinessLabel(todayUi.readinessLevel),
+                    confidence = todayUi.readinessConfidence,
+                ),
+                error = null,
             )
         }
     }
 
-    private suspend fun buildState(): LoadedState {
-        val profile = profileRepository.getProfile() ?: error("Perfil não encontrado.")
-        val today = timeProvider.currentDate()
-        val signals = signalSource.snapshot(profile, today, timeProvider.now())
-        val checkIn = signals.checkIn
-        val metrics = signals.metrics
-        val activities = signals.activities
-        val readiness = signals.readiness
-        val load = signals.load
-        val weekStart = today.weekStart()
-        val recentWeeks = planRepository.getWeeks((1L..4L).map { weekStart.minusWeeks(it) })
-        val previousWeek = recentWeeks.firstOrNull { it.weekStart == weekStart.minusWeeks(1) }
-        val weekNumber = planRepository.consecutiveWeeksBefore(weekStart) + 1
-        val zone = runCatching { java.time.ZoneId.of(profile.timezone) }
-            .getOrNull() ?: timeProvider.zoneId.value
-        val volumeReferences = VolumeReferenceProjection.build(
-            plans = recentWeeks + listOfNotNull(previousWeek),
-            activities = activities,
-            zoneId = zone,
-        ).references
-        val plan = planRepository.getWeek(weekStart) ?: planGenerator.generate(
-            WeeklyPlanInput(
-                profile = profile,
-                readiness = readiness,
-                load = load,
-                weekStart = weekStart,
-                today = today,
-                previousWeek = previousWeek,
-                recentWeeks = recentWeeks,
-                volumeReferences = volumeReferences,
-                weekNumberInBlock = weekNumber,
-                raceTargetTimeSec = profile.goal?.targetTimeSec,
-            ),
-        ).also { planRepository.saveWeek(it) }
-        val todayUi = todayState(
-            checkIn = checkIn,
-            metrics = metrics,
-            profile = profile,
-            activities = activities,
-            load = load,
-            today = today,
-            now = timeProvider.now().atZone(timeProvider.zoneId.value).toLocalTime(),
-            plan = plan,
+    private fun renderWithoutPlan(snapshot: DaySnapshot, profile: AthleteProfile) {
+        if (snapshot.gate is HealthSyncGate.Idle || snapshot.gate is HealthSyncGate.Syncing) {
+            _uiState.update {
+                it.withLabels(profile, snapshot).copy(
+                    isLoading = true,
+                    error = null,
+                    planPreview = null,
+                    workoutPreview = null,
+                    readinessPreview = null,
+                )
+            }
+            return
+        }
+        // Settled gate and nothing stored: an honest empty week. Readiness
+        // still comes from the persisted signals; no session is invented.
+        val readiness = readinessResult(
+            snapshot.signals.checkInOn(snapshot.today),
+            snapshot.signals.metrics,
+            snapshot.today,
         )
-        return LoadedState(
-            profile = profile,
-            checkIn = checkIn,
-            activities = activities,
-            plan = plan,
-            today = todayUi,
-        )
+        _uiState.update {
+            it.withLabels(profile, snapshot).copy(
+                isLoading = false,
+                planPreview = null,
+                workoutPreview = null,
+                readinessPreview = TutorialReadinessPreview(
+                    score = readiness.score,
+                    level = readiness.level,
+                    label = readinessLabel(readiness.level),
+                    confidence = readiness.confidence,
+                ),
+                error = null,
+            )
+        }
     }
 
-    private data class LoadedState(
-        val profile: AthleteProfile,
-        val checkIn: DailyCheckIn?,
-        val activities: List<ActivitySummary>,
-        val plan: WeeklyPlan,
-        val today: TodayUiState,
+    private fun TutorialUiState.withLabels(profile: AthleteProfile, snapshot: DaySnapshot): TutorialUiState = copy(
+        name = profile.name,
+        goalLabel = goalLabel(profile),
+        availabilityLabel = availabilityLabel(profile),
+        hasCheckedInToday = snapshot.signals.checkInOn(snapshot.today) != null,
+        hasActivities = snapshot.signals.activities.isNotEmpty(),
+    )
+
+    private data class DayData(
+        val today: LocalDate,
+        val profile: AthleteProfile?,
+        val signals: PersistedTrainingSignals,
+        val plan: WeeklyPlan?,
+        val prescription: DailyPrescription?,
+        val events: List<RaceEvent>,
+    )
+
+    private data class DaySnapshot(
+        val today: LocalDate,
+        val profile: AthleteProfile?,
+        val signals: PersistedTrainingSignals,
+        val plan: WeeklyPlan?,
+        val prescription: DailyPrescription?,
+        val events: List<RaceEvent>,
+        val gate: HealthSyncGate,
     )
 }
 
