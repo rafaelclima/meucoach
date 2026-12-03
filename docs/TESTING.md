@@ -306,6 +306,7 @@ Evidência atual (26/11/2026, após D3–D6, Fatias 1–7 e correção de 200%):
 - `FirstRunChecklistCardTest` e `TodayPlanTest`: card no Hoje, ações e dismiss.
 - `FirstRunMetricsStoreTest`: timeline do tutorial, maior passo, primeira ação e eventos do checklist.
 - `FirstRunTipStoreTest` e `FirstRunTipCardTest`: dica única, ação e dismiss.
+- `PrivacyPromiseTest`: nenhuma superfície promete "nada sai do aparelho" (sweep de `strings.xml` + render do tutorial, onboarding e perfil vazio); o trust declara plano local e IA opcional sem nome/mapa.
 - `DataManagementViewModelTest`: export inclui o objeto `firstRun`.
 - Goldens: 3 cenas × dark/light + `today-checklist-dark`.
 

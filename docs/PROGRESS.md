@@ -1,6 +1,26 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 03/12/2026 (P1-20 BV-01: tutorial somente leitura)
+**Atualizado:** 03/12/2026 (P1-20 BV-01 e BV-03)
+
+## Sessão 2026-12-03 — P1-20 BV-03: promessa de privacidade honesta sobre a IA opcional
+
+**Objetivo:** fechar o outro P0 do guia — nenhuma superfície promete mais que "nada sai do aparelho", sem mexer em consentimento, payload, checklist ou redesign.
+
+### Concluído
+
+- Copy corrigida em 3 pontos, no vocabulário do `CoachHowItWorksSheet`/consentimento v3 e sem prometer anonimização, retenção ou região:
+  - `tutorial_scene_1_trust` → "O plano é calculado no aparelho. A IA do Coach é opcional e recebe só pergunta e resumo, sem nome nem mapa."
+  - Onboarding passo 0 → "Esses dados ficam no seu aparelho e ajustam seu treino." (nome/nascimento nunca entram no payload — verificado em `CoachFreeAnswerPrompt`: só intent/slots, pergunta sanitizada, `engineContext` e ≤4 `recentTurns`, sem nome, GPS ou timestamps).
+  - Profile vazio → "…Os dados do perfil ficam no aparelho."
+- **Testes (`PrivacyPromiseTest`, 4/4):** sweep de `strings.xml` (ausência de "Nada é enviado"/"Nada sai do aparelho" + presença do escopo honesto) + render dos 3 conteúdos. Detalhe: o trust vive em `LazyColumn` e só compõe após scroll — o teste rola até o texto (padrão do `OnboardingScreenTest`).
+- **Goldens:** `tutorial-dark/light` e `onboarding-dark/light` regravados após revisão visual dos diffs (só a copy nova, sem corte/sobreposição); `verifyRoborazzi` do lote verde.
+- **Gates:** `check`, `spotlessCheck`, `:app:detekt`, `:app:koverVerify` e `:app:assembleDebug` verdes.
+- Fora da fatia (declarado como próximo): link "Como usamos seus dados", guia progressivo e revisão de `COMMUNICATION.md`/`GLOSSARY.md`.
+- Nenhum dado real no diff; sem commit/push ainda nesta sessão (aguardando pedido).
+
+### Próximo
+
+1. Commit/push do lote BV-01 + BV-03, ou seguir para BV-02 (checklist) / BV-04 (estados vazios com CTA).
 
 ## Sessão 2026-12-03 — P1-20 BV-01: tutorial consome a decisão do Hoje, sem gerar nem persistir
 

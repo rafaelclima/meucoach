@@ -255,7 +255,7 @@ private fun StepHeader(step: Int, isEditing: Boolean) {
         else -> "Sua rotina"
     }
     val description = when (step) {
-        0 -> "Esses dados ajudam a ajustar seu treino. Nada sai do aparelho."
+        0 -> "Esses dados ficam no seu aparelho e ajustam seu treino."
         1 -> "Escolha um objetivo (ex.: prova) ou apenas foque no hábito. Os dias são opcionais se não for prova."
         else -> "Seu fuso e cidade ajudam a interpretar datas e clima local."
     }

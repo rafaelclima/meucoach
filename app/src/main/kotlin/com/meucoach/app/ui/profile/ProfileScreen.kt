@@ -162,7 +162,7 @@ internal fun ProfileContent(
                 icon = Icons.Outlined.Person,
                 title = "Perfil ainda não configurado",
                 description = "Preencha seus dados para que o app ajuste seu treino " +
-                    "(ritmo, carga e metas). Nada sai do aparelho.",
+                    "(ritmo, carga e metas). Os dados do perfil ficam no aparelho.",
                 actionLabel = "Configurar perfil",
                 onAction = onEdit,
                 modifier = Modifier.align(Alignment.Center),
