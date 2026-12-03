@@ -101,6 +101,34 @@ class ProfileScreenTest {
     }
 
     @Test
+    fun `opens the guide from help`() {
+        var openedGuide = false
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                ProfileContent(
+                    state = ProfileUiState(
+                        isLoading = false,
+                        profile = profile(),
+                        today = LocalDate.of(2026, 11, 6),
+                    ),
+                    onEdit = {},
+                    onCalibrate = {},
+                    onOpenHealth = {},
+                    onManageData = {},
+                    onShowTutorial = {},
+                    onShowGuide = { openedGuide = true },
+                )
+            }
+        }
+
+        val list = compose.onNodeWithTag("profile-list")
+        list.performScrollToNode(hasText("Abrir guia"))
+        compose.onNodeWithText("Abrir guia").performClick()
+
+        assertThat(openedGuide).isTrue()
+    }
+
+    @Test
     fun `shows the compact health summary and opens the health tab`() {
         var openedHealth = false
         compose.setContent {
@@ -176,8 +204,7 @@ class ProfileScreenTest {
         )
 
         val list = compose.onNodeWithTag("profile-list")
-        list.performScrollToNode(hasText("Lembretes"))
-        compose.onNodeWithText("Lembretes").assertIsDisplayed()
+        list.performScrollToNode(hasText("Um lembrete por dia", substring = true))
         compose.onNodeWithText("Um lembrete por dia", substring = true).assertIsDisplayed()
     }
 

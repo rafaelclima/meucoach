@@ -1,6 +1,30 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 03/12/2026 (P1-20 BV-05)
+**Atualizado:** 03/12/2026 (P1-20 BV-08)
+
+## Sessão 2026-12-03 — P1-20 BV-08: Guia do MeuCoach na Ajuda
+
+**Objetivo:** oferecer um guia opcional, curto e rolável em Perfil → Ajuda, com capítulos sobre as áreas reais e links para elas — sem nova aba, sem tocar em treino/dados e sem depender da IA.
+
+### Concluído
+
+- `ProfileScreen`: novo card "Guia do MeuCoach" na Ajuda, com "Abrir guia" (`profile-show-guide`); "Rever tutorial" e "Rever passos iniciais" continuam no mesmo agrupamento.
+- Nova rota `profile/guide` (`GuideScreen`/`GuideContent`): 8 capítulos curtos — Como o Coach decide (com "Abrir Hoje" e "Abrir Coach"), Corridas, Saúde, Calibração, Tendências, Provas e lembretes, Dados e privacidade e Story e Arte. Cada capítulo tem um link para a tela real; Calibração abre a calibração, Dados abre o gerenciamento e Provas volta ao Perfil. Nenhuma ação altera treino, perfil ou dados.
+- Copy alinhada ao guia §6: semana como intenção × decisão do dia; IA opcional que não escolhe carga/ritmo/sessão; Health Connect lê sono/FC/HRV/SpO₂ e não importa corridas nesta versão; calibração opcional com esforço percebido como fallback; Story/Arte visual e sem mudar treino; exportação não é restauração. 31 strings centralizadas em `strings.xml`, sem "pace"/"motor"/"MVP".
+- **Testes:** `GuideScreenTest` (capítulos + 9 links + back + 200%), `GuideScreenshotTest` (2 goldens novos) e `ProfileScreenTest` (entrada "Abrir guia"); o teste de lembretes passou a rolar até a copy, porque o novo card empurrou o bloco para baixo.
+- **Goldens:** `guide-dark` e `guide-light` revisados visualmente (dark/light, sem corte/sobreposição); `profile-*` e `onboarding-*` sem drift.
+- **Gates:** `check`, `spotlessCheck`, `:app:detekt`, `:app:koverVerify` e `:app:assembleDebug` verdes; `verifyRoborazziDebug` focado em onboarding + guide verde com `--rerun-tasks`.
+- Nenhum dado real no diff.
+
+### Pendente
+
+- Validação em aparelho (navegação do guia, TalkBack, fonte 200%, dark/light).
+- BV-09–BV-11 (P2) e o restante da validação física.
+
+### Próximo
+
+1. Fechar P1-20 com a validação em aparelho.
+2. Fatiar BV-09/BV-10/BV-11 (P2) conforme prioridade.
 
 ## Sessão 2026-12-03 — P1-20 BV-05: promessa antes do formulário e campos claros
 

@@ -27,10 +27,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.meucoach.app.R
 import com.meucoach.app.ui.common.ProfileAvatar
 import com.meucoach.app.ui.common.healthConnectLastSyncLabel
 import com.meucoach.app.ui.common.healthConnectStatusLabel
@@ -74,6 +76,7 @@ fun ProfileScreen(
     onManageData: () -> Unit,
     onShowTutorial: () -> Unit,
     onShowChecklist: () -> Unit,
+    onShowGuide: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: ProfileViewModel = hiltViewModel(),
     replanViewModel: ReplanViewModel = hiltViewModel(),
@@ -102,6 +105,7 @@ fun ProfileScreen(
             viewModel.reopenChecklist()
             onShowChecklist()
         },
+        onShowGuide = onShowGuide,
         onReplanAccept = replanViewModel::accept,
         onReplanDecline = replanViewModel::decline,
         onReplanSuppress = replanViewModel::suppress,
@@ -129,6 +133,7 @@ internal fun ProfileContent(
     onManageData: () -> Unit,
     onShowTutorial: () -> Unit,
     onShowChecklist: () -> Unit = {},
+    onShowGuide: () -> Unit = {},
     replan: ReplanUiState = ReplanUiState(),
     onReplanAccept: () -> Unit = {},
     onReplanDecline: () -> Unit = {},
@@ -196,6 +201,7 @@ internal fun ProfileContent(
                 onManageData = onManageData,
                 onShowTutorial = onShowTutorial,
                 onShowChecklist = onShowChecklist,
+                onShowGuide = onShowGuide,
                 onReplanAccept = onReplanAccept,
                 onReplanDecline = onReplanDecline,
                 onReplanSuppress = onReplanSuppress,
@@ -255,6 +261,7 @@ private fun ProfileDetails(
     onManageData: () -> Unit,
     onShowTutorial: () -> Unit,
     onShowChecklist: () -> Unit = {},
+    onShowGuide: () -> Unit = {},
     onReplanAccept: () -> Unit,
     onReplanDecline: () -> Unit,
     onReplanSuppress: () -> Unit,
@@ -527,6 +534,29 @@ private fun ProfileDetails(
             }
         }
         item { McSectionHeader(title = "Ajuda") }
+        item {
+            McCard(variant = McCardVariant.INSET) {
+                Text(
+                    text = stringResource(R.string.profile_guide_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = colors.textPrimary,
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = stringResource(R.string.profile_guide_body),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.textSecondary,
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                McSecondaryButton(
+                    text = stringResource(R.string.profile_guide_action),
+                    onClick = onShowGuide,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("profile-show-guide"),
+                )
+            }
+        }
         item {
             McCard(variant = McCardVariant.INSET) {
                 Text(

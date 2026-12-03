@@ -1,6 +1,6 @@
 # ROADMAP.md — MeuCoach
 
-**Versão:** 1.115 · **Data:** 03/12/2026 · **Mudança:** P1-20 BV-05 — promessa e clareza de obrigatório/opcional antes do formulário de perfil, sem novo carrossel nem mudança de modelo. Nenhuma alteração de regra fisiológica, schema ou dependência.
+**Versão:** 1.116 · **Data:** 03/12/2026 · **Mudança:** P1-20 BV-08 — Guia do MeuCoach na Ajuda, com capítulos curtos e links para as telas reais, sem nova aba. Nenhuma alteração de regra fisiológica, schema ou dependência.
 
 > Sem prazo. O critério é qualidade e confiança, não velocidade. Cada fase termina com build verde, testes e documentação atualizada.
 
@@ -439,7 +439,7 @@ Fluxo completo com dados reais; 4 semanas de uso; ajuste de pesos e paces.
 
 ### P1-20 · Boas-vindas e primeiro uso
 
-**Status:** BV-01, BV-02 (fatias 1–2, incluindo BV-07), BV-03, BV-04, BV-05 e BV-06 implementados em 03/12/2026; BV-08 e validação em aparelho pendentes. Fonte de execução: [`GUIA_IMPLEMENTACAO_BOAS_VINDAS.md`](GUIA_IMPLEMENTACAO_BOAS_VINDAS.md).
+**Status:** BV-01 a BV-08 implementados em 03/12/2026; BV-09–BV-11 (P2) e validação em aparelho pendentes. Fonte de execução: [`GUIA_IMPLEMENTACAO_BOAS_VINDAS.md`](GUIA_IMPLEMENTACAO_BOAS_VINDAS.md).
 
 - [x] Mapear onboarding do perfil, tutorial, checklist, dicas, Coach, permissões e testes atuais.
 - [x] Registrar divergências de fonte de verdade, checklist recorrente, privacidade, ativação e descoberta de recursos.
@@ -448,7 +448,7 @@ Fluxo completo com dados reais; 4 semanas de uso; ajuste de pesos e paces.
 - [x] Definir checklist de ativação estável, Health Connect opcional, replay no Perfil e métricas de sucesso local. (BV-02 fatia 1: seed só em perfil novo, marcos fixos com `total = 2`, HC opcional sem bloquear, conclusão/dispensa estáveis, replay "Rever passos iniciais" na Ajuda. BV-02 fatia 2/BV-07: `firstActionAt`/`firstActionType` só no sucesso real — check-in salvo, `ImportResult.Imported` e HC autorizado completo —, sem contar CTA, duplicata, falha, cancelamento ou permissão parcial; replay 2/2 corrigido com flag explícita. Validação em aparelho pendente.)
 - [x] Corrigir a abertura do Coach sobre o check-in. (BV-06: sem check-in, a abertura explica que ele ajuda a ajustar o treino e que o treino forte pode ficar mais leve; não diz mais que o check-in libera todo treino. Teste de regressão; validação em aparelho pendente.)
 - [x] Explicar o produto e o que é opcional antes de pedir dados pessoais. (BV-05: bloco de promessa no passo 1 apenas para perfil novo, com "começar sem relógio/Health Connect/IA" e "nome e nascimento obrigatórios; o resto é opcional"; rótulos explícitos nos campos; sem carrossel novo, sem mudar validação/modelo nem tornar nascimento opcional. Goldens dark/light revisados; validação em aparelho pendente.)
-- [ ] Criar guia progressivo para recursos, Coach determinístico/IA opcional e privacidade. (Promessas absolutas corrigidas em 03/12/2026 — BV-03; guia/link "Como usamos seus dados" pendentes.)
+- [x] Criar guia progressivo para recursos, Coach determinístico/IA opcional e privacidade. (BV-08: "Guia do MeuCoach" em Perfil → Ajuda, com 8 capítulos curtos e links para Hoje, Coach, Corridas, Saúde, Calibração, Tendências, Perfil e Dados; Story/Arte explicado sem antecipar antes de existir uma corrida; 31 strings centralizadas, testes e goldens dark/light; validação em aparelho pendente.)
 - [ ] Validar acessibilidade, instalação limpa, permissões e jornada em aparelho.
 
 **Aceite:** uma pessoa nova entende o que o app faz e como o Coach decide; consegue

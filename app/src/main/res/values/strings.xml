@@ -13,6 +13,39 @@
     <string name="onboarding_height_label">Altura (opcional)</string>
     <string name="onboarding_weight_label">Peso (opcional)</string>
 
+    <!-- Guia do MeuCoach -->
+    <string name="guide_overline">GUIA</string>
+    <string name="guide_title">Guia do MeuCoach</string>
+    <string name="guide_intro">Capítulos curtos para entender o que cada área faz. Toque em abrir para ir à tela real.</string>
+    <string name="guide_coach_title">Como o Coach decide</string>
+    <string name="guide_coach_body">A semana é uma intenção montada com os dias que você escolheu. O treino de hoje é a decisão: considera check-in, sono, carga e prova, e mostra o porquê. A IA é opcional e só ajuda a explicar; ela não escolhe carga, ritmo ou sessão.</string>
+    <string name="guide_coach_today">Abrir Hoje</string>
+    <string name="guide_coach_coach">Abrir Coach</string>
+    <string name="guide_runs_title">Corridas</string>
+    <string name="guide_runs_body">Importe FIT, TCX ou GPX pelo botão ou compartilhando o arquivo. O detalhe mostra trechos, amostras e comparação com o planejado quando houver vínculo. O Health Connect não importa corridas nesta versão.</string>
+    <string name="guide_runs_action">Abrir Corridas</string>
+    <string name="guide_health_title">Saúde</string>
+    <string name="guide_health_body">O Health Connect é opcional e só lê sono, FC de repouso, variabilidade cardíaca e oxigenação, se você autorizar. Não lê corridas. Sem ele, você pode importar um CSV.</string>
+    <string name="guide_health_action">Abrir Saúde</string>
+    <string name="guide_calibration_title">Calibração</string>
+    <string name="guide_calibration_body">Calibrar é opcional. Com uma prova ou esforço recente, o Coach usa ritmo e zonas; sem referência, usa esforço percebido e não inventa números.</string>
+    <string name="guide_calibration_action">Calibrar</string>
+    <string name="guide_trends_title">Tendências</string>
+    <string name="guide_trends_body">Carga, consistência, prontidão e a revisão da última semana ficam mais úteis com histórico. Semana sem dados aparece como ausência, não como nota zero.</string>
+    <string name="guide_trends_action">Abrir Tendências</string>
+    <string name="guide_race_title">Provas e lembretes</string>
+    <string name="guide_race_body">Cadastre a prova no Perfil para o dia e a semana respeitarem o evento. Os lembretes são opcionais e só pedem notificação quando você ativa.</string>
+    <string name="guide_race_action">Abrir Perfil</string>
+    <string name="guide_data_title">Dados e privacidade</string>
+    <string name="guide_data_body">O plano é calculado no aparelho. Se você ativar a IA, ela recebe a pergunta e o resumo descrito no consentimento; nome e mapa ficam de fora. O arquivo exportado é uma cópia para consulta, não restauração.</string>
+    <string name="guide_data_action">Exportar ou apagar dados</string>
+    <string name="guide_story_title">Story e Arte</string>
+    <string name="guide_story_body">Depois de abrir uma corrida, o detalhe oferece Story e Arte. A arte estática funciona offline; story com mapa precisa de rede. Isso é visual e não muda o treino.</string>
+    <string name="guide_story_action">Abrir Corridas</string>
+    <string name="profile_guide_title">Guia do MeuCoach</string>
+    <string name="profile_guide_body">Capítulos curtos sobre Hoje, Corridas, Saúde, calibração, Tendências, provas, dados e Story/Arte. Abra a tela real quando quiser.</string>
+    <string name="profile_guide_action">Abrir guia</string>
+
     <!-- Tutorial -->
     <string name="tutorial_step">PASSO %1$d DE %2$d</string>
     <string name="tutorial_step_a11y">Passo %1$d de %2$d</string>

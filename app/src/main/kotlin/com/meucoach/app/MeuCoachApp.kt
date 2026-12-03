@@ -54,6 +54,7 @@ import com.meucoach.app.ui.data.DataManagementScreen
 import com.meucoach.app.ui.importer.ImportedRunPromptHost
 import com.meucoach.app.ui.metrics.HealthScreen
 import com.meucoach.app.ui.onboarding.OnboardingScreen
+import com.meucoach.app.ui.profile.GuideScreen
 import com.meucoach.app.ui.profile.ProfileGateViewModel
 import com.meucoach.app.ui.profile.ProfileScreen
 import com.meucoach.app.ui.today.TodayRoute
@@ -91,6 +92,7 @@ private const val CALIBRATION_ROUTE = "profile/calibration?activityId={activityI
 private const val CALIBRATION_BASE_ROUTE = "profile/calibration"
 private const val CALIBRATION_ACTIVITY_ARG = "activityId"
 private const val DATA_MANAGEMENT_ROUTE = "profile/data"
+private const val GUIDE_ROUTE = "profile/guide"
 private const val CHECK_IN_ROUTE = "check-in"
 private const val TUTORIAL_ROUTE = "tutorial"
 
@@ -270,6 +272,7 @@ private fun MainContent() {
                         onManageData = { navController.navigate(DATA_MANAGEMENT_ROUTE) },
                         onShowTutorial = { navController.navigate(TUTORIAL_ROUTE) },
                         onShowChecklist = { navController.navigateToTab(AppDestination.Today.route) },
+                        onShowGuide = { navController.navigate(GUIDE_ROUTE) },
                     )
                 }
                 composable(AppDestination.Health.route) {
@@ -277,6 +280,19 @@ private fun MainContent() {
                 }
                 composable(DATA_MANAGEMENT_ROUTE) {
                     DataManagementScreen(onBack = { navController.popBackStack() })
+                }
+                composable(GUIDE_ROUTE) {
+                    GuideScreen(
+                        onBack = { navController.popBackStack() },
+                        onOpenToday = { navController.navigateToTab(AppDestination.Today.route) },
+                        onOpenCoach = { navController.navigateToTab(AppDestination.Coach.route) },
+                        onOpenActivities = { navController.navigateToTab(AppDestination.Activities.route) },
+                        onOpenHealth = { navController.navigateToTab(AppDestination.Health.route) },
+                        onOpenTrends = { navController.navigateToTab(AppDestination.Trends.route) },
+                        onOpenProfile = { navController.popBackStack() },
+                        onCalibrate = { navController.navigate(calibrationRoute()) },
+                        onManageData = { navController.navigate(DATA_MANAGEMENT_ROUTE) },
+                    )
                 }
                 composable(TUTORIAL_ROUTE) {
                     TutorialScreen(

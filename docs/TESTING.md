@@ -140,7 +140,9 @@ Evidência atual (26/11/2026, após D3–D6, Fatias 1–7 e correção de 200%):
 - `MeuCoachDatabaseMigrationTest`: migrações 1→4, 2→4 e 3→4 criam `athlete_profile` sem perder atividades.
 - `OnboardingValidatorTest`: validação por passo, datas estritas, tempos `mm:ss`/`h:mm:ss`, FC, fuso e arredondamentos.
 - `OnboardingViewModelTest`: bloqueio de passo inválido, salvamento, edição preservando LTHR/VDOT e disponibilidade.
-- `OnboardingScreenTest` e `ProfileScreenTest` (Compose UI): estados, erros, loading, tema claro e ação de edição.
+- `OnboardingScreenTest` e `ProfileScreenTest` (Compose UI): estados, erros, loading, tema claro e ação de edição; Perfil abre o Guia do MeuCoach pela Ajuda.
+- `GuideScreenTest` (BV-08, 03/12/2026): 8 capítulos, links de cada capítulo para Hoje/Coach/Corridas/Saúde/Calibração/Tendências/Perfil/Dados/Story, back e leitura a 200%.
+- `GuideScreenshotTest`: goldens `guide-dark` e `guide-light`.
 - `OnboardingScreenTest` (BV-05, 03/12/2026): bloco de promessa antes do formulário ("Seu treino, com um porquê.", começar sem relógio/Health Connect/IA, nome e nascimento obrigatórios), rótulos de obrigatório/opcional, bloco ausente ao editar e rolagem até os campos; fonte e validação seguem cobertas.
 - Goldens de onboarding (BV-05, 03/12/2026): `onboarding-dark` e `onboarding-light` regravados após revisão visual (bloco e rótulos novos, sem corte); `onboarding-goal-dark` e `onboarding-routine-dark` intactos.
 - `ProfileLabelsTest`: idade, meta, tempo alvo, disponibilidade e labels de enums.
@@ -460,6 +462,7 @@ Screenshots atuais (124 goldens em `app/src/test/screenshots/`, Roborazzi + Robo
 | Calibração | `calibration-dark`, `calibration-light`, `calibration-tier-b-dark`, `calibration-tier-b-light` |
 | Check-in | `checkin-dark`, `checkin-light` |
 | Dados | `data-management-dark`, `data-management-light` (lixeira e opção de backup) |
+| Guia | `guide-dark`, `guide-light` |
 | Saúde | `health-dark`, `health-light`, `health-narrow-dark`, `health-charts-dark`, `health-recovery-dark`, `health-sources-dark`, `health-today-hint-dark` |
 | Onboarding | `onboarding-dark`, `onboarding-light`, `onboarding-goal-dark`, `onboarding-routine-dark` |
 | Perfil | `profile-dark`, `profile-light`, `profile-health-dark`, `profile-health-light`, `profile-race-dark`, `profile-race-light` |
