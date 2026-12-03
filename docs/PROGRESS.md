@@ -1,6 +1,29 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 03/12/2026 (P1-20 BV-02 fatia 2 / BV-07)
+**Atualizado:** 03/12/2026 (P1-20 BV-06)
+
+## Sessão 2026-12-03 — P1-20 BV-06: abertura do Coach sobre o check-in
+
+**Objetivo:** a abertura não afirma mais que o check-in "libera o treino"; explica o ajuste e a possibilidade de o treino forte ficar mais leve, sem transformar o check-in em condição absoluta para correr.
+
+### Concluído
+
+- `CoachOpeningLabels.opening()`: a frase sem check-in virou "Falta seu check-in de hoje. Ele ajuda a ajustar o treino; sem ele, o treino forte pode ficar mais leve." (118 caracteres com "Bom dia, Rafael."), alinhada a `R-READY-06`/`SPORTS_SCIENCE.md` §7.3 e à copy proposta no guia §8.
+- Removida a promessa de que o check-in "libera o treino"; o texto não bloqueia corrida fácil nem diz que a decisão inteira depende dele.
+- **Testes:** `CoachOpeningLabelsTest` cobre "ajustar o treino", "treino forte pode ficar mais leve", ausência de "libera o treino" e de título de sessão; `CoachScreenTest` e `CoachNextLabelsTest` seguem verdes sem alteração.
+- **Gates:** `check`, `spotlessCheck`, `:app:detekt`, `:app:koverVerify` e `:app:assembleDebug` verdes. `:app:verifyRoborazziDebug` mantém apenas os 4 flakes narrow-200 já conhecidos, todos verdes isolados; nenhum golden foi tocado.
+- Nenhum dado real no diff.
+
+### Pendente
+
+- Validação em aparelho.
+- BV-05 (formulário antes da promessa), BV-08 (Guia do MeuCoach na Ajuda), BV-09–BV-11 (P2).
+
+### Próximo
+
+1. Commit/push do lote BV-06 (feito nesta continuação).
+2. Seguir para BV-05 ou BV-08 em fatia separada.
+3. Validação em aparelho quando o usuário liberar.
 
 ## Sessão 2026-12-03 — P1-20 BV-02 (fatia 2) / BV-07: primeira ação só no sucesso real
 

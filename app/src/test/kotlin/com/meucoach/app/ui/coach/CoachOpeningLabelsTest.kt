@@ -60,10 +60,13 @@ class CoachOpeningLabelsTest {
     }
 
     @Test
-    fun `hoje sem check-in pede check-in`() {
+    fun `hoje sem check-in explica o ajuste sem bloquear o treino`() {
         val text = CoachOpeningLabels.opening(trainingContext(date = monday), 8)
 
         assertThat(text).contains("check-in")
+        assertThat(text).contains("ajustar o treino")
+        assertThat(text).contains("treino forte pode ficar mais leve")
+        assertThat(text).doesNotContain("libera o treino")
         assertThat(text).doesNotContain("Rodagem")
     }
 

@@ -50,7 +50,9 @@ object CoachOpeningLabels {
 
             context.hasCheckIn -> "$hello Check-in feito. Bora ver o treino de hoje?"
 
-            else -> "$hello Falta seu check-in de hoje. É ele que libera o treino."
+            else ->
+                "$hello Falta seu check-in de hoje. Ele ajuda a ajustar o treino; " +
+                    "sem ele, o treino forte pode ficar mais leve."
         }
     }
 }
