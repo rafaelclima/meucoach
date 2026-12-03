@@ -5,7 +5,6 @@ import androidx.lifecycle.viewModelScope
 import com.meucoach.app.application.PersistedTrainingSignals
 import com.meucoach.app.application.TrainingSignalSource
 import com.meucoach.app.application.readinessResult
-import com.meucoach.app.firstrun.FirstActionType
 import com.meucoach.app.firstrun.FirstRunMetricsStore
 import com.meucoach.app.health.HealthSyncCoordinator
 import com.meucoach.app.health.HealthSyncGate
@@ -129,10 +128,6 @@ class TutorialViewModel @Inject constructor(
 
     fun onStepChanged(step: Int) {
         metrics.markTutorialStep(step)
-    }
-
-    fun markFirstAction(type: FirstActionType) {
-        metrics.markFirstAction(type)
     }
 
     fun retry() {

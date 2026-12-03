@@ -3,6 +3,8 @@ package com.meucoach.app.ui.checkin
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.meucoach.app.firstrun.FirstActionType
+import com.meucoach.app.firstrun.FirstRunMetricsStore
 import com.meucoach.app.time.FakeTimeProvider
 import com.meucoach.core.data.db.MeuCoachDatabase
 import com.meucoach.core.data.repository.CheckInRepository
@@ -32,13 +34,15 @@ import java.time.ZoneOffset
 @Config(sdk = [35])
 class CheckInViewModelTest {
     private val dispatcher = UnconfinedTestDispatcher()
+    private lateinit var context: Context
     private lateinit var database: MeuCoachDatabase
     private lateinit var repository: CheckInRepository
+    private lateinit var firstRunMetrics: FirstRunMetricsStore
 
     @Before
     fun setUp() {
         Dispatchers.setMain(dispatcher)
-        val context = ApplicationProvider.getApplicationContext<Context>()
+        context = ApplicationProvider.getApplicationContext<Context>()
         database =
             Room
                 .inMemoryDatabaseBuilder(context, MeuCoachDatabase::class.java)
@@ -48,6 +52,11 @@ class CheckInViewModelTest {
             database,
             Clock.fixed(Instant.parse("2026-10-30T12:00:00Z"), ZoneOffset.UTC),
         )
+        firstRunMetrics = FirstRunMetricsStore(
+            context = context,
+            clock = Clock.fixed(Instant.parse("2026-10-30T12:00:00Z"), ZoneOffset.UTC),
+            prefsName = "checkin-metrics-${System.nanoTime()}",
+        )
     }
 
     @After
@@ -56,9 +65,11 @@ class CheckInViewModelTest {
         Dispatchers.resetMain()
     }
 
+    private fun viewModel() = CheckInViewModel(repository, FakeTimeProvider(), firstRunMetrics)
+
     @Test
     fun `starts with unanswered questions when there is no recent check-in`(): Unit = runBlocking {
-        val state = CheckInViewModel(repository, FakeTimeProvider()).uiState.first { !it.isLoading }
+        val state = viewModel().uiState.first { !it.isLoading }
 
         assertThat(state.existing).isFalse()
         assertThat(state.form.sleepQuality).isNull()
@@ -75,7 +86,7 @@ class CheckInViewModelTest {
             DailyCheckIn(today.minusDays(6), sleepQuality = 5, fatigue = 1, soreness = 2, stress = 2),
         )
 
-        val state = CheckInViewModel(repository, FakeTimeProvider()).uiState.first { !it.isLoading }
+        val state = viewModel().uiState.first { !it.isLoading }
 
         assertThat(state.existing).isFalse()
         assertThat(state.form.sleepQuality).isEqualTo(5)
@@ -92,7 +103,7 @@ class CheckInViewModelTest {
             DailyCheckIn(today.minusDays(8), sleepQuality = 5, fatigue = 1, soreness = 2, stress = 2),
         )
 
-        val state = CheckInViewModel(repository, FakeTimeProvider()).uiState.first { !it.isLoading }
+        val state = viewModel().uiState.first { !it.isLoading }
 
         assertThat(state.existing).isFalse()
         assertThat(state.form.sleepQuality).isNull()
@@ -101,7 +112,7 @@ class CheckInViewModelTest {
 
     @Test
     fun `save is a no-op when the form is incomplete`(): Unit = runBlocking {
-        val viewModel = CheckInViewModel(repository, FakeTimeProvider())
+        val viewModel = viewModel()
         viewModel.uiState.first { !it.isLoading }
         viewModel.update { it.copy(fatigue = 2) }
 
@@ -109,6 +120,22 @@ class CheckInViewModelTest {
 
         assertThat(repository.get(LocalDate.now())).isNull()
         assertThat(viewModel.uiState.value.isSaved).isFalse()
+        assertThat(firstRunMetrics.toJson().isNull(FirstRunMetricsStore.KEY_FIRST_ACTION_TYPE)).isTrue()
+    }
+
+    @Test
+    fun `saving a complete check-in records the first action`(): Unit = runBlocking {
+        val viewModel = viewModel()
+        viewModel.uiState.first { !it.isLoading }
+        viewModel.update { it.copy(sleepQuality = 3, fatigue = 2, soreness = 1, stress = 2) }
+
+        viewModel.save()
+        withTimeout(5_000) { viewModel.uiState.first { it.isSaved } }
+
+        val json = firstRunMetrics.toJson()
+        assertThat(json.getString(FirstRunMetricsStore.KEY_FIRST_ACTION_TYPE))
+            .isEqualTo(FirstActionType.CHECK_IN.name)
+        assertThat(json.getString(FirstRunMetricsStore.KEY_FIRST_ACTION_AT)).isNotBlank()
     }
 
     @Test
@@ -118,7 +145,7 @@ class CheckInViewModelTest {
             DailyCheckIn(today, sleepQuality = 5, fatigue = 1, soreness = 2, stress = 2),
         )
 
-        val state = CheckInViewModel(repository, FakeTimeProvider()).uiState.first { !it.isLoading }
+        val state = viewModel().uiState.first { !it.isLoading }
 
         assertThat(state.existing).isTrue()
         assertThat(state.form.sleepQuality).isEqualTo(5)
@@ -132,7 +159,7 @@ class CheckInViewModelTest {
         repository.save(DailyCheckIn(today.minusDays(2), sleepQuality = 3, fatigue = 3, soreness = 2, stress = 3))
         repository.save(DailyCheckIn(today, sleepQuality = 5, fatigue = 1, soreness = 1, stress = 1))
 
-        val state = CheckInViewModel(repository, FakeTimeProvider()).uiState.first { it.history.size == 3 }
+        val state = viewModel().uiState.first { it.history.size == 3 }
 
         assertThat(state.history.map { it.date })
             .containsExactly(today, today.minusDays(1), today.minusDays(2))
@@ -141,7 +168,7 @@ class CheckInViewModelTest {
 
     @Test
     fun `history refreshes after saving`(): Unit = runBlocking {
-        val viewModel = CheckInViewModel(repository, FakeTimeProvider())
+        val viewModel = viewModel()
         viewModel.uiState.first { !it.isLoading }
         viewModel.update { it.copy(sleepQuality = 4, fatigue = 5, soreness = 2, stress = 3) }
 
@@ -155,7 +182,7 @@ class CheckInViewModelTest {
 
     @Test
     fun `saves the check-in`(): Unit = runBlocking {
-        val viewModel = CheckInViewModel(repository, FakeTimeProvider())
+        val viewModel = viewModel()
         viewModel.uiState.first { !it.isLoading }
         viewModel.update {
             it.copy(sleepQuality = 3, fatigue = 4, soreness = 2, stress = 3, illnessOrInjury = true)

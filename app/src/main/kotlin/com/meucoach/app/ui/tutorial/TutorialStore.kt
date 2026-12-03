@@ -30,6 +30,7 @@ class TutorialStore(context: Context, private val clock: Clock = Clock.systemUTC
         require(days > 0) { "Dismissal must last at least one day" }
         prefs.edit {
             putLong(KEY_CHECKLIST_DISMISSED_UNTIL, nowMillis + days * MILLIS_PER_DAY)
+            remove(KEY_CHECKLIST_REOPENED)
         }
     }
 
@@ -47,16 +48,23 @@ class TutorialStore(context: Context, private val clock: Clock = Clock.systemUTC
 
     fun markChecklistCompleted() {
         if (prefs.contains(KEY_CHECKLIST_COMPLETED)) return
-        prefs.edit { putBoolean(KEY_CHECKLIST_COMPLETED, true) }
+        prefs.edit {
+            putBoolean(KEY_CHECKLIST_COMPLETED, true)
+            remove(KEY_CHECKLIST_REOPENED)
+        }
     }
 
     fun isChecklistCompleted(): Boolean = prefs.getBoolean(KEY_CHECKLIST_COMPLETED, false)
+
+    /** True while a manual replay is showing steps that were already completed. */
+    fun isChecklistReopened(): Boolean = prefs.getBoolean(KEY_CHECKLIST_REOPENED, false)
 
     /** Manual reopen from Profile → Help; milestones stay as memory. */
     fun reopenChecklist() {
         prefs.edit {
             remove(KEY_CHECKLIST_COMPLETED)
             remove(KEY_CHECKLIST_DISMISSED_UNTIL)
+            putBoolean(KEY_CHECKLIST_REOPENED, true)
         }
     }
 
@@ -72,6 +80,7 @@ class TutorialStore(context: Context, private val clock: Clock = Clock.systemUTC
         private const val KEY_CHECKLIST_DISMISSED_UNTIL = "checklistDismissedUntil"
         private const val KEY_CHECKLIST_STARTED = "checklistStarted"
         private const val KEY_CHECKLIST_COMPLETED = "checklistCompleted"
+        private const val KEY_CHECKLIST_REOPENED = "checklistReopened"
         const val CURRENT_INTRO_VERSION = 2
         private const val MILLIS_PER_DAY = 24 * 60 * 60 * 1000L
     }

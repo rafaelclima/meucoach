@@ -11,6 +11,7 @@ import com.meucoach.app.application.ReplanContextBuilder
 import com.meucoach.app.application.TrainingSignalSource
 import com.meucoach.app.application.UndoRaceAutoCompletion
 import com.meucoach.app.application.UpgradeWeekOnOpening
+import com.meucoach.app.firstrun.FirstRunMetricsStore
 import com.meucoach.app.health.HealthSyncCoordinator
 import com.meucoach.app.health.HealthSyncGate
 import com.meucoach.app.importer.RaceAutoCompletionStore
@@ -64,6 +65,7 @@ import java.time.temporal.TemporalAdjusters
 class TimeDrivenStateTest {
     private val dispatcher = UnconfinedTestDispatcher()
     private lateinit var database: MeuCoachDatabase
+    private lateinit var firstRunMetrics: FirstRunMetricsStore
 
     @Before
     fun setUp() {
@@ -73,6 +75,10 @@ class TimeDrivenStateTest {
             .inMemoryDatabaseBuilder(context, MeuCoachDatabase::class.java)
             .allowMainThreadQueries()
             .build()
+        firstRunMetrics = FirstRunMetricsStore(
+            context = context,
+            prefsName = "time-driven-metrics-${System.nanoTime()}",
+        )
     }
 
     @After
@@ -87,7 +93,7 @@ class TimeDrivenStateTest {
         val clock = Clock.fixed(Instant.parse("2026-11-07T02:59:00Z"), ZoneOffset.UTC)
         val repository = CheckInRepository(database, clock)
         val time = FakeTimeProvider(Instant.parse("2026-11-07T02:59:00Z"), zone)
-        val viewModel = CheckInViewModel(repository, time)
+        val viewModel = CheckInViewModel(repository, time, firstRunMetrics)
 
         val before = withTimeout(5_000) { viewModel.uiState.first { !it.isLoading } }
         assertThat(before.date).isEqualTo(LocalDate.of(2026, 11, 6))
@@ -118,7 +124,7 @@ class TimeDrivenStateTest {
         val clock = Clock.fixed(Instant.parse("2026-11-07T03:30:00Z"), ZoneOffset.UTC)
         val repository = CheckInRepository(database, clock)
         val time = FakeTimeProvider(Instant.parse("2026-11-07T03:30:00Z"), ZoneId.of("America/Sao_Paulo"))
-        val viewModel = CheckInViewModel(repository, time)
+        val viewModel = CheckInViewModel(repository, time, firstRunMetrics)
 
         withTimeout(5_000) {
             viewModel.uiState.first { !it.isLoading && it.date == LocalDate.of(2026, 11, 7) }

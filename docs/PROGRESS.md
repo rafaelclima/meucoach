@@ -1,6 +1,33 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 03/12/2026 (P1-20 BV-01, BV-03, BV-04 e BV-02)
+**Atualizado:** 03/12/2026 (P1-20 BV-02 fatia 2 / BV-07)
+
+## Sessão 2026-12-03 — P1-20 BV-02 (fatia 2) / BV-07: primeira ação só no sucesso real
+
+**Objetivo:** `firstActionAt`/`firstActionType` passam a registrar o primeiro marco concluído de verdade — check-in salvo, corrida importada ou Health Connect autorizado — cobrindo tutorial, checklist e entradas normais, sem analytics/remoto.
+
+### Concluído
+
+- `TutorialScreen`/`TutorialViewModel`: removida a gravação no clique dos três CTAs; tocar, abrir seletor/tela ou cancelar não conta mais.
+- `CheckInViewModel.save()`: grava `CHECK_IN` somente depois de `repository.save(...)`; formulário incompleto (no-op) não grava. Cobre tutorial, checklist, Hoje e qualquer outra entrada que use a tela de check-in.
+- `StagedImportProcessor`: grava `IMPORT` apenas em `ImportResult.Imported`; duplicata, falha e `Skipped` não contam. Picker e share intent passam pelo mesmo processor, então os dois caminhos estão cobertos.
+- `HealthConnectViewModel`: grava `HEALTH` na transição real de "não autorizado" para "autorizado completo" durante um `refresh()` (resultado do diálogo ou resume); abrir a tela com permissões já completas e autorização parcial não contam.
+- `FirstRunMetricsStore`: mantido idempotente (primeira ação nunca é sobrescrita), exportado em `firstRun` e limpo pelo reset existente; nenhuma chamada de rede.
+- Correção exposta pelo gate completo: o replay "Rever passos iniciais" de um checklist 2/2 era concluído de novo na hora e não aparecia. `TutorialStore` ganhou a flag explícita `checklistReopened` (limpa ao concluir/dispensar), e o ViewModel só suprime a conclusão automática quando o replay já começa completo; replay com marco pendente ainda conclui no novo sucesso. O teste antigo passava isolado por ver a emissão intermediária antes da auto-conclusão.
+- **Testes:** `FirstRunMetricsStoreTest` (timestamp além do tipo), `CheckInViewModelTest` (salvo grava; incompleto não; 9/9), `StagedImportProcessorTest` (importado grava; falha e duplicata não; 6/6), `HealthConnectViewModelTest` (completo grava; abrir já autorizado e permissão parcial não; 9/9), `TimeDrivenStateTest` atualizado para a nova dependência, `TutorialStoreTest` (flag de replay; 9/9) e `FirstRunChecklistViewModelTest` (replay estável + marco pendente; 10/10).
+- **Gates:** `check`, `spotlessCheck`, `:app:detekt`, `:app:koverVerify` e `:app:assembleDebug` verdes. `:app:verifyRoborazziDebug` falhou apenas nos 4 flakes narrow-200 já conhecidos (`TodayLoadChartScreenshotTest` dark/light e `TodayLoadScreenshotTest` dark/light), todos verdes isolados; nenhum golden foi tocado ou regravado.
+- Nenhum dado real no diff; sem commit/push nesta sessão.
+
+### Pendente
+
+- Validação em aparelho: instalação limpa, check-in real, import via picker/share, autorizar/negar Health Connect, replay e virada de dia.
+- Demais fatias do guia: BV-05 (formulário antes da promessa), BV-06 (copy do check-in no Coach) e BV-08 (Guia do MeuCoach na Ajuda).
+
+### Próximo
+
+1. Commit/push do lote BV-02 fatias 1–2 / BV-07, quando solicitado.
+2. Seguir para BV-05, BV-06 ou BV-08 em fatia separada.
+3. Validação em aparelho quando o usuário liberar.
 
 ## Sessão 2026-12-03 — P1-20 BV-02 (fatia 1): checklist como ativação única estável
 

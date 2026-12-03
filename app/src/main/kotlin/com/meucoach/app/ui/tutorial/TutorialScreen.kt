@@ -58,7 +58,6 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.meucoach.app.R
-import com.meucoach.app.firstrun.FirstActionType
 import com.meucoach.core.designsystem.component.McCard
 import com.meucoach.core.designsystem.component.McCardVariant
 import com.meucoach.core.designsystem.component.McDivider
@@ -97,19 +96,16 @@ fun TutorialScreen(
             onDone()
         },
         onCheckIn = {
-            viewModel.markFirstAction(FirstActionType.CHECK_IN)
             viewModel.markSeen()
             onDone()
             onCheckIn()
         },
         onImport = {
-            viewModel.markFirstAction(FirstActionType.IMPORT)
             viewModel.markSeen()
             onDone()
             onImport()
         },
         onHealth = {
-            viewModel.markFirstAction(FirstActionType.HEALTH)
             viewModel.markSeen()
             onDone()
             onHealth()

@@ -65,6 +65,10 @@ class FirstRunChecklistViewModel @Inject constructor(
         ),
     )
     val uiState: StateFlow<FirstRunChecklistState> = _uiState.asStateFlow()
+    private var evaluatedInitialMilestones = false
+
+    /** A replay of an already completed checklist stays visible until dismissed. */
+    private var suppressAutoCompletion = false
 
     init {
         viewModelScope.launch {
@@ -82,6 +86,11 @@ class FirstRunChecklistViewModel @Inject constructor(
                         hasCheckedIn = ever,
                         hasActivities = hasActivities,
                     )
+                }
+                if (!evaluatedInitialMilestones) {
+                    evaluatedInitialMilestones = true
+                    val state = _uiState.value
+                    suppressAutoCompletion = store.isChecklistReopened() && state.milestones == state.total
                 }
                 markCompletedIfNeeded()
             }
@@ -101,12 +110,18 @@ class FirstRunChecklistViewModel @Inject constructor(
 
     /** Re-reads the activation flags, e.g. after a manual reopen from Help. */
     fun refresh() {
+        val reopened = store.isChecklistReopened()
         _uiState.update {
             it.copy(
                 dismissed = store.isChecklistDismissed(),
                 started = store.isChecklistStarted(),
                 completed = store.isChecklistCompleted(),
             )
+        }
+        // An existing Today screen must also protect a replay that was already
+        // complete when Help reopened it.
+        if (reopened && _uiState.value.milestones == _uiState.value.total) {
+            suppressAutoCompletion = true
         }
         refreshHealth()
     }
@@ -119,7 +134,7 @@ class FirstRunChecklistViewModel @Inject constructor(
 
     private fun markCompletedIfNeeded() {
         val state = _uiState.value
-        if (state.completed || state.milestones < state.total) return
+        if (suppressAutoCompletion || state.completed || state.milestones < state.total) return
         store.markChecklistCompleted()
         metrics.markChecklistCompleted()
         _uiState.update { it.copy(completed = true) }

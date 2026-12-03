@@ -45,6 +45,8 @@ class FirstRunMetricsStoreTest {
         val json = store.toJson()
         assertThat(json.getString(FirstRunMetricsStore.KEY_FIRST_ACTION_TYPE))
             .isEqualTo(FirstActionType.CHECK_IN.name)
+        assertThat(json.getString(FirstRunMetricsStore.KEY_FIRST_ACTION_AT))
+            .isEqualTo("2026-11-05T12:00:00Z")
     }
 
     @Test

@@ -211,6 +211,27 @@ class FirstRunChecklistViewModelTest {
     }
 
     @Test
+    fun `reopened checklist with a pending milestone completes on the new success`() {
+        store.startChecklist()
+        runBlocking { activityRepository.saveImportedActivity(activity(), "sha") }
+        store.reopenChecklist()
+        val viewModel = viewModel()
+        val initial = runBlocking {
+            withTimeout(5_000) { viewModel.uiState.first { !it.isLoading } }
+        }
+
+        assertThat(initial.milestones).isEqualTo(1)
+        assertThat(initial.shouldShow).isTrue()
+
+        runBlocking { checkInRepository.save(checkIn(today)) }
+        val completed = runBlocking {
+            withTimeout(5_000) { viewModel.uiState.first { it.completed } }
+        }
+
+        assertThat(completed.shouldShow).isFalse()
+    }
+
+    @Test
     fun `refresh picks up an external reopen`() {
         store.startChecklist()
         val viewModel = viewModel()
@@ -222,6 +243,25 @@ class FirstRunChecklistViewModelTest {
         viewModel.refresh()
 
         assertThat(viewModel.uiState.value.shouldShow).isTrue()
+    }
+
+    @Test
+    fun `refresh keeps an already complete replay visible`() {
+        store.startChecklist()
+        runBlocking {
+            checkInRepository.save(checkIn(today))
+            activityRepository.saveImportedActivity(activity(), "sha")
+        }
+        val viewModel = viewModel()
+        runBlocking {
+            withTimeout(5_000) { viewModel.uiState.first { it.completed } }
+        }
+
+        store.reopenChecklist()
+        viewModel.refresh()
+
+        assertThat(viewModel.uiState.value.shouldShow).isTrue()
+        assertThat(viewModel.uiState.value.completed).isFalse()
     }
 
     private fun viewModel(healthConnected: Boolean = false): FirstRunChecklistViewModel = FirstRunChecklistViewModel(

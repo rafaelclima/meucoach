@@ -3,6 +3,8 @@ package com.meucoach.app.ui.metrics
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.meucoach.app.firstrun.FirstActionType
+import com.meucoach.app.firstrun.FirstRunMetricsStore
 import com.meucoach.app.health.HealthSyncCoordinator
 import com.meucoach.app.time.FakeTimeProvider
 import com.meucoach.core.data.db.MeuCoachDatabase
@@ -49,6 +51,7 @@ class HealthConnectViewModelTest {
     private lateinit var metrics: DailyMetricsRepository
     private lateinit var profiles: ProfileRepository
     private lateinit var syncStore: HealthSyncStore
+    private lateinit var firstRunMetrics: FirstRunMetricsStore
 
     @Before
     fun setUp() {
@@ -73,6 +76,11 @@ class HealthConnectViewModelTest {
             )
         }
         syncStore = HealthSyncStore(context, prefsName = "health-view-model-${System.nanoTime()}")
+        firstRunMetrics = FirstRunMetricsStore(
+            context = context,
+            clock = clock,
+            prefsName = "health-metrics-${System.nanoTime()}",
+        )
     }
 
     @After
@@ -84,13 +92,63 @@ class HealthConnectViewModelTest {
     @Test
     fun `reports missing permissions after refresh`(): Unit = runBlocking {
         val source = FakeSource(granted = emptySet())
-        val state = HealthConnectViewModel(source, coordinator(source), syncStore, FakeTimeProvider()).uiState.first {
+        val state = HealthConnectViewModel(
+            source,
+            coordinator(source),
+            syncStore,
+            FakeTimeProvider(),
+            firstRunMetrics,
+        ).uiState.first {
             !it.isLoading
         }
 
         assertThat(state.status).isEqualTo(HealthConnectStatus.AVAILABLE)
         assertThat(state.hasPermissions).isFalse()
         assertThat(state.missingPermissions).containsExactly("sleep", "hr")
+    }
+
+    @Test
+    fun `records the first action when permissions become complete`(): Unit = runBlocking {
+        val source = FakeSource(granted = emptySet())
+        val viewModel =
+            HealthConnectViewModel(source, coordinator(source), syncStore, FakeTimeProvider(), firstRunMetrics)
+        viewModel.uiState.first { !it.isLoading }
+        assertThat(firstRunMetrics.toJson().isNull(FirstRunMetricsStore.KEY_FIRST_ACTION_TYPE)).isTrue()
+
+        source.granted = setOf("sleep", "hr")
+        viewModel.onPermissionsResult()
+        withTimeout(5_000) { viewModel.uiState.first { it.hasPermissions } }
+
+        val json = firstRunMetrics.toJson()
+        assertThat(json.getString(FirstRunMetricsStore.KEY_FIRST_ACTION_TYPE))
+            .isEqualTo(FirstActionType.HEALTH.name)
+        assertThat(json.getString(FirstRunMetricsStore.KEY_FIRST_ACTION_AT)).isNotBlank()
+    }
+
+    @Test
+    fun `opening the screen with complete permissions is not a first action`(): Unit = runBlocking {
+        val source = FakeSource(granted = setOf("sleep", "hr"))
+        val viewModel =
+            HealthConnectViewModel(source, coordinator(source), syncStore, FakeTimeProvider(), firstRunMetrics)
+        viewModel.uiState.first { !it.isLoading }
+
+        assertThat(firstRunMetrics.toJson().isNull(FirstRunMetricsStore.KEY_FIRST_ACTION_TYPE)).isTrue()
+    }
+
+    @Test
+    fun `a partial grant is not a first action`(): Unit = runBlocking {
+        val source = FakeSource(granted = emptySet())
+        val viewModel =
+            HealthConnectViewModel(source, coordinator(source), syncStore, FakeTimeProvider(), firstRunMetrics)
+        viewModel.uiState.first { !it.isLoading }
+
+        source.granted = setOf("sleep")
+        viewModel.onPermissionsResult()
+        withTimeout(5_000) {
+            viewModel.uiState.first { it.missingPermissions == setOf("hr") }
+        }
+
+        assertThat(firstRunMetrics.toJson().isNull(FirstRunMetricsStore.KEY_FIRST_ACTION_TYPE)).isTrue()
     }
 
     @Test
@@ -104,7 +162,8 @@ class HealthConnectViewModelTest {
                 missingPermissions = emptySet(),
             ),
         )
-        val viewModel = HealthConnectViewModel(source, coordinator(source), syncStore, FakeTimeProvider())
+        val viewModel =
+            HealthConnectViewModel(source, coordinator(source), syncStore, FakeTimeProvider(), firstRunMetrics)
         viewModel.uiState.first { !it.isLoading }
 
         viewModel.sync()
@@ -125,7 +184,8 @@ class HealthConnectViewModelTest {
                 fragmentedSleepNights = 2,
             ),
         )
-        val viewModel = HealthConnectViewModel(source, coordinator(source), syncStore, FakeTimeProvider())
+        val viewModel =
+            HealthConnectViewModel(source, coordinator(source), syncStore, FakeTimeProvider(), firstRunMetrics)
         viewModel.uiState.first { !it.isLoading }
 
         viewModel.sync()
@@ -146,7 +206,8 @@ class HealthConnectViewModelTest {
                 missingPermissions = setOf("sleep", "hr"),
             ),
         )
-        val viewModel = HealthConnectViewModel(source, coordinator(source), syncStore, FakeTimeProvider())
+        val viewModel =
+            HealthConnectViewModel(source, coordinator(source), syncStore, FakeTimeProvider(), firstRunMetrics)
         viewModel.uiState.first { !it.isLoading }
 
         viewModel.sync()
@@ -159,7 +220,8 @@ class HealthConnectViewModelTest {
     @Test
     fun `reports an unavailable client`(): Unit = runBlocking {
         val source = FakeSource(status = HealthConnectStatus.UNAVAILABLE)
-        val viewModel = HealthConnectViewModel(source, coordinator(source), syncStore, FakeTimeProvider())
+        val viewModel =
+            HealthConnectViewModel(source, coordinator(source), syncStore, FakeTimeProvider(), firstRunMetrics)
         viewModel.uiState.first { !it.isLoading }
 
         viewModel.sync()
@@ -177,7 +239,8 @@ class HealthConnectViewModelTest {
                 error = "Falha de leitura.",
             ),
         )
-        val viewModel = HealthConnectViewModel(source, coordinator(source), syncStore, FakeTimeProvider())
+        val viewModel =
+            HealthConnectViewModel(source, coordinator(source), syncStore, FakeTimeProvider(), firstRunMetrics)
         viewModel.uiState.first { !it.isLoading }
 
         viewModel.sync()

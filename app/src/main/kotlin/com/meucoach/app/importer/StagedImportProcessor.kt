@@ -2,6 +2,8 @@ package com.meucoach.app.importer
 
 import com.meucoach.app.application.AutoCompleteRaceFromActivity
 import com.meucoach.app.application.OfferImportedRun
+import com.meucoach.app.firstrun.FirstActionType
+import com.meucoach.app.firstrun.FirstRunMetricsStore
 import com.meucoach.core.data.epoch.DataEpochStore
 import com.meucoach.core.data.importer.ImportRequest
 import com.meucoach.core.data.importer.ImportResult
@@ -17,6 +19,7 @@ class StagedImportProcessor @Inject constructor(
     private val epochStore: DataEpochStore? = null,
     private val offerImportedRun: OfferImportedRun? = null,
     private val autoCompleteRaceFromActivity: AutoCompleteRaceFromActivity? = null,
+    private val firstRunMetrics: FirstRunMetricsStore? = null,
 ) {
     suspend fun process(relativePath: String, displayName: String, mime: String?): ImportResult {
         // A reset may have removed the profile and the staging directory while
@@ -39,6 +42,12 @@ class StagedImportProcessor @Inject constructor(
                 rawFilePath = relativePath,
             ),
         )
+        // BV-07: only a new activity counts; duplicate, failed and skipped
+        // imports never become the first action. Picker and share intent both
+        // reach this processor.
+        if (result is ImportResult.Imported) {
+            runCatching { firstRunMetrics?.markFirstAction(FirstActionType.IMPORT) }
+        }
         // A prompt must never turn a successful import into a failed job. The
         // race is completed first: on a race day the run must not be offered as
         // an ordinary workout anyway.

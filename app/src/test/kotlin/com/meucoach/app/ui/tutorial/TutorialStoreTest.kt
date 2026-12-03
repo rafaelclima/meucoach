@@ -94,5 +94,28 @@ class TutorialStoreTest {
         assertThat(store.isChecklistStarted()).isTrue()
         assertThat(store.isChecklistCompleted()).isFalse()
         assertThat(store.isChecklistDismissed()).isFalse()
+        assertThat(store.isChecklistReopened()).isTrue()
+    }
+
+    @Test
+    fun `completion clears the replay flag`() {
+        val store = TutorialStore(context)
+        store.reopenChecklist()
+
+        store.markChecklistCompleted()
+
+        assertThat(store.isChecklistCompleted()).isTrue()
+        assertThat(store.isChecklistReopened()).isFalse()
+    }
+
+    @Test
+    fun `dismissal clears the replay flag`() {
+        val store = TutorialStore(context)
+        store.reopenChecklist()
+
+        store.dismissChecklist(nowMillis = 1_000_000L)
+
+        assertThat(store.isChecklistDismissed(nowMillis = 1_000_001L)).isTrue()
+        assertThat(store.isChecklistReopened()).isFalse()
     }
 }

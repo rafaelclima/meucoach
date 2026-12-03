@@ -1,6 +1,6 @@
 # ROADMAP.md — MeuCoach
 
-**Versão:** 1.112 · **Data:** 03/12/2026 · **Mudança:** P1-20 BV-02 fatia 1 — checklist como ativação única estável (seed em perfil novo, marcos fixos, HC opcional, replay na Ajuda). Nenhuma alteração de regra fisiológica, schema ou dependência.
+**Versão:** 1.113 · **Data:** 03/12/2026 · **Mudança:** P1-20 BV-02 fatia 2 / BV-07 — primeira ação local gravada só no sucesso real (check-in salvo, import novo, HC autorizado), com correção do replay 2/2 do checklist. Nenhuma alteração de regra fisiológica, schema ou dependência.
 
 > Sem prazo. O critério é qualidade e confiança, não velocidade. Cada fase termina com build verde, testes e documentação atualizada.
 
@@ -439,13 +439,13 @@ Fluxo completo com dados reais; 4 semanas de uso; ajuste de pesos e paces.
 
 ### P1-20 · Boas-vindas e primeiro uso
 
-**Status:** BV-01 implementado em 03/12/2026; restante pendente. Fonte de execução: [`GUIA_IMPLEMENTACAO_BOAS_VINDAS.md`](GUIA_IMPLEMENTACAO_BOAS_VINDAS.md).
+**Status:** BV-01, BV-02 (fatias 1–2, incluindo BV-07), BV-03 e BV-04 implementados em 03/12/2026; BV-05/BV-06/BV-08 e validação em aparelho pendentes. Fonte de execução: [`GUIA_IMPLEMENTACAO_BOAS_VINDAS.md`](GUIA_IMPLEMENTACAO_BOAS_VINDAS.md).
 
 - [x] Mapear onboarding do perfil, tutorial, checklist, dicas, Coach, permissões e testes atuais.
 - [x] Registrar divergências de fonte de verdade, checklist recorrente, privacidade, ativação e descoberta de recursos.
 - [x] Fazer o tutorial consumir somente a decisão/plano real do caminho de Hoje; não gerar nem persistir plano. (BV-01: `TutorialViewModel` somente leitura e reativo à semana armazenada + prescrição persistida + prova do dia + `HealthSyncGate`, resolvido via `TodayDecisionResolver`; sem `WeeklyPlanGenerator`/`saveWeek` no tutorial, sem regra/schema/dependência nova; 4 testes novos/reescritos em `TutorialViewModelTest`; `check`, `spotlessCheck`, `detekt`, `koverVerify`, `assembleDebug` e `verifyRoborazziDebug --tests "*Tutorial*"` verdes; validação em aparelho pendente.)
 - [x] Corrigir estados vazios/erro e oferecer próxima ação direta sem disponibilidade. (BV-04: título/corpo por estado em loading/erro/vazio/prova; CTA "Escolher dias" no vazio com navegação ao Perfil; `isCompetitionDay` na VM; 7 strings centralizadas; testes + 4 goldens novos; validação em aparelho pendente.)
-- [x] Definir checklist de ativação estável, Health Connect opcional, replay no Perfil e métricas de sucesso local. (BV-02 fatia 1: seed só em perfil novo, marcos fixos com `total = 2`, HC opcional sem bloquear, conclusão/dispensa estáveis, replay "Rever passos iniciais" na Ajuda; métricas de sucesso real/BV-07 na fatia 2; validação em aparelho pendente.)
+- [x] Definir checklist de ativação estável, Health Connect opcional, replay no Perfil e métricas de sucesso local. (BV-02 fatia 1: seed só em perfil novo, marcos fixos com `total = 2`, HC opcional sem bloquear, conclusão/dispensa estáveis, replay "Rever passos iniciais" na Ajuda. BV-02 fatia 2/BV-07: `firstActionAt`/`firstActionType` só no sucesso real — check-in salvo, `ImportResult.Imported` e HC autorizado completo —, sem contar CTA, duplicata, falha, cancelamento ou permissão parcial; replay 2/2 corrigido com flag explícita. Validação em aparelho pendente.)
 - [ ] Criar guia progressivo para recursos, Coach determinístico/IA opcional e privacidade. (Promessas absolutas corrigidas em 03/12/2026 — BV-03; guia/link "Como usamos seus dados" pendentes.)
 - [ ] Validar acessibilidade, instalação limpa, permissões e jornada em aparelho.
 

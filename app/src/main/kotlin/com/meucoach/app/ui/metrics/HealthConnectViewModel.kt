@@ -2,6 +2,8 @@ package com.meucoach.app.ui.metrics
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.meucoach.app.firstrun.FirstActionType
+import com.meucoach.app.firstrun.FirstRunMetricsStore
 import com.meucoach.app.health.HealthSyncCoordinator
 import com.meucoach.app.time.TimeProvider
 import com.meucoach.core.data.health.HealthConnectStatus
@@ -43,12 +45,18 @@ class HealthConnectViewModel @Inject constructor(
     private val coordinator: HealthSyncCoordinator,
     private val syncStore: HealthSyncStore,
     private val timeProvider: TimeProvider,
+    private val firstRunMetrics: FirstRunMetricsStore,
 ) : ViewModel() {
     private data class Access(
         val isLoading: Boolean = true,
         val status: HealthConnectStatus = HealthConnectStatus.UNAVAILABLE,
         val missingPermissions: Set<String> = emptySet(),
-    )
+    ) {
+        val isAuthorized: Boolean
+            get() = !isLoading &&
+                status == HealthConnectStatus.AVAILABLE &&
+                missingPermissions.isEmpty()
+    }
 
     private val access = MutableStateFlow(Access())
     private val manualMessage = MutableStateFlow<String?>(null)
@@ -89,7 +97,7 @@ class HealthConnectViewModel @Inject constructor(
         viewModelScope.launch {
             val status = source.status()
             val granted = source.grantedPermissions()
-            access.value = Access(
+            val next = Access(
                 isLoading = false,
                 status = status,
                 missingPermissions = if (status == HealthConnectStatus.AVAILABLE) {
@@ -98,6 +106,13 @@ class HealthConnectViewModel @Inject constructor(
                     source.requiredPermissions
                 },
             )
+            val previous = access.value
+            access.value = next
+            // BV-07: authorization counts when it becomes complete after a real
+            // refresh (dialog result, resume, manual sync), never on first open.
+            if (!previous.isLoading && !previous.isAuthorized && next.isAuthorized) {
+                runCatching { firstRunMetrics.markFirstAction(FirstActionType.HEALTH) }
+            }
         }
     }
 

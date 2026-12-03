@@ -5,6 +5,8 @@ import android.net.Uri
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.meucoach.app.application.AutoCompleteRaceFromActivity
+import com.meucoach.app.firstrun.FirstActionType
+import com.meucoach.app.firstrun.FirstRunMetricsStore
 import com.meucoach.app.importer.RaceAutoCompletionStore
 import com.meucoach.app.time.FakeTimeProvider
 import com.meucoach.core.data.db.MeuCoachDatabase
@@ -45,6 +47,7 @@ class StagedImportProcessorTest {
     private lateinit var database: MeuCoachDatabase
     private lateinit var repository: ActivityRepository
     private lateinit var staging: ImportStaging
+    private lateinit var firstRunMetrics: FirstRunMetricsStore
     private lateinit var processor: StagedImportProcessor
 
     @Before
@@ -58,7 +61,16 @@ class StagedImportProcessorTest {
                 .build()
         repository = ActivityRepository(database)
         staging = ImportStaging(context)
-        processor = StagedImportProcessor(staging, ImportService(database, repository))
+        firstRunMetrics = FirstRunMetricsStore(
+            context = context,
+            clock = Clock.fixed(Instant.parse("2026-11-06T12:00:00Z"), ZoneOffset.UTC),
+            prefsName = "import-metrics-${System.nanoTime()}",
+        )
+        processor = StagedImportProcessor(
+            staging = staging,
+            importService = ImportService(database, repository),
+            firstRunMetrics = firstRunMetrics,
+        )
     }
 
     @After
@@ -78,6 +90,27 @@ class StagedImportProcessorTest {
             assertThat(repository.listActivitySummaries()).hasSize(1)
             assertThat(database.importJobDao().getAll().single().status).isEqualTo(ImportJobStatus.DONE)
             assertThat(File(context.filesDir, staged.relativePath)).doesNotExist()
+            val json = firstRunMetrics.toJson()
+            assertThat(json.getString(FirstRunMetricsStore.KEY_FIRST_ACTION_TYPE))
+                .isEqualTo(FirstActionType.IMPORT.name)
+            assertThat(json.getString(FirstRunMetricsStore.KEY_FIRST_ACTION_AT)).isNotBlank()
+        }
+    }
+
+    @Test
+    fun `a duplicate import never becomes the first action`() {
+        runBlocking {
+            val source = sourceFile("corrida.gpx", gpx())
+            val first = staging.stage(Uri.fromFile(source))
+            assertThat(processor.process(first.relativePath, first.displayName, first.mime))
+                .isInstanceOf(ImportResult.Imported::class.java)
+            firstRunMetrics.reset()
+
+            val second = staging.stage(Uri.fromFile(source))
+            val duplicate = processor.process(second.relativePath, second.displayName, second.mime)
+
+            assertThat(duplicate).isInstanceOf(ImportResult.Duplicate::class.java)
+            assertThat(firstRunMetrics.toJson().isNull(FirstRunMetricsStore.KEY_FIRST_ACTION_TYPE)).isTrue()
         }
     }
 
@@ -91,6 +124,7 @@ class StagedImportProcessorTest {
             assertThat(result).isInstanceOf(ImportResult.Failed::class.java)
             assertThat(database.importJobDao().getAll().single().status).isEqualTo(ImportJobStatus.FAILED)
             assertThat(File(context.filesDir, staged.relativePath)).doesNotExist()
+            assertThat(firstRunMetrics.toJson().isNull(FirstRunMetricsStore.KEY_FIRST_ACTION_TYPE)).isTrue()
         }
     }
 

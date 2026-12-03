@@ -2,6 +2,8 @@ package com.meucoach.app.ui.checkin
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.meucoach.app.firstrun.FirstActionType
+import com.meucoach.app.firstrun.FirstRunMetricsStore
 import com.meucoach.app.time.TimeProvider
 import com.meucoach.core.data.repository.CheckInRepository
 import com.meucoach.core.model.DailyCheckIn
@@ -64,6 +66,7 @@ data class CheckInUiState(
 class CheckInViewModel @Inject constructor(
     private val repository: CheckInRepository,
     private val timeProvider: TimeProvider,
+    private val firstRunMetrics: FirstRunMetricsStore,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(CheckInUiState(date = timeProvider.currentDate()))
     val uiState: StateFlow<CheckInUiState> = _uiState.asStateFlow()
@@ -119,6 +122,9 @@ class CheckInViewModel @Inject constructor(
             // Uses the date captured by the screen, never the clock at save time:
             // a check-in confirmed at 23:59 belongs to the day it was confirmed.
             repository.save(state.form.toCheckIn(savedDate))
+            // BV-07: the first action is the saved check-in, not the screen or the tap.
+            // Metrics are best effort and never turn a saved check-in into an error.
+            runCatching { firstRunMetrics.markFirstAction(FirstActionType.CHECK_IN) }
             _uiState.update { current ->
                 current.copy(
                     isSaving = false,

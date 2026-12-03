@@ -157,14 +157,14 @@ Evidência atual (26/11/2026, após D3–D6, Fatias 1–7 e correção de 200%):
 - `DailyCheckInTest`: validação 1–5 e Hooper sum.
 - `CheckInRepositoryTest`: round-trip por data, upsert, exclusão e `createdAt`.
 - `CheckInReadinessTest`: mapeamento e prontidão só com check-in.
-- `CheckInViewModelTest` e `CheckInScreenTest`: prefill, salvamento, escalas e loading.
+- `CheckInViewModelTest` e `CheckInScreenTest`: prefill, salvamento, escalas e loading; a primeira ação local só é gravada depois de um check-in completo salvo (formulário incompleto não conta).
 - `DailyMetricsCsvParserTest`: template, datas ISO/BR, aliases, erros por linha e duplicatas.
 - `DailyMetricsRepositoryTest`: lote, atualização por data, `createdAt` e exclusão.
 - `DailyMetricsReadinessBuilderTest`: janelas 7/30/60, HRV mínimo, sono recente, RHR elevada 2 dias, estatísticas em log e rejeição de valores não finitos.
 - `ReadinessCalculatorTest`: pesos renormalizados, níveis/limites, clamp de HRV/RHR, z-score em log e validação de entradas.
 - `MetricsImportViewModelTest` e `MetricsImportScreenTest`: importação, erros, duplicatas e template.
 - `HealthMetricsAggregatorTest`: sono por data local, sobreposição, médias diárias e fuso.
-- `HealthConnectViewModelTest`: status, permissões faltantes, sync, indisponibilidade e erro.
+- `HealthConnectViewModelTest`: status, permissões faltantes, sync, indisponibilidade, erro e primeira ação só quando a autorização fica completa (abrir já autorizado ou autorização parcial não conta).
 - `HealthConnectContentTest`: estados do card, autorização e sincronização.
 - `WorkoutRecommenderTest`: guardrails, fácil Z2 calibrado, RPE, ACWR e duração.
 - `WeeklyPlanGeneratorTest`: disponibilidade, longão 25–30%, qualidade única/dupla, progressão, taper, ACWR e semana vazia; recuperação pós-prova bloqueia qualidade/longão, aplica tetos por fase e volta ao normal depois da janela; a oportunidade estrutural sobrevive a prontidão/carga do dia e delega o rebaixamento; volume parte do concluído (base 120 → 128), mantém abaixo de 80%, não cresce em deload/taper/prova/recuperação, respeita o teto da agenda e limita a distância ao alvo depois da escala.
@@ -221,7 +221,7 @@ Evidência atual (26/11/2026, após D3–D6, Fatias 1–7 e correção de 200%):
 - `RaceEventRepositoryTest` (C3-06): `USER` × `AUTO_IMPORT`, reopen automático, undo com outra prova planejada, undo de evento planejado e vínculo cruzado reverso.
 - `MeuCoachDatabaseMigrationTest` (14→16 e 15→16): `race_events` vazia e `completionSource` nullable preservando o histórico.
 - `RaceEventSectionTest` e `TodayRaceTest`: referência da meta, sheet de passagens, ausência de projeção sem meta, confirmação de auto-conclusão e “Não era a prova”.
-- `StagedImportProcessorTest` (C3-06): importação compatível auto-conclui a prova sem criar treino concorrente.
+- `StagedImportProcessorTest` (C3-06): importação compatível auto-conclui a prova sem criar treino concorrente; só `ImportResult.Imported` grava a primeira ação local (duplicata e falha não contam).
 - `UserDataRepositoryTest` (C3-06): export inclui `completionSource`; reset remove eventos e recusas.
 - `RacePlanTest` (C3-06): `targetTimeSec` não altera a projeção de planejamento.
 - `MeuCoachDatabaseMigrationTest` (14→15): `race_events` vazia, dados legados preservados e schema validado.
@@ -301,12 +301,13 @@ Evidência atual (26/11/2026, após D3–D6, Fatias 1–7 e correção de 200%):
 - `TutorialScreenTest`: 3 cenas, progresso, back, CTAs dinâmicos, títulos honestos por estado (montando/erro/vazio/prova), CTA "Escolher dias" no vazio, fallback de carregamento/erro, fonte 200% e fonte escalável.
 - `TutorialScreenshotTest`: 3 cenas + vazio + prova, dark/light.
 - `TutorialSystemBackTest`: back do sistema na primeira cena marca como visto.
-- `TutorialViewModelTest`: somente leitura — não gera/não persiste semana, mostra a semana armazenada e a prescrição persistida, dia de prova sem prévia de treino, gate aberto segue em loading; perfil, prontidão, Health Connect e `markSeen`.
-- `TutorialStoreTest`: flag de intro e dismiss do checklist por 7 dias.
-- `FirstRunChecklistViewModelTest`: gating por seed, marcos fixos (check-in de ontem conta sem ser hoje), HC nunca bloqueia, conclusão/dispensa/reopen estáveis e `refresh` pós-reopen.
+- `TutorialViewModelTest`: somente leitura — não gera/não persiste semana, mostra a semana armazenada e a prescrição persistida, dia de prova sem prévia de treino, gate aberto segue em loading; perfil, prontidão, Health Connect, `markSeen` e nenhuma gravação de primeira ação pelo ViewModel.
+- `TutorialStoreTest`: flag de intro, dismiss do checklist por 7 dias e flag de replay (`reopen`), limpa ao concluir ou dispensar.
+- `FirstRunChecklistViewModelTest`: gating por seed, marcos fixos (check-in de ontem conta sem ser hoje), HC nunca bloqueia, conclusão/dispensa/reopen estáveis, `refresh` pós-reopen (inclusive replay 2/2 que continua visível) e replay que não se auto-conclui; marco pendente ainda conclui no novo sucesso.
 - `FirstRunChecklistCardTest` e `TodayPlanTest`: card no Hoje ("X de 2", selo "Opcional"), ações e dismiss; oculta sem seed, dispensado ou concluído.
 - `OnboardingViewModelTest`: perfil novo semeia o checklist; edição não.
-- `FirstRunMetricsStoreTest`: timeline do tutorial, maior passo, primeira ação e eventos do checklist.
+- `FirstRunMetricsStoreTest`: timeline do tutorial, maior passo, primeira ação idempotente (tipo + timestamp) e eventos do checklist.
+- Primeira ação local (BV-07): CTA do tutorial não grava; check-in salvo, import novo e HC autorizado completo gravam `firstActionAt`/`firstActionType` no mesmo store, uma única vez; export em `firstRun` e reset já cobertos.
 - `FirstRunTipStoreTest` e `FirstRunTipCardTest`: dica única, ação e dismiss.
 - `PrivacyPromiseTest`: nenhuma superfície promete "nada sai do aparelho" (sweep de `strings.xml` + render do tutorial, onboarding e perfil vazio); o trust declara plano local e IA opcional sem nome/mapa.
 - `DataManagementViewModelTest`: export inclui o objeto `firstRun`.
