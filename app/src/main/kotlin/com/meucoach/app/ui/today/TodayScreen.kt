@@ -177,7 +177,7 @@ fun TodayScreen(
                 )
             }
         }
-        if (checklistState.shouldShow && checklistState.hasCheckedIn) {
+        if (checklistState.shouldShow && checklistState.hasCheckedInToday) {
             item {
                 FirstRunTipCard(
                     tipId = "first-win-checkin",

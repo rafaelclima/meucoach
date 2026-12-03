@@ -3,6 +3,7 @@ package com.meucoach.app.ui.today
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -64,13 +65,13 @@ internal fun FirstRunChecklistCard(
                 modifier = Modifier.weight(1f),
             )
             Text(
-                text = stringResource(R.string.checklist_progress, state.completed, state.total),
+                text = stringResource(R.string.checklist_progress, state.milestones, state.total),
                 style = McTextStyles.caption,
                 color = colors.textSecondary,
             )
         }
         Spacer(modifier = Modifier.height(8.dp))
-        ChecklistProgress(completed = state.completed, total = state.total)
+        ChecklistProgress(completed = state.milestones, total = state.total)
         Spacer(modifier = Modifier.height(6.dp))
         ChecklistRow(
             title = stringResource(R.string.checklist_checkin),
@@ -86,6 +87,7 @@ internal fun FirstRunChecklistCard(
         )
         ChecklistRow(
             title = stringResource(R.string.checklist_health),
+            subtitle = stringResource(R.string.checklist_health_optional),
             done = state.healthConnected,
             onClick = onHealth,
             testTag = "checklist-health",
@@ -132,7 +134,13 @@ private fun ChecklistProgress(completed: Int, total: Int) {
 }
 
 @Composable
-private fun ChecklistRow(title: String, done: Boolean, onClick: () -> Unit, testTag: String) {
+private fun ChecklistRow(
+    title: String,
+    done: Boolean,
+    onClick: () -> Unit,
+    testTag: String,
+    subtitle: String? = null,
+) {
     val colors = McTheme.colors
     Surface(
         onClick = onClick,
@@ -157,12 +165,20 @@ private fun ChecklistRow(title: String, done: Boolean, onClick: () -> Unit, test
                 tint = if (done) colors.success else colors.textTertiary,
                 modifier = Modifier.size(20.dp),
             )
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyMedium,
-                color = if (done) colors.textSecondary else colors.textPrimary,
-                modifier = Modifier.weight(1f),
-            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (done) colors.textSecondary else colors.textPrimary,
+                )
+                if (subtitle != null) {
+                    Text(
+                        text = subtitle,
+                        style = McTextStyles.caption,
+                        color = colors.textTertiary,
+                    )
+                }
+            }
             if (done) {
                 Text(
                     text = stringResource(R.string.checklist_done),

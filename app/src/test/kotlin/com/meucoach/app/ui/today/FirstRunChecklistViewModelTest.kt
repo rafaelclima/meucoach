@@ -13,7 +13,11 @@ import com.meucoach.core.data.health.HealthConnectStatus
 import com.meucoach.core.data.health.HealthDailySource
 import com.meucoach.core.data.repository.ActivityRepository
 import com.meucoach.core.data.repository.CheckInRepository
+import com.meucoach.core.model.ActivitySource
 import com.meucoach.core.model.DailyCheckIn
+import com.meucoach.core.model.ImportedActivity
+import com.meucoach.core.model.Pace
+import com.meucoach.core.model.Sport
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
@@ -38,6 +42,8 @@ import java.time.ZoneId
 @Config(sdk = [35])
 class FirstRunChecklistViewModelTest {
     private val dispatcher = UnconfinedTestDispatcher()
+    private val today = LocalDate.of(2026, 11, 2)
+    private val zone = ZoneId.of("America/Sao_Paulo")
     private lateinit var context: Context
     private lateinit var database: MeuCoachDatabase
     private lateinit var store: TutorialStore
@@ -72,47 +78,79 @@ class FirstRunChecklistViewModelTest {
     }
 
     @Test
-    fun `shows the checklist when nothing is done`() {
+    fun `stays hidden before a fresh profile seeds it`() {
+        runBlocking {
+            checkInRepository.save(checkIn(today))
+            activityRepository.saveImportedActivity(activity(), "sha")
+        }
         val viewModel = viewModel()
 
         val state = runBlocking {
             withTimeout(5_000) { viewModel.uiState.first { !it.isLoading } }
         }
 
-        assertThat(state.completed).isZero()
-        assertThat(state.shouldShow).isTrue()
+        assertThat(state.milestones).isEqualTo(2)
+        assertThat(state.shouldShow).isFalse()
     }
 
     @Test
-    fun `marks the check-in as completed`() {
+    fun `shows after seeding and completes on two sticky milestones`() {
+        store.startChecklist()
         runBlocking {
-            checkInRepository.save(
-                DailyCheckIn(LocalDate.now(), sleepQuality = 4, fatigue = 2, soreness = 1, stress = 2),
-            )
+            checkInRepository.save(checkIn(today))
+            activityRepository.saveImportedActivity(activity(), "sha")
         }
+        val viewModel = viewModel()
+
+        val state = runBlocking {
+            withTimeout(5_000) {
+                viewModel.uiState.first { !it.isLoading && it.completed }
+            }
+        }
+
+        assertThat(state.milestones).isEqualTo(2)
+        assertThat(state.total).isEqualTo(2)
+        assertThat(state.shouldShow).isFalse()
+        assertThat(store.isChecklistCompleted()).isTrue()
+    }
+
+    @Test
+    fun `counts a yesterday check-in as done but not as today`() {
+        store.startChecklist()
+        runBlocking { checkInRepository.save(checkIn(today.minusDays(1))) }
         val viewModel = viewModel()
 
         val state = runBlocking {
             withTimeout(5_000) { viewModel.uiState.first { !it.isLoading && it.hasCheckedIn } }
         }
 
-        assertThat(state.completed).isEqualTo(1)
+        assertThat(state.hasCheckedIn).isTrue()
+        assertThat(state.hasCheckedInToday).isFalse()
         assertThat(state.shouldShow).isTrue()
     }
 
     @Test
-    fun `marks health as connected`() {
-        val viewModel = viewModel(healthConnected = true)
+    fun `health never blocks completion`() {
+        store.startChecklist()
+        runBlocking {
+            checkInRepository.save(checkIn(today))
+            activityRepository.saveImportedActivity(activity(), "sha")
+        }
+        val viewModel = viewModel(healthConnected = false)
 
         val state = runBlocking {
-            withTimeout(5_000) { viewModel.uiState.first { !it.isLoading && it.healthConnected } }
+            withTimeout(5_000) {
+                viewModel.uiState.first { !it.isLoading && it.completed }
+            }
         }
 
-        assertThat(state.completed).isEqualTo(1)
+        assertThat(state.healthConnected).isFalse()
+        assertThat(state.shouldShow).isFalse()
     }
 
     @Test
-    fun `dismisses and persists the checklist`() {
+    fun `dismiss hides and persists`() {
+        store.startChecklist()
         val viewModel = viewModel()
         runBlocking { withTimeout(5_000) { viewModel.uiState.first { !it.isLoading } } }
 
@@ -120,19 +158,70 @@ class FirstRunChecklistViewModelTest {
 
         assertThat(viewModel.uiState.value.shouldShow).isFalse()
         assertThat(store.isChecklistDismissed()).isTrue()
+        val reloaded = viewModel()
+        runBlocking { withTimeout(5_000) { reloaded.uiState.first { !it.isLoading } } }
+        assertThat(reloaded.uiState.value.shouldShow).isFalse()
     }
 
     @Test
-    fun `hides the checklist when all three steps are done`() {
-        val state = FirstRunChecklistState(
-            isLoading = false,
-            hasCheckedIn = true,
-            hasActivities = true,
-            healthConnected = true,
-        )
+    fun `completion survives a new instance`() {
+        store.startChecklist()
+        runBlocking {
+            checkInRepository.save(checkIn(today))
+            activityRepository.saveImportedActivity(activity(), "sha")
+        }
+        val viewModel = viewModel()
+        runBlocking {
+            withTimeout(5_000) {
+                viewModel.uiState.first { !it.isLoading && it.completed }
+            }
+        }
 
-        assertThat(state.completed).isEqualTo(3)
+        val reloaded = viewModel()
+        val state = runBlocking {
+            withTimeout(5_000) { reloaded.uiState.first { !it.isLoading } }
+        }
+
+        assertThat(state.completed).isTrue()
         assertThat(state.shouldShow).isFalse()
+    }
+
+    @Test
+    fun `reopen shows the milestones again`() {
+        store.startChecklist()
+        runBlocking {
+            checkInRepository.save(checkIn(today))
+            activityRepository.saveImportedActivity(activity(), "sha")
+        }
+        val viewModel = viewModel()
+        runBlocking {
+            withTimeout(5_000) {
+                viewModel.uiState.first { !it.isLoading && it.completed }
+            }
+        }
+
+        store.reopenChecklist()
+        val reopened = viewModel()
+        val state = runBlocking {
+            withTimeout(5_000) { reopened.uiState.first { !it.isLoading } }
+        }
+
+        assertThat(state.milestones).isEqualTo(2)
+        assertThat(state.shouldShow).isTrue()
+    }
+
+    @Test
+    fun `refresh picks up an external reopen`() {
+        store.startChecklist()
+        val viewModel = viewModel()
+        runBlocking { withTimeout(5_000) { viewModel.uiState.first { !it.isLoading } } }
+        viewModel.dismiss()
+        assertThat(viewModel.uiState.value.shouldShow).isFalse()
+
+        store.reopenChecklist()
+        viewModel.refresh()
+
+        assertThat(viewModel.uiState.value.shouldShow).isTrue()
     }
 
     private fun viewModel(healthConnected: Boolean = false): FirstRunChecklistViewModel = FirstRunChecklistViewModel(
@@ -141,8 +230,29 @@ class FirstRunChecklistViewModelTest {
         healthSource = FakeChecklistHealthSource(healthConnected),
         store = store,
         metrics = metrics,
-        timeProvider = FakeTimeProvider(),
+        timeProvider = FakeTimeProvider(
+            instant = today.atTime(12, 0).atZone(zone).toInstant(),
+            zone = zone,
+        ),
     ).also { currentViewModel = it }
+
+    private fun checkIn(date: LocalDate) = DailyCheckIn(
+        date,
+        sleepQuality = 4,
+        fatigue = 2,
+        soreness = 1,
+        stress = 2,
+    )
+
+    private fun activity() = ImportedActivity(
+        source = ActivitySource.FIT,
+        sport = Sport.RUNNING,
+        startTime = today.atTime(7, 0).atZone(zone).toInstant(),
+        durationSec = 1_800,
+        distanceM = 5_000.0,
+        averageHeartRate = 150,
+        averagePace = Pace.fromSecondsPerKm(360),
+    )
 }
 
 private class FakeChecklistHealthSource(private val connected: Boolean) : HealthDailySource {

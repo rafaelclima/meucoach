@@ -33,6 +33,33 @@ class TutorialStore(context: Context, private val clock: Clock = Clock.systemUTC
         }
     }
 
+    /**
+     * Starts the one-time first-run checklist (BV-02). Only a freshly created
+     * profile seeds it; edits, updates and restores never do. Completion and
+     * dismissal are stable across midnight and restarts.
+     */
+    fun startChecklist() {
+        if (prefs.contains(KEY_CHECKLIST_STARTED)) return
+        prefs.edit { putBoolean(KEY_CHECKLIST_STARTED, true) }
+    }
+
+    fun isChecklistStarted(): Boolean = prefs.getBoolean(KEY_CHECKLIST_STARTED, false)
+
+    fun markChecklistCompleted() {
+        if (prefs.contains(KEY_CHECKLIST_COMPLETED)) return
+        prefs.edit { putBoolean(KEY_CHECKLIST_COMPLETED, true) }
+    }
+
+    fun isChecklistCompleted(): Boolean = prefs.getBoolean(KEY_CHECKLIST_COMPLETED, false)
+
+    /** Manual reopen from Profile → Help; milestones stay as memory. */
+    fun reopenChecklist() {
+        prefs.edit {
+            remove(KEY_CHECKLIST_COMPLETED)
+            remove(KEY_CHECKLIST_DISMISSED_UNTIL)
+        }
+    }
+
     /** Full local reset: the next onboarding starts with the tutorial available again. */
     fun reset() {
         prefs.edit().clear().apply()
@@ -43,6 +70,8 @@ class TutorialStore(context: Context, private val clock: Clock = Clock.systemUTC
         private const val KEY_INTRO_DONE = "introDone"
         private const val KEY_INTRO_VERSION = "introVersion"
         private const val KEY_CHECKLIST_DISMISSED_UNTIL = "checklistDismissedUntil"
+        private const val KEY_CHECKLIST_STARTED = "checklistStarted"
+        private const val KEY_CHECKLIST_COMPLETED = "checklistCompleted"
         const val CURRENT_INTRO_VERSION = 2
         private const val MILLIS_PER_DAY = 24 * 60 * 60 * 1000L
     }

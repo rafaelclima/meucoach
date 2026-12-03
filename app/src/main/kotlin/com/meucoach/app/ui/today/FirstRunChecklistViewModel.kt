@@ -21,17 +21,32 @@ import javax.inject.Inject
 
 data class FirstRunChecklistState(
     val isLoading: Boolean = true,
+    /** Live check-in of today; drives the contextual tip, not completion. */
+    val hasCheckedInToday: Boolean = false,
+    /** Sticky milestone: a check-in was recorded at least once. */
     val hasCheckedIn: Boolean = false,
     val hasActivities: Boolean = false,
+    /** Informative only: Health Connect is an optional invite, never a blocker. */
     val healthConnected: Boolean = false,
     val dismissed: Boolean = false,
+    val started: Boolean = false,
+    val completed: Boolean = false,
 ) {
-    val completed: Int get() = listOf(hasCheckedIn, hasActivities, healthConnected).count { it }
-    val total: Int get() = 3
-    val shouldShow: Boolean get() = !isLoading && !dismissed && completed < total
+    /** Milestones that close the activation; Health Connect is not one of them. */
+    val milestones: Int get() = listOf(hasCheckedIn, hasActivities).count { it }
+    val total: Int get() = 2
+
+    val shouldShow: Boolean get() = !isLoading && started && !completed && !dismissed
 }
 
-/** Tracks the three first-run setup steps shown on Today. It never blocks the app. */
+/**
+ * One-time activation checklist (BV-02).
+ *
+ * It only starts for a freshly created profile, completes on two sticky
+ * milestones (first check-in, first import) and stays completed or dismissed
+ * across midnight and restarts. Health Connect is an optional invite shown
+ * alongside; it never blocks completion.
+ */
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class FirstRunChecklistViewModel @Inject constructor(
@@ -42,9 +57,12 @@ class FirstRunChecklistViewModel @Inject constructor(
     private val metrics: FirstRunMetricsStore,
     private val timeProvider: TimeProvider,
 ) : ViewModel() {
-    private var completedMarked = false
     private val _uiState = MutableStateFlow(
-        FirstRunChecklistState(dismissed = store.isChecklistDismissed()),
+        FirstRunChecklistState(
+            dismissed = store.isChecklistDismissed(),
+            started = store.isChecklistStarted(),
+            completed = store.isChecklistCompleted(),
+        ),
     )
     val uiState: StateFlow<FirstRunChecklistState> = _uiState.asStateFlow()
 
@@ -52,14 +70,16 @@ class FirstRunChecklistViewModel @Inject constructor(
         viewModelScope.launch {
             combine(
                 timeProvider.today.flatMapLatest { checkInRepository.observe(it) },
+                checkInRepository.observeAll(),
                 activityRepository.observeActivitySummaries(),
-            ) { checkIn, activities ->
-                Pair(checkIn != null, activities.isNotEmpty())
-            }.collect { (hasCheckedIn, hasActivities) ->
+            ) { todayCheckIn, allCheckIns, activities ->
+                Triple(todayCheckIn != null, allCheckIns.isNotEmpty(), activities.isNotEmpty())
+            }.collect { (today, ever, hasActivities) ->
                 _uiState.update {
                     it.copy(
                         isLoading = false,
-                        hasCheckedIn = hasCheckedIn,
+                        hasCheckedInToday = today,
+                        hasCheckedIn = ever,
                         hasActivities = hasActivities,
                     )
                 }
@@ -76,8 +96,19 @@ class FirstRunChecklistViewModel @Inject constructor(
                     healthSource.grantedPermissions().containsAll(healthSource.requiredPermissions)
             }.getOrDefault(false)
             _uiState.update { it.copy(healthConnected = connected) }
-            markCompletedIfNeeded()
         }
+    }
+
+    /** Re-reads the activation flags, e.g. after a manual reopen from Help. */
+    fun refresh() {
+        _uiState.update {
+            it.copy(
+                dismissed = store.isChecklistDismissed(),
+                started = store.isChecklistStarted(),
+                completed = store.isChecklistCompleted(),
+            )
+        }
+        refreshHealth()
     }
 
     fun dismiss() {
@@ -87,10 +118,10 @@ class FirstRunChecklistViewModel @Inject constructor(
     }
 
     private fun markCompletedIfNeeded() {
-        if (completedMarked) return
-        if (_uiState.value.completed == _uiState.value.total) {
-            completedMarked = true
-            metrics.markChecklistCompleted()
-        }
+        val state = _uiState.value
+        if (state.completed || state.milestones < state.total) return
+        store.markChecklistCompleted()
+        metrics.markChecklistCompleted()
+        _uiState.update { it.copy(completed = true) }
     }
 }

@@ -1,6 +1,32 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 03/12/2026 (P1-20 BV-01, BV-03 e BV-04)
+**Atualizado:** 03/12/2026 (P1-20 BV-01, BV-03, BV-04 e BV-02)
+
+## Sessão 2026-12-03 — P1-20 BV-02 (fatia 1): checklist como ativação única estável
+
+**Objetivo:** o checklist deixa de ressuscitar à meia-noite e de exigir Health Connect; só existe para perfil recém-criado. Métricas de sucesso real (BV-07) ficam para a próxima fatia.
+
+### Concluído
+
+- `TutorialStore`: `startChecklist`/`isChecklistStarted`, `markChecklistCompleted`/`isChecklistCompleted`, `reopenChecklist` (dispensa de 7 dias inalterada; tudo sob o mesmo `reset()`).
+- `OnboardingViewModel.save()`: perfil novo (`existingProfile == null`) semeia; edição nunca.
+- `FirstRunChecklistViewModel`: `shouldShow = started && !completed && !dismissed`; marcos fixos (check-in alguma vez via `observeAll` + atividade) com `total = 2`; HC informa sem bloquear; `refresh()` relê flags no resume (pós-replay); `hasCheckedInToday` vivo só para a dica (ajuste no `TodayScreen`).
+- Card: "X de 2", barra de 2, linha "Fazer check-in" (marco), linha Saúde com selo "Opcional" (`checklist_health_optional`).
+- Replay: `ProfileViewModel.reopenChecklist()` + "Rever passos iniciais" (`profile-show-checklist`) na Ajuda → aba Hoje.
+- Resíduo BV-03: "Nada sai deste aparelho sem você." → "…sem uma ação sua." no card de dados.
+- **Testes:** store (start/completion/reopen), seed fresh/edit, VM (gating, check-in de ontem conta sem ser hoje, HC não bloqueia, dismiss/reopen/completion estáveis em nova instância, `refresh` pós-reopen), card ("1 de 2", "Opcional", oculta sem seed/completo), replay, `TodayPlanTest`/`TodayScreenshotTest` semeados. Goldens `today-checklist-dark` e `profile-health-dark/light` regravados após revisão visual.
+- **Gates:** `check`, `spotlessCheck`, `:app:detekt`, `:app:koverVerify`, `:app:assembleDebug` e goldens do lote verdes.
+- Nenhum dado real no diff; sem commit/push ainda nesta sessão.
+
+### Pendente (fatia 2)
+
+- BV-07: `firstActionAt`/`firstActionType` no sucesso real (check-in salvo, corrida importada, HC autorizado), cobrindo tutorial/checklist/entradas normais; cancelamento/erro não conta.
+- Validação em aparelho (instalação limpa, virada de dia, negar HC, replay).
+
+### Próximo
+
+1. Commit/push do lote BV-02 fatia 1, ou emendar a fatia 2 (métricas de sucesso).
+2. Validação em aparelho quando o usuário liberar.
 
 ## Sessão 2026-12-03 — P1-20 BV-04: estados honestos da cena 1 com próxima ação
 

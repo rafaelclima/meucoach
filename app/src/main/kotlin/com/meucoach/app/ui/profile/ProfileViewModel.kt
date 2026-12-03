@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.meucoach.app.application.UndoRaceAutoCompletion
 import com.meucoach.app.application.VolumeReferenceProjection
 import com.meucoach.app.time.TimeProvider
+import com.meucoach.app.ui.tutorial.TutorialStore
 import com.meucoach.core.data.health.HealthConnectStatus
 import com.meucoach.core.data.health.HealthDailySource
 import com.meucoach.core.data.health.HealthSyncStore
@@ -111,6 +112,7 @@ class ProfileViewModel @Inject constructor(
     private val activities: ActivityRepository,
     private val undoRaceAutoCompletion: UndoRaceAutoCompletion,
     private val timeProvider: TimeProvider,
+    private val tutorialStore: TutorialStore,
 ) : ViewModel() {
     private data class HealthAccess(
         val status: HealthConnectStatus = HealthConnectStatus.UNAVAILABLE,
@@ -300,6 +302,11 @@ class ProfileViewModel @Inject constructor(
         is RaceEventOutcome.Rejected -> outcome.message
         is RaceEventOutcome.ActiveEventExists -> "Já existe uma prova planejada ativa."
         is RaceEventOutcome.ActivityAlreadyLinked -> outcome.message
+    }
+
+    /** Reopens the first-run checklist; milestones stay as memory. */
+    fun reopenChecklist() {
+        tutorialStore.reopenChecklist()
     }
 
     /** Re-reads the platform state when the screen resumes, after a sync or permission change. */

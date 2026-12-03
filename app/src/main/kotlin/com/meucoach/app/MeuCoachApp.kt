@@ -269,6 +269,7 @@ private fun MainContent() {
                         onOpenHealth = { navController.navigateToTab(AppDestination.Health.route) },
                         onManageData = { navController.navigate(DATA_MANAGEMENT_ROUTE) },
                         onShowTutorial = { navController.navigate(TUTORIAL_ROUTE) },
+                        onShowChecklist = { navController.navigateToTab(AppDestination.Today.route) },
                     )
                 }
                 composable(AppDestination.Health.route) {

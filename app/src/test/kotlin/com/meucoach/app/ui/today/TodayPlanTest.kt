@@ -1217,6 +1217,7 @@ class TodayPlanTest {
                     state = demoTodayUiState(LocalDate.of(2026, 11, 2)),
                     checklistState = FirstRunChecklistState(
                         isLoading = false,
+                        started = true,
                         hasCheckedIn = true,
                         hasActivities = false,
                         healthConnected = false,

@@ -73,6 +73,7 @@ fun ProfileScreen(
     onOpenHealth: () -> Unit,
     onManageData: () -> Unit,
     onShowTutorial: () -> Unit,
+    onShowChecklist: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: ProfileViewModel = hiltViewModel(),
     replanViewModel: ReplanViewModel = hiltViewModel(),
@@ -97,6 +98,10 @@ fun ProfileScreen(
         onOpenHealth = onOpenHealth,
         onManageData = onManageData,
         onShowTutorial = onShowTutorial,
+        onShowChecklist = {
+            viewModel.reopenChecklist()
+            onShowChecklist()
+        },
         onReplanAccept = replanViewModel::accept,
         onReplanDecline = replanViewModel::decline,
         onReplanSuppress = replanViewModel::suppress,
@@ -123,6 +128,7 @@ internal fun ProfileContent(
     onOpenHealth: () -> Unit,
     onManageData: () -> Unit,
     onShowTutorial: () -> Unit,
+    onShowChecklist: () -> Unit = {},
     replan: ReplanUiState = ReplanUiState(),
     onReplanAccept: () -> Unit = {},
     onReplanDecline: () -> Unit = {},
@@ -189,6 +195,7 @@ internal fun ProfileContent(
                 onOpenHealth = onOpenHealth,
                 onManageData = onManageData,
                 onShowTutorial = onShowTutorial,
+                onShowChecklist = onShowChecklist,
                 onReplanAccept = onReplanAccept,
                 onReplanDecline = onReplanDecline,
                 onReplanSuppress = onReplanSuppress,
@@ -247,6 +254,7 @@ private fun ProfileDetails(
     onOpenHealth: () -> Unit,
     onManageData: () -> Unit,
     onShowTutorial: () -> Unit,
+    onShowChecklist: () -> Unit = {},
     onReplanAccept: () -> Unit,
     onReplanDecline: () -> Unit,
     onReplanSuppress: () -> Unit,
@@ -504,7 +512,7 @@ private fun ProfileDetails(
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = "Baixe uma cópia completa em JSON ou apague tudo. Nada sai deste " +
-                        "aparelho sem você.",
+                        "aparelho sem uma ação sua.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.textSecondary,
                 )
@@ -540,6 +548,14 @@ private fun ProfileDetails(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("profile-show-tutorial"),
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                McSecondaryButton(
+                    text = "Rever passos iniciais",
+                    onClick = onShowChecklist,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("profile-show-checklist"),
                 )
             }
         }

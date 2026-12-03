@@ -22,13 +22,14 @@ class FirstRunChecklistCardTest {
     val compose = createComposeRule()
 
     @Test
-    fun `shows the progress and triggers each action`() {
+    fun `shows the milestones progress and triggers each action`() {
         var imported = false
         var health = false
         var dismissed = false
         setContent(
             state = FirstRunChecklistState(
                 isLoading = false,
+                started = true,
                 hasCheckedIn = true,
                 hasActivities = false,
                 healthConnected = false,
@@ -39,8 +40,9 @@ class FirstRunChecklistCardTest {
         )
 
         compose.onNodeWithText("COMPLETE SEU SETUP").assertIsDisplayed()
-        compose.onNodeWithText("1 de 3").assertIsDisplayed()
-        compose.onNodeWithText("Check-in de hoje").assertIsDisplayed()
+        compose.onNodeWithText("1 de 2").assertIsDisplayed()
+        compose.onNodeWithText("Fazer check-in").assertIsDisplayed()
+        compose.onNodeWithText("Opcional").assertIsDisplayed()
 
         compose.onNodeWithTag("checklist-import").performClick()
         compose.onNodeWithTag("checklist-health").performClick()
@@ -52,20 +54,56 @@ class FirstRunChecklistCardTest {
     }
 
     @Test
+    fun `health connected does not change the milestones count`() {
+        setContent(
+            state = FirstRunChecklistState(
+                isLoading = false,
+                started = true,
+                hasCheckedIn = true,
+                hasActivities = true,
+                healthConnected = true,
+            ),
+        )
+
+        compose.onNodeWithText("2 de 2").assertIsDisplayed()
+    }
+
+    @Test
     fun `hides when dismissed`() {
-        setContent(state = FirstRunChecklistState(isLoading = false, dismissed = true))
+        setContent(
+            state = FirstRunChecklistState(
+                isLoading = false,
+                started = true,
+                dismissed = true,
+            ),
+        )
 
         compose.onNodeWithTag("first-run-checklist").assertDoesNotExist()
     }
 
     @Test
-    fun `hides when complete`() {
+    fun `hides before a fresh profile seeds it`() {
         setContent(
             state = FirstRunChecklistState(
                 isLoading = false,
+                started = false,
                 hasCheckedIn = true,
                 hasActivities = true,
-                healthConnected = true,
+            ),
+        )
+
+        compose.onNodeWithTag("first-run-checklist").assertDoesNotExist()
+    }
+
+    @Test
+    fun `hides when completed`() {
+        setContent(
+            state = FirstRunChecklistState(
+                isLoading = false,
+                started = true,
+                hasCheckedIn = true,
+                hasActivities = true,
+                completed = true,
             ),
         )
 
@@ -74,6 +112,7 @@ class FirstRunChecklistCardTest {
 
     private fun setContent(
         state: FirstRunChecklistState,
+        onCheckIn: () -> Unit = {},
         onImport: () -> Unit = {},
         onHealth: () -> Unit = {},
         onDismiss: () -> Unit = {},
@@ -82,7 +121,7 @@ class FirstRunChecklistCardTest {
             McTheme(darkTheme = true) {
                 FirstRunChecklistCard(
                     state = state,
-                    onCheckIn = {},
+                    onCheckIn = onCheckIn,
                     onImport = onImport,
                     onHealth = onHealth,
                     onDismiss = onDismiss,

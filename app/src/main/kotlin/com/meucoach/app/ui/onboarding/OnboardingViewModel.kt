@@ -6,6 +6,7 @@ import com.meucoach.app.application.EvaluateReplan
 import com.meucoach.app.application.EvaluateReplanResult
 import com.meucoach.app.replan.ProfilePlanEvaluationStore
 import com.meucoach.app.time.TimeProvider
+import com.meucoach.app.ui.tutorial.TutorialStore
 import com.meucoach.core.data.id.UuidV7
 import com.meucoach.core.data.repository.ProfileRepository
 import com.meucoach.core.model.AthleteProfile
@@ -36,6 +37,7 @@ class OnboardingViewModel @Inject constructor(
     private val timeProvider: TimeProvider,
     private val evaluateReplan: EvaluateReplan,
     private val planEvaluationStore: ProfilePlanEvaluationStore,
+    private val tutorialStore: TutorialStore,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(OnboardingUiState())
     val uiState: StateFlow<OnboardingUiState> = _uiState.asStateFlow()
@@ -130,6 +132,11 @@ class OnboardingViewModel @Inject constructor(
                 today = today,
             )
             repository.saveProfile(profile)
+            // A fresh profile starts the one-time first-run checklist (BV-02).
+            // Edits never reseed it.
+            if (state.existingProfile == null) {
+                tutorialStore.startChecklist()
+            }
             // Profile edits must evaluate T4 after the write. A first-run
             // onboarding has no week yet, so the store is simply cleared.
             runCatching { evaluateReplan(explicit = false) }

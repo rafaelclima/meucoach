@@ -356,7 +356,7 @@ class ProfileScreenTest {
         compose.onNodeWithTag("goal-missing-date-note").assertDoesNotExist()
     }
 
-    private fun setContent(state: ProfileUiState, onEdit: () -> Unit) {
+    private fun setContent(state: ProfileUiState, onEdit: () -> Unit, onShowChecklist: () -> Unit = {}) {
         compose.setContent {
             McTheme(darkTheme = true) {
                 ProfileContent(
@@ -366,9 +366,26 @@ class ProfileScreenTest {
                     onOpenHealth = {},
                     onManageData = {},
                     onShowTutorial = {},
+                    onShowChecklist = onShowChecklist,
                 )
             }
         }
+    }
+
+    @Test
+    fun `help reopens the first-run checklist`() {
+        var reopened = false
+        setContent(
+            state = ProfileUiState(isLoading = false, profile = profile()),
+            onEdit = {},
+            onShowChecklist = { reopened = true },
+        )
+
+        compose.onNodeWithTag("profile-list")
+            .performScrollToNode(hasText("Rever passos iniciais"))
+        compose.onNodeWithText("Rever passos iniciais").performClick()
+
+        assertThat(reopened).isTrue()
     }
 
     private fun profile() = AthleteProfile(

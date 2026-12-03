@@ -303,8 +303,9 @@ Evidência atual (26/11/2026, após D3–D6, Fatias 1–7 e correção de 200%):
 - `TutorialSystemBackTest`: back do sistema na primeira cena marca como visto.
 - `TutorialViewModelTest`: somente leitura — não gera/não persiste semana, mostra a semana armazenada e a prescrição persistida, dia de prova sem prévia de treino, gate aberto segue em loading; perfil, prontidão, Health Connect e `markSeen`.
 - `TutorialStoreTest`: flag de intro e dismiss do checklist por 7 dias.
-- `FirstRunChecklistViewModelTest`: estado inicial, check-in, Health Connect, dismiss e conclusão dos 3 passos.
-- `FirstRunChecklistCardTest` e `TodayPlanTest`: card no Hoje, ações e dismiss.
+- `FirstRunChecklistViewModelTest`: gating por seed, marcos fixos (check-in de ontem conta sem ser hoje), HC nunca bloqueia, conclusão/dispensa/reopen estáveis e `refresh` pós-reopen.
+- `FirstRunChecklistCardTest` e `TodayPlanTest`: card no Hoje ("X de 2", selo "Opcional"), ações e dismiss; oculta sem seed, dispensado ou concluído.
+- `OnboardingViewModelTest`: perfil novo semeia o checklist; edição não.
 - `FirstRunMetricsStoreTest`: timeline do tutorial, maior passo, primeira ação e eventos do checklist.
 - `FirstRunTipStoreTest` e `FirstRunTipCardTest`: dica única, ação e dismiss.
 - `PrivacyPromiseTest`: nenhuma superfície promete "nada sai do aparelho" (sweep de `strings.xml` + render do tutorial, onboarding e perfil vazio); o trust declara plano local e IA opcional sem nome/mapa.

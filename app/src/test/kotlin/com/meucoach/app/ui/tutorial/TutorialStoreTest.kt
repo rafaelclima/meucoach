@@ -57,4 +57,42 @@ class TutorialStoreTest {
 
         assertThat(store.isChecklistDismissed(nowMillis = now + 7 * 24 * 60 * 60 * 1000L + 1)).isFalse()
     }
+
+    @Test
+    fun `checklist starts only once for fresh profiles`() {
+        val store = TutorialStore(context)
+
+        assertThat(store.isChecklistStarted()).isFalse()
+
+        store.startChecklist()
+
+        assertThat(store.isChecklistStarted()).isTrue()
+    }
+
+    @Test
+    fun `checklist completion is sticky`() {
+        val store = TutorialStore(context)
+        store.startChecklist()
+
+        assertThat(store.isChecklistCompleted()).isFalse()
+
+        store.markChecklistCompleted()
+
+        assertThat(store.isChecklistCompleted()).isTrue()
+        assertThat(TutorialStore(context).isChecklistCompleted()).isTrue()
+    }
+
+    @Test
+    fun `reopen clears completion and dismissal but keeps the start`() {
+        val store = TutorialStore(context)
+        store.startChecklist()
+        store.markChecklistCompleted()
+        store.dismissChecklist()
+
+        store.reopenChecklist()
+
+        assertThat(store.isChecklistStarted()).isTrue()
+        assertThat(store.isChecklistCompleted()).isFalse()
+        assertThat(store.isChecklistDismissed()).isFalse()
+    }
 }

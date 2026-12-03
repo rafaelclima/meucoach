@@ -16,6 +16,8 @@ import com.meucoach.app.ui.profile.ProfileUiState
 import com.meucoach.app.ui.tutorial.TutorialContent
 import com.meucoach.app.ui.tutorial.tutorialState
 import com.meucoach.core.designsystem.theme.McTheme
+import com.meucoach.core.model.AthleteProfile
+import com.meucoach.core.model.Sex
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.Rule
 import org.junit.Test
@@ -23,6 +25,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.time.LocalDate
 
 /**
  * BV-03: no first-run surface may promise that nothing ever leaves the
@@ -119,5 +122,33 @@ class PrivacyPromiseTest {
 
         compose.onNodeWithText("Nada sai do aparelho").assertDoesNotExist()
         compose.onNodeWithText("ficam no aparelho", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun `data card sends nothing without an explicit action`() {
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                ProfileContent(
+                    state = ProfileUiState(
+                        isLoading = false,
+                        profile = AthleteProfile(
+                            id = "athlete-1",
+                            birthDate = LocalDate.of(1988, 1, 1),
+                            sex = Sex.MALE,
+                        ),
+                    ),
+                    onEdit = {},
+                    onCalibrate = {},
+                    onOpenHealth = {},
+                    onManageData = {},
+                    onShowTutorial = {},
+                )
+            }
+        }
+
+        compose.onNodeWithText("Nada sai deste aparelho sem você.").assertDoesNotExist()
+        compose.onNodeWithTag("profile-list")
+            .performScrollToNode(hasText("sem uma ação sua", substring = true))
+        compose.onNodeWithText("sem uma ação sua", substring = true).assertIsDisplayed()
     }
 }

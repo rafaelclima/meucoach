@@ -103,6 +103,7 @@ class TodayScreenshotTest {
             file = "src/test/screenshots/today-checklist-dark.png",
             checklistState = FirstRunChecklistState(
                 isLoading = false,
+                started = true,
                 hasCheckedIn = true,
                 hasActivities = false,
                 healthConnected = false,

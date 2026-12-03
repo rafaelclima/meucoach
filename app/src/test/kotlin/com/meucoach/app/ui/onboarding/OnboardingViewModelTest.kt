@@ -17,6 +17,7 @@ import com.meucoach.app.replan.ProfilePlanEvaluationStore
 import com.meucoach.app.time.FakeTimeProvider
 import com.meucoach.app.time.TimeProvider
 import com.meucoach.app.ui.common.TargetTimeParts
+import com.meucoach.app.ui.tutorial.TutorialStore
 import com.meucoach.core.data.db.MeuCoachDatabase
 import com.meucoach.core.data.repository.ActivityRepository
 import com.meucoach.core.data.repository.CheckInRepository
@@ -64,12 +65,18 @@ class OnboardingViewModelTest {
     private lateinit var checkIns: CheckInRepository
     private lateinit var metrics: DailyMetricsRepository
     private lateinit var activities: ActivityRepository
+    private lateinit var tutorialStore: TutorialStore
     private val clock = Clock.fixed(Instant.parse("2026-10-30T12:00:00Z"), ZoneOffset.UTC)
 
     @Before
     fun setUp() {
         Dispatchers.setMain(dispatcher)
         val context = ApplicationProvider.getApplicationContext<Context>()
+        context.getSharedPreferences(TutorialStore.PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .clear()
+            .commit()
+        tutorialStore = TutorialStore(context)
         database =
             Room
                 .inMemoryDatabaseBuilder(context, MeuCoachDatabase::class.java)
@@ -95,6 +102,31 @@ class OnboardingViewModelTest {
         assertThat(state.step).isZero()
         assertThat(state.form.birthDate).isEmpty()
         assertThat(state.isEditing).isFalse()
+    }
+
+    @Test
+    fun `fresh profile save starts the checklist`(): Unit = runBlocking {
+        val viewModel = viewModel()
+        withTimeout(5_000) { viewModel.uiState.first { !it.isLoading } }
+        fillValidForm(viewModel)
+
+        viewModel.save()
+        withTimeout(5_000) { viewModel.uiState.first { it.isSaved } }
+
+        assertThat(tutorialStore.isChecklistStarted()).isTrue()
+    }
+
+    @Test
+    fun `editing a profile does not start the checklist`(): Unit = runBlocking {
+        repository.saveProfile(replanProfile())
+        val viewModel = viewModel()
+        withTimeout(5_000) { viewModel.uiState.first { !it.isLoading } }
+        fillValidForm(viewModel)
+
+        viewModel.save()
+        withTimeout(5_000) { viewModel.uiState.first { it.isSaved } }
+
+        assertThat(tutorialStore.isChecklistStarted()).isFalse()
     }
 
     @Test
@@ -259,6 +291,7 @@ class OnboardingViewModelTest {
             timeProvider,
             EvaluateReplan(contexts, plans),
             planEvaluationStore,
+            tutorialStore,
         )
     }
 

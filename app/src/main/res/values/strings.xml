@@ -73,9 +73,10 @@
     <string name="checklist_title">COMPLETE SEU SETUP</string>
     <string name="checklist_progress">%1$d de %2$d</string>
     <string name="checklist_a11y">%1$d de %2$d passos concluídos</string>
-    <string name="checklist_checkin">Check-in de hoje</string>
+    <string name="checklist_checkin">Fazer check-in</string>
     <string name="checklist_import">Importar uma corrida</string>
     <string name="checklist_health">Conectar Health Connect</string>
+    <string name="checklist_health_optional">Opcional</string>
     <string name="checklist_done">Feito</string>
     <string name="checklist_dismiss">Agora não</string>
 

@@ -821,7 +821,7 @@ fun TodayRoute(
     val checklistState by checklistViewModel.uiState.collectAsStateWithLifecycle()
     val replanState by replanViewModel.uiState.collectAsStateWithLifecycle()
     LifecycleResumeEffect(Unit) {
-        checklistViewModel.refreshHealth()
+        checklistViewModel.refresh()
         replanViewModel.refresh()
         onPauseOrDispose { }
     }
