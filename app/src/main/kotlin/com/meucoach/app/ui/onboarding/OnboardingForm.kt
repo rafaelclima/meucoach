@@ -3,6 +3,7 @@ package com.meucoach.app.ui.onboarding
 import com.meucoach.app.ui.common.DateMask
 import com.meucoach.app.ui.common.TargetTimeParts
 import com.meucoach.app.ui.common.TargetTimeUnit
+import com.meucoach.app.ui.common.TimeMask
 import com.meucoach.app.ui.common.targetTimeParts
 import com.meucoach.app.ui.common.targetTimeUnitFor
 import com.meucoach.app.ui.common.totalSeconds
@@ -135,7 +136,7 @@ object OnboardingValidator {
             lactateThresholdHeartRate = profile.lactateThresholdHeartRate?.toString() ?: "",
             timezone = profile.timezone,
             city = profile.city ?: "",
-            preferredTrainingTime = formatTrainingTime(profile.preferredTrainingTimeMinutes),
+            preferredTrainingTime = TimeMask.digits(formatTrainingTime(profile.preferredTrainingTimeMinutes)),
             treadmillAccess = profile.treadmillAccess,
         )
     }

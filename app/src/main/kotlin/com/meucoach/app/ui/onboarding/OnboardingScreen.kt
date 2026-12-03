@@ -68,6 +68,8 @@ import com.meucoach.app.ui.common.DateMask
 import com.meucoach.app.ui.common.DateVisualTransformation
 import com.meucoach.app.ui.common.ProfileAvatar
 import com.meucoach.app.ui.common.TargetTimeField
+import com.meucoach.app.ui.common.TimeMask
+import com.meucoach.app.ui.common.TimeVisualTransformation
 import com.meucoach.app.ui.common.convert
 import com.meucoach.app.ui.common.matchesSearch
 import com.meucoach.app.ui.common.timezoneLabel
@@ -528,17 +530,12 @@ private fun routineStep(state: OnboardingUiState, onUpdate: ((OnboardingForm) ->
         label = "Horário habitual de treino (opcional)",
         value = form.preferredTrainingTime,
         onValueChange = { value ->
-            onUpdate {
-                it.copy(
-                    preferredTrainingTime = value
-                        .filter { char -> char.isDigit() || char == ':' }
-                        .take(5),
-                )
-            }
+            onUpdate { it.copy(preferredTrainingTime = TimeMask.digits(value)) }
         },
         placeholder = "04:00",
         keyboardType = KeyboardType.Number,
         error = state.errors[OnboardingField.TRAINING_TIME],
+        visualTransformation = TimeVisualTransformation,
         modifier = Modifier.testTag("profile-training-time-field"),
     )
     Text(

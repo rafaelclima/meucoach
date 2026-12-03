@@ -139,6 +139,14 @@ fun MeuCoachApp(gateViewModel: ProfileGateViewModel = hiltViewModel()) {
     }
 }
 
+/**
+ * The first-run tutorial overlays the app only while Today is the visible
+ * destination. Action screens (check-in, import, health) are pushed on top and
+ * must stay usable; returning to Today shows the same tutorial step again.
+ */
+internal fun shouldShowFirstRunTutorial(seen: Boolean, currentRoute: String): Boolean =
+    !seen && currentRoute == AppDestination.Today.route
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun MainContent() {
@@ -326,7 +334,7 @@ private fun MainContent() {
                 }
             }
         }
-        if (!tutorialState.seen) {
+        if (shouldShowFirstRunTutorial(tutorialState.seen, currentRoute)) {
             TutorialScreen(
                 onDone = {},
                 onCheckIn = { navController.navigate(CHECK_IN_ROUTE) },

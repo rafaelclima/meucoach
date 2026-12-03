@@ -26,8 +26,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -617,17 +619,40 @@ private fun ProfileDetails(
 @Composable
 internal fun SummaryRow(label: String, value: String) {
     val colors = McTheme.colors
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 6.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(text = label, style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
-        Text(text = value, style = MaterialTheme.typography.titleSmall, color = colors.textPrimary)
+    val modifier = Modifier
+        .fillMaxWidth()
+        .padding(vertical = 6.dp)
+    if (LocalDensity.current.fontScale >= LARGE_TEXT_SCALE) {
+        Column(modifier = modifier) {
+            Text(text = label, style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
+            Spacer(modifier = Modifier.size(2.dp))
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleSmall,
+                color = colors.textPrimary,
+                textAlign = TextAlign.End,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    } else {
+        Row(
+            modifier = modifier,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(text = label, style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleSmall,
+                color = colors.textPrimary,
+                textAlign = TextAlign.End,
+                modifier = Modifier.weight(1f),
+            )
+        }
     }
 }
+
+private const val LARGE_TEXT_SCALE = 1.5f
 
 private fun formatMeasure(value: Double, unit: String): String {
     val text = if (value % 1.0 == 0.0) {

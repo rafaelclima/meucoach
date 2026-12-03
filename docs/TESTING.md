@@ -143,7 +143,9 @@ Evidência atual (26/11/2026, após D3–D6, Fatias 1–7 e correção de 200%):
 - `OnboardingScreenTest` e `ProfileScreenTest` (Compose UI): estados, erros, loading, tema claro e ação de edição; Perfil abre o Guia do MeuCoach pela Ajuda.
 - `GuideScreenTest` (BV-08, 03/12/2026): 8 capítulos, links de cada capítulo para Hoje/Coach/Corridas/Saúde/Calibração/Tendências/Perfil/Dados/Story, back e leitura a 200%.
 - `GuideScreenshotTest`: goldens `guide-dark` e `guide-light`.
-- `OnboardingScreenTest` (BV-05, 03/12/2026): bloco de promessa antes do formulário ("Seu treino, com um porquê.", começar sem relógio/Health Connect/IA, nome e nascimento obrigatórios), rótulos de obrigatório/opcional, bloco ausente ao editar e rolagem até os campos; fonte e validação seguem cobertas.
+- `OnboardingScreenTest` (BV-05, 03/12/2026): bloco de promessa antes do formulário ("Seu treino, com um porquê.", começar sem relógio/Health Connect/IA, nome e nascimento obrigatórios), rótulos de obrigatório/opcional, bloco ausente ao editar e rolagem até os campos; fonte e validação seguem cobertas. Também cobre a máscara do horário habitual: digitar `0400` mostra `04:00`.
+- `TimeMaskTest`: formata `HHmm` como `HH:mm` só na tela, limita a quatro dígitos, mapeia o cursor e aceita valor colado com dois-pontos.
+- `NavigationTest`: `shouldShowFirstRunTutorial` só sobrepõe a rota Hoje enquanto a intro não foi vista; rotas de check-in/atividades/saúde não são cobertas.
 - Goldens de onboarding (BV-05, 03/12/2026): `onboarding-dark` e `onboarding-light` regravados após revisão visual (bloco e rótulos novos, sem corte); `onboarding-goal-dark` e `onboarding-routine-dark` intactos.
 - `ProfileLabelsTest`: idade, meta, tempo alvo, disponibilidade e labels de enums.
 
@@ -307,7 +309,8 @@ Evidência atual (26/11/2026, após D3–D6, Fatias 1–7 e correção de 200%):
 - `TutorialCopyTest` (BV-11, 03/12/2026): a cena 3 e os metadados não têm duração fixa; o título começa pelo check-in e os metadados usam "Prontidão", "Histórico" e "Opcional".
 - `TutorialScreenshotTest`: 3 cenas + vazio + prova, dark/light. Goldens `tutorial-3-dark/light` regravados em BV-11 após revisão visual (metadados sem duração); as demais cenas sem drift.
 - `TutorialSystemBackTest`: back do sistema na primeira cena marca como visto.
-- `TutorialViewModelTest`: somente leitura — não gera/não persiste semana, mostra a semana armazenada e a prescrição persistida, dia de prova sem prévia de treino, gate aberto segue em loading; perfil, prontidão, Health Connect, `markSeen` e nenhuma gravação de primeira ação pelo ViewModel. BV-09: intro antiga continua vista sem gravar a versão atual; replay grava a versão corrente.
+- `TutorialViewModelTest`: somente leitura — não gera/não persiste semana, mostra a semana armazenada e a prescrição persistida, dia de prova sem prévia de treino, gate aberto segue em loading; perfil, prontidão, Health Connect, `markSeen` e nenhuma gravação de primeira ação pelo ViewModel. BV-09: intro antiga continua vista sem gravar a versão atual; replay grava a versão corrente. Pós-aparelho: `onStepChanged` guarda o passo para o retorno das ações.
+- `ProfileScreenshotTest`: goldens de perfil revisados após o ajuste de `SummaryRow` (valor com peso, alinhamento à direita e gap); Disponibilidade não colide mais com o rótulo.
 - `TutorialStoreTest`: flag de intro, dismiss do checklist por 7 dias e flag de replay (`reopen`), limpa ao concluir ou dispensar. BV-09: v1/v2 concluídas continuam vistas e só oferecem atualização; intro não vista não oferece; reset volta ao estado inicial; versão atual limpa a oferta. Replay manual inicia checklist nunca semeado (perfil antigo).
 - `ProfileViewModelTest` (BV-09, 03/12/2026): intro concluída em versão anterior expõe `tutorialUpdateAvailable`; `refreshTutorial()` limpa a oferta depois que a versão atual é vista.
 - `ProfileScreenTest` (BV-09, 03/12/2026): linha "Versão nova do tutorial disponível." no card de Ajuda e "Rever tutorial" abrindo o replay completo; estado padrão sem a linha.
@@ -453,14 +456,16 @@ artificiais.
 
 Ferramentas: Compose UI Test, Robolectric (JVM), Roborazzi (screenshot), AndroidX Test (instrumentado). Sem Espresso puro; Compose-first.
 
-**Regressão de fonte 200% (26/11/2026; bar em 72 dp em 30/11/2026):** a validação no S24 Ultra encontrou cortes na barra inferior, na lista de corridas, no detalhe da atividade e no card de prontidão do Hoje. A correção usa layouts empilhados quando `fontScale >= 1.5` e a barra com 72 dp + `navigationBarsPadding`, folga de 12 dp e labels de até 2 linhas. Cobertura: `ActivitiesScreenTest`, `ActivitiesScreenshotTest`, `ActivityDetailScreenTest`, `ActivityDetailScreenshotTest`, `ActivityComparisonScreenshotTest`, `TodayPlanTest`, `TodayScreenshotTest` e `BottomBarScreenshotTest`; goldens `activities-narrow-200-dark`, `activity-detail-narrow-200-dark`, `activity-detail-splits-narrow-200-dark`, `activity-comparison-narrow-200-dark`, `today-narrow-200-dark` e `bottom-bar-narrow-200-dark`.
+**Regressão de fonte 200% (26/11/2026; bar em 72 dp em 30/11/2026):** a validação no S24 Ultra encontrou cortes na barra inferior, na lista de corridas, no detalhe da atividade e no card de prontidão do Hoje. A correção usa layouts empilhados quando `fontScale >= 1.5` (detalhe, trechos, comparativo e prontidão) e a barra com 72 dp + `navigationBarsPadding`, folga de 12 dp e labels de até 2 linhas. A lista de corridas passou a usar linhas compactas em 03/12/2026; as métricas quebram em mais de uma linha em vez de cortar. Cobertura: `ActivitiesScreenTest`, `ActivitiesScreenshotTest`, `ActivityDetailScreenTest`, `ActivityDetailScreenshotTest`, `ActivityComparisonScreenshotTest`, `TodayPlanTest`, `TodayScreenshotTest` e `BottomBarScreenshotTest`; goldens `activities-narrow-200-dark`, `activity-detail-narrow-200-dark`, `activity-detail-splits-narrow-200-dark`, `activity-comparison-narrow-200-dark`, `today-narrow-200-dark` e `bottom-bar-narrow-200-dark`.
 
-Screenshots atuais (124 goldens em `app/src/test/screenshots/`, Roborazzi + Robolectric Native Graphics):
+**Histórico de Corridas (03/12/2026):** `ActivityMonthSectionsTest` cobre agrupamento por mês no fuso exibido, ordem, totais e o mesmo mês em anos diferentes; `ActivityFormattersTest` cobre rótulo do mês, distância total, contagem e linha compacta; `ActivitiesScreenTest` cobre mês recente aberto, expandir/recolher, teto de 10 com “Ver mais”, 200% e imports (falha visível + resumo atrás de “Ver”); `ActivitiesScreenshotTest` cobre `activities-dark`, `activities-light` e `activities-narrow-200-dark`.
+
+Screenshots atuais (148 goldens em `app/src/test/screenshots/`, Roborazzi + Robolectric Native Graphics):
 
 | Grupo | Arquivos |
 |---|---|
 | Atividade | `activity-detail-dark`, `activity-detail-light`, `activity-detail-narrow-200-dark`, `activity-detail-splits-narrow-200-dark`, `activity-comparison-dark`, `activity-comparison-light`, `activity-comparison-narrow-200-dark`, `activity-comparison-free-dark` |
-| Atividades | `activities-narrow-200-dark` |
+| Atividades | `activities-dark`, `activities-light`, `activities-narrow-200-dark` |
 | Barra inferior | `bottom-bar-dark`, `bottom-bar-light`, `bottom-bar-narrow-200-dark` |
 | Calibração | `calibration-dark`, `calibration-light`, `calibration-tier-b-dark`, `calibration-tier-b-light` |
 | Check-in | `checkin-dark`, `checkin-light` |

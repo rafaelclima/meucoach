@@ -313,6 +313,31 @@ class OnboardingScreenTest {
         assertThat(state.form.lactateThresholdHeartRate).isEqualTo("178")
     }
 
+    @Test
+    fun `formats the habitual training time with a colon while typing`() {
+        var state by mutableStateOf(step(2))
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                OnboardingContent(
+                    state = state,
+                    onUpdate = { transform -> state = state.copy(form = transform(state.form)) },
+                    onNext = {},
+                    onBack = {},
+                    onSave = {},
+                    onToggleDay = {},
+                    onDayMinutes = { _, _ -> },
+                )
+            }
+        }
+
+        compose.onNodeWithTag("onboarding-list")
+            .performScrollToNode(hasTestTag("profile-training-time-field"))
+        compose.onNodeWithTag("profile-training-time-field").performTextInput("0400")
+
+        compose.onNodeWithTag("profile-training-time-field").assertTextContains("04:00")
+        assertThat(state.form.preferredTrainingTime).isEqualTo("0400")
+    }
+
     private fun setContent(
         state: OnboardingUiState,
         onNext: () -> Unit = {},

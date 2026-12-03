@@ -78,11 +78,11 @@ internal val DateVisualTransformation = VisualTransformation { annotated ->
     )
 }
 
-private fun digitsBeforeOffset(raw: String, offset: Int): Int =
+internal fun digitsBeforeOffset(raw: String, offset: Int): Int =
     raw.take(offset.coerceIn(0, raw.length)).count { it.isDigit() }
 
 /** Raw index of the digit at [digitIndex]; the end of the text when it does not exist. */
-private fun String.indexOfNthDigit(digitIndex: Int): Int {
+internal fun String.indexOfNthDigit(digitIndex: Int): Int {
     var seen = 0
     forEachIndexed { index, char ->
         if (char.isDigit()) {

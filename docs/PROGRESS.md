@@ -1,6 +1,54 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 03/12/2026 (P1-20 validação parcial em aparelho)
+**Atualizado:** 03/12/2026 (Corridas: histórico mensal compacto)
+
+## Sessão 2026-12-03 — Corridas: histórico mensal compacto
+
+**Objetivo:** encurtar a aba Corridas trocando o feed de cards completos por um diário agrupado por mês, com linhas compactas e imports resumidos.
+
+### Concluído
+
+- **Agrupamento de apresentação:** `ActivityMonthSection`/`activityMonthSections` puramente por `YearMonth` no fuso da data exibida; conta e soma das distâncias canônicas, sem regra de treino, schema, migração ou dependência nova.
+- **Meses recolhíveis:** o mês mais recente abre por padrão; os anteriores ficam recolhidos com resumo (`N corridas · X km`). Cabeçalho de 48 dp com `heading`, `stateDescription` (“Expandido”/“Recolhido”) e estado salvo em `rememberSaveable`.
+- **Linhas compactas:** cada corrida vira uma linha com data/hora + distância/tempo/ritmo e chevron; FC, cadência e fontes continuam no detalhe. O mês aberto mostra até 10 corridas e revela o restante em “Ver mais N corridas”.
+- **Imports:** os cards de import deixam de empilhar no fim. Falhas/pendências continuam visíveis; os concluídos viram um resumo (“N imports concluídos”) atrás de “Ver”.
+- **Topo:** removidos o overline e o `McSectionHeader("Corridas")` duplicados; a lista começa direto no mês.
+- **Testes:** `ActivityMonthSectionsTest` (agrupamento, fuso, ordem, totais e anos), `ActivityFormattersTest` (mês, linha compacta e contagem), `ActivitiesScreenTest` (mês recente aberto, expandir/recolher, teto de 10, 200% e imports) e `ActivitiesScreenshotTest` (dark/light/200%).
+- **Goldens:** `activities-dark`, `activities-light` e `activities-narrow-200-dark` gerados e revisados; o `-200` substitui o card completo antigo.
+- **Gates:** em andamento; atualizar esta linha com `check`, `spotlessCheck` e `verifyRoborazziDebug --tests "*Activities*"` antes de fechar.
+- Nenhum dado real no diff; sem commit/push nesta sessão.
+
+### Pendente
+
+- Validação no aparelho: rolagem, expandir/recolher, “Ver mais”, 200%, TalkBack e import com falha.
+- Revisão visual dos três PNGs pelo usuário 0.
+
+### Próximo
+
+1. Instalar e validar a aba Corridas no aparelho.
+2. Fechar a P1-20 com a validação relevante.
+
+## Sessão 2026-12-03 — P1-20: horário com máscara, retorno ao tutorial e Disponibilidade
+
+**Objetivo:** corrigir três achados do teste de onboarding/tutorial no aparelho e restaurar o backup real depois da validação.
+
+### Concluído
+
+- **Horário habitual:** novo `TimeMask`/`TimeVisualTransformation` (`HHmm` cru, `HH:mm` na tela). Digitar `0400` mostra `04:00`; o formulário continua guardando 4 dígitos e `parseTrainingTime` não mudou. `fromProfile` normaliza o valor salvo para dígitos. Teste de UI cobre a digitação e o valor interno.
+- **Retorno ao tutorial:** as ações de check-in, importação e Health Connect não marcam mais a intro como vista nem fecham o tutorial. A intro só fecha em "Ver meu treino", "Pular/Depois" ou back. O overlay aparece apenas na rota Hoje; ao voltar da ação, reaparece no mesmo passo (`step` no `TutorialUiState`). Validado no S24: check-in salvo voltou ao passo 3 com "Feito" e CTA "Importar uma corrida".
+- **Disponibilidade:** `SummaryRow` agora reserva o valor com peso, alinhamento à direita e gap de 16 dp; o rótulo não colide mais e o valor quebra alinhado. Goldens `profile-dark/light`, `profile-health-*` e `profile-race-*` regravados após revisão visual; onboarding/tutorial sem drift.
+- **Testes:** `TimeMaskTest`, `OnboardingScreenTest` (máscara), `TutorialViewModelTest` (passo), `NavigationTest` (overlay só no Hoje), `OnboardingValidatorTest` ajustado. Gates completos verdes.
+- **Aparelho/backup:** APK com as correções instalada por cima do perfil de teste; bugs reproduzidos e corrigidos. No fechamento, o app foi **desinstalado e reinstalado do zero** com a APK final e o backup real foi restaurado novamente via `run-as` (perfil Rafael, 18 corridas, check-ins, planos, histórico do Coach e saúde com 30 dias). Fonte do sistema restaurada para 1.0 e modo noturno `yes`. O backup permanece em `~/meucoach-backups/` para conferência.
+- Nenhum dado real no diff.
+
+### Pendente
+
+- Importação via picker/share, negação do Health Connect, virada de dia real, TalkBack (pulado) e export/reset — itens gerais, fora do escopo estrito de boas-vindas.
+
+### Próximo
+
+1. Fechar a P1-20 com a validação relevante concluída.
+2. Tratar os itens gerais em uma frente separada quando desejado.
 
 ## Sessão 2026-12-03 — P1-20: validação parcial em aparelho (S24 Ultra)
 

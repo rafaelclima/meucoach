@@ -1,6 +1,6 @@
 # ROADMAP.md — MeuCoach
 
-**Versão:** 1.121 · **Data:** 03/12/2026 · **Mudança:** P1-20 — correção pós-aparelho do replay "Rever passos iniciais" para perfil antigo sem seed (`checklistStarted` agora é marcado no reopen). Nenhuma alteração de regra fisiológica, schema ou dependência.
+**Versão:** 1.123 · **Data:** 03/12/2026 · **Mudança:** P1-21 — histórico de Corridas agrupado por mês, com linhas compactas, mês recente aberto, teto de 10 e imports resumidos. Nenhuma alteração de regra fisiológica, schema ou dependência.
 
 > Sem prazo. O critério é qualidade e confiança, não velocidade. Cada fase termina com build verde, testes e documentação atualizada.
 
@@ -439,7 +439,7 @@ Fluxo completo com dados reais; 4 semanas de uso; ajuste de pesos e paces.
 
 ### P1-20 · Boas-vindas e primeiro uso
 
-**Status:** BV-01 a BV-11 implementados em 03/12/2026; validação em aparelho **parcial** em 03/12/2026 (BV-08/BV-09/BV-10/BV-11, dark/light e 200%); faltam instalação limpa, import/permissões, TalkBack e virada de dia. Fonte de execução: [`GUIA_IMPLEMENTACAO_BOAS_VINDAS.md`](GUIA_IMPLEMENTACAO_BOAS_VINDAS.md).
+**Status:** BV-01 a BV-11 implementados; correções pós-aparelho de 03/12/2026 aplicadas (máscara de horário, retorno ao tutorial e Disponibilidade). Validação relevante de boas-vindas concluída; import/permissões, TalkBack e virada de dia seguem como itens gerais fora do escopo estrito. Fonte de execução: [`GUIA_IMPLEMENTACAO_BOAS_VINDAS.md`](GUIA_IMPLEMENTACAO_BOAS_VINDAS.md).
 
 - [x] Mapear onboarding do perfil, tutorial, checklist, dicas, Coach, permissões e testes atuais.
 - [x] Registrar divergências de fonte de verdade, checklist recorrente, privacidade, ativação e descoberta de recursos.
@@ -452,12 +452,26 @@ Fluxo completo com dados reais; 4 semanas de uso; ajuste de pesos e paces.
 - [x] Versionar o tutorial sem transformar conteúdo novo em tela bloqueante. (BV-09: `isIntroDone()` segue como único gate; `isIntroUpdateAvailable()` compara a versão vista com a atual (v3); v1/v2 concluídas continuam vistas e ganham apenas "Versão nova do tutorial disponível." em Perfil → Ajuda; "Rever tutorial" abre as 3 cenas completas; flag recarregado no resume; testes de store, ViewModels e UI; sem drift nos goldens; validação em aparelho pendente.)
 - [x] Ligar a dica "Prontidão atualizada" ao check-in salvo, independente do checklist. (BV-10: `FirstRunTipStore` ganhou pendente/devida; `CheckInViewModel` arma só depois do save real; a dica aparece com checklist concluído/dispensado e persiste até ação/dismiss; `hasCheckedInToday` e `TimeProvider` removidos do checklist; testes de store, check-in, checklist e Hoje; sem drift nos goldens; validação em aparelho pendente.)
 - [x] Remover durações fixas não medidas e alinhar a copy de primeiro uso ao vocabulário. (BV-11: cena 3 sem "30 segundos"/"1 min"/"2 min"; metadados "Prontidão", "Histórico" e "Opcional"; `TutorialCopyTest` de regressão; goldens `tutorial-3-dark/light` revisados; `COMMUNICATION.md` §6.16 e `PRODUCT.md` §6.1 reconciliados; validação em aparelho pendente.)
-- [ ] Validar acessibilidade, instalação limpa, permissões e jornada em aparelho. (Parcial em 03/12/2026: tutorial/versionamento, guia + back, dica do check-in com checklist concluído, dark/light e 200% no Hoje/Perfil; faltam instalação limpa, import picker/share, HC autorizar/negar, virada de dia, TalkBack e export/reset.)
+- [x] Corrigir achados do teste de aparelho no onboarding/tutorial. (Pós-aparelho: máscara `HH:mm` no horário habitual, ações do tutorial voltam ao mesmo passo em vez de fechar a intro, e `SummaryRow` da Disponibilidade ganhou gap/alinhamento à direita; testes e goldens de Perfil revisados. Backup real restaurado.)
+- [ ] Validar os itens gerais fora do escopo de boas-vindas: import picker/share, HC autorizar/negar, virada de dia real, TalkBack, export/reset.
 
 **Aceite:** uma pessoa nova entende o que o app faz e como o Coach decide; consegue
 começar sem Health Connect/IA/calibração; vê estados honestos; o tutorial não altera
 treino; o checklist não reaparece por virar o dia; e as promessas de privacidade
 correspondem ao consentimento atual.
+
+### P1-21 · Histórico de Corridas compacto
+
+**Status:** concluído em 03/12/2026.
+
+- [x] Agrupar a lista por mês local (`ActivityMonthSection` puro), com contagem e distância total; sem regra de treino, schema ou dependência.
+- [x] Mês mais recente aberto por padrão; meses anteriores recolhidos, com cabeçalho de 48 dp, `heading` e `stateDescription`.
+- [x] Trocar o card completo por linha compacta (data/hora + distância/tempo/ritmo); FC, cadência e fontes ficam no detalhe.
+- [x] Teto de 10 corridas no mês aberto com “Ver mais N corridas”; estado preservado.
+- [x] Imports resumidos: falhas/pendências visíveis, concluídos atrás de “Ver”.
+- [x] Testes de agrupamento/fuso, formatadores, UI, 200% e goldens dark/light; `check` e `verifyRoborazziDebug` focados.
+
+**Aceite:** com dezenas de corridas, a primeira tela mostra o mês mais recente e os anteriores como resumos de uma linha; abrir uma corrida continua a um toque e nenhum dado, regra ou fonte muda.
 
 ---
 

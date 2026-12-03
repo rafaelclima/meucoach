@@ -68,6 +68,7 @@ data class TutorialReadinessPreview(
 
 data class TutorialUiState(
     val seen: Boolean = false,
+    val step: Int = 1,
     val isLoading: Boolean = true,
     val name: String? = null,
     val goalLabel: String? = null,
@@ -128,6 +129,7 @@ class TutorialViewModel @Inject constructor(
 
     fun onStepChanged(step: Int) {
         metrics.markTutorialStep(step)
+        _uiState.update { it.copy(step = step.coerceIn(1, 3)) }
     }
 
     fun retry() {

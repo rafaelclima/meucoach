@@ -157,6 +157,16 @@ class TutorialViewModelTest {
     }
 
     @Test
+    fun `remembers the current step for the return from an action`() {
+        val viewModel = viewModel()
+        awaitLoaded(viewModel)
+
+        viewModel.onStepChanged(3)
+
+        assertThat(viewModel.uiState.value.step).isEqualTo(3)
+    }
+
+    @Test
     fun `marking seen persists the flag`() {
         val viewModel = viewModel()
         awaitLoaded(viewModel)

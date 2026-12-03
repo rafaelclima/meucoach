@@ -15,6 +15,7 @@ import androidx.compose.ui.test.performClick
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import org.assertj.core.api.Assertions.assertThat
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -26,6 +27,17 @@ import org.robolectric.annotation.Config
 class NavigationTest {
     @get:Rule
     val compose = createComposeRule()
+
+    @Test
+    fun `first-run tutorial overlays only today and never after it is seen`() {
+        assertThat(shouldShowFirstRunTutorial(seen = false, currentRoute = AppDestination.Today.route)).isTrue()
+        assertThat(shouldShowFirstRunTutorial(seen = false, currentRoute = "check-in")).isFalse()
+        assertThat(shouldShowFirstRunTutorial(seen = false, currentRoute = AppDestination.Activities.route))
+            .isFalse()
+        assertThat(shouldShowFirstRunTutorial(seen = false, currentRoute = AppDestination.Health.route))
+            .isFalse()
+        assertThat(shouldShowFirstRunTutorial(seen = true, currentRoute = AppDestination.Today.route)).isFalse()
+    }
 
     @Test
     fun `returning to today does not reopen the last tab after a plain navigation`() {

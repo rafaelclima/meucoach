@@ -134,7 +134,7 @@ class OnboardingValidatorTest {
         )
 
         assertThat(profile.preferredTrainingTimeMinutes).isEqualTo(240)
-        assertThat(OnboardingValidator.fromProfile(profile).preferredTrainingTime).isEqualTo("04:00")
+        assertThat(OnboardingValidator.fromProfile(profile).preferredTrainingTime).isEqualTo("0400")
     }
 
     @Test

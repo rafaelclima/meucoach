@@ -87,6 +87,7 @@ fun TutorialScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     TutorialContent(
         state = state,
+        initialPage = state.step - 1,
         onFinish = {
             viewModel.markSeen()
             onDone()
@@ -95,21 +96,10 @@ fun TutorialScreen(
             viewModel.markSkipped()
             onDone()
         },
-        onCheckIn = {
-            viewModel.markSeen()
-            onDone()
-            onCheckIn()
-        },
-        onImport = {
-            viewModel.markSeen()
-            onDone()
-            onImport()
-        },
-        onHealth = {
-            viewModel.markSeen()
-            onDone()
-            onHealth()
-        },
+        // The action screens pop back to the tutorial; only finish/skip closes it.
+        onCheckIn = onCheckIn,
+        onImport = onImport,
+        onHealth = onHealth,
         onOpenProfile = {
             viewModel.markSeen()
             onDone()
