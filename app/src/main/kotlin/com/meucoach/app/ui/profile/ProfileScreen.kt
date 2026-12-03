@@ -87,6 +87,7 @@ fun ProfileScreen(
     val levelGraduation by levelGraduationViewModel.uiState.collectAsStateWithLifecycle()
     LifecycleResumeEffect(Unit) {
         viewModel.refreshHealth()
+        viewModel.refreshTutorial()
         replanViewModel.refreshForProfile()
         levelGraduationViewModel.refresh()
         onPauseOrDispose { }
@@ -181,6 +182,7 @@ internal fun ProfileContent(
 
             else -> ProfileDetails(
                 profile = state.profile,
+                tutorialUpdateAvailable = state.tutorialUpdateAvailable,
                 health = state.health,
                 today = state.today,
                 now = state.now,
@@ -242,6 +244,7 @@ internal fun ProfileContent(
 @Composable
 private fun ProfileDetails(
     profile: AthleteProfile,
+    tutorialUpdateAvailable: Boolean,
     health: ProfileHealthSummary,
     today: LocalDate?,
     now: Instant?,
@@ -571,6 +574,15 @@ private fun ProfileDetails(
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.textSecondary,
                 )
+                if (tutorialUpdateAvailable) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = stringResource(R.string.profile_tutorial_update),
+                        style = McTextStyles.caption,
+                        color = colors.accentText,
+                        modifier = Modifier.testTag("profile-tutorial-update"),
+                    )
+                }
                 Spacer(modifier = Modifier.height(12.dp))
                 McSecondaryButton(
                     text = "Rever tutorial",

@@ -14,6 +14,13 @@ class TutorialStore(context: Context, private val clock: Clock = Clock.systemUTC
 
     fun isIntroDone(): Boolean = prefs.getBoolean(KEY_INTRO_DONE, false)
 
+    /**
+     * True when the completed intro was seen before the current content version.
+     * It only drives a non-blocking hint in Profile → Help; it never reopens the
+     * blocking first-run overlay.
+     */
+    fun isIntroUpdateAvailable(): Boolean = isIntroDone() && introVersion() < CURRENT_INTRO_VERSION
+
     fun markIntroDone() {
         prefs.edit {
             putBoolean(KEY_INTRO_DONE, true)
@@ -81,7 +88,7 @@ class TutorialStore(context: Context, private val clock: Clock = Clock.systemUTC
         private const val KEY_CHECKLIST_STARTED = "checklistStarted"
         private const val KEY_CHECKLIST_COMPLETED = "checklistCompleted"
         private const val KEY_CHECKLIST_REOPENED = "checklistReopened"
-        const val CURRENT_INTRO_VERSION = 2
+        const val CURRENT_INTRO_VERSION = 3
         private const val MILLIS_PER_DAY = 24 * 60 * 60 * 1000L
     }
 }

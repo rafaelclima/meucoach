@@ -2,7 +2,7 @@
 
 **Auditoria:** 03/12/2026
 
-**Estado:** em implementação — BV-01 a BV-08 e BV-11 concluídos em 03/12/2026; BV-09–BV-10 (P2) pendentes, com validação em aparelho ainda não realizada.
+**Estado:** em implementação — BV-01 a BV-09 e BV-11 concluídos em 03/12/2026; BV-10 (P2) pendente, com validação em aparelho ainda não realizada.
 
 **Escopo:** primeira abertura, criação do perfil, tutorial, checklist, dicas contextuais,
 descoberta do Coach e acesso posterior ao guia.

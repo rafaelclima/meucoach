@@ -230,6 +230,37 @@ class ProfileScreenTest {
 
         val list = compose.onNodeWithTag("profile-list")
         list.performScrollToNode(hasText("Rever tutorial"))
+        compose.onNodeWithTag("profile-tutorial-update").assertDoesNotExist()
+        compose.onNodeWithText("Rever tutorial").performClick()
+
+        assertThat(showTutorial).isTrue()
+    }
+
+    @Test
+    fun `offers a non-blocking tutorial update and replays the full intro`() {
+        var showTutorial = false
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                ProfileContent(
+                    state = ProfileUiState(
+                        isLoading = false,
+                        profile = profile(),
+                        today = LocalDate.of(2026, 11, 6),
+                        tutorialUpdateAvailable = true,
+                    ),
+                    onEdit = {},
+                    onCalibrate = {},
+                    onOpenHealth = {},
+                    onManageData = {},
+                    onShowTutorial = { showTutorial = true },
+                )
+            }
+        }
+
+        val list = compose.onNodeWithTag("profile-list")
+        list.performScrollToNode(hasText("Rever tutorial"))
+        compose.onNodeWithTag("profile-tutorial-update").assertIsDisplayed()
+        compose.onNodeWithText("Versão nova do tutorial disponível.").assertIsDisplayed()
         compose.onNodeWithText("Rever tutorial").performClick()
 
         assertThat(showTutorial).isTrue()

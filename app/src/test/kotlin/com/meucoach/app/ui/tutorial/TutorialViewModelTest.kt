@@ -134,6 +134,29 @@ class TutorialViewModelTest {
     }
 
     @Test
+    fun `an older completed intro stays seen without marking the current version`() {
+        seedLegacyIntro(version = 2)
+        val viewModel = viewModel()
+        awaitLoaded(viewModel)
+
+        assertThat(viewModel.uiState.value.seen).isTrue()
+        assertThat(store.introVersion()).isEqualTo(2)
+        assertThat(store.isIntroUpdateAvailable()).isTrue()
+    }
+
+    @Test
+    fun `completing the replay records the current intro version`() {
+        seedLegacyIntro(version = 2)
+        val viewModel = viewModel()
+        awaitLoaded(viewModel)
+
+        viewModel.markSeen()
+
+        assertThat(store.introVersion()).isEqualTo(TutorialStore.CURRENT_INTRO_VERSION)
+        assertThat(store.isIntroUpdateAvailable()).isFalse()
+    }
+
+    @Test
     fun `marking seen persists the flag`() {
         val viewModel = viewModel()
         awaitLoaded(viewModel)
@@ -259,6 +282,14 @@ class TutorialViewModelTest {
                 coordinator.gate.first { it is HealthSyncGate.Ready || it is HealthSyncGate.Failed }
             }
         }
+    }
+
+    private fun seedLegacyIntro(version: Int) {
+        context.getSharedPreferences(TutorialStore.PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean("introDone", true)
+            .putInt("introVersion", version)
+            .commit()
     }
 
     private fun seedWeek(profile: AthleteProfile): WeeklyPlan {

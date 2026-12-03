@@ -24,7 +24,10 @@ class TutorialStoreTest {
 
     @Test
     fun `starts with the intro unseen`() {
-        assertThat(TutorialStore(context).isIntroDone()).isFalse()
+        val store = TutorialStore(context)
+
+        assertThat(store.isIntroDone()).isFalse()
+        assertThat(store.isIntroUpdateAvailable()).isFalse()
     }
 
     @Test
@@ -34,7 +37,41 @@ class TutorialStoreTest {
 
         assertThat(store.isIntroDone()).isTrue()
         assertThat(store.introVersion()).isEqualTo(TutorialStore.CURRENT_INTRO_VERSION)
+        assertThat(store.isIntroUpdateAvailable()).isFalse()
         assertThat(TutorialStore(context).isIntroDone()).isTrue()
+    }
+
+    @Test
+    fun `legacy completed intro versions offer only a non-blocking update`() {
+        listOf(1, 2).forEach { version ->
+            seedIntro(done = true, version = version)
+            val store = TutorialStore(context)
+
+            assertThat(store.isIntroDone()).isTrue()
+            assertThat(store.introVersion()).isEqualTo(version)
+            assertThat(store.isIntroUpdateAvailable()).isTrue()
+        }
+    }
+
+    @Test
+    fun `an unseen intro does not offer a version update`() {
+        seedIntro(done = false, version = 2)
+        val store = TutorialStore(context)
+
+        assertThat(store.isIntroDone()).isFalse()
+        assertThat(store.isIntroUpdateAvailable()).isFalse()
+    }
+
+    @Test
+    fun `reset returns to the unseen current version`() {
+        val store = TutorialStore(context)
+        store.markIntroDone()
+
+        store.reset()
+
+        assertThat(store.isIntroDone()).isFalse()
+        assertThat(store.introVersion()).isEqualTo(1)
+        assertThat(store.isIntroUpdateAvailable()).isFalse()
     }
 
     @Test
@@ -117,5 +154,14 @@ class TutorialStoreTest {
 
         assertThat(store.isChecklistDismissed(nowMillis = 1_000_001L)).isTrue()
         assertThat(store.isChecklistReopened()).isFalse()
+    }
+
+    /** Writes the same keys older app versions used, before a versioned tutorial existed. */
+    private fun seedIntro(done: Boolean, version: Int) {
+        context.getSharedPreferences(TutorialStore.PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean("introDone", done)
+            .putInt("introVersion", version)
+            .commit()
     }
 }

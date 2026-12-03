@@ -45,6 +45,7 @@
     <string name="profile_guide_title">Guia do MeuCoach</string>
     <string name="profile_guide_body">Capítulos curtos sobre Hoje, Corridas, Saúde, calibração, Tendências, provas, dados e Story/Arte. Abra a tela real quando quiser.</string>
     <string name="profile_guide_action">Abrir guia</string>
+    <string name="profile_tutorial_update">Versão nova do tutorial disponível.</string>
 
     <!-- Tutorial -->
     <string name="tutorial_step">PASSO %1$d DE %2$d</string>

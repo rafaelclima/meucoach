@@ -1,6 +1,31 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 03/12/2026 (P1-20 BV-11)
+**Atualizado:** 03/12/2026 (P1-20 BV-09)
+
+## Sessão 2026-12-03 — P1-20 BV-09: versionamento do tutorial sem bloqueio
+
+**Objetivo:** fazer a versão do tutorial governar apenas uma oferta não bloqueante em Perfil → Ajuda, sem reabrir a tela de primeira execução para quem já concluiu ou pulou.
+
+### Concluído
+
+- `TutorialStore`: `isIntroDone()` continua sendo o único gate bloqueante; `isIntroUpdateAvailable()` só retorna verdadeiro para intro concluída com versão vista anterior à atual. `CURRENT_INTRO_VERSION` subiu para 3 (conteúdo mudou em BV-04 a BV-11); `markIntroDone()`/`markSkipped()` gravam a versão atual e `reset()` volta ao estado inicial.
+- Preferências legadas: v1 (chave ausente ou 1) e v2 concluídas continuam vistas, sem overlay; apenas ganham a oferta não bloqueante. Intro não concluída nunca mostra "versão nova".
+- Perfil → Ajuda: linha "Versão nova do tutorial disponível." (`profile-tutorial-update`) no card do tutorial quando há versão anterior; "Rever tutorial" continua abrindo as 3 cenas completas. O flag é recarregado no resume (`refreshTutorial()`), então a linha some depois do replay.
+- Sem modal, badge bloqueante, nova rota ou mudança de treino/dados. Nenhuma regra esportiva, schema ou dependência alterada.
+- **Testes:** `TutorialStoreTest` (v1/v2 legadas, intro não vista, versão atual, reset), `TutorialViewModelTest` (intro antiga continua vista sem gravar a versão atual; replay grava), novo `ProfileViewModelTest` (oferta aparece e some após refresh) e `ProfileScreenTest` (linha + "Rever tutorial" abre o replay completo).
+- **Goldens:** `ProfileScreenshotTest` verificado com `--rerun-tasks` sem drift; os goldens padrão usam o estado sem atualização, então nenhum PNG foi regravado.
+- **Gates:** `check`, `spotlessCheck`, `:app:detekt`, `:app:koverVerify`, `:app:assembleDebug` e `verifyRoborazziDebug --tests "*ProfileScreenshotTest"` verdes.
+- Nenhum dado real no diff; sem commit/push nesta sessão.
+
+### Pendente
+
+- Validação em aparelho (instalação limpa, replay completo, retorno ao Perfil e fonte 200%).
+- BV-10 (dica de primeiro check-in) e o restante da validação física da P1-20.
+
+### Próximo
+
+1. BV-10: ligar "Prontidão atualizada" ao sucesso do check-in e persistir entrega/dismiss independentemente do checklist.
+2. Validação em aparelho quando o usuário liberar.
 
 ## Sessão 2026-12-03 — P1-20 BV-11: durações e cópias não medidas
 

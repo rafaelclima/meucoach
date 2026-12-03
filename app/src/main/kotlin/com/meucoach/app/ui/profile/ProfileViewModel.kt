@@ -78,6 +78,8 @@ data class RaceActivityOption(val id: String, val title: String, val subtitle: S
 data class ProfileUiState(
     val isLoading: Boolean = true,
     val profile: AthleteProfile? = null,
+    /** Completed intro was seen before the current content version; never blocks. */
+    val tutorialUpdateAvailable: Boolean = false,
     val health: ProfileHealthSummary = ProfileHealthSummary(),
     val today: LocalDate? = null,
     val now: Instant? = null,
@@ -122,6 +124,7 @@ class ProfileViewModel @Inject constructor(
 
     private val access = MutableStateFlow(HealthAccess())
     private val raceMessage = MutableStateFlow<String?>(null)
+    private val tutorialUpdate = MutableStateFlow(false)
 
     /** Re-reads the persisted plans when the screen resumes or a replan is accepted. */
     private val cycleRefresh = MutableStateFlow(0)
@@ -135,7 +138,9 @@ class ProfileViewModel @Inject constructor(
         metricsRepository.observeAll(),
         access,
         timeProvider.today,
-        combine(raceInputs, raceMessage, cycleRefresh) { inputs, message, _ -> inputs to message },
+        combine(raceInputs, raceMessage, cycleRefresh, tutorialUpdate) { inputs, message, _, update ->
+            Triple(inputs, message, update)
+        },
     ) { profile, metrics, access, today, race ->
         val (events, summaries) = race.first
         val zone = profile?.timezone
@@ -200,6 +205,7 @@ class ProfileViewModel @Inject constructor(
         ProfileUiState(
             isLoading = false,
             profile = profile,
+            tutorialUpdateAvailable = race.third,
             health = ProfileHealthSummary(
                 status = access.status,
                 hasPermissions = access.hasPermissions,
@@ -239,6 +245,7 @@ class ProfileViewModel @Inject constructor(
 
     init {
         refreshHealth()
+        refreshTutorial()
     }
 
     /** Creates the active event or edits it when one is already planned. */
@@ -307,6 +314,11 @@ class ProfileViewModel @Inject constructor(
     /** Reopens the first-run checklist; milestones stay as memory. */
     fun reopenChecklist() {
         tutorialStore.reopenChecklist()
+    }
+
+    /** Re-reads the intro version after the replay; a newer version only adds a hint. */
+    fun refreshTutorial() {
+        tutorialUpdate.value = tutorialStore.isIntroUpdateAvailable()
     }
 
     /** Re-reads the platform state when the screen resumes, after a sync or permission change. */

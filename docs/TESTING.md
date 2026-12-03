@@ -307,8 +307,10 @@ Evidência atual (26/11/2026, após D3–D6, Fatias 1–7 e correção de 200%):
 - `TutorialCopyTest` (BV-11, 03/12/2026): a cena 3 e os metadados não têm duração fixa; o título começa pelo check-in e os metadados usam "Prontidão", "Histórico" e "Opcional".
 - `TutorialScreenshotTest`: 3 cenas + vazio + prova, dark/light. Goldens `tutorial-3-dark/light` regravados em BV-11 após revisão visual (metadados sem duração); as demais cenas sem drift.
 - `TutorialSystemBackTest`: back do sistema na primeira cena marca como visto.
-- `TutorialViewModelTest`: somente leitura — não gera/não persiste semana, mostra a semana armazenada e a prescrição persistida, dia de prova sem prévia de treino, gate aberto segue em loading; perfil, prontidão, Health Connect, `markSeen` e nenhuma gravação de primeira ação pelo ViewModel.
-- `TutorialStoreTest`: flag de intro, dismiss do checklist por 7 dias e flag de replay (`reopen`), limpa ao concluir ou dispensar.
+- `TutorialViewModelTest`: somente leitura — não gera/não persiste semana, mostra a semana armazenada e a prescrição persistida, dia de prova sem prévia de treino, gate aberto segue em loading; perfil, prontidão, Health Connect, `markSeen` e nenhuma gravação de primeira ação pelo ViewModel. BV-09: intro antiga continua vista sem gravar a versão atual; replay grava a versão corrente.
+- `TutorialStoreTest`: flag de intro, dismiss do checklist por 7 dias e flag de replay (`reopen`), limpa ao concluir ou dispensar. BV-09: v1/v2 concluídas continuam vistas e só oferecem atualização; intro não vista não oferece; reset volta ao estado inicial; versão atual limpa a oferta.
+- `ProfileViewModelTest` (BV-09, 03/12/2026): intro concluída em versão anterior expõe `tutorialUpdateAvailable`; `refreshTutorial()` limpa a oferta depois que a versão atual é vista.
+- `ProfileScreenTest` (BV-09, 03/12/2026): linha "Versão nova do tutorial disponível." no card de Ajuda e "Rever tutorial" abrindo o replay completo; estado padrão sem a linha.
 - `FirstRunChecklistViewModelTest`: gating por seed, marcos fixos (check-in de ontem conta sem ser hoje), HC nunca bloqueia, conclusão/dispensa/reopen estáveis, `refresh` pós-reopen (inclusive replay 2/2 que continua visível) e replay que não se auto-conclui; marco pendente ainda conclui no novo sucesso.
 - `FirstRunChecklistCardTest` e `TodayPlanTest`: card no Hoje ("X de 2", selo "Opcional"), ações e dismiss; oculta sem seed, dispensado ou concluído.
 - `OnboardingViewModelTest`: perfil novo semeia o checklist; edição não.
