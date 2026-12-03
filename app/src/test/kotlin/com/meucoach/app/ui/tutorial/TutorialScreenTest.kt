@@ -44,7 +44,7 @@ class TutorialScreenTest {
         compose.onNodeWithText("Você corre. Eu ajusto.").assertIsDisplayed()
 
         compose.onNodeWithTag("tutorial-next").performClick()
-        compose.onNodeWithText("Comece com 30 segundos.").assertIsDisplayed()
+        compose.onNodeWithText("Comece com um check-in rápido.").assertIsDisplayed()
         compose.onNodeWithText("Fazer check-in agora").performClick()
 
         assertThat(checkedIn).isTrue()

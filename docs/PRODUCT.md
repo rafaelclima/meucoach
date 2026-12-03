@@ -118,7 +118,7 @@ A promessa central:
 | Cobertura do motor (`core:domain`) | Gate Kover ≥ 85% de linhas (medição atual no `TESTING.md`). |
 | Cobertura do parser FIT | Gate de ≥ 90% de branches + golden com fixtures sanitizadas. |
 | Determinismo e offline | Testes com relógio/fuso injetados e suíte JVM sem rede. |
-| Check-in curto | Meta de UX de ≤ 20 s, validada manualmente pelo usuário 0; não há telemetria de tempo por tela. |
+| Check-in curto | Meta de UX de ≤ 20 s, validada manualmente pelo usuário 0; não há telemetria de tempo por tela e a UI não promete duração. |
 | Usuário entende a recomendação | Avaliação qualitativa manual do usuário 0; não é um painel de produto. |
 
 ### 6.2 Métricas de produto (não instrumentadas no MVP)

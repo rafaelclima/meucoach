@@ -389,6 +389,23 @@ real**: ele só é aplicado ao cenário `noRace`, cuja fase é `BASE`/`BUILD`, e
 “Fase BASE.” passava sem ser notado. A fatia F1 do ADR 0071 corrige a cobertura
 antes de mexer no texto.
 
+### 6.16 Durações no primeiro uso (03/12/2026)
+
+A cena 3 do tutorial deixou de prometer duração fixa. `PRODUCT.md` §6.1 trata o
+check-in curto como meta de UX avaliada manualmente (≤ 20 s) e não há medição
+local do tempo de conexão do Health Connect, então a UI não repete esses números.
+
+| Onde | Antes | Depois |
+|---|---|---|
+| Cena 3 — título | `Comece com 30 segundos.` | `Comece com um check-in rápido.` |
+| Check-in — meta | `30 s` | `Prontidão` |
+| Importar — meta | `1 min` | `Histórico` |
+| Health Connect — meta | `2 min` | `Opcional` |
+
+Proibições: reintroduzir `30 s`, `1 min`, `2 min` ou qualquer duração fixa sem
+medição no aparelho e sem reconciliar com `PRODUCT.md` §6.1. As metas descrevem
+o efeito ou o status, não um cronômetro.
+
 ## 7. Voz do produto (27/11/2026)
 
 **Um só grau de informalidade em todo o produto** — a fala de corredor. Não

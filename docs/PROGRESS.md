@@ -1,6 +1,32 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 03/12/2026 (P1-20 BV-08)
+**Atualizado:** 03/12/2026 (P1-20 BV-11)
+
+## Sessão 2026-12-03 — P1-20 BV-11: durações e cópias não medidas
+
+**Objetivo:** remover do primeiro uso as estimativas fixas que o app não mede ("30 segundos", "1 min" e "2 min"), sem prometer tempo e sem mudar fluxo, regra ou schema.
+
+### Concluído
+
+- Cena 3 do tutorial: título "Comece com um check-in rápido." e corpo "Ele ajuda a ajustar o treino de hoje. Importar uma corrida e conectar o Health Connect deixam o coach mais preciso." — sem cronômetro e alinhado à copy do check-in da BV-06.
+- Metadados das ações deixaram de ser duração: check-in "Prontidão", importar "Histórico" e Health Connect "Opcional"; os estados concluídos ("Feito"/"Conectado") continuam iguais.
+- Nenhuma string nova fora de `strings.xml`; nenhum fluxo, regra esportiva, schema ou dependência alterado.
+- Copy reconciliada: `COMMUNICATION.md` §6.16 registra o antes/depois e a proibição; `PRODUCT.md` §6.1 deixa explícito que a UI não promete duração; `GLOSSARY.md` não exigiu termo novo (a copy usa "check-in", "prontidão" e "opcional" no registro já adotado) e `ContentVocabularyUiTest` segue verde.
+- **Testes:** `TutorialCopyTest` (2 novos) falhou no HEAD antigo (`30 segundos`/`30 s`) e passou depois; `TutorialScreenTest` atualizado no título da cena 3; `TutorialScreenshotTest` sem drift fora da cena 3.
+- **Goldens:** `tutorial-3-dark` e `tutorial-3-light` regravados após revisão visual (metadados curtos, sem corte/sobreposição); os outros 8 goldens do tutorial sem drift.
+- **Gates:** `check`, `spotlessCheck`, `:app:detekt`, `:app:koverVerify` e `:app:assembleDebug` verdes; `verifyRoborazziDebug --tests "*TutorialScreenshotTest"` verde com `--rerun-tasks` após a regravação.
+- Nenhum dado real no diff; sem commit/push nesta sessão.
+
+### Pendente
+
+- Validação em aparelho (instalação limpa, teclado real, fonte 200%, TalkBack, dark/light, replay).
+- BV-09 (versionamento do tutorial), BV-10 (dica de primeiro check-in) e o restante da validação física da P1-20.
+
+### Próximo
+
+1. BV-09: separar "já concluiu/pulou" de "versão vista", oferta não bloqueante na Ajuda e preferências legadas.
+2. BV-10: ligar a dica "Prontidão atualizada" ao sucesso do check-in, independente do checklist.
+3. Validação em aparelho quando o usuário liberar.
 
 ## Sessão 2026-12-03 — P1-20 BV-08: Guia do MeuCoach na Ajuda
 

@@ -304,7 +304,8 @@ Evidência atual (26/11/2026, após D3–D6, Fatias 1–7 e correção de 200%):
 ## 5.5 Testes de tutorial e primeiro uso
 
 - `TutorialScreenTest`: 3 cenas, progresso, back, CTAs dinâmicos, títulos honestos por estado (montando/erro/vazio/prova), CTA "Escolher dias" no vazio, fallback de carregamento/erro, fonte 200% e fonte escalável.
-- `TutorialScreenshotTest`: 3 cenas + vazio + prova, dark/light.
+- `TutorialCopyTest` (BV-11, 03/12/2026): a cena 3 e os metadados não têm duração fixa; o título começa pelo check-in e os metadados usam "Prontidão", "Histórico" e "Opcional".
+- `TutorialScreenshotTest`: 3 cenas + vazio + prova, dark/light. Goldens `tutorial-3-dark/light` regravados em BV-11 após revisão visual (metadados sem duração); as demais cenas sem drift.
 - `TutorialSystemBackTest`: back do sistema na primeira cena marca como visto.
 - `TutorialViewModelTest`: somente leitura — não gera/não persiste semana, mostra a semana armazenada e a prescrição persistida, dia de prova sem prévia de treino, gate aberto segue em loading; perfil, prontidão, Health Connect, `markSeen` e nenhuma gravação de primeira ação pelo ViewModel.
 - `TutorialStoreTest`: flag de intro, dismiss do checklist por 7 dias e flag de replay (`reopen`), limpa ao concluir ou dispensar.
