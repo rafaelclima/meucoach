@@ -1,9 +1,14 @@
-# TUTORIAL_V2.md — Ativação pós-perfil
+# TUTORIAL_V2.md — Ativação pós-perfil (histórico)
 
-**Status:** Fases A e B implementadas em 05/11/2026; Fases C–D propostas
-**Data:** 05/11/2026
+**Status:** documento histórico; não é mais a especificação vigente
+**Data original:** 05/11/2026
 **Substitui:** tour de 4 telas em `app/src/main/kotlin/com/meucoach/app/ui/tutorial/`
-**Importante:** este documento é um plano. Nenhum código foi alterado nesta sessão.
+
+> **Use `docs/GUIA_IMPLEMENTACAO_BOAS_VINDAS.md` para qualquer implementação atual.**
+> Este plano de novembro foi parcialmente implementado e algumas fases, estados e
+> afirmações sobre o código ficaram desatualizadas após as evoluções do Coach,
+> Hoje, Saúde e primeiro uso. Preserve este arquivo apenas como registro histórico;
+> não siga seus checklists/status sem conferir o guia vigente e o código.
 
 ---
 

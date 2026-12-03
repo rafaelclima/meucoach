@@ -99,6 +99,7 @@ Com duas máquinas de desenvolvimento, use o **mesmo debug keystore** nas duas p
 - [Arquitetura](docs/ARCHITECTURE.md)
 - [Modelo de dados](docs/DATA_MODEL.md)
 - [Ciência do esporte](docs/SPORTS_SCIENCE.md)
+- [Boas-vindas e primeiro uso](docs/GUIA_IMPLEMENTACAO_BOAS_VINDAS.md)
 - [Design system](docs/DESIGN_SYSTEM.md)
 - [Glossário canônico](docs/GLOSSARY.md)
 - [Comunicação e histórico de copy](docs/COMMUNICATION.md)
