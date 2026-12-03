@@ -141,6 +141,8 @@ Evidência atual (26/11/2026, após D3–D6, Fatias 1–7 e correção de 200%):
 - `OnboardingValidatorTest`: validação por passo, datas estritas, tempos `mm:ss`/`h:mm:ss`, FC, fuso e arredondamentos.
 - `OnboardingViewModelTest`: bloqueio de passo inválido, salvamento, edição preservando LTHR/VDOT e disponibilidade.
 - `OnboardingScreenTest` e `ProfileScreenTest` (Compose UI): estados, erros, loading, tema claro e ação de edição.
+- `OnboardingScreenTest` (BV-05, 03/12/2026): bloco de promessa antes do formulário ("Seu treino, com um porquê.", começar sem relógio/Health Connect/IA, nome e nascimento obrigatórios), rótulos de obrigatório/opcional, bloco ausente ao editar e rolagem até os campos; fonte e validação seguem cobertas.
+- Goldens de onboarding (BV-05, 03/12/2026): `onboarding-dark` e `onboarding-light` regravados após revisão visual (bloco e rótulos novos, sem corte); `onboarding-goal-dark` e `onboarding-routine-dark` intactos.
 - `ProfileLabelsTest`: idade, meta, tempo alvo, disponibilidade e labels de enums.
 
 ## 5.4 Testes de calibração e zonas

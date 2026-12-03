@@ -2,6 +2,17 @@
 <resources>
     <string name="app_name">MeuCoach</string>
 
+    <!-- Onboarding -->
+    <string name="onboarding_promise_title">Seu treino, com um porquê.</string>
+    <string name="onboarding_promise_body">O MeuCoach monta sua semana com os dias que cabem na sua rotina e ajusta o treino de hoje com o que você registra.</string>
+    <string name="onboarding_promise_start">Você pode começar sem relógio, Health Connect ou IA.</string>
+    <string name="onboarding_promise_fields">Nome e nascimento são obrigatórios; o resto é opcional.</string>
+    <string name="onboarding_name_label">Seu nome (obrigatório)</string>
+    <string name="onboarding_birth_date_label">Data de nascimento (obrigatório)</string>
+    <string name="onboarding_sex_label">Sexo (opcional)</string>
+    <string name="onboarding_height_label">Altura (opcional)</string>
+    <string name="onboarding_weight_label">Peso (opcional)</string>
+
     <!-- Tutorial -->
     <string name="tutorial_step">PASSO %1$d DE %2$d</string>
     <string name="tutorial_step_a11y">Passo %1$d de %2$d</string>

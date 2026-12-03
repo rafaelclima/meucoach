@@ -102,6 +102,8 @@ class PrivacyPromiseTest {
         }
 
         compose.onNodeWithText("Nada sai do aparelho").assertDoesNotExist()
+        compose.onNodeWithTag("onboarding-list")
+            .performScrollToNode(hasText("ficam no seu aparelho", substring = true))
         compose.onNodeWithText("ficam no seu aparelho", substring = true).assertIsDisplayed()
     }
 

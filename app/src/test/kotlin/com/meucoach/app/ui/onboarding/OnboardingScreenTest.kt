@@ -43,10 +43,47 @@ class OnboardingScreenTest {
         setContent(state = step(0), onNext = { continued = true })
 
         compose.onNodeWithText("Vamos nos conhecer").assertIsDisplayed()
-        compose.onNodeWithText("Data de nascimento").assertIsDisplayed()
+        compose.onNodeWithTag("onboarding-list")
+            .performScrollToNode(hasText("Data de nascimento (obrigatório)"))
+        compose.onNodeWithText("Data de nascimento (obrigatório)").assertIsDisplayed()
         compose.onNodeWithText("Continuar").performClick()
 
         assertThat(continued).isTrue()
+    }
+
+    @Test
+    fun `explains the product before asking for data`() {
+        setContent(state = step(0))
+
+        compose.onNodeWithTag("onboarding-promise").assertIsDisplayed()
+        compose.onNodeWithText("Seu treino, com um porquê.").assertIsDisplayed()
+        compose.onNodeWithText("Você pode começar sem relógio, Health Connect ou IA.").assertIsDisplayed()
+        compose.onNodeWithTag("onboarding-list")
+            .performScrollToNode(hasText("Nome e nascimento são obrigatórios; o resto é opcional."))
+        compose.onNodeWithText("Nome e nascimento são obrigatórios; o resto é opcional.").assertIsDisplayed()
+    }
+
+    @Test
+    fun `marks required and optional profile fields`() {
+        setContent(state = step(0))
+
+        compose.onNodeWithTag("onboarding-list")
+            .performScrollToNode(hasText("Seu nome (obrigatório)"))
+        compose.onNodeWithText("Seu nome (obrigatório)").assertIsDisplayed()
+        compose.onNodeWithTag("onboarding-list")
+            .performScrollToNode(hasText("Sexo (opcional)"))
+        compose.onNodeWithText("Sexo (opcional)").assertIsDisplayed()
+        compose.onNodeWithTag("onboarding-list")
+            .performScrollToNode(hasText("Altura (opcional)"))
+        compose.onNodeWithText("Altura (opcional)").assertIsDisplayed()
+        compose.onNodeWithText("Peso (opcional)").assertIsDisplayed()
+    }
+
+    @Test
+    fun `does not repeat the promise while editing`() {
+        setContent(state = step(0).copy(existingProfile = existingProfile()), onCancel = {})
+
+        compose.onNodeWithTag("onboarding-promise").assertDoesNotExist()
     }
 
     @Test
@@ -95,6 +132,8 @@ class OnboardingScreenTest {
             state = step(0).copy(errors = mapOf(OnboardingField.BIRTH_DATE to "Use dd/mm/aaaa.")),
         )
 
+        compose.onNodeWithTag("onboarding-list")
+            .performScrollToNode(hasText("Use dd/mm/aaaa."))
         compose.onNodeWithText("Use dd/mm/aaaa.").assertIsDisplayed()
     }
 
@@ -133,6 +172,8 @@ class OnboardingScreenTest {
             }
         }
 
+        compose.onNodeWithTag("onboarding-list")
+            .performScrollToNode(hasTestTag("birth-date-field"))
         compose.onNodeWithTag("birth-date-field").performTextInput("01111988")
 
         compose.onNodeWithTag("birth-date-field").assertTextContains("01/11/1988")
@@ -185,6 +226,8 @@ class OnboardingScreenTest {
             }
         }
 
+        compose.onNodeWithTag("onboarding-list")
+            .performScrollToNode(hasTestTag("birth-date-field"))
         compose.onNodeWithTag("birth-date-field").performTextInput("01011990")
         compose.onNodeWithTag("birth-date-field").performTextInputSelection(TextRange(2))
         compose.onNodeWithTag("birth-date-field").performTextInput("2")

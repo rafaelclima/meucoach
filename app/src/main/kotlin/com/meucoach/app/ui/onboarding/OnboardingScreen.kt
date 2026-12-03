@@ -55,11 +55,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.meucoach.app.R
 import com.meucoach.app.ui.common.AVAILABLE_CITIES
 import com.meucoach.app.ui.common.AVAILABLE_TIMEZONES
 import com.meucoach.app.ui.common.DateMask
@@ -73,6 +75,8 @@ import com.meucoach.app.ui.profile.availabilityDayLabel
 import com.meucoach.app.ui.profile.experienceLabel
 import com.meucoach.app.ui.profile.goalLabel
 import com.meucoach.app.ui.profile.sexLabel
+import com.meucoach.core.designsystem.component.McCard
+import com.meucoach.core.designsystem.component.McCardVariant
 import com.meucoach.core.designsystem.component.McPrimaryButton
 import com.meucoach.core.designsystem.component.McSecondaryButton
 import com.meucoach.core.designsystem.component.McTextButton
@@ -185,6 +189,9 @@ internal fun OnboardingContent(
                 item {
                     StepProgress(step = state.step)
                 }
+                if (state.step == 0 && !state.isEditing) {
+                    item { IntroPromise() }
+                }
                 item {
                     StepHeader(step = state.step, isEditing = state.isEditing)
                 }
@@ -271,6 +278,39 @@ private fun StepHeader(step: Int, isEditing: Boolean) {
 }
 
 @Composable
+private fun IntroPromise() {
+    val colors = McTheme.colors
+    McCard(
+        variant = McCardVariant.INSET,
+        modifier = Modifier.testTag("onboarding-promise"),
+    ) {
+        Text(
+            text = stringResource(R.string.onboarding_promise_title),
+            style = MaterialTheme.typography.titleLarge,
+            color = colors.textPrimary,
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = stringResource(R.string.onboarding_promise_body),
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.textSecondary,
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = stringResource(R.string.onboarding_promise_start),
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.textSecondary,
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = stringResource(R.string.onboarding_promise_fields),
+            style = McTextStyles.caption,
+            color = colors.textTertiary,
+        )
+    }
+}
+
+@Composable
 private fun aboutStep(
     state: OnboardingUiState,
     onUpdate: ((OnboardingForm) -> OnboardingForm) -> Unit,
@@ -314,7 +354,7 @@ private fun aboutStep(
         }
     }
     FormTextField(
-        label = "Seu nome",
+        label = stringResource(R.string.onboarding_name_label),
         value = form.name,
         onValueChange = { value -> onUpdate { it.copy(name = value) } },
         placeholder = "Como o coach deve te chamar",
@@ -322,7 +362,7 @@ private fun aboutStep(
         modifier = Modifier.testTag("profile-name-field"),
     )
     FormTextField(
-        label = "Data de nascimento",
+        label = stringResource(R.string.onboarding_birth_date_label),
         value = form.birthDate,
         onValueChange = { value ->
             onUpdate { it.copy(birthDate = DateMask.digits(value)) }
@@ -334,14 +374,14 @@ private fun aboutStep(
         modifier = Modifier.testTag("birth-date-field"),
     )
     ChoiceChips(
-        label = "Sexo",
+        label = stringResource(R.string.onboarding_sex_label),
         options = Sex.entries.map { it to sexLabel(it) },
         selected = form.sex,
         onSelect = { value -> onUpdate { it.copy(sex = value) } },
     )
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         FormTextField(
-            label = "Altura",
+            label = stringResource(R.string.onboarding_height_label),
             value = form.heightCm,
             onValueChange = { value -> onUpdate { it.copy(heightCm = value) } },
             suffix = "cm",
@@ -350,7 +390,7 @@ private fun aboutStep(
             modifier = Modifier.weight(1f),
         )
         FormTextField(
-            label = "Peso",
+            label = stringResource(R.string.onboarding_weight_label),
             value = form.weightKg,
             onValueChange = { value -> onUpdate { it.copy(weightKg = value) } },
             suffix = "kg",

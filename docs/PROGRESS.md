@@ -1,6 +1,30 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 03/12/2026 (P1-20 BV-06)
+**Atualizado:** 03/12/2026 (P1-20 BV-05)
+
+## Sessão 2026-12-03 — P1-20 BV-05: promessa antes do formulário e campos claros
+
+**Objetivo:** explicar o valor e o que é opcional antes de pedir nome e nascimento, sem criar um novo carrossel, mudar validação/modelo ou tornar o nascimento opcional.
+
+### Concluído
+
+- No passo 1 de um perfil novo, um bloco `IntroPromise` (card `INSET`, `onboarding-promise`) aparece antes do cabeçalho: "Seu treino, com um porquê.", o resumo de que a semana usa a rotina e o treino do dia usa o que for registrado, "Você pode começar sem relógio, Health Connect ou IA." e "Nome e nascimento são obrigatórios; o resto é opcional." O bloco não aparece em "EDITAR PERFIL".
+- Rótulos explícitos: "Seu nome (obrigatório)", "Data de nascimento (obrigatório)", "Sexo (opcional)", "Altura (opcional)" e "Peso (opcional)"; foto já era rotulada como opcional. A descrição do passo mantém "Esses dados ficam no seu aparelho…" (BV-03).
+- 9 strings novas centralizadas em `strings.xml`; nenhuma regra esportiva, validação, schema ou dependência alterada. Nascimento segue obrigatório (decisão de modelo fora desta fatia, sem data fictícia).
+- **Testes:** 4 novos/ajustados em `OnboardingScreenTest` — promessa e "começar sem…", rótulos obrigatório/opcional, ausência do bloco ao editar e rolagem até os campos; `PrivacyPromiseTest` passou a rolar até a linha de privacidade. `OnboardingValidatorTest`/`ViewModelTest` intactos.
+- **Goldens:** `onboarding-dark` e `onboarding-light` regravados após revisão visual (bloco e rótulos novos, sem corte/sobreposição no topo; formulário segue rolável). `onboarding-goal-dark` e `onboarding-routine-dark` sem drift.
+- **Gates:** `check`, `spotlessCheck`, `:app:detekt`, `:app:koverVerify` e `:app:assembleDebug` verdes; `verifyRoborazziDebug --tests "*OnboardingScreenshotTest"` verde com `--rerun-tasks`.
+- Nenhum dado real no diff.
+
+### Pendente
+
+- Validação em aparelho (instalação limpa, teclado real, fonte 200%, TalkBack).
+- BV-08 (Guia do MeuCoach na Ajuda), BV-09–BV-11 (P2) e o restante da validação física.
+
+### Próximo
+
+1. Seguir para BV-08 em fatia separada.
+2. Validação em aparelho quando o usuário liberar.
 
 ## Sessão 2026-12-03 — P1-20 BV-06: abertura do Coach sobre o check-in
 
