@@ -124,6 +124,8 @@
     <string name="checklist_health_optional">Opcional</string>
     <string name="checklist_done">Feito</string>
     <string name="checklist_dismiss">Agora não</string>
+    <string name="first_run_tip_checkin_title">Prontidão atualizada</string>
+    <string name="first_run_tip_checkin_body">O treino de hoje já considera este check-in.</string>
 
     <!-- Perfil · lembretes -->
     <string name="profile_reminders_title">Lembretes</string>

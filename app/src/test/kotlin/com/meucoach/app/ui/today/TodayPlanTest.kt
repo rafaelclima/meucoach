@@ -1,5 +1,6 @@
 package com.meucoach.app.ui.today
 
+import android.content.Context
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertCountEquals
@@ -19,6 +20,8 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
+import androidx.test.core.app.ApplicationProvider
+import com.meucoach.app.firstrun.FirstRunTipStore
 import com.meucoach.core.designsystem.theme.McTheme
 import com.meucoach.core.domain.load.LoadDataState
 import com.meucoach.core.domain.load.LoadMetric
@@ -1596,6 +1599,38 @@ class TodayPlanTest {
         list.performScrollToNode(hasText("ESFORÇO"))
         compose.onNodeWithText("ESFORÇO").assertIsDisplayed()
         compose.onNodeWithText("RITMO").assertDoesNotExist()
+    }
+
+    @Test
+    fun `shows the check-in tip after the checklist is gone`() {
+        ApplicationProvider.getApplicationContext<Context>()
+            .getSharedPreferences(FirstRunTipStore.PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .clear()
+            .commit()
+        val monday = LocalDate.of(2026, 11, 2)
+
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                TodayScreen(
+                    onDemoAction = {},
+                    state = demoTodayUiState(monday),
+                    checklistState = FirstRunChecklistState(
+                        isLoading = false,
+                        hasCheckedIn = true,
+                        started = true,
+                        completed = true,
+                        showCheckInTip = true,
+                    ),
+                )
+            }
+        }
+
+        compose.onNodeWithTag("first-run-checklist").assertDoesNotExist()
+        compose.onNodeWithTag("today-list")
+            .performScrollToNode(hasText("Prontidão atualizada"))
+        compose.onNodeWithTag("first-run-tip-first-win-checkin").assertIsDisplayed()
+        compose.onNodeWithText("O treino de hoje já considera este check-in.").assertIsDisplayed()
     }
 
     private fun tempoPlan(date: LocalDate) = planWith(date).let { plan ->

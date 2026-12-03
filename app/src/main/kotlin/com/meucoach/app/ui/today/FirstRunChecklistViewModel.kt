@@ -3,7 +3,8 @@ package com.meucoach.app.ui.today
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.meucoach.app.firstrun.FirstRunMetricsStore
-import com.meucoach.app.time.TimeProvider
+import com.meucoach.app.firstrun.FirstRunTipIds
+import com.meucoach.app.firstrun.FirstRunTipStore
 import com.meucoach.app.ui.tutorial.TutorialStore
 import com.meucoach.core.data.health.HealthConnectStatus
 import com.meucoach.core.data.health.HealthDailySource
@@ -14,20 +15,19 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 data class FirstRunChecklistState(
     val isLoading: Boolean = true,
-    /** Live check-in of today; drives the contextual tip, not completion. */
-    val hasCheckedInToday: Boolean = false,
     /** Sticky milestone: a check-in was recorded at least once. */
     val hasCheckedIn: Boolean = false,
     val hasActivities: Boolean = false,
     /** Informative only: Health Connect is an optional invite, never a blocker. */
     val healthConnected: Boolean = false,
+    /** One-time success tip armed by the saved check-in, independent of this card. */
+    val showCheckInTip: Boolean = false,
     val dismissed: Boolean = false,
     val started: Boolean = false,
     val completed: Boolean = false,
@@ -47,7 +47,6 @@ data class FirstRunChecklistState(
  * across midnight and restarts. Health Connect is an optional invite shown
  * alongside; it never blocks completion.
  */
-@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class FirstRunChecklistViewModel @Inject constructor(
     checkInRepository: CheckInRepository,
@@ -55,13 +54,14 @@ class FirstRunChecklistViewModel @Inject constructor(
     private val healthSource: HealthDailySource,
     private val store: TutorialStore,
     private val metrics: FirstRunMetricsStore,
-    private val timeProvider: TimeProvider,
+    private val tips: FirstRunTipStore,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(
         FirstRunChecklistState(
             dismissed = store.isChecklistDismissed(),
             started = store.isChecklistStarted(),
             completed = store.isChecklistCompleted(),
+            showCheckInTip = tips.isDue(FirstRunTipIds.CHECK_IN),
         ),
     )
     val uiState: StateFlow<FirstRunChecklistState> = _uiState.asStateFlow()
@@ -73,18 +73,17 @@ class FirstRunChecklistViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             combine(
-                timeProvider.today.flatMapLatest { checkInRepository.observe(it) },
                 checkInRepository.observeAll(),
                 activityRepository.observeActivitySummaries(),
-            ) { todayCheckIn, allCheckIns, activities ->
-                Triple(todayCheckIn != null, allCheckIns.isNotEmpty(), activities.isNotEmpty())
-            }.collect { (today, ever, hasActivities) ->
+            ) { allCheckIns, activities ->
+                allCheckIns.isNotEmpty() to activities.isNotEmpty()
+            }.collect { (ever, hasActivities) ->
                 _uiState.update {
                     it.copy(
                         isLoading = false,
-                        hasCheckedInToday = today,
                         hasCheckedIn = ever,
                         hasActivities = hasActivities,
+                        showCheckInTip = tips.isDue(FirstRunTipIds.CHECK_IN),
                     )
                 }
                 if (!evaluatedInitialMilestones) {
@@ -116,6 +115,7 @@ class FirstRunChecklistViewModel @Inject constructor(
                 dismissed = store.isChecklistDismissed(),
                 started = store.isChecklistStarted(),
                 completed = store.isChecklistCompleted(),
+                showCheckInTip = tips.isDue(FirstRunTipIds.CHECK_IN),
             )
         }
         // An existing Today screen must also protect a replay that was already

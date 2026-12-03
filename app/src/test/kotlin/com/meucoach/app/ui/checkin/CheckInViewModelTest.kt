@@ -5,6 +5,8 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.meucoach.app.firstrun.FirstActionType
 import com.meucoach.app.firstrun.FirstRunMetricsStore
+import com.meucoach.app.firstrun.FirstRunTipIds
+import com.meucoach.app.firstrun.FirstRunTipStore
 import com.meucoach.app.time.FakeTimeProvider
 import com.meucoach.core.data.db.MeuCoachDatabase
 import com.meucoach.core.data.repository.CheckInRepository
@@ -38,6 +40,7 @@ class CheckInViewModelTest {
     private lateinit var database: MeuCoachDatabase
     private lateinit var repository: CheckInRepository
     private lateinit var firstRunMetrics: FirstRunMetricsStore
+    private lateinit var firstRunTips: FirstRunTipStore
 
     @Before
     fun setUp() {
@@ -57,6 +60,7 @@ class CheckInViewModelTest {
             clock = Clock.fixed(Instant.parse("2026-10-30T12:00:00Z"), ZoneOffset.UTC),
             prefsName = "checkin-metrics-${System.nanoTime()}",
         )
+        firstRunTips = FirstRunTipStore(context, prefsName = "checkin-tips-${System.nanoTime()}")
     }
 
     @After
@@ -65,7 +69,7 @@ class CheckInViewModelTest {
         Dispatchers.resetMain()
     }
 
-    private fun viewModel() = CheckInViewModel(repository, FakeTimeProvider(), firstRunMetrics)
+    private fun viewModel() = CheckInViewModel(repository, FakeTimeProvider(), firstRunMetrics, firstRunTips)
 
     @Test
     fun `starts with unanswered questions when there is no recent check-in`(): Unit = runBlocking {
@@ -121,6 +125,7 @@ class CheckInViewModelTest {
         assertThat(repository.get(LocalDate.now())).isNull()
         assertThat(viewModel.uiState.value.isSaved).isFalse()
         assertThat(firstRunMetrics.toJson().isNull(FirstRunMetricsStore.KEY_FIRST_ACTION_TYPE)).isTrue()
+        assertThat(firstRunTips.isDue(FirstRunTipIds.CHECK_IN)).isFalse()
     }
 
     @Test
@@ -136,6 +141,7 @@ class CheckInViewModelTest {
         assertThat(json.getString(FirstRunMetricsStore.KEY_FIRST_ACTION_TYPE))
             .isEqualTo(FirstActionType.CHECK_IN.name)
         assertThat(json.getString(FirstRunMetricsStore.KEY_FIRST_ACTION_AT)).isNotBlank()
+        assertThat(firstRunTips.isDue(FirstRunTipIds.CHECK_IN)).isTrue()
     }
 
     @Test

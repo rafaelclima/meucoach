@@ -161,7 +161,7 @@ Evidência atual (26/11/2026, após D3–D6, Fatias 1–7 e correção de 200%):
 - `DailyCheckInTest`: validação 1–5 e Hooper sum.
 - `CheckInRepositoryTest`: round-trip por data, upsert, exclusão e `createdAt`.
 - `CheckInReadinessTest`: mapeamento e prontidão só com check-in.
-- `CheckInViewModelTest` e `CheckInScreenTest`: prefill, salvamento, escalas e loading; a primeira ação local só é gravada depois de um check-in completo salvo (formulário incompleto não conta).
+- `CheckInViewModelTest` e `CheckInScreenTest`: prefill, salvamento, escalas e loading; a primeira ação local só é gravada depois de um check-in completo salvo (formulário incompleto não conta); o sucesso também arma a dica de prontidão (incompleto não arma).
 - `DailyMetricsCsvParserTest`: template, datas ISO/BR, aliases, erros por linha e duplicatas.
 - `DailyMetricsRepositoryTest`: lote, atualização por data, `createdAt` e exclusão.
 - `DailyMetricsReadinessBuilderTest`: janelas 7/30/60, HRV mínimo, sono recente, RHR elevada 2 dias, estatísticas em log e rejeição de valores não finitos.
@@ -311,12 +311,12 @@ Evidência atual (26/11/2026, após D3–D6, Fatias 1–7 e correção de 200%):
 - `TutorialStoreTest`: flag de intro, dismiss do checklist por 7 dias e flag de replay (`reopen`), limpa ao concluir ou dispensar. BV-09: v1/v2 concluídas continuam vistas e só oferecem atualização; intro não vista não oferece; reset volta ao estado inicial; versão atual limpa a oferta.
 - `ProfileViewModelTest` (BV-09, 03/12/2026): intro concluída em versão anterior expõe `tutorialUpdateAvailable`; `refreshTutorial()` limpa a oferta depois que a versão atual é vista.
 - `ProfileScreenTest` (BV-09, 03/12/2026): linha "Versão nova do tutorial disponível." no card de Ajuda e "Rever tutorial" abrindo o replay completo; estado padrão sem a linha.
-- `FirstRunChecklistViewModelTest`: gating por seed, marcos fixos (check-in de ontem conta sem ser hoje), HC nunca bloqueia, conclusão/dispensa/reopen estáveis, `refresh` pós-reopen (inclusive replay 2/2 que continua visível) e replay que não se auto-conclui; marco pendente ainda conclui no novo sucesso.
-- `FirstRunChecklistCardTest` e `TodayPlanTest`: card no Hoje ("X de 2", selo "Opcional"), ações e dismiss; oculta sem seed, dispensado ou concluído.
+- `FirstRunChecklistViewModelTest`: gating por seed, marcos fixos (check-in de ontem conta como marco), HC nunca bloqueia, conclusão/dispensa/reopen estáveis, `refresh` pós-reopen (inclusive replay 2/2 que continua visível) e replay que não se auto-conclui; marco pendente ainda conclui no novo sucesso. BV-10: `showCheckInTip` vem do check-in salvo, sobrevive à conclusão do checklist e é relido no `refresh`.
+- `FirstRunChecklistCardTest` e `TodayPlanTest`: card no Hoje ("X de 2", selo "Opcional"), ações e dismiss; oculta sem seed, dispensado ou concluído. BV-10: a dica "Prontidão atualizada" aparece sem o card do checklist.
 - `OnboardingViewModelTest`: perfil novo semeia o checklist; edição não.
 - `FirstRunMetricsStoreTest`: timeline do tutorial, maior passo, primeira ação idempotente (tipo + timestamp) e eventos do checklist.
 - Primeira ação local (BV-07): CTA do tutorial não grava; check-in salvo, import novo e HC autorizado completo gravam `firstActionAt`/`firstActionType` no mesmo store, uma única vez; export em `firstRun` e reset já cobertos.
-- `FirstRunTipStoreTest` e `FirstRunTipCardTest`: dica única, ação e dismiss.
+- `FirstRunTipStoreTest` e `FirstRunTipCardTest`: dica única, ação e dismiss. BV-10: armada só pelo sucesso (`markPending`/`isDue`), dica consumida não rearma e reset limpa pendente/entregue. `TodayScreenshotTest` sem drift.
 - `PrivacyPromiseTest`: nenhuma superfície promete "nada sai do aparelho" (sweep de `strings.xml` + render do tutorial, onboarding e perfil vazio); o trust declara plano local e IA opcional sem nome/mapa.
 - `DataManagementViewModelTest`: export inclui o objeto `firstRun`.
 - Goldens: 3 cenas × dark/light + `today-checklist-dark`.

@@ -56,6 +56,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -66,6 +67,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.meucoach.app.R
+import com.meucoach.app.firstrun.FirstRunTipIds
 import com.meucoach.app.ui.common.ProfileAvatar
 import com.meucoach.app.ui.common.readinessLabel
 import com.meucoach.app.ui.firstrun.FirstRunTipCard
@@ -177,12 +180,12 @@ fun TodayScreen(
                 )
             }
         }
-        if (checklistState.shouldShow && checklistState.hasCheckedInToday) {
+        if (checklistState.showCheckInTip) {
             item {
                 FirstRunTipCard(
-                    tipId = "first-win-checkin",
-                    title = "Prontidão atualizada",
-                    body = "O treino de hoje já considera este check-in.",
+                    tipId = FirstRunTipIds.CHECK_IN,
+                    title = stringResource(R.string.first_run_tip_checkin_title),
+                    body = stringResource(R.string.first_run_tip_checkin_body),
                 )
             }
         }

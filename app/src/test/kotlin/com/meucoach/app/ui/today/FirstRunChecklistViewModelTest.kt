@@ -5,7 +5,8 @@ import androidx.lifecycle.viewModelScope
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.meucoach.app.firstrun.FirstRunMetricsStore
-import com.meucoach.app.time.FakeTimeProvider
+import com.meucoach.app.firstrun.FirstRunTipIds
+import com.meucoach.app.firstrun.FirstRunTipStore
 import com.meucoach.app.ui.tutorial.TutorialStore
 import com.meucoach.core.data.db.MeuCoachDatabase
 import com.meucoach.core.data.health.HealthConnectReadResult
@@ -48,6 +49,7 @@ class FirstRunChecklistViewModelTest {
     private lateinit var database: MeuCoachDatabase
     private lateinit var store: TutorialStore
     private lateinit var metrics: FirstRunMetricsStore
+    private lateinit var tips: FirstRunTipStore
     private lateinit var checkInRepository: CheckInRepository
     private lateinit var activityRepository: ActivityRepository
     private var currentViewModel: FirstRunChecklistViewModel? = null
@@ -62,6 +64,7 @@ class FirstRunChecklistViewModelTest {
             .commit()
         store = TutorialStore(context)
         metrics = FirstRunMetricsStore(context, prefsName = "checklist-metrics-${System.nanoTime()}")
+        tips = FirstRunTipStore(context, prefsName = "checklist-tips-${System.nanoTime()}")
         database = Room
             .inMemoryDatabaseBuilder(context, MeuCoachDatabase::class.java)
             .allowMainThreadQueries()
@@ -115,7 +118,7 @@ class FirstRunChecklistViewModelTest {
     }
 
     @Test
-    fun `counts a yesterday check-in as done but not as today`() {
+    fun `counts a yesterday check-in as a sticky milestone`() {
         store.startChecklist()
         runBlocking { checkInRepository.save(checkIn(today.minusDays(1))) }
         val viewModel = viewModel()
@@ -125,8 +128,41 @@ class FirstRunChecklistViewModelTest {
         }
 
         assertThat(state.hasCheckedIn).isTrue()
-        assertThat(state.hasCheckedInToday).isFalse()
+        assertThat(state.showCheckInTip).isFalse()
         assertThat(state.shouldShow).isTrue()
+    }
+
+    @Test
+    fun `a pending tip survives checklist completion`() {
+        store.startChecklist()
+        runBlocking {
+            activityRepository.saveImportedActivity(activity(), "sha")
+            checkInRepository.save(checkIn(today))
+        }
+        tips.markPending(FirstRunTipIds.CHECK_IN)
+        val viewModel = viewModel()
+
+        val state = runBlocking {
+            withTimeout(5_000) {
+                viewModel.uiState.first { !it.isLoading && it.completed }
+            }
+        }
+
+        assertThat(state.shouldShow).isFalse()
+        assertThat(state.showCheckInTip).isTrue()
+    }
+
+    @Test
+    fun `refresh picks up a tip armed after the screen opened`() {
+        store.startChecklist()
+        val viewModel = viewModel()
+        runBlocking { withTimeout(5_000) { viewModel.uiState.first { !it.isLoading } } }
+        assertThat(viewModel.uiState.value.showCheckInTip).isFalse()
+
+        tips.markPending(FirstRunTipIds.CHECK_IN)
+        viewModel.refresh()
+
+        assertThat(viewModel.uiState.value.showCheckInTip).isTrue()
     }
 
     @Test
@@ -270,10 +306,7 @@ class FirstRunChecklistViewModelTest {
         healthSource = FakeChecklistHealthSource(healthConnected),
         store = store,
         metrics = metrics,
-        timeProvider = FakeTimeProvider(
-            instant = today.atTime(12, 0).atZone(zone).toInstant(),
-            zone = zone,
-        ),
+        tips = tips,
     ).also { currentViewModel = it }
 
     private fun checkIn(date: LocalDate) = DailyCheckIn(

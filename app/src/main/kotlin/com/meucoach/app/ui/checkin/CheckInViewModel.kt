@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.meucoach.app.firstrun.FirstActionType
 import com.meucoach.app.firstrun.FirstRunMetricsStore
+import com.meucoach.app.firstrun.FirstRunTipIds
+import com.meucoach.app.firstrun.FirstRunTipStore
 import com.meucoach.app.time.TimeProvider
 import com.meucoach.core.data.repository.CheckInRepository
 import com.meucoach.core.model.DailyCheckIn
@@ -67,6 +69,7 @@ class CheckInViewModel @Inject constructor(
     private val repository: CheckInRepository,
     private val timeProvider: TimeProvider,
     private val firstRunMetrics: FirstRunMetricsStore,
+    private val firstRunTips: FirstRunTipStore,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(CheckInUiState(date = timeProvider.currentDate()))
     val uiState: StateFlow<CheckInUiState> = _uiState.asStateFlow()
@@ -125,6 +128,8 @@ class CheckInViewModel @Inject constructor(
             // BV-07: the first action is the saved check-in, not the screen or the tap.
             // Metrics are best effort and never turn a saved check-in into an error.
             runCatching { firstRunMetrics.markFirstAction(FirstActionType.CHECK_IN) }
+            // BV-10: the tip is armed by the real success, not by the checklist card.
+            runCatching { firstRunTips.markPending(FirstRunTipIds.CHECK_IN) }
             _uiState.update { current ->
                 current.copy(
                     isSaving = false,

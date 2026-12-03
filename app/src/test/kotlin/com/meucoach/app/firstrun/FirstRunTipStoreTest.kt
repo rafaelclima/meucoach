@@ -25,4 +25,45 @@ class FirstRunTipStoreTest {
         assertThat(FirstRunTipStore(context, prefsName).isShown("activities-empty")).isTrue()
         assertThat(store.isShown("trends-empty")).isFalse()
     }
+
+    @Test
+    fun `arms a success tip until the user acts or dismisses`() {
+        val prefsName = "first-run-tips-${System.nanoTime()}"
+        val store = FirstRunTipStore(context, prefsName)
+
+        assertThat(store.isDue(FirstRunTipIds.CHECK_IN)).isFalse()
+
+        store.markPending(FirstRunTipIds.CHECK_IN)
+
+        assertThat(store.isPending(FirstRunTipIds.CHECK_IN)).isTrue()
+        assertThat(store.isDue(FirstRunTipIds.CHECK_IN)).isTrue()
+        assertThat(FirstRunTipStore(context, prefsName).isDue(FirstRunTipIds.CHECK_IN)).isTrue()
+
+        store.markShown(FirstRunTipIds.CHECK_IN)
+
+        assertThat(store.isPending(FirstRunTipIds.CHECK_IN)).isFalse()
+        assertThat(store.isDue(FirstRunTipIds.CHECK_IN)).isFalse()
+    }
+
+    @Test
+    fun `does not rearm a consumed tip`() {
+        val store = FirstRunTipStore(context, "first-run-tips-${System.nanoTime()}")
+        store.markShown(FirstRunTipIds.CHECK_IN)
+
+        store.markPending(FirstRunTipIds.CHECK_IN)
+
+        assertThat(store.isPending(FirstRunTipIds.CHECK_IN)).isFalse()
+        assertThat(store.isDue(FirstRunTipIds.CHECK_IN)).isFalse()
+    }
+
+    @Test
+    fun `reset clears pending and shown tips`() {
+        val store = FirstRunTipStore(context, "first-run-tips-${System.nanoTime()}")
+        store.markPending(FirstRunTipIds.CHECK_IN)
+
+        store.reset()
+
+        assertThat(store.isPending(FirstRunTipIds.CHECK_IN)).isFalse()
+        assertThat(store.isShown(FirstRunTipIds.CHECK_IN)).isFalse()
+    }
 }

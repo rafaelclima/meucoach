@@ -1,6 +1,32 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 03/12/2026 (P1-20 BV-09)
+**Atualizado:** 03/12/2026 (P1-20 BV-10)
+
+## Sessão 2026-12-03 — P1-20 BV-10: dica de primeiro check-in ligada ao sucesso
+
+**Objetivo:** desacoplar "Prontidão atualizada" do card do checklist e ligá-la ao check-in realmente salvo, persistindo a entrega até a ação ou o dismiss.
+
+### Concluído
+
+- Confirmado que o tutorial já é reativo desde BV-01 (`TutorialViewModel` observa perfil, sinais, semana armazenada, prescrição persistida, provas e `HealthSyncGate`); nenhuma mudança de estado do tutorial nesta fatia.
+- `FirstRunTipStore`: `markPending`/`isPending`/`isDue`; a dica só fica devida depois de um sucesso e `markShown` limpa o pendente. Dica já consumida não é rearmada; `reset()` limpa pendente e entregue.
+- `CheckInViewModel`: injeta o store e arma `CHECK_IN` somente depois de `repository.save`; formulário incompleto/cancelado não arma. Métricas e dica continuam best effort.
+- `FirstRunChecklistViewModel`: removido o estado diário `hasCheckedInToday`/`TimeProvider`; `showCheckInTip` vem de `tips.isDue` e não depende de `shouldShow`, conclusão ou dismiss. `refresh()` relê a dica no resume.
+- `TodayScreen`: mostra a dica quando `showCheckInTip`, inclusive com checklist concluído/dispensado. A dica continua inline, única na tela e com dismiss persistido; nenhum modal novo. Strings centralizadas em `strings.xml`.
+- **Testes:** `FirstRunTipStoreTest` (pendente/devida, consumo, reset), `CheckInViewModelTest` (salvo arma; incompleto não), `FirstRunChecklistViewModelTest` (dica sobrevive à conclusão do checklist; refresh relê) e `TodayPlanTest` (dica visível sem o card do checklist). `TimeDrivenStateTest` atualizado para a nova dependência.
+- **Goldens:** `TodayScreenshotTest` verificado com `--rerun-tasks` sem drift; nenhum PNG regravado.
+- **Gates:** `check`, `spotlessCheck`, `:app:detekt`, `:app:koverVerify`, `:app:assembleDebug` e `verifyRoborazziDebug --tests "*TodayScreenshotTest"` verdes.
+- Nenhum dado real no diff; lote pronto para commit/push.
+
+### Pendente
+
+- Validação em aparelho (check-in real, checklist concluído/dispensado, retorno ao Hoje, fonte 200%, TalkBack).
+- Validação física do restante da P1-20; implementação de BV-01 a BV-11 concluída.
+
+### Próximo
+
+1. Instalar e validar a jornada completa de primeiro uso no aparelho.
+2. Revisar a matriz de goldens e os flows de permissão quando o usuário liberar.
 
 ## Sessão 2026-12-03 — P1-20 BV-09: versionamento do tutorial sem bloqueio
 
