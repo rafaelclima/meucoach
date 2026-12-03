@@ -81,6 +81,7 @@ fun TutorialScreen(
     onCheckIn: () -> Unit,
     onImport: () -> Unit,
     onHealth: () -> Unit,
+    onOpenProfile: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: TutorialViewModel = hiltViewModel(),
 ) {
@@ -113,6 +114,11 @@ fun TutorialScreen(
             onDone()
             onHealth()
         },
+        onOpenProfile = {
+            viewModel.markSeen()
+            onDone()
+            onOpenProfile()
+        },
         onRetry = viewModel::retry,
         onStepChanged = viewModel::onStepChanged,
         modifier = modifier,
@@ -131,6 +137,7 @@ internal fun TutorialContent(
     modifier: Modifier = Modifier,
     initialPage: Int = 0,
     onStepChanged: (Int) -> Unit = {},
+    onOpenProfile: () -> Unit = {},
 ) {
     val colors = McTheme.colors
     val scope = rememberCoroutineScope()
@@ -219,6 +226,7 @@ internal fun TutorialContent(
                     0 -> PlanScene(
                         state = state,
                         onRetry = onRetry,
+                        onOpenProfile = onOpenProfile,
                     )
 
                     1 -> CoachScene(state = state)
@@ -293,13 +301,25 @@ private fun TutorialTopBar(currentPage: Int, totalPages: Int, onBack: () -> Unit
 }
 
 @Composable
-private fun PlanScene(state: TutorialUiState, onRetry: () -> Unit) {
+private fun PlanScene(state: TutorialUiState, onRetry: () -> Unit, onOpenProfile: () -> Unit) {
     val colors = McTheme.colors
     val name = state.name?.takeIf { it.isNotBlank() }
-    val title = if (name == null) {
-        stringResource(R.string.tutorial_scene_1_title)
-    } else {
-        stringResource(R.string.tutorial_scene_1_title_name, name)
+    // The title never claims a ready week while loading, failed or missing,
+    // and a race day is named as what it is (BV-04).
+    val title = when {
+        state.isLoading -> stringResource(R.string.tutorial_scene_1_title_loading)
+        state.error != null -> stringResource(R.string.tutorial_scene_1_error_title)
+        state.isCompetitionDay -> stringResource(R.string.tutorial_scene_1_title_race)
+        state.planPreview == null -> stringResource(R.string.tutorial_scene_1_title_empty)
+        name == null -> stringResource(R.string.tutorial_scene_1_title)
+        else -> stringResource(R.string.tutorial_scene_1_title_name, name)
+    }
+    val body = when {
+        state.isLoading -> stringResource(R.string.tutorial_scene_1_body_loading)
+        state.error != null -> stringResource(R.string.tutorial_scene_1_error_body)
+        state.isCompetitionDay -> stringResource(R.string.tutorial_scene_1_body_race)
+        state.planPreview == null -> stringResource(R.string.tutorial_scene_1_body_empty)
+        else -> stringResource(R.string.tutorial_scene_1_body)
     }
 
     Column(
@@ -315,7 +335,7 @@ private fun PlanScene(state: TutorialUiState, onRetry: () -> Unit) {
                 .weight(0.9f)
                 .padding(top = 16.dp),
         ) {
-            PlanVisual(state = state, onRetry = onRetry)
+            PlanVisual(state = state, onRetry = onRetry, onOpenProfile = onOpenProfile)
         }
 
         LazyColumn(
@@ -340,7 +360,7 @@ private fun PlanScene(state: TutorialUiState, onRetry: () -> Unit) {
                         modifier = Modifier.semantics { heading() },
                     )
                     Text(
-                        text = stringResource(R.string.tutorial_scene_1_body),
+                        text = body,
                         style = MaterialTheme.typography.bodyLarge,
                         color = colors.textSecondary,
                     )
@@ -370,7 +390,7 @@ private fun PlanScene(state: TutorialUiState, onRetry: () -> Unit) {
 }
 
 @Composable
-private fun PlanVisual(state: TutorialUiState, onRetry: () -> Unit) {
+private fun PlanVisual(state: TutorialUiState, onRetry: () -> Unit, onOpenProfile: () -> Unit) {
     val colors = McTheme.colors
     val plan = state.planPreview
     McCard(variant = McCardVariant.ELEVATED, modifier = Modifier.fillMaxWidth()) {
@@ -425,6 +445,12 @@ private fun PlanVisual(state: TutorialUiState, onRetry: () -> Unit) {
                     text = stringResource(R.string.tutorial_scene_1_empty_body),
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.textSecondary,
+                )
+                Spacer(modifier = Modifier.size(8.dp))
+                McSecondaryButton(
+                    text = stringResource(R.string.tutorial_scene_1_action_profile),
+                    onClick = onOpenProfile,
+                    modifier = Modifier.testTag("tutorial-open-profile"),
                 )
             }
 

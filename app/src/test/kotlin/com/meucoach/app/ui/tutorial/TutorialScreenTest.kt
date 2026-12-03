@@ -4,11 +4,13 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -178,10 +180,12 @@ class TutorialScreenTest {
     }
 
     @Test
-    fun `shows the loading fallback`() {
+    fun `shows an honest title while loading instead of a ready week`() {
         setContent(state = tutorialState(isLoading = true))
 
-        compose.onNodeWithText("Montando sua semana…").assertIsDisplayed()
+        // Title and spinner share the mounting copy; neither claims a ready week.
+        compose.onAllNodesWithText("Montando sua semana…").assertCountEquals(2)
+        compose.onNodeWithText("Sua semana está pronta.", substring = true).assertDoesNotExist()
     }
 
     @Test
@@ -189,10 +193,35 @@ class TutorialScreenTest {
         var retried = false
         setContent(state = tutorialState(error = "Falha ao carregar"), onRetry = { retried = true })
 
-        compose.onNodeWithText("Não consegui carregar seu plano agora.").assertIsDisplayed()
+        // Scene title and error card share the honest copy.
+        compose.onAllNodesWithText("Não consegui carregar seu plano agora.").assertCountEquals(2)
         compose.onNodeWithTag("tutorial-retry").performClick()
 
         assertThat(retried).isTrue()
+    }
+
+    @Test
+    fun `shows an honest empty week with a direct action`() {
+        var openedProfile = false
+        setContent(
+            state = tutorialState(planPreview = null, isCompetitionDay = false).copy(workoutPreview = null),
+            onOpenProfile = { openedProfile = true },
+        )
+
+        compose.onNodeWithText("Sem dias escolhidos, sem semana montada.").assertIsDisplayed()
+        compose.onNodeWithText("Sua semana está pronta.", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Escolher dias").performClick()
+
+        assertThat(openedProfile).isTrue()
+    }
+
+    @Test
+    fun `names race day instead of a training week`() {
+        setContent(state = tutorialState(isCompetitionDay = true))
+
+        compose.onNodeWithText("Hoje é dia de prova.").assertIsDisplayed()
+        compose.onNodeWithText("Sua semana está pronta.", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("PRÓXIMO TREINO").assertDoesNotExist()
     }
 
     private fun goToFirstAction() {
@@ -208,6 +237,7 @@ class TutorialScreenTest {
         onImport: () -> Unit = {},
         onHealth: () -> Unit = {},
         onRetry: () -> Unit = {},
+        onOpenProfile: () -> Unit = {},
     ) {
         compose.setContent {
             McTheme(darkTheme = true) {
@@ -219,6 +249,7 @@ class TutorialScreenTest {
                     onImport = onImport,
                     onHealth = onHealth,
                     onRetry = onRetry,
+                    onOpenProfile = onOpenProfile,
                 )
             }
         }

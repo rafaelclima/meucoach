@@ -298,7 +298,8 @@ Evidência atual (26/11/2026, após D3–D6, Fatias 1–7 e correção de 200%):
 
 ## 5.5 Testes de tutorial e primeiro uso
 
-- `TutorialScreenTest`: 3 cenas, progresso, back, CTAs dinâmicos, fallback de carregamento/erro, fonte 200% e fonte escalável.
+- `TutorialScreenTest`: 3 cenas, progresso, back, CTAs dinâmicos, títulos honestos por estado (montando/erro/vazio/prova), CTA "Escolher dias" no vazio, fallback de carregamento/erro, fonte 200% e fonte escalável.
+- `TutorialScreenshotTest`: 3 cenas + vazio + prova, dark/light.
 - `TutorialSystemBackTest`: back do sistema na primeira cena marca como visto.
 - `TutorialViewModelTest`: somente leitura — não gera/não persiste semana, mostra a semana armazenada e a prescrição persistida, dia de prova sem prévia de treino, gate aberto segue em loading; perfil, prontidão, Health Connect e `markSeen`.
 - `TutorialStoreTest`: flag de intro e dismiss do checklist por 7 dias.

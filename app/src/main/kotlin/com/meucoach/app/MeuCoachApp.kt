@@ -283,6 +283,7 @@ private fun MainContent() {
                         onCheckIn = { navController.navigate(CHECK_IN_ROUTE) },
                         onImport = { navController.navigateToTab(AppDestination.Activities.route) },
                         onHealth = { navController.navigateToTab(AppDestination.Health.route) },
+                        onOpenProfile = { navController.popBackStack() },
                     )
                 }
                 composable(PROFILE_EDIT_ROUTE) {
@@ -314,6 +315,7 @@ private fun MainContent() {
                 onCheckIn = { navController.navigate(CHECK_IN_ROUTE) },
                 onImport = { navController.navigateToTab(AppDestination.Activities.route) },
                 onHealth = { navController.navigateToTab(AppDestination.Health.route) },
+                onOpenProfile = { navController.navigate(AppDestination.Profile.route) },
                 viewModel = tutorialViewModel,
             )
         }

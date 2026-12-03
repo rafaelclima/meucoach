@@ -79,6 +79,8 @@ data class TutorialUiState(
     val hasCheckedInToday: Boolean = false,
     val healthConnected: Boolean = false,
     val hasActivities: Boolean = false,
+    /** A stored race event owns today: the week is context, there is no training preview. */
+    val isCompetitionDay: Boolean = false,
     val error: String? = null,
 )
 
@@ -197,6 +199,7 @@ class TutorialViewModel @Inject constructor(
         // Same inputs the production day saw: a stored event wins and the
         // persisted prescription is the training branch. Nothing is resolved
         // or written here.
+        val isCompetitionDay = snapshot.events.any { it.targetDate == snapshot.today }
         val event = snapshot.events.firstOrNull { it.targetDate == snapshot.today }
         val decision = TodayDecisionResolver.resolve(snapshot.today, event, snapshot.prescription)
         if (decision == null) {
@@ -208,6 +211,7 @@ class TutorialViewModel @Inject constructor(
                         planPreview = plan.toPreview(),
                         workoutPreview = null,
                         readinessPreview = null,
+                        isCompetitionDay = isCompetitionDay,
                     )
             }
             return
@@ -238,6 +242,7 @@ class TutorialViewModel @Inject constructor(
                     label = readinessLabel(todayUi.readinessLevel),
                     confidence = todayUi.readinessConfidence,
                 ),
+                isCompetitionDay = isCompetitionDay,
                 error = null,
             )
         }
@@ -252,6 +257,7 @@ class TutorialViewModel @Inject constructor(
                     planPreview = null,
                     workoutPreview = null,
                     readinessPreview = null,
+                    isCompetitionDay = false,
                 )
             }
             return
@@ -274,6 +280,7 @@ class TutorialViewModel @Inject constructor(
                     label = readinessLabel(readiness.level),
                     confidence = readiness.confidence,
                 ),
+                isCompetitionDay = false,
                 error = null,
             )
         }

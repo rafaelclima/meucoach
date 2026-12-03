@@ -154,6 +154,7 @@ class TutorialViewModelTest {
 
         assertThat(state.planPreview).isNull()
         assertThat(state.workoutPreview).isNull()
+        assertThat(state.isCompetitionDay).isFalse()
         assertThat(
             runBlocking {
                 planRepository.getWeek(today.weekStart())
@@ -205,6 +206,7 @@ class TutorialViewModelTest {
 
         assertThat(state.planPreview).isNotNull
         assertThat(state.workoutPreview).isNull()
+        assertThat(state.isCompetitionDay).isTrue()
     }
 
     @Test

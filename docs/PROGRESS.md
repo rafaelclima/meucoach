@@ -1,6 +1,24 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 03/12/2026 (P1-20 BV-01 e BV-03)
+**Atualizado:** 03/12/2026 (P1-20 BV-01, BV-03 e BV-04)
+
+## Sessão 2026-12-03 — P1-20 BV-04: estados honestos da cena 1 com próxima ação
+
+**Objetivo:** a cena "Sua semana está pronta." não afirma mais semana pronta em loading/erro/vazio/prova; o vazio oferece "Escolher dias" com navegação direta. Sem checklist, guia ou redesign.
+
+### Concluído
+
+- Título/corpo da cena 1 por estado real: montando (sem claim de pronto), erro (reusa título/corpo do erro), vazio (guia §8 + CTA), prova ("Hoje é dia de prova." + decisão do dia), pronto (inalterado).
+- CTA "Escolher dias" no visual vazio (`tutorial-open-profile`, `McSecondaryButton` 56 dp) → novo `onOpenProfile` (marca visto + dispensa + navega ao Perfil; no replay via Perfil, volta à origem). Fiação nos dois pontos do `MainContent`.
+- `TutorialUiState.isCompetitionDay` (VM: evento hoje + semana armazenada); 7 strings novas centralizadas em `strings.xml`.
+- **Testes:** 2 existentes ajustados sem afrouxar (loading/erro agora afirmam título + fallback, `assertCountEquals(2)`), 2 novos (vazio com CTA; prova sem "semana pronta" e sem "PRÓXIMO TREINO"); VM com flag de prova; 4 goldens novos (`tutorial-empty/race-dark/light`) após revisão visual (só o conteúdo honesto, sem corte/sobreposição). Ready não derivou.
+- **Gates:** tutorial/today/firstrun/content verdes; `check`, `spotlessCheck`, `:app:detekt`, `:app:koverVerify`, `:app:assembleDebug` e `verifyRoborazzi --tests "*Tutorial*"` verdes.
+- Nenhum dado real no diff; sem commit/push ainda nesta sessão.
+
+### Próximo
+
+1. Commit/push do lote BV-04, ou seguir para BV-02 (checklist).
+2. Validação em aparelho quando o usuário liberar (instalação limpa + replay).
 
 ## Sessão 2026-12-03 — P1-20 BV-03: promessa de privacidade honesta sobre a IA opcional
 

@@ -1,6 +1,6 @@
 # ROADMAP.md — MeuCoach
 
-**Versão:** 1.110 · **Data:** 03/12/2026 · **Mudança:** P1-20 BV-01 (tutorial somente leitura) e BV-03 (promessas de privacidade honestas sobre a IA opcional). Nenhuma alteração de regra fisiológica, schema ou dependência.
+**Versão:** 1.111 · **Data:** 03/12/2026 · **Mudança:** P1-20 BV-04 — cena 1 com títulos honestos por estado e CTA "Escolher dias" no vazio. Nenhuma alteração de regra fisiológica, schema ou dependência.
 
 > Sem prazo. O critério é qualidade e confiança, não velocidade. Cada fase termina com build verde, testes e documentação atualizada.
 
@@ -444,7 +444,7 @@ Fluxo completo com dados reais; 4 semanas de uso; ajuste de pesos e paces.
 - [x] Mapear onboarding do perfil, tutorial, checklist, dicas, Coach, permissões e testes atuais.
 - [x] Registrar divergências de fonte de verdade, checklist recorrente, privacidade, ativação e descoberta de recursos.
 - [x] Fazer o tutorial consumir somente a decisão/plano real do caminho de Hoje; não gerar nem persistir plano. (BV-01: `TutorialViewModel` somente leitura e reativo à semana armazenada + prescrição persistida + prova do dia + `HealthSyncGate`, resolvido via `TodayDecisionResolver`; sem `WeeklyPlanGenerator`/`saveWeek` no tutorial, sem regra/schema/dependência nova; 4 testes novos/reescritos em `TutorialViewModelTest`; `check`, `spotlessCheck`, `detekt`, `koverVerify`, `assembleDebug` e `verifyRoborazziDebug --tests "*Tutorial*"` verdes; validação em aparelho pendente.)
-- [ ] Corrigir estados vazios/erro e oferecer próxima ação direta sem disponibilidade.
+- [x] Corrigir estados vazios/erro e oferecer próxima ação direta sem disponibilidade. (BV-04: título/corpo por estado em loading/erro/vazio/prova; CTA "Escolher dias" no vazio com navegação ao Perfil; `isCompetitionDay` na VM; 7 strings centralizadas; testes + 4 goldens novos; validação em aparelho pendente.)
 - [ ] Definir checklist de ativação estável, Health Connect opcional, replay no Perfil e métricas de sucesso local.
 - [ ] Criar guia progressivo para recursos, Coach determinístico/IA opcional e privacidade. (Promessas absolutas corrigidas em 03/12/2026 — BV-03; guia/link "Como usamos seus dados" pendentes.)
 - [ ] Validar acessibilidade, instalação limpa, permissões e jornada em aparelho.

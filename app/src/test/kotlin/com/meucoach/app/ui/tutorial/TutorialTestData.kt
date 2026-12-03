@@ -10,27 +10,25 @@ internal fun tutorialState(
     healthConnected: Boolean = false,
     isLoading: Boolean = false,
     error: String? = null,
+    planPreview: TutorialPlanPreview? = defaultPlanPreview(),
+    isCompetitionDay: Boolean = false,
 ) = TutorialUiState(
     seen = false,
     isLoading = isLoading,
     name = "Rafael",
     goalLabel = "5 km",
     availabilityLabel = "seg, qua, sáb · 3 h/semana",
-    planPreview = TutorialPlanPreview(
-        sessions = listOf(
-            TutorialSessionPreview("Seg", "Fácil e conversável", 40, WorkoutType.EASY),
-            TutorialSessionPreview("Qua", "Forte e controlado", 30, WorkoutType.QUALITY),
-            TutorialSessionPreview("Sáb", "Longo tranquilo", 60, WorkoutType.LONG),
-        ),
-        weeklyMinutes = 130,
-        qualityCount = 1,
-    ),
-    workoutPreview = TutorialWorkoutPreview(
-        title = "Fácil e conversável",
-        zone = "Z2 · leve",
-        durationMin = 40,
-        rationale = "Base aeróbica em ritmo fácil, conversável do início ao fim.",
-    ),
+    planPreview = planPreview,
+    workoutPreview = if (isCompetitionDay) {
+        null
+    } else {
+        TutorialWorkoutPreview(
+            title = "Fácil e conversável",
+            zone = "Z2 · leve",
+            durationMin = 40,
+            rationale = "Base aeróbica em ritmo fácil, conversável do início ao fim.",
+        )
+    },
     readinessPreview = TutorialReadinessPreview(
         score = 72,
         level = ReadinessLevel.GREEN,
@@ -40,5 +38,16 @@ internal fun tutorialState(
     hasCheckedInToday = hasCheckedInToday,
     hasActivities = hasActivities,
     healthConnected = healthConnected,
+    isCompetitionDay = isCompetitionDay,
     error = error,
+)
+
+private fun defaultPlanPreview() = TutorialPlanPreview(
+    sessions = listOf(
+        TutorialSessionPreview("Seg", "Fácil e conversável", 40, WorkoutType.EASY),
+        TutorialSessionPreview("Qua", "Forte e controlado", 30, WorkoutType.QUALITY),
+        TutorialSessionPreview("Sáb", "Longo tranquilo", 60, WorkoutType.LONG),
+    ),
+    weeklyMinutes = 130,
+    qualityCount = 1,
 )

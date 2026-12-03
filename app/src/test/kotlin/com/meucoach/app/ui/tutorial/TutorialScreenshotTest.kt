@@ -48,11 +48,51 @@ class TutorialScreenshotTest {
         capture(darkTheme = false, page = 2, file = "src/test/screenshots/tutorial-3-light.png")
     }
 
-    private fun capture(darkTheme: Boolean, page: Int, file: String) {
+    @Test
+    fun tutorialEmptyDark() {
+        capture(
+            darkTheme = true,
+            page = 0,
+            file = "src/test/screenshots/tutorial-empty-dark.png",
+            state = tutorialState(planPreview = null).copy(workoutPreview = null),
+        )
+    }
+
+    @Test
+    fun tutorialEmptyLight() {
+        capture(
+            darkTheme = false,
+            page = 0,
+            file = "src/test/screenshots/tutorial-empty-light.png",
+            state = tutorialState(planPreview = null).copy(workoutPreview = null),
+        )
+    }
+
+    @Test
+    fun tutorialRaceDark() {
+        capture(
+            darkTheme = true,
+            page = 0,
+            file = "src/test/screenshots/tutorial-race-dark.png",
+            state = tutorialState(isCompetitionDay = true),
+        )
+    }
+
+    @Test
+    fun tutorialRaceLight() {
+        capture(
+            darkTheme = false,
+            page = 0,
+            file = "src/test/screenshots/tutorial-race-light.png",
+            state = tutorialState(isCompetitionDay = true),
+        )
+    }
+
+    private fun capture(darkTheme: Boolean, page: Int, file: String, state: TutorialUiState = tutorialState()) {
         compose.setContent {
             McTheme(darkTheme = darkTheme) {
                 TutorialContent(
-                    state = tutorialState(),
+                    state = state,
                     onFinish = {},
                     onDismiss = {},
                     onCheckIn = {},
