@@ -69,6 +69,7 @@ class TutorialStore(context: Context, private val clock: Clock = Clock.systemUTC
     /** Manual reopen from Profile → Help; milestones stay as memory. */
     fun reopenChecklist() {
         prefs.edit {
+            putBoolean(KEY_CHECKLIST_STARTED, true)
             remove(KEY_CHECKLIST_COMPLETED)
             remove(KEY_CHECKLIST_DISMISSED_UNTIL)
             putBoolean(KEY_CHECKLIST_REOPENED, true)

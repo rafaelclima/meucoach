@@ -135,6 +135,19 @@ class TutorialStoreTest {
     }
 
     @Test
+    fun `manual reopen starts a checklist that was never seeded`() {
+        val store = TutorialStore(context)
+
+        assertThat(store.isChecklistStarted()).isFalse()
+
+        store.reopenChecklist()
+
+        assertThat(store.isChecklistStarted()).isTrue()
+        assertThat(store.isChecklistCompleted()).isFalse()
+        assertThat(store.isChecklistDismissed()).isFalse()
+    }
+
+    @Test
     fun `completion clears the replay flag`() {
         val store = TutorialStore(context)
         store.reopenChecklist()

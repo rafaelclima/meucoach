@@ -247,6 +247,19 @@ class FirstRunChecklistViewModelTest {
     }
 
     @Test
+    fun `manual reopen shows a checklist that was never seeded`() {
+        store.reopenChecklist()
+        val viewModel = viewModel()
+
+        val state = runBlocking {
+            withTimeout(5_000) { viewModel.uiState.first { !it.isLoading } }
+        }
+
+        assertThat(state.started).isTrue()
+        assertThat(state.shouldShow).isTrue()
+    }
+
+    @Test
     fun `reopened checklist with a pending milestone completes on the new success`() {
         store.startChecklist()
         runBlocking { activityRepository.saveImportedActivity(activity(), "sha") }

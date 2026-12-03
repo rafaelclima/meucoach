@@ -12,6 +12,7 @@
 - **BV-11:** a cena 3 exibiu "Comece com um check-in rápido.", metadados "Prontidão/Histórico/Opcional" (ou "Feito/Conectado" quando concluídos) e nenhuma duração fixa.
 - **BV-08:** "Abrir guia" abriu os capítulos; "Abrir Hoje" navegou para a tela real; back a partir do Guia voltou ao Perfil preservando o scroll.
 - **BV-10:** a dica "Prontidão atualizada" apareceu no Hoje depois de um check-in salvo, com o checklist já concluído (sem o card). "Agora não" removeu a dica e gravou `first-win-checkin=true` sem pendente, preservando `first-import`.
+- **BV-02 (replay):** "Rever passos iniciais" não abria o checklist em um perfil antigo sem `checklistStarted`. Bug encontrado no aparelho e corrigido: `reopenChecklist()` agora também marca o checklist como iniciado; o replay 2/2 apareceu e permaneceu visível até "Agora não". Nova APK instalada por cima, preservando os dados.
 - Dark/light alternaram corretamente (sistema restaurado para dark). Fonte 200% empilhou os cards do Hoje/Perfil e o Guia sem corte; a barra inferior quebra "Corridas"/"Tendências" em duas linhas no meio da palavra, comportamento já coberto/aceito pelo `BottomBarScreenshotTest`.
 - Para testar a BV-10, a preferência `first-win-checkin` foi removida por `run-as` (build debug) e o check-in existente foi re-salvo com os mesmos valores; nenhum dado real entrou no repo.
 
