@@ -181,7 +181,8 @@ private fun ActivitiesHeader(state: ActivitiesUiState, onImportClick: () -> Unit
         )
         Spacer(modifier = Modifier.height(6.dp))
         Text(
-            text = "FIT, TCX ou GPX · só no aparelho.",
+            text = "Importe a corrida exportada pelo seu relógio ou app (FIT, TCX ou GPX). " +
+                "Tudo é lido no aparelho, sem enviar dados para a nuvem.",
             style = MaterialTheme.typography.bodyMedium,
             color = colors.textSecondary,
         )

@@ -1,6 +1,6 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 04/12/2026 (Story: replay 3D ao vivo validado no S24; Corridas: diário em capítulos mensais)
+**Atualizado:** 04/12/2026 (Story e Corridas validados no S24; Corridas com copy do topo revisada)
 
 ## Sessão 2026-12-04 — Story: replay 3D ao vivo (ADR 0077)
 
@@ -62,14 +62,19 @@
 - **Goldens:** `activities-dark`, `activities-light` e `activities-narrow-200-dark` regravados e revisados.
 - **Gates:** `:app:testDebugUnitTest --no-parallel` verde (1.909 testes, 1m57s na reexecução), `check` verde (7s; inclui `spotlessCheck`, lint e `koverVerify`), `verifyRoborazziDebug --tests "*ActivitiesScreenshotTest"` verde e `assembleDebug` verde. A primeira execução do `check` caiu no flake conhecido de `TodayViewModelPersistTest`; verde isolado e na suíte completa reexecutada.
 
+### Ajuste pós-validação — copy do topo
+
+- **Sintoma:** o subtítulo curto “FIT, TCX ou GPX · só no aparelho.” não dizia de onde vinha o arquivo nem o que estava sendo importado; o usuário 0 apontou que o texto ficava solto.
+- **Correção:** “Importe a corrida exportada pelo seu relógio ou app (FIT, TCX ou GPX). Tudo é lido no aparelho, sem enviar dados para a nuvem.” — origem, formatos e privacidade em um parágrafo curto.
+- **Goldens:** `activities-dark`, `activities-light` e `activities-narrow-200-dark` regravados; em 200% o texto quebra em mais linhas sem corte.
+
 ### Pendente
 
-- Revisão visual do usuário 0 e validação no S24 Ultra.
+- Conferir a nova copy no S24 (o restante da tela já foi validado no aparelho).
 
 ### Próximo
 
-1. Validar no S24 Ultra e revisar os goldens com o usuário 0.
-2. Seguir para o próximo item do roadmap.
+1. Validar a copy no S24 e seguir para o próximo item do roadmap.
 
 ## Sessão 2026-12-03 — Corridas: histórico mensal compacto
 

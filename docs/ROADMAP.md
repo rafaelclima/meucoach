@@ -1,6 +1,6 @@
 # ROADMAP.md — MeuCoach
 
-**Versão:** 1.125 · **Data:** 04/12/2026 · **Mudança:** P1-22 — Corridas em capítulos mensais (`McCard`, bloco de data, imports no rodapé, CTA de 48 dp) e Story V3 LIVE-3D — replay 3D ao vivo com câmera de perseguição (ADR 0077), validado no S24 pelo contrato da Activity; sem alteração de regra fisiológica, schema ou dependência.
+**Versão:** 1.126 · **Data:** 04/12/2026 · **Mudança:** P1-22 validado no S24 com copy do topo mais descritiva (origem, formatos e privacidade); Story V3 LIVE-3D (ADR 0077) validado no S24 pelo contrato da Activity; sem alteração de regra fisiológica, schema ou dependência.
 
 > Sem prazo. O critério é qualidade e confiança, não velocidade. Cada fase termina com build verde, testes e documentação atualizada.
 
@@ -475,14 +475,14 @@ correspondem ao consentimento atual.
 
 ### P1-22 · Corridas: diário de instrumento
 
-**Status:** concluído em 04/12/2026; validação no aparelho pendente.
+**Status:** concluído e validado no S24 em 04/12/2026; copy do topo revisada após o teste.
 
 - [x] Cada mês vira um `McCard` recolhível com resumo e linhas compactas; mês atual + anterior abrem quando o atual tem menos de 3 corridas, mantendo o teto de 10.
 - [x] Linha com bloco de data (dia + dia da semana), distância/tempo e ritmo tabular; descrição TalkBack única; 200% empilha.
 - [x] Imports concluídos em linha neutra de 48 dp; falhas/pendências seguem em card.
-- [x] Topo com uma linha e CTA “Importar” de 48 dp.
+- [x] Topo explicando origem, formatos e privacidade, com CTA “Importar” de 48 dp.
 - [x] Testes de formatadores/UI/200% e goldens dark/light; suíte completa, `check` e gate visual verdes.
-- [ ] Validar no aparelho (S24 Ultra) e revisar os goldens com o usuário 0.
+- [x] Validar no aparelho (S24 Ultra) e revisar os goldens com o usuário 0.
 
 **Aceite:** a aba mostra o histórico no primeiro scroll, a hierarquia é mês > números > imports e nenhuma regra/dado muda.
 
