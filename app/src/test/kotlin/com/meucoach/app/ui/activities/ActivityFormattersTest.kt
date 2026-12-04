@@ -71,6 +71,48 @@ class ActivityFormattersTest {
     }
 
     @Test
+    fun `formats the row date block pieces`() {
+        val zone = ZoneId.of("America/Sao_Paulo")
+        val instant = Instant.parse("2026-10-24T08:17:10Z")
+
+        assertThat(formatDayOfMonth(instant, zone)).isEqualTo("24")
+        assertThat(formatWeekdayShort(instant, zone)).isEqualTo("SÁB")
+        assertThat(formatMonthShort(instant, zone)).isEqualTo("OUT")
+        assertThat(formatTimeOfDay(instant, zone)).isEqualTo("05:17")
+        assertThat(formatDayOfMonth(Instant.parse("2026-12-02T10:00:00Z"), ZoneId.of("UTC")))
+            .isEqualTo("02")
+    }
+
+    @Test
+    fun `formats the row secondary line and pace`() {
+        val run = activity(
+            id = "run",
+            startTime = "2026-10-24T08:17:10Z",
+            sport = Sport.RUNNING,
+            pace = Pace.of(minutes = 7, seconds = 0),
+        )
+        val walk = activity(
+            id = "walk",
+            startTime = "2026-10-24T08:17:10Z",
+            sport = Sport.WALKING,
+            pace = null,
+        )
+        val treadmill = activity(
+            id = "treadmill",
+            startTime = "2026-10-24T08:17:10Z",
+            sport = Sport.TREADMILL,
+            pace = Pace.of(minutes = 6, seconds = 30),
+        )
+        val zone = ZoneId.of("America/Sao_Paulo")
+
+        assertThat(activitySecondaryLabel(run, zone)).isEqualTo("OUT · 05:17 · 35:00")
+        assertThat(activitySecondaryLabel(walk, zone)).isEqualTo("CAMINHADA · OUT · 05:17 · 35:00")
+        assertThat(activitySecondaryLabel(treadmill, zone)).isEqualTo("ESTEIRA · OUT · 05:17 · 35:00")
+        assertThat(activityPaceValue(run)).isEqualTo("7:00 /km")
+        assertThat(activityPaceValue(walk)).isEqualTo("—")
+    }
+
+    @Test
     fun `formats pace`() {
         assertThat(paceLabel(Pace.fromSecondsPerKm(364))).isEqualTo("6:04")
         assertThat(paceLabel(null)).isEqualTo("—")

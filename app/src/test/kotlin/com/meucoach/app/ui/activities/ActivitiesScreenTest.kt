@@ -6,6 +6,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertContentDescriptionContains
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -53,6 +54,7 @@ class ActivitiesScreenTest {
             listOf(
                 activity("dec-02", "2026-12-02T10:00:00Z"),
                 activity("dec-07", "2026-12-07T10:00:00Z"),
+                activity("dec-09", "2026-12-09T10:00:00Z"),
                 activity("nov-30", "2026-11-30T10:00:00Z"),
             ),
         )
@@ -73,7 +75,7 @@ class ActivitiesScreenTest {
     }
 
     @Test
-    fun `tapping an older month reveals its runs`() {
+    fun `sparse latest month also opens the previous month`() {
         setContent(
             listOf(
                 activity("dec-02", "2026-12-02T10:00:00Z"),
@@ -82,8 +84,36 @@ class ActivitiesScreenTest {
         )
 
         compose.onNodeWithTag("activities-list")
+            .performScrollToNode(hasTestTag("activity-month-2026-12"))
+        compose.onNodeWithTag("activity-month-2026-12")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Expandido"))
+        compose.onNodeWithTag("activity-month-2026-11")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Expandido"))
+
+        compose.onNodeWithTag("activities-list")
+            .performScrollToNode(hasTestTag("activity-row-dec-02"))
+        compose.onNodeWithTag("activity-row-dec-02").assertIsDisplayed()
+        compose.onNodeWithTag("activities-list")
+            .performScrollToNode(hasTestTag("activity-row-nov-30"))
+        compose.onNodeWithTag("activity-row-nov-30").assertIsDisplayed()
+    }
+
+    @Test
+    fun `tapping an older month reveals its runs`() {
+        setContent(
+            listOf(
+                activity("dec-02", "2026-12-02T10:00:00Z"),
+                activity("dec-07", "2026-12-07T10:00:00Z"),
+                activity("dec-09", "2026-12-09T10:00:00Z"),
+                activity("nov-30", "2026-11-30T10:00:00Z"),
+            ),
+        )
+
+        compose.onNodeWithTag("activities-list")
             .performScrollToNode(hasTestTag("activity-month-2026-11"))
-        compose.onNodeWithTag("activity-month-2026-11").performClick()
+        compose.onNodeWithTag("activity-month-2026-11")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Recolhido"))
+            .performClick()
 
         compose.onNodeWithTag("activity-month-2026-11")
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Expandido"))
@@ -140,8 +170,21 @@ class ActivitiesScreenTest {
 
         compose.onNodeWithTag("activities-list")
             .performScrollToNode(hasTestTag("activity-row-dec-02"))
-        compose.onNodeWithTag("activity-row-dec-02").assertIsDisplayed()
-        compose.onNodeWithText("5,00 km · 35:00 · 7:00/km", useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag("activity-row-dec-02")
+            .assertIsDisplayed()
+            .assertContentDescriptionContains("5,00 km", substring = true)
+            .assertContentDescriptionContains("7:00/km", substring = true)
+    }
+
+    @Test
+    fun `activity row speaks the full date and metrics`() {
+        setContent(listOf(activity("dec-02", "2026-12-02T10:00:00Z")))
+
+        compose.onNodeWithTag("activities-list")
+            .performScrollToNode(hasTestTag("activity-row-dec-02"))
+        compose.onNodeWithTag("activity-row-dec-02")
+            .assertContentDescriptionContains("qua, 2 dez · 10:00", substring = true)
+            .assertContentDescriptionContains("5,00 km · 35:00 · 7:00/km", substring = true)
     }
 
     @Test
@@ -160,11 +203,15 @@ class ActivitiesScreenTest {
 
         compose.onNodeWithTag("activities-list")
             .performScrollToNode(hasTestTag("imports-toggle"))
+        compose.onNodeWithTag("imports-toggle")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Recolhido"))
         compose.onNodeWithText("falhou.fit", useUnmergedTree = true).assertExists()
         compose.onNodeWithText("2 imports concluídos", useUnmergedTree = true).assertExists()
         compose.onNodeWithText("ok-1.fit", useUnmergedTree = true).assertDoesNotExist()
 
         compose.onNodeWithTag("imports-toggle").performClick()
+        compose.onNodeWithTag("imports-toggle")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Expandido"))
         compose.onNodeWithText("ok-1.fit", useUnmergedTree = true).assertExists()
     }
 
