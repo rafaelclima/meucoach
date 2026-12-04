@@ -1,6 +1,6 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 04/12/2026 (Story e Corridas validados no S24; Corridas com copy do topo revisada)
+**Atualizado:** 04/12/2026 (Story e Corridas validados no S24; copy do topo de Corridas aprovada)
 
 ## Sessão 2026-12-04 — Story: replay 3D ao vivo (ADR 0077)
 
@@ -70,11 +70,11 @@
 
 ### Pendente
 
-- Conferir a nova copy no S24 (o restante da tela já foi validado no aparelho).
+- Nenhum passo pendente desta fatia.
 
 ### Próximo
 
-1. Validar a copy no S24 e seguir para o próximo item do roadmap.
+1. Seguir para o próximo item do roadmap.
 
 ## Sessão 2026-12-03 — Corridas: histórico mensal compacto
 

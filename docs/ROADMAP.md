@@ -475,7 +475,7 @@ correspondem ao consentimento atual.
 
 ### P1-22 · Corridas: diário de instrumento
 
-**Status:** concluído e validado no S24 em 04/12/2026; copy do topo revisada após o teste.
+**Status:** concluído e validado no S24 em 04/12/2026; copy do topo aprovada após o teste.
 
 - [x] Cada mês vira um `McCard` recolhível com resumo e linhas compactas; mês atual + anterior abrem quando o atual tem menos de 3 corridas, mantendo o teto de 10.
 - [x] Linha com bloco de data (dia + dia da semana), distância/tempo e ritmo tabular; descrição TalkBack única; 200% empilha.
