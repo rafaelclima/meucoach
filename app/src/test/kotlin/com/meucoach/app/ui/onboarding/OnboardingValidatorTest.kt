@@ -29,6 +29,9 @@ class OnboardingValidatorTest {
         assertThat(profile.restingHeartRate).isEqualTo(58)
         assertThat(profile.maxHeartRateObserved).isEqualTo(187)
         assertThat(profile.weeklyAvailability.totalMinutes).isEqualTo(180)
+        assertThat(profile.city).isEqualTo("Natal")
+        assertThat(profile.latitude).isEqualTo(-5.79)
+        assertThat(profile.longitude).isEqualTo(-35.21)
         assertThat(profile.goal).isEqualTo(
             TrainingGoal(
                 type = GoalType.FIVE_K,
@@ -37,6 +40,50 @@ class OnboardingValidatorTest {
                 targetTimeSec = 1_800,
             ),
         )
+    }
+
+    @Test
+    fun `fills coordinates from the selected city and clears them with the city`() {
+        val recife = OnboardingValidator.toProfile(
+            form().copy(city = "Recife"),
+            id = "athlete-1",
+            today = today,
+        )
+        val cleared = OnboardingValidator.toProfile(
+            form().copy(city = ""),
+            id = "athlete-1",
+            today = today,
+        )
+
+        assertThat(recife.latitude).isEqualTo(-8.05)
+        assertThat(recife.longitude).isEqualTo(-34.88)
+        assertThat(cleared.city).isNull()
+        assertThat(cleared.latitude).isNull()
+        assertThat(cleared.longitude).isNull()
+    }
+
+    @Test
+    fun `keeps legacy coordinates when an unknown city is not changed`() {
+        val existing = AthleteProfile(
+            id = "athlete-1",
+            birthDate = LocalDate.of(1988, 1, 1),
+            sex = Sex.MALE,
+            timezone = "America/Sao_Paulo",
+            city = "Atlantis",
+            latitude = -5.80,
+            longitude = -35.20,
+        )
+
+        val rebuilt = OnboardingValidator.toProfile(
+            form = OnboardingValidator.fromProfile(existing),
+            id = existing.id,
+            existing = existing,
+            today = today,
+        )
+
+        assertThat(rebuilt.city).isEqualTo("Atlantis")
+        assertThat(rebuilt.latitude).isEqualTo(-5.80)
+        assertThat(rebuilt.longitude).isEqualTo(-35.20)
     }
 
     @Test

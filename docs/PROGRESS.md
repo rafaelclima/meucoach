@@ -1,6 +1,33 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 04/12/2026 (Coach F1a de domínio concluída; ADR 0079 de clima documentado; próximas: F1b e P2-07a)
+**Atualizado:** 04/12/2026 (Coach F1a de domínio concluída; P2-07a A1+A2 implementadas — catálogo de cidades e schema v24; próximas: F1b e P2-07a A3/A4)
+
+## Sessão 2026-12-04 — P2-07a A1+A2: catálogo de cidades e cache de clima (schema v24)
+
+**Objetivo:** começar a P2-07a pelos dados: coordenadas de cidade no perfil e a tabela de cache de clima, sem rede e sem tocar no motor.
+
+### Concluído
+
+- **`CityCatalog`** (`core:model`): 19 cidades com centroides de 2 casas, nomes únicos, `Coordinates` validado e `AthleteProfile.weatherCoordinates()` com fallback por nome para perfis legados. `AVAILABLE_CITIES` no app passa a derivar do catálogo.
+- **Onboarding:** `OnboardingForm.toProfile` preenche `latitude`/`longitude` pela cidade selecionada, limpa quando a cidade é removida e preserva coordenadas de cidade legada desconhecida quando o nome não muda. Nenhum campo visual novo.
+- **Modelo de clima:** `WeatherSnapshot`/`WeatherForecast`/`WeatherHeat`/`WeatherSource`; classificação `HOT` por T > 26 °C **ou** ponto de orvalho > 20 °C usando o dado disponível, `UNKNOWN` só quando nenhum limiar é atingido e falta um valor; ausentes ficam `null`.
+- **Room v24:** `weather_snapshots` com `WeatherSnapshotEntity`, DAO (range/get/replace/prune/deleteAll), mapper de domínio e índices único `(locationKey, validAtEpochSec)` + `fetchedAtEpochSec`; schema `24.json` exportado.
+- **Migração 23→24:** cria a tabela vazia, sem backfill e sem reescrever dados; teste de migração e teste de DAO cobrem REPLACE por cidade/hora, filtro, prune e clear.
+- **Docs:** `DATA_MODEL.md` v2.0 (schema v24, `weather_snapshots`, `HeatLevel` NONE/HOT), `ARCHITECTURE.md` (Room v24, entidade e migração), `TESTING.md` (cadeia 1→24 e testes novos) e handoff da próxima fatia em `docs/HANDOFF_P2_07_CLIMA.md`.
+- **Testes/build:** `:core:model:test` verde; `:core:data:testDebugUnitTest --tests 'com.meucoach.core.data.db.*' --tests 'com.meucoach.core.data.weather.*'` verde; `:app:assembleDebug` verde. `spotlessApply` formatou os arquivos desta fatia; mapper de domínio coberto por round-trip.
+- Sem dados reais, sem dependência nova e sem alteração de motor/prescrição.
+
+### Pendente
+
+- **A3/A4:** cliente Open-Meteo, parser, repositório/cache, TTL e opt-in.
+- **A5–A7:** toggle no Perfil/Dados, card do Hoje e pré-preenchimento do check-in.
+- **Validação no `:app`:** os testes de onboarding/UI não puderam ser executados porque o trabalho paralelo do Coach F1b deixou `CoachViewModelTest` sem o parâmetro `lastRun`; o `spotlessCheck` global também está bloqueado por arquivos do Coach em edição. Nenhum desses arquivos foi tocado por esta fatia.
+
+### Próximo
+
+1. A3: `WeatherApi`/`OpenMeteoClient` com fixture sintética e timeout.
+2. A4: `WeatherRepository` com TTL 3 h, stale 6 h, opt-out e expurgo.
+3. A5–A7: opt-in, card do Hoje e pré-preenchimento; rodar os testes do `:app` quando o F1b estabilizar.
 
 ## Sessão 2026-12-04 — P2-07: clima como contexto ambiental (ADR 0079, docs-only)
 

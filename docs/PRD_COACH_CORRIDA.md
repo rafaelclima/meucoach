@@ -955,17 +955,19 @@ O app já tem tutorial, checklist, dicas contextuais e métricas locais de prime
   3. Testes de ViewModel/UI.
 - **Prioridade:** P3 · **Dependências:** nenhuma · **Evidência:** `ActivitiesScreen.kt:88-125`.
 
-### FR-017 — Clima automático
+### FR-017 — Clima automático (contexto, não carga)
 
-- **Descrição:** substituir o calor autorreportado por temperatura/ponto de orvalho quando disponíveis, com fallback manual.
-- **Problema:** o app depende de “está muito calor?” no check-in.
-- **Comportamento esperado:** Open-Meteo ou fonte equivalente, cache, offline fallback, sem enviar coordenadas exatas (arredondar), ajuste conservador e confiança; usuário pode sobrescrever.
+- **Descrição:** usar temperatura/ponto de orvalho previstos para contextualizar o dia e pré-preencher o calor autorreportado quando o usuário optar; o autorreporte continua a autoridade.
+- **Problema:** o app depende de “está muito calor?” no check-in e não tem contexto de horário/esteira.
+- **Comportamento esperado:** Open-Meteo, opt-in explícito default off, cidade em centroide (2 casas), sem GPS/geocoding, cache Room v24, previsão na janela do horário habitual (ou hora atual), pré-preenchimento do check-in sem sobrescrever valor salvo, fallback manual/offline, atribuição CC BY 4.0. Na P2-07a o motor fica inalterado (`daily-prescription-v9`); P2-07b evolui para `HeatSignal` automático com fonte/proveniência; P2-07c calibra com histórico. Clima não entra em carga/prontidão/plano.
 - **Critérios de aceitação:**
-  1. Com rede, o Hoje usa clima do dia; sem rede, usa cache ou autorreporte.
-  2. O ajuste de pace segue a faixa documentada e reduz confiança.
-  3. Nenhuma coordenada precisa é enviada.
-  4. Testes com fake de clima e cache.
-- **Prioridade:** P3 · **Dependências:** FR-001 · **Evidência:** `SPORTS_SCIENCE.md:322-330`; `ROADMAP.md:352`.
+  1. Opt-in off → nenhuma chamada de rede; cidade/coordenadas não saem do aparelho.
+  2. Opt-in on + cidade válida → previsão na janela do treino, rotulada com hora/fonte; coordenadas com 2 casas.
+  3. Sem check-in salvo e previsão fresca HOT → switch de calor pré-marcado; usuário pode desmarcar; valor salvo vence.
+  4. Com check-in salvo, previsão nunca sobrescreve; sem rede/cache, check-in funciona e nenhuma confiança cai.
+  5. Nenhuma temperatura/0 inventada; motor/prescrição idênticos na P2-07a.
+  6. Testes com fake de clima, cache, migração, UI e privacidade; sem dados reais.
+- **Prioridade:** P2 (roadmap P2-07; reconciliado com o antigo P3) · **Dependências:** FR-001, ADR 0070, ADR 0079 · **Evidência:** `SPORTS_SCIENCE.md` §8.9/§13; `ROADMAP.md` P2-07; `PLANO_P2_07_CLIMA.md`.
 
 ### FR-018 — Registro nativo ou manual de corrida (opcional)
 
@@ -1273,13 +1275,13 @@ O app já tem tutorial, checklist, dicas contextuais e métricas locais de prime
 | BL-027 | Módulos/Detekt/Kover | Escalar manutenção | Build sustentável | M | NFR-014 | Média |
 | BL-028 | Aviso de privacidade do story | Rota/localização | Compartilhamento consciente | S | SEC-05 | Alta |
 | BL-029 | Recordes por distância | Melhores esforços reais | Evolução comparável | M | UX-05 | Média |
+| BL-031 | Clima como contexto (P2-07a) | Menos autorreporte | Pré-preencher o calor do check-in; contexto de horário/esteira | M | FR-017, ADR 0079 | Média |
 
 ### P3 — Baixa prioridade
 
 | ID | Título | Objetivo | Resultado esperado | Esforço | Dependências | Confiança |
 |---|---|---|---|---|---|---|
 | BL-030 | Busca/filtros no histórico | Encontrar corridas | Histórico utilizável | M | FR-016 | Média |
-| BL-031 | Clima automático | Menos autorreporte | Ajuste mais preciso | M | FR-017 | Média |
 | BL-032 | Registro nativo/manual | Correr sem relógio/arquivo | App completo | XL (GPS) / S (manual) | FR-018 | Baixa |
 | BL-033 | Widget | Ver Hoje fora do app | Conveniência | M | Fase 2 | Baixa |
 | BL-034 | Exportar atividade individual | Interoperabilidade | Dados portáveis | S/M | FR-008 | Média |

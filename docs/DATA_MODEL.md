@@ -1,6 +1,6 @@
 # DATA_MODEL.md — MeuCoach
 
-**Versão:** 1.9 · **Data:** 27/11/2026 · Reconcilia o schema v23 (`preferredTrainingTimeMinutes`, ADR 0070) e a prévia da próxima semana; mantém a distinção entre persistido e derivado.
+**Versão:** 2.0 · **Data:** 04/12/2026 · Reconcilia o schema v24 (`weather_snapshots`, ADR 0079) e o schema v23 (`preferredTrainingTimeMinutes`, ADR 0070); mantém a distinção entre persistido e derivado.
 
 ## 1. Convenções
 
@@ -11,7 +11,7 @@
 - **Nulos:** ausência de dado é `null`, nunca `0`. `0` é um valor medido.
 - **Proveniência:** toda entidade importada tem `source`, `sourceId`, `importedAt`, `parserVersion`.
 - **Soft delete:** `deletedAt` apenas em atividades; a lixeira dura 7 dias (`ADR 0025`). Métricas, check-ins e planos não têm soft delete.
-- **Persistido × derivado:** o Room guarda perfil, atividades/laps/samples, jobs, check-in, métricas diárias, planos/sessões, prescrições, execuções, eventos de prova e a memória opcional do Coach. Prontidão, carga, recomendações e histórico são **calculados em memória** a partir desses dados e não têm tabela própria.
+- **Persistido × derivado:** o Room guarda perfil, atividades/laps/samples, jobs, check-in, métricas diárias, planos/sessões, prescrições, execuções, eventos de prova, a memória opcional do Coach e o cache de clima (`weather_snapshots`). Prontidão, carga, recomendações e histórico são **calculados em memória** a partir desses dados e não têm tabela própria.
 - **Versionamento:** `schemaVersion` em `Room`; `engineVersion` em prescrições; `evidenceVersion`/IDs no registro de evidências textuais (não persistido em tabela).
 
 ## 2. Diagrama
@@ -72,7 +72,7 @@ erDiagram
 | `preferredTrainingTimeMinutes` | Int? | horário habitual local em minutos desde a meia-noite; `NULL` mantém 07h/18h nos lembretes (ADR 0070) |
 | `goal` | JSON | tipo, prova, data, distância, tempo alvo |
 | `timezone` | String | IANA |
-| `city` / `lat` / `lon` | | clima e horário |
+| `city` / `lat` / `lon` | String? / Double? / Double? | catálogo fixo de cidades (centroide com 2 casas); clima e horário |
 | `units` | enum | `METRIC` (padrão) |
 | `createdAt` / `updatedAt` | Instant | |
 
@@ -183,7 +183,7 @@ guarda a fonte dominante (`MANUAL` > `HEALTH_CONNECT` > `CSV`).
 | `soreness` | Int | 1–5 |
 | `stress` | Int | 1–5 |
 | `illnessOrInjury` | Boolean | sinal de alerta |
-| `heatLevel` | enum | `NONE`, `MILD`, `MODERATE`, `SEVERE` (autorreporte) |
+| `heatLevel` | enum | `NONE`, `HOT` (autorreporte; o clima previsto usa `WeatherHeat` separado e não é persistido no check-in) |
 | `createdAt` / `updatedAt` | Long (epoch ms) | escrita local |
 
 O check-in alimenta o **Hooper index** e o modelo de prontidão mesmo sem wearable. `sleepHours`, `mood` e `notes` aparecem em versões antigas do documento, mas **não são persistidos**; sono em horas vem de `DailyMetrics`/Health Connect.
@@ -362,6 +362,32 @@ continua stateless. Não há import de backup no produto (só export): exports
 antigos com `coachMessages`/`coachSummaries` seguem legíveis fora do app, mas o
 app não os lê de volta.
 
+### 3.13 `WeatherSnapshot` (v24, ADR 0079)
+
+Tabela `weather_snapshots`: cache de previsão horária por cidade. Não é saúde,
+não é carga e não tem FK com treino.
+
+| Campo | Tipo | Notas |
+|---|---|---|
+| `id` | Long | PK autoincremento |
+| `locationKey` | String | `lat,lon` com 2 casas; mesma chave da requisição |
+| `validAtEpochSec` | Long | hora prevista, UTC |
+| `fetchedAtEpochSec` | Long | hora da coleta, UTC |
+| `temperatureC` / `dewPointC` / `apparentTemperatureC` | Double? | ausente = `null` |
+| `relativeHumidityPct` / `precipitationProbabilityPct` | Double? | 0–100; ausente = `null` |
+| `weatherCode` | Int? | WMO; ausente = `null` |
+| `windSpeedKph` | Double? | ausente = `null` |
+| `source` | String | `OPEN_METEO` |
+| `timezone` | String | IANA usada na coleta |
+
+Índices: único `(locationKey, validAtEpochSec)` e `fetchedAtEpochSec`. A escrita
+usa `REPLACE` para atualizar a mesma hora sem duplicar; a proveniência aplicada
+da P2-07b será separada para não reescrever uma decisão passada. Sem backfill:
+a tabela nasce vazia. Retenção de 90 dias; desligar o opt-in e o reset apagam o
+cache; export/delete incluem os snapshots. `WeatherHeat` (`NONE`/`HOT`/`UNKNOWN`)
+é derivado em memória; o check-in continua com `HeatLevel` `NONE`/`HOT` e o
+motor não é alimentado por esta tabela na P2-07a.
+
 ## 4. Deduplicação e merge
 
 1. Hash do arquivo igual ⇒ duplicata exata; ignorar.
@@ -394,7 +420,7 @@ Regras: ler apenas o intervalo desde `lastSync`; deduplicar por `metadata.id`/`d
 ## 7. Migrações
 
 - Room com `exportSchema = true`, schemas em `core/data/schemas/`.
-- Estado atual: banco **v23**; migrações 1→2 até 22→23 testadas em Robolectric.
+- Estado atual: banco **v24**; migrações 1→2 até 23→24 testadas em Robolectric.
 - `7→8` grava status/motivo da sessão; `8→9` adiciona calor no check-in e acesso a esteira; `9→10` adiciona nome e avatar do perfil.
 - `10→11` cria `daily_prescriptions` e adiciona `createdOn`/`targetsJson`.
 - `11→12` cria `session_executions`, adiciona as colunas de evidência/vínculo/encerramento e faz backfill explícito: `DONE → LEGACY_UNVERIFIED`; `SKIPPED → CLOSED/USER_SKIPPED`. Status, `completedAt`, planos e sessões são preservados.
@@ -409,6 +435,7 @@ Regras: ler apenas o intervalo desde `lastSync`; deduplicar por `metadata.id`/`d
 - `20→21` (ADR 0055) adiciona `inputsHash` em `chat_turns` (preenchido das tabelas v19), cria o índice único `(origin, inputsHash)` e remove `coach_messages`/`coach_summaries`. Sem backfill de linhas; dado sem par mantém `NULL`.
 - `21→22` (ADR 0056) reconstrói `chat_turns` para `origin` nullable (turno `YOU`), preserva linhas e recria os índices; schema `22.json`.
 - `22→23` (ADR 0070) adiciona `preferredTrainingTimeMinutes` nullable a `athlete_profile`; o legado permanece `NULL` e os lembretes continuam em 07h/18h.
+- `23→24` (ADR 0079) cria `weather_snapshots` vazia com os índices único `(locationKey, validAtEpochSec)` e `fetchedAtEpochSec`; nenhum dado histórico é inventado e nenhuma tabela existente é reescrita.
 - Migrações explícitas testadas com `MigrationTestHelper` em Robolectric; os schemas são assets de teste.
 - Nunca `fallbackToDestructiveMigration` em produção.
 - Ao mudar o modelo de samples, versionar o `encoding` do blob e manter leitura da versão anterior por pelo menos uma release.

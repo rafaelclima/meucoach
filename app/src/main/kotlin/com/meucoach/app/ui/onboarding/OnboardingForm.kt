@@ -8,6 +8,7 @@ import com.meucoach.app.ui.common.targetTimeParts
 import com.meucoach.app.ui.common.targetTimeUnitFor
 import com.meucoach.app.ui.common.totalSeconds
 import com.meucoach.core.model.AthleteProfile
+import com.meucoach.core.model.CityCatalog
 import com.meucoach.core.model.Experience
 import com.meucoach.core.model.GoalType
 import com.meucoach.core.model.Sex
@@ -86,6 +87,9 @@ object OnboardingValidator {
     ): AthleteProfile {
         val validation = validateAll(form, today)
         require(validation.isValid) { "Profile form has invalid fields: ${validation.errors.keys}" }
+        val cityName = form.city.trim().ifBlank { null }
+        val selectedCity = CityCatalog.find(cityName)
+        val unchangedCoordinates = existing?.takeIf { it.city == cityName }
         return AthleteProfile(
             id = id,
             name = form.name.trim().ifBlank { null },
@@ -106,9 +110,9 @@ object OnboardingValidator {
             ),
             preferredTrainingTimeMinutes = parseTrainingTime(form.preferredTrainingTime),
             goal = goalFor(form, existing),
-            city = form.city.trim().ifBlank { null },
-            latitude = existing?.latitude,
-            longitude = existing?.longitude,
+            city = cityName,
+            latitude = cityName?.let { selectedCity?.latitude ?: unchangedCoordinates?.latitude },
+            longitude = cityName?.let { selectedCity?.longitude ?: unchangedCoordinates?.longitude },
             units = Units.METRIC,
             treadmillAccess = form.treadmillAccess,
         )

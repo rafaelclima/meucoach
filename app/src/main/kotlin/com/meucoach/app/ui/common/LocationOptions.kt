@@ -1,5 +1,6 @@
 package com.meucoach.app.ui.common
 
+import com.meucoach.core.model.CityCatalog
 import java.text.Normalizer
 import java.util.Locale
 
@@ -29,29 +30,8 @@ val AVAILABLE_TIMEZONES: List<TimezoneOption> = listOf(
 )
     .sortedBy { it.label }
 
-/** Cidades principais para localização (opcional). */
-val AVAILABLE_CITIES: List<String> = listOf(
-    "Natal",
-    "São Paulo",
-    "Rio de Janeiro",
-    "Brasília",
-    "Belo Horizonte",
-    "Porto Alegre",
-    "Curitiba",
-    "Salvador",
-    "Fortaleza",
-    "Recife",
-    "Manaus",
-    "Belém",
-    "Goiânia",
-    "Campo Grande",
-    "João Pessoa",
-    "Aracaju",
-    "Teresina",
-    "Vitória",
-    "Florianópolis",
-)
-    .sorted()
+/** Cidades principais para localização (opcional); a fonte é [CityCatalog]. */
+val AVAILABLE_CITIES: List<String> = CityCatalog.names
 
 fun timezoneLabel(zoneId: String): String = AVAILABLE_TIMEZONES.firstOrNull { it.zoneId == zoneId }?.label ?: zoneId
 

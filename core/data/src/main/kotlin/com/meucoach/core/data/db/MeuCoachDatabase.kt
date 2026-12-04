@@ -19,6 +19,7 @@ import com.meucoach.core.data.db.dao.RaceEventDao
 import com.meucoach.core.data.db.dao.SampleBlobDao
 import com.meucoach.core.data.db.dao.SessionExecutionDao
 import com.meucoach.core.data.db.dao.TrainingPlanDao
+import com.meucoach.core.data.db.dao.WeatherSnapshotDao
 import com.meucoach.core.data.db.dao.WeeklyPlanRevisionDao
 import com.meucoach.core.data.db.entity.ActivityAlternateEntity
 import com.meucoach.core.data.db.entity.ActivityEntity
@@ -33,6 +34,7 @@ import com.meucoach.core.data.db.entity.PlannedSessionEntity
 import com.meucoach.core.data.db.entity.RaceEventEntity
 import com.meucoach.core.data.db.entity.SampleBlobEntity
 import com.meucoach.core.data.db.entity.SessionExecutionEntity
+import com.meucoach.core.data.db.entity.WeatherSnapshotEntity
 import com.meucoach.core.data.db.entity.WeeklyPlanEntity
 import com.meucoach.core.data.db.entity.WeeklyPlanRevisionEntity
 
@@ -53,6 +55,7 @@ import com.meucoach.core.data.db.entity.WeeklyPlanRevisionEntity
         WeeklyPlanRevisionEntity::class,
         RaceEventEntity::class,
         ChatTurnEntity::class,
+        WeatherSnapshotEntity::class,
     ],
     version = MeuCoachDatabase.VERSION,
     exportSchema = true,
@@ -86,8 +89,10 @@ abstract class MeuCoachDatabase : RoomDatabase() {
 
     abstract fun chatTurnDao(): ChatTurnDao
 
+    abstract fun weatherSnapshotDao(): WeatherSnapshotDao
+
     companion object {
-        const val VERSION = 23
+        const val VERSION = 24
         const val NAME = "meucoach.db"
 
         /**
@@ -809,6 +814,44 @@ abstract class MeuCoachDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Version 24 caches hourly weather for a city centroid (ADR 0079).
+         * The table starts empty; no historical weather is invented for
+         * profiles that already existed.
+         */
+        val MIGRATION_23_24 = object : Migration(23, 24) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `weather_snapshots` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `locationKey` TEXT NOT NULL,
+                        `validAtEpochSec` INTEGER NOT NULL,
+                        `fetchedAtEpochSec` INTEGER NOT NULL,
+                        `temperatureC` REAL,
+                        `dewPointC` REAL,
+                        `apparentTemperatureC` REAL,
+                        `relativeHumidityPct` REAL,
+                        `precipitationProbabilityPct` REAL,
+                        `weatherCode` INTEGER,
+                        `windSpeedKph` REAL,
+                        `source` TEXT NOT NULL,
+                        `timezone` TEXT NOT NULL
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS " +
+                        "`index_weather_snapshots_locationKey_validAtEpochSec` " +
+                        "ON `weather_snapshots` (`locationKey`, `validAtEpochSec`)",
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_weather_snapshots_fetchedAtEpochSec` " +
+                        "ON `weather_snapshots` (`fetchedAtEpochSec`)",
+                )
+            }
+        }
+
         fun create(context: Context): MeuCoachDatabase = Room
             .databaseBuilder(context, MeuCoachDatabase::class.java, NAME)
             .addMigrations(
@@ -834,6 +877,7 @@ abstract class MeuCoachDatabase : RoomDatabase() {
                 MIGRATION_20_21,
                 MIGRATION_21_22,
                 MIGRATION_22_23,
+                MIGRATION_23_24,
             )
             .build()
     }

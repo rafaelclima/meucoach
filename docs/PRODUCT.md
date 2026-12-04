@@ -1,6 +1,6 @@
 # PRODUCT.md — MeuCoach
 
-**Versão:** 1.5 · **Data:** 27/11/2026 · **Status:** aprovado para a Fase 1; revisão 1.5 registra a visão de ciclo e prova (ADR 0072): projeção somente leitura de 6 semanas, marcos de redução/prova, descarga confirmada ou condicional e entrada no Hoje/Perfil. A revisão 1.4 registra a janela de planejamento semanal (ADR 0070): horário habitual, lembretes antes do treino, prévia da próxima semana, treino forte condicionado ao check-in e revisão com “o que muda”.
+**Versão:** 1.6 · **Data:** 04/12/2026 · **Status:** aprovado para a Fase 1; revisão 1.6 registra o clima como contexto ambiental da Fase 2 (ADR 0079): opt-in Open-Meteo, previsão na janela do treino, pré-preenchimento do calor do check-in e snapshots em Room; clima não entra em carga/prontidão/plano. A revisão 1.5 registra a visão de ciclo e prova (ADR 0072): projeção somente leitura de 6 semanas, marcos de redução/prova, descarga confirmada ou condicional e entrada no Hoje/Perfil. A revisão 1.4 registra a janela de planejamento semanal (ADR 0070): horário habitual, lembretes antes do treino, prévia da próxima semana, treino forte condicionado ao check-in e revisão com “o que muda”.
 
 **Histórico de revisão**
 
@@ -12,6 +12,7 @@
 | 1.3 | 26/11/2026 | Coach, Story e Arte no escopo entregue; barra Hoje · Corridas · Coach · Tendências · Saúde com Perfil via avatar/engrenagem; Tier C manual e GUIDED futuro; métricas de desenvolvimento separadas das não instrumentadas; importação concluída e exportação JSON explícita sem restauração no MVP (DOC-01..DOC-07, GEN-01/02/03, D10). |
 | 1.4 | 27/11/2026 | Janela de planejamento semanal (ADR 0070): horário habitual no perfil, check-in/treino lembrados antes do treino, prévia persistida da próxima semana com aviso no domingo, treino forte futuro condicionado ao check-in e bloco “próxima semana” na revisão. |
 | 1.5 | 27/11/2026 | Visão de ciclo e prova: projeção somente leitura de 6 semanas ou até a prova, marcos de preparação/redução/prova, descarga confirmada ou condicional, volume por direção e entrada no card do plano (Hoje) e no card da prova (Perfil); sem plano multi-semana persistido. |
+| 1.6 | 04/12/2026 | Clima como contexto ambiental da Fase 2 (ADR 0079): opt-in Open-Meteo, cidade em centroide, previsão na janela do treino, pré-preenchimento do calor do check-in e snapshots em Room; clima não entra em carga, prontidão ou plano. |
 
 ## 1. Visão
 
@@ -82,13 +83,14 @@ A promessa central:
 - Tela **Tendências** com gráficos de evolução.
 - Notificações locais: treino do dia, lembrete de check-in, **prévia da próxima semana no domingo** e **import concluído** (sucesso, duplicado ou falha). O horário de treino/check-in segue o horário habitual; sem ele, 07h e 18h.
 - Exportação JSON explícita e exclusão de todos os dados, com lixeira de 7 dias para atividades e reset imediato. **Restauração de backup não está no MVP**; o JSON é uma exportação, não um round-trip prometido.
-- Funcionar offline — exceto o mapa do story, que baixa tiles do `OpenStreetMap` no momento da geração (`ADR-0015`).
+- Funcionar offline — exceto o mapa do story (tiles do `OpenStreetMap`, `ADR-0015`) e, na Fase 2, o clima local opt-in (`Open-Meteo`, ADR 0079).
 
 ### Fora (explícito)
 
 - Prescrição ou acompanhamento de musculação — o usuário tem rotina própria; o app só captura fadiga global no check-in.
 - Nutrição, emagrecimento e prescrição alimentar. Única exceção (ADR 0029): copy educativa de hidratação, estática e sem números, no briefing; alimentação vira encaminhamento a nutricionista, nunca dica.
 - Diagnóstico, reabilitação ou tratamento de lesões.
+- Clima automático no MVP: o calor continua autorreportado; o clima local opt-in (`Open-Meteo`) é Fase 2 (P2-07/ADR 0079) e só pré-preenche o check-in, sem entrar em carga, prontidão ou plano.
 - Integração direta com a API do Zepp (Fase 3, experimental).
 - Social, ranking, feed e desafios (Fase 3).
 - iOS, Wear OS e widgets (widgets na Fase 2; iOS não planejado).

@@ -1,6 +1,6 @@
 # SPORTS_SCIENCE.md — MeuCoach
 
-**Versão:** 1.18 · **Data:** 26/11/2026 · **Modelo:** `engine 1.0.0` · **Evidências:** `evidence 1.0.0`
+**Versão:** 1.20 · **Data:** 04/12/2026 · **Modelo:** `engine 1.0.0` · **Evidências:** `evidence 1.1.0`
 
 > Revisão 1.2 (15/11/2026, Ciclo 2 fatia 3, ADR 0041 implementado): mesociclo por histórico real — `MesoPhase {BASE, BUILD, PEAK, TAPER, RECOVERY}` + descarga derivada de 3 semanas de carga demonstrada em `recentWeeks` (§8.1/§8.3, `R-PLAN-04 v2` implementado); taper/recuperação prevalecem, semana de prova nunca é descarga, `PEAK` com volume estável. Código em `daily-prescription-v5`/`weekly-plan-v6`; sem migração.
 > Revisão 1.3 (15/11/2026, Ciclo 2 fatia 4a, ADR 0042 parcial-domínio): graduação de nível no domínio — `LevelGraduationEngine` puro e determinístico (`R-LVL-01/02` implementados, confiança máxima `MEDIUM`, downgrade nunca automático, golden `G-LVL-01`); card de aceite no app pendente (fatia 4b). Sem migração.
@@ -20,6 +20,7 @@
 > Revisão 1.17 (26/11/2026, Fatia 3, ADR 0068 implementado): a qualidade não cai na segunda seguinte a um longão treinável de domingo; com outro dia seguro ela é movida e a copy nomeia o longão anterior, sem dia seguro a semana tem zero `QUALITY` com copy. Semana anterior ausente ou longão encerrado como não treinável não bloqueiam. Golden `G-QUALITY-ADJACENCY-01`; `weekly-plan-v9`.
 > Revisão 1.18 (26/11/2026, Fatia 4, ADR 0069 implementado): o iniciante em taper/prova recebe no máximo 1 strides `EASY` ≤25 min com estrutura, `qualityKind = null` e `qualityCount` 0; a posição respeita a janela 7–10/10–14 (ou a semana da prova) e, sem dia seguro de 20–25 min, a sessão é omitida com copy. Nenhum `QUALITY`; `R-PRESC-04` preservada. Golden `G-BEGINNER-TAPER-01`; `weekly-plan-v9`.
 > Revisão 1.19 (27/11/2026, ADR 0072): a visão de ciclo é uma leitura somente leitura da tabela macro e do mesociclo; não altera fases, volume, taper ou descarga. Minutos/paces futuros não são projetados; a descarga futura aparece como cenário condicional ("se completar N semanas de carga") e a confirmação continua vindo do plano persistido (`R-PLAN-04`). Nenhuma regra fisiológica nova; `weekly-plan-v12`/`daily-prescription-v9`/`macro-plan-v2` inalterados.
+> Revisão 1.20 (04/12/2026, ADR 0079, docs-only): clima como contexto ambiental, não carga. A P2-07a usa Open-Meteo com opt-in para pré-preencher o calor do check-in, sem mudar o motor (`daily-prescription-v9`); P2-07b/c documentam o sinal automático com proveniência e a calibração histórica. `EV-MANTZIOS-2022` e `EV-ACSM-2023` entram no catálogo; `R-PLAN-07` continua `LIMITED` e a regra T > 26 °C ou ponto de orvalho > 20 °C continua sendo proxy conservador, sem WBGT calculado no v1. Nenhum código, schema ou bump de motor nesta revisão.
 
 > Este documento é a fonte de verdade das regras de treinamento. Se o código divergir daqui, o código está errado — ou este documento precisa de uma nova versão com justificativa.
 
@@ -443,6 +444,7 @@ segunda→domingo:
 - Entrada do MVP é **autorreportada** no check-in ("está muito calor?"), não uma temperatura medida; clima automático fica para a Fase 2 (P2-07).
 - Ajuste de pace conservador (+3 a +8%) quando temperatura > 26 °C ou ponto de orvalho > 20 °C; usar FC e RPE como guia principal.
 - O autorreporte usa o extremo conservador da faixa (**+3%**) e reduz a confiança em um nível. É uma **estimativa**, não uma lei (`R-PLAN-07`, `EV-ELY-2007`).
+- **P2-07/ADR 0079 (documentado, sem código):** clima é contexto, não carga. Com opt-in, a previsão na janela do treino pode pré-preencher o autorreporte (P2-07a); o motor continua usando `HeatLevel` e `daily-prescription-v9`. Em P2-07b, o sinal previsto entra com fonte/proveniência, mas só afeta pace/RPE/rationale/esteira. Open-Meteo, cidade em centroide, sem GPS; sem WBGT calculado no v1. `EV-MANTZIOS-2022` reforça a direção/magnitude, mas a regra segue `LIMITED`.
 - Preferir início da manhã; esteira é válida para qualidade no calor (`R-PLAN-08`).
 - Com acesso a esteira, a qualidade prescreve velocidade pela zona T quando há pace de limiar calibrado; a inclinação fica em RPE 8/10 para não inventar intensidade (`R-PLAN-08`, `EV-DANIELS-2014`).
 - Hidratação e sinais de calor: orientação geral, não prescrição médica.
@@ -631,6 +633,8 @@ A UI mostra um resumo no card e o detalhe em "Por que este treino?". O bottom sh
 | `EV-MUJIKA-2003` | Mujika, I., Padilla, S. Scientific bases for precompetition tapering strategies. *Med Sci Sports Exerc* 35(7):1182–1187, 2003. | A | Taper |
 | `EV-RIEGEL-1981` | Riegel, P. S. Athletic records and human endurance. *American Scientist* 69(3):285–290, 1981. | C | Predição de prova |
 | `EV-ELY-2007` | Ely, M. R. et al. Impact of weather on marathon-running performance. *Med Sci Sports Exerc* 39(3):487–493, 2007. | B | Ajuste por calor |
+| `EV-MANTZIOS-2022` | Mantzios, K. et al. Effects of Weather Parameters on Endurance Running Performance: Discipline-specific Analysis of 1258 Races. *Med Sci Sports Exerc* 54(1):153–161, 2022. doi:10.1249/MSS.0000000000002769 | B | Direção/magnitude do calor; WBGT melhor que temperatura isolada |
+| `EV-ACSM-2023` | Roberts, W. O. et al. ACSM Expert Consensus Statement on Exertional Heat Illness: Recognition, Management, and Return to Activity. *Curr Sports Med Rep* 22(4):134–149, 2023. doi:10.1249/JSR.0000000000001058 | A | Segurança/aclimatação ao calor; não prescreve pace |
 | `EV-HALSON-2014` | Halson, S. L. Sleep in elite athletes and nutritional interventions to enhance sleep. *Sports Med* 44(Suppl 1):S13–S23, 2014. doi:10.1007/s40279-014-0147-0 | A | Sono e recuperação |
 | `EV-WALSH-2021` | Walsh, N. P. et al. Sleep and the athlete: narrative review and 2021 expert consensus recommendations. *Br J Sports Med* 55(7):356–368, 2021. doi:10.1136/bjsports-2020-103708 | A | Sono |
 | `EV-WATSON-2015` | Watson, N. F. et al. Recommended amount of sleep for a healthy adult. *Sleep* 38(6):843–844, 2015. doi:10.5665/sleep.4716 | A | 7–9 h |
@@ -644,6 +648,8 @@ A UI mostra um resumo no card e o detalhe em "Por que este treino?". O bottom sh
 | `EV-ACSM-2007` | Sawka, M. N. et al. ACSM position stand: Exercise and fluid replacement. *Med Sci Sports Exerc* 39(2):377–390, 2007. doi:10.1249/00005768-200702000-00016 | A | Individualização da hidratação; risco de hiperhidratação (ADR 0029) |
 | `EV-NATA-2017` | McDermott, B. P. et al. NATA position statement: Fluid Replacement for the Physically Active. *J Athl Train* 52(9):877–895, 2017. doi:10.4085/1062-6050-52.9.02 | A | Hidratação individualizada (SOR A); não ganhar massa durante o exercício (ADR 0029) |
 | `EV-THOMAS-2016` | Thomas, D. T., Erdman, K. A., Burke, L. M. Nutrition and Athletic Performance. *Med Sci Sports Exerc* 48(3):543–568, 2016. doi:10.1249/MSS.0000000000000852 | A | Sustenta apenas a recusa de prescrição alimentar; nenhuma dica deriva dela (ADR 0029) |
+
+`EV-MANTZIOS-2022` e `EV-ACSM-2023` entram no catálogo para a P2-07 (ADR 0079). O motor só passa a citar `EV-MANTZIOS-2022` na P2-07b; a P2-07a não muda `evidenceIds` nem `ExplanationCatalog`.
 
 ## 14. Catálogo de regras
 
@@ -673,7 +679,7 @@ A UI mostra um resumo no card e o detalhe em "Por que este treino?". O bottom sh
 | `R-PLAN-04 v2` | Deload a cada 4ª semana de carga demonstrada, derivado de `recentWeeks` reais; taper/recuperação prevalecem | ISSURIN; ADR 0041 | MODERATE |
 | `R-PLAN-05 v2` | Taper 2 semanas (5k–meia) / 3 (maratona), volume −45–55% sobre a média das 3 semanas completas pré-taper, com fallback nomeado para a maior semana forte recente e sem percentual inventado sem histórico; intensidade mantida em micro-dose ≤25 min; no iniciante, 1 strides `EASY` ≤25 min, sem `QUALITY`, ou omissão honesta se a agenda não couber; qualidade fora do corte encurtada com piso 25 min | BOSQUET, MUJIKA; ADR 0066/0069 | STRONG (baseline/fallback e strides do iniciante: LIMITED — convenção de produto) |
 | `R-PLAN-06` | 80% do tempo em Z1–Z2; qualidade doseada | SEILER | MODERATE |
-| `R-PLAN-07` | Ajuste por calor +3–8%, subordinado a FC/RPE | ELY | LIMITED |
+| `R-PLAN-07` | Ajuste por calor +3–8%, subordinado a FC/RPE; na P2-07a a previsão só pré-preenche o autorreporte; na P2-07b entra como sinal com fonte (ADR 0079) | ELY (MANTZIOS como reforço na P2-07b) | LIMITED |
 | `R-PLAN-08` | Esteira válida para qualidade no calor; prescrever por velocidade/inclinação | ELY, DANIELS | LIMITED |
 | `R-PLAN-09` | Mudança de inputs de plano (perfil/fuso/objetivo) gera revisão **sugerida** do futuro, nunca automática; proveniência e checkpoint separados | ADR 0031; ADR 0028 | STRONG como regra de produto/arquitetura |
 | `R-PLAN-10` | Corte conservador de 10 dias (5K/10K) ou 14 dias (meia/maratona) + semana civil sem `QUALITY` longa/`LONG`; dentro do corte vale 1 micro-dose ≤25 min, nunca zero estímulo; sem ativação | ADR 0030; BOSQUET/MUJIKA só como princípio geral de taper | LIMITED — convenção conservadora de produto, não consenso científico |
@@ -720,5 +726,5 @@ A UI mostra um resumo no card e o detalhe em "Por que este treino?". O bottom sh
 1. Comparar o motor com o export diário real quando disponível.
 2. Validar TRIMP/rTSS contra implementações Python/R com os 4 FIT + 3 TCX.
 3. Recalibrar paces após o TT de 30 min.
-4. Ajustar o modelo de calor com dados locais de Natal (temperatura, umidade, pace/FC).
+4. Ajustar o modelo de calor com dados locais de Natal (temperatura, umidade, pace/FC), previsto na P2-07c/ADR 0079.
 5. Revisar pesos de prontidão após 8 semanas de dados do usuário 0.
