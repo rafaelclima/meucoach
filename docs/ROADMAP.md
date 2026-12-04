@@ -1,6 +1,6 @@
 # ROADMAP.md — MeuCoach
 
-**Versão:** 1.126 · **Data:** 04/12/2026 · **Mudança:** P1-22 validado no S24 com copy do topo mais descritiva (origem, formatos e privacidade); Story V3 LIVE-3D (ADR 0077) validado no S24 pelo contrato da Activity; sem alteração de regra fisiológica, schema ou dependência.
+**Versão:** 1.127 · **Data:** 04/12/2026 · **Mudança:** ADR 0079 documenta clima como contexto ambiental (P2-07a..c), sem código, schema ou dependência; P1-22 validado no S24 com copy do topo mais descritiva (origem, formatos e privacidade); Story V3 LIVE-3D (ADR 0077) validado no S24 pelo contrato da Activity; sem alteração de regra fisiológica.
 
 > Sem prazo. O critério é qualidade e confiança, não velocidade. Cada fase termina com build verde, testes e documentação atualizada.
 
@@ -382,7 +382,7 @@ Fluxo completo com dados reais; 4 semanas de uso; ajuste de pesos e paces.
 
 ### P1-18 · IA Coach (fora dos ciclos 1–4)
 
-**Status:** concluído no MVP em 18/11/2026 e ampliado até 01/12/2026 (3.1 + 3.2 + 3.3-A/B/C + Room v22 + histórico + goldens da bar + input livre + conversa aberta + dossiê do executado + lembrete fiel + docs da Fatia 7 + aba Coach v4 + upstream DeepSeek + Fase 2 + Fase 3 code + Flash mantido + redeploy e validação no aparelho ok per usuário 0). **Pendente:** eval full de 30 cenários (parcial 3/30) e `P1-12`; nada disso é substituível por teste JVM.
+**Status:** concluído no MVP em 18/11/2026 e ampliado até 01/12/2026 (3.1 + 3.2 + 3.3-A/B/C + Room v22 + histórico + goldens da bar + input livre + conversa aberta + dossiê do executado + lembrete fiel + docs da Fatia 7 + aba Coach v4 + upstream DeepSeek + Fase 2 + Fase 3 code + Flash mantido + redeploy e validação no aparelho ok per usuário 0). **F1a do ADR 0078 (domínio da análise da última corrida) implementada em 04/12/2026; F1b–F1d pendentes.** **Pendente:** eval full de 30 cenários (parcial 3/30) e `P1-12`; nada disso é substituível por teste JVM.
 
 - [x] Proxy stateless no Dokploy, `X-Coach-Token`, cadeia com fallback e sem log de payload ([ADR 0051](adr/0051-ia-coach-proxy.md)).
 - [x] Aba central Coach, opt-in/revogação, explicação da semana com validação e fallback determinístico.
@@ -419,6 +419,7 @@ Fluxo completo com dados reais; 4 semanas de uso; ajuste de pesos e paces.
 - [x] Dossiê de avaliação (25/11/2026): `CoachExecution` com duração/distância/RPE/evidência e comparação determinística; `todayPrescription`/`todayExecution` no Coach; pace/FC seguem no cartão e fora da prosa. Testes de domínio, ViewModel e fonte ([ADR 0063](adr/0063-coach-open-answers.md)).
 - [x] Correção pós-aparelho do dossiê (25/11/2026): em dia de descanso, “avalie meu treino” usa a última sessão `DONE`/`CLOSED` (semana atual/anterior) e o dossiê autoriza todo número que imprime (“4 semanas”/“28 dias”); o dia executado mostra a prescrição que ajustou o plano (`<prescrito> · ajustado do plano: <original>`), o motivo e compara com a prescrição; fallback do `free-answer` não promete card. Logs/prints do aparelho reproduzidos; testes de domínio, ViewModel e fonte ([ADR 0063](adr/0063-coach-open-answers.md) §6/§7).
 - [x] Fatia 7 da documentação (26/11/2026): `PRODUCT.md` v1.3 com Coach/Story/Arte, `PRD_IA_COACH.md` com timeouts reais (decisão 8) e escopo médico fail-closed (decisão 21), `TESTING.md` com flakes/contagens e `DECISIONS.md`/`ARCHITECTURE.md` com a barra e as versões atuais. Nenhuma feature nova.
+- [x] F1a do ADR 0078 (04/12/2026): domínio da análise da última corrida (`CoachFactPack`, `RunSplitCalculator`, `CoachRunAnalysis`, pack, `ANALYZE_LAST_RUN` e validador ANALYSIS), sem schema/motor/ciência; 1.526 testes de domínio verdes. F1b–F1d pendentes.
 
 **Aceite:** a IA não decide; lê e analisa fatos read-only com `factsUsed` (ADR 0078), qualquer falha cai no determinístico; memória é local, opcional, expira e nunca decide carga, pace ou plano.
 
@@ -701,7 +702,15 @@ prescrição.
 - P2-04 Widgets (Glance).
 - P2-05 Mapa interativo (MapLibre/OSM) se necessário.
 - P2-06 Release APK assinado + GitHub Releases.
-- P2-07 Open-Meteo (clima) com cache e fallback.
+- P2-07 Open-Meteo (clima) como contexto ambiental (ADR 0079; plano em
+  `docs/PLANO_P2_07_CLIMA.md`; sem código ainda):
+  - **P2-07a:** opt-in com cidade/centroide, cache Room v24, card no Hoje e
+    pré-preenchimento do calor do check-in; motor `daily-prescription-v9`
+    inalterado.
+  - **P2-07b:** `HeatSignal` automático com fonte/proveniência, precedência do
+    autorreporte e `daily-prescription-v10`; sem carga/prontidão/volume/qualidade.
+  - **P2-07c:** calibração histórica com Open-Meteo Historical e fato read-only
+    no Coach; sem fator automático sem evidência.
 - P2-08 Macrobenchmark e baseline profiles.
 
 ## Fase 3 — Experimental

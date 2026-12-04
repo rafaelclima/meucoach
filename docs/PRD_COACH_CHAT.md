@@ -1,6 +1,6 @@
 # PRD — Coach como Conversa (chat com treinador)
 
-**Versão:** 0.5 · **Data:** 04/12/2026 · **Status:** v4 + Fase 2 + Fase 3 code implementadas (travas sob demanda, chips ≤3 com sheets, Flash mantido com prompt do turno 1 apertado); DeepSeek upstream live no proxy (redeploy pendente); eval parcial 3/30 + validação no aparelho pendentes; **ADR 0078 (leitura ampliada; F1 em planejamento)**.
+**Versão:** 0.5 · **Data:** 04/12/2026 · **Status:** v4 + Fase 2 + Fase 3 code implementadas (travas sob demanda, chips ≤3 com sheets, Flash mantido com prompt do turno 1 apertado); DeepSeek upstream live no proxy (redeploy pendente); eval parcial 3/30 + validação no aparelho pendentes; **ADR 0078 (leitura ampliada; F1a de domínio implementada)**.
 **Base:** `docs/PRD_IA_COACH.md` (contrato IA) + `docs/PRD_EVOLUCAO_COACH.md` (F1–F4) + `docs/VISAO_PRODUTO_IA_COACH_CORRIDA.md` (visão original) + código
 **Fonte verdade:** código + `docs/SPORTS_SCIENCE.md`. Este PRD não muda ciência, motor ou schema. Ele muda **a cara da aba Coach**.
 **Objetivo:** sair de "dashboard que repete o app" para **"conversa no WhatsApp com meu treinador"** — o feeling planejado desde o início.
@@ -455,6 +455,8 @@ TalkBack, sem repetição Hoje/Tendências) e os 27/30 restantes do eval.
 - Concluída quando: usuário 0 abre 5 dias seguidos e decide sem ir ao Hoje; teste moderado "explique por que hoje é fácil" ≥80%.
 
 ### F5 — Leitura ampliada (ADR 0078)
+
+**Status:** F1a (domínio) concluída em 04/12/2026; F1b–F1d pendentes.
 
 - A análise da última corrida vira um anexo híbrido: card determinístico com
   os números exatos + narrativa validada da IA. A pergunta “analise minha

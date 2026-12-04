@@ -18,6 +18,9 @@ enum class FreeInputIntent {
     ASK_REVIEW,
     ASK_PROGRESS,
 
+    /** Analysis of the most recent run (ADR 0078, F1). */
+    ANALYZE_LAST_RUN,
+
     /** Open running/training question: answered with facts, never new numbers. */
     ASK_COACHING,
     REPORT_DONE,
@@ -118,6 +121,16 @@ object FreeInputParser {
         Regex("""\bcomo (estou|anda)\b"""),
     )
 
+    private val analyzeVerb = Regex("""\b(analisa|analise|analisar|avalia|avalie|avaliar)\b""")
+    private val analyzeRunNoun = Regex("""\b(corrida|treino|atividade)\b""")
+    private val ambiguousRunNoun = Regex("""\b(corrida|atividade)\b""")
+    private val lastRunQualifier = Regex("""\b(ultima|ultimo)\b""")
+    private val relativeRunDay = Regex("""\b(hoje|ontem)\b""")
+    private val howWasRun = Regex("""\bcomo (foi|esteve|ficou)\b""")
+    private val compareRuns = Regex(
+        """\b(compara|comparar|comparacao|duas|dois|tres|varias|todas|ultimas)\b""",
+    )
+
     private val weekPatterns = listOf(
         Regex("""\b(explica|explicacao|minha semana)\b"""),
         Regex("""\bvolume\b.*\bsemana\b|\bsemana\b.*\bvolume\b"""),
@@ -148,6 +161,7 @@ object FreeInputParser {
         FreeInputIntent.ASK_SESSION,
         FreeInputIntent.ASK_HOW_TO_RUN,
         FreeInputIntent.ASK_COACHING,
+        FreeInputIntent.ANALYZE_LAST_RUN,
         -> true
 
         else -> false
@@ -255,6 +269,7 @@ object FreeInputParser {
             scopePatterns.any { it.containsMatchIn(normalized) } -> FreeInputIntent.OUT_OF_SCOPE
             flags.matches >= 2 -> FreeInputIntent.ASK_CLARIFY
             flags.adjust && needsClarification(normalized) -> FreeInputIntent.ASK_CLARIFY
+            flags.analyzeAmbiguous -> FreeInputIntent.ASK_CLARIFY
             decided != FreeInputIntent.OUT_OF_SCOPE -> decided
             isClarify -> FreeInputIntent.ASK_CLARIFY
             bareDay -> FreeInputIntent.ASK_SESSION
@@ -275,17 +290,32 @@ object FreeInputParser {
         val session: Boolean,
         val week: Boolean,
         val capabilities: Boolean,
+        val analyzeRun: Boolean = false,
+        val analyzeAmbiguous: Boolean = false,
     ) {
-        val matches: Int get() = listOf(adjust, report, review, progress, training, week, capabilities).count { it }
+        val matches: Int
+            get() = listOf(
+                adjust,
+                report,
+                review,
+                progress,
+                training,
+                week,
+                capabilities,
+                analyzeRun,
+            ).count { it }
     }
 
     private fun matchFlags(normalized: String): MatchFlags {
         val explicitAdjust = adjustExplicit.any { it.containsMatchIn(normalized) }
-        val howTo = !explicitAdjust && howToPatterns.any { it.containsMatchIn(normalized) }
-        val session = !explicitAdjust && sessionPatterns.any { it.containsMatchIn(normalized) }
+        val analyzeRun = isAnalyzeLastRun(normalized)
+        val analyzeAmbiguous = isAmbiguousRunAnalysis(normalized)
+        val howTo = !explicitAdjust && !analyzeRun && howToPatterns.any { it.containsMatchIn(normalized) }
+        val session = !explicitAdjust && !analyzeRun && sessionPatterns.any { it.containsMatchIn(normalized) }
         return MatchFlags(
             adjust = explicitAdjust || timeShortage.containsMatchIn(normalized),
-            report = !looksLikeQuestion(normalized) &&
+            report = !analyzeRun &&
+                !looksLikeQuestion(normalized) &&
                 !negation.containsMatchIn(normalized) &&
                 reportPatterns.any { it.containsMatchIn(normalized) },
             review = reviewPatterns.any { it.containsMatchIn(normalized) },
@@ -295,8 +325,37 @@ object FreeInputParser {
             session = session,
             week = weekPatterns.any { it.containsMatchIn(normalized) },
             capabilities = capabilitiesPatterns.any { it.containsMatchIn(normalized) },
+            analyzeRun = analyzeRun,
+            analyzeAmbiguous = analyzeAmbiguous,
         )
     }
+
+    /**
+     * F1 covers the most recent run only. A request needs the explicit analyze
+     * verb plus a last-run qualifier or a resolvable day; "como foi" also works
+     * with "última". Comparison and day-specific requests stay out of F1 and
+     * become clarification instead of a wrong analysis.
+     */
+    private fun isAnalyzeLastRun(normalized: String): Boolean {
+        if (compareRuns.containsMatchIn(normalized)) return false
+        if (!analyzeRunNoun.containsMatchIn(normalized)) return false
+        val last = lastRunQualifier.containsMatchIn(normalized)
+        val day = relativeRunDay.containsMatchIn(normalized)
+        val explicit = analyzeVerb.containsMatchIn(normalized)
+        val howWas = howWasRun.containsMatchIn(normalized)
+        return (explicit && (last || day)) || (howWas && last)
+    }
+
+    /**
+     * "Analisa minha corrida" or "analisa a corrida do dia 10" names a run but
+     * does not resolve *which* run in F1. One question back is safer than
+     * silently analyzing the most recent one. Generic "avalia meu treino"
+     * keeps its existing open-answer path; only explicit run nouns are
+     * redirected here.
+     */
+    private fun isAmbiguousRunAnalysis(normalized: String): Boolean = analyzeVerb.containsMatchIn(normalized) &&
+        ambiguousRunNoun.containsMatchIn(normalized) &&
+        !isAnalyzeLastRun(normalized)
 
     private fun looksLikeQuestion(normalized: String): Boolean = questionCues.any { it.containsMatchIn(normalized) }
 
@@ -316,6 +375,7 @@ object FreeInputParser {
     }
 
     private fun decideIntent(flags: MatchFlags): FreeInputIntent = when {
+        flags.analyzeRun -> FreeInputIntent.ANALYZE_LAST_RUN
         flags.adjust -> FreeInputIntent.REQUEST_ADJUST
         flags.report -> FreeInputIntent.REPORT_DONE
         flags.review -> FreeInputIntent.ASK_REVIEW

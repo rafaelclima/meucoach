@@ -342,4 +342,81 @@ class FreeInputParserTest {
         val parsed = FreeInputParser.parse("bom dia, o que tem hoje?", DayOfWeek.MONDAY)
         assertEquals(FreeInputIntent.ASK_SESSION, parsed.intent)
     }
+
+    @Test
+    fun `analisa minha ultima corrida vira ANALYZE_LAST_RUN`() {
+        val parsed = FreeInputParser.parse("analisa minha última corrida", DayOfWeek.MONDAY)
+        assertEquals(FreeInputIntent.ANALYZE_LAST_RUN, parsed.intent)
+    }
+
+    @Test
+    fun `avalia meu ultimo treino vira ANALYZE_LAST_RUN`() {
+        val parsed = FreeInputParser.parse("avalia meu último treino", DayOfWeek.MONDAY)
+        assertEquals(FreeInputIntent.ANALYZE_LAST_RUN, parsed.intent)
+    }
+
+    @Test
+    fun `analise a corrida de hoje carrega o dia resolvido`() {
+        val parsed = FreeInputParser.parse("analise a corrida de hoje", DayOfWeek.MONDAY)
+        assertEquals(FreeInputIntent.ANALYZE_LAST_RUN, parsed.intent)
+        assertEquals(FreeInputSlots(dayOfWeek = DayOfWeek.MONDAY, dayOffset = 0), parsed.slots)
+    }
+
+    @Test
+    fun `analisa a corrida de ontem carrega ontem`() {
+        val parsed = FreeInputParser.parse("analisa a corrida de ontem", DayOfWeek.MONDAY)
+        assertEquals(FreeInputIntent.ANALYZE_LAST_RUN, parsed.intent)
+        assertEquals(FreeInputSlots(dayOfWeek = DayOfWeek.SUNDAY, dayOffset = -1), parsed.slots)
+    }
+
+    @Test
+    fun `como foi minha ultima corrida vira ANALYZE_LAST_RUN`() {
+        val parsed = FreeInputParser.parse("como foi minha última corrida?", DayOfWeek.MONDAY)
+        assertEquals(FreeInputIntent.ANALYZE_LAST_RUN, parsed.intent)
+    }
+
+    @Test
+    fun `como foi o treino de hoje continua ASK_SESSION`() {
+        val parsed = FreeInputParser.parse("como foi o treino de hoje?", DayOfWeek.MONDAY)
+        assertEquals(FreeInputIntent.ASK_SESSION, parsed.intent)
+    }
+
+    @Test
+    fun `como foi a semana passada continua ASK_REVIEW`() {
+        val parsed = FreeInputParser.parse("como foi a semana passada?", DayOfWeek.MONDAY)
+        assertEquals(FreeInputIntent.ASK_REVIEW, parsed.intent)
+    }
+
+    @Test
+    fun `analise e revisao juntas viram ASK_CLARIFY`() {
+        val parsed = FreeInputParser.parse(
+            "analisa minha última corrida e como foi a semana?",
+            DayOfWeek.MONDAY,
+        )
+        assertEquals(FreeInputIntent.ASK_CLARIFY, parsed.intent)
+    }
+
+    @Test
+    fun `analisa minha corrida sem qualificador pede esclarecimento`() {
+        val parsed = FreeInputParser.parse("analisa minha corrida", DayOfWeek.MONDAY)
+        assertEquals(FreeInputIntent.ASK_CLARIFY, parsed.intent)
+    }
+
+    @Test
+    fun `avalia meu treino generico continua pergunta aberta`() {
+        val parsed = FreeInputParser.parse("avalia meu treino", DayOfWeek.MONDAY)
+        assertEquals(FreeInputIntent.ASK_COACHING, parsed.intent)
+    }
+
+    @Test
+    fun `comparar duas corridas nao vira ANALYZE_LAST_RUN`() {
+        val parsed = FreeInputParser.parse("compara minhas duas últimas corridas", DayOfWeek.MONDAY)
+        assertTrue(parsed.intent != FreeInputIntent.ANALYZE_LAST_RUN)
+    }
+
+    @Test
+    fun `corrida de um dia especifico nao vira ANALYZE_LAST_RUN`() {
+        val parsed = FreeInputParser.parse("analisa a corrida do dia 10", DayOfWeek.MONDAY)
+        assertTrue(parsed.intent != FreeInputIntent.ANALYZE_LAST_RUN)
+    }
 }

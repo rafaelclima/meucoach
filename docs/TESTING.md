@@ -94,6 +94,7 @@ O parser FIT deve ser testado contra um **vetor de bytes conhecido** e contra os
 
 Evidência atual (26/11/2026, após D3–D6, Fatias 1–7 e correção de 200%):
 
+- **Evidência F1a (04/12/2026):** 3.753 testes no repositório (1.526 em `core:domain`, 1.940 em `:app`, 246 em `core:data`, 41 em `core:model`), 0 falhas; `check`, `spotlessCheck`, `koverVerify` e `assembleDebug` verdes. A contagem inclui os testes de domínio da leitura ampliada (ADR 0078) e não altera ciência, schema ou motor.
 - **3.265 testes** no repositório (1389 em `core:domain`, 1590 em `:app`, 245 em `core:data`, 41 em `core:model`), 0 falhas, 0 erros e 0 `@Ignore`/`@Disabled`.
 - Comando executado: `./gradlew :core:model:test :core:domain:test :core:data:testDebugUnitTest :app:testDebugUnitTest --rerun-tasks --no-parallel` (3m39s, verde). O `--no-parallel` evita os flakes de carga do §10.1; a suíte do app também foi validada sem ele em sessões anteriores.
 - 4 FIT + 3 TCX reais sanitizados; 2 GPX sintéticos.

@@ -555,7 +555,12 @@ class CoachViewModel @Inject constructor(
 
             FreeInputIntent.ASK_PROGRESS -> answerProgress(parsed, exchangeId)
 
-            FreeInputIntent.ASK_COACHING -> {
+            FreeInputIntent.ASK_COACHING,
+            // F1a bridge: the dedicated last-run analysis lands in F1b. Until
+            // then the question keeps using the existing open dossier instead
+            // of failing after the parser recognized it.
+            FreeInputIntent.ANALYZE_LAST_RUN,
+            -> {
                 val recent = recentTurnsFor(parsed.sanitized)
                 answerOpenContent(parsed, exchangeId, timeProvider.currentDate(), sources, recent, ::freeAnswer)
             }

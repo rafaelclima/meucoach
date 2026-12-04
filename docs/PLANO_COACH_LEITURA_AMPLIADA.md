@@ -1,6 +1,6 @@
 # Plano técnico — Coach com leitura ampliada
 
-**Versão:** 0.1 · **Data:** 04/12/2026 · **Status:** F1 em planejamento; ADR 0078 aceito
+**Versão:** 0.2 · **Data:** 04/12/2026 · **Status:** F1a (domínio) concluída; F1b–F1d pendentes
 **Fonte de verdade:** `docs/adr/0078-coach-read-only-data-and-open-voice.md` + código
 **Escopo da F1:** análise da última corrida com card determinístico, narrativa de IA,
 consentimento v4 e números verificados. Sem schema, sem motor, sem ciência.
@@ -598,6 +598,8 @@ copy de que usa a IA após cada corrida nova e pode ser desligado.
 ## 10. Ordem de implementação
 
 ### F1a — Domínio
+
+**Status:** concluída em 04/12/2026 (pacotes, splits, análise, pack, `ANALYZE_LAST_RUN` e validador com testes de domínio verdes).
 
 1. `CoachFactPack`/`CoachFactNumbers`/`CoachAnswerMode`.
 2. `RunSplitCalculator` + `CoachRunAnalysis` + `CoachRunAnalysisPackBuilder`.

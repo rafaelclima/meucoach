@@ -1,6 +1,6 @@
 # PRD — IA Coach de Corrida (MVP)
 
-**Versão:** 0.5 · **Data:** 04/12/2026 · **Status:** MVP + conversa aberta + Coach v4 + Fase 2 (thread do dia, histórico por dia, contexto com consentimento v3, parser SMALL_TALK/ACK) + DeepSeek live no proxy (eval pendente) + ADR 0074 + **ADR 0078 (leitura ampliada, consentimento v4; F1 em planejamento)**
+**Versão:** 0.5 · **Data:** 04/12/2026 · **Status:** MVP + conversa aberta + Coach v4 + Fase 2 (thread do dia, histórico por dia, contexto com consentimento v3, parser SMALL_TALK/ACK) + DeepSeek live no proxy (eval pendente) + ADR 0074 + **ADR 0078 (leitura ampliada, consentimento v4; F1a de domínio implementada)**
 **Visão base:** `docs/VISAO_PRODUTO_IA_COACH_CORRIDA.md` · **Fonte verdade:** código + `SPORTS_SCIENCE.md`
 **MVP decidido:** 3.1 explicar semana + 3.2 revisão semana anterior + 3.3 replanejar imprevisto
 
@@ -187,6 +187,7 @@ treino, carga, pace e plano.
   payload. Revogar apaga `chat_turns` e bloqueia chamadas.
 - **Sem escrita:** nenhuma ferramenta altera plano, conclusão, check-in ou
   perfil. Ajustes continuam no `ReplanController`, com diff, confirmação e undo.
-- **F1:** análise da última corrida. Plano em
-  `docs/PLANO_COACH_LEITURA_AMPLIADA.md`; a implementação começa pelo domínio
-  (pacotes, parciais, análise, validador) e segue para dados, UI e eval.
+- **F1:** análise da última corrida. A F1a (domínio: pacotes, parciais, análise,
+  pack, parser e validador) foi implementada em 04/12/2026; F1b (dados, payload,
+  prompt e ViewModel), F1c (UI e consentimento v4) e F1d (eval/aparelho) seguem.
+  Plano em `docs/PLANO_COACH_LEITURA_AMPLIADA.md`.

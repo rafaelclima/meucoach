@@ -7,6 +7,8 @@ data class CoachRawResponse(
     val body: String,
     val bullets: List<String> = emptyList(),
     val suggestedAction: String? = null,
+    val sections: List<CoachSection> = emptyList(),
+    val factsUsed: List<String> = emptyList(),
 )
 
 data class CoachResponse(
@@ -14,6 +16,8 @@ data class CoachResponse(
     val body: String,
     val bullets: List<String>,
     val suggestedAction: String? = null,
+    val sections: List<CoachSection> = emptyList(),
+    val factsUsed: List<String> = emptyList(),
 )
 
 sealed interface CoachValidationResult {
@@ -23,8 +27,8 @@ sealed interface CoachValidationResult {
 }
 
 object CoachResponseValidator {
-    private val pacePattern = Regex("""\d{1,2}:\d{2}(/km)?""")
-    private val bpmPattern = Regex("""\d{2,3}\s?bpm""", RegexOption.IGNORE_CASE)
+    private val pacePattern = Regex("""\b(\d{1,2}):(\d{2})(?:/km)?\b""", RegexOption.IGNORE_CASE)
+    private val bpmPattern = Regex("""\b(\d{2,3})\s?bpm\b""", RegexOption.IGNORE_CASE)
 
     /**
      * Absurd-length guard for the chat surface (PRD_COACH_CHAT F2). Real
@@ -34,6 +38,13 @@ object CoachResponseValidator {
      */
     const val MAX_TOTAL_CHARS = 2000
 
+    /** Structured analysis ceiling (ADR 0078 §2.5): longer falls back. */
+    const val MAX_ANALYSIS_CHARS = 2500
+    const val MAX_ANALYSIS_SECTION_CHARS = 600
+    const val MIN_ANALYSIS_SECTIONS = 3
+    const val MAX_ANALYSIS_SECTIONS = 4
+    const val MAX_FACTS_USED = 6
+
     /**
      * Tokens that only exist as metrics. The word boundary keeps "atl" out of
      * "atleta"/"atletas" and "ctl" out of "controle" (P-10), while still
@@ -42,6 +53,12 @@ object CoachResponseValidator {
     private val forbiddenTokens = listOf("vdot", "acwr", "tss", "trimp", "ctl", "atl", "tsb", "lthr", "vo2")
         .map { token -> token to Regex("""\b${Regex.escape(token)}\b""", RegexOption.IGNORE_CASE) }
     private val internalCodePattern = Regex("""\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b""")
+
+    /**
+     * The schema's action token is data, not prose. It must be one of the safe
+     * navigation/replan intents; anything else is a schema violation.
+     */
+    private val allowedActions = setOf("NONE", "ADJUST_WEEK", "MISSED_SESSION", "LESS_TIME")
 
     /**
      * Normalized (lowercase, no accents) tokens for the free-answer path.
@@ -122,10 +139,15 @@ object CoachResponseValidator {
 
     /**
      * [allowed] carries the typed facts the caller computed: minutes,
-     * percentages, distances, counts and decimals. An empty category means no
-     * number of that kind exists in the dossier; it is never an unchecked
-     * wildcard (COACH-10/U-1). The explain and review paths pass explicit sets;
-     * the free-answer path adds its own distances and counts.
+     * percentages, distances, counts, decimals, paces and heart rates. An
+     * empty category means no number of that kind exists in the dossier; it is
+     * never an unchecked wildcard (COACH-10/U-1). Pace and heart rate are only
+     * accepted when the cited facts carry the exact value (ADR 0078).
+     *
+     * [mode] selects the structured analysis contract: 3–4 sections, 2.500
+     * chars and mandatory `factsUsed` when a personal number is cited. [CHAT]
+     * keeps the existing bubble limits and behavior. [knownFactIds] is the set
+     * of packs sent in this turn; `factsUsed` must be a subset of it.
      *
      * [forbiddenCodes] bars the prompt's internal codes (observation kinds and
      * rule ids, e.g. `INTENSITY_ABOVE_EASY_TARGET`, `R-REVIEW-01`): the UI
@@ -137,54 +159,163 @@ object CoachResponseValidator {
         raw: CoachRawResponse,
         allowed: CoachNumberAllowList,
         forbiddenCodes: Set<String> = emptySet(),
+        mode: CoachAnswerMode = CoachAnswerMode.CHAT,
+        knownFactIds: Set<String> = emptySet(),
     ): CoachValidationResult {
-        if (raw.title.isBlank() || raw.body.isBlank()) {
-            return CoachValidationResult.Invalid("Título e corpo são obrigatórios")
+        val prose = proseText(raw)
+        val action = raw.suggestedAction?.trim()?.takeIf { it.isNotEmpty() }?.uppercase()
+        val factsUsed = raw.factsUsed.map { it.trim() }.distinct()
+        val reason = validateContract(raw, prose, mode, action, factsUsed, knownFactIds)
+            ?: invalidReason(prose, allowed, forbiddenCodes)
+        return if (reason != null) {
+            CoachValidationResult.Invalid(reason)
+        } else {
+            CoachValidationResult.Valid(
+                CoachResponse(
+                    title = raw.title.trim(),
+                    body = raw.body.trim(),
+                    bullets = raw.bullets.map { it.trim() }.filter { it.isNotEmpty() }.take(5),
+                    suggestedAction = action,
+                    sections = raw.sections.map { CoachSection(it.heading.trim(), it.text.trim()) },
+                    factsUsed = factsUsed,
+                ),
+            )
         }
-        if (raw.title.length + raw.body.length + raw.bullets.sumOf { it.length } > MAX_TOTAL_CHARS) {
-            return CoachValidationResult.Invalid("Resposta longa demais para o chat")
-        }
-        val combined = (
-            listOf(
-                raw.title,
-                raw.body,
-            ) + raw.bullets + listOfNotNull(raw.suggestedAction)
-            ).joinToString("\n")
-        val reason = invalidReason(combined, allowed, forbiddenCodes)
-        if (reason != null) return CoachValidationResult.Invalid(reason)
-        return CoachValidationResult.Valid(
-            CoachResponse(
-                title = raw.title.trim(),
-                body = raw.body.trim(),
-                bullets = raw.bullets.map { it.trim() }.filter { it.isNotEmpty() }.take(5),
-                suggestedAction = raw.suggestedAction?.trim()?.takeIf { it.isNotEmpty() },
-            ),
-        )
     }
+
+    /**
+     * Analysis entry point that enforces the ADR 0078 attribution rule: the
+     * allowed numbers come **only** from the packs the answer cites in
+     * `factsUsed`. A number that exists only in an un-cited pack is rejected,
+     * even when that pack travelled in the same turn.
+     */
+    fun validateWithFacts(
+        raw: CoachRawResponse,
+        facts: List<CoachFactPack>,
+        forbiddenCodes: Set<String> = emptySet(),
+    ): CoachValidationResult = validate(
+        raw = raw,
+        allowed = citedAllowList(
+            facts.filter { it.id in raw.factsUsed.map(String::trim).toSet() },
+        ),
+        forbiddenCodes = forbiddenCodes,
+        mode = CoachAnswerMode.ANALYSIS,
+        knownFactIds = facts.map { it.id }.toSet(),
+    )
+
+    private fun citedAllowList(facts: List<CoachFactPack>): CoachNumberAllowList = CoachNumberAllowList(
+        minutes = facts.flatMap { it.numbers.minutes }.toSet(),
+        percents = facts.flatMap { it.numbers.percents }.toSet(),
+        distancesKm = facts.flatMap { it.numbers.distancesKm }.toSet(),
+        counts = facts.flatMap { it.numbers.counts }.toSet(),
+        paces = facts.flatMap { it.numbers.paces }.toSet(),
+        heartRates = facts.flatMap { it.numbers.heartRates }.toSet(),
+    )
+
+    private fun validateContract(
+        raw: CoachRawResponse,
+        prose: String,
+        mode: CoachAnswerMode,
+        action: String?,
+        factsUsed: List<String>,
+        knownFactIds: Set<String>,
+    ): String? = listOfNotNull(
+        requiredFieldsReason(raw),
+        lengthReason(raw, mode),
+        actionReason(action),
+        factsReason(raw, prose, mode, factsUsed, knownFactIds),
+        analysisScopeReason(prose, mode),
+    ).firstOrNull()
+
+    private fun requiredFieldsReason(raw: CoachRawResponse): String? =
+        "Título e corpo são obrigatórios".takeIf { raw.title.isBlank() || raw.body.isBlank() }
+
+    private fun lengthReason(raw: CoachRawResponse, mode: CoachAnswerMode): String? {
+        if (mode == CoachAnswerMode.ANALYSIS) {
+            return analysisShapeReason(raw) ?: "Análise longa demais".takeIf {
+                proseCharCount(raw) > MAX_ANALYSIS_CHARS
+            }
+        }
+        return "Resposta longa demais para o chat".takeIf { proseCharCount(raw) > MAX_TOTAL_CHARS }
+    }
+
+    private fun actionReason(action: String?): String? =
+        "Ação sugerida desconhecida".takeIf { action != null && action !in allowedActions }
+
+    private fun factsReason(
+        raw: CoachRawResponse,
+        prose: String,
+        mode: CoachAnswerMode,
+        factsUsed: List<String>,
+        knownFactIds: Set<String>,
+    ): String? {
+        val unknown = factsUsed.firstOrNull { it !in knownFactIds }
+        return listOfNotNull(
+            "factsUsed contém id vazio".takeIf { raw.factsUsed.any { it.isBlank() } },
+            "Análise cita fatos demais".takeIf { factsUsed.size > MAX_FACTS_USED },
+            unknown?.let { "Análise cita fato desconhecido: $it" },
+            "Análise com número pessoal exige factsUsed".takeIf {
+                mode == CoachAnswerMode.ANALYSIS && factsUsed.isEmpty() && containsNumber(prose)
+            },
+        ).firstOrNull()
+    }
+
+    private fun analysisScopeReason(prose: String, mode: CoachAnswerMode): String? =
+        if (mode == CoachAnswerMode.ANALYSIS) freeAnswerReason(normalizedKeywordForm(prose)) else null
 
     /**
      * Free-answer path of the validator (ADR 0056 §2.2, refined by ADR 0057
      * and ADR 0063): every base rule still applies, and the response may only
-     * cite durations, distances, shares and counts already present in the
-     * current facts. A prescription verb dies with an uncovered number
-     * ("faça 6 repetições") or a structural change ("troque por descanso"),
-     * never for citing a planned duration ("os 40 min"). Medical/scope lexicon
-     * and memory promises are `Invalid`. Both paths share the same typed
-     * number allow-list; free-answer only adds its structural/medical rules.
+     * cite durations, distances, shares, counts, paces and heart rates already
+     * present in the current facts. A prescription verb dies with an uncovered
+     * number ("faça 6 repetições") or a structural change ("troque por
+     * descanso"), never for citing a planned duration ("os 40 min").
+     * Medical/scope lexicon and memory promises are `Invalid`. Both paths share
+     * the same typed number allow-list; free-answer only adds its
+     * structural/medical rules. Analysis mode keeps the same guardrails.
      */
     fun validateFreeAnswer(
         raw: CoachRawResponse,
         allowed: CoachNumberAllowList,
         forbiddenCodes: Set<String> = emptySet(),
+        mode: CoachAnswerMode = CoachAnswerMode.CHAT,
+        knownFactIds: Set<String> = emptySet(),
     ): CoachValidationResult {
-        val base = validate(raw, allowed, forbiddenCodes)
+        val base = validate(raw, allowed, forbiddenCodes, mode, knownFactIds)
         if (base is CoachValidationResult.Invalid) return base
-        val normalized = normalizedKeywordForm(
-            (listOf(raw.title, raw.body) + raw.bullets + listOfNotNull(raw.suggestedAction)).joinToString("\n"),
-        )
+        val normalized = normalizedKeywordForm(proseText(raw))
         val reason = freeAnswerReason(normalized) ?: return base
         return CoachValidationResult.Invalid(reason)
     }
+
+    private fun proseText(raw: CoachRawResponse): String = buildString {
+        appendLine(raw.title)
+        appendLine(raw.body)
+        raw.bullets.forEach { appendLine(it) }
+        raw.sections.forEach { section ->
+            appendLine(section.heading)
+            appendLine(section.text)
+        }
+    }
+
+    private fun proseCharCount(raw: CoachRawResponse): Int = raw.title.length + raw.body.length +
+        raw.bullets.sumOf { it.length } +
+        raw.sections.sumOf { it.heading.length + it.text.length }
+
+    private fun analysisShapeReason(raw: CoachRawResponse): String? {
+        if (raw.sections.size !in MIN_ANALYSIS_SECTIONS..MAX_ANALYSIS_SECTIONS) {
+            return "Análise exige de $MIN_ANALYSIS_SECTIONS a $MAX_ANALYSIS_SECTIONS seções"
+        }
+        if (raw.sections.any { it.heading.isBlank() || it.text.isBlank() }) {
+            return "Análise exige título e texto em cada seção"
+        }
+        if (raw.sections.any { it.text.length > MAX_ANALYSIS_SECTION_CHARS }) {
+            return "Seção da análise longa demais"
+        }
+        return null
+    }
+
+    private fun containsNumber(text: String): Boolean = CoachNumberPatterns.bareNumber.containsMatchIn(text)
 
     private fun freeAnswerReason(normalized: String): String? {
         val prescribes = prescriptionVerbs.any { (_, pattern) -> pattern.containsMatchIn(normalized) } &&
@@ -205,8 +336,9 @@ object CoachResponseValidator {
     /**
      * Any bare digit next to a prescription verb is a dose the model invented:
      * the unit ("40 min") is the minimum needed, and only when the motor
-     * planned it. Typed tokens (minutes, percents, distances) never count as a
-     * bare dose; an allowed count still cannot authorize "faça 6 repetições".
+     * planned it. Typed tokens (minutes, percents, distances, paces, bpm) never
+     * count as a bare dose; an allowed count still cannot authorize "faça 6
+     * repetições".
      */
     private fun hasPrescriptionNumber(normalized: String): Boolean {
         val typed = typedRanges(normalized)
@@ -219,6 +351,9 @@ object CoachResponseValidator {
         CoachNumberPatterns.minutes.findAll(text).forEach { add(it.range) }
         CoachNumberPatterns.percent.findAll(text).forEach { add(it.range) }
         CoachNumberPatterns.distanceKm.findAll(text).forEach { add(it.range) }
+        pacePattern.findAll(text).forEach { add(it.range) }
+        CoachNumberPatterns.bpmRange.findAll(text).forEach { add(it.range) }
+        bpmPattern.findAll(text).forEach { add(it.range) }
     }
 
     private fun invalidReason(combined: String, allowed: CoachNumberAllowList, forbiddenCodes: Set<String>): String? {
@@ -227,6 +362,8 @@ object CoachResponseValidator {
             ?.first
         val internalCode = internalCodePattern.find(combined)?.value
             ?: forbiddenCodes.firstOrNull { it.lowercase() in combined.lowercase() }
+        val inventedPace = invalidPace(combined, allowed)
+        val inventedHeartRate = invalidHeartRate(combined, allowed)
         val inventedMinutes = CoachNumberPatterns.minutes.findAll(combined)
             .map { it.groupValues[1].toInt() }
             .firstOrNull { it !in allowed.minutes }
@@ -238,11 +375,11 @@ object CoachResponseValidator {
             .firstOrNull { candidate -> allowed.distancesKm.none { abs(it - candidate) < 1e-6 } }
         val uncoveredNumber = uncoveredBareNumber(combined, allowed)
         return when {
-            pacePattern.containsMatchIn(combined) ->
-                "Resposta contém pace, que só o motor pode prescrever"
+            inventedPace != null ->
+                "Resposta contém pace não verificado: $inventedPace"
 
-            bpmPattern.containsMatchIn(combined) ->
-                "Resposta contém FC, que só o motor pode prescrever"
+            inventedHeartRate != null ->
+                "Resposta contém FC não verificada: $inventedHeartRate bpm"
 
             forbidden != null -> "Resposta contém métrica proibida: $forbidden"
 
@@ -262,9 +399,32 @@ object CoachResponseValidator {
     }
 
     /**
+     * A pace is valid only when its exact seconds-per-kilometre value is in the
+     * cited facts. Without a facts-backed entry, the old prohibition remains.
+     */
+    private fun invalidPace(text: String, allowed: CoachNumberAllowList): String? =
+        pacePattern.findAll(text).firstOrNull { match ->
+            val minutes = match.groupValues[1].toInt()
+            val seconds = match.groupValues[2].toInt()
+            seconds !in 0..59 || (minutes * 60 + seconds) !in allowed.paces
+        }?.value
+
+    private fun invalidHeartRate(text: String, allowed: CoachNumberAllowList): Int? {
+        CoachNumberPatterns.bpmRange.findAll(text).forEach { match ->
+            val low = match.groupValues[1].toInt()
+            val high = match.groupValues[2].toInt()
+            if (low !in allowed.heartRates) return low
+            if (high !in allowed.heartRates) return high
+        }
+        return bpmPattern.findAll(text).firstOrNull { match ->
+            match.groupValues[1].toInt() !in allowed.heartRates
+        }?.groupValues?.get(1)?.toInt()
+    }
+
+    /**
      * Any bare number the answer cites must be an allowed count (integer) or
      * an allowed decimal. Numbers that belong to a typed token (minutes,
-     * percent, distance) are already checked by their own category.
+     * percent, distance, pace, bpm) are already checked by their own category.
      */
     private fun uncoveredBareNumber(text: String, allowed: CoachNumberAllowList): String? {
         val typed = typedRanges(text)

@@ -1,6 +1,63 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 04/12/2026 (ADR 0078: Coach com leitura ampliada; F1 planejada)
+**Atualizado:** 04/12/2026 (Coach F1a de domínio concluída; ADR 0079 de clima documentado; próximas: F1b e P2-07a)
+
+## Sessão 2026-12-04 — P2-07: clima como contexto ambiental (ADR 0079, docs-only)
+
+**Objetivo:** documentar se o clima da cidade deve entrar no motor e planejar a
+implementação em fatias antes de tocar em código.
+
+### Concluído
+
+- **ADR 0079** (`docs/adr/0079-weather-context.md`): clima é contexto ambiental, não métrica de carga; não entra em TRIMP/CTL/ATL/ACWR, prontidão ou plano semanal. A P2-07a usa Open-Meteo com opt-in para pré-preencher o calor do check-in e mantém o motor em `daily-prescription-v9`; a P2-07b documenta o `HeatSignal` automático com fonte/proveniência e a P2-07c a calibração histórica.
+- **Plano** (`docs/PLANO_P2_07_CLIMA.md`): decisões fechadas, contrato do Open-Meteo, `weather_snapshots` (schema v24), catálogo de cidades/coordenadas, janela do treino, threshold `T > 26 °C || ponto de orvalho > 20 °C`, estados de UI, privacidade, testes e fatias A1–A8/B1–B6/C1–C5.
+- **Decisões do usuário:** opt-in explícito default off; autorreporte vence a previsão; pré-preencher em vez de automatizar na primeira fatia; Room com snapshots; Open-Meteo (free não comercial, CC BY 4.0) como provedor.
+- **Ciência:** `EV-MANTZIOS-2022` e `EV-ACSM-2023` adicionados ao catálogo; `R-PLAN-07` continua `LIMITED`; WBGT fica fora do v1.
+- **Docs:** `PRODUCT.md` v1.6 com clima como contexto da Fase 2, `PRD_COACH_CORRIDA.md` FR-017/BL-031 reconciliados com P2-07a, `ROADMAP.md` P2-07 dividido em a/b/c, `DECISIONS.md` revisão 2.10 e linha do ADR 0079.
+- Nenhum código, schema, motor, regra científica aplicada ou dependência alterados; nenhum dado real no diff. `spotlessMiscCheck` verde; os demais gates não foram executados porque a sessão é docs-only. A sessão paralela do Coach F1a segue registrada abaixo.
+
+### Pendente
+
+- **P2-07a:** catálogo de cidades/coordenadas, modelo/DAO/migração v24, cliente Open-Meteo, repositório/cache, opt-in no Perfil/Dados, card no Hoje e pré-preenchimento do check-in.
+- **P2-07b:** `HeatSignal` automático, `daily-prescription-v10`, precedência, proveniência, hash por classe, override de esteira.
+- **P2-07c:** Open-Meteo Historical, calibração descritiva e fato read-only no Coach.
+- Validação no aparelho do usuário 0: opt-in off/on, offline, pré-preenchimento, override, troca de cidade e virada de dia.
+
+### Próximo
+
+1. A1: `CityCatalog` + coordenadas no onboarding + fallback legado.
+2. A2: `weather_snapshots` e migração 23→24.
+3. A3/A4: cliente Open-Meteo + repositório/cache.
+4. A5–A7: opt-in, card do Hoje e pré-preenchimento do check-in.
+5. A8: docs/gates e validação no aparelho; só então P2-07b.
+
+## Sessão 2026-12-04 — Coach F1a: domínio da análise da última corrida (ADR 0078)
+
+**Objetivo:** implementar a metade pura da F1 — pacotes de fatos, splits, análise determinística, parser e validador — sem Android/Room/Hilt/rede/UI, sem schema, motor ou ciência.
+
+### Concluído
+
+- **Pacotes de fatos:** `CoachAnswerMode`, `CoachFactKind`, `CoachFactSensitivity`, `CoachFactNumbers` (minutos, %, km, contagens, paces em s/km e FC em bpm), `CoachFactPack` com ID estável e `CoachSection`; `fromText` extrai todo número impresso e `toAllowList` alimenta o validador.
+- **Splits:** `RunSplitCalculator` puro usa laps quando cobrem ≥98% da distância, senão integra samples por velocidade (esteira, sem GPS) ou haversine; escala para a distância gravada quando o desvio é ≤25%; a última parcial é marcada; FC/elevação só quando existem; sem dados → lista vazia + `SPLITS`.
+- **Análise:** `CoachRunInput` + `CoachRunAnalysisCalculator` produzem `CoachRunAnalysis`/`CoachRunHalves` com duração, distância, pace médio/melhor (parciais completas), FC média/máx, cadência, elevação, parciais, metades/variação, comparação, insights (reuso de `ActivityInsightsCalculator`), prontidão/check-in, próximo treino e `missing`; `wentWell`/`watch`/`applyNext` são fallback determinístico, sem regra nova.
+- **Pacote da corrida:** `CoachRunAnalysisPackBuilder` gera texto compacto com `EXECUTADO` × `ALVO`, parciais, metades, comparação, prontidão, check-in, próximo treino e dados ausentes; sem data com dígitos, GPS, nome, arquivo ou samples; todo número entra em `CoachFactNumbers`.
+- **Parser:** `ANALYZE_LAST_RUN` reconhece "analisa/avalia/como foi + última corrida/último treino/atividade" e "analisa a corrida de hoje/ontem" (com `dayOffset`); não confunde com `ASK_SESSION`/`ASK_REVIEW`; comparação de duas corridas ou dia específico → `ASK_CLARIFY`; "avalia meu treino" mantém o caminho aberto existente.
+- **Validador:** `CoachNumberAllowList.paces/heartRates`; `CoachAnswerMode.ANALYSIS` com 3–4 seções, 600 chars/seção, 2.500 no total e `factsUsed` obrigatório com número pessoal; IDs desconhecidos inválidos; `validateWithFacts` monta o allow-list só dos pacotes citados; ação sugerida restrita a `NONE`/`ADJUST_WEEK`/`MISSED_SESSION`/`LESS_TIME`; médico, prescrição estrutural, código interno e memória seguem barrados; CHAT mantém o comportamento.
+- **Ponte de compilação:** `CoachViewModel.route` ganhou o ramo `ANALYZE_LAST_RUN` apontando para o dossiê aberto existente até a F1b; nenhuma UI/card ou chamada de análise foi implementada.
+- **Testes:** 5 arquivos de domínio novos + extensões em `FreeInputParserTest` e no validador; domínio 1.526, app 1.940, data 246, model 41 (3.753 no total), 0 falhas. Inclui splits por laps/samples/esteira/GPS, parcial final, ausência de FC/elevação, metades/deriva, corrida livre, pack sem data/GPS, invariante "todo número impresso está no allow-list", parser e os casos ANALYSIS do validador.
+- **Gates:** `:core:domain:test`, `spotlessCheck`, `check` (3m04s; inclui detekt, lint e `koverVerify`) e `:app:assembleDebug` verdes. O primeiro `check` caiu em um crash interno do lint em `NavigationTest.kt` (FIR, alheio ao diff); `:app:lintDebug` e o `check` seguinte passaram. Na última passagem, o `spotlessMiscCheck` acusou apenas o `docs/adr/0079-weather-context.md` não rastreado (trabalho paralelo, não tocado); `spotlessKotlinCheck`, `check -x spotlessMiscCheck`, `koverVerify` e `assembleDebug` verdes.
+- Sem dependência nova, schema, migração, motor, ciência ou dado real.
+
+### Pendente
+
+- **F1b:** `CoachLastRunSource`/`RoomCoachLastRunSource`, extensão de `CoachFreeAnswerPrompt`/`HttpCoachApi.parse` para `mode`/`facts`/`sections`/`factsUsed`, `SYSTEM_RUN_ANALYSIS` no proxy, `answerLastRunAnalysis` + cache/fallback no ViewModel e remoção da ponte.
+- **F1c:** card determinístico, oferta de corrida nova, consentimento v4 e toggle de análise automática.
+- **F1d:** eval de 30 cenários e validação no S24 com token.
+
+### Próximo
+
+1. Pedir autorização e implementar a F1b (dados + contrato + proxy + ViewModel).
+2. F1c (UI/consentimento v4) e F1d (eval/aparelho).
 
 ## Sessão 2026-12-04 — Coach: leitura ampliada e fala livre (ADR 0078, docs-only)
 
