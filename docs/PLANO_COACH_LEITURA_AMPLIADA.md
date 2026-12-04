@@ -1,6 +1,6 @@
 # Plano técnico — Coach com leitura ampliada
 
-**Versão:** 0.2 · **Data:** 04/12/2026 · **Status:** F1a (domínio) concluída; F1b–F1d pendentes
+**Versão:** 0.3 · **Data:** 04/12/2026 · **Status:** F1a (domínio) e F1b (dados/contrato/proxy/ViewModel) concluídas; F1c–F1d pendentes
 **Fonte de verdade:** `docs/adr/0078-coach-read-only-data-and-open-voice.md` + código
 **Escopo da F1:** análise da última corrida com card determinístico, narrativa de IA,
 consentimento v4 e números verificados. Sem schema, sem motor, sem ciência.
@@ -58,7 +58,7 @@ F1 não depende dessa escolha.
 FreeInputParser → ANALYZE_LAST_RUN
         │
         ▼
-CoachViewModel.answerLastRunAnalysis()
+CoachRunAnalysisFlow.answer() — ViewModel
         │
         ├── RoomCoachLastRunSource (somente leitura)
         │     ├── última corrida (ActivityRepository)
@@ -292,6 +292,8 @@ Implementação `RoomCoachLastRunSource`:
 - `CoachNextSource`/`GetTodayDecision` para o próximo treino;
 - `TimeProvider` para hoje/fuso.
 
+**Implementação F1b:** `RoomCoachLastRunSource` lê check-ins, métricas, atividades e execuções em uma única emissão de `CoachSignalsSource`; abre a atividade escolhida com `ActivityRepository.openActivity`; usa `GetSessionComparison` para a comparação e `CoachNextSource` para o próximo treino. `CoachLastRunData.toRunInput()` leva laps/samples apenas para o cálculo de splits no aparelho — o `CoachFactPack` não recebe nome, device, arquivo, GPS nem timestamps UTC.
+
 ### 5.2 Regras de seleção
 
 - considerar só corrida/esteira (`RUNNING`, `TREADMILL`), não lixo/trilha;
@@ -318,7 +320,7 @@ Implementação `RoomCoachLastRunSource`:
 
 `CoachViewModel.sendFreeText`:
 
-- `ANALYZE_LAST_RUN` → `answerLastRunAnalysis(question)`:
+- `ANALYZE_LAST_RUN` → `CoachRunAnalysisFlow.answer(parsed, exchangeId, noRunHash)`:
   - carrega `CoachLastRunSource.load()`;
   - se `null` → resposta determinística “não encontrei uma corrida recente” +
     CTA “Importar corrida”;
@@ -333,6 +335,13 @@ Implementação `RoomCoachLastRunSource`:
   `run|...`; a dedupe `(origin, inputsHash)` evita duplicar a mesma análise;
 - fallback não persiste (regra atual);
 - revogar consentimento bloqueia a chamada e limpa a thread.
+
+**Implementação F1b:** o fluxo vive em `CoachRunAnalysisFlow` para manter o
+`CoachViewModel` sob o limite do detekt; ele carrega a corrida, monta o pacote,
+chama o `free-answer`, valida com `validateWithFacts` e publica/persiste só o
+`ANSWER` válido. Sem corrida há resposta determinística com CTA; falha ou
+resposta inválida vira `Fallback` efêmero. Revogar também limpa o cache em
+memória.
 
 Sem schema novo: o card é derivado; o turno guarda só o texto validado. Se
 quisermos persistir `factsUsed` no histórico, será uma coluna nullable em
@@ -426,6 +435,11 @@ Novo `SYSTEM_RUN_ANALYSIS` (ou bloco dentro de `SYSTEM_FREE_ANSWER` quando
 - “Máximo 2.500 caracteres; 3 seções; JSON válido.”
 
 `recentTurns` continua como histórico do dia; não substitui fatos.
+
+**Implementado na F1b:** `SYSTEM_RUN_ANALYSIS` é escolhido quando
+`kind=free-answer` e `mode=ANALYSIS`; `buildOpenRouterBody`/`buildDeepSeekBody`
+aplicam o prompt efetivo. Testes em
+`infra/coach-proxy/src/test/kotlin/com/meucoach/proxy/RunAnalysisPromptTest.kt`.
 
 ### 7.3 Resposta
 
@@ -562,6 +576,12 @@ copy de que usa a IA após cada corrida nova e pode ser desligado.
   formato antigo; JSON inválido.
 - `CoachFreeAnswerPromptTest`: `ANALYSIS` exige `facts`; `CHAT` continua.
 
+**F1b:** os três arquivos existem com os casos acima; o teste da fonte também
+cobre esteira/outros esportes e o invariante de que o pacote não carrega
+device, arquivo, GPS ou timestamp UTC. O proxy tem
+`RunAnalysisPromptTest` (6 casos) cobrindo modo, red line, segurança, legado e
+DeepSeek.
+
 ### 9.3 App/UI
 
 - `CoachViewModelTest`: intenção → análise; sem corrida; consentimento v3→v4;
@@ -609,11 +629,13 @@ copy de que usa a IA após cada corrida nova e pode ser desligado.
 
 ### F1b — Dados e contrato
 
-1. `CoachLastRunSource` + `RoomCoachLastRunSource` + teste de banco.
-2. Extensão de `CoachFreeAnswerPrompt`/`HttpCoachApi`/parser.
-3. Prompt `SYSTEM_RUN_ANALYSIS` no proxy + testes.
-4. `CoachViewModel.answerLastRunAnalysis` + cache + fallback.
-5. Testes de API/VM.
+**Status:** concluída em 04/12/2026 (fonte Room, `mode`/`facts`, `sections`/`factsUsed`, `SYSTEM_RUN_ANALYSIS`, `CoachRunAnalysisFlow` com cache/fallback e testes verdes; a UI/consentimento v4 fica na F1c).
+
+1. `CoachLastRunSource` + `RoomCoachLastRunSource` + teste de banco. ✅
+2. Extensão de `CoachFreeAnswerPrompt`/`HttpCoachApi`/parser. ✅
+3. Prompt `SYSTEM_RUN_ANALYSIS` no proxy + testes. ✅
+4. `CoachRunAnalysisFlow.answer` + cache + fallback. ✅
+5. Testes de API/VM. ✅
 
 ### F1c — UI e consentimento
 

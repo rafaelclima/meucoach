@@ -1,6 +1,33 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 04/12/2026 (Coach F1a de domínio concluída; P2-07a A1+A2 implementadas — catálogo de cidades e schema v24; próximas: F1b e P2-07a A3/A4)
+**Atualizado:** 04/12/2026 (Coach F1b de dados/contrato/proxy concluída; P2-07a A1+A2 implementadas; próximas: F1c e P2-07a A3/A4)
+
+## Sessão 2026-12-04 — Coach F1b: dados, contrato, proxy e ViewModel (ADR 0078)
+
+**Objetivo:** ligar a análise da última corrida de ponta a ponta no app — fonte Room somente leitura, contrato HTTP com `mode`/`facts`/`sections`/`factsUsed`, prompt de análise no proxy e orquestração no ViewModel — sem UI/card, sem consentimento v4, sem schema, motor, ciência ou dependência nova.
+
+### Concluído
+
+- **Fonte:** `CoachLastRunSource`/`RoomCoachLastRunSource` leem `CoachSignalsSource` + `ActivityRepository` + plano/prescrição + `GetSessionComparison` + `CoachNextSource` + `TimeProvider`; escolhem a corrida/esteira mais recente, ignoram a lixeira, preferem a vinculada à sessão no mesmo dia e caem na mais recente; corrida de outra semana busca a semana correspondente; sem sessão = corrida livre; sem corrida = `null`. `CoachLastRunData.toRunInput()` leva laps/samples só para o cálculo on-device; o pacote não carrega nome, device, arquivo, GPS nem timestamps UTC.
+- **Prompt/API:** `CoachFreeAnswerPrompt` ganhou `mode` (default CHAT) e `facts` (default vazio); ANALYSIS exige ≥1 pacote. `HttpCoachApi.payload` envia `mode` e `facts` (id, kind, text, numbers, sensitivity, sourceLabel) mantendo `allowed*`; `parse` aceita `sections`/`factsUsed` e o formato antigo `title/body/bullets`, e rejeita seções/fatos malformados com `IOException` (fallback).
+- **Proxy:** `SYSTEM_RUN_ANALYSIS` é escolhido quando `kind=free-answer` e `mode=ANALYSIS`; exige responder só dos pacotes citados em `factsUsed`, separa ALVO × EXECUTADO, permite pace/FC/distância/duração/RPE/parciais dos fatos, impõe `title/body/sections/factsUsed/suggestedAction`, 3 seções, 2.500 caracteres, `ADJUST_WEEK` só com confirmação e mantém as proibições de diagnóstico/nutrição/musculação/código interno. `buildOpenRouterBody`/`buildDeepSeekBody` usam o prompt efetivo.
+- **ViewModel:** `CoachRunAnalysisFlow` concentra a fatia; o ramo `ANALYZE_LAST_RUN` deixou a ponte e agora carrega a corrida, calcula `CoachRunAnalysis`, monta o pacote, chama `free-answer` com `mode=ANALYSIS`, valida com `validateWithFacts` e só publica/persiste `ANSWER` válido. Sem corrida → resposta determinística com CTA de importação; falha/inválido → fallback determinístico efêmero (não persiste). Cache em memória `run|{activityId}|{prescriptionId}|{engineVersion}|{promptVersion}`, `inputsHash` estável e dedupe por `(origin, inputsHash)`; `recentTurns` do dia seguem no payload; revogar limpa a thread e o cache e bloqueia a chamada em voo.
+- **Testes:** `RoomCoachLastRunSourceTest` (8: última, lixeira, vínculo, corrida livre, semana anterior, sem corrida, esteira/outros esportes e pacote sem device/GPS/arquivo); `CoachApiTest` (+6: payload, sections/factsUsed, envelope, legado, inválidos); `CoachFreeAnswerPromptTest` (3); `CoachViewModelTest` (+7: intenção, sem corrida, cache, fallback inválido/rede, revogação em voo, recentTurns); `RunAnalysisPromptTest` (6). Domínio 1.529, app 1.940 (sem a classe paralela), data 256, model 51, proxy 44; 0 falhas na suíte executada.
+- **Gates:** `:core:domain:test`, `:app:assembleDebug`, `spotlessKotlinCheck`, `spotlessMiscCheck` e proxy tests verdes; `check -x spotlessMiscCheck` e depois `check` completo (com o subconjunto de app) verdes, incluindo detekt, lint e `koverVerify` de domain/data/app. A suíte `:app:testDebugUnitTest` completa tem 1 falha alheia ao diff em `OnboardingValidatorTest` ("keeps legacy coordinates…"), do trabalho paralelo de clima já commitado (`ab80596`); os 1.956 demais testes do app passam. A execução com um init script temporário excluindo só essa classe (fora do repo) ficou verde em 1.940 testes.
+- Sem dependência nova, schema, migração, motor, ciência ou dado real. O consentimento continua v3; v4, card, oferta, toggle e análise automática ficam para F1c.
+
+### Pendente
+
+- **F1c:** `CoachConsentStore` v4 + copy, `CoachRunAnalysisCard`, oferta de corrida nova, `CoachNewRunStore` e toggle de análise automática, testes/goldens/200%/TalkBack.
+- **F1d:** eval de 30 cenários e validação no S24 com token.
+- **Decisão de fatia:** o parser já reconhece “corrida de hoje/ontem” com `dayOffset`, mas a fonte F1b carrega a última corrida; honrar o dia explícito fica para a F1c/F4, se for mantido no produto.
+- **Suíte completa:** a falha de `OnboardingValidatorTest` do clima precisa ser corrigida no trabalho paralelo para o `:app:testDebugUnitTest` ficar 100% verde.
+
+### Próximo
+
+1. Pedir autorização e implementar a F1c (UI/consentimento v4).
+2. F1d (eval/aparelho).
+3. P2-07a A3/A4 em paralelo, sem tocar nos arquivos do Coach.
 
 ## Sessão 2026-12-04 — P2-07a A1+A2: catálogo de cidades e cache de clima (schema v24)
 
