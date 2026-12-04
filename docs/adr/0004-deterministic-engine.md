@@ -1,6 +1,9 @@
 # ADR-0004 — Motor determinístico, sem LLM no caminho crítico
 
 **Status:** Aceito · **Data:** 27/10/2026
+**Emendado parcialmente por:** ADR 0078 (04/12/2026) — o LLM pode ler e
+analisar dados locais por uma API read-only; continua proibido de decidir
+carga, pace ou plano.
 
 ## Contexto
 

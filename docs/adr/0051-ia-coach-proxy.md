@@ -1,6 +1,9 @@
 # ADR 0051 — Proxy do IA Coach (OpenRouter atrás de proxy stateless)
 
 **Status:** Aceito e implementado em 2026-11-18 (IA Coach F1/F4 + 3.2; memória local no ADR 0052).
+**Emendado parcialmente por:** ADR 0078 (04/12/2026) — o proxy continua
+stateless, mas o Coach pode enviar pacotes de fatos read-only e a resposta
+declara `factsUsed`; a chave e a cadeia de modelos não mudam.
 **Data:** 2026-11-18
 **Escopo:** `infra/coach-proxy/`, `core/data/coach/CoachApi`, `AppModule`,
 `CoachConsentStore`, `CoachViewModel`, `docs/PRD_IA_COACH.md`.

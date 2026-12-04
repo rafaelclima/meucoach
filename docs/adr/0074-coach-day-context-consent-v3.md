@@ -1,6 +1,9 @@
 # ADR 0074 — Contexto do dia no Coach e consentimento v3
 
 **Status:** Aceito e implementado em 01/12/2026 (Fase 2: thread do dia + contexto + parser conversacional).
+**Emendado parcialmente por:** ADR 0078 (04/12/2026) — consentimento v4 cobre
+pacotes de fatos read-only (corrida completa, plano, prescrições, saúde e guia);
+o contexto do dia e o histórico continuam válidos.
 **Data:** 2026-12-01
 **Escopo:** `core:domain/coach` (parser + `ChatTurns` + `CoachFreeAnswerPrompt`/`CoachRecentTurn`),
 `core:data/coach` (payload), `infra/coach-proxy` (histórico como mensagens),

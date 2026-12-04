@@ -1,6 +1,6 @@
 # PRD — IA Coach de Corrida (MVP)
 
-**Versão:** 0.4 · **Data:** 01/12/2026 · **Status:** MVP + conversa aberta + Coach v4 + Fase 2 (thread do dia, histórico por dia, contexto com consentimento v3, parser SMALL_TALK/ACK) + DeepSeek live no proxy (eval pendente) + ADR 0074
+**Versão:** 0.5 · **Data:** 04/12/2026 · **Status:** MVP + conversa aberta + Coach v4 + Fase 2 (thread do dia, histórico por dia, contexto com consentimento v3, parser SMALL_TALK/ACK) + DeepSeek live no proxy (eval pendente) + ADR 0074 + **ADR 0078 (leitura ampliada, consentimento v4; F1 em planejamento)**
 **Visão base:** `docs/VISAO_PRODUTO_IA_COACH_CORRIDA.md` · **Fonte verdade:** código + `SPORTS_SCIENCE.md`
 **MVP decidido:** 3.1 explicar semana + 3.2 revisão semana anterior + 3.3 replanejar imprevisto
 
@@ -21,8 +21,8 @@
 | 11 | Retenção/região | **Risco aceito:** MVP sem declarar retenção/região (PRODUCT §8 já declara VPS EUA p/ sync, mas não p/ IA) |
 | 12 | Sensíveis | Só bloqueio de conteúdo (sem diagnóstico, sem replanejar por cima de dor/doença) |
 | 13 | Módulo | Sugestão técnica: manter `domain` puro; rede/persistência em `data`, UI em `app` |
-| 14 | Contrato | IA só reescreve texto do motor; replanejo via motor existente + confirmação |
-| 15 | Validação | Schema + fallback: barra número fora do plano/prescrição, cai p/ copy determinística |
+| 14 | Contrato | **Emendado pelo ADR 0078 (04/12/2026):** a IA lê e narra fatos do motor por API read-only (`factsUsed`); não decide carga, pace ou plano; replanejo via motor existente + confirmação |
+| 15 | Validação | Schema + fallback: barra número fora dos fatos citados; pace/FC só verificados e rotulados (alvo × executado); cai p/ copy determinística |
 | 16 | Persistência | Room **v22** (`chat_turns`: conversa/resumo/memória), com migrações explícitas 1→22, TTL de 90/180 dias (§10), export/delete; as tabelas v19 são históricas (ADR 0055) |
 | 17 | UX | Nova aba central `Coach`; `Perfil` realocado; histórico + conversa desde MVP |
 | 18 | Tom | pt-BR treinador sem culpa |
@@ -61,7 +61,7 @@ Fora do MVP (pós-MVP):
 - `domain` continua puro: `CoachPromptBuilder` (puro, monta JSON minimizado) + `CoachResponseValidator` (puro, barra número alucinado) + `CoachMemorySummarizer` (puro, define campos do resumo; pós-MVP — o MVP persiste a narrativa validada da revisão).
 - `data`: `CoachRepository` + `CoachApi` (HTTP nativo para o proxy VPS) + Room **v22** (`chat_turns`, tabela única desde a v21; `origin` nullable na v22 para `YOU`) + migrações explícitas 1→22, sem `fallbackToDestructiveMigration`. As tabelas v19 `coach_messages`/`coach_summaries` são históricas e foram removidas na 20→21 (ADR 0055).
 - `app`: `CoachViewModel` (gate `HealthSyncGate`-like p/ IA, cache por `inputsHash`), navegação com aba central `Coach` e `Perfil` fora da barra (avatar no Hoje + engrenagem global).
-- Motor autoridade: explicação usa `rationale`/`ruleIds` existentes; replanejo chama `EvaluateReplan`/`ApplyReplan` existentes; IA nunca emite `ruleId` novo.
+- Motor autoridade: explicação usa `rationale`/`ruleIds` existentes; replanejo chama `EvaluateReplan`/`ApplyReplan` existentes; IA nunca emite `ruleId` novo. Com o ADR 0078, a IA também pode ler pacotes de fatos somente leitura, analisar a prescrição e narrar com `factsUsed`; ela não decide carga, pace ou plano.
 - Prompt: system com proibições (sem diagnóstico, sem nutrição/musculação, dado ausente=null, estimativa só textual) + JSON de entrada minimizado + saída em schema fechado `{title, body, bullets[], suggestedAction?}`.
 - Fallback: timeout/erro/schema inválido → exibe copy determinística atual, sem quebrar Hoje.
 
@@ -74,7 +74,7 @@ Fora do MVP (pós-MVP):
 ## 5. Guardrails / segurança
 
 - Porteira local + pós-validação (fail-closed): bloqueia diagnóstico, prescrição de musculação/nutrição (exceto hidratação estática) e sintomas/condições de alerta. Pergunta digitada sobre dor, lesão, doença, arritmia, palpitação, aperto no peito, desmaio ou falta de ar vira `OUT_OF_SCOPE` **antes da rede**, com CTA “registre no check-in do Hoje e procure avaliação profissional”; não há diagnóstico nem promessa de resposta aberta. "Valeu"/"obrigado"/"bom dia"/"ok" viram `SMALL_TALK`/`ACK` locais, sem rede e sem recusa médica; "não entendi" vira `ASK_CLARIFY`; follow-up curto ("e amanhã?") usa o contexto da sessão (Fase 2, ADR 0074). No check-in, dor ≥3/lesão/doença continuam registrando `ILLNESS_OR_INJURY` e interrompem o treino; o Coach não replaneja por cima.
-- Números: qualquer pace/FC/carga/volume/VDOT na resposta que não exista no input → resposta descartada, fallback determinístico.
+- Números: qualquer pace/FC/carga/volume/VDOT na resposta que não exista nos fatos citados em `factsUsed` → resposta descartada, fallback determinístico. Pace/FC podem aparecer na prosa quando existirem no pacote de fatos e forem rotulados como alvo ou executado (ADR 0078); siglas técnicas e códigos internos continuam proibidos.
 - Estimativa permitida: só texto qualitativo ("parece que a rotina apertou") com marcador `estimativa`; números nunca estimados.
 - Timeouts (decisão 8): explain/review 45 s no app (conexão 10 s), `free-answer` 25 s no app e 18 s por modelo/20 s de orçamento no proxy; sem retry automático, com fallback determinístico e retry manual por exchange.
 - Privacidade: opt-in explícito; payload minimizado (sem GPS/nome); revogar apaga `chat_turns`; export inclui `chat_turns`; risco retenção/região registrado como aceito. Desde o consentimento v2 (ADR 0063), a pergunta digitada é enviada ao proxy somente após a porteira local e com um dossiê de fatos do motor; nome, GPS e timestamps exatos **do app** continuam fora. A emenda de 25/11 inclui só o resumo do executado do dia ou da última sessão concluída (duração, distância, RPE, evidência e veredictos) e a prescrição que ajustou o dia executado (plano × prescrição), sem arquivo bruto e sem pace/FC em prosa; os allow-lists cobrem todo número impresso pelo dossiê. Desde o consentimento v3 (ADR 0074), o `free-answer` leva ainda os últimos 4 turnos do dia (`recentTurns`, sanitizados, ≤500 chars, nunca dias anteriores) como mensagens de chat; sem nome e sem mapa.
@@ -157,3 +157,36 @@ Regras:
   treinos, perfil, check-ins ou métricas.
 - Quando a memória for usada em prompt (pós-MVP), ela será apenas contexto de
   copy: todo texto volta ao validador e nenhum número nasce dela.
+
+## 11. Leitura ampliada do Coach (ADR 0078) — 04/12/2026
+
+O Coach deixa de receber apenas um dossiê fixo e passa a ter uma **API de
+leitura local somente leitura**, por pacotes de fatos. O modelo pede o que
+precisa; o app busca no Room, minimiza e entrega. O motor continua decidindo
+treino, carga, pace e plano.
+
+- **Camadas:** motor decide; app lê (`CoachFactPack`); IA fala (análise,
+  explicação, dicas de execução e sugestão de ação segura).
+- **Pacotes iniciais:** atividade completa (parciais, pace/FC, elevação,
+  cadência, comparação), lista de atividades, semana, prescrição, execução,
+  prontidão/check-in, progresso/revisão, prova/ciclo, explicação de regra e
+  guia do app.
+- **Validação:** a resposta declara `factsUsed`; o validador monta os números
+  permitidos só dos pacotes citados. Pace/FC são permitidos quando verificados
+  e rotulados (alvo × executado). Códigos internos, diagnóstico,
+  nutrição/musculação e prescrição estrutural nova continuam barrados.
+- **Dois modos:** intenção conhecida usa um pacote determinístico e uma
+  chamada; pergunta aberta usa dois passes JSON (F4). Tool calling nativo só é
+  reavaliado depois do eval da F4.
+- **Postura ativa:** após uma corrida nova, o Coach mostra o card determinístico
+  e oferece a análise; a narrativa automática é um toggle com limite de 1 por
+  atividade e 3 por dia. Sem corrida nova, o primeiro paint continua sem IA.
+- **Consentimento v4:** cobre corridas, plano, prescrições, check-in, sono,
+  RHR, HRV, SpO2, provas, revisões, calibração e guia. Nome, GPS, arquivo bruto
+  e timestamps UTC exatos continuam fora; o proxy segue stateless e sem log de
+  payload. Revogar apaga `chat_turns` e bloqueia chamadas.
+- **Sem escrita:** nenhuma ferramenta altera plano, conclusão, check-in ou
+  perfil. Ajustes continuam no `ReplanController`, com diff, confirmação e undo.
+- **F1:** análise da última corrida. Plano em
+  `docs/PLANO_COACH_LEITURA_AMPLIADA.md`; a implementação começa pelo domínio
+  (pacotes, parciais, análise, validador) e segue para dados, UI e eval.

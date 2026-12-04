@@ -1,6 +1,9 @@
 # ADR 0063 — Conversa aberta do Coach com fatos fechados
 
 **Status:** Aceito e implementado em 24/11/2026.
+**Emendado parcialmente por:** ADR 0078 (04/12/2026) — o dossiê fixo evolui
+para pacotes de fatos read-only e o validador passa a usar `factsUsed`, com
+pace/FC verificados; a conversa aberta e a autoridade do motor continuam.
 **Data:** 2026-11-24
 **Escopo:** `core:domain/coach` (parser + validador + `CoachOpenAnswer`),
 `CoachViewModel`, `HttpCoachApi`, consentimento local, prompts do proxy.

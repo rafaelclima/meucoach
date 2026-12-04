@@ -1,6 +1,6 @@
 # ARCHITECTURE.md — MeuCoach
 
-**Versão:** 1.16 · **Data:** 27/11/2026 · **Reconciliação:** visão de ciclo e prova (ADR 0072) — projeção somente leitura em `core:domain/cycle`, 6 semanas ou até a prova, descarga confirmada/condicional e sheet no Hoje/Perfil; sem schema, migração ou bump de motor (`weekly-plan-v12`/`daily-prescription-v9`/`macro-plan-v2` inalterados). A reconciliação anterior (ADR 0071) — vocabulário, voz e gate de conteúdo — e a do ADR 0070 — janela semanal, prévia de domingo e lembretes — seguem vigentes.
+**Versão:** 1.17 · **Data:** 04/12/2026 · **Reconciliação:** ADR 0078 — Coach com leitura ampliada e fala livre: pacotes de fatos somente leitura, validação por `factsUsed`, pace/FC verificados e consentimento v4; a F1 é a análise da última corrida e não muda motor, schema ou ciência. A reconciliação anterior (ADR 0072) — visão de ciclo e prova — e as anteriores (ADR 0071/0070) seguem vigentes.
 
 ## 1. Restrições e forças
 
@@ -177,6 +177,8 @@ Hoje (um card) ──► CompleteSession ──► SessionExecution + completion
 `PrescriptionEngine`/`PlanEngine` foram nomes de planejamento; o código real usa os componentes acima. O catálogo canônico de regras e evidências é `docs/SPORTS_SCIENCE.md` §13, espelhado em `ExplanationCatalog.kt`; não há tabela de evidências no Room.
 
 **Aba Coach (read-only, Blocos A/B):** `CoachSignalsSource` observa check-ins, métricas, atividades, última importação e execuções em uma única emissão (`PersistedTrainingSignals`). `RoomCoachGuardsSource`, `RoomCoachProgressSource` e `RoomCoachReviewSource` compartilham essa leitura e observam perfil, semanas persistidas e provas; cada emissão monta F4 uma vez pelo `WeeklyReviewAssembler`. `RoomCoachPlanSource` observa `observeWeekRecord` (conteúdo + `inputsHash` + `version`, leitura transacional) para a explicação ser invalidada após replanejamento. Nenhuma fonte escreve prescrição, plano ou perfil, e a regra continua no motor determinístico.
+
+**Leitura ampliada (ADR 0078):** o Coach passa a montar `CoachFactPack`s somente leitura (atividade completa, plano, prescrição, execução, prontidão, progresso, prova, guia e regras) e o modelo pede o que precisa; o app executa a consulta no Room e nunca expõe SQL. A resposta declara `factsUsed`; o validador só libera números desses pacotes e permite pace/FC verificados (alvo × executado). O card determinístico é a fonte da verdade e a narrativa da IA é a leitura; falha de IA cai no card. A F1 é a análise da última corrida; o transporte de perguntas abertas é dois passes JSON (F4), com tool calling adiado para depois do eval. Sem schema, motor ou ciência na F1.
 
 **Visão de ciclo (ADR 0072):** `CycleOverviewCalculator` é puro e roda na leitura. Ele resolve a fase de cada semana com `MacroPlanResolver.resolve(race, weekStart)`, copia minutos/dias fortes apenas do plano atual e da prévia persistida e usa `MesoCycle.resolve` somente para responder uma descarga condicional. Não gera `WeeklyPlan`, não cria `DailyPrescription`, não grava e não alimenta adesão/volume/mesociclo/carga. `MacroPlan` expõe `preparationStart`/`horizonWeeks` de forma aditiva. O `TodayViewModel` calcula no mesmo combine do plano e da prévia; o `ProfileViewModel` usa o mesmo calculator. A UI é um `ModalBottomSheet` aberto pelo `PlanWeekCard` e pelo `RaceEventCard`, sem aba nova.
 

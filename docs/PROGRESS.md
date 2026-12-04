@@ -1,6 +1,32 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 04/12/2026 (Story e Corridas validados no S24; copy do topo de Corridas aprovada)
+**Atualizado:** 04/12/2026 (ADR 0078: Coach com leitura ampliada; F1 planejada)
+
+## Sessão 2026-12-04 — Coach: leitura ampliada e fala livre (ADR 0078, docs-only)
+
+**Objetivo:** registrar a nova camada do Coach — leitura local read-only, fala ampliada com números verificados, consentimento v4 e análise da última corrida como primeira fatia — sem implementar código nesta sessão.
+
+### Concluído
+
+- **ADR 0078** (`docs/adr/0078-coach-read-only-data-and-open-voice.md`): três camadas (motor decide, app lê, IA fala), `CoachFactPack` read-only, validação por `factsUsed`, pace/FC verificados, consentimento v4, postura ativa (oferta após corrida + análise automática opcional) e proibição de ferramentas de escrita.
+- **Decisão 4 fechada:** dois passes JSON na F4; tool calling nativo só é reavaliado depois do eval da F4. A F1 usa um pacote único e não depende do transporte.
+- **Plano técnico** (`docs/PLANO_COACH_LEITURA_AMPLIADA.md`): fluxo da F1, tipos de domínio, fonte Room read-only, extensão do prompt/API/validador, card `CoachRunAnalysisCard`, consentimento v4, testes, gates, ordem F1a–F1d e critérios de aceite.
+- **Regras do projeto:** `AGENTS.md` §3.5/§3.6 e §4 atualizados (a IA pode ler/analisar via API read-only; nunca decide carga, pace ou plano; nome/GPS/arquivo bruto continuam fora).
+- **Índice:** `DECISIONS.md` com a revisão 2.09 e a linha do ADR 0078.
+- Nenhum código, schema, motor, ciência ou dependência alterados; nenhum dado real no diff. Gates de build não foram executados porque a sessão é docs-only.
+
+### Pendente
+
+- Implementar a F1 em fatias: F1a domínio (pacotes, splits, análise, validador), F1b dados/proxy (fonte Room, payload, parser, prompt), F1c UI/consentimento v4 (card, oferta, toggle), F1d eval/aparelho.
+- Copy e teste do consentimento v4; análise automática com limites (1/atividade, 3/dia).
+- Eval de 30 cenários e validação no S24 com token.
+
+### Próximo
+
+1. F1a: `CoachFactPack`/`CoachFactNumbers`, `RunSplitCalculator`, `CoachRunAnalysis` e `ANALYZE_LAST_RUN` com testes de domínio.
+2. F1b: `CoachLastRunSource` + payload/parser + `SYSTEM_RUN_ANALYSIS`.
+3. F1c: `CoachRunAnalysisCard` + consentimento v4 + oferta ativa.
+4. F1d: eval e aparelho; atualizar `PROGRESS.md` e o plano com os resultados.
 
 ## Sessão 2026-12-04 — Story: replay 3D ao vivo (ADR 0077)
 

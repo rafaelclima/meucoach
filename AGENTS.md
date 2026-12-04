@@ -37,8 +37,8 @@ Leia primeiro:
 2. A UI não calcula regra de treino. Cálculo fica em use case/domain.
 3. Features não dependem de features; dependem de `core`.
 4. Toda entrada externa (FIT, TCX, GPX, CSV, Health Connect, Zepp futuro) é um **adapter** que produz o modelo canônico.
-5. Toda recomendação cita `ruleId`, `evidenceId` e `confidence`. Nada de números inventados.
-6. O motor é **determinístico**. LLM, se um dia existir, só reescreve texto; nunca decide carga, pace ou plano.
+5. Toda recomendação cita `ruleId`, `evidenceId` e `confidence`. Nada de números inventados. A análise do Coach não é recomendação de treino: ela interpreta fatos do motor, declara `factsUsed` e só cita números desses fatos (ADR 0078).
+6. O motor é **determinístico**. O LLM pode ler e analisar dados locais por uma API read-only (ADR 0078); nunca decide carga, pace ou plano. Toda mudança de treino passa pelo motor e por confirmação explícita.
 7. Dado ausente é `null`, nunca `0`. Ausência reduz confiança; não vira recuperação ruim.
 8. Não adicionar dependência sem justificar (peso, licença, manutenção). Preferir bibliotecas AndroidX/Kotlin estáveis.
 9. Não usar `fallbackToDestructiveMigration`.
@@ -51,6 +51,7 @@ Leia primeiro:
 - Fixtures commitadas: sanitizadas (posições inválidas, serial/IDs e nomes removidos) ou sintéticas.
 - Não colar dados de saúde em issues, PRs, logs ou prompts.
 - Backup Android desativado; export/delete explícitos.
+- O Coach com leitura ampliada (ADR 0078) pode consultar dados de treino/saúde via API read-only com consentimento v4; nome, GPS, arquivo bruto e timestamps UTC exatos continuam fora do payload.
 - Sem analytics/ads no MVP.
 
 ## 5. Ciência e produto

@@ -1,6 +1,6 @@
 # PRD — Coach como Conversa (chat com treinador)
 
-**Versão:** 0.4 · **Data:** 01/12/2026 · **Status:** v4 + Fase 2 + Fase 3 code implementadas (travas sob demanda, chips ≤3 com sheets, Flash mantido com prompt do turno 1 apertado); DeepSeek upstream live no proxy (redeploy pendente); eval parcial 3/30 + validação no aparelho pendentes.
+**Versão:** 0.5 · **Data:** 04/12/2026 · **Status:** v4 + Fase 2 + Fase 3 code implementadas (travas sob demanda, chips ≤3 com sheets, Flash mantido com prompt do turno 1 apertado); DeepSeek upstream live no proxy (redeploy pendente); eval parcial 3/30 + validação no aparelho pendentes; **ADR 0078 (leitura ampliada; F1 em planejamento)**.
 **Base:** `docs/PRD_IA_COACH.md` (contrato IA) + `docs/PRD_EVOLUCAO_COACH.md` (F1–F4) + `docs/VISAO_PRODUTO_IA_COACH_CORRIDA.md` (visão original) + código
 **Fonte verdade:** código + `docs/SPORTS_SCIENCE.md`. Este PRD não muda ciência, motor ou schema. Ele muda **a cara da aba Coach**.
 **Objetivo:** sair de "dashboard que repete o app" para **"conversa no WhatsApp com meu treinador"** — o feeling planejado desde o início.
@@ -72,12 +72,12 @@ E você não fala: sem input livre (fora do MVP por decisão), sem quick-reply q
 
 ## 3. Princípios inegociáveis (o que NÃO muda)
 
-1. **Motor decide, IA só reescreve.** Nenhum pace, FC, carga, volume, VDOT ou plano nasce da resposta. `CoachResponseValidator` continua porteira; `Invalid` → fallback. Sem exceção para "parecer mais humano".
+1. **Motor decide; IA lê e narra.** Nenhum plano, carga, prescrição ou ajuste nasce da resposta. Com o ADR 0078, a IA pode citar pace/FC/distância/duração quando existirem nos pacotes de fatos citados em `factsUsed`; o `CoachResponseValidator` continua porteira e `Invalid` → fallback. A liberdade vem do fato citável, não da ausência de checagem.
 2. **`core:domain` puro.** Novo código de conversa é puro (`CoachChatMapper`, `CoachPersona`), sem Android/Room/Hilt/rede. UI não calcula regra de treino.
 3. **Sem migração, sem dependência nova.** Reuso de `TrainingPlanRepository`, `DailyPrescription`, `WeeklyReviewAssembler`, `PlanCompletionCalculator`, `ReplanController`, `coach_messages/coach_summaries` (v19). Sem `fallbackToDestructiveMigration`.
 4. **Dado ausente é `null`, nunca `0`.** Ausência reduz confiança, não vira cobrança.
 5. **Sem culpa, sem diagnóstico, sem prescrição fora do escopo.** Sem musculação/nutrição/emagrecimento/diagnóstico. Exceção única: hidratação estática do ADR 0029, sem números.
-6. **Privacidade.** Opt-in explícito, payload minimizado (sem nome/GPS/timestamps), TTL 90/180, revogar apaga, sem payload em log/repo. Desde o ADR 0063, a pergunta digitada pode ir ao modelo **somente** após a porteira local e com consentimento v2; o dossiê continua sem dado de saúde bruto. A emenda de 25/11 acrescenta apenas o resumo do executado do dia ou da última sessão concluída (duração, distância, RPE, evidência e veredictos), a prescrição que ajustou o dia executado (plano × prescrição), nunca GPS, arquivo bruto ou pace/FC em prosa; os allow-lists passam a cobrir todo número que o próprio dossiê imprime.
+6. **Privacidade.** Opt-in explícito, payload minimizado (sem nome/GPS/timestamps UTC exatos), TTL 90/180, revogar apaga, sem payload em log/repo. Desde o ADR 0063, a pergunta digitada pode ir ao modelo **somente** após a porteira local. Com o ADR 0078, o consentimento v4 cobre também os pacotes de leitura sob demanda (corrida completa, plano, prescrições, check-in, sono, RHR, HRV, SpO2, provas, revisões e guia); o app busca só o pacote pedido, nunca envia arquivo bruto, GPS ou série de samples. Pace/FC podem aparecer na prosa quando verificados e rotulados (alvo × executado).
 7. **Design system.** Dark-first + light completo, lima `#D8FF3E` só para ação sua/CTA, tokens de `core:designsystem`, sem hex solto, números tabulares, contraste AA, alvos 48dp, TalkBack, fonte 200%.
 
 ---
@@ -454,6 +454,21 @@ TalkBack, sem repetição Hoje/Tendências) e os 27/30 restantes do eval.
 - Abertura do dia como primeira sequência + system turns (check-in/treino/import) + prova com precedência + véspera de amanhã. Deep-links: Ver como correr → briefing, Ver Tendências, Fazer check-in.
 - Concluída quando: usuário 0 abre 5 dias seguidos e decide sem ir ao Hoje; teste moderado "explique por que hoje é fácil" ≥80%.
 
+### F5 — Leitura ampliada (ADR 0078)
+
+- A análise da última corrida vira um anexo híbrido: card determinístico com
+  os números exatos + narrativa validada da IA. A pergunta “analise minha
+  última corrida” deixa de cair em resposta genérica.
+- O modelo recebe pacotes de fatos somente leitura (corrida, prescrição,
+  prontidão, plano, guia) e declara `factsUsed`; o validador só libera números
+  desses pacotes. Pace/FC aparecem como alvo ou executado.
+- Consentimento v4 e toggle de análise automática depois de uma corrida nova
+  (1 por atividade, 3 por dia). Sem corrida nova, o primeiro paint continua
+  sem chamada de IA.
+- O transporte de perguntas abertas é dois passes JSON; tool calling nativo
+  fica para reavaliação depois do eval.
+- Plano técnico: `docs/PLANO_COACH_LEITURA_AMPLIADA.md`.
+
 Fora deste PRD: input livre digitado, memória como contexto de prompt, "quero mais tempo", iniciativa 1/dia, simulador "e se?". Só após F1–F4 validados no aparelho.
 
 ---
@@ -496,5 +511,5 @@ Fora deste PRD: input livre digitado, memória como contexto de prompt, "quero m
 
 - **Formato:** PRD único (`docs/PRD_COACH_CHAT.md`), não pasta. Referencia `PRD_IA_COACH`, `PRD_EVOLUCAO_COACH`, `COMMUNICATION`, `DESIGN_SYSTEM`; não os reescreve.
 - **Feeling alvo:** "Estou conversando com um treinador" (WhatsApp), pedido do idealizador desde o início. Complexidade/tempo não são limite; qualidade da conversa é.
-- **Autoridade:** motor decide, IA só reescreve. Nenhum número novo via IA, mesmo para soar humano.
+- **Autoridade:** motor decide; IA lê e narra. Nenhum número fora dos fatos citados, mesmo para soar humano (ADR 0078).
 - **Próxima fatia:** F1 timeline visual atrás do conteúdo atual, sem mudar prompts/proxy. Voz nova (F2) só após F1 validada no aparelho.

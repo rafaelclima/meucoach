@@ -1,8 +1,8 @@
 # HANDOFF — IA Coach
 
-**Atualizado:** 01/12/2026 (Fase 2 implementada: thread do dia + contexto v3)
-**Concluído:** 3.1 (proxy + opt-in + aba) · 3.2 (revisão da semana anterior) · 3.3-A (confirmação + diff + undo) · 3.3-B (intent explícito) · 3.3-C (dia inteiro/múltiplos dias) · ADR 0051 · memória em `chat_turns` (Room v22) · histórico somente leitura com apagar em bloco e individual · goldens da bar · auditoria de utilidade no aparelho · input livre (ADRs 0056/0057) · conversa aberta com fatos fechados/consentimento v2 (ADR 0063) · lembrete fiel à prescrição do dia (ADR 0064) · dossiê do último executado + allow-list do próprio dossiê (emenda ADR 0063 §6) · dia executado com a prescrição que ajustou o plano (emenda ADR 0063 §7) · Fatia 7 de documentação (timeouts reais e escopo médico fail-closed) · **aba Coach v4 (01/12/2026): abertura mínima + IA sob demanda** · **DeepSeek upstream live (01/12/2026, ADR 0073) + allow-list do rationale/fallback recolhido** · **Fase 2 (01/12/2026, ADR 0074): thread do dia + histórico por dia + contexto do dia com consentimento v3 + SMALL_TALK/ACK**
-**Próxima fatia:** reinstalar o APK com `./install.sh` (token do Coach) e validar no aparelho o teste dos 3 turnos ("por que hoje é fácil?" → "e amanhã?" → "valeu") + reabertura com a conversa de hoje; depois, eval de 30 cenários e Fase 3 (hierarquia/chips). Não marcar validação física sem executar.
+**Atualizado:** 04/12/2026 (ADR 0078 aceito: leitura ampliada + fala livre; F1 planejada)
+**Concluído:** 3.1 (proxy + opt-in + aba) · 3.2 (revisão da semana anterior) · 3.3-A (confirmação + diff + undo) · 3.3-B (intent explícito) · 3.3-C (dia inteiro/múltiplos dias) · ADR 0051 · memória em `chat_turns` (Room v22) · histórico somente leitura com apagar em bloco e individual · goldens da bar · auditoria de utilidade no aparelho · input livre (ADRs 0056/0057) · conversa aberta com fatos fechados/consentimento v2 (ADR 0063) · lembrete fiel à prescrição do dia (ADR 0064) · dossiê do último executado + allow-list do próprio dossiê (emenda ADR 0063 §6) · dia executado com a prescrição que ajustou o plano (emenda ADR 0063 §7) · Fatia 7 de documentação (timeouts reais e escopo médico fail-closed) · **aba Coach v4 (01/12/2026): abertura mínima + IA sob demanda** · **DeepSeek upstream live (01/12/2026, ADR 0073) + allow-list do rationale/fallback recolhido** · **Fase 2 (01/12/2026, ADR 0074): thread do dia + histórico por dia + contexto do dia com consentimento v3 + SMALL_TALK/ACK** · **ADR 0078 (04/12/2026): leitura ampliada, `factsUsed`, consentimento v4, análise da última corrida (F1) e decisão A (dois passes JSON na F4)**
+**Próxima fatia:** implementar a **F1 do ADR 0078** — análise da última corrida — começando pelo domínio (`CoachFactPack`, `RunSplitCalculator`, `CoachRunAnalysis`, `ANALYZE_LAST_RUN`) e seguindo para fonte Room, payload/parser, prompt do proxy, card, consentimento v4 e eval. Plano em `docs/PLANO_COACH_LEITURA_AMPLIADA.md`. A validação física da Fase 2 (3 turnos + reabertura) continua pendente e não deve ser marcada sem executar.
 **Fonte de verdade:** `docs/PRD_IA_COACH.md` + código. Este doc é o estado operacional da feature; se divergir do código, o código vence.
 
 ---
@@ -58,7 +58,7 @@ Pontos de arquitetura que não devem regredir:
 
 - Domínio puro: prompt/validator não importam Android, Room, Hilt ou rede.
 - `WeeklyReviewAssembler` é a única montagem da semana fechada; Tendências e Coach usam o mesmo resultado.
-- A IA **só reescreve texto**. Nenhum número, pace, FC, carga ou plano nasce da resposta.
+- A IA **não decide**: lê e analisa fatos read-only e cita números dos pacotes declarados em `factsUsed` (ADR 0078). Nenhum número, pace, FC, carga ou plano nasce fora deles.
 - Qualquer falha (timeout, 4xx, schema inválido, número inventado) cai no determinístico; a aba nunca quebra.
 - Revogar o opt-in bloqueia a chamada imediatamente e apaga `coach_messages`/`coach_summaries` (escopo de aplicação); treinos não são tocados.
 - O payload não leva nome, GPS, timestamps exatos nem texto livre do atleta.
