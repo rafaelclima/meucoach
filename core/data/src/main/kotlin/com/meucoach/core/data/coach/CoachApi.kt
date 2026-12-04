@@ -1,5 +1,6 @@
 package com.meucoach.core.data.coach
 
+import com.meucoach.core.domain.coach.CoachFactPack
 import com.meucoach.core.domain.coach.CoachFreeAnswerPrompt
 import com.meucoach.core.domain.coach.CoachPrompt
 import com.meucoach.core.domain.coach.CoachRawResponse
@@ -10,8 +11,10 @@ import com.meucoach.core.domain.coach.CoachReviewQuality
 import com.meucoach.core.domain.coach.CoachReviewReadiness
 import com.meucoach.core.domain.coach.CoachReviewSleep
 import com.meucoach.core.domain.coach.CoachReviewVolume
+import com.meucoach.core.domain.coach.CoachSection
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
 
@@ -170,6 +173,13 @@ class HttpCoachApi(
         .put("allowedPercents", prompt.allowedPercents.sorted())
         .put("allowedDistancesKm", prompt.allowedDistancesKm.sorted())
         .put("allowedCounts", prompt.allowedCounts.sorted())
+        .put("mode", prompt.mode.name)
+        .put(
+            "facts",
+            JSONArray().apply {
+                prompt.facts.forEach { put(it.toPayload()) }
+            },
+        )
         .put("question", prompt.question ?: JSONObject.NULL)
         .put("engineContext", prompt.engineContext)
         .put(
@@ -190,6 +200,23 @@ class HttpCoachApi(
             },
         )
         .toString()
+
+    private fun CoachFactPack.toPayload(): JSONObject = JSONObject()
+        .put("id", id)
+        .put("kind", kind.name)
+        .put("text", text)
+        .put(
+            "numbers",
+            JSONObject()
+                .put("minutes", numbers.minutes.sorted())
+                .put("percents", numbers.percents.sorted())
+                .put("distancesKm", numbers.distancesKm.sorted())
+                .put("counts", numbers.counts.sorted())
+                .put("paces", numbers.paces.sorted())
+                .put("heartRates", numbers.heartRates.sorted()),
+        )
+        .put("sensitivity", sensitivity.name)
+        .put("sourceLabel", sourceLabel)
 
     private fun CoachReviewAdherence.toJson(): JSONObject = JSONObject()
         .put("planned", planned)
@@ -258,11 +285,47 @@ class HttpCoachApi(
                 body = text,
                 bullets = bullets,
                 suggestedAction = action?.takeIf { it.isNotBlank() },
+                sections = parseSections(inner),
+                factsUsed = parseFactsUsed(inner),
             )
         } catch (e: IOException) {
             throw e
         } catch (e: Exception) {
             throw IOException("coach invalid response", e)
+        }
+
+        /**
+         * Structured analysis payload (ADR 0078 §7.3). The key is optional so
+         * the legacy `title/body/bullets` contract keeps working, but when it
+         * is present every section must be a non-blank `heading`/`text` pair;
+         * a malformed section is a schema violation, never silently dropped.
+         */
+        private fun parseSections(inner: JSONObject): List<CoachSection> {
+            if (!inner.has("sections") || inner.isNull("sections")) return emptyList()
+            val array = inner.optJSONArray("sections")
+                ?: throw IOException("coach response invalid sections")
+            val sections = List(array.length()) { index ->
+                val row = array.optJSONObject(index) ?: return@List null
+                val heading = row.opt("heading") as? String
+                val text = row.opt("text") as? String
+                if (heading.isNullOrBlank() || text.isNullOrBlank()) {
+                    null
+                } else {
+                    CoachSection(heading.trim(), text.trim())
+                }
+            }
+            if (sections.any { it == null }) throw IOException("coach response invalid sections")
+            return sections.filterNotNull()
+        }
+
+        private fun parseFactsUsed(inner: JSONObject): List<String> {
+            if (!inner.has("factsUsed") || inner.isNull("factsUsed")) return emptyList()
+            val array = inner.optJSONArray("factsUsed")
+                ?: throw IOException("coach response invalid factsUsed")
+            return List(array.length()) { index ->
+                (array.opt(index) as? String)?.trim()?.takeIf { it.isNotEmpty() }
+                    ?: throw IOException("coach response invalid factsUsed")
+            }
         }
     }
 }

@@ -58,6 +58,11 @@ data class CoachRecentTurn(val speaker: Speaker, val text: String) {
  * the last 4 conversational turns of the current day, sanitized and capped,
  * oldest first. It never crosses days and never carries name, GPS or exact
  * timestamps.
+ *
+ * [mode] selects the answer contract (ADR 0078). [CHAT] keeps the legacy
+ * bubbles and allow-lists; [ANALYSIS] requires at least one [facts] pack and
+ * lets [engineContext] carry only the short question/instruction, because the
+ * packs are the source of every personal number.
  */
 data class CoachFreeAnswerPrompt(
     val inputsHash: String,
@@ -74,6 +79,8 @@ data class CoachFreeAnswerPrompt(
     val question: String? = null,
     val engineContext: String,
     val recentTurns: List<CoachRecentTurn> = emptyList(),
+    val mode: CoachAnswerMode = CoachAnswerMode.CHAT,
+    val facts: List<CoachFactPack> = emptyList(),
 ) {
     init {
         require(inputsHash.isNotBlank()) { "inputsHash must not be blank" }
@@ -83,6 +90,9 @@ data class CoachFreeAnswerPrompt(
         }
         require(recentTurns.size <= ChatTurns.MAX_RECENT_TURNS) {
             "recentTurns must hold at most ${ChatTurns.MAX_RECENT_TURNS} turns"
+        }
+        require(mode != CoachAnswerMode.ANALYSIS || facts.isNotEmpty()) {
+            "An analysis answer requires at least one fact pack"
         }
     }
 }

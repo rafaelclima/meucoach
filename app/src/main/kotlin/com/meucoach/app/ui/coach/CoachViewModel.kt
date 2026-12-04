@@ -27,6 +27,7 @@ import com.meucoach.core.domain.coach.CoachProgress
 import com.meucoach.core.domain.coach.CoachProgressAnswer
 import com.meucoach.core.domain.coach.CoachProgressSummary
 import com.meucoach.core.domain.coach.CoachPromptBuilder
+import com.meucoach.core.domain.coach.CoachResponse
 import com.meucoach.core.domain.coach.CoachResponseValidator
 import com.meucoach.core.domain.coach.CoachReviewPrompt
 import com.meucoach.core.domain.coach.CoachReviewPromptBuilder
@@ -249,6 +250,27 @@ class CoachViewModel @Inject constructor(
     /** Free-text round trips in send order; answers settle in place, never overwrite each other. */
     val exchanges: StateFlow<List<FreeExchange>> = _exchanges
 
+    /**
+     * Validated run analyses of this ViewModel, keyed by
+     * `run|activityId|prescriptionId|engineVersion|promptVersion` (ADR 0078
+     * §6.1). Only successful structured answers are cached; fallbacks are
+     * never reused and never persisted.
+     */
+    private val runAnalysisCache = mutableMapOf<String, CoachResponse>()
+
+    private val runAnalysis = CoachRunAnalysisFlow(
+        lastRun = sources.lastRun,
+        api = api,
+        memory = memory,
+        cache = runAnalysisCache,
+        callbacks = CoachRunAnalysisCallbacks(
+            isConsented = { _consented.value },
+            recentTurns = ::recentTurnsFor,
+            answerLocal = ::answerLocal,
+            settle = ::settle,
+        ),
+    )
+
     private val _todayTurns = MutableStateFlow<List<ChatTurn>>(emptyList())
 
     /**
@@ -434,6 +456,7 @@ class CoachViewModel @Inject constructor(
         // an answer that is still in flight and would settle later.
         _exchanges.value = emptyList()
         _freeAnswer.value = FreeAnswerUiState.Idle
+        runAnalysisCache.clear()
         // App scope: the deletion must finish even if the tab/ViewModel goes away.
         appScope.launch {
             runCatching { memory.clearAll() }
@@ -555,12 +578,10 @@ class CoachViewModel @Inject constructor(
 
             FreeInputIntent.ASK_PROGRESS -> answerProgress(parsed, exchangeId)
 
-            FreeInputIntent.ASK_COACHING,
-            // F1a bridge: the dedicated last-run analysis lands in F1b. Until
-            // then the question keeps using the existing open dossier instead
-            // of failing after the parser recognized it.
-            FreeInputIntent.ANALYZE_LAST_RUN,
-            -> {
+            FreeInputIntent.ANALYZE_LAST_RUN ->
+                runAnalysis.answer(parsed, exchangeId, localHash("STATIC", parsed))
+
+            FreeInputIntent.ASK_COACHING -> {
                 val recent = recentTurnsFor(parsed.sanitized)
                 answerOpenContent(parsed, exchangeId, timeProvider.currentDate(), sources, recent, ::freeAnswer)
             }
@@ -1175,7 +1196,7 @@ private const val DAYS_IN_WEEK = 7
  */
 private const val MAX_EXCHANGES = 30
 
-private object FreeAnswerCopy {
+internal object FreeAnswerCopy {
     const val OUT_OF_SCOPE =
         "Isso eu não faço por aqui — não diagnostico nem digo se é seguro treinar com dor, " +
             "lesão, doença ou condição de saúde. Se for o seu caso, registre no check-in do Hoje " +
@@ -1192,6 +1213,13 @@ private object FreeAnswerCopy {
     const val NO_PROGRESS = "Ainda não tenho semanas fechadas por aqui — me pergunta de novo daqui a pouco."
     const val NO_CONNECTION = "Sem conexão com o Coach agora. O plano segue o mesmo — tenta de novo."
     const val GENERIC = "O Coach não respondeu agora. O plano segue o mesmo — tenta de novo."
+    const val NO_LAST_RUN =
+        "Ainda não encontrei uma corrida ou esteira recente por aqui. Importe o arquivo do seu relógio " +
+            "ou app em Corridas → Importar e eu analiso os detalhes."
+    const val RUN_ANALYSIS_INSTRUCTION =
+        "Analise a última corrida usando apenas os fatos enviados nos pacotes."
+    const val RUN_ANALYSIS_FALLBACK =
+        "Não consegui abrir a análise agora. A corrida continua salva no aparelho — tenta de novo em instantes."
     const val OUTSIDE_WEEK =
         "Esse dia é de outra semana — te mostro a semana atual ou como foi a passada?"
     const val SESSION_PAST =

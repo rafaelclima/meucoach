@@ -1,10 +1,16 @@
 package com.meucoach.core.data.coach
 
+import com.meucoach.core.domain.coach.CoachAnswerMode
+import com.meucoach.core.domain.coach.CoachFactKind
+import com.meucoach.core.domain.coach.CoachFactNumbers
+import com.meucoach.core.domain.coach.CoachFactPack
+import com.meucoach.core.domain.coach.CoachFactSensitivity
 import com.meucoach.core.domain.coach.CoachFreeAnswerPrompt
 import com.meucoach.core.domain.coach.CoachPrompt
 import com.meucoach.core.domain.coach.CoachReviewAdherence
 import com.meucoach.core.domain.coach.CoachReviewPrompt
 import com.meucoach.core.domain.coach.CoachReviewVolume
+import com.meucoach.core.domain.coach.CoachSection
 import com.meucoach.core.domain.coach.CoachSessionSummary
 import com.meucoach.core.domain.coach.FreeInputIntent
 import kotlinx.coroutines.runBlocking
@@ -217,6 +223,114 @@ class CoachApiTest {
     }
 
     @Test
+    fun `freeAnswer envia mode e facts mantendo as allow-lists antigas`() {
+        val inner = """{"title":"Entendido","body":"Boa corrida."}"""
+        val escaped = inner.replace("\\", "\\\\").replace("\"", "\\\"")
+        var received = ""
+        val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress(0), 0)
+        server.createContext("/api/v1/coach/free-answer") { exchange ->
+            received = exchange.requestBody.bufferedReader().readText()
+            val res = """{"choices":[{"message":{"content":"$escaped"}}]}""".toByteArray()
+            exchange.sendResponseHeaders(200, res.size.toLong())
+            exchange.responseBody.use { it.write(res) }
+        }
+        server.start()
+        try {
+            val api = HttpCoachApi(baseUrl = "http://localhost:${server.address.port}", token = "t")
+            runBlocking {
+                api.freeAnswer(
+                    CoachFreeAnswerPrompt(
+                        inputsHash = "run|run-1|no-prescription|no-engine|run-analysis-v1",
+                        intent = FreeInputIntent.ANALYZE_LAST_RUN,
+                        allowedMinutes = setOf(30),
+                        allowedPercents = emptySet(),
+                        allowedDistancesKm = setOf(5.0),
+                        question = "analisa minha última corrida",
+                        engineContext = "Analise a corrida.",
+                        mode = CoachAnswerMode.ANALYSIS,
+                        facts = listOf(analysisPack()),
+                    ),
+                )
+            }
+
+            assertThat(received).contains("\"mode\":\"ANALYSIS\"")
+            assertThat(received).contains("\"facts\":[{")
+            assertThat(received).contains("\"id\":\"activity:2026-12-01:run-1\"")
+            assertThat(received).contains("\"kind\":\"ACTIVITY_DETAIL\"")
+            assertThat(received).contains("\"sensitivity\":\"TRAINING\"")
+            assertThat(received).contains("\"sourceLabel\":\"Corrida de terça\"")
+            assertThat(received).contains("\"paces\":[360]")
+            assertThat(received).contains("\"heartRates\":[150]")
+            assertThat(received).contains("\"allowedMinutes\":[30]")
+            assertThat(received).contains("\"allowedDistancesKm\":[5]")
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test
+    fun `parse aceita sections e factsUsed`() {
+        val parsed = HttpCoachApi.parse(
+            """{"title":"Sua terça","body":"Resumo da corrida.", "sections":[
+                {"heading":"O que foi bem","text":"Ritmo constante."},
+                {"heading":"O que observar","text":"FC subiu no fim."},
+                {"heading":"Como aplicar","text":"Comece tranquilo."}],
+                "factsUsed":["activity:2026-12-01:run-1"],"suggestedAction":"ADJUST_WEEK"}""",
+        )
+
+        assertThat(parsed.title).isEqualTo("Sua terça")
+        assertThat(parsed.sections).containsExactly(
+            CoachSection("O que foi bem", "Ritmo constante."),
+            CoachSection("O que observar", "FC subiu no fim."),
+            CoachSection("Como aplicar", "Comece tranquilo."),
+        )
+        assertThat(parsed.factsUsed).containsExactly("activity:2026-12-01:run-1")
+        assertThat(parsed.suggestedAction).isEqualTo("ADJUST_WEEK")
+    }
+
+    @Test
+    fun `parse aceita sections no envelope OpenRouter`() {
+        val sections = """{"heading":"O que foi bem","text":"Ritmo."},""" +
+            """{"heading":"O que observar","text":"FC."},""" +
+            """{"heading":"Como aplicar","text":"Solto."}"""
+        val inner = """{"title":"Sua terça","body":"Resumo.","sections":[$sections],""" +
+            """"factsUsed":["activity:2026-12-01:run-1"]}"""
+        val escaped = inner.replace("\\", "\\\\").replace("\"", "\\\"")
+        val body = """{"choices":[{"message":{"content":"$escaped"}}]}"""
+
+        val parsed = HttpCoachApi.parse(body)
+
+        assertThat(parsed.sections).hasSize(3)
+        assertThat(parsed.factsUsed).containsExactly("activity:2026-12-01:run-1")
+    }
+
+    @Test
+    fun `parse mantem o formato antigo de title body bullets`() {
+        val parsed = HttpCoachApi.parse(
+            """{"title":"T","body":"Vamos manter os 30 min.","bullets":["Base","Constância"]}""",
+        )
+
+        assertThat(parsed.bullets).containsExactly("Base", "Constância")
+        assertThat(parsed.sections).isEmpty()
+        assertThat(parsed.factsUsed).isEmpty()
+    }
+
+    @Test
+    fun `parse rejeita sections e factsUsed invalidos`() {
+        assertThatThrownBy {
+            HttpCoachApi.parse("""{"title":"T","body":"B","sections":"x"}""")
+        }.isInstanceOf(IOException::class.java)
+        assertThatThrownBy {
+            HttpCoachApi.parse(
+                """{"title":"T","body":"B","sections":[{"heading":"","text":"x"}]}""",
+            )
+        }.isInstanceOf(IOException::class.java)
+        assertThatThrownBy {
+            HttpCoachApi.parse("""{"title":"T","body":"B","factsUsed":[1]}""")
+        }.isInstanceOf(IOException::class.java)
+    }
+
+    @Test
     fun `parse rejeita body que nao e texto`() {
         assertThatThrownBy {
             HttpCoachApi.parse("""{"title":"Coach","body":{"":": "Semana de 09/11 a 15/11."}}""")
@@ -261,6 +375,20 @@ class CoachApiTest {
             server.stop(0)
         }
     }
+
+    private fun analysisPack() = CoachFactPack(
+        id = "activity:2026-12-01:run-1",
+        kind = CoachFactKind.ACTIVITY_DETAIL,
+        text = "CORRIDA: 5,0 km · 30 min · pace médio 6:00/km · FC média 150 bpm.",
+        numbers = CoachFactNumbers(
+            minutes = setOf(30),
+            distancesKm = setOf(5.0),
+            paces = setOf(360),
+            heartRates = setOf(150),
+        ),
+        sensitivity = CoachFactSensitivity.TRAINING,
+        sourceLabel = "Corrida de terça",
+    )
 
     private fun reviewPrompt() = CoachReviewPrompt(
         inputsHash = "coach-review-v1|hash",

@@ -186,7 +186,7 @@ fun main() {
  * bullets[]}` and the guardrails stay on the model side.
  */
 internal fun buildOpenRouterBody(model: String, kind: String, payload: String): String {
-    val system = systemPrompt(kind)
+    val system = systemPrompt(kind, payload)
     val history = recentTurnMessages(payload)
     return buildJsonObject {
         put("model", model)
@@ -269,7 +269,7 @@ internal fun buildDeepSeekBody(
     putJsonArray("messages") {
         addJsonObject {
             put("role", "system")
-            put("content", systemPrompt(kind))
+            put("content", systemPrompt(kind, payload))
         }
         recentTurnMessages(payload).forEach { (role, text) ->
             addJsonObject {
@@ -302,10 +302,16 @@ internal fun buildDeepSeekBody(
     }
 }.toString()
 
-internal fun systemPrompt(kind: String): String = when (kind) {
-    "review" -> SYSTEM_REVIEW
-    "replan-suggest" -> SYSTEM_REPLAN
-    "free-answer" -> SYSTEM_FREE_ANSWER
+/** Answer mode sent by the app for a structured run analysis (ADR 0078 §7.1). */
+internal fun payloadMode(payload: String): String? = runCatching {
+    Json.parseToJsonElement(payload).jsonObject["mode"]?.jsonPrimitive?.content
+}.getOrNull()?.trim()?.uppercase()
+
+internal fun systemPrompt(kind: String, payload: String = ""): String = when {
+    kind == "free-answer" && payloadMode(payload) == "ANALYSIS" -> SYSTEM_RUN_ANALYSIS
+    kind == "review" -> SYSTEM_REVIEW
+    kind == "replan-suggest" -> SYSTEM_REPLAN
+    kind == "free-answer" -> SYSTEM_FREE_ANSWER
     else -> SYSTEM_EXPLAIN
 }
 
@@ -423,6 +429,36 @@ private const val SYSTEM_FREE_ANSWER =
         "Responda em JSON {\"title\":\"string curta\",\"body\":\"string em pt-BR\",\"bullets\":[\"string\"]}. " +
         "title é a primeira mensagem, body a continuação em até 2 parágrafos curtos, bullets até 3 anexos curtos. " +
         "title e body devem ser strings; body nunca pode ser objeto ou JSON serializado."
+
+/**
+ * Structured run analysis (ADR 0078 §7.2): more facts and a longer answer than
+ * the chat, but the same authority. The model may quote pace/FC/targets only
+ * from the packs it cites in `factsUsed`; it never prescribes or changes the
+ * plan. The app validator enforces the same contract server-side.
+ */
+private const val SYSTEM_RUN_ANALYSIS =
+    "Você é o Coach do Rafael, treinador de corrida, falando em português do Brasil, sem culpa. " +
+        "Use acentuação correta. " +
+        "Você recebe `question` e uma lista `facts` de pacotes de fatos do app. Cada pacote tem id, kind, " +
+        "text, numbers, sensitivity e sourceLabel. " +
+        "Responda usando SÓ os fatos dos pacotes cujos IDs você citar em `factsUsed`. " +
+        "Se um dado não estiver nos pacotes citados, diga que falta; nunca complete com estimativa. " +
+        "Pode citar pace, FC, distância, duração, RPE e parciais que estejam nos fatos. " +
+        "Diga sempre se o número é ALVO (o que foi prescrito) ou EXECUTADO (o que foi feito); " +
+        "nunca trate alvo como executado. Não invente número, pace, FC, carga ou volume. " +
+        "Você analisa a corrida, não decide treino: não prescreva treino novo, não troque a estrutura, " +
+        "não altere o plano e não prometa compensação. Se sugerir ajuste, use suggestedAction ADJUST_WEEK, " +
+        "diga que o app recalcula com a confirmação do atleta e mantenha NONE quando não houver ajuste. " +
+        "Sem diagnóstico, sem nutrição, sem musculação. Não prometa memória. " +
+        "Sem siglas e sem códigos internos (nada de CAIXA_ALTA com underline, R-... ou EV-...); " +
+        "use texto corrido em pt-BR e fale como treinador de rua. " +
+        "Estrutura: title curto, body com o resumo da corrida, sections com exatamente os títulos " +
+        "\"O que foi bem\", \"O que observar\" e \"Como aplicar\", factsUsed com os IDs citados e " +
+        "suggestedAction NONE ou ADJUST_WEEK. " +
+        "Máximo 2.500 caracteres no total e 600 por seção. " +
+        "Responda em JSON {\"title\":\"string\",\"body\":\"string\",\"sections\":" +
+        "[{\"heading\":\"string\",\"text\":\"string\"}],\"factsUsed\":[\"id\"],\"suggestedAction\":\"NONE\"}. " +
+        "title, body, heading e text devem ser strings; factsUsed deve conter apenas IDs que existem em `facts`."
 
 /**
  * Upstream targets in failover order. DeepSeek direct first, Go next and

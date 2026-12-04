@@ -19,6 +19,8 @@ import com.meucoach.app.application.replanPlan
 import com.meucoach.app.application.replanProfile
 import com.meucoach.app.coach.CoachConsentStore
 import com.meucoach.app.coach.CoachGuardsContext
+import com.meucoach.app.coach.CoachLastRunData
+import com.meucoach.app.coach.CoachLastRunSource
 import com.meucoach.app.coach.CoachNextContext
 import com.meucoach.app.coach.CoachPlanContext
 import com.meucoach.app.coach.CoachProgressContext
@@ -40,6 +42,7 @@ import com.meucoach.core.data.repository.DailyMetricsRepository
 import com.meucoach.core.data.repository.ProfileRepository
 import com.meucoach.core.data.repository.RaceEventRepository
 import com.meucoach.core.data.repository.SessionExecutionRepository
+import com.meucoach.core.data.repository.StoredActivity
 import com.meucoach.core.data.repository.TrainingPlanRepository
 import com.meucoach.core.domain.coach.ChatTurn
 import com.meucoach.core.domain.coach.CoachExecution
@@ -47,7 +50,9 @@ import com.meucoach.core.domain.coach.CoachFreeAnswerPrompt
 import com.meucoach.core.domain.coach.CoachMessageKind
 import com.meucoach.core.domain.coach.CoachNextSubject
 import com.meucoach.core.domain.coach.CoachRawResponse
+import com.meucoach.core.domain.coach.CoachSection
 import com.meucoach.core.domain.coach.FreeInputIntent
+import com.meucoach.core.domain.feedback.SessionComparisonCalculator
 import com.meucoach.core.domain.prescription.DailyPrescription
 import com.meucoach.core.domain.prescription.PlannedSession
 import com.meucoach.core.domain.prescription.PrescriptionTargets
@@ -63,9 +68,14 @@ import com.meucoach.core.domain.review.WeeklyReviewObservation
 import com.meucoach.core.domain.review.WeeklyReviewObservationKind
 import com.meucoach.core.domain.review.WeeklyReviewStatus
 import com.meucoach.core.domain.review.WeeklyVolume
+import com.meucoach.core.model.ActivitySource
+import com.meucoach.core.model.ActivitySummary
 import com.meucoach.core.model.CompletionEvidence
 import com.meucoach.core.model.DataConfidence
+import com.meucoach.core.model.Distance
+import com.meucoach.core.model.ImportedActivity
 import com.meucoach.core.model.Pace
+import com.meucoach.core.model.Sport
 import com.meucoach.core.model.WeeklyAvailability
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -125,6 +135,7 @@ class CoachViewModelTest {
     private lateinit var next: MutableStateFlow<CoachNextContext>
     private lateinit var guards: MutableStateFlow<CoachGuardsContext>
     private lateinit var progress: MutableStateFlow<CoachProgressContext>
+    private lateinit var lastRun: MutableStateFlow<CoachLastRunData?>
     private lateinit var database: MeuCoachDatabase
     private lateinit var memory: CoachMemoryRepository
     private lateinit var profiles: ProfileRepository
@@ -135,6 +146,7 @@ class CoachViewModelTest {
     private val appScopes = mutableListOf<CoroutineScope>()
     private val clock = Clock.fixed(Instant.parse("2026-11-04T12:00:00Z"), ZoneOffset.UTC)
     private val timeProvider = FakeTimeProvider(clock.instant(), ZoneOffset.UTC)
+    private val runDate = LocalDate.of(2026, 11, 4)
 
     private fun plan(): WeeklyPlan = WeeklyPlan(
         weekStart = LocalDate.of(2026, 11, 16),
@@ -171,6 +183,7 @@ class CoachViewModelTest {
         next = MutableStateFlow(emptyNextContext())
         guards = MutableStateFlow(CoachGuardsContext(emptyList()))
         progress = MutableStateFlow(CoachProgressContext(emptyList(), null, 0, null, LocalDate.of(2026, 11, 16)))
+        lastRun = MutableStateFlow(null)
         database = Room
             .inMemoryDatabaseBuilder(context, MeuCoachDatabase::class.java)
             .allowMainThreadQueries()
@@ -244,6 +257,9 @@ class CoachViewModelTest {
                 },
                 progress = object : com.meucoach.app.coach.CoachProgressSource {
                     override fun observeProgress() = progress
+                },
+                lastRun = object : CoachLastRunSource {
+                    override suspend fun load() = lastRun.value
                 },
             ),
             api = api,
@@ -2173,6 +2189,222 @@ class CoachViewModelTest {
         assertThat(state).isInstanceOf(FreeAnswerUiState.Ready::class.java)
         assertThat((state as FreeAnswerUiState.Ready).reference.joinToString(" ")).contains("Esforço")
     }
+
+    @Test
+    fun `analisa a ultima corrida com modo ANALYSIS e pacote de fatos`(): Unit = runBlocking {
+        consent.grant()
+        lastRun.value = lastRunData()
+        val api = FakeCoachApi(validRunAnalysis())
+        val vm = viewModel(api)
+        vm.sendFreeText("analisa minha última corrida")
+
+        val state = awaitFreeAnswer(vm)
+        assertThat(state).isInstanceOf(FreeAnswerUiState.Ready::class.java)
+        assertThat((state as FreeAnswerUiState.Ready).texts.joinToString(" "))
+            .contains("Sua corrida", "O que foi bem", "Como aplicar")
+        val prompt = api.lastFreeAnswerPrompt
+        assertThat(prompt?.intent).isEqualTo(FreeInputIntent.ANALYZE_LAST_RUN)
+        assertThat(prompt?.mode).isEqualTo(com.meucoach.core.domain.coach.CoachAnswerMode.ANALYSIS)
+        assertThat(prompt?.facts).hasSize(1)
+        assertThat(prompt?.facts?.single()?.id).isEqualTo("activity:$runDate:run-1")
+        assertThat(prompt?.allowedMinutes).isEmpty()
+        assertThat(prompt?.engineContext).contains("pacotes")
+        val answers = memory.observeTurns().first().filterIsInstance<ChatTurn.Coach>()
+            .filter { it.origin == ChatTurn.Origin.ANSWER }
+        assertThat(answers).hasSize(1)
+        assertThat(answers.single().inputsHash).startsWith("run|run-1|")
+    }
+
+    @Test
+    fun `sem corrida responde deterministico com CTA de importacao`(): Unit = runBlocking {
+        consent.grant()
+        val api = FakeCoachApi(validRunAnalysis())
+        val vm = viewModel(api)
+        vm.sendFreeText("analisa minha última corrida")
+
+        val state = awaitFreeAnswer(vm)
+        assertThat(state).isInstanceOf(FreeAnswerUiState.Ready::class.java)
+        assertThat((state as FreeAnswerUiState.Ready).texts.joinToString(" ")).contains("Importar")
+        assertThat(api.freeAnswerCalls).isZero()
+        assertThat(memory.observeTurns().first().filterIsInstance<ChatTurn.You>()).hasSize(1)
+    }
+
+    @Test
+    fun `cache da analise evita segunda chamada e nao duplica o turno`(): Unit = runBlocking {
+        consent.grant()
+        lastRun.value = lastRunData()
+        val api = FakeCoachApi(validRunAnalysis())
+        val vm = viewModel(api)
+        vm.sendFreeText("analisa minha última corrida")
+        assertThat(awaitFreeAnswer(vm)).isInstanceOf(FreeAnswerUiState.Ready::class.java)
+        vm.sendFreeText("analisa minha última corrida")
+        assertThat(awaitFreeAnswer(vm)).isInstanceOf(FreeAnswerUiState.Ready::class.java)
+
+        assertThat(api.freeAnswerCalls).isEqualTo(1)
+        val answers = memory.observeTurns().first().filterIsInstance<ChatTurn.Coach>()
+            .filter { it.origin == ChatTurn.Origin.ANSWER }
+        assertThat(answers).hasSize(1)
+    }
+
+    @Test
+    fun `analise invalida cai no fallback deterministico sem persistir`(): Unit = runBlocking {
+        consent.grant()
+        lastRun.value = lastRunData()
+        val api = FakeCoachApi(CoachRawResponse(title = "T", body = "Corra a 6:10/km hoje."))
+        val vm = viewModel(api)
+        vm.sendFreeText("analisa minha última corrida")
+
+        val state = awaitFreeAnswer(vm)
+        assertThat(state).isInstanceOf(FreeAnswerUiState.Fallback::class.java)
+        assertThat((state as FreeAnswerUiState.Fallback).copy).contains("Não consegui abrir a análise")
+        assertThat(memory.observeTurns().first().filterIsInstance<ChatTurn.Coach>()).isEmpty()
+    }
+
+    @Test
+    fun `falha de rede na analise cai no fallback deterministico sem persistir`(): Unit = runBlocking {
+        consent.grant()
+        lastRun.value = lastRunData()
+        val api = FakeCoachApi(error = IOException("down"))
+        val vm = viewModel(api)
+        vm.sendFreeText("analisa minha última corrida")
+
+        val state = awaitFreeAnswer(vm)
+        assertThat(state).isInstanceOf(FreeAnswerUiState.Fallback::class.java)
+        assertThat((state as FreeAnswerUiState.Fallback).copy).contains("Não consegui abrir a análise")
+        assertThat(memory.observeTurns().first().filterIsInstance<ChatTurn.Coach>()).isEmpty()
+    }
+
+    @Test
+    fun `revogar durante a analise nao publica nem persiste`(): Unit = runBlocking {
+        consent.grant()
+        lastRun.value = lastRunData()
+        val api = GatedCoachApi()
+        val vm = viewModel(api)
+        vm.sendFreeText("analisa minha última corrida")
+        withTimeout(5_000) {
+            while (api.freeAnswerCalls < 1) {
+                delay(1)
+            }
+        }
+
+        vm.revoke()
+        api.gate.complete(validRunAnalysis())
+        dispatcher.scheduler.advanceUntilIdle()
+
+        assertThat(vm.exchanges.value).isEmpty()
+        assertThat(vm.freeAnswer.value).isEqualTo(FreeAnswerUiState.Idle)
+        withTimeout(2_000) {
+            while (memory.observeTurns().first().isNotEmpty()) {
+                delay(1)
+            }
+        }
+        assertThat(memory.observeTurns().first()).isEmpty()
+    }
+
+    @Test
+    fun `analise leva os turnos recentes do dia`(): Unit = runBlocking {
+        consent.grant()
+        // The fixed clock gives every repository write the same createdAt; insert
+        // the previous turns with explicit, earlier instants so ordering is real.
+        database.chatTurnDao().insert(
+            com.meucoach.core.data.db.entity.ChatTurnEntity(
+                id = "you-before-analysis",
+                role = "YOU",
+                title = "",
+                body = "por que hoje é fácil?",
+                bulletsJson = "[]",
+                origin = null,
+                weekStart = null,
+                createdAt = Instant.parse("2026-11-04T11:00:00Z").toEpochMilli(),
+                expiresAt = Instant.parse("2027-02-04T11:00:00Z").toEpochMilli(),
+            ),
+        )
+        database.chatTurnDao().insert(
+            com.meucoach.core.data.db.entity.ChatTurnEntity(
+                id = "answer-before-analysis",
+                role = "COACH",
+                title = "Porque o sono foi curto.",
+                body = "Hoje é leve.",
+                bulletsJson = "[]",
+                origin = "ANSWER",
+                weekStart = null,
+                createdAt = Instant.parse("2026-11-04T11:01:00Z").toEpochMilli(),
+                expiresAt = Instant.parse("2027-02-04T11:01:00Z").toEpochMilli(),
+                inputsHash = "old-answer",
+            ),
+        )
+        lastRun.value = lastRunData()
+        val api = FakeCoachApi(validRunAnalysis())
+        val vm = viewModel(api)
+        vm.sendFreeText("analisa minha última corrida")
+
+        assertThat(awaitFreeAnswer(vm)).isInstanceOf(FreeAnswerUiState.Ready::class.java)
+        val recent = api.lastFreeAnswerPrompt?.recentTurns.orEmpty().map { it.text }.joinToString(" ")
+        assertThat(recent).contains("por que hoje é fácil?", "Porque o sono foi curto.")
+    }
+
+    private fun lastRunData(id: String = "run-1", date: LocalDate = runDate): CoachLastRunData {
+        val start = Instant.parse("2026-11-04T10:00:00Z")
+        val imported = ImportedActivity(
+            source = ActivitySource.FIT,
+            sport = Sport.RUNNING,
+            startTime = start,
+            durationSec = 1_800,
+            distanceM = 5_000.0,
+            movingTimeSec = 1_750,
+            averageHeartRate = 150,
+            maxHeartRate = 170,
+            averagePace = Pace.fromSecondsPerKm(360),
+            averageCadenceSpm = 170,
+            elevationGainM = 40.0,
+            deviceName = "Garmin",
+        )
+        val summary = ActivitySummary(
+            id = id,
+            source = ActivitySource.FIT,
+            sport = Sport.RUNNING,
+            startTime = start,
+            durationSec = 1_800,
+            distance = Distance(5_000.0),
+            averageHeartRate = 150,
+            maxHeartRate = 170,
+            averagePace = Pace.fromSecondsPerKm(360),
+            averageCadenceSpm = 170,
+        )
+        return CoachLastRunData(
+            activity = StoredActivity(
+                id = id,
+                imported = imported,
+                importedAt = start,
+                rawFilePath = "imports/run.fit",
+                sourceFileSha256 = null,
+                zoneId = "UTC",
+                localDate = date,
+            ),
+            summary = summary,
+            localDate = date,
+            session = null,
+            prescription = null,
+            execution = null,
+            comparison = SessionComparisonCalculator.compare(linkedPlan = null, activity = summary),
+            readiness = null,
+            checkIn = null,
+            nextSession = null,
+            today = date,
+        )
+    }
+
+    private fun validRunAnalysis(id: String = "run-1", date: LocalDate = runDate) = CoachRawResponse(
+        title = "Sua corrida",
+        body = "Você fez 5,0 km em 30 min e sustentou o ritmo.",
+        sections = listOf(
+            CoachSection("O que foi bem", "Ritmo constante do começo ao fim."),
+            CoachSection("O que observar", "A FC subiu no final; acompanhe nas próximas."),
+            CoachSection("Como aplicar", "No próximo treino, comece tranquilo e mantenha a respiração."),
+        ),
+        factsUsed = listOf("activity:$date:$id"),
+        suggestedAction = "NONE",
+    )
 
     private class GatedCoachApi : com.meucoach.core.data.coach.CoachApi {
         var freeAnswerCalls = 0

@@ -1,16 +1,19 @@
 package com.meucoach.app.di
 
 import android.content.Context
+import com.meucoach.app.application.GetSessionComparison
 import com.meucoach.app.application.TrainingSignalSource
 import com.meucoach.app.application.WeeklyReviewAssembler
 import com.meucoach.app.coach.CoachConsentStore
 import com.meucoach.app.coach.CoachGuardsSource
+import com.meucoach.app.coach.CoachLastRunSource
 import com.meucoach.app.coach.CoachNextSource
 import com.meucoach.app.coach.CoachPlanSource
 import com.meucoach.app.coach.CoachProgressSource
 import com.meucoach.app.coach.CoachReviewSource
 import com.meucoach.app.coach.CoachSignalsSource
 import com.meucoach.app.coach.RoomCoachGuardsSource
+import com.meucoach.app.coach.RoomCoachLastRunSource
 import com.meucoach.app.coach.RoomCoachNextSource
 import com.meucoach.app.coach.RoomCoachPlanSource
 import com.meucoach.app.coach.RoomCoachProgressSource
@@ -242,6 +245,26 @@ object DataModule {
         raceEvents = raceEvents,
         profiles = profiles,
         signals = coachSignals,
+        time = time,
+    )
+
+    @Provides
+    @Singleton
+    fun provideCoachLastRunSource(
+        activities: ActivityRepository,
+        plans: TrainingPlanRepository,
+        prescriptions: DailyPrescriptionRepository,
+        comparison: GetSessionComparison,
+        signals: CoachSignalsSource,
+        next: CoachNextSource,
+        time: TimeProvider,
+    ): CoachLastRunSource = RoomCoachLastRunSource(
+        activities = activities,
+        plans = plans,
+        prescriptions = prescriptions,
+        comparisons = comparison,
+        signals = signals,
+        next = next,
         time = time,
     )
 
