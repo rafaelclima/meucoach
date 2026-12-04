@@ -1,6 +1,6 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 04/12/2026 (Story: replay 3D ao vivo; validação no S24 Ultra pendente)
+**Atualizado:** 04/12/2026 (Story: replay 3D ao vivo validado no S24; Corridas: diário em capítulos mensais)
 
 ## Sessão 2026-12-04 — Story: replay 3D ao vivo (ADR 0077)
 
@@ -45,6 +45,31 @@
 1. Abrir o Studio no S24 e concluir a revisão visual do fluxo completo.
 2. Medir memória/tempo em aparelho real e no mid-range 4 GB.
 3. Avaliar controles de replay (pause/velocidade) apenas se virarem um player, não no export.
+
+## Sessão 2026-12-04 — Corridas: diário de instrumento
+
+**Objetivo:** subir o nível da aba Corridas sem perder a densidade: meses como capítulos em cartão, linha com bloco de data e números primeiro, imports rebaixados ao rodapé e topo mais curto.
+
+### Concluído
+
+- **Capítulos mensais:** cada mês vira um `McCard` recolhível (superfície, raio 28, cabeçalho de 20sp + resumo `N corridas · X km`), com as corridas dentro e divisores entre elas. O mês corrente continua abrindo por padrão; quando ele tem menos de 3 corridas, o mês anterior também abre para a tela não nascer vazia. O teto de 10 corridas e o estado salvo permanecem.
+- **Linha de leitura:** bloco de data (`surface/inset`, dia em 18sp tabular + dia da semana em 11sp), distância em 18sp, mês/hora/duração em 12sp e ritmo em 18sp com o label `RITMO`; esportes diferentes de corrida prefixam a modalidade. Em `fontScale >= 1.5` a linha empilha o ritmo em vez de cortar.
+- **TalkBack:** a linha esconde os fragmentos visuais e expõe uma frase única com data, distância, duração e ritmo; o `testTag` é preservado no mesmo nó.
+- **Imports:** concluídos viram uma linha neutra de 48 dp (“N imports concluídos”) com `stateDescription` e chevron; falhas/pendências continuam em cards visíveis. O “Ver” em lima saiu.
+- **Topo:** uma linha (“FIT, TCX ou GPX · só no aparelho.”) e CTA “Importar” de 48 dp; o lima volta a ter um único papel de ação na tela.
+- **Formatadores:** `formatDayOfMonth`, `formatWeekdayShort`, `formatMonthShort`, `formatTimeOfDay`, `activitySecondaryLabel` e `activityPaceValue`, com testes.
+- **Testes:** `ActivitiesScreenTest` cobre mês recente rico (3+ corridas), mês recente escasso abrindo o anterior, expandir/recolher, teto de 10, 200%, frase de acessibilidade e imports; `ActivityFormattersTest` cobre as peças da linha; `ActivitiesScreenshotTest` cobre dark/light/200%.
+- **Goldens:** `activities-dark`, `activities-light` e `activities-narrow-200-dark` regravados e revisados.
+- **Gates:** `:app:testDebugUnitTest --no-parallel` verde (1.909 testes, 1m57s na reexecução), `check` verde (7s; inclui `spotlessCheck`, lint e `koverVerify`), `verifyRoborazziDebug --tests "*ActivitiesScreenshotTest"` verde e `assembleDebug` verde. A primeira execução do `check` caiu no flake conhecido de `TodayViewModelPersistTest`; verde isolado e na suíte completa reexecutada.
+
+### Pendente
+
+- Revisão visual do usuário 0 e validação no S24 Ultra.
+
+### Próximo
+
+1. Validar no S24 Ultra e revisar os goldens com o usuário 0.
+2. Seguir para o próximo item do roadmap.
 
 ## Sessão 2026-12-03 — Corridas: histórico mensal compacto
 

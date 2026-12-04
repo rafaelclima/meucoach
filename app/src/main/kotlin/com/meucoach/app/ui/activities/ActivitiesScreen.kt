@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.DirectionsRun
 import androidx.compose.material.icons.outlined.Add
@@ -81,7 +80,8 @@ internal fun ActivitiesContent(
     val sections = remember(state.activities, zoneId) {
         activityMonthSections(state.activities, zoneId)
     }
-    val latestMonth = sections.firstOrNull()?.month?.toString()
+    val latestSection = sections.firstOrNull()
+    val latestMonth = latestSection?.month?.toString()
     var expandedMonths by rememberSaveable { mutableStateOf(emptySet<String>()) }
     var fullyExpandedMonths by rememberSaveable { mutableStateOf(emptySet<String>()) }
     var lastAutoExpandedMonth by rememberSaveable { mutableStateOf<String?>(null) }
@@ -89,7 +89,15 @@ internal fun ActivitiesContent(
 
     LaunchedEffect(latestMonth) {
         if (latestMonth != null && latestMonth != lastAutoExpandedMonth) {
-            expandedMonths = expandedMonths + latestMonth
+            val expanded = buildSet {
+                add(latestMonth)
+                // A sparse current month would leave the screen almost empty;
+                // open the previous month too so the first scroll shows history.
+                if (latestSection.activities.size < SPARSE_LATEST_MONTH_THRESHOLD) {
+                    sections.getOrNull(1)?.let { add(it.month.toString()) }
+                }
+            }
+            expandedMonths = expandedMonths + expanded
             lastAutoExpandedMonth = latestMonth
         }
     }
@@ -115,16 +123,17 @@ internal fun ActivitiesContent(
                             title = "Corrida importada",
                             body = "Toque em uma corrida para ver zonas, trechos por km, o porquê do esforço " +
                                 "e o story para compartilhar.",
-                            modifier = Modifier.padding(bottom = 4.dp),
+                            modifier = Modifier.padding(bottom = 8.dp),
                         )
                     }
                     sections.forEachIndexed { sectionIndex, section ->
                         val monthKey = section.month.toString()
                         val expanded = monthKey in expandedMonths
                         item(key = "month-$monthKey") {
-                            MonthHeader(
+                            ActivityMonthCard(
                                 section = section,
                                 expanded = expanded,
+                                fullyExpanded = monthKey in fullyExpandedMonths,
                                 onToggle = {
                                     expandedMonths = if (expanded) {
                                         expandedMonths - monthKey
@@ -132,37 +141,11 @@ internal fun ActivitiesContent(
                                         expandedMonths + monthKey
                                     }
                                 },
-                                modifier = Modifier.padding(top = if (sectionIndex == 0) 8.dp else 16.dp),
+                                onShowMore = { fullyExpandedMonths = fullyExpandedMonths + monthKey },
+                                onActivityClick = onActivityClick,
+                                zoneId = zoneId,
+                                modifier = Modifier.padding(top = if (sectionIndex == 0) 8.dp else 12.dp),
                             )
-                        }
-                        if (expanded) {
-                            val fullyExpanded = monthKey in fullyExpandedMonths
-                            val visible = if (fullyExpanded || section.activities.size <= MONTH_PREVIEW_LIMIT) {
-                                section.activities
-                            } else {
-                                section.activities.take(MONTH_PREVIEW_LIMIT)
-                            }
-                            val remaining = section.activities.size - visible.size
-                            itemsIndexed(
-                                items = visible,
-                                key = { _, activity -> activity.id },
-                            ) { index, activity ->
-                                ActivityHistoryRow(
-                                    activity = activity,
-                                    zoneId = zoneId,
-                                    showDivider = index < visible.lastIndex || remaining > 0,
-                                    onClick = { onActivityClick(activity.id) },
-                                )
-                            }
-                            if (remaining > 0) {
-                                item(key = "month-more-$monthKey") {
-                                    MonthMoreAction(
-                                        month = section.month,
-                                        remaining = remaining,
-                                        onClick = { fullyExpandedMonths = fullyExpandedMonths + monthKey },
-                                    )
-                                }
-                            }
                         }
                     }
                 }
@@ -173,7 +156,7 @@ internal fun ActivitiesContent(
                         jobs = state.recentImports,
                         expanded = importsExpanded,
                         onToggle = { importsExpanded = !importsExpanded },
-                        modifier = Modifier.padding(top = 24.dp),
+                        modifier = Modifier.padding(top = 20.dp),
                     )
                 }
             }
@@ -198,16 +181,17 @@ private fun ActivitiesHeader(state: ActivitiesUiState, onImportClick: () -> Unit
         )
         Spacer(modifier = Modifier.height(6.dp))
         Text(
-            text = "Importe arquivos FIT, TCX ou GPX. Tudo é lido no aparelho, sem enviar dados para a nuvem.",
+            text = "FIT, TCX ou GPX · só no aparelho.",
             style = MaterialTheme.typography.bodyMedium,
             color = colors.textSecondary,
         )
         Spacer(modifier = Modifier.height(16.dp))
         McPrimaryButton(
-            text = if (state.isImporting) "Preparando arquivos..." else "Importar arquivo",
+            text = if (state.isImporting) "Preparando arquivos..." else "Importar",
             onClick = onImportClick,
             enabled = !state.isImporting,
             leadingIcon = Icons.Outlined.Add,
+            minHeight = 48.dp,
         )
         Spacer(modifier = Modifier.height(20.dp))
     }
@@ -249,5 +233,5 @@ private fun EmptyActivities(onImportClick: () -> Unit) {
     }
 }
 
-private const val MONTH_PREVIEW_LIMIT = 10
+private const val SPARSE_LATEST_MONTH_THRESHOLD = 3
 private val IMPORT_MIME_TYPES = arrayOf("*/*")

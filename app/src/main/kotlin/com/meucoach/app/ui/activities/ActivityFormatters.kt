@@ -16,6 +16,10 @@ import java.util.Locale
 private val PT_BR = Locale.forLanguageTag("pt-BR")
 private val DATE_TIME = DateTimeFormatter.ofPattern("EEE, d MMM · HH:mm", PT_BR)
 private val MONTH_YEAR = DateTimeFormatter.ofPattern("MMMM yyyy", PT_BR)
+private val DAY_OF_MONTH = DateTimeFormatter.ofPattern("dd", PT_BR)
+private val WEEKDAY_SHORT = DateTimeFormatter.ofPattern("EEE", PT_BR)
+private val MONTH_SHORT = DateTimeFormatter.ofPattern("MMM", PT_BR)
+private val TIME_OF_DAY = DateTimeFormatter.ofPattern("HH:mm", PT_BR)
 
 fun formatDistance(distance: Distance): String = String.format(PT_BR, "%.2f", distance.kilometers)
 
@@ -33,6 +37,18 @@ fun formatDuration(seconds: Int): String {
 
 fun formatDateTime(instant: Instant, zoneId: ZoneId = ZoneId.systemDefault()): String =
     DATE_TIME.withZone(zoneId).format(instant).replace(".", "")
+
+fun formatDayOfMonth(instant: Instant, zoneId: ZoneId = ZoneId.systemDefault()): String =
+    DAY_OF_MONTH.withZone(zoneId).format(instant)
+
+fun formatWeekdayShort(instant: Instant, zoneId: ZoneId = ZoneId.systemDefault()): String =
+    WEEKDAY_SHORT.withZone(zoneId).format(instant).removeSuffix(".").uppercase(PT_BR)
+
+fun formatMonthShort(instant: Instant, zoneId: ZoneId = ZoneId.systemDefault()): String =
+    MONTH_SHORT.withZone(zoneId).format(instant).removeSuffix(".").uppercase(PT_BR)
+
+fun formatTimeOfDay(instant: Instant, zoneId: ZoneId = ZoneId.systemDefault()): String =
+    TIME_OF_DAY.withZone(zoneId).format(instant)
 
 fun formatMonthYear(month: YearMonth): String {
     val label = month.format(MONTH_YEAR)
@@ -53,6 +69,16 @@ fun activityMetricsLabel(activity: ActivitySummary): String = buildList {
     add(formatDuration(activity.durationSec))
     activity.averagePace?.let { add("${paceLabel(it)}/km") }
 }.joinToString(" · ")
+
+/** Month abbreviation, start time and duration; the sport prefixes non-running rows. */
+fun activitySecondaryLabel(activity: ActivitySummary, zoneId: ZoneId = ZoneId.systemDefault()): String = buildList {
+    if (activity.sport != Sport.RUNNING) add(sportLabel(activity.sport).uppercase(PT_BR))
+    add(formatMonthShort(activity.startTime, zoneId))
+    add(formatTimeOfDay(activity.startTime, zoneId))
+    add(formatDuration(activity.durationSec))
+}.joinToString(" · ")
+
+fun activityPaceValue(activity: ActivitySummary): String = activity.averagePace?.let { "${it.format()} /km" } ?: "—"
 
 fun sportLabel(sport: Sport): String = when (sport) {
     Sport.RUNNING -> "Corrida"
