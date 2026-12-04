@@ -3,12 +3,14 @@ package com.meucoach.app.ui.activities
 import com.meucoach.core.data.db.entity.ImportJobStatus
 import com.meucoach.core.data.repository.ImportJobSummary
 import com.meucoach.core.model.ActivitySource
+import com.meucoach.core.model.ActivitySummary
 import com.meucoach.core.model.Distance
 import com.meucoach.core.model.Pace
 import com.meucoach.core.model.Sport
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.Test
 import java.time.Instant
+import java.time.YearMonth
 import java.time.ZoneId
 
 class ActivityFormattersTest {
@@ -33,6 +35,39 @@ class ActivityFormattersTest {
                 zoneId = ZoneId.of("America/Sao_Paulo"),
             ),
         ).isEqualTo("sáb, 24 out · 05:17")
+    }
+
+    @Test
+    fun `formats month labels and totals`() {
+        assertThat(formatMonthYear(YearMonth.of(2026, 12))).isEqualTo("Dezembro 2026")
+        assertThat(formatMonthYear(YearMonth.of(2025, 1))).isEqualTo("Janeiro 2025")
+        assertThat(formatMonthDistance(8_500.0)).isEqualTo("8,5")
+        assertThat(formatMonthDistance(1_000.0)).isEqualTo("1,0")
+        assertThat(runCountLabel(1)).isEqualTo("1 corrida")
+        assertThat(runCountLabel(5)).isEqualTo("5 corridas")
+    }
+
+    @Test
+    fun `formats the compact activity row`() {
+        val run = activity(
+            id = "run",
+            startTime = "2026-10-24T08:17:10Z",
+            sport = Sport.RUNNING,
+            pace = Pace.of(minutes = 7, seconds = 0),
+        )
+        val walk = activity(
+            id = "walk",
+            startTime = "2026-10-24T08:17:10Z",
+            sport = Sport.WALKING,
+            pace = null,
+        )
+
+        assertThat(activityRowTitle(run, ZoneId.of("America/Sao_Paulo")))
+            .isEqualTo("sáb, 24 out · 05:17")
+        assertThat(activityRowTitle(walk, ZoneId.of("America/Sao_Paulo")))
+            .isEqualTo("Caminhada · sáb, 24 out · 05:17")
+        assertThat(activityMetricsLabel(run)).isEqualTo("5,00 km · 35:00 · 7:00/km")
+        assertThat(activityMetricsLabel(walk)).isEqualTo("5,00 km · 35:00")
     }
 
     @Test
@@ -73,6 +108,16 @@ class ActivityFormattersTest {
         assertThat(importJobDetail(job(ImportJobStatus.FAILED, errorMessage = null)))
             .isEqualTo("Não foi possível importar")
     }
+
+    private fun activity(id: String, startTime: String, sport: Sport, pace: Pace?) = ActivitySummary(
+        id = id,
+        source = ActivitySource.GPX,
+        sport = sport,
+        startTime = Instant.parse(startTime),
+        durationSec = 2_100,
+        distance = Distance(5_000.0),
+        averagePace = pace,
+    )
 
     private fun job(status: ImportJobStatus, errorMessage: String?) = ImportJobSummary(
         id = "job-1",

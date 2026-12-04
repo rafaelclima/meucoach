@@ -3,16 +3,19 @@ package com.meucoach.app.ui.activities
 import com.meucoach.core.data.db.entity.ImportJobStatus
 import com.meucoach.core.data.repository.ImportJobSummary
 import com.meucoach.core.model.ActivitySource
+import com.meucoach.core.model.ActivitySummary
 import com.meucoach.core.model.Distance
 import com.meucoach.core.model.Pace
 import com.meucoach.core.model.Sport
 import java.time.Instant
+import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 private val PT_BR = Locale.forLanguageTag("pt-BR")
 private val DATE_TIME = DateTimeFormatter.ofPattern("EEE, d MMM · HH:mm", PT_BR)
+private val MONTH_YEAR = DateTimeFormatter.ofPattern("MMMM yyyy", PT_BR)
 
 fun formatDistance(distance: Distance): String = String.format(PT_BR, "%.2f", distance.kilometers)
 
@@ -30,6 +33,26 @@ fun formatDuration(seconds: Int): String {
 
 fun formatDateTime(instant: Instant, zoneId: ZoneId = ZoneId.systemDefault()): String =
     DATE_TIME.withZone(zoneId).format(instant).replace(".", "")
+
+fun formatMonthYear(month: YearMonth): String {
+    val label = month.format(MONTH_YEAR)
+    return label.replaceFirstChar { if (it.isLowerCase()) it.titlecase(PT_BR) else it.toString() }
+}
+
+fun formatMonthDistance(meters: Double): String = String.format(PT_BR, "%.1f", meters / 1_000.0)
+
+fun runCountLabel(count: Int): String = if (count == 1) "1 corrida" else "$count corridas"
+
+fun activityRowTitle(activity: ActivitySummary, zoneId: ZoneId = ZoneId.systemDefault()): String {
+    val date = formatDateTime(activity.startTime, zoneId)
+    return if (activity.sport == Sport.RUNNING) date else "${sportLabel(activity.sport)} · $date"
+}
+
+fun activityMetricsLabel(activity: ActivitySummary): String = buildList {
+    add("${formatDistance(activity.distance)} km")
+    add(formatDuration(activity.durationSec))
+    activity.averagePace?.let { add("${paceLabel(it)}/km") }
+}.joinToString(" · ")
 
 fun sportLabel(sport: Sport): String = when (sport) {
     Sport.RUNNING -> "Corrida"

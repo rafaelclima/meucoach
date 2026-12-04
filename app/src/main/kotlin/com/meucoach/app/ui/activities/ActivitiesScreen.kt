@@ -2,11 +2,9 @@ package com.meucoach.app.ui.activities
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,9 +12,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.DirectionsRun
 import androidx.compose.material.icons.outlined.Add
@@ -28,28 +25,21 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.meucoach.app.ui.firstrun.FirstRunTipCard
-import com.meucoach.core.data.db.entity.ImportJobStatus
-import com.meucoach.core.data.repository.ImportJobSummary
-import com.meucoach.core.designsystem.component.McCard
-import com.meucoach.core.designsystem.component.McCardVariant
 import com.meucoach.core.designsystem.component.McEmptyState
-import com.meucoach.core.designsystem.component.McPill
 import com.meucoach.core.designsystem.component.McPrimaryButton
-import com.meucoach.core.designsystem.component.McSectionHeader
-import com.meucoach.core.designsystem.component.McStat
-import com.meucoach.core.designsystem.theme.McTextStyles
 import com.meucoach.core.designsystem.theme.McTheme
-import com.meucoach.core.model.ActivitySummary
+import java.time.ZoneId
 
 @Composable
 fun ActivitiesScreen(
@@ -78,6 +68,7 @@ internal fun ActivitiesContent(
     onImportClick: () -> Unit,
     onMessageShown: () -> Unit,
     onActivityClick: (String) -> Unit,
+    zoneId: ZoneId = ZoneId.systemDefault(),
     modifier: Modifier = Modifier,
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
@@ -87,6 +78,22 @@ internal fun ActivitiesContent(
         onMessageShown()
     }
 
+    val sections = remember(state.activities, zoneId) {
+        activityMonthSections(state.activities, zoneId)
+    }
+    val latestMonth = sections.firstOrNull()?.month?.toString()
+    var expandedMonths by rememberSaveable { mutableStateOf(emptySet<String>()) }
+    var fullyExpandedMonths by rememberSaveable { mutableStateOf(emptySet<String>()) }
+    var lastAutoExpandedMonth by rememberSaveable { mutableStateOf<String?>(null) }
+    var importsExpanded by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(latestMonth) {
+        if (latestMonth != null && latestMonth != lastAutoExpandedMonth) {
+            expandedMonths = expandedMonths + latestMonth
+            lastAutoExpandedMonth = latestMonth
+        }
+    }
+
     Box(modifier = modifier.fillMaxSize()) {
         LazyColumn(
             modifier = Modifier
@@ -94,11 +101,8 @@ internal fun ActivitiesContent(
                 .statusBarsPadding()
                 .testTag("activities-list"),
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            item {
-                ActivitiesHeader(state = state, onImportClick = onImportClick)
-            }
+            item { ActivitiesHeader(state = state, onImportClick = onImportClick) }
             when {
                 state.isLoading -> item { LoadingRow() }
 
@@ -111,18 +115,66 @@ internal fun ActivitiesContent(
                             title = "Corrida importada",
                             body = "Toque em uma corrida para ver zonas, trechos por km, o porquê do esforço " +
                                 "e o story para compartilhar.",
+                            modifier = Modifier.padding(bottom = 4.dp),
                         )
                     }
-                    item { McSectionHeader(title = "Corridas") }
-                    items(state.activities, key = { it.id }) { activity ->
-                        ActivityCard(activity = activity, onClick = { onActivityClick(activity.id) })
+                    sections.forEachIndexed { sectionIndex, section ->
+                        val monthKey = section.month.toString()
+                        val expanded = monthKey in expandedMonths
+                        item(key = "month-$monthKey") {
+                            MonthHeader(
+                                section = section,
+                                expanded = expanded,
+                                onToggle = {
+                                    expandedMonths = if (expanded) {
+                                        expandedMonths - monthKey
+                                    } else {
+                                        expandedMonths + monthKey
+                                    }
+                                },
+                                modifier = Modifier.padding(top = if (sectionIndex == 0) 8.dp else 16.dp),
+                            )
+                        }
+                        if (expanded) {
+                            val fullyExpanded = monthKey in fullyExpandedMonths
+                            val visible = if (fullyExpanded || section.activities.size <= MONTH_PREVIEW_LIMIT) {
+                                section.activities
+                            } else {
+                                section.activities.take(MONTH_PREVIEW_LIMIT)
+                            }
+                            val remaining = section.activities.size - visible.size
+                            itemsIndexed(
+                                items = visible,
+                                key = { _, activity -> activity.id },
+                            ) { index, activity ->
+                                ActivityHistoryRow(
+                                    activity = activity,
+                                    zoneId = zoneId,
+                                    showDivider = index < visible.lastIndex || remaining > 0,
+                                    onClick = { onActivityClick(activity.id) },
+                                )
+                            }
+                            if (remaining > 0) {
+                                item(key = "month-more-$monthKey") {
+                                    MonthMoreAction(
+                                        month = section.month,
+                                        remaining = remaining,
+                                        onClick = { fullyExpandedMonths = fullyExpandedMonths + monthKey },
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
             if (state.recentImports.isNotEmpty()) {
-                item { McSectionHeader(title = "Últimos imports") }
-                items(state.recentImports, key = { it.id }) { job ->
-                    ImportJobCard(job)
+                item(key = "imports") {
+                    ImportsSection(
+                        jobs = state.recentImports,
+                        expanded = importsExpanded,
+                        onToggle = { importsExpanded = !importsExpanded },
+                        modifier = Modifier.padding(top = 24.dp),
+                    )
                 }
             }
         }
@@ -139,8 +191,6 @@ internal fun ActivitiesContent(
 private fun ActivitiesHeader(state: ActivitiesUiState, onImportClick: () -> Unit) {
     val colors = McTheme.colors
     Column {
-        Text(text = "Corridas", style = McTextStyles.overline, color = colors.textTertiary)
-        Spacer(modifier = Modifier.height(6.dp))
         Text(
             text = "Corridas",
             style = MaterialTheme.typography.headlineLarge,
@@ -159,6 +209,7 @@ private fun ActivitiesHeader(state: ActivitiesUiState, onImportClick: () -> Unit
             enabled = !state.isImporting,
             leadingIcon = Icons.Outlined.Add,
         )
+        Spacer(modifier = Modifier.height(20.dp))
     }
 }
 
@@ -198,138 +249,5 @@ private fun EmptyActivities(onImportClick: () -> Unit) {
     }
 }
 
-@Composable
-private fun ActivityCard(activity: ActivitySummary, onClick: () -> Unit) {
-    val colors = McTheme.colors
-    McCard(onClick = onClick) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.Top,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = sportLabel(activity.sport),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = colors.textPrimary,
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = formatDateTime(activity.startTime),
-                    style = McTextStyles.caption,
-                    color = colors.textTertiary,
-                )
-            }
-            McPill(text = sourcesLabel(activity.sources))
-        }
-        Spacer(modifier = Modifier.height(16.dp))
-        ActivityStats(activity = activity, largeText = LocalDensity.current.fontScale >= 1.5f)
-        val details = buildList {
-            heartRateLabel(activity.averageHeartRate, activity.maxHeartRate)?.let { add("FC $it bpm") }
-            activity.averageCadenceSpm?.let { add("Cadência $it passos/min") }
-        }
-        if (details.isNotEmpty()) {
-            Spacer(modifier = Modifier.height(12.dp))
-            Text(
-                text = details.joinToString(" · "),
-                style = McTextStyles.caption,
-                color = colors.textSecondary,
-            )
-        }
-    }
-}
-
-@Composable
-private fun ActivityStats(activity: ActivitySummary, largeText: Boolean) {
-    if (largeText) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("activity-stats-large-text"),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            McStat(
-                label = "Distância",
-                value = formatDistance(activity.distance),
-                unit = "km",
-                modifier = Modifier.fillMaxWidth(),
-            )
-            McStat(
-                label = "Tempo",
-                value = formatDuration(activity.durationSec),
-                modifier = Modifier.fillMaxWidth(),
-            )
-            McStat(
-                label = "Ritmo",
-                value = paceLabel(activity.averagePace),
-                unit = if (activity.averagePace != null) "/km" else null,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-    } else {
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            McStat(
-                label = "Distância",
-                value = formatDistance(activity.distance),
-                unit = "km",
-                modifier = Modifier.weight(1f),
-            )
-            McStat(
-                label = "Tempo",
-                value = formatDuration(activity.durationSec),
-                modifier = Modifier.weight(1f),
-            )
-            McStat(
-                label = "Ritmo",
-                value = paceLabel(activity.averagePace),
-                unit = if (activity.averagePace != null) "/km" else null,
-                modifier = Modifier.weight(1f),
-            )
-        }
-    }
-}
-
-@Composable
-private fun ImportJobCard(job: ImportJobSummary) {
-    val colors = McTheme.colors
-    val tone = when (job.status) {
-        ImportJobStatus.QUEUED, ImportJobStatus.PARSING -> colors.warning
-        ImportJobStatus.DONE -> colors.success
-        ImportJobStatus.DUPLICATE -> colors.textSecondary
-        ImportJobStatus.TRASH_CONFLICT -> colors.warning
-        ImportJobStatus.FAILED -> colors.danger
-    }
-    McCard(variant = McCardVariant.INSET) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = job.fileName,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = colors.textPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = importJobDetail(job),
-                    style = McTextStyles.caption,
-                    color = if (job.status == ImportJobStatus.FAILED) colors.danger else colors.textTertiary,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Spacer(modifier = Modifier.width(12.dp))
-            McPill(
-                text = importStatusLabel(job.status),
-                containerColor = tone.copy(alpha = 0.12f),
-                contentColor = tone,
-            )
-        }
-    }
-}
-
+private const val MONTH_PREVIEW_LIMIT = 10
 private val IMPORT_MIME_TYPES = arrayOf("*/*")

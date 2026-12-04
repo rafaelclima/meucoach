@@ -239,6 +239,8 @@ Regras:
 | `FirstRunTipCard` | dica contextual única, dismissível, com ação opcional |
 | `McBottomBar` | 5 destinos, 72 dp + `navigationBarsPadding`, folga de 12 dp até o pill de gesto, divisória `borderSubtle`, alvos ≥48 dp, labels `maxLines=2` (cresce em 200%) |
 
+**Lista de Corridas.** Padrão de tela, não um componente compartilhado: seções mensais recolhíveis (alvo de 48 dp, `heading` + `stateDescription`), resumo `N corridas · X km` e linhas compactas com data/hora + distância/tempo/ritmo. FC, cadência e fontes ficam no detalhe; o mês mais recente abre por padrão e o mês aberto mostra até 10 corridas antes de “Ver mais”.
+
 ### 7.2 Estados
 
 Todo componente interativo define: default, pressed, focused, disabled, loading, error. Todo dado remoto define: loading, empty, error, success, stale (com timestamp).
@@ -406,7 +408,7 @@ Ordem para séries categóricas: lima (destaque), coral, lavanda, ciano, azul, �
 ## 10. Acessibilidade
 
 - Contraste mínimo **4.5:1** para texto e **3:1** para ícones/linhas.
-- Suporte a fonte do sistema até 200%; layouts não podem cortar métricas. Com `fontScale >= 1.5`, grades de 3–4 métricas (lista de corridas e detalhe), a tabela de trechos, o comparativo planejado × executado e o card de prontidão (medidor + sinais) empilham em linhas; a barra inferior cresce e usa labels de até 2 linhas.
+- Suporte a fonte do sistema até 200%; layouts não podem cortar métricas. Com `fontScale >= 1.5`, grades de 3–4 métricas (detalhe da corrida), a tabela de trechos, o comparativo planejado × executado e o card de prontidão (medidor + sinais) empilham em linhas; a lista de corridas usa linhas compactas e quebra as métricas em mais de uma linha quando necessário; a barra inferior cresce e usa labels de até 2 linhas.
 - TalkBack: cada gráfico tem descrição; cada card tem `contentDescription` agrupado.
 - Alvos de toque ≥ 48×48 dp.
 - Não usar apenas cor para status; incluir ícone/texto.

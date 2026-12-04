@@ -1,6 +1,6 @@
 # ROADMAP.md — MeuCoach
 
-**Versão:** 1.123 · **Data:** 03/12/2026 · **Mudança:** P1-21 — histórico de Corridas agrupado por mês, com linhas compactas, mês recente aberto, teto de 10 e imports resumidos. Nenhuma alteração de regra fisiológica, schema ou dependência.
+**Versão:** 1.123 · **Data:** 04/12/2026 · **Mudança:** P1-21 — histórico de Corridas agrupado por mês, com linhas compactas, mês recente aberto, teto de 10 e imports resumidos; validado no aparelho. Nenhuma alteração de regra fisiológica, schema ou dependência.
 
 > Sem prazo. O critério é qualidade e confiança, não velocidade. Cada fase termina com build verde, testes e documentação atualizada.
 
@@ -462,7 +462,7 @@ correspondem ao consentimento atual.
 
 ### P1-21 · Histórico de Corridas compacto
 
-**Status:** concluído em 03/12/2026.
+**Status:** concluído em 03/12/2026; validado no aparelho em 04/12/2026.
 
 - [x] Agrupar a lista por mês local (`ActivityMonthSection` puro), com contagem e distância total; sem regra de treino, schema ou dependência.
 - [x] Mês mais recente aberto por padrão; meses anteriores recolhidos, com cabeçalho de 48 dp, `heading` e `stateDescription`.

@@ -1,6 +1,6 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 03/12/2026 (Corridas: histórico mensal compacto)
+**Atualizado:** 04/12/2026 (Corridas: histórico mensal compacto validado no aparelho)
 
 ## Sessão 2026-12-03 — Corridas: histórico mensal compacto
 
@@ -15,18 +15,18 @@
 - **Topo:** removidos o overline e o `McSectionHeader("Corridas")` duplicados; a lista começa direto no mês.
 - **Testes:** `ActivityMonthSectionsTest` (agrupamento, fuso, ordem, totais e anos), `ActivityFormattersTest` (mês, linha compacta e contagem), `ActivitiesScreenTest` (mês recente aberto, expandir/recolher, teto de 10, 200% e imports) e `ActivitiesScreenshotTest` (dark/light/200%).
 - **Goldens:** `activities-dark`, `activities-light` e `activities-narrow-200-dark` gerados e revisados; o `-200` substitui o card completo antigo.
-- **Gates:** em andamento; atualizar esta linha com `check`, `spotlessCheck` e `verifyRoborazziDebug --tests "*Activities*"` antes de fechar.
-- Nenhum dado real no diff; sem commit/push nesta sessão.
+- **Gates:** `check` + `spotlessCheck` verdes (2m27s; a primeira passagem teve 2 timeouts já conhecidos, `MetricsImportViewModelTest` e `TodayViewModelPersistTest`, ambos verdes isolados e na repetição) e `verifyRoborazziDebug --tests "*Activities*"` verde.
+- **Aparelho (04/12/2026):** validação do usuário 0 concluída; comportamento aprovado no aparelho.
+- Nenhum dado real no diff; commit/push desta fatia em 04/12/2026.
 
 ### Pendente
 
-- Validação no aparelho: rolagem, expandir/recolher, “Ver mais”, 200%, TalkBack e import com falha.
-- Revisão visual dos três PNGs pelo usuário 0.
+- Revisão visual dos três PNGs pelo usuário 0 (a tela real já foi validada no aparelho).
 
 ### Próximo
 
-1. Instalar e validar a aba Corridas no aparelho.
-2. Fechar a P1-20 com a validação relevante.
+1. Nenhum passo pendente desta fatia; a aba Corridas está validada no aparelho.
+2. Seguir para o próximo item do roadmap.
 
 ## Sessão 2026-12-03 — P1-20: horário com máscara, retorno ao tutorial e Disponibilidade
 
