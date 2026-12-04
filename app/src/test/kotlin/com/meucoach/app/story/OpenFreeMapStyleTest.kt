@@ -77,6 +77,50 @@ class OpenFreeMapStyleTest {
     }
 
     @Test
+    fun `drops sprite icons and patterns that would show placeholders`() {
+        val json = """
+            {"layers":[
+              {"id":"highway-shield","type":"symbol","layout":{"icon-image":"shield","icon-size":1.2,"text-field":["get","ref"]}},
+              {"id":"icon-only","type":"symbol","layout":{"icon-image":"poi"}},
+              {"id":"landcover_wetland","type":"fill","source":"openmaptiles","source-layer":"landcover",
+               "paint":{"fill-pattern":"wetland_bg_11","fill-opacity":0.3}}
+            ]}
+        """.trimIndent()
+
+        val layers = JSONObject(OpenFreeMapStyle.customize(json, StoryMapStyle.MEUCOACH_DARK)).getJSONArray("layers")
+        val shield = layers.getJSONObject(0)
+        val iconOnly = layers.getJSONObject(1)
+        val wetland = layers.getJSONObject(2)
+
+        assertThat(shield.getJSONObject("layout").has("icon-image")).isFalse()
+        assertThat(shield.getJSONObject("layout").has("text-field")).isTrue()
+        assertThat(iconOnly.getJSONObject("layout").has("icon-image")).isFalse()
+        assertThat(wetland.getJSONObject("paint").has("fill-pattern")).isFalse()
+    }
+
+    @Test
+    fun `keeps extruded buildings for the live chase camera`() {
+        val json = """
+            {"layers":[
+              {"id":"building","type":"fill","source":"openmaptiles","source-layer":"building","paint":{}},
+              {"id":"building-3d","type":"fill-extrusion","source":"openmaptiles","source-layer":"building",
+               "paint":{"fill-extrusion-color":"hsl(35,8%,85%)"}}
+            ]}
+        """.trimIndent()
+
+        val dark = JSONObject(OpenFreeMapStyle.customize(json, StoryMapStyle.MEUCOACH_DARK))
+            .getJSONArray("layers")
+            .getJSONObject(1)
+        assertThat(dark.getString("id")).isEqualTo("building-3d")
+        assertThat(dark.getJSONObject("paint").getString("fill-extrusion-color")).isEqualTo("#20262E")
+
+        val light = JSONObject(OpenFreeMapStyle.customize(json, StoryMapStyle.MEUCOACH_LIGHT))
+            .getJSONArray("layers")
+            .getJSONObject(1)
+        assertThat(light.getJSONObject("paint").getString("fill-extrusion-color")).isEqualTo("#E7E1D6")
+    }
+
+    @Test
     fun `light keeps a warm background and dark labels`() {
         val json = """
             {"layers":[

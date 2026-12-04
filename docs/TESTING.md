@@ -460,6 +460,16 @@ Ferramentas: Compose UI Test, Robolectric (JVM), Roborazzi (screenshot), Android
 
 **Histórico de Corridas (03/12/2026):** `ActivityMonthSectionsTest` cobre agrupamento por mês no fuso exibido, ordem, totais e o mesmo mês em anos diferentes; `ActivityFormattersTest` cobre rótulo do mês, distância total, contagem e linha compacta; `ActivitiesScreenTest` cobre mês recente aberto, expandir/recolher, teto de 10 com “Ver mais”, 200% e imports (falha visível + resumo atrás de “Ver”); `ActivitiesScreenshotTest` cobre `activities-dark`, `activities-light` e `activities-narrow-200-dark`.
 
+**Replay 3D ao vivo (04/12/2026, ADR 0077):** `StoryChaseCameraTest` cobre geometria geodésica, bearing por corda (350→10° sem salto), overview/chase/pullback, continuidade, rota inválida e progresso por vértice; `StoryRouteSourceTest` cobre a interpolação por progresso geográfico (o avatar não pode seguir o comprimento em pixels sob perspectiva), quebras entre contornos visíveis e trecho escondido sem marcador; `StoryRoutePainterTest` garante que o marcador devolvido é esse ponto; `StoryVisibleRegionTest` cobre o quadrilátero visível reto/rotacionado; `StoryRecipeCodecTest` cobre receita v3 e v1/v2→`AERIAL`; `OpenFreeMapStyleTest` cobre `building-3d` preservado e remoção de ícones/patterns; `StoryStudioContentTest` cobre seleção/TalkBack da câmera (e low-RAM desabilitado); `ActivityDetailViewModelTest` cobre `CHASE` sem Worker e Done/cancelado/erro. O caminho de captura (`MapView` texture mode/PixelCopy via `TextureView.getBitmap`) e o encoder Surface dependem de aparelho: checklist manual abaixo.
+
+**Checklist manual do replay 3D (S24 Ultra; contrato da Activity validado em 04/12/2026 — itens 1 e 3–5 ainda pela UI):**
+1. Corrida com GPS → Story Studio → Vídeo → Câmera → “Perseguição 3D” → Gerar vídeo (duração mínima de 45 s; 15/30 s desabilitados).
+2. Durante a tela: mapa 3D com prédios, rota lima sobre as ruas, intro aérea → perseguição, cards com push-in, pullback no final; o avatar fica sobre o ponto do corredor, no fim do trecho já desenhado, sem atrasar nem adiantar; nenhuma linha atravessa a tela fora da rota quando o trecho anterior sai da câmera; progresso avança; Cancelar para limpo.
+3. Ao terminar: MP4 em `Movies/MeuCoach` (1080×1920, 30 fps), capa 9:16 e pôster 4:5 em `Pictures/MeuCoach`; share individual e chooser.
+4. Voltar ao detalhe: card Done com os três arquivos; gerar novamente sem duplicar.
+5. Home/back durante o render: cancela com mensagem clara; nenhum MP4 parcial.
+6. Aparelho low-RAM/emulador: “Perseguição 3D” desabilitada no Studio e a Activity recusa com mensagem para usar Aérea.
+
 Screenshots atuais (148 goldens em `app/src/test/screenshots/`, Roborazzi + Robolectric Native Graphics):
 
 | Grupo | Arquivos |

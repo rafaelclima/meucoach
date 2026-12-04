@@ -314,3 +314,15 @@ O story deixou de prender a tela (ADR 0018) e o tempo de geração caiu de **~3 
 - **Onde cada snapshot nasce:** follow vem da prévia/staging (2,25×); overview é renderizado pelo worker (1,3×) e é best-effort — sem rede, o follow cobre o vídeo.
 - **Rota e pin:** o overview fica sob o fade e o follow é revelado por um **reveal radial** centrado no pin; a rota segue a projeção da camada ativa e o pin continua em pé, em espaço de tela.
 - **Limite:** é um roteiro de dois estados (cut suave), não um voo contínuo — câmera contínua exigiria keyframes de snapshots ou GL. ADR 0019 §4 registra o trade-off.
+
+---
+
+## 20. Nota de implementação — replay 3D ao vivo (04/12/2026)
+
+- **Nova opção:** `StoryCameraMode.CHASE` no card “Vídeo” do Studio. `AERIAL` continua o caminho de três snapshots no Worker; o codec v3 decodifica v1/v2 como `AERIAL`.
+- **Como o 3D é real:** uma `StoryReplayActivity` em primeiro plano hospeda um `MapView` em **texture mode**, 9:16. Para cada frame, `StoryChaseCamera` aplica `CameraPosition` (overview → chase 50°/15,8 → pullback), o mapa apresenta o frame e a `TextureView` é lida. Não há tela gravada: o bitmap do mapa é composto com a rota/HUD em `StoryFrameRenderer.renderLive` e enviado ao encoder Surface.
+- **Câmera e ritmo:** `StoryChaseCamera` é pura; usa distância geodésica, bearing por corda de 50 m + janela temporal de 0,45 s, look-ahead de 150 m e entrada/saída de 2,4/2,0 s. Bearing interpola pelo caminho mais curto (não salta em 350→10°). O replay usa piso de 45 s (60 s a partir de 10 km); 15/30 s ficam desabilitados para não causar a sensação de mapa rápido demais.
+- **Rota e prédios:** o estilo autoral mantém `building-3d` (fill-extrusion) e remove ícones/patterns dependentes de sprite; a rota é projetada pela `MapView.projection`, a mesma câmera do frame, e cada vértice leva seu progresso geográfico. O avatar e o trecho percorrido usam esse progresso em vez do comprimento da `Path` em pixels, porque a perspectiva estica a base e comprime o horizonte. A rota também é cortada pelo `visibleRegion` em contornos: vértices atrás da câmera/fora do horizonte não podem ligar trechos e pintar linhas atravessando a tela. O app também desenha uma prévia da rota em cima do mapa enquanto renderiza.
+- **Vídeo:** producer (Main/MapView) e consumer (thread do encoder) usam um canal de capacidade 1; o MP4 continua 1080p30, BT.709/SDR, com capa e pôster iguais aos do caminho aéreo. Progresso e cancelamento são reais; sair do app cancela com mensagem (o modo 3D exige tela).
+- **Limites:** low-RAM não oferece 3D; sem rede o replay não abre (tiles); controles interativos de replay (pause/velocidade/2D-3D) ficam fora desta fatia; terreno 3D e satélite continuam fora (ADR 0040).
+- **Testes:** `StoryChaseCameraTest`, `StoryRouteSourceTest`/`StoryRoutePainterTest`, `StoryRecipeCodecTest`, `OpenFreeMapStyleTest`, `StoryStudioContentTest` e `ActivityDetailViewModelTest`. S24 Ultra validado em 04/12/2026 pelo contrato da Activity (MP4 15 s 1080p30, capa/pôster, rota sobre a rua, prédios corretos); a revisão visual tocando o Studio e a conferência do avatar sincronizado ficam no checklist de `PROGRESS.md`.

@@ -90,6 +90,19 @@ enum class StoryPreset {
 }
 
 /**
+ * Camera treatment of the story video.
+ *
+ * [AERIAL] is the offline 2.5D snapshot path: map rendered once, route animated
+ * over it, cuts hidden on cards. [CHASE] is the live 3D replay: the map is
+ * rendered by MapLibre per frame and captured while the camera follows the
+ * runner with pitch/bearing/zoom, including extruded buildings.
+ */
+enum class StoryCameraMode {
+    AERIAL,
+    CHASE,
+}
+
+/**
  * Deterministic description of what the story shows. The three essentials are
  * fixed; at most two extras are allowed. Same recipe feeds preview, worker and
  * poster, so all three cannot drift (ADR 0040 §2.1).
@@ -101,6 +114,7 @@ data class StoryRecipe(
     val mapStyle: StoryMapStyle = StoryMapStyle.MEUCOACH_DARK,
     val quality: StoryQuality = StoryQuality.STANDARD_1080P30,
     val routeStroke: StoryRouteStroke = StoryRouteStroke.SOLID,
+    val camera: StoryCameraMode = StoryCameraMode.AERIAL,
 ) {
     init {
         require(extras.size <= MAX_EXTRAS) { "O story aceita no máximo 2 extras." }
@@ -127,10 +141,28 @@ data class StoryRecipe(
         else -> copy(preset = StoryPreset.CUSTOM, extras = extras + extra)
     }
 
-    fun targetDurationSec(distanceKm: Double?): Int = duration.targetSeconds(distanceKm)
+    /**
+     * The chase replay needs a calmer timeline than the aerial story: the
+     * route is traversed in a flyover, so 15/30 s would pan the map at a
+     * disorienting speed. Explicit choices below the floor are raised, not
+     * silently kept; long runs get the 60 s ceiling.
+     */
+    fun targetDurationSec(distanceKm: Double?): Int {
+        val base = duration.targetSeconds(distanceKm)
+        if (camera != StoryCameraMode.CHASE) return base
+        val floor = if ((distanceKm ?: 0.0) >= CHASE_LONG_KM) CHASE_LONG_MIN_SECONDS else CHASE_MIN_SECONDS
+        return maxOf(base, floor).coerceAtMost(60)
+    }
 
     companion object {
         const val MAX_EXTRAS = 2
+
+        /** Minimum chase length for a readable flyover; explicit 15/30 s are raised. */
+        const val CHASE_MIN_SECONDS = 45
+
+        /** Longer runs need the extra breathing room. */
+        const val CHASE_LONG_KM = 10.0
+        const val CHASE_LONG_MIN_SECONDS = 60
         val ESSENTIALS: List<StoryEssential> = StoryEssential.entries
 
         /**
@@ -144,6 +176,7 @@ data class StoryRecipe(
             mapStyle: StoryMapStyle = StoryMapStyle.MEUCOACH_DARK,
             quality: StoryQuality = StoryQuality.STANDARD_1080P30,
             routeStroke: StoryRouteStroke = StoryRouteStroke.SOLID,
+            camera: StoryCameraMode = StoryCameraMode.AERIAL,
         ): StoryRecipe {
             val extras = preset.requestedExtras()
                 .filter { StoryMetricCatalog.isAvailable(it, values) }
@@ -156,6 +189,7 @@ data class StoryRecipe(
                 mapStyle = mapStyle,
                 quality = quality,
                 routeStroke = routeStroke,
+                camera = camera,
             )
         }
     }

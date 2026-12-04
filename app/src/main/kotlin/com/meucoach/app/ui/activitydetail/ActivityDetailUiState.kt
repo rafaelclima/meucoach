@@ -15,6 +15,13 @@ import com.meucoach.core.domain.story.StoryRecipe
 import com.meucoach.core.domain.story.StoryVerdict
 import com.meucoach.core.domain.zones.HrZoneDistribution
 
+/**
+ * Payload for the foreground 3D replay renderer. Kept as a small, serializable
+ * value: the Activity reloads the plan from the repositories, so the renderer
+ * can never disagree with the worker about the activity data.
+ */
+data class StoryReplayRequest(val activityId: String, val recipeJson: String, val palette: List<Int>)
+
 sealed interface StoryExportUiState {
     data object Idle : StoryExportUiState
     data object PreparingMap : StoryExportUiState

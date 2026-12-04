@@ -18,7 +18,7 @@ import java.io.File
  *   (apaga `cacheDir/stories`); aqui só contemos o crescimento.
  */
 internal object StoryMapDiskCache {
-    const val STYLE_VERSION = 1
+    const val STYLE_VERSION = 2
     const val MAX_CACHE_BYTES = 200L * 1024L * 1024L
 
     fun stylesDir(cacheDir: File): File = File(File(cacheDir, "stories"), "styles")

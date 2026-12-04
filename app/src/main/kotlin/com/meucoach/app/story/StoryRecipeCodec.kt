@@ -1,5 +1,6 @@
 package com.meucoach.app.story
 
+import com.meucoach.core.domain.story.StoryCameraMode
 import com.meucoach.core.domain.story.StoryDuration
 import com.meucoach.core.domain.story.StoryExtra
 import com.meucoach.core.domain.story.StoryMapStyle
@@ -20,10 +21,14 @@ import org.json.JSONObject
  * (ADR 0040 §4.5).
  */
 object StoryRecipeCodec {
-    const val VERSION = 2
+    const val VERSION = 3
 
-    /** v1 has no route stroke; it decodes as [StoryRouteStroke.SOLID]. */
-    private const val LEGACY_VERSION = 1
+    /**
+     * v1 has no route stroke; v2 has no camera mode. Legacy payloads decode as
+     * [StoryRouteStroke.SOLID] and [StoryCameraMode.AERIAL], so old saved
+     * defaults and in-flight jobs keep rendering exactly as before.
+     */
+    private val LEGACY_VERSIONS = setOf(1, 2)
 
     const val MAX_PAYLOAD_BYTES = 2_048
 
@@ -34,6 +39,7 @@ object StoryRecipeCodec {
     private const val KEY_MAP_STYLE = "mapStyle"
     private const val KEY_QUALITY = "quality"
     private const val KEY_ROUTE_STROKE = "routeStroke"
+    private const val KEY_CAMERA = "camera"
 
     fun encode(recipe: StoryRecipe): String = JSONObject().apply {
         put(KEY_VERSION, VERSION)
@@ -43,6 +49,7 @@ object StoryRecipeCodec {
         put(KEY_MAP_STYLE, recipe.mapStyle.name)
         put(KEY_QUALITY, recipe.quality.name)
         put(KEY_ROUTE_STROKE, recipe.routeStroke.name)
+        put(KEY_CAMERA, recipe.camera.name)
     }.toString()
 
     fun decode(json: String?): StoryRecipe {
@@ -50,7 +57,7 @@ object StoryRecipeCodec {
         return runCatching {
             val root = JSONObject(json)
             val version = root.optInt(KEY_VERSION, 0)
-            require(version == VERSION || version == LEGACY_VERSION) {
+            require(version == VERSION || version in LEGACY_VERSIONS) {
                 "Unsupported story recipe version"
             }
             val extras = decodeExtras(root)
@@ -61,6 +68,7 @@ object StoryRecipeCodec {
                 mapStyle = enumOr(root.optString(KEY_MAP_STYLE), StoryMapStyle.MEUCOACH_DARK),
                 quality = enumOr(root.optString(KEY_QUALITY), StoryQuality.STANDARD_1080P30),
                 routeStroke = enumOr(root.optString(KEY_ROUTE_STROKE), StoryRouteStroke.SOLID),
+                camera = enumOr(root.optString(KEY_CAMERA), StoryCameraMode.AERIAL),
             )
         }.getOrElse { StoryRecipe() }
     }

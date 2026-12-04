@@ -1,5 +1,6 @@
 package com.meucoach.app.story
 
+import com.meucoach.core.domain.story.StoryCameraMode
 import com.meucoach.core.domain.story.StoryDuration
 import com.meucoach.core.domain.story.StoryExtra
 import com.meucoach.core.domain.story.StoryMapStyle
@@ -26,6 +27,7 @@ class StoryRecipeCodecTest {
             mapStyle = StoryMapStyle.MEUCOACH_LIGHT,
             quality = StoryQuality.SMOOTH_1080P60,
             routeStroke = StoryRouteStroke.DOTTED,
+            camera = StoryCameraMode.CHASE,
         )
 
         val decoded = StoryRecipeCodec.decode(StoryRecipeCodec.encode(recipe))
@@ -44,13 +46,14 @@ class StoryRecipeCodecTest {
     fun `writes versioned json with the documented keys`() {
         val json = JSONObject(StoryRecipeCodec.encode(StoryRecipe()))
 
-        assertThat(json.getInt("v")).isEqualTo(2)
+        assertThat(json.getInt("v")).isEqualTo(3)
         assertThat(json.getString("preset")).isEqualTo("ESSENTIAL")
         assertThat(json.getJSONArray("extras").length()).isZero()
         assertThat(json.getString("duration")).isEqualTo("AUTO")
         assertThat(json.getString("mapStyle")).isEqualTo("MEUCOACH_DARK")
         assertThat(json.getString("quality")).isEqualTo("STANDARD_1080P30")
         assertThat(json.getString("routeStroke")).isEqualTo("SOLID")
+        assertThat(json.getString("camera")).isEqualTo("AERIAL")
     }
 
     @Test
@@ -63,7 +66,7 @@ class StoryRecipeCodecTest {
 
     @Test
     fun `falls back on an unsupported version`() {
-        val json = """{"v":3,"preset":"PERFORMANCE","extras":["DATE"]}"""
+        val json = """{"v":4,"preset":"PERFORMANCE","extras":["DATE"]}"""
 
         assertThat(StoryRecipeCodec.decode(json)).isEqualTo(StoryRecipe())
     }
@@ -86,6 +89,24 @@ class StoryRecipeCodecTest {
         assertThat(recipe.preset).isEqualTo(StoryPreset.PHYSIOLOGICAL)
         assertThat(recipe.extras).containsExactly(StoryExtra.AVG_HR)
         assertThat(recipe.routeStroke).isEqualTo(StoryRouteStroke.SOLID)
+        assertThat(recipe.camera).isEqualTo(StoryCameraMode.AERIAL)
+    }
+
+    @Test
+    fun `decodes a version 2 payload with the aerial camera`() {
+        val json = """
+            {
+              "v": 2,
+              "preset": "ESSENTIAL",
+              "duration": "SEC_30",
+              "routeStroke": "NEON"
+            }
+        """.trimIndent()
+
+        val recipe = StoryRecipeCodec.decode(json)
+
+        assertThat(recipe.camera).isEqualTo(StoryCameraMode.AERIAL)
+        assertThat(recipe.routeStroke).isEqualTo(StoryRouteStroke.NEON)
     }
 
     @Test
@@ -157,7 +178,8 @@ class StoryRecipeCodecTest {
               "duration": "FOREVER",
               "mapStyle": "PINK",
               "quality": "ULTRA",
-              "routeStroke": "ZIGZAG"
+              "routeStroke": "ZIGZAG",
+              "camera": "ORBIT"
             }
         """.trimIndent()
 
@@ -168,6 +190,7 @@ class StoryRecipeCodecTest {
         assertThat(recipe.mapStyle).isEqualTo(StoryMapStyle.MEUCOACH_DARK)
         assertThat(recipe.quality).isEqualTo(StoryQuality.STANDARD_1080P30)
         assertThat(recipe.routeStroke).isEqualTo(StoryRouteStroke.SOLID)
+        assertThat(recipe.camera).isEqualTo(StoryCameraMode.AERIAL)
         assertThat(recipe.extras).containsExactly(StoryExtra.DATE)
     }
 

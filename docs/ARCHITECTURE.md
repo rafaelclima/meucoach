@@ -349,7 +349,7 @@ Hoje (um card) ──► CompleteSession ──► SessionExecution + completion
 - Import de arquivo ≤ 5 MB em < 2 s em device médio (meta; ainda não medida em instrumentado).
 - Samples decodificados sob demanda; o detalhe desenha direto da série decodificada. A série downsampled persistida é planejada, não implementada.
 - Listas com `LazyColumn` + chaves estáveis.
-- Carga e prontidão são derivadas sob demanda a partir do banco; não há worker nem cache persistido por dia (WorkManager cobre importação, lembretes, Health Connect, story e expurgo).
+- Carga e prontidão são derivadas sob demanda a partir do banco; não há worker nem cache persistido por dia (WorkManager cobre importação, lembretes, Health Connect, export aéreo do story e expurgo; o replay 3D é foreground por exigir a superfície do MapView — ADR 0077).
 - Sem trabalho de rede no caminho crítico.
 - Testes de regressão de performance com Macrobenchmark na Fase 2.
 
@@ -417,6 +417,7 @@ Hoje (um card) ──► CompleteSession ──► SessionExecution + completion
 - [ADR 0069](adr/0069-beginner-taper-strides.md) — strides `EASY` no taper do iniciante
 - [ADR 0070](adr/0070-weekly-planning-window-and-reminders.md) — janela de planejamento semanal, prévia da próxima semana e lembretes ancorados no treino
 - [ADR 0071](adr/0071-content-vocabulary-and-voice.md) — vocabulário, voz e estados padronizados no texto de usuário (docs-only)
+- [ADR 0077](adr/0077-live-3d-replay.md) — replay 3D ao vivo (MapView texture mode + câmera de perseguição)
 
 > Não existe ADR-0017; a numeração 0016 → 0018 é intencional e preservada. O ADR 0027 (sessão guiada) segue proposto e fora do MVP; `GUIDED` não é contrato desta fase. O índice completo está em `DECISIONS.md`.
 

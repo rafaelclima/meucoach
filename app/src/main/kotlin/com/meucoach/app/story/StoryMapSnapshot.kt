@@ -18,11 +18,32 @@ data class StoryMapSnapshot(
     val routePixels: List<PointF>,
     val startPixel: PointF? = routePixels.firstOrNull(),
     val endPixel: PointF? = routePixels.lastOrNull(),
+    /**
+     * Geographic fraction of each [routePixels] vertex, in route order. Live
+     * chase frames use it to put the avatar at the runner's real position on a
+     * pitched camera; the aerial path leaves it null and keeps PathMeasure.
+     */
+    val routeProgress: FloatArray? = null,
+    /**
+     * True at the first pixel of each visible contour. Pixels between two
+     * contour starts form a hidden stretch and must not be connected, or the
+     * route draws a chord across the frame when it passes behind the camera.
+     */
+    val routeBreaks: BooleanArray? = null,
 ) {
     init {
         require(bitmap.width > 0 && bitmap.height > 0) { "O snapshot precisa ter dimensões positivas." }
         require(routePixels.all { it.x.isFinite() && it.y.isFinite() }) {
             "Os pixels da rota precisam ser finitos."
+        }
+        require(routeProgress == null || routeProgress.size == routePixels.size) {
+            "Cada pixel da rota precisa de um progresso correspondente."
+        }
+        require(routeProgress == null || routeProgress.all { it.isFinite() && it in 0f..1f }) {
+            "O progresso da rota precisa estar entre 0 e 1."
+        }
+        require(routeBreaks == null || routeBreaks.size == routePixels.size) {
+            "Cada pixel da rota precisa de uma quebra correspondente."
         }
     }
 

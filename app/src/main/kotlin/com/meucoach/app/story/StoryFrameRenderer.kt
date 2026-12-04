@@ -2,7 +2,9 @@ package com.meucoach.app.story
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.RectF
 import android.graphics.Typeface
 import com.meucoach.app.story.render.StoryBackdropRenderer
 import com.meucoach.app.story.render.StoryCameraFrame
@@ -10,7 +12,9 @@ import com.meucoach.app.story.render.StoryCardRenderer
 import com.meucoach.app.story.render.StoryDrawScope
 import com.meucoach.app.story.render.StoryFinalRenderer
 import com.meucoach.app.story.render.StoryHeaderRenderer
+import com.meucoach.app.story.render.StoryRoutePainter
 import com.meucoach.app.story.render.StoryRouteRenderer
+import com.meucoach.app.story.render.StoryRouteSource
 import com.meucoach.core.domain.story.StoryPlan
 import com.meucoach.core.domain.story.StoryRecipe
 import com.meucoach.core.domain.story.StoryRenderSpec
@@ -87,6 +91,72 @@ class StoryFrameRenderer(
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         render(Canvas(bitmap), plan, timeSec, width, height)
         return bitmap
+    }
+
+    /**
+     * Live 3D replay frame: [mapBitmap] is the MapLibre texture captured with
+     * the same [StoryChaseCamera] pose, and [routePixels] is the route projected
+     * by the live map. The map is already in final frame coordinates, so this
+     * path uses an identity camera; only the HUD/route overlay are composed
+     * here. Reuses every renderer from the static path, so typography, cards,
+     * strokes and attribution cannot drift between the two modes.
+     */
+    fun renderLive(
+        canvas: Canvas,
+        plan: StoryPlan,
+        timeSec: Float,
+        width: Int,
+        height: Int,
+        snapshot: StoryMapSnapshot,
+    ) {
+        val scale = width / StoryLayout.FRAME_WIDTH
+        val segment = StoryMotion.segmentAt(plan, timeSec)
+        val isFinal = segment?.type == StorySegmentType.FINAL
+        val square = StoryLayout.routeSquare(width.toFloat(), height.toFloat())
+        val frame = StoryCameraFrame(
+            cameraMatrix = Matrix(),
+            square = square,
+            overlayScale = 1f,
+            width = width,
+            height = height,
+        )
+        val spec = specFor(plan)
+        val highlights = spec.highlights
+        val painter = StoryRoutePainter(scope, avatarBitmap, hasMap = true, live = true, showZones = false)
+        val source = StoryRouteSource.fromPixels(
+            pixels = snapshot.routePixels,
+            startPixel = snapshot.startPixel,
+            endPixel = snapshot.endPixel,
+            bitmapWidth = snapshot.bitmap.width,
+            bitmapHeight = snapshot.bitmap.height,
+            frameWidth = width.toFloat(),
+            frameHeight = height.toFloat(),
+            routeProgress = snapshot.routeProgress,
+            routeBreaks = snapshot.routeBreaks,
+        )
+
+        canvas.drawColor(palette.background)
+        canvas.drawBitmap(
+            snapshot.bitmap,
+            null,
+            RectF(0f, 0f, width.toFloat(), height.toFloat()),
+            Paint(Paint.FILTER_BITMAP_FLAG),
+        )
+        val marker = painter.drawRoute(canvas, plan, timeSec, frame, source, recipe.routeStroke)
+        if (avatarBitmap != null && marker != null) {
+            painter.drawAvatarPin(canvas, marker[0], marker[1], scale)
+        }
+        backdrop.drawScrims(canvas, width, height, scale, isFinal)
+        header.drawHeader(canvas, spec, width, height, scale)
+        when {
+            segment?.type == StorySegmentType.CARD && segment.split != null ->
+                cards.drawCard(canvas, spec, segment, width, height, scale)
+
+            isFinal ->
+                closing.drawFinal(canvas, spec, width, height, scale, highlights)
+        }
+        backdrop.drawAttribution(canvas, width, height, scale)
+        backdrop.drawVignette(canvas, width, height)
     }
 
     fun render(canvas: Canvas, plan: StoryPlan, timeSec: Float, width: Int, height: Int) {

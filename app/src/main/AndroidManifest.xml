@@ -79,6 +79,15 @@
             </intent-filter>
         </activity>
 
+        <!-- Live 3D replay: renders MapLibre frame by frame while the screen is
+             visible. Portrait-locked because the video is 9:16 and rotation would
+             recreate the GL surface mid-export. -->
+        <activity
+            android:name=".story.StoryReplayActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:theme="@style/Theme.MeuCoach" />
+
         <!-- Health Connect on Android 14+ looks for this alias before showing the
              permission dialog. Without it the PermissionsActivity finishes immediately. -->
         <activity-alias

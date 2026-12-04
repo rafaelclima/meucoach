@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -50,6 +52,8 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.meucoach.app.story.InstagramStoryShare
+import com.meucoach.app.story.StoryReplayActivity
+import com.meucoach.app.story.StoryReplayContract
 import com.meucoach.app.story.toStoryPalette
 import com.meucoach.app.ui.activities.formatDateTime
 import com.meucoach.app.ui.activities.formatDuration
@@ -79,6 +83,7 @@ import com.meucoach.core.domain.story.ArtPhotoCrop
 import com.meucoach.core.domain.story.ArtPhotoRef
 import com.meucoach.core.domain.story.ArtScrimMode
 import com.meucoach.core.domain.story.ArtTemplate
+import com.meucoach.core.domain.story.StoryCameraMode
 import com.meucoach.core.domain.story.StoryDuration
 import com.meucoach.core.domain.story.StoryExtra
 import com.meucoach.core.domain.story.StoryMapStyle
@@ -96,8 +101,23 @@ fun ActivityDetailScreen(
     viewModel: ActivityDetailViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val replayRequest by viewModel.replayRequest.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val palette = McTheme.colors.toStoryPalette(state.storyStudio.recipe.mapStyle)
+
+    val replayLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        viewModel.onReplayResult(result.resultCode, result.data)
+    }
+    LaunchedEffect(replayRequest) {
+        val request = replayRequest ?: return@LaunchedEffect
+        viewModel.consumeReplayRequest()
+        replayLauncher.launch(
+            Intent(context, StoryReplayActivity::class.java)
+                .putExtra(StoryReplayContract.EXTRA_ACTIVITY_ID, request.activityId)
+                .putExtra(StoryReplayContract.EXTRA_RECIPE_JSON, request.recipeJson)
+                .putExtra(StoryReplayContract.EXTRA_PALETTE, request.palette.toIntArray()),
+        )
+    }
 
     LaunchedEffect(state.deleted) {
         if (state.deleted) onBack()
@@ -120,6 +140,7 @@ fun ActivityDetailScreen(
             onToggleExtra = viewModel::toggleStoryExtra,
             onDuration = viewModel::selectStoryDuration,
             onMapStyle = viewModel::selectStoryMapStyle,
+            onCamera = viewModel::selectStoryCamera,
             onRouteStroke = viewModel::selectStoryRouteStroke,
             onSaveAsDefault = viewModel::setStorySaveAsDefault,
             onReset = viewModel::resetStoryRecipe,
@@ -188,6 +209,7 @@ internal data class StoryStudioActions(
     val onToggleExtra: (StoryExtra) -> Unit = {},
     val onDuration: (StoryDuration) -> Unit = {},
     val onMapStyle: (StoryMapStyle) -> Unit = {},
+    val onCamera: (StoryCameraMode) -> Unit = {},
     val onRouteStroke: (StoryRouteStroke) -> Unit = {},
     val onSaveAsDefault: (Boolean) -> Unit = {},
     val onReset: () -> Unit = {},
@@ -385,6 +407,7 @@ internal fun ActivityDetailContent(
             onToggleExtra = storyActions.onToggleExtra,
             onDuration = storyActions.onDuration,
             onMapStyle = storyActions.onMapStyle,
+            onCamera = storyActions.onCamera,
             onRouteStroke = storyActions.onRouteStroke,
             onSaveAsDefault = storyActions.onSaveAsDefault,
             onReset = storyActions.onReset,

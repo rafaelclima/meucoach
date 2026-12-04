@@ -701,7 +701,7 @@ A fase **não** é um bloco único: Story e LLM já têm fatias entregues; Zepp,
 | P3-02 | Social (opt-in, privacidade) | Planejado | Nenhum código; fora do MVP. |
 | P3-03 | LLM apenas para reescrever explicações determinísticas, com validação | **Entregue no MVP** | Aba Coach (ADRs 0051–0057, 0063), validador/fallback e proxy; pendente redeploy + aparelho. |
 | P3-04 | Wear OS / companion | Planejado | Nenhum código; `minSdk 31` no telefone. |
-| P3-05 | Story de treino ao ar livre (vídeo com animação do percurso) | **Entregue; validação física pendente** | Renderer/Studio/MapLibre e goldens; checklist de aparelho aberto. |
+| P3-05 | Story de treino ao ar livre (vídeo com animação do percurso; câmera aérea e replay 3D) | **Entregue; validação física pendente** | Renderer/Studio/MapLibre, replay 3D ao vivo (ADR 0077) e goldens; checklist de aparelho aberto. |
 | P3-06 | Arte PNG da rota (4:5/1:1/9:16) | **Entregue; validação física pendente** | ADRs 0058/0060/0062 e goldens; checklist de aparelho aberto. |
 | P3-07 | Arte com foto no Story Studio | **Entregue; validação física pendente** | ADR 0061 e goldens; memória/aparelho no checklist. |
 | P3-08..P3-11 | Ajustes pós-aparelho, crash do nudge, prévia fixa e traçados | **Entregues; re-teste pendente** | Itens abaixo e `PROGRESS.md`; sem promessa de validação física. |
@@ -789,6 +789,7 @@ medição de memória no aparelho (ENC-08) e DEV-07/QA-06.
 - [x] Story V3 — MAP-09: seam Protomaps (`StoryTileSource` documentada, OpenFreeMap ligado via Hilt, sem trocar a fonte).
 - [~] Story V3 — DOM-09 (Sprint 3, fatia 1): `StoryRecordDetector` determinístico com testes; wiring (spec/badge/golden) pendente.
 - [~] Story V3 — ENC-05/ENC-08: fatia 1 concluída em 14/11/2026 (receita como fonte única do estilo do mapa; reciclagem de bitmaps no worker/view model/exporter, pico estimado ~96–116 MB); falta medir pico e tempo no S24 Ultra e no mid-range 4 GB.
+- [x] Story V3 — LIVE-3D (04/12/2026): `StoryCameraMode.CHASE` + `StoryReplayActivity` foreground com MapView em texture mode capturado frame a frame, câmera de perseguição pura (`StoryChaseCamera`), prédios extrudados, rota projetada pela `MapView.projection`, composição pelo mesmo `StoryFrameRenderer` e encode Surface. Codec de receita v3, cache de estilo v2, guarda low-RAM, progresso/cancelamento e capa/pôster. `AERIAL` continua no Worker. S24 validado pelo contrato da Activity (MP4/capa/pôster); revisão do fluxo tocando o Studio pendente.
 
 **Descrição da feature (proposta inicial):**
 

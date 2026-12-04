@@ -1,5 +1,6 @@
 package com.meucoach.app.ui.activitydetail
 
+import android.app.ActivityManager
 import android.graphics.Bitmap
 import android.graphics.Typeface
 import android.util.Log
@@ -90,6 +91,7 @@ import com.meucoach.core.designsystem.component.McPrimaryButton
 import com.meucoach.core.designsystem.component.McSecondaryButton
 import com.meucoach.core.designsystem.theme.McTextStyles
 import com.meucoach.core.designsystem.theme.McTheme
+import com.meucoach.core.domain.story.StoryCameraMode
 import com.meucoach.core.domain.story.StoryDuration
 import com.meucoach.core.domain.story.StoryExtra
 import com.meucoach.core.domain.story.StoryMapStyle
@@ -150,6 +152,7 @@ internal fun StoryStudioSheet(
     onToggleExtra: (StoryExtra) -> Unit,
     onDuration: (StoryDuration) -> Unit,
     onMapStyle: (StoryMapStyle) -> Unit,
+    onCamera: (StoryCameraMode) -> Unit = {},
     onRouteStroke: (StoryRouteStroke) -> Unit = {},
     onSaveAsDefault: (Boolean) -> Unit,
     onReset: () -> Unit,
@@ -174,6 +177,7 @@ internal fun StoryStudioSheet(
             onToggleExtra = onToggleExtra,
             onDuration = onDuration,
             onMapStyle = onMapStyle,
+            onCamera = onCamera,
             onRouteStroke = onRouteStroke,
             onSaveAsDefault = onSaveAsDefault,
             onReset = onReset,
@@ -197,6 +201,7 @@ internal fun StoryStudioContent(
     onToggleExtra: (StoryExtra) -> Unit,
     onDuration: (StoryDuration) -> Unit,
     onMapStyle: (StoryMapStyle) -> Unit,
+    onCamera: (StoryCameraMode) -> Unit = {},
     onRouteStroke: (StoryRouteStroke) -> Unit = {},
     onSaveAsDefault: (Boolean) -> Unit,
     onReset: () -> Unit,
@@ -205,6 +210,10 @@ internal fun StoryStudioContent(
     artActions: ArtStudioActions = ArtStudioActions(),
 ) {
     val colors = McTheme.colors
+    val context = LocalContext.current
+    val lowRam = remember(context) {
+        context.getSystemService(ActivityManager::class.java)?.isLowRamDevice == true
+    }
     // Sem GPS o vídeo fica indisponível; abre direto na arte (ADR 0075).
     var tab by rememberSaveable(state.plan == null && state.artPlan != null) {
         mutableStateOf(
@@ -320,7 +329,9 @@ internal fun StoryStudioContent(
                             onToggleExtra = onToggleExtra,
                             onDuration = onDuration,
                             onMapStyle = onMapStyle,
+                            onCamera = onCamera,
                             onRouteStroke = onRouteStroke,
+                            lowRam = lowRam,
                             onSaveAsDefault = onSaveAsDefault,
                             onReset = onReset,
                             onGenerate = onGenerate,
@@ -340,6 +351,19 @@ internal fun StoryStudioContent(
     }
 }
 
+private fun cameraLabel(camera: StoryCameraMode): String = when (camera) {
+    StoryCameraMode.AERIAL -> "Aérea"
+    StoryCameraMode.CHASE -> "Perseguição 3D"
+}
+
+private fun cameraHint(camera: StoryCameraMode): String = when (camera) {
+    StoryCameraMode.AERIAL -> "Mapa renderizado antes do vídeo; exporta em segundo plano."
+
+    StoryCameraMode.CHASE ->
+        "Mapa 3D ao vivo com prédios e câmera seguindo a rota. " +
+            "O voo é mais lento e renderizado nesta tela."
+}
+
 /** The video tab: recipe cards and the generate CTA (the preview is fixed above). */
 @Composable
 private fun StoryVideoContent(
@@ -350,7 +374,9 @@ private fun StoryVideoContent(
     onToggleExtra: (StoryExtra) -> Unit,
     onDuration: (StoryDuration) -> Unit,
     onMapStyle: (StoryMapStyle) -> Unit,
+    onCamera: (StoryCameraMode) -> Unit = {},
     onRouteStroke: (StoryRouteStroke) -> Unit,
+    lowRam: Boolean,
     onSaveAsDefault: (Boolean) -> Unit,
     onReset: () -> Unit,
     onGenerate: () -> Unit,
@@ -451,13 +477,21 @@ private fun StoryVideoContent(
                     text = durationLabel(duration),
                     selected = state.recipe.duration == duration,
                     onClick = { onDuration(duration) },
+                    enabled = state.recipe.camera != StoryCameraMode.CHASE ||
+                        duration !in setOf(StoryDuration.SEC_15, StoryDuration.SEC_30),
                     modifier = Modifier.testTag("story-duration-${duration.name.lowercase(Locale.ROOT)}"),
                 )
             }
         }
         Spacer(modifier = Modifier.height(6.dp))
         Text(
-            text = "Automática acompanha a distância. Padrão 1080p30 · pronto para Reels e TikTok.",
+            text = if (state.recipe.camera == StoryCameraMode.CHASE) {
+                "Perseguição 3D usa no mínimo ${StoryRecipe.CHASE_MIN_SECONDS} s " +
+                    "(${StoryRecipe.CHASE_LONG_MIN_SECONDS} s acima de " +
+                    "${StoryRecipe.CHASE_LONG_KM.toInt()} km). O voo fica mais lento e legível."
+            } else {
+                "Automática acompanha a distância. Padrão 1080p30 · pronto para Reels e TikTok."
+            },
             style = McTextStyles.caption,
             color = colors.textTertiary,
         )
@@ -491,6 +525,35 @@ private fun StoryVideoContent(
         Spacer(modifier = Modifier.height(8.dp))
         Text(
             text = "A prévia desenha a rota; o mapa escolhido entra no vídeo.",
+            style = McTextStyles.caption,
+            color = colors.textTertiary,
+        )
+        Spacer(modifier = Modifier.height(16.dp))
+        HorizontalDivider(color = colors.borderSubtle)
+        Spacer(modifier = Modifier.height(16.dp))
+        SectionLabel("CÂMERA")
+        Spacer(modifier = Modifier.height(2.dp))
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            StoryCameraMode.entries.forEach { camera ->
+                StudioPill(
+                    text = cameraLabel(camera),
+                    selected = state.recipe.camera == camera,
+                    onClick = { onCamera(camera) },
+                    enabled = camera != StoryCameraMode.CHASE || !lowRam,
+                    modifier = Modifier.testTag("story-camera-${camera.name.lowercase(Locale.ROOT)}"),
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = if (lowRam) {
+                "O replay 3D precisa de mais memória; neste aparelho use a câmera Aérea."
+            } else {
+                cameraHint(state.recipe.camera)
+            },
             style = McTextStyles.caption,
             color = colors.textTertiary,
         )
@@ -566,7 +629,7 @@ private fun StoryVideoContent(
     McPrimaryButton(
         text = "Gerar vídeo",
         onClick = onGenerate,
-        enabled = state.plan != null,
+        enabled = state.plan != null && !(lowRam && state.recipe.camera == StoryCameraMode.CHASE),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("story-generate"),

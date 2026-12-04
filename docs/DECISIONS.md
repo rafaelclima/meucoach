@@ -1,6 +1,6 @@
 # DECISIONS.md — Índice de decisões
 
-**Versão:** 2.08 · **Data:** 27/11/2026
+**Versão:** 2.09 · **Data:** 04/12/2026
 
 > Revisão 1.2 (06/11/2026): status de implementação dos ADRs 0022–0026 reconciliado com o ciclo 1; nenhuma decisão foi reescrita.
 > Revisão 1.3 (08/11/2026): registro resumido do replanejamento implementado (R-01..R-03).
@@ -78,6 +78,7 @@
 > Revisão 1.78 (22/11/2026): ADR 0057 sem retrovisor — seção "Quer olhar pra trás?" eliminada, Semana passada/Evolução/Histórico como chips no rodapé (mesmos fluxos, echo efêmero); tela/histórico atualizados, `check` + `spotlessCheck` verdes.
 > Revisão 1.79 (22/11/2026): ADR 0057 dica invertida + referência do motor — parser aceita dia dos dois lados de "dica"; ritmo/FC em cartão determinístico (`CoachSessionReference`), LLM segue sem escrever dígito; validador 19 + referência 4 + VM 69 + tela 203 testes, `check` + `spotlessCheck` verdes.
 > Revisão 1.80 (22/11/2026): ADR 0057 evolução por pergunta — novo `ASK_PROGRESS` + `CoachProgressAnswer` puro (mesmo rollup do Tendências), `NO_PROGRESS` determinístico; parser 37 + builder 2 + VM 71 testes, `check` + `spotlessCheck` verdes.
+> Revisão 1.81 (04/12/2026): ADR 0077 aceito e implementado — replay 3D ao vivo (`CHASE`) com MapView texture mode, câmera de perseguição, prédios extrudados e composição pelo mesmo renderer; `AERIAL` segue no Worker; validação no S24 Ultra pendente.
 > Revisão 1.81 (22/11/2026): ADR 0057 resiliência a upstream degradado — fallback determinístico com conteúdo do motor em falha de rede + teto de 25 s no `free-answer`; builder 4 + VM 73 testes, `check` + `spotlessCheck` verdes.
 > Revisão 1.82 (22/11/2026): ADR 0057 MiMo-V2.6-Flash primeiro no Go (sem variante de pensamento); OpenRouter travado free-only por política; proxy 19 testes, `spotlessCheck` verde.
 > Revisão 1.83 (22/11/2026): ADR 0058 proposto — Arte PNG da rota como card transparente 4:5/1:1 no Story Studio, 6 fontes, 8 swatches, 2 extras, `SharedPreferences` `meucoach_art`, Q+ MediaStore / API 26–28 share-only, spike de alpha e exceção de AA; PRD v0.2 fechado, implementação F2–F8 pendente.
@@ -180,6 +181,7 @@ Uma decisão arquitetural relevante vira um ADR. O ADR registra contexto, decis�
 | [0072](adr/0072-cycle-and-race-overview.md) | Visão de ciclo e prova somente leitura: 6 semanas ou até a prova, fase por semana, marcos de preparação/redução/prova, direção de volume, descarga confirmada (`R-PLAN-04`) ou condicional, minutos só do plano atual/prévia, sheet no Hoje/Perfil | Aceito e implementado em 27/11/2026 (domínio + app + UI + testes/goldens; sem schema/migração; `weekly-plan-v12`/`daily-prescription-v9`/`macro-plan-v2` inalterados) | 27/11/2026 |
 | [0075](adr/0075-art-no-gps-stacked-and-scrim.md) | Arte sem GPS (plano resumido + ícone de corrida), modelo `STACK` (métricas empilhadas, marca logo após a rota e móvel) e scrim opcional no modo Foto (`ArtScrimMode`, codec v5) | Aceito e implementado em 01/12/2026 (domínio/layout/renderer/UI/codecs; vídeo/capa/pôster continuam route-gated; validação no aparelho pendente) | 01/12/2026 |
 | [0076](adr/0076-instagram-story-sticker-share.md) | Share direto da arte transparente como figurinha no Instagram Stories (`ADD_TO_STORY`, FileProvider, cores da marca), feature-gated por Facebook App ID e Instagram instalado, com fallback no chooser | Aceito e implementado em 01/12/2026 (intent + FileProvider + alvo no VM/UI; botão oculto sem App ID; validação no aparelho pendente) | 01/12/2026 |
+| [0077](adr/0077-live-3d-replay.md) | Replay 3D ao vivo no Story Studio: `StoryCameraMode.CHASE` com MapView em texture mode capturado frame a frame, câmera de perseguição pura, prédios extrudados e export pelo pipeline Surface já existente; `AERIAL` continua no Worker | Aceito e implementado em 04/12/2026 (Activity foreground, codec v3, estilo/cache v2, low-RAM, piso de 45 s (60 s acima de 10 km) e câmera 50°/15,8 com intro/outro lentos; S24 validado pelo contrato da Activity, fluxo tocando o Studio pendente) | 04/12/2026 |
 
 > ADR 0029 foi redigido e aceito em 10/11/2026 (C3-G2): F4 liberado apenas como copy educativa estática de hidratação, sem números; alimentação vira encaminhamento. Implementado na UI em 10/11/2026 (seções de hidratação/alimentação no sheet de briefing).
 

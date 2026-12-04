@@ -23,7 +23,7 @@ internal class StoryRouteRenderer(
     private val follow: StoryMapSnapshot?,
     private val stroke: StoryRouteStroke,
 ) {
-    private val painter = StoryRoutePainter(scope, avatarBitmap, follow)
+    private val painter = StoryRoutePainter(scope, avatarBitmap, hasMap = follow != null)
 
     fun drawCoverage(
         canvas: Canvas,

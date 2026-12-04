@@ -22,6 +22,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.unit.dp
 import com.meucoach.core.designsystem.theme.McTheme
+import com.meucoach.core.domain.story.StoryCameraMode
 import com.meucoach.core.domain.story.StoryDuration
 import com.meucoach.core.domain.story.StoryExtra
 import com.meucoach.core.domain.story.StoryMapStyle
@@ -254,6 +255,38 @@ class StoryStudioContentTest {
     }
 
     @Test
+    fun `chase disables the frantic durations`() {
+        setContent(recipe = StoryRecipe(camera = StoryCameraMode.CHASE, duration = StoryDuration.SEC_45))
+
+        compose.onNodeWithTag("story-duration-sec_15").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithTag("story-duration-sec_30").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithTag("story-duration-sec_45").performScrollTo().assertIsEnabled()
+        compose.onNodeWithTag("story-duration-sec_60").performScrollTo().assertIsEnabled()
+        compose.onNodeWithText("Perseguição 3D usa no mínimo 45 s", substring = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun `selects the 3d chase camera`() {
+        var camera: StoryCameraMode? = null
+        setContent(onCamera = { camera = it })
+
+        compose.onNodeWithTag("story-camera-chase").performScrollTo().performClick()
+
+        assertThat(camera).isEqualTo(StoryCameraMode.CHASE)
+    }
+
+    @Test
+    fun `exposes the selected chase camera to talkback`() {
+        setContent(recipe = StoryRecipe(camera = StoryCameraMode.CHASE))
+
+        compose.onNodeWithTag("story-camera-chase").performScrollTo()
+        compose.onNodeWithTag("story-camera-chase").assertIsSelected()
+        compose.onNode(hasContentDescription("Perseguição 3D, selecionado")).assertExists()
+    }
+
+    @Test
     fun `exposes the selected route stroke to talkback`() {
         setContent(recipe = StoryRecipe(routeStroke = StoryRouteStroke.DASHED))
 
@@ -378,6 +411,7 @@ class StoryStudioContentTest {
         onToggleExtra: (StoryExtra) -> Unit = {},
         onDuration: (StoryDuration) -> Unit = {},
         onMapStyle: (StoryMapStyle) -> Unit = {},
+        onCamera: (StoryCameraMode) -> Unit = {},
         onRouteStroke: (StoryRouteStroke) -> Unit = {},
         onSaveAsDefault: (Boolean) -> Unit = {},
         onReset: () -> Unit = {},
@@ -400,6 +434,7 @@ class StoryStudioContentTest {
                     onToggleExtra = onToggleExtra,
                     onDuration = onDuration,
                     onMapStyle = onMapStyle,
+                    onCamera = onCamera,
                     onRouteStroke = onRouteStroke,
                     onSaveAsDefault = onSaveAsDefault,
                     onReset = onReset,

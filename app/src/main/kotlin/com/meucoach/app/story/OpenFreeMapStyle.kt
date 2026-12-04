@@ -45,6 +45,10 @@ internal object OpenFreeMapStyle {
             if (isClutter(layer.optString("id"), effective)) continue
             val type = layer.optString("type")
             if (type == "symbol") customizeLabel(layer, effective)
+            // Sprite-dependent patterns become the MapLibre magenta/green
+            // "missing image" placeholder when the sprite is slow or absent,
+            // which is very visible at replay zoom. The story never needs them.
+            layer.optJSONObject("paint")?.remove("fill-pattern")
             if (effective == StoryMapStyle.MEUCOACH_DARK) applyDarkPaint(layer)
             if (effective == StoryMapStyle.MEUCOACH_LIGHT) applyLightPaint(layer)
             layers.put(layer)
@@ -56,6 +60,15 @@ internal object OpenFreeMapStyle {
 
     private fun customizeLabel(layer: JSONObject, style: StoryMapStyle) {
         val layout = layer.optJSONObject("layout") ?: return
+        // Icons need the sprite sheet; text does not. Dropping the icons keeps
+        // place/city/street labels and removes the missing-sprite placeholder.
+        layout.remove("icon-image")
+        layout.remove("icon-size")
+        layout.remove("icon-allow-overlap")
+        layout.remove("icon-ignore-placement")
+        layout.remove("icon-padding")
+        layout.remove("icon-rotation-alignment")
+        layout.remove("icon-text-fit")
         if (!layout.has("text-field")) return
         val label = labelFor(layer.optString("id")) ?: return
         layout.put("text-size", label.size)
@@ -213,6 +226,16 @@ internal object OpenFreeMapStyle {
                 paint.put("fill-outline-color", "#2A323B")
             }
 
+            // 3D replay: the extrusion layer is kept for the live chase camera.
+            // Heights come from `render_height` in OpenMapTiles; a solid
+            // graphite facade reads as volume over the dark basemap.
+            "building-3d" -> {
+                paint.put("fill-extrusion-color", "#20262E")
+                paint.put("fill-extrusion-opacity", 0.92)
+                // Flat extrusion: the vertical gradient is broken on some
+                // GLES drivers (SwiftShader renders uninitialized colors).
+            }
+
             else -> return false
         }
         return true
@@ -246,8 +269,17 @@ internal object OpenFreeMapStyle {
     }
 
     private fun applyLightPaint(layer: JSONObject) {
-        if (layer.optString("id") == "background") {
-            layer.optJSONObject("paint")?.put("background-color", LIGHT_BACKGROUND)
+        val id = layer.optString("id")
+        val paint = layer.optJSONObject("paint") ?: return
+        when (id) {
+            "background" -> paint.put("background-color", LIGHT_BACKGROUND)
+
+            "building-3d" -> {
+                paint.put("fill-extrusion-color", "#E7E1D6")
+                paint.put("fill-extrusion-opacity", 0.9)
+                // Flat extrusion: the vertical gradient is broken on some
+                // GLES drivers (SwiftShader renders uninitialized colors).
+            }
         }
     }
 
@@ -269,7 +301,6 @@ internal object OpenFreeMapStyle {
     private val BASE_CLUTTER = setOf("poi_transit", "airport")
     private val MINOR_EXACT_CLUTTER = setOf(
         "road_area_pattern",
-        "building-3d",
         "highway-name-minor",
     )
     private val MINOR_PART_CLUTTER = listOf(

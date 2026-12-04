@@ -1,6 +1,50 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 04/12/2026 (Corridas: histórico mensal compacto validado no aparelho)
+**Atualizado:** 04/12/2026 (Story: replay 3D ao vivo; validação no S24 Ultra pendente)
+
+## Sessão 2026-12-04 — Story: replay 3D ao vivo (ADR 0077)
+
+**Objetivo:** entregar o visual de replay 3D de mercado no Story Studio — câmera de perseguição contínua, prédios com volume e rota alinhada — sem trocar a stack e mantendo o modo aéreo existente.
+
+### Concluído
+
+- **Receita:** `StoryCameraMode` (`AERIAL`/`CHASE`) em `StoryRecipe`; codec v3 (v1/v2 → `AERIAL`), seletor “Câmera” no card de vídeo do Studio, desabilitado em low-RAM com explicação. Presets preservam a escolha.
+- **Câmera pura:** `StoryRouteGeometry` (distância geodésica, ponto/bearing por corda de 50 m, look-ahead) e `StoryChaseCamera` (overview → chase 50°/15,8 → pullback, intro 2,4 s, outro 2,0 s, push-in discreto nos cards e bearing com janela temporal de 0,45 s); interpolação pelo caminho mais curto.
+- **Ritmo:** piso de 45 s no replay 3D (60 s a partir de 10 km); 15/30 s desabilitados no Studio e receitas antigas elevadas ao piso, para o mapa não parecer acelerado demais.
+- **Renderer ao vivo:** `StoryReplayActivity` foreground com `MapView` em texture mode 9:16; `MapViewReplayHost` aplica a câmera, espera o frame apresentado e captura a `TextureView`; a rota é projetada pela `MapView.projection` (mesma câmera), com prévia da rota em um `View` sobre o mapa.
+- **Composição:** `StoryFrameRenderer.renderLive` reutiliza header/cards/final/attribution/route painter; `StoryReplayExporter` faz producer/consumer (canal de 1 frame) com o encoder Surface existente, gera capa 9:16 e póster 4:5 e publica no MediaStore. Progresso/cancelamento reais; sair do app cancela com mensagem.
+- **Mapa:** estilo autoral mantém `building-3d` (fill-extrusion), remove sprites/ícones/patterns que aparecem como placeholder quando o sprite falta; `STYLE_VERSION` do cache sobe para 2; `StoryMapStyleLoader` compartilha estilo entre snapshot e replay (antes o renderer tinha a lógica duplicada).
+- **Fluxo:** `generateStory` com `CHASE` não chama o Worker; expõe um `StoryReplayRequest` de uso único, a tela abre a Activity e adota o resultado no mesmo card `Done`/`Error`. `AERIAL` segue idêntico.
+- **Testes:** `StoryChaseCameraTest` (geometria, bearing 350→10°, overview/chase/pullback, continuidade, rota inválida e progresso por vértice), `StoryRecipeCodecTest` (v3 + legados), `OpenFreeMapStyleTest` (prédios, ícones/patterns), `StoryStudioContentTest` (seleção/TalkBack), `ActivityDetailViewModelTest` (CHASE não enfileira Worker, Done/cancelado/erro) e `StoryRouteSourceTest`/`StoryRoutePainterTest` (pixels com progresso geográfico e máquina de estados do avatar).
+- **Validação no emulador:** MP4 1080×1920/30 fps, capa/pôster publicados, rota desenhada e câmera em movimento; prédios extrudados apresentam artefato de cor no SwiftShader (renderer de software).
+- **Validação no S24 Ultra (04/12/2026):** replay real da corrida de 01/12 (4,78 km) disparado pelo contrato da Activity com a receita `CHASE`; MP4 de 15 s 1080p30, capa 9:16 e pôster 4:5 gerados sem erro. Prédios extrudados corretos (o artefato era só o SwiftShader do emulador), rota lima sobre a rua, avatar e card KM 2 no lugar. A rota de ida e volta aparece como duas linhas paralelas quando o GPS volta pela mesma rua — comportamento dos dados, não regressão; os arquivos de teste foram apagados da galeria e o APK final (Activity não exportada) foi reinstalado.
+- Nenhum dado real no diff; nenhuma dependência nova.
+
+### Correção pós-validação — avatar sincronizado com a rota
+
+- **Sintoma:** no replay 3D o pin do avatar andava fora do trajeto desenhado. A posição vinha de `PathMeasure.length * progress`; sob câmera inclinada, o comprimento em pixels não é proporcional à distância geográfica (a base da tela estica e o horizonte comprime), então o avatar atrasava ou adiantava em relação ao corredor e à rota.
+- **Correção:** cada pixel projetado passou a carregar seu progresso geográfico (`StoryRouteGeometry.progressAt`), preservado pelo Douglas–Peucker. `StoryRouteSource.prefixAt` desenha o trecho percorrido e posiciona o avatar no ponto real de progresso; `StoryMapSnapshot.routeProgress`/`StoryLiveFrame.routeProgress` levam o dado até o renderer. Os ticks de km usam a mesma interpolação. O caminho aéreo continua no `PathMeasure` quando não há progresso.
+- **Testes de regressão:** `StoryRouteSourceTest` prova que uma rota com espaçamento de tela desigual posiciona o marco por distância (x=100 no meio, não x=500) e valida limites/contrato do array; `StoryRoutePainterTest` garante que o marcador devolvido pelo painter é o ponto geográfico do frame; `StoryChaseCameraTest` cobre `progressAt` dos vértices.
+
+### Correção pós-validação — linhas atravessando a tela
+
+- **Sintoma:** em alguns frames apareciam linhas de rota atravessando a tela, fora das ruas. Eram segmentos que ligavam vértices de trechos não visíveis (atrás da câmera/fora do horizonte) aos trechos visíveis.
+- **Correção:** `StoryVisibleRegion` testa cada vértice contra o quadrilátero de `VisibleRegion` da MapLibre (em Mercator); `MapViewReplayHost` corta a rota em contornos visíveis e marca quebras. `StoryRouteSource`/`StoryRoutePainter` e a prévia da Activity usam `moveTo` nas quebras, então nenhum `Path` liga trechos escondidos. Se o progresso cair num trecho escondido, o avatar não é desenhado. Os pontos de início/fim também saem do modo chase, onde podiam virar pontos soltos.
+- **Testes de regressão:** `StoryVisibleRegionTest` cobre quadrilátero reto e rotacionado; `StoryRouteSourceTest` cobre quebra, trecho escondido sem marcador e contrato do array; o caminho aéreo sem progresso continua no `PathMeasure`.
+
+### Pendente
+
+- **Revisão visual do usuário 0:** abrir o Studio no S24 e gerar pelo botão “Gerar vídeo” (o caminho por contrato da Activity já foi validado; falta o toque na UI e a conferência do resultado/card Done).
+- **Memória/performance:** medir pico do MapView + encoder no S24 e em mid-range 4 GB (o modo 3D é bloqueado em low-RAM).
+- **Prévia do Studio:** a prévia de 3 frames continua aérea; o replay 3D só aparece na tela de geração (avaliar um frame estático de perseguição em fatia futura).
+- **Ida e volta:** avaliar um merge/snap dos trechos que retornam pela mesma rua para reduzir a linha dupla em corridas out-and-back.
+- Atualizar goldens se a prévia/Studio mudar; os atuais não driftaram.
+
+### Próximo
+
+1. Abrir o Studio no S24 e concluir a revisão visual do fluxo completo.
+2. Medir memória/tempo em aparelho real e no mid-range 4 GB.
+3. Avaliar controles de replay (pause/velocidade) apenas se virarem um player, não no export.
 
 ## Sessão 2026-12-03 — Corridas: histórico mensal compacto
 

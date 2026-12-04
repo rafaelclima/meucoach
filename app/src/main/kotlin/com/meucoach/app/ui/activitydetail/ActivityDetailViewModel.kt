@@ -1,6 +1,8 @@
 package com.meucoach.app.ui.activitydetail
 
+import android.app.Activity
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Typeface
@@ -31,7 +33,10 @@ import com.meucoach.app.story.StoryExportWorker
 import com.meucoach.app.story.StoryIntroStore
 import com.meucoach.app.story.StoryMessages
 import com.meucoach.app.story.StoryPalette
+import com.meucoach.app.story.StoryPaletteCodec
+import com.meucoach.app.story.StoryRecipeCodec
 import com.meucoach.app.story.StoryRecipeStore
+import com.meucoach.app.story.StoryReplayContract
 import com.meucoach.app.story.StorySessionResolver
 import com.meucoach.app.story.StoryVideoExporter
 import com.meucoach.app.story.typeface
@@ -51,6 +56,7 @@ import com.meucoach.core.domain.story.ArtPhotoCrop
 import com.meucoach.core.domain.story.ArtPhotoRef
 import com.meucoach.core.domain.story.ArtRecipe
 import com.meucoach.core.domain.story.ArtTemplate
+import com.meucoach.core.domain.story.StoryCameraMode
 import com.meucoach.core.domain.story.StoryDuration
 import com.meucoach.core.domain.story.StoryExtra
 import com.meucoach.core.domain.story.StoryMapStyle
@@ -77,7 +83,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 
 @HiltViewModel
-@Suppress("LongParameterList")
+@Suppress("LongParameterList", "LargeClass") // Story Studio + Art + replay state machine; split is a separate refactor.
 class ActivityDetailViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val repository: ActivityRepository,
@@ -104,6 +110,10 @@ class ActivityDetailViewModel @Inject constructor(
     }
     private val _uiState = MutableStateFlow(ActivityDetailUiState())
     val uiState: StateFlow<ActivityDetailUiState> = _uiState.asStateFlow()
+
+    /** One-shot request to open the foreground 3D replay renderer. */
+    private val _replayRequest = MutableStateFlow<StoryReplayRequest?>(null)
+    val replayRequest: StateFlow<StoryReplayRequest?> = _replayRequest.asStateFlow()
 
     internal fun currentActivityState(): ActivityDetailUiState = _uiState.value
 
@@ -219,6 +229,19 @@ class ActivityDetailViewModel @Inject constructor(
     // ---------------------------------------------------------------------
 
     fun openStoryStudio() {
+        val current = _uiState.value.storyStudio
+        if (current.recipe.camera == StoryCameraMode.CHASE &&
+            current.recipe.duration in setOf(StoryDuration.SEC_15, StoryDuration.SEC_30)
+        ) {
+            // A default saved before the pacing floor existed must not open
+            // showing a frantic duration.
+            val min = if ((current.plan?.distanceKm ?: 0.0) >= StoryRecipe.CHASE_LONG_KM) {
+                StoryDuration.SEC_60
+            } else {
+                StoryDuration.SEC_45
+            }
+            updateStoryRecipe(current.recipe.copy(duration = min))
+        }
         _uiState.update { state ->
             val studio = state.storyStudio
             // A default saved on another run may carry extras this activity
@@ -262,8 +285,24 @@ class ActivityDetailViewModel @Inject constructor(
             mapStyle = studio.recipe.mapStyle,
             quality = studio.recipe.quality,
             routeStroke = studio.recipe.routeStroke,
+            camera = studio.recipe.camera,
         )
         updateStoryRecipe(recipe)
+    }
+
+    fun selectStoryCamera(camera: StoryCameraMode) {
+        val studio = _uiState.value.storyStudio
+        if (studio.recipe.camera == camera) return
+        // The chase flyover needs a calm timeline. A saved 15/30 s recipe is
+        // raised to the documented floor instead of producing a frantic video.
+        val duration = if (camera == StoryCameraMode.CHASE &&
+            studio.recipe.duration in setOf(StoryDuration.SEC_15, StoryDuration.SEC_30)
+        ) {
+            StoryDuration.SEC_45
+        } else {
+            studio.recipe.duration
+        }
+        updateStoryRecipe(studio.recipe.copy(camera = camera, duration = duration))
     }
 
     fun toggleStoryExtra(extra: StoryExtra) {
@@ -280,6 +319,13 @@ class ActivityDetailViewModel @Inject constructor(
     fun selectStoryDuration(duration: StoryDuration) {
         val studio = _uiState.value.storyStudio
         if (studio.recipe.duration == duration) return
+        // The Studio disables these pills for chase; a stale tap must not
+        // bypass the pacing floor.
+        if (studio.recipe.camera == StoryCameraMode.CHASE &&
+            duration in setOf(StoryDuration.SEC_15, StoryDuration.SEC_30)
+        ) {
+            return
+        }
         updateStoryRecipe(studio.recipe.copy(duration = duration))
     }
 
@@ -504,8 +550,11 @@ class ActivityDetailViewModel @Inject constructor(
         val state = _uiState.value
         if (state.storyStudio.recipe == recipe) return
         val durationChanged = state.storyStudio.recipe.duration != recipe.duration
+        val cameraChanged = state.storyStudio.recipe.camera != recipe.camera
         _uiState.update { it.copy(storyStudio = it.storyStudio.copy(recipe = recipe)) }
-        if (durationChanged) recomputeStoryPlan(recipe)
+        // The chase floor changes the effective duration even when the pill is
+        // AUTO, so a camera switch must rebuild the timeline.
+        if (durationChanged || cameraChanged) recomputeStoryPlan(recipe)
     }
 
     /**
@@ -587,6 +636,21 @@ class ActivityDetailViewModel @Inject constructor(
         if (current is StoryExportUiState.Generating || current is StoryExportUiState.PreparingMap) return
         val studio = state.storyStudio
         if (studio.saveAsDefault) storyRecipe.save(studio.recipe)
+        if (studio.recipe.camera == StoryCameraMode.CHASE) {
+            // The live 3D camera needs a visible MapLibre texture, so it runs in
+            // its own foreground screen instead of the WorkManager worker.
+            if (studio.plan == null) {
+                _uiState.update { it.copy(storyExport = StoryExportUiState.Error(StoryMessages.MISSING_GPS)) }
+                return
+            }
+            _uiState.update { it.copy(storyStudio = it.storyStudio.copy(isOpen = false)) }
+            _replayRequest.value = StoryReplayRequest(
+                activityId = activityId,
+                recipeJson = StoryRecipeCodec.encode(studio.recipe),
+                palette = StoryPaletteCodec.encode(palette).toList(),
+            )
+            return
+        }
         val token = Any()
         activeExport = token
         blockWorkAdoption = false
@@ -670,6 +734,56 @@ class ActivityDetailViewModel @Inject constructor(
 
     /** Retry from the error card, without asking the user to reopen the Studio. */
     fun retryStory(palette: StoryPalette) = generateStory(palette)
+
+    /** The screen opened the 3D renderer; clear the one-shot request. */
+    fun consumeReplayRequest() {
+        _replayRequest.value = null
+    }
+
+    /**
+     * Result of the foreground 3D renderer. Success reuses the same Done card
+     * as the offline export, so share/save behavior is identical; a user
+     * cancel returns to Idle and an Activity error stays visible inline.
+     */
+    fun onReplayResult(resultCode: Int, data: Intent?) {
+        if (resultCode == Activity.RESULT_OK) {
+            val result = data ?: run {
+                _uiState.update { it.copy(storyExport = StoryExportUiState.Error(StoryMessages.EXPORT_FAILED)) }
+                return
+            }
+            val video = result.getStringExtra(StoryReplayContract.RESULT_VIDEO_URI)
+            if (video == null) {
+                _uiState.update { it.copy(storyExport = StoryExportUiState.Error(StoryMessages.EXPORT_FAILED)) }
+                return
+            }
+            _uiState.update {
+                it.copy(
+                    storyExport = StoryExportUiState.Done(
+                        uri = Uri.parse(video),
+                        savedToGallery = result.getBooleanExtra(
+                            StoryReplayContract.RESULT_SAVED_TO_GALLERY,
+                            false,
+                        ),
+                        coverUri = result.getStringExtra(StoryReplayContract.RESULT_COVER_URI)
+                            ?.let { uri -> Uri.parse(uri) },
+                        posterUri = result.getStringExtra(StoryReplayContract.RESULT_POSTER_URI)
+                            ?.let { uri -> Uri.parse(uri) },
+                    ),
+                )
+            }
+            return
+        }
+        val error = data?.getStringExtra(StoryReplayContract.RESULT_ERROR)
+        _uiState.update {
+            it.copy(
+                storyExport = if (error != null) {
+                    StoryExportUiState.Error(error)
+                } else {
+                    StoryExportUiState.Idle
+                },
+            )
+        }
+    }
 
     /** First-run explanation of the map/relief download, dismissed by the user. */
     fun dismissStoryIntro() {

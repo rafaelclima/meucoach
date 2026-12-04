@@ -1,6 +1,8 @@
 package com.meucoach.app.ui.activitydetail
 
+import android.app.Activity
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import androidx.lifecycle.SavedStateHandle
 import androidx.room.Room
@@ -20,6 +22,7 @@ import com.meucoach.app.story.StoryIntroStore
 import com.meucoach.app.story.StoryMapSnapshot
 import com.meucoach.app.story.StoryPalette
 import com.meucoach.app.story.StoryRecipeStore
+import com.meucoach.app.story.StoryReplayContract
 import com.meucoach.app.story.StorySessionResolver
 import com.meucoach.app.story.StoryVideoExporter
 import com.meucoach.app.time.FakeTimeProvider
@@ -41,6 +44,7 @@ import com.meucoach.core.domain.story.ArtFont
 import com.meucoach.core.domain.story.ArtFormat
 import com.meucoach.core.domain.story.ArtRecipe
 import com.meucoach.core.domain.story.BoundingBox
+import com.meucoach.core.domain.story.StoryCameraMode
 import com.meucoach.core.domain.story.StoryDuration
 import com.meucoach.core.domain.story.StoryExtra
 import com.meucoach.core.domain.story.StoryMapStyle
@@ -1121,6 +1125,87 @@ class ActivityDetailViewModelTest {
 
             assertThat((state.storyExport as StoryExportUiState.Error).message)
                 .contains("mapa")
+        }
+    }
+
+    @Test
+    fun `chase camera opens the live replay instead of the worker`() {
+        runBlocking {
+            repository.saveImportedActivity(gpsActivity(), "sha")
+            val coordinator = FakeStoryExportCoordinator()
+            val viewModel = viewModel("activity-1", coordinator = coordinator)
+            viewModel.uiState.first { !it.isLoading && it.storyStudio.plan != null }
+
+            viewModel.selectStoryCamera(StoryCameraMode.CHASE)
+            viewModel.generateStory(testPalette())
+            val request = viewModel.replayRequest.first { it != null }!!
+
+            assertThat(request.activityId).isEqualTo("activity-1")
+            assertThat(
+                request.palette,
+            ).isEqualTo(com.meucoach.app.story.StoryPaletteCodec.encode(testPalette()).toList())
+            assertThat(coordinator.startedActivityId).isNull()
+            assertThat(viewModel.uiState.value.storyStudio.isOpen).isFalse()
+        }
+    }
+
+    @Test
+    fun `switching to chase raises a short duration and rebuilds the timeline`() {
+        runBlocking {
+            repository.saveImportedActivity(gpsActivity(), "sha")
+            val viewModel = viewModel("activity-1")
+            viewModel.uiState.first { !it.isLoading && it.storyStudio.plan != null }
+
+            viewModel.selectStoryDuration(StoryDuration.SEC_15)
+            viewModel.uiState.first { it.storyStudio.plan?.durationSec == 15f }
+            viewModel.selectStoryCamera(StoryCameraMode.CHASE)
+
+            val state = viewModel.uiState.first {
+                it.storyStudio.recipe.camera == StoryCameraMode.CHASE &&
+                    it.storyStudio.plan?.durationSec == 45f
+            }
+            assertThat(state.storyStudio.recipe.duration).isEqualTo(StoryDuration.SEC_45)
+        }
+    }
+
+    @Test
+    fun `a successful live replay becomes the same done card as the worker`() {
+        runBlocking {
+            repository.saveImportedActivity(gpsActivity(), "sha")
+            val viewModel = viewModel("activity-1")
+            viewModel.uiState.first { !it.isLoading }
+
+            viewModel.onReplayResult(
+                Activity.RESULT_OK,
+                Intent()
+                    .putExtra(StoryReplayContract.RESULT_VIDEO_URI, "content://video/1")
+                    .putExtra(StoryReplayContract.RESULT_SAVED_TO_GALLERY, true)
+                    .putExtra(StoryReplayContract.RESULT_COVER_URI, "content://cover/1"),
+            )
+
+            val done = viewModel.uiState.value.storyExport as StoryExportUiState.Done
+            assertThat(done.uri.toString()).isEqualTo("content://video/1")
+            assertThat(done.savedToGallery).isTrue()
+            assertThat(done.coverUri.toString()).isEqualTo("content://cover/1")
+        }
+    }
+
+    @Test
+    fun `a cancelled live replay is silent and an error stays visible`() {
+        runBlocking {
+            repository.saveImportedActivity(gpsActivity(), "sha")
+            val viewModel = viewModel("activity-1")
+            viewModel.uiState.first { !it.isLoading }
+
+            viewModel.onReplayResult(Activity.RESULT_CANCELED, null)
+            assertThat(viewModel.uiState.value.storyExport).isEqualTo(StoryExportUiState.Idle)
+
+            viewModel.onReplayResult(
+                Activity.RESULT_CANCELED,
+                Intent().putExtra(StoryReplayContract.RESULT_ERROR, "sem rede para o mapa"),
+            )
+            assertThat((viewModel.uiState.value.storyExport as StoryExportUiState.Error).message)
+                .isEqualTo("sem rede para o mapa")
         }
     }
 

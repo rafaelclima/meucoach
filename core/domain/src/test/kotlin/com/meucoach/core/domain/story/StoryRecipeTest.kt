@@ -127,6 +127,19 @@ class StoryRecipeTest {
     }
 
     @Test
+    fun `chase raises short timelines to the calm floor`() {
+        val chase = StoryRecipe(camera = StoryCameraMode.CHASE)
+
+        assertThat(chase.copy(duration = StoryDuration.SEC_15).targetDurationSec(5.0)).isEqualTo(45)
+        assertThat(chase.copy(duration = StoryDuration.SEC_30).targetDurationSec(5.0)).isEqualTo(45)
+        assertThat(chase.copy(duration = StoryDuration.SEC_45).targetDurationSec(5.0)).isEqualTo(45)
+        assertThat(chase.copy(duration = StoryDuration.SEC_60).targetDurationSec(5.0)).isEqualTo(60)
+        assertThat(chase.copy(duration = StoryDuration.AUTO).targetDurationSec(5.0)).isEqualTo(45)
+        assertThat(chase.copy(duration = StoryDuration.AUTO).targetDurationSec(12.0)).isEqualTo(60)
+        assertThat(StoryRecipe(duration = StoryDuration.SEC_15).targetDurationSec(5.0)).isEqualTo(15)
+    }
+
+    @Test
     fun `legacy map style ordinals stay stable for old jobs`() {
         assertThat(StoryMapStyle.CLASSIC.ordinal).isEqualTo(0)
         assertThat(StoryMapStyle.SATELLITE.ordinal).isEqualTo(1)
