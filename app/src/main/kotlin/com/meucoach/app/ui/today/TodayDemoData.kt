@@ -76,7 +76,10 @@ data class TodayUiState(
     val athleteName: String,
     val greeting: String,
     val dateLine: String,
-    val weather: String,
+    /** City chosen in the profile; shown next to the date, never with a fake temperature. */
+    val cityLabel: String = "",
+    /** Weather context from the opt-in (ADR 0079); null when the opt-in is off. */
+    val weather: TodayWeatherUi? = null,
     val readinessScore: Int,
     val readinessLevel: ReadinessLevel,
     val readinessConfidence: DataConfidence,
@@ -178,7 +181,7 @@ fun demoTodayUiState(today: LocalDate, now: LocalTime = LocalTime.NOON): TodayUi
         athleteName = "Rafael",
         greeting = greetingFor(now),
         dateLine = formatDateLine(today),
-        weather = "Natal · 28°",
+        cityLabel = "Natal",
         readinessScore = 72,
         readinessLevel = ReadinessLevel.GREEN,
         readinessConfidence = DataConfidence.MEDIUM,

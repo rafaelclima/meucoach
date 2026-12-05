@@ -1,6 +1,6 @@
 # DESIGN_SYSTEM.md — MeuCoach
 
-**Versão:** 2.4 · **Data:** 04/12/2026 · **Status:** direção aprovada; §5/§7 atualizam a bottom bar (UX-HOJE-06: 72 dp + `navigationBarsPadding`, folga de 12 dp, labels em até 2 linhas); §11 atualiza o card do treino (UX-HOJE-05/D1 A+B: Iniciar primária + Trocar secundária acima da rationale, Como executar/Já corri terciárias, POR QUÊ tocável) e o resumo do plano (UX-HOJE-11: `McDivider` + overline “RESUMO DA SEMANA”, preview truncado em fim de frase/palavra sem ellipsis no meio de palavra, “Ver mais/menos” 48 dp); §7.1 atualiza `McStat` (UX-HOJE-12: `unitBelowValue`, `labelMaxLines`/`hintMaxLines` sem mudar o default) e o bloco de carga (unidade “carga” em linha própria, hints curtos com espaço inquebrável, divisores entre colunas); §10 registra o empilhamento em 200%; §7.3 normatiza campos de data e duração (U-13 concluído) e a leitura read-only da referência da meta; §7.1 ganha `McCompactPill` com ícone opcional e `McStatusLabel` (P0-02/P0-03 do Hoje), `McTextButton` com política de links (UX-HOJE-10: navegação com seta + `textSecondary`, ação sem seta, 48 dp); §3.5 fixa o delta de carga como dado neutro (D4-C) e os pills de fase com texto `textPrimary` sobre `accentSoft` (UX-HOJE-13); §7.1 revisa a Lista de Corridas (P1-22: mês em `McCard`, linha com bloco de data e números tabulares, imports concluídos no rodapé, CTA de 48 dp e copy do topo com origem/privacidade).
+**Versão:** 2.5 · **Data:** 05/12/2026 · **Status:** direção aprovada; §11 registra o card de clima do Hoje (P2-07a A6: cidade separada da previsão, sem sol fixo, estados loading/available/stale/unavailable, fonte/hora e TalkBack); §5/§7 atualizam a bottom bar (UX-HOJE-06: 72 dp + `navigationBarsPadding`, folga de 12 dp, labels em até 2 linhas); §11 atualiza o card do treino (UX-HOJE-05/D1 A+B: Iniciar primária + Trocar secundária acima da rationale, Como executar/Já corri terciárias, POR QUÊ tocável) e o resumo do plano (UX-HOJE-11: `McDivider` + overline “RESUMO DA SEMANA”, preview truncado em fim de frase/palavra sem ellipsis no meio de palavra, “Ver mais/menos” 48 dp); §7.1 atualiza `McStat` (UX-HOJE-12: `unitBelowValue`, `labelMaxLines`/`hintMaxLines` sem mudar o default) e o bloco de carga (unidade “carga” em linha própria, hints curtos com espaço inquebrável, divisores entre colunas); §10 registra o empilhamento em 200%; §7.3 normatiza campos de data e duração (U-13 concluído) e a leitura read-only da referência da meta; §7.1 ganha `McCompactPill` com ícone opcional e `McStatusLabel` (P0-02/P0-03 do Hoje), `McTextButton` com política de links (UX-HOJE-10: navegação com seta + `textSecondary`, ação sem seta, 48 dp); §3.5 fixa o delta de carga como dado neutro (D4-C) e os pills de fase com texto `textPrimary` sobre `accentSoft` (UX-HOJE-13); §7.1 revisa a Lista de Corridas (P1-22: mês em `McCard`, linha com bloco de data e números tabulares, imports concluídos no rodapé, CTA de 48 dp e copy do topo com origem/privacidade).
 
 ## 1. Ideia de marca
 
@@ -426,7 +426,10 @@ ajuda.
 
 ```
 [ Bom dia, Rafael ]                     [avatar]
-[ Ter, 27 de outubro · Natal, 28° ]
+[ Ter, 27 de outubro · Natal ]
+
+[ Clima: Previsão 18h · 31 °C · sensação 35 °C ]
+[ Open-Meteo · coleta 15:20 ]
 
 [ HeroCard: Prontidão 72 · Alta · confiança média ]
 [ Gauge 220° ]  Sono 9h13 / Variabilidade média · 7 noites / FC estável
@@ -445,6 +448,8 @@ ajuda.
 
 [ Última atividade: 5,11 km · 30:59 · Z5 ]
 ```
+
+O card de clima só existe com o opt-in ligado. Ele mostra a hora-alvo da previsão, temperatura e sensação disponíveis, coleta e atribuição “Open-Meteo”; sem temperatura/sensação vira “Sem previsão agora.” e nunca mostra `0`. Cache com mais de 3 h continua visível com “pode estar desatualizada”. A fonte não usa ícone de sol fixo ao lado da cidade: cidade e previsão são textos separados, e o TalkBack lê a frase inteira. Em 200% a linha data/cidade empilha e o card quebra em linhas, sem corte.
 
 Na prontidão, cada sinal ocupa duas linhas (rótulo e valor + hint curto). O rótulo usa `maxLines = 1` com ellipsis e nunca quebra no meio da palavra; o hint só aparece quando acrescenta contexto (ex.: “abaixo de 6 h”, “7 noites”, “média mensal”).
 

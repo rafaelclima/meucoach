@@ -18,6 +18,8 @@ import com.meucoach.app.health.HealthSyncGate
 import com.meucoach.app.importer.RaceAutoCompletionStore
 import com.meucoach.app.ui.checkin.CheckInViewModel
 import com.meucoach.app.ui.today.TodayViewModel
+import com.meucoach.app.ui.today.TodayWeatherState
+import com.meucoach.app.weather.WeatherOptInStore
 import com.meucoach.core.data.db.MeuCoachDatabase
 import com.meucoach.core.data.health.HealthConnectReadResult
 import com.meucoach.core.data.health.HealthConnectStatus
@@ -32,6 +34,10 @@ import com.meucoach.core.data.repository.ProfileRepository
 import com.meucoach.core.data.repository.RaceEventRepository
 import com.meucoach.core.data.repository.SessionExecutionRepository
 import com.meucoach.core.data.repository.TrainingPlanRepository
+import com.meucoach.core.data.weather.WeatherApi
+import com.meucoach.core.data.weather.WeatherFetchResult
+import com.meucoach.core.data.weather.WeatherRepository
+import com.meucoach.core.data.weather.WeatherRequest
 import com.meucoach.core.model.AthleteProfile
 import com.meucoach.core.model.DailyCheckIn
 import com.meucoach.core.model.Sex
@@ -174,6 +180,19 @@ class TimeDrivenStateTest {
             raceEvents = raceEvents,
             timeProvider = time,
         )
+        val weatherOptIn = WeatherOptInStore(
+            ApplicationProvider.getApplicationContext(),
+            prefsName = "time-weather-${System.nanoTime()}",
+        )
+        val weather = WeatherRepository(
+            api = object : WeatherApi {
+                override suspend fun forecast(request: WeatherRequest): WeatherFetchResult =
+                    WeatherFetchResult.Unavailable
+            },
+            dao = database.weatherSnapshotDao(),
+            settings = weatherOptIn,
+            clock = clock,
+        )
         val viewModel = TodayViewModel(
             checkIns,
             metrics,
@@ -196,6 +215,7 @@ class TimeDrivenStateTest {
             coordinator,
             UpgradeWeekOnOpening(contexts, plans),
             prescriptions,
+            TodayWeatherState(weather, weatherOptIn),
         )
 
         val sundayState = withTimeout(5_000) {

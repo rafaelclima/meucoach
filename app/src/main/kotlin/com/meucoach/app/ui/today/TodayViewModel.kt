@@ -124,6 +124,7 @@ private data class ResolvedDay(
     val dataGate: HealthSyncGate,
 )
 
+@Suppress("LongParameterList") // Today's aggregate ViewModel; grouping dependencies is a separate refactor.
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class TodayViewModel @Inject constructor(
@@ -142,6 +143,7 @@ class TodayViewModel @Inject constructor(
     private val healthSyncCoordinator: HealthSyncCoordinator,
     private val upgradeWeekOnOpening: UpgradeWeekOnOpening,
     private val prescriptionRepository: DailyPrescriptionRepository,
+    private val todayWeather: TodayWeatherState,
 ) : ViewModel() {
     private val planGenerator = WeeklyPlanGenerator()
     private val previewGenerator = TodayPreviewGenerator()
@@ -200,6 +202,12 @@ class TodayViewModel @Inject constructor(
         .flatMapLatest { weekStart -> planRepository.observeWeek(weekStart) }
 
     private val events = raceEventRepository.observeAll()
+
+    /** Weather context for the day; opt-in off is represented by `null` (ADR 0079). */
+    private val weatherState = todayWeather.observe(
+        profiles = profileRepository.observeProfile(),
+        today = timeProvider.today,
+    )
 
     /**
      * The sync outcome the generation waits for. An open gate ([Idle]/[Syncing])
@@ -499,8 +507,12 @@ class TodayViewModel @Inject constructor(
         }
     }
 
-    val uiState: StateFlow<TodayUiState> = combine(dayState, completionMessage) { state, message ->
-        state.copy(completionMessage = message)
+    val uiState: StateFlow<TodayUiState> = combine(
+        dayState,
+        completionMessage,
+        weatherState,
+    ) { state, message, weather ->
+        state.copy(completionMessage = message, weather = weather)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
@@ -981,7 +993,7 @@ internal fun todayState(
         recentActivity = recentActivity,
         athleteName = profile?.name.orEmpty(),
         avatarPath = profile?.avatarPath,
-        weather = profile?.city ?: "",
+        cityLabel = profile?.city.orEmpty(),
         activitySuggestions = if (competition) emptyList() else activitySuggestions,
         todayExecution = if (competition) null else todayExecution,
         completionMessage = completionMessage,

@@ -1,6 +1,6 @@
 # Plano P2-07 — Clima como contexto ambiental
 
-**Status:** documentado em 04/12/2026; A1+A2 implementadas (catálogo de cidades e schema v24); A3+A4 implementadas em 05/12/2026 (cliente Open-Meteo e repositório cache-first); A5 implementada em 05/12/2026 (opt-in em Dados/privacidade); A6–A8 pendentes.
+**Status:** documentado em 04/12/2026; A1+A2 implementadas (catálogo de cidades e schema v24); A3+A4 implementadas em 05/12/2026 (cliente Open-Meteo e repositório cache-first); A5 implementada em 05/12/2026 (opt-in em Dados/privacidade); A6 implementada em 05/12/2026 (card do Hoje); A7–A8 pendentes.
 **ADR:** [`0079-weather-context.md`](adr/0079-weather-context.md)
 **Escopo da primeira entrega:** P2-07a (contexto + pré-preenchimento do check-in).
 **Fora da primeira entrega:** automação do motor (P2-07b), calibração histórica
@@ -380,7 +380,7 @@ Não usar "sensação" como diagnóstico, "temperatura real", "WBGT" ou
 - Testes de ViewModel e UI; TalkBack; 48 dp.
 - Aceite: com opt-in off, nenhuma chamada (teste com fake que falha se chamado).
 
-#### A6. Card do Hoje
+#### A6. Card do Hoje — concluída em 05/12/2026
 
 - Separar `cityLabel` e `weather`; remover o sol fixo da cidade.
 - Estados `Disabled/Loading/Available/Stale/Unavailable`; sem número falso.
@@ -388,6 +388,10 @@ Não usar "sensação" como diagnóstico, "temperatura real", "WBGT" ou
 - Testes de ViewModel/UI; goldens dark/light/stale.
 - Aceite: o card nunca mostra `0`/temperatura inventada; o layout não quebra
   com 200% de fonte.
+- Implementação: `TodayWeatherUi`/`TodayWeatherState` no app; `cached()` antes
+  de `refresh()`, opt-in observado em tempo real e virada do dia; card `INSET`
+  com hora-alvo, coleta, fonte e aviso de cache >3 h; TalkBack em uma frase;
+  goldens `today-weather-{dark,light,stale-dark,narrow-200-dark}`.
 
 #### A7. Pré-preenchimento do check-in
 

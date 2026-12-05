@@ -1,6 +1,6 @@
 # ROADMAP.md — MeuCoach
 
-**Versão:** 1.130 · **Data:** 05/12/2026 · **Mudança:** P2-07a A5 implementada — opt-in explícito em Dados e privacidade, default off, CTA de cidade e cache apagado ao desligar/reset; A1+A2 e A3+A4 seguem concluídas e o motor permanece inalterado. ADR 0079 documenta o clima como contexto ambiental (P2-07a..c); P1-22 validado no S24 com copy do topo mais descritiva (origem, formatos e privacidade); Story V3 LIVE-3D (ADR 0077) validado no S24 pelo contrato da Activity; sem alteração de regra fisiológica.
+**Versão:** 1.131 · **Data:** 05/12/2026 · **Mudança:** P2-07a A6 implementada — card compacto de clima no Hoje com estados loading/available/stale/unavailable, fonte/hora, TalkBack e sem número inventado; opt-in reativo e nenhuma chamada de rede quando desligado. A1–A5 seguem concluídas; faltam A7 (pré-preenchimento do check-in) e A8 (export/device), com o motor `daily-prescription-v9` inalterado. ADR 0079 documenta o clima como contexto ambiental (P2-07a..c); P1-22 validado no S24 com copy do topo mais descritiva (origem, formatos e privacidade); Story V3 LIVE-3D (ADR 0077) validado no S24 pelo contrato da Activity; sem alteração de regra fisiológica.
 
 > Sem prazo. O critério é qualidade e confiança, não velocidade. Cada fase termina com build verde, testes e documentação atualizada.
 
@@ -703,10 +703,11 @@ prescrição.
 - P2-05 Mapa interativo (MapLibre/OSM) se necessário.
 - P2-06 Release APK assinado + GitHub Releases.
 - P2-07 Open-Meteo (clima) como contexto ambiental (ADR 0079; plano em
-  `docs/PLANO_P2_07_CLIMA.md`; **A1+A2 em 04/12/2026, A3+A4 e A5 em 05/12/2026**):
+  `docs/PLANO_P2_07_CLIMA.md`; **A1+A2 em 04/12/2026, A3+A4, A5 e A6 em 05/12/2026**):
   - **P2-07a:** catálogo de cidades/coordenadas, `weather_snapshots` (Room v24),
-    cliente Open-Meteo, repositório cache-first (TTL 3/6/24 h) e opt-in em
-    Dados/privacidade concluídos; faltam card no Hoje e pré-preenchimento;
+    cliente Open-Meteo, repositório cache-first (TTL 3/6/24 h), opt-in em
+    Dados/privacidade e card do Hoje (loading/available/stale/unavailable,
+    fonte/hora e TalkBack) concluídos; falta o pré-preenchimento do check-in;
     motor `daily-prescription-v9` inalterado.
   - **P2-07b:** `HeatSignal` automático com fonte/proveniência, precedência do
     autorreporte e `daily-prescription-v10`; sem carga/prontidão/volume/qualidade.

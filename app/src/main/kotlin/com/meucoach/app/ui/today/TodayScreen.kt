@@ -34,7 +34,6 @@ import androidx.compose.material.icons.automirrored.outlined.TrendingUp
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -169,6 +168,9 @@ fun TodayScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item { Greeting(state = state, onProfileClick = onProfileClick) }
+        state.weather?.let { weather ->
+            item { TodayWeatherCard(weather = weather) }
+        }
         if (checklistState.shouldShow) {
             item {
                 FirstRunChecklistCard(
@@ -423,6 +425,7 @@ private data class PlanDayEntry(
 @Composable
 private fun Greeting(state: TodayUiState, onProfileClick: () -> Unit) {
     val colors = McTheme.colors
+    val largeText = LocalDensity.current.fontScale >= 1.5f
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -439,26 +442,18 @@ private fun Greeting(state: TodayUiState, onProfileClick: () -> Unit) {
                 color = colors.textPrimary,
             )
             Spacer(modifier = Modifier.height(4.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (state.weather.isNotBlank()) {
-                    Icon(
-                        imageVector = Icons.Outlined.WbSunny,
-                        contentDescription = null,
-                        modifier = Modifier.size(14.dp),
-                        tint = colors.warning,
-                    )
-                    Spacer(modifier = Modifier.width(5.dp))
-                }
-                Text(
-                    text = if (state.weather.isBlank()) {
-                        state.dateLine
-                    } else {
-                        "${state.dateLine} · ${state.weather}"
-                    },
-                    style = McTextStyles.caption,
-                    color = colors.textSecondary,
-                )
+            // At 200% the date/city pair gets its own line so the separator never
+            // dangles at the end of a wrapped line.
+            val subtitle = when {
+                state.cityLabel.isBlank() -> state.dateLine
+                largeText -> "${state.dateLine}\n${state.cityLabel}"
+                else -> "${state.dateLine} · ${state.cityLabel}"
             }
+            Text(
+                text = subtitle,
+                style = McTextStyles.caption,
+                color = colors.textSecondary,
+            )
         }
         Box(
             modifier = Modifier
@@ -478,6 +473,65 @@ private fun Greeting(state: TodayUiState, onProfileClick: () -> Unit) {
                 avatarPath = state.avatarPath,
                 size = 44.dp,
             )
+        }
+    }
+}
+
+/**
+ * Compact weather context (ADR 0079). It is context only: no number is shown
+ * when the forecast is missing, and the card never changes the day's decision.
+ */
+@Composable
+private fun TodayWeatherCard(weather: TodayWeatherUi) {
+    val colors = McTheme.colors
+    McCard(
+        variant = McCardVariant.INSET,
+        modifier = Modifier
+            .testTag("today-weather-card")
+            .semantics(mergeDescendants = true) {
+                contentDescription = weather.accessibilityLabel
+            },
+    ) {
+        Text(text = "CLIMA", style = McTextStyles.overline, color = colors.textTertiary)
+        Spacer(modifier = Modifier.height(6.dp))
+        when (weather) {
+            TodayWeatherUi.Loading -> Text(
+                text = "Consultando previsão…",
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.textSecondary,
+                modifier = Modifier.testTag("today-weather-loading"),
+            )
+
+            TodayWeatherUi.Unavailable -> {
+                Text(
+                    text = "Sem previsão agora.",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = colors.textPrimary,
+                    modifier = Modifier.testTag("today-weather-unavailable"),
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = "O check-in continua valendo.",
+                    style = McTextStyles.caption,
+                    color = colors.textSecondary,
+                )
+            }
+
+            is TodayWeatherUi.Forecast -> {
+                Text(
+                    text = weather.headline,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = colors.textPrimary,
+                    modifier = Modifier.testTag("today-weather-headline"),
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = weather.sourceLine,
+                    style = McTextStyles.caption,
+                    color = colors.textSecondary,
+                    modifier = Modifier.testTag("today-weather-source"),
+                )
+            }
         }
     }
 }

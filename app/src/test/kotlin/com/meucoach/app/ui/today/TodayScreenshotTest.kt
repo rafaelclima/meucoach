@@ -236,6 +236,44 @@ class TodayScreenshotTest {
         )
     }
 
+    @Test
+    fun todayWeatherDark() {
+        capture(
+            darkTheme = true,
+            file = "src/test/screenshots/today-weather-dark.png",
+            weather = weatherForecast(),
+        )
+    }
+
+    @Test
+    fun todayWeatherLight() {
+        capture(
+            darkTheme = false,
+            file = "src/test/screenshots/today-weather-light.png",
+            weather = weatherForecast(),
+        )
+    }
+
+    @Test
+    fun todayWeatherStaleDark() {
+        capture(
+            darkTheme = true,
+            file = "src/test/screenshots/today-weather-stale-dark.png",
+            weather = weatherForecast(stale = true),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-xxhdpi")
+    fun todayWeatherNarrow200Dark() {
+        capture(
+            darkTheme = true,
+            file = "src/test/screenshots/today-weather-narrow-200-dark.png",
+            weather = weatherForecast(stale = true),
+            fontScale = 2f,
+        )
+    }
+
     private fun capture(
         darkTheme: Boolean,
         file: String,
@@ -252,6 +290,7 @@ class TodayScreenshotTest {
         prescription: DailyPrescription? = null,
         scrollToIndex: Int? = null,
         fontScale: Float = 1f,
+        weather: TodayWeatherUi? = null,
     ) {
         val today = LocalDate.of(2026, 10, 30)
         val baseState = todayState(
@@ -293,6 +332,8 @@ class TodayScreenshotTest {
         val state = raced.copy(
             nextWeekPlan = nextWeekPlan,
             weekPrescriptions = weekPrescriptions,
+            weather = weather,
+            cityLabel = if (weather != null) "Natal" else raced.cityLabel,
         )
         compose.setContent {
             val density = LocalDensity.current
@@ -317,6 +358,14 @@ class TodayScreenshotTest {
 
         compose.onRoot().captureRoboImage(file)
     }
+
+    private fun weatherForecast(stale: Boolean = false) = TodayWeatherUi.Forecast(
+        targetHourLabel = "18h",
+        temperatureC = 31,
+        apparentTemperatureC = 35,
+        collectedAtLabel = if (stale) "09:10" else "15:20",
+        stale = stale,
+    )
 
     private fun raceEvent() = RaceEvent(
         id = "race-1",

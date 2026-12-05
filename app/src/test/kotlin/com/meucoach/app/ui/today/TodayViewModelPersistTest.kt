@@ -18,6 +18,7 @@ import com.meucoach.app.health.HealthSyncGate
 import com.meucoach.app.importer.RaceAutoCompletionStore
 import com.meucoach.app.time.FakeTimeProvider
 import com.meucoach.app.time.TimeProvider
+import com.meucoach.app.weather.WeatherOptInStore
 import com.meucoach.core.data.db.MeuCoachDatabase
 import com.meucoach.core.data.health.HealthConnectReadResult
 import com.meucoach.core.data.health.HealthConnectStatus
@@ -33,6 +34,10 @@ import com.meucoach.core.data.repository.ProfileRepository
 import com.meucoach.core.data.repository.RaceEventRepository
 import com.meucoach.core.data.repository.SessionExecutionRepository
 import com.meucoach.core.data.repository.TrainingPlanRepository
+import com.meucoach.core.data.weather.WeatherApi
+import com.meucoach.core.data.weather.WeatherFetchResult
+import com.meucoach.core.data.weather.WeatherRepository
+import com.meucoach.core.data.weather.WeatherRequest
 import com.meucoach.core.model.ActivitySource
 import com.meucoach.core.model.AthleteProfile
 import com.meucoach.core.model.DailyCheckIn
@@ -41,7 +46,10 @@ import com.meucoach.core.model.Pace
 import com.meucoach.core.model.RaceDistance
 import com.meucoach.core.model.Sex
 import com.meucoach.core.model.Sport
+import com.meucoach.core.model.WeatherSnapshot
+import com.meucoach.core.model.WeatherSource
 import com.meucoach.core.model.WeeklyAvailability
+import com.meucoach.core.model.weatherLocationKey
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -81,6 +89,9 @@ class TodayViewModelPersistTest {
     private lateinit var plans: TrainingPlanRepository
     private lateinit var prescriptions: DailyPrescriptionRepository
     private lateinit var raceEvents: RaceEventRepository
+    private lateinit var weatherOptIn: WeatherOptInStore
+    private lateinit var weatherRepository: WeatherRepository
+    private lateinit var weatherApi: FakeWeatherApi
     private var nextActivityId = 0
     private val viewModels = mutableListOf<TodayViewModel>()
 
@@ -108,6 +119,17 @@ class TodayViewModelPersistTest {
         plans = TrainingPlanRepository(database, clock)
         prescriptions = DailyPrescriptionRepository(database, clock)
         raceEvents = RaceEventRepository(database, clock)
+        weatherOptIn = WeatherOptInStore(
+            context,
+            prefsName = "today-weather-${System.nanoTime()}",
+        )
+        weatherApi = FakeWeatherApi()
+        weatherRepository = WeatherRepository(
+            api = weatherApi,
+            dao = database.weatherSnapshotDao(),
+            settings = weatherOptIn,
+            clock = clock,
+        )
     }
 
     @After
@@ -1069,6 +1091,7 @@ class TodayViewModelPersistTest {
             coordinator,
             UpgradeWeekOnOpening(contexts, plans),
             prescriptions,
+            TodayWeatherState(weatherRepository, weatherOptIn),
         ).also { viewModels += it }
     }
 
@@ -1193,6 +1216,128 @@ class TodayViewModelPersistTest {
                     averagePace = Pace.fromSecondsPerKm(360 + daysAgo.toInt() * 10),
                 ),
             )
+        }
+    }
+
+    @Test
+    fun `weather stays hidden while the opt-in is off`(): Unit = runBlocking {
+        val time = weatherTimeProvider()
+        profiles.saveProfile(weatherProfile(time.currentDate()))
+        val viewModel = createViewModel(time)
+
+        val state = withTimeout(10_000) {
+            viewModel.uiState.first { it.today == time.currentDate() && it.plan != null }
+        }
+
+        assertThat(state.weather).isNull()
+        assertThat(weatherApi.calls).isZero()
+    }
+
+    @Test
+    fun `enabled weather shows the fresh forecast without a fake number`(): Unit = runBlocking {
+        val time = weatherTimeProvider()
+        profiles.saveProfile(weatherProfile(time.currentDate()))
+        weatherApi.result = WeatherFetchResult.Success(listOf(weatherSnapshot(31.4, 35.2)))
+        weatherOptIn.setEnabled(true)
+        val viewModel = createViewModel(time)
+
+        val state = withTimeout(10_000) {
+            viewModel.uiState.first { it.weather is TodayWeatherUi.Forecast }
+        }
+        val forecast = state.weather as TodayWeatherUi.Forecast
+
+        assertThat(forecast.headline).isEqualTo("Previsão 09h · 31 °C · sensação 35 °C")
+        assertThat(forecast.sourceLine).isEqualTo("Open-Meteo · coleta 09:00")
+        assertThat(forecast.stale).isFalse()
+        assertThat(weatherApi.calls).isEqualTo(1)
+    }
+
+    @Test
+    fun `turning the opt-in on updates the card without reopening the screen`(): Unit = runBlocking {
+        val time = weatherTimeProvider()
+        profiles.saveProfile(weatherProfile(time.currentDate()))
+        weatherApi.result = WeatherFetchResult.Success(listOf(weatherSnapshot(31.0, 34.0)))
+        val viewModel = createViewModel(time)
+        withTimeout(10_000) {
+            viewModel.uiState.first { it.today == time.currentDate() && it.plan != null }
+        }
+        assertThat(viewModel.uiState.value.weather).isNull()
+
+        weatherOptIn.setEnabled(true)
+
+        val state = withTimeout(10_000) {
+            viewModel.uiState.first { it.weather is TodayWeatherUi.Forecast }
+        }
+        assertThat((state.weather as TodayWeatherUi.Forecast).headline).contains("31 °C")
+        assertThat(weatherApi.calls).isEqualTo(1)
+    }
+
+    @Test
+    fun `failed weather fetch shows unavailable instead of a temperature`(): Unit = runBlocking {
+        val time = weatherTimeProvider()
+        profiles.saveProfile(weatherProfile(time.currentDate()))
+        weatherApi.result = WeatherFetchResult.Unavailable
+        weatherOptIn.setEnabled(true)
+        val viewModel = createViewModel(time)
+
+        val state = withTimeout(10_000) {
+            viewModel.uiState.first { it.weather == TodayWeatherUi.Unavailable }
+        }
+
+        assertThat(state.weather).isEqualTo(TodayWeatherUi.Unavailable)
+    }
+
+    @Test
+    fun `weather without resolved coordinates stays hidden`(): Unit = runBlocking {
+        val time = weatherTimeProvider()
+        profiles.saveProfile(
+            weatherProfile(time.currentDate()).copy(
+                city = "Atlantis",
+                latitude = null,
+                longitude = null,
+            ),
+        )
+        weatherOptIn.setEnabled(true)
+        val viewModel = createViewModel(time)
+
+        val state = withTimeout(10_000) {
+            viewModel.uiState.first { it.today == time.currentDate() && it.plan != null }
+        }
+
+        assertThat(state.weather).isNull()
+        assertThat(weatherApi.calls).isZero()
+    }
+
+    private fun weatherTimeProvider() = FakeTimeProvider(
+        Instant.parse("2026-10-30T12:00:00Z"),
+        ZoneId.of("America/Fortaleza"),
+    )
+
+    private fun weatherProfile(today: LocalDate) = profile(today).copy(
+        city = "Natal",
+        latitude = -5.79,
+        longitude = -35.21,
+        timezone = "America/Fortaleza",
+        preferredTrainingTimeMinutes = 9 * 60,
+    )
+
+    private fun weatherSnapshot(temperatureC: Double, apparentTemperatureC: Double) = WeatherSnapshot(
+        locationKey = weatherLocationKey(-5.79, -35.21),
+        validAtEpochSec = Instant.parse("2026-10-30T12:00:00Z").epochSecond,
+        fetchedAtEpochSec = Instant.parse("2026-10-30T12:00:00Z").epochSecond,
+        temperatureC = temperatureC,
+        dewPointC = 22.0,
+        apparentTemperatureC = apparentTemperatureC,
+        timezone = "America/Fortaleza",
+        source = WeatherSource.OPEN_METEO,
+    )
+
+    private class FakeWeatherApi(var result: WeatherFetchResult = WeatherFetchResult.Unavailable) : WeatherApi {
+        var calls = 0
+
+        override suspend fun forecast(request: WeatherRequest): WeatherFetchResult {
+            calls += 1
+            return result
         }
     }
 

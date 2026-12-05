@@ -481,7 +481,7 @@ Ferramentas: Compose UI Test, Robolectric (JVM), Roborazzi (screenshot), Android
 5. Home/back durante o render: cancela com mensagem clara; nenhum MP4 parcial.
 6. Aparelho low-RAM/emulador: “Perseguição 3D” desabilitada no Studio e a Activity recusa com mensagem para usar Aérea.
 
-Screenshots atuais (148 goldens em `app/src/test/screenshots/`, Roborazzi + Robolectric Native Graphics):
+Screenshots atuais (155 goldens em `app/src/test/screenshots/`, Roborazzi + Robolectric Native Graphics):
 
 | Grupo | Arquivos |
 |---|---|
@@ -496,7 +496,7 @@ Screenshots atuais (148 goldens em `app/src/test/screenshots/`, Roborazzi + Robo
 | Onboarding | `onboarding-dark`, `onboarding-light`, `onboarding-goal-dark`, `onboarding-routine-dark` |
 | Perfil | `profile-dark`, `profile-light`, `profile-health-dark`, `profile-health-light`, `profile-race-dark`, `profile-race-light` |
 | Story | `story-frame-dark`, `story-frame-logo-dark`, `story-final-dark`, `story-map-dark`, `story-final-map-dark`, `story-card-verdict-dark`, `story-final-verdict-dark`, `story-avatar-dark` |
-| Hoje | `today-dark`, `today-light`, `today-narrow-dark`, `today-narrow-200-dark`, `today-checklist-dark`, `today-plan-dark`, `today-plan-light`, `today-next-week-dark`, `today-briefing-dark`, `today-briefing-light`, `today-race-dark`, `today-race-light`, `today-race-narrow-dark`, `today-load-header-narrow-200-dark`, `today-load-header-narrow-200-light`, `today-load-chart-narrow-200-dark`, `today-load-chart-narrow-200-light`, `today-load-chart-empty-dark`, `today-load-chart-empty-light` |
+| Hoje | `today-dark`, `today-light`, `today-narrow-dark`, `today-narrow-200-dark`, `today-checklist-dark`, `today-plan-dark`, `today-plan-light`, `today-next-week-dark`, `today-briefing-dark`, `today-briefing-light`, `today-race-dark`, `today-race-light`, `today-race-narrow-dark`, `today-weather-dark`, `today-weather-light`, `today-weather-stale-dark`, `today-weather-narrow-200-dark`, `today-load-header-narrow-200-dark`, `today-load-header-narrow-200-light`, `today-load-chart-narrow-200-dark`, `today-load-chart-narrow-200-light`, `today-load-chart-empty-dark`, `today-load-chart-empty-light` |
 | Replanejamento | `replan-dark`, `replan-light` |
 | Tendências | `trends-dark`, `trends-light`, `trends-charts-dark`, `trends-volume-dark`, `trends-efficiency-dark`, `trends-readiness-dark` |
 | Revisão semanal | `trends-weekly-review-dark`, `trends-weekly-review-light`, `trends-weekly-review-narrow-dark` |
@@ -527,6 +527,8 @@ Goldens de P1-13 (30/11/2026, UX-HOJE-13): `today-dark/light`, `today-narrow-dar
 Goldens de P1-14 (30/11/2026, UX-HOJE-14): `today-workout-header-narrow-dark/light` e `today-workout-header-narrow-200-dark` regravados após revisão visual (título real primeiro, “No lugar de …” abaixo do badge, POR QUÊ sem a frase repetida; 200% quebra o contexto em 2 linhas em fronteira de palavra, sem colisão/corte). `replan-*`, `today-plan-*`, `today-dark/light`, `today-narrow-*`, `today-race-*`, `today-briefing-*`, `today-load-*` e `today-cycle-summary-dark` intactos.
 
 Goldens de P1-15 (30/11/2026, UX-HOJE-15): `today-plan-dark/light`, `today-plan-adjusted-dark/narrow-200-dark` e `today-next-week-dark` regravados após revisão visual (só a caption “Gera uma sugestão; aplicar é opcional.” + deslocamento do card abaixo; sem colisão/corte; 200% em 2 linhas em fronteira). `replan-*`, `today-workout-header-*`, `today-dark/light`, `today-narrow-*`, `today-race-*`, `today-briefing-*`, `today-load-*` e `today-cycle-summary-dark` intactos.
+
+Goldens de P2-07a A6 (05/12/2026): `today-weather-{dark,light,stale-dark,narrow-200-dark}` capturam o card compacto com previsão fresca, tema claro, cache >3 h e 360 dp/200%. Os demais goldens do Hoje não driftaram porque o estado de teste não liga o opt-in; a linha da data perdeu apenas o sol/temperatura falsos quando havia cidade.
 
 `./gradlew :app:recordRoborazziDebug` atualiza os goldens;
 `./gradlew :app:verifyRoborazziDebug --tests "*ScreenshotTest"` falha se a tela mudar.

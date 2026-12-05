@@ -1,6 +1,29 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 05/12/2026 (P2-07a A5 concluída: opt-in do clima em Dados/privacidade; Coach F1c concluída na mesma data; próximas: A6–A8 e F1d)
+**Atualizado:** 05/12/2026 (P2-07a A6 concluída: card do clima no Hoje; próximas: A7–A8 e F1d)
+
+## Sessão 2026-12-05 — P2-07a A6: card do clima no Hoje
+
+**Objetivo:** mostrar a previsão no Hoje sem número inventado, separando cidade e clima, com opt-in reativo e estados explícitos de cache.
+
+### Concluído
+
+- **Estado:** `TodayUiState` passou a separar `cityLabel` de `weather: TodayWeatherUi?`. O clima tem `Loading`, `Unavailable` e `Forecast` (hora-alvo, temperatura, sensação, hora da coleta e `stale`), com `headline`, linha de fonte e descrição de TalkBack. Opt-in desligado é `null`: nenhum card e nenhuma chamada de rede.
+- **Fluxo:** `TodayWeatherState` observa perfil, opt-in e virada do dia; lê `cached()` primeiro (cache fresco não bate na rede), mostra cache antigo na hora e chama `refresh()` em seguida. Sem cidade/coordenadas resolve para `null` sem request; a mudança do switch em Dados reage sem reabrir a tela; a virada do dia recalcula a janela do treino.
+- **UI:** card compacto `INSET` logo abaixo da saudação, com overline `CLIMA`, “Previsão 18h · 31 °C · sensação 35 °C” e “Open-Meteo · coleta 15:20”; após 3 h a caption ganha “pode estar desatualizada”. A cidade continua na linha da data, agora sem sol fixo nem temperatura falsa. TalkBack lê hora, temperatura, sensação e fonte em uma frase; em 200% data/cidade empilham e o card quebra em linhas, sem corte.
+- **Testes:** `TodayWeatherUiTest` (11: opt-in off, indisponível, fuso, arredondamento, sensação sem temperatura, hora ausente, timezone inválida, stale/RECENT e TalkBack), `TodayWeatherCardTest` (7: estados, atribuição, TalkBack, off e 200%), `TodayViewModelPersistTest` (+5: off sem request, previsão fresca, toggle reativo, falha vira `Unavailable` e cidade sem coordenadas) e `TodayScreenshotTest` com os goldens `today-weather-{dark,light,stale-dark,narrow-200-dark}`; os demais goldens do Hoje não driftaram.
+- **Gates:** app 2.023, domínio 1.529, data 287, model 52; `:app:assembleDebug`, `check`, `spotlessCheck` e `koverVerify` verdes; `verifyRoborazziDebug --tests '*TodayScreenshotTest'` verde. Sem dependência, schema, migração, motor, ciência ou dado real.
+- **Nota:** um arquivo não rastreado `coach-token.md` bloqueou o `spotlessMiscCheck` na primeira passagem; ele não entrou no diff e já não estava presente na segunda passagem. Nenhum arquivo de token foi incluído na fatia.
+
+### Pendente
+
+- **A7:** pré-preenchimento do check-in com previsão ≤6 h, legenda e override; **A8:** export dos snapshots e validação no aparelho.
+- **P2-07b/c:** `HeatSignal` automático e calibração histórica continuam fora desta fatia.
+
+### Próximo
+
+1. A7: pré-preenchimento do calor do check-in com idade ≤6 h.
+2. A8: export/device e, só então, P2-07b.
 
 ## Sessão 2026-12-05 — P2-07a A5: opt-in do clima em Dados e privacidade
 
