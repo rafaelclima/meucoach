@@ -1,6 +1,32 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 04/12/2026 (Coach F1b de dados/contrato/proxy concluída; P2-07a A1+A2 implementadas; próximas: F1c e P2-07a A3/A4)
+**Atualizado:** 05/12/2026 (P2-07a A3+A4 concluídas: cliente Open-Meteo e repositório cache-first; próximas: A5–A8 e Coach F1c)
+
+## Sessão 2026-12-05 — P2-07a A3+A4: cliente Open-Meteo e repositório cache-first
+
+**Objetivo:** implementar o adaptador HTTP e o cache de clima sem UI e sem tocar no motor determinístico.
+
+### Concluído
+
+- **Chave canônica:** `weatherCoordinateText`/`weatherLocationKey` em `core:model` com 2 casas e `Locale.ROOT`; `-0.00` normalizado; a mesma string vai na query e no cache.
+- **A3:** `WeatherApi`/`WeatherRequest`/`WeatherFetchResult` e `OpenMeteoClient` com GET de `latitude`/`longitude` (2 casas), `hourly` completo, `timezone` IANA, `forecast_hours=48`, `timeformat=unixtime`, celsius/kmh/mm; `User-Agent: MeuCoach/<versionName>` (o DI usa `BuildConfig.VERSION_NAME`); timeout de 10 s; `HttpURLConnection` + `org.json`; epoch UTC preservado e fuso do perfil aplicado na seleção; campos ausentes/inválidos viram `null`; 4xx/5xx, JSON inválido, arrays vazios e falha de IO viram `Unavailable`, sem logar coordenadas ou corpo.
+- **A4:** `WeatherSettings` (`isEnabled`) injetável; `WeatherRepository` cache-first; opt-in off → `Disabled` sem rede; sem cidade/coordenadas → `Unavailable` sem rede; chave `lat,lon` de 2 casas; TTL de 3 h (cache fresco não bate na rede); pré-preenchimento até 6 h; contexto visual até 24 h; falha de rede usa cache válido ou `Unavailable`; janela de 48 h e `nearestTo` com tolerância de 90 min; alvo no horário habitual, hora atual sem horário ou após 60 min; `clear()` e `pruneOld()` (90 dias); trabalho em `Dispatchers.IO`. O DI mantém `WeatherSettings { false }` até a A5; o startup expurga o cache e “apagar tudo” remove `weather_snapshots`.
+- **Testes:** `OpenMeteoClientTest` (query/UA/timeouts, parse/fuso, campos ausentes, HTTP 4xx/5xx, JSON inválido, arrays vazios, IO), `WeatherRepositoryTest` (opt-in, coordenadas, cache hit/miss/TTL/stale, fallback, cidade/fuso, `REPLACE`, alvo, prune, clear e thread), `WeatherTest` (locationKey) e `UserDataRepositoryTest` (reset apaga o cache). Fixture sintética em `core/data/src/test/resources/weather/`, sem dados reais.
+- **Dívida A1+A2:** o fixture `OnboardingValidatorTest` “keeps legacy coordinates…” agora tem `name`, eliminando a única falha da suíte do app.
+- **Gates:** `:core:model:test` 52, `:core:data:testDebugUnitTest` 287, `:app:testDebugUnitTest` 1.957, `:app:assembleDebug`, `spotlessCheck`, `check` e `koverVerify` verdes. A validação do app foi feita em worktree isolado a partir de `02043975` porque o diretório principal recebeu, durante a sessão, alterações não commitadas de outra frente (F1c); nenhum arquivo do Coach entrou no diff.
+- Sem dependência nova, schema, migração, motor ou ciência; `daily-prescription-v9` intacto.
+
+### Pendente
+
+- **A5:** opt-in real no Perfil/Dados implementando `WeatherSettings` e `clear()` ao desligar.
+- **A6:** card do Hoje usando `cached()`/`refresh()` com estados e atribuição; **A7:** pré-preenchimento do check-in com idade ≤6 h; **A8:** export dos snapshots no JSON e validação no aparelho.
+- **P2-07b/c:** `HeatSignal` automático e calibração histórica continuam fora desta fatia.
+
+### Próximo
+
+1. A5: opt-in e privacidade no Perfil/Dados.
+2. A6/A7: card do Hoje e pré-preenchimento, sem alterar o motor.
+3. A8: export/device e, só então, P2-07b.
 
 ## Sessão 2026-12-04 — Coach F1b: dados, contrato, proxy e ViewModel (ADR 0078)
 

@@ -5,6 +5,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.meucoach.core.data.db.MeuCoachDatabase
 import com.meucoach.core.data.db.entity.ChatTurnEntity
+import com.meucoach.core.data.db.entity.WeatherSnapshotEntity
 import com.meucoach.core.data.health.HealthSyncStore
 import com.meucoach.core.domain.prescription.PlannedSession
 import com.meucoach.core.domain.prescription.SessionStatus
@@ -281,6 +282,34 @@ class UserDataRepositoryTest {
         assertThat(database.dailyPrescriptionDao().getAll()).isEmpty()
         assertThat(database.raceEventDao().getAll()).isEmpty()
         assertThat(database.chatTurnDao().getAll()).isEmpty()
+    }
+
+    @Test
+    fun `deleteAllData erases the weather cache`(): Unit = runBlocking {
+        database.weatherSnapshotDao().replace(
+            listOf(
+                WeatherSnapshotEntity(
+                    locationKey = "-5.79,-35.21",
+                    validAtEpochSec = clock.instant().epochSecond,
+                    fetchedAtEpochSec = clock.instant().epochSecond,
+                    temperatureC = 31.0,
+                    dewPointC = 23.0,
+                    apparentTemperatureC = 35.0,
+                    relativeHumidityPct = 70.0,
+                    precipitationProbabilityPct = 10.0,
+                    weatherCode = 1,
+                    windSpeedKph = 12.0,
+                    source = "OPEN_METEO",
+                    timezone = "America/Fortaleza",
+                ),
+            ),
+        )
+
+        val deletion = userData.deleteAllData()
+
+        assertThat(deletion.weatherSnapshots).isEqualTo(1)
+        assertThat(deletion.removedAnything).isTrue()
+        assertThat(database.weatherSnapshotDao().getAll()).isEmpty()
     }
 
     @Test

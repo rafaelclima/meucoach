@@ -12,6 +12,7 @@ import com.meucoach.app.reminder.WorkoutReminderSync
 import com.meucoach.app.story.ArtPhotoStartupSweeper
 import com.meucoach.app.time.TimeProvider
 import com.meucoach.core.data.repository.ProfileRepository
+import com.meucoach.core.data.weather.WeatherRepository
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -52,6 +53,9 @@ class MeuCoachApplication :
     lateinit var artPhotoStartupSweeper: ArtPhotoStartupSweeper
 
     @Inject
+    lateinit var weatherRepository: WeatherRepository
+
+    @Inject
     @ApplicationScope
     lateinit var applicationScope: CoroutineScope
 
@@ -67,6 +71,10 @@ class MeuCoachApplication :
         // referenced photo is never touched; failures only log.
         applicationScope.launch {
             runCatching { artPhotoStartupSweeper.sweep() }
+        }
+        // Weather cache retention runs once per startup, off the main thread.
+        applicationScope.launch {
+            runCatching { weatherRepository.pruneOld() }
         }
         // A workout reminder already in the shade is rewritten when the day
         // authority changes (check-in/readiness/load), never re-alerted.

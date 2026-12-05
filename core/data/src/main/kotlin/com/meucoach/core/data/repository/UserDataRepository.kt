@@ -33,11 +33,12 @@ data class UserDataDeletion(
     val planRevisions: Int = 0,
     val raceEvents: Int = 0,
     val coachTurns: Int = 0,
+    val weatherSnapshots: Int = 0,
 ) {
     val removedAnything: Boolean
         get() = activities > 0 || checkIns > 0 || metrics > 0 || plans > 0 ||
             prescriptions > 0 || executions > 0 || planRevisions > 0 || raceEvents > 0 ||
-            coachTurns > 0 || profileDeleted
+            coachTurns > 0 || weatherSnapshots > 0 || profileDeleted
 }
 
 /**
@@ -93,6 +94,7 @@ class UserDataRepository(
             val plans = database.trainingPlanDao().deleteAllPlans()
             val prescriptions = database.dailyPrescriptionDao().deleteAll()
             val coachTurns = database.chatTurnDao().deleteAll()
+            val weatherSnapshots = database.weatherSnapshotDao().deleteAll()
             val profileDeleted = database.profileDao().deleteAll() > 0
             UserDataDeletion(
                 activities = activities,
@@ -105,6 +107,7 @@ class UserDataRepository(
                 planRevisions = planRevisions,
                 raceEvents = raceEvents,
                 coachTurns = coachTurns,
+                weatherSnapshots = weatherSnapshots,
             )
         }
         // A fresh profile must read the full initial Health Connect window again.

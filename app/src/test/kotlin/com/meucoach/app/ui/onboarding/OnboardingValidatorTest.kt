@@ -66,6 +66,7 @@ class OnboardingValidatorTest {
     fun `keeps legacy coordinates when an unknown city is not changed`() {
         val existing = AthleteProfile(
             id = "athlete-1",
+            name = "Rafael",
             birthDate = LocalDate.of(1988, 1, 1),
             sex = Sex.MALE,
             timezone = "America/Sao_Paulo",

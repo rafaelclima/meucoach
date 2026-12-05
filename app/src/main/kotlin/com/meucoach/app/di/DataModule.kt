@@ -1,6 +1,7 @@
 package com.meucoach.app.di
 
 import android.content.Context
+import com.meucoach.app.BuildConfig
 import com.meucoach.app.application.GetSessionComparison
 import com.meucoach.app.application.TrainingSignalSource
 import com.meucoach.app.application.WeeklyReviewAssembler
@@ -45,6 +46,10 @@ import com.meucoach.core.data.repository.RaceEventRepository
 import com.meucoach.core.data.repository.SessionExecutionRepository
 import com.meucoach.core.data.repository.TrainingPlanRepository
 import com.meucoach.core.data.repository.UserDataRepository
+import com.meucoach.core.data.weather.OpenMeteoClient
+import com.meucoach.core.data.weather.WeatherApi
+import com.meucoach.core.data.weather.WeatherRepository
+import com.meucoach.core.data.weather.WeatherSettings
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -312,6 +317,29 @@ object DataModule {
     @Singleton
     fun provideLevelGraduationSuggestionStore(@ApplicationContext context: Context): LevelGraduationSuggestionStore =
         LevelGraduationSuggestionStore(context)
+
+    @Provides
+    @Singleton
+    fun provideWeatherApi(): WeatherApi = OpenMeteoClient(
+        userAgent = "MeuCoach/${BuildConfig.VERSION_NAME} (github.com/rafaelclima/meucoach)",
+    )
+
+    /**
+     * Opt-in remains off until the real preference lands in A5, so P2-07a A3/A4
+     * never calls the provider by accident.
+     */
+    @Provides
+    @Singleton
+    fun provideWeatherSettings(): WeatherSettings = WeatherSettings { false }
+
+    @Provides
+    @Singleton
+    fun provideWeatherRepository(
+        database: MeuCoachDatabase,
+        api: WeatherApi,
+        settings: WeatherSettings,
+        clock: Clock,
+    ): WeatherRepository = WeatherRepository(api, database.weatherSnapshotDao(), settings, clock)
 
     @Provides
     @Singleton

@@ -1,6 +1,6 @@
 # ROADMAP.md — MeuCoach
 
-**Versão:** 1.128 · **Data:** 04/12/2026 · **Mudança:** P2-07a A1+A2 implementadas — `CityCatalog` com coordenadas no onboarding e `weather_snapshots`/Room v24 com migração; motor inalterado. ADR 0079 documenta o clima como contexto ambiental (P2-07a..c); P1-22 validado no S24 com copy do topo mais descritiva (origem, formatos e privacidade); Story V3 LIVE-3D (ADR 0077) validado no S24 pelo contrato da Activity; sem alteração de regra fisiológica.
+**Versão:** 1.129 · **Data:** 05/12/2026 · **Mudança:** P2-07a A3+A4 implementadas — cliente Open-Meteo e repositório cache-first (TTL 3/6/24 h) sobre `weather_snapshots`; A1+A2 seguem concluídas e o motor permanece inalterado. ADR 0079 documenta o clima como contexto ambiental (P2-07a..c); P1-22 validado no S24 com copy do topo mais descritiva (origem, formatos e privacidade); Story V3 LIVE-3D (ADR 0077) validado no S24 pelo contrato da Activity; sem alteração de regra fisiológica.
 
 > Sem prazo. O critério é qualidade e confiança, não velocidade. Cada fase termina com build verde, testes e documentação atualizada.
 
@@ -703,10 +703,11 @@ prescrição.
 - P2-05 Mapa interativo (MapLibre/OSM) se necessário.
 - P2-06 Release APK assinado + GitHub Releases.
 - P2-07 Open-Meteo (clima) como contexto ambiental (ADR 0079; plano em
-  `docs/PLANO_P2_07_CLIMA.md`; **A1+A2 concluídas em 04/12/2026**):
-  - **P2-07a:** catálogo de cidades/coordenadas e `weather_snapshots` (Room v24)
-    concluídos; faltam opt-in, cliente/cache, card no Hoje e pré-preenchimento;
-    motor `daily-prescription-v9` inalterado.
+  `docs/PLANO_P2_07_CLIMA.md`; **A1+A2 em 04/12/2026 e A3+A4 em 05/12/2026**):
+  - **P2-07a:** catálogo de cidades/coordenadas, `weather_snapshots` (Room v24),
+    cliente Open-Meteo e repositório cache-first (TTL 3/6/24 h) concluídos;
+    faltam opt-in, card no Hoje e pré-preenchimento; motor
+    `daily-prescription-v9` inalterado.
   - **P2-07b:** `HeatSignal` automático com fonte/proveniência, precedência do
     autorreporte e `daily-prescription-v10`; sem carga/prontidão/volume/qualidade.
   - **P2-07c:** calibração histórica com Open-Meteo Historical e fato read-only

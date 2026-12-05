@@ -1,6 +1,6 @@
 # TESTING.md — MeuCoach
 
-**Versão:** 1.39 · **Data:** 04/12/2026 · P1-22 revisa a Lista de Corridas (meses em `McCard`, bloco de data, descrição TalkBack única e imports concluídos no rodapé); Story V3 LIVE-3D (ADR 0077) adiciona câmera de perseguição/replay 3D com checklist manual; goldens `activities-*` regravados; flakes conhecidos documentados (§10.1).
+**Versão:** 1.40 · **Data:** 05/12/2026 · P2-07a A3+A4 adiciona testes do cliente Open-Meteo e do repositório cache-first (TTL 3/6/24 h, opt-in off, REPLACE, prune e clear); corrige o fixture `NAME` de `OnboardingValidatorTest` herdado de A1+A2. P1-22 e Story V3 LIVE-3D seguem conforme a versão anterior; flakes conhecidos documentados (§10.1).
 
 ## 1. Princípios
 
@@ -272,6 +272,9 @@ Evidência atual (26/11/2026, após D3–D6, Fatias 1–7 e correção de 200%):
 - `UserDataRepositoryTest` (Room v24): export só com `coachTurns` (inclui `inputsHash`; `YOU` leva `origin` nulo); delete conta e remove só os turns sem tocar no resto.
 - `CityCatalogTest` / `WeatherTest` (model): 19 cidades únicas com centroides válidos, fallback de coordenadas por nome, heat `HOT`/`NONE`/`UNKNOWN` nos limites 26 °C/20 °C, ausência preservada como `NULL` e `nearestTo` com tolerância.
 - `WeatherSnapshotDaoTest` (Room v24): filtro por cidade/janela, `get` por hora, prune por `fetchedAtEpochSec`, `deleteAll` e isolamento entre cidades.
+- `OpenMeteoClientTest` (P2-07a A3): query documentada com coordenadas de 2 casas, fuso IANA, `forecast_hours=48` e unidades; `User-Agent: MeuCoach/<versionName>`; timeouts de 10 s; fixture sintética em `core/data/src/test/resources/weather/`; época UTC convertida para o fuso do perfil; campos/arrays ausentes como `null`; HTTP 4xx/5xx, JSON inválido, corpo vazio e falha de rede como `WeatherFetchResult.Unavailable`; fuso inválido recusado antes da requisição. Sem rede real no CI.
+- `WeatherRepositoryTest` (P2-07a A4, Room in-memory + `WeatherApi` fake): opt-in off não chama a API; cidade sem coordenadas não chama a API; fallback por catálogo; cache fresco não bate na rede; TTL de 3 h no boundary; stale de 4–10 h; cache >24 h indisponível; falha de rede usa cache ou `Unavailable`; API que lança não propaga; troca de cidade/fuso invalida a chave; `REPLACE` por cidade/hora sem duplicar; alvo no horário habitual (ou agora após 60 min) com tolerância de 90 min; `cached()` só lê cache; prune de 90 dias, `clear()` e trabalho fora da thread chamadora.
+- `UserDataRepositoryTest` (Room v24): “apagar tudo” também remove `weather_snapshots` e conta o cache apagado.
 - `CoachViewModelTest` (Room v21): explicação válida grava, fallback não grava, revisão grava review + resumo e revogar apaga a memória preservando o plano.
 - `CoachViewModelTest` (histórico): oculto sem opt-in, vazio, lista resumos/conversa com consentimento, apagar histórico e apagar turn individual (mensagem/resumo) preservando o restante.
 - `CoachHistoryTest` (histórico): timeline única intercalada, resumo substituindo o review do mesmo hash, confirmação/cancelamento do apagar em bloco e por item, tema claro e fonte 200%.

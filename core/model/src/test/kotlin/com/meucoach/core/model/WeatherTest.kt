@@ -54,6 +54,14 @@ class WeatherTest {
     }
 
     @Test
+    fun `builds the canonical location key with two root-locale decimals`() {
+        assertThat(weatherLocationKey(-5.79, -35.21)).isEqualTo("-5.79,-35.21")
+        assertThat(Coordinates(-5.791, -35.219).weatherLocationKey()).isEqualTo("-5.79,-35.22")
+        assertThat(weatherLocationKey(-0.004, 0.004)).isEqualTo("0.00,0.00")
+        assertThat(weatherLocationKey(12.344, -98.764)).isEqualTo("12.34,-98.76")
+    }
+
+    @Test
     fun `rejects invalid weather values`() {
         assertThatThrownBy { snapshot(relativeHumidityPct = 101.0) }
             .isInstanceOf(IllegalArgumentException::class.java)

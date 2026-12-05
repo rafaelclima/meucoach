@@ -1,6 +1,6 @@
 # Plano P2-07 — Clima como contexto ambiental
 
-**Status:** documentado em 04/12/2026; A1+A2 implementadas (catálogo de cidades e schema v24); A3–A8 pendentes.
+**Status:** documentado em 04/12/2026; A1+A2 implementadas (catálogo de cidades e schema v24); A3+A4 implementadas em 05/12/2026 (cliente Open-Meteo e repositório cache-first); A5–A8 pendentes.
 **ADR:** [`0079-weather-context.md`](adr/0079-weather-context.md)
 **Escopo da primeira entrega:** P2-07a (contexto + pré-preenchimento do check-in).
 **Fora da primeira entrega:** automação do motor (P2-07b), calibração histórica
@@ -355,7 +355,7 @@ Não usar "sensação" como diagnóstico, "temperatura real", "WBGT" ou
 - Teste de migração em `MeuCoachDatabaseMigrationTest`.
 - Aceite: schema exportado `24.json`; cadeia 1→24 verde.
 
-#### A3. Cliente Open-Meteo
+#### A3. Cliente Open-Meteo — concluída em 05/12/2026
 
 - `WeatherApi` + `OpenMeteoClient` em `core:data/weather`.
 - Query do §4.4; User-Agent; timeout; parser org.json.
@@ -364,7 +364,7 @@ Não usar "sensação" como diagnóstico, "temperatura real", "WBGT" ou
 - Testes: query/headers, parse, epoch/fuso, arrays ausentes, 4xx/5xx, JSON
   inválido, exceção sem coordenadas.
 
-#### A4. Repositório e cache
+#### A4. Repositório e cache — concluída em 05/12/2026
 
 - `WeatherRepository` com cache-first, TTL 3 h, stale 6 h para pré-preencher,
   24 h para contexto.

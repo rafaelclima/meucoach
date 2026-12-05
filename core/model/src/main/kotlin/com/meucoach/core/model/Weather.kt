@@ -1,6 +1,7 @@
 package com.meucoach.core.model
 
 import java.time.ZoneId
+import java.util.Locale
 import kotlin.math.abs
 
 /** Source of a weather snapshot. The MVP only consumes Open-Meteo. */
@@ -77,6 +78,28 @@ data class WeatherSnapshot(
         const val HOT_DEW_POINT_C = 20.0
     }
 }
+
+/**
+ * Canonical text for one coordinate: two decimals with [Locale.ROOT].
+ *
+ * Negative zero is normalized so a rounded coordinate never becomes `-0.00`.
+ */
+fun weatherCoordinateText(value: Double): String {
+    val text = String.format(Locale.ROOT, "%.2f", value)
+    return if (text == "-0.00") "0.00" else text
+}
+
+/**
+ * Cache key and request text for a city centroid.
+ *
+ * Rounding to two decimals (~1 km) is both the privacy boundary and the cache
+ * identity from ADR 0079; changing the city changes the key.
+ */
+fun weatherLocationKey(latitude: Double, longitude: Double): String =
+    "${weatherCoordinateText(latitude)},${weatherCoordinateText(longitude)}"
+
+/** Canonical cache key for these coordinates. */
+fun Coordinates.weatherLocationKey(): String = weatherLocationKey(latitude, longitude)
 
 /** One forecast response, kept together with its fetch time and location. */
 data class WeatherForecast(val locationKey: String, val fetchedAtEpochSec: Long, val hours: List<WeatherSnapshot>) {
