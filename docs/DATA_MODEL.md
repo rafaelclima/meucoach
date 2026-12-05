@@ -1,6 +1,6 @@
 # DATA_MODEL.md — MeuCoach
 
-**Versão:** 2.1 · **Data:** 05/12/2026 · Acrescenta o cliente Open-Meteo e o cache-first de `weather_snapshots` (TTL 3/6/24 h, ADR 0079); reconcilia o schema v24 (`weather_snapshots`) e o v23 (`preferredTrainingTimeMinutes`, ADR 0070); mantém a distinção entre persistido e derivado.
+**Versão:** 2.2 · **Data:** 05/12/2026 · Acrescenta o opt-in explícito do clima (default off, cache apagado ao desligar/reset) e documenta o cliente Open-Meteo/cache-first de `weather_snapshots` (TTL 3/6/24 h, ADR 0079); reconcilia o schema v24 (`weather_snapshots`) e o v23 (`preferredTrainingTimeMinutes`, ADR 0070); mantém a distinção entre persistido e derivado.
 
 ## 1. Convenções
 
@@ -387,8 +387,10 @@ a tabela nasce vazia. `OpenMeteoClient` busca 48 h com o centroide de 2 casas e
 o fuso IANA do perfil; `WeatherRepository` é cache-first e não chama a rede com
 opt-in desligado. O cache é fresco por 3 h, ainda pré-preenche o check-in até
 6 h e serve de contexto visual até 24 h; acima disso fica indisponível e uma
-falha de rede usa o cache válido. Retenção de 90 dias no startup/reset;
-desligar o opt-in e o reset apagam o cache; export/delete incluem os snapshots.
+falha de rede usa o cache válido. O opt-in é uma preferência local
+(`meucoach_weather`, default off) e desligá-lo apaga as linhas; retenção de
+90 dias no startup/reset; reset limpa preferência e cache; export/delete
+incluem os snapshots.
 `WeatherHeat` (`NONE`/`HOT`/`UNKNOWN`) é derivado em memória; o check-in continua
 com `HeatLevel` `NONE`/`HOT` e o motor não é alimentado por esta tabela na
 P2-07a.

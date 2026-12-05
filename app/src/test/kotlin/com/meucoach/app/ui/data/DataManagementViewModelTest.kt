@@ -9,12 +9,18 @@ import com.meucoach.app.data.DataResetter
 import com.meucoach.app.firstrun.FirstRunMetricsStore
 import com.meucoach.app.importer.ImportStaging
 import com.meucoach.app.time.FakeTimeProvider
+import com.meucoach.app.weather.WeatherOptInStore
 import com.meucoach.core.data.db.MeuCoachDatabase
 import com.meucoach.core.data.db.entity.ChatTurnEntity
+import com.meucoach.core.data.db.entity.WeatherSnapshotEntity
 import com.meucoach.core.data.health.HealthSyncStore
 import com.meucoach.core.data.repository.ActivityRepository
 import com.meucoach.core.data.repository.ProfileRepository
 import com.meucoach.core.data.repository.UserDataRepository
+import com.meucoach.core.data.weather.WeatherApi
+import com.meucoach.core.data.weather.WeatherFetchResult
+import com.meucoach.core.data.weather.WeatherRepository
+import com.meucoach.core.data.weather.WeatherRequest
 import com.meucoach.core.model.ActivitySource
 import com.meucoach.core.model.AthleteProfile
 import com.meucoach.core.model.ImportedActivity
@@ -52,6 +58,10 @@ class DataManagementViewModelTest {
     private lateinit var database: MeuCoachDatabase
     private lateinit var userData: UserDataRepository
     private lateinit var activities: ActivityRepository
+    private lateinit var profiles: ProfileRepository
+    private lateinit var weatherOptIn: WeatherOptInStore
+    private lateinit var weatherRepository: WeatherRepository
+    private lateinit var weatherApi: CountingWeatherApi
     private lateinit var staging: ImportStaging
     private lateinit var firstRunMetrics: FirstRunMetricsStore
     private lateinit var viewModel: DataManagementViewModel
@@ -82,10 +92,17 @@ class DataManagementViewModelTest {
             zoneId = ZoneId.of("America/Sao_Paulo"),
             idGenerator = { "activity-1" },
         )
+        profiles = ProfileRepository(database, clock)
+        weatherOptIn = WeatherOptInStore(context, prefsName = "data-management-weather-${System.nanoTime()}")
+        weatherApi = CountingWeatherApi()
+        weatherRepository = WeatherRepository(weatherApi, database.weatherSnapshotDao(), weatherOptIn, clock)
         staging = ImportStaging(context)
         viewModel = DataManagementViewModel(
             userData = userData,
             activities = activities,
+            profiles = profiles,
+            weather = weatherRepository,
+            weatherOptIn = weatherOptIn,
             staging = staging,
             resetCoordinator = object : DataResetter {
                 override suspend fun reset() = DataResetResult(
@@ -215,6 +232,71 @@ class DataManagementViewModelTest {
         assertThat(complete.getJSONArray("activities").length()).isEqualTo(1)
     }
 
+    @Test
+    fun `weather opt-in is off by default and enabling it never fetches`(): Unit = runBlocking {
+        seedProfileAndActivity()
+        val ready = viewModel.uiState.first { it.weatherCanEnable }
+
+        assertThat(ready.weatherEnabled).isFalse()
+        assertThat(weatherOptIn.isEnabled()).isFalse()
+
+        viewModel.setWeatherEnabled(true)
+
+        assertThat(viewModel.uiState.value.weatherEnabled).isTrue()
+        assertThat(weatherOptIn.isEnabled()).isTrue()
+        assertThat(weatherApi.calls).isZero()
+    }
+
+    @Test
+    fun `disabling weather clears the cached forecast`(): Unit = runBlocking {
+        seedProfileAndActivity()
+        weatherOptIn.setEnabled(true)
+        database.weatherSnapshotDao().replace(listOf(weatherEntity()))
+        viewModel.uiState.first { it.weatherEnabled && it.weatherCanEnable }
+
+        viewModel.setWeatherEnabled(false)
+        val state = viewModel.uiState.first { !it.isWeatherBusy }
+
+        assertThat(state.weatherEnabled).isFalse()
+        assertThat(weatherOptIn.isEnabled()).isFalse()
+        assertThat(database.weatherSnapshotDao().getAll()).isEmpty()
+        assertThat(weatherApi.calls).isZero()
+    }
+
+    @Test
+    fun `refuses the weather opt-in without a city`(): Unit = runBlocking {
+        viewModel.setWeatherEnabled(true)
+
+        assertThat(weatherOptIn.isEnabled()).isFalse()
+        assertThat(viewModel.uiState.value.weatherEnabled).isFalse()
+        assertThat(weatherApi.calls).isZero()
+    }
+
+    private fun weatherEntity() = WeatherSnapshotEntity(
+        locationKey = "-5.79,-35.21",
+        validAtEpochSec = clock.instant().epochSecond,
+        fetchedAtEpochSec = clock.instant().epochSecond,
+        temperatureC = 31.0,
+        dewPointC = 23.0,
+        apparentTemperatureC = 35.0,
+        relativeHumidityPct = 70.0,
+        precipitationProbabilityPct = 10.0,
+        weatherCode = 1,
+        windSpeedKph = 12.0,
+        source = "OPEN_METEO",
+        timezone = "America/Sao_Paulo",
+    )
+
+    private class CountingWeatherApi : WeatherApi {
+        var calls = 0
+            private set
+
+        override suspend fun forecast(request: WeatherRequest): WeatherFetchResult {
+            calls += 1
+            return WeatherFetchResult.Unavailable
+        }
+    }
+
     private suspend fun seedProfileAndActivity(): String {
         ProfileRepository(database, clock).saveProfile(
             AthleteProfile(
@@ -222,6 +304,7 @@ class DataManagementViewModelTest {
                 birthDate = LocalDate.of(1988, 1, 1),
                 sex = Sex.MALE,
                 timezone = "America/Sao_Paulo",
+                city = "Natal",
             ),
         )
         ActivityRepository(

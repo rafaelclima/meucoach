@@ -33,7 +33,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -49,10 +52,13 @@ import com.meucoach.core.designsystem.theme.McTheme
 import java.time.LocalDate
 
 private const val EXPORT_MIME = "application/json"
+private const val OPEN_METEO_LICENSE_URL = "https://open-meteo.com/en/license"
 
 @Composable
 fun DataManagementScreen(
     onBack: () -> Unit,
+    onEditProfile: () -> Unit,
+    onOpenGuide: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: DataManagementViewModel = hiltViewModel(),
 ) {
@@ -69,6 +75,9 @@ fun DataManagementScreen(
         onRestoreTrash = viewModel::restoreActivity,
         onDeleteTrash = viewModel::deletePermanently,
         onToggleIncludeTrash = viewModel::toggleIncludeTrash,
+        onToggleWeather = viewModel::setWeatherEnabled,
+        onEditProfile = onEditProfile,
+        onOpenGuide = onOpenGuide,
         onBack = onBack,
         modifier = modifier,
     )
@@ -84,8 +93,12 @@ internal fun DataManagementContent(
     onRestoreTrash: (String) -> Unit = {},
     onDeleteTrash: (String) -> Unit = {},
     onToggleIncludeTrash: () -> Unit = {},
+    onToggleWeather: (Boolean) -> Unit = {},
+    onEditProfile: () -> Unit = {},
+    onOpenGuide: () -> Unit = {},
 ) {
     val colors = McTheme.colors
+    val uriHandler = LocalUriHandler.current
     var confirmingDelete by remember { mutableStateOf(false) }
     var confirmingPurge by remember { mutableStateOf<TrashItemUi?>(null) }
 
@@ -133,6 +146,81 @@ internal fun DataManagementContent(
                             style = MaterialTheme.typography.bodyMedium,
                             color = colors.textSecondary,
                         )
+                    }
+                }
+                item {
+                    McCard(variant = McCardVariant.INSET) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Clima local (Open-Meteo)",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = colors.textPrimary,
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = "Usa a previsão da sua cidade para sugerir o calor do check-in. " +
+                                        "Enviamos só as coordenadas aproximadas da cidade; nenhum dado de " +
+                                        "treino ou saúde.",
+                                    style = McTextStyles.caption,
+                                    color = colors.textSecondary,
+                                )
+                            }
+                            Switch(
+                                checked = state.weatherEnabled,
+                                onCheckedChange = onToggleWeather,
+                                enabled = !state.isBusy && (state.weatherCanEnable || state.weatherEnabled),
+                                modifier = Modifier
+                                    .testTag("data-weather-toggle")
+                                    .semantics { contentDescription = "Clima local (Open-Meteo)" },
+                            )
+                        }
+                        if (!state.weatherCanEnable) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = "Escolha a cidade no perfil antes de ligar a previsão.",
+                                style = McTextStyles.caption,
+                                color = colors.textTertiary,
+                            )
+                            McTextButton(
+                                text = "Escolha sua cidade",
+                                onClick = onEditProfile,
+                                modifier = Modifier.testTag("data-weather-city-cta"),
+                            )
+                        } else {
+                            state.weatherCity?.let { city ->
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Text(
+                                    text = "Cidade: $city",
+                                    style = McTextStyles.caption,
+                                    color = colors.textTertiary,
+                                )
+                            }
+                        }
+                        if (state.weatherEnabled) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = "Dados do tempo por Open-Meteo.com (CC BY 4.0)",
+                                style = McTextStyles.caption,
+                                color = colors.textTertiary,
+                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                McTextButton(
+                                    text = "Licença",
+                                    onClick = { uriHandler.openUri(OPEN_METEO_LICENSE_URL) },
+                                    trailingArrow = false,
+                                    modifier = Modifier.testTag("data-weather-license"),
+                                )
+                                McTextButton(
+                                    text = "Dados e privacidade",
+                                    onClick = onOpenGuide,
+                                    modifier = Modifier.testTag("data-weather-guide"),
+                                )
+                            }
+                        }
                     }
                 }
                 item {

@@ -32,7 +32,11 @@ class DataManagementScreenshotTest {
         compose.setContent {
             McTheme(darkTheme = darkTheme) {
                 DataManagementContent(
-                    state = DataManagementUiState(),
+                    state = DataManagementUiState(
+                        weatherEnabled = true,
+                        weatherCanEnable = true,
+                        weatherCity = "Natal",
+                    ),
                     onExport = {},
                     onDeleteAll = {},
                     onBack = {},

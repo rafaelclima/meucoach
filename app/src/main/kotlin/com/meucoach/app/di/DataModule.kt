@@ -29,6 +29,7 @@ import com.meucoach.app.level.LevelGraduationSuggestionStore
 import com.meucoach.app.replan.ReplanSuggestionStore
 import com.meucoach.app.time.TimeProvider
 import com.meucoach.app.ui.tutorial.TutorialStore
+import com.meucoach.app.weather.WeatherOptInStore
 import com.meucoach.core.data.coach.CoachMemoryRepository
 import com.meucoach.core.data.db.MeuCoachDatabase
 import com.meucoach.core.data.epoch.DataEpochStore
@@ -329,13 +330,13 @@ object DataModule {
         userAgent = "MeuCoach/${BuildConfig.VERSION_NAME} (github.com/rafaelclima/meucoach)",
     )
 
-    /**
-     * Opt-in remains off until the real preference lands in A5, so P2-07a A3/A4
-     * never calls the provider by accident.
-     */
     @Provides
     @Singleton
-    fun provideWeatherSettings(): WeatherSettings = WeatherSettings { false }
+    fun provideWeatherOptInStore(@ApplicationContext context: Context): WeatherOptInStore = WeatherOptInStore(context)
+
+    @Provides
+    @Singleton
+    fun provideWeatherSettings(store: WeatherOptInStore): WeatherSettings = store
 
     @Provides
     @Singleton

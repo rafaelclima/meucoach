@@ -37,7 +37,7 @@
     <string name="guide_race_body">Cadastre a prova no Perfil para o dia e a semana respeitarem o evento. Os lembretes são opcionais e só pedem notificação quando você ativa.</string>
     <string name="guide_race_action">Abrir Perfil</string>
     <string name="guide_data_title">Dados e privacidade</string>
-    <string name="guide_data_body">O plano é calculado no aparelho. Se você ativar a IA, ela recebe a pergunta e o resumo descrito no consentimento; nome e mapa ficam de fora. O arquivo exportado é uma cópia para consulta, não restauração.</string>
+    <string name="guide_data_body">O plano é calculado no aparelho. Se você ativar a IA, ela recebe a pergunta e o resumo descrito no consentimento; nome e mapa ficam de fora. Se ligar o clima local, enviamos só as coordenadas aproximadas da cidade ao Open-Meteo; nenhum treino ou dado de saúde. O arquivo exportado é uma cópia para consulta, não restauração.</string>
     <string name="guide_data_action">Exportar ou apagar dados</string>
     <string name="guide_story_title">Story e Arte</string>
     <string name="guide_story_body">Depois de abrir uma corrida, o detalhe oferece Story e Arte. A arte estática funciona offline; story com mapa precisa de rede. Isso é visual e não muda o treino.</string>

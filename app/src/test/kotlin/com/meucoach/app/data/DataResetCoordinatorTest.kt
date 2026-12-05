@@ -30,6 +30,7 @@ import com.meucoach.app.story.StoryIntroStore
 import com.meucoach.app.story.StoryNotifier
 import com.meucoach.app.story.StoryRecipeStore
 import com.meucoach.app.ui.tutorial.TutorialStore
+import com.meucoach.app.weather.WeatherOptInStore
 import com.meucoach.core.data.db.MeuCoachDatabase
 import com.meucoach.core.data.epoch.DataEpochStore
 import com.meucoach.core.data.epoch.DataWriteMutex
@@ -105,6 +106,7 @@ class DataResetCoordinatorTest {
     private lateinit var replanSuggestions: ReplanSuggestionStore
     private lateinit var levelGraduations: com.meucoach.app.level.LevelGraduationSuggestionStore
     private lateinit var healthSync: HealthSyncCoordinator
+    private lateinit var weatherOptIn: WeatherOptInStore
     private lateinit var coordinator: DataResetCoordinator
     private val clock = Clock.fixed(Instant.parse("2026-11-06T12:00:00Z"), ZoneOffset.UTC)
 
@@ -128,6 +130,7 @@ class DataResetCoordinatorTest {
         metrics = DailyMetricsRepository(database, clock)
         plans = TrainingPlanRepository(database, clock)
         healthStore = HealthSyncStore(context, prefsName = "reset-health-${System.nanoTime()}")
+        weatherOptIn = WeatherOptInStore(context, prefsName = "reset-weather-${System.nanoTime()}")
         epochStore = DataEpochStore(context, clock, prefsName = "reset-epoch-${System.nanoTime()}")
         tutorial = TutorialStore(context, clock, prefsName = "reset-tutorial-${System.nanoTime()}")
         firstRunMetrics = FirstRunMetricsStore(
@@ -192,6 +195,7 @@ class DataResetCoordinatorTest {
             reminderNotifier = ReminderNotifier(context),
             importNotifier = ImportNotifier(context),
             storyNotifier = StoryNotifier(context),
+            weatherOptIn = weatherOptIn,
         )
         clearStores()
     }
@@ -227,6 +231,7 @@ class DataResetCoordinatorTest {
         assertThat(levelGraduations.isSuppressed(LocalDate.of(2026, 11, 6))).isFalse()
         assertThat(levelGraduations.declinedInputsHash("athlete-1")).isNull()
         assertThat(storyIntro.seen()).isFalse()
+        assertThat(weatherOptIn.isEnabled()).isFalse()
         assertThat(storyRecipe.load()).isEqualTo(StoryRecipe())
         assertThat(artRecipeStore.load()).isEqualTo(com.meucoach.core.domain.story.ArtRecipe())
         assertThat(storyFailures.messageFor("activity-1")).isNull()
@@ -312,6 +317,7 @@ class DataResetCoordinatorTest {
             reminderNotifier = ReminderNotifier(context),
             importNotifier = ImportNotifier(context),
             storyNotifier = StoryNotifier(context),
+            weatherOptIn = weatherOptIn,
         )
 
         val result = failing.reset()
@@ -382,6 +388,7 @@ class DataResetCoordinatorTest {
         levelGraduations.suppress(LocalDate.of(2026, 11, 6))
         levelGraduations.decline("athlete-1", "level-graduation-v1", "hash-a")
         storyFailures.save("activity-1", "erro")
+        weatherOptIn.setEnabled(true)
         storyIntro.markSeen()
         storyRecipe.save(StoryRecipe(extras = listOf(StoryExtra.DATE)))
         artRecipeStore.save(
@@ -402,6 +409,7 @@ class DataResetCoordinatorTest {
         storyRecipe.reset()
         artRecipeStore.reset()
         healthStore.reset()
+        weatherOptIn.reset()
     }
 
     private class FakeSource : HealthDailySource {

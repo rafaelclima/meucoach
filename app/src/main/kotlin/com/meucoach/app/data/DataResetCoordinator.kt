@@ -27,6 +27,7 @@ import com.meucoach.app.story.StoryIntroStore
 import com.meucoach.app.story.StoryNotifier
 import com.meucoach.app.story.StoryRecipeStore
 import com.meucoach.app.ui.tutorial.TutorialStore
+import com.meucoach.app.weather.WeatherOptInStore
 import com.meucoach.core.data.epoch.DataEpochStore
 import com.meucoach.core.data.epoch.DataWriteMutex
 import com.meucoach.core.data.repository.UserDataDeletion
@@ -56,8 +57,10 @@ interface DataResetter {
  * action: rotate the epoch first, cancel work, clear Room, then clear files,
  * caches and preferences. The epoch is the durable barrier against stale
  * workers; cancellation is best effort. Health Connect records are never
- * deleted here — only the local copy and the sync watermark are.
+ * deleted here — only the local copy and the sync watermark are. The
+ * constructor intentionally owns every small store it must clear.
  */
+@Suppress("LongParameterList")
 @Singleton
 class DataResetCoordinator @Inject constructor(
     @ApplicationContext private val context: Context,
@@ -85,6 +88,7 @@ class DataResetCoordinator @Inject constructor(
     private val reminderNotifier: ReminderNotifier,
     private val importNotifier: ImportNotifier,
     private val storyNotifier: StoryNotifier,
+    private val weatherOptIn: WeatherOptInStore,
 ) : DataResetter {
     override suspend fun reset(): DataResetResult = withContext(Dispatchers.IO) {
         writeMutex.mutex.withLock {
@@ -115,6 +119,7 @@ class DataResetCoordinator @Inject constructor(
                 val directory = File(context.cacheDir, "stories")
                 if (directory.exists() && !directory.deleteRecursively()) error("cache não removido")
             }?.let(failures::add)
+            cleanup("clima local") { weatherOptIn.reset() }?.let(failures::add)
             cleanup("tutorial") { tutorial.reset() }?.let(failures::add)
             cleanup("métricas de primeiro uso") { firstRunMetrics.reset() }?.let(failures::add)
             cleanup("dicas de primeiro uso") { firstRunTips.reset() }?.let(failures::add)

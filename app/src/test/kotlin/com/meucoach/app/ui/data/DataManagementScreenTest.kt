@@ -1,8 +1,12 @@
 package com.meucoach.app.ui.data
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -94,10 +98,11 @@ class DataManagementScreenTest {
         )
 
         val list = compose.onNodeWithTag("data-management-list")
-        list.performScrollToNode(hasText("Corrida"))
+        list.performScrollToNode(hasTestTag("trash-restore-activity-1"))
         compose.onNodeWithTag("trash-restore-activity-1").performClick()
         assertThat(restored).isEqualTo("activity-1")
 
+        list.performScrollToNode(hasTestTag("trash-delete-activity-1"))
         compose.onNodeWithTag("trash-delete-activity-1").performClick()
         compose.onNodeWithText("Apagar definitivamente?").assertIsDisplayed()
         compose.onNodeWithTag("trash-delete-confirm").performClick()
@@ -121,6 +126,63 @@ class DataManagementScreenTest {
     }
 
     @Test
+    fun `enables weather when a city exists and keeps a talkback label`() {
+        var enabled: Boolean? = null
+        setContent(
+            state = DataManagementUiState(weatherCanEnable = true, weatherCity = "Natal"),
+            onExport = {},
+            onDeleteAll = {},
+            onToggleWeather = { enabled = it },
+        )
+
+        compose.onNodeWithTag("data-management-list").performScrollToNode(hasText("Clima local (Open-Meteo)"))
+        compose.onNodeWithContentDescription("Clima local (Open-Meteo)").assertIsEnabled()
+        compose.onNodeWithTag("data-weather-toggle").performClick()
+
+        assertThat(enabled).isTrue()
+    }
+
+    @Test
+    fun `asks for a city before weather can be enabled`() {
+        var editProfile = false
+        setContent(
+            state = DataManagementUiState(weatherCanEnable = false),
+            onExport = {},
+            onDeleteAll = {},
+            onEditProfile = { editProfile = true },
+        )
+
+        compose.onNodeWithTag("data-management-list").performScrollToNode(hasText("Clima local (Open-Meteo)"))
+        compose.onNodeWithTag("data-weather-toggle").assertIsNotEnabled()
+        compose.onNodeWithTag("data-weather-city-cta").performClick()
+
+        assertThat(editProfile).isTrue()
+    }
+
+    @Test
+    fun `shows open meteo attribution and the privacy guide when weather is on`() {
+        var openGuide = false
+        setContent(
+            state = DataManagementUiState(
+                weatherEnabled = true,
+                weatherCanEnable = true,
+                weatherCity = "Natal",
+            ),
+            onExport = {},
+            onDeleteAll = {},
+            onOpenGuide = { openGuide = true },
+        )
+
+        compose.onNodeWithTag("data-management-list")
+            .performScrollToNode(hasText("Dados do tempo por Open-Meteo.com (CC BY 4.0)"))
+        compose.onNodeWithText("Dados do tempo por Open-Meteo.com (CC BY 4.0)").assertIsDisplayed()
+        compose.onNodeWithTag("data-weather-license").assertIsDisplayed()
+        compose.onNodeWithTag("data-weather-guide").performClick()
+
+        assertThat(openGuide).isTrue()
+    }
+
+    @Test
     fun `names the backup after the day`() {
         assertThat(exportFileName(LocalDate.of(2026, 11, 3))).isEqualTo("meucoach-backup-2026-11-03.json")
     }
@@ -132,6 +194,9 @@ class DataManagementScreenTest {
         onRestoreTrash: (String) -> Unit = {},
         onDeleteTrash: (String) -> Unit = {},
         onToggleIncludeTrash: () -> Unit = {},
+        onToggleWeather: (Boolean) -> Unit = {},
+        onEditProfile: () -> Unit = {},
+        onOpenGuide: () -> Unit = {},
     ) {
         compose.setContent {
             McTheme(darkTheme = true) {
@@ -143,6 +208,9 @@ class DataManagementScreenTest {
                     onRestoreTrash = onRestoreTrash,
                     onDeleteTrash = onDeleteTrash,
                     onToggleIncludeTrash = onToggleIncludeTrash,
+                    onToggleWeather = onToggleWeather,
+                    onEditProfile = onEditProfile,
+                    onOpenGuide = onOpenGuide,
                 )
             }
         }

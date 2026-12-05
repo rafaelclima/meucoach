@@ -13,11 +13,15 @@ import com.meucoach.app.ui.activities.formatDateTime
 import com.meucoach.app.ui.activities.formatDistance
 import com.meucoach.app.ui.activities.formatDuration
 import com.meucoach.app.ui.activities.sportLabel
+import com.meucoach.app.weather.WeatherOptInStore
 import com.meucoach.core.data.repository.ActivityRepository
+import com.meucoach.core.data.repository.ProfileRepository
 import com.meucoach.core.data.repository.TrashedActivity
 import com.meucoach.core.data.repository.UserDataDeletion
 import com.meucoach.core.data.repository.UserDataRepository
+import com.meucoach.core.data.weather.WeatherRepository
 import com.meucoach.core.domain.retention.TrashPolicy
+import com.meucoach.core.model.weatherCoordinates
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
@@ -37,18 +41,29 @@ data class TrashItemUi(val id: String, val title: String, val detail: String, va
 data class DataManagementUiState(
     val isExporting: Boolean = false,
     val isDeleting: Boolean = false,
+    val isWeatherBusy: Boolean = false,
     val includeTrash: Boolean = false,
+    val weatherEnabled: Boolean = false,
+    val weatherCity: String? = null,
+    val weatherCanEnable: Boolean = false,
     val trash: List<TrashItemUi> = emptyList(),
     val message: String? = null,
     val error: String? = null,
 ) {
-    val isBusy: Boolean get() = isExporting || isDeleting
+    val isBusy: Boolean get() = isExporting || isDeleting || isWeatherBusy
 }
 
+private data class WeatherOptInUi(val enabled: Boolean, val city: String?, val canEnable: Boolean)
+
+/** The data screen owns several independent boundaries; grouping them would hide ownership. */
+@Suppress("LongParameterList")
 @HiltViewModel
 class DataManagementViewModel @Inject constructor(
     private val userData: UserDataRepository,
     private val activities: ActivityRepository,
+    private val profiles: ProfileRepository,
+    private val weather: WeatherRepository,
+    private val weatherOptIn: WeatherOptInStore,
     private val staging: ImportStaging,
     private val resetCoordinator: DataResetter,
     private val firstRunMetrics: FirstRunMetricsStore,
@@ -60,12 +75,27 @@ class DataManagementViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            combine(activities.observeTrash(), timeProvider.today) { items, _ -> items }
-                .collect { items ->
-                    _uiState.update { state ->
-                        state.copy(trash = items.map { it.toUi() })
-                    }
+            combine(
+                activities.observeTrash(),
+                timeProvider.today,
+                profiles.observeProfile(),
+                weatherOptIn.enabled,
+            ) { items, _, profile, weatherEnabled ->
+                WeatherOptInUi(
+                    enabled = weatherEnabled,
+                    city = profile?.city?.takeIf { it.isNotBlank() },
+                    canEnable = profile?.weatherCoordinates() != null,
+                ) to items
+            }.collect { (weatherState, items) ->
+                _uiState.update { state ->
+                    state.copy(
+                        trash = items.map { it.toUi() },
+                        weatherEnabled = weatherState.enabled,
+                        weatherCity = weatherState.city,
+                        weatherCanEnable = weatherState.canEnable,
+                    )
                 }
+            }
         }
     }
 
@@ -73,6 +103,35 @@ class DataManagementViewModel @Inject constructor(
 
     fun toggleIncludeTrash() {
         _uiState.update { it.copy(includeTrash = !it.includeTrash) }
+    }
+
+    /**
+     * Turns the weather opt-in on/off. Enabling only stores the preference;
+     * the first forecast belongs to the Today card (A6). Disabling stops the
+     * network path and clears the local cache immediately.
+     */
+    fun setWeatherEnabled(enabled: Boolean) {
+        val state = _uiState.value
+        if (state.isBusy) return
+        if (enabled && !state.weatherCanEnable) return
+        if (enabled == weatherOptIn.isEnabled()) return
+        weatherOptIn.setEnabled(enabled)
+        if (enabled) {
+            _uiState.update { it.copy(weatherEnabled = true, error = null) }
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update { it.copy(weatherEnabled = false, isWeatherBusy = true, error = null) }
+            val cleared = runCatching { weather.clear() }
+            _uiState.update {
+                it.copy(
+                    isWeatherBusy = false,
+                    error = cleared.exceptionOrNull()?.let {
+                        "Não foi possível limpar o cache de clima."
+                    },
+                )
+            }
+        }
     }
 
     fun export(uri: Uri) {

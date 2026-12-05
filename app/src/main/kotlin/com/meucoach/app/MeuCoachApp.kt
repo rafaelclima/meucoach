@@ -290,7 +290,11 @@ private fun MainContent() {
                     HealthScreen()
                 }
                 composable(DATA_MANAGEMENT_ROUTE) {
-                    DataManagementScreen(onBack = { navController.popBackStack() })
+                    DataManagementScreen(
+                        onBack = { navController.popBackStack() },
+                        onEditProfile = { navController.navigate(PROFILE_EDIT_ROUTE) },
+                        onOpenGuide = { navController.navigate(GUIDE_ROUTE) },
+                    )
                 }
                 composable(GUIDE_ROUTE) {
                     GuideScreen(

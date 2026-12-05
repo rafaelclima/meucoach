@@ -1,6 +1,6 @@
 # Plano P2-07 — Clima como contexto ambiental
 
-**Status:** documentado em 04/12/2026; A1+A2 implementadas (catálogo de cidades e schema v24); A3+A4 implementadas em 05/12/2026 (cliente Open-Meteo e repositório cache-first); A5–A8 pendentes.
+**Status:** documentado em 04/12/2026; A1+A2 implementadas (catálogo de cidades e schema v24); A3+A4 implementadas em 05/12/2026 (cliente Open-Meteo e repositório cache-first); A5 implementada em 05/12/2026 (opt-in em Dados/privacidade); A6–A8 pendentes.
 **ADR:** [`0079-weather-context.md`](adr/0079-weather-context.md)
 **Escopo da primeira entrega:** P2-07a (contexto + pré-preenchimento do check-in).
 **Fora da primeira entrega:** automação do motor (P2-07b), calibração histórica
@@ -373,7 +373,7 @@ Não usar "sensação" como diagnóstico, "temperatura real", "WBGT" ou
 - Testes: opt-in off não chama API; cache hit; TTL; stale; upsert; cidade
   desconhecida; falha de rede; sem main thread.
 
-#### A5. Opt-in no Perfil/Dados
+#### A5. Opt-in no Perfil/Dados — concluída em 05/12/2026
 
 - Toggle default off, cidade obrigatória, copy do §6.3.
 - Estado ligado/desligado; desligar apaga cache.
