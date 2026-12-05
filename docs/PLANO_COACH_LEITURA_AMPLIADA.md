@@ -1,6 +1,6 @@
 # Plano técnico — Coach com leitura ampliada
 
-**Versão:** 0.4 · **Data:** 05/12/2026 · **Status:** F1a–F1d concluídas; próxima fatia é a F2 (Como aplicar o treino)
+**Versão:** 0.5 · **Data:** 05/12/2026 · **Status:** F1 encerrada (F1a–F1d concluídas); próxima fatia é a F2 (Como aplicar o treino)
 **Fonte de verdade:** `docs/adr/0078-coach-read-only-data-and-open-voice.md` + código
 **Escopo da F1:** análise da última corrida com card determinístico, narrativa de IA,
 consentimento v4 e números verificados. Sem schema, sem motor, sem ciência.
@@ -680,9 +680,10 @@ offline, revogação, toggle, “Dados usados” e fluxo de ajuste).
 análise automática continuam usando a última corrida; data de calendário
 explícita permanece fora da F1 (F4, se entrar no produto).
 
-**Pendências registradas:** redeploy do proxy com o prompt de 450
-caracteres/seção; 200% global (barra de ações rápidas/labels da nav) no
-aparelho; TalkBack físico não executado por decisão do usuário.
+**Encerramento (05/12/2026):** F1 encerrada. O push publica o proxy
+automaticamente, então o prompt de 450 caracteres/seção entrou no ar. A
+reexecução do eval/R10, o 200% global (barra de ações rápidas/labels da nav) e o
+TalkBack físico ficam deferidos a pedido do usuário.
 
 ---
 

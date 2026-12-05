@@ -1,6 +1,6 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 05/12/2026 (Coach F1d concluída: eval dos 30 cenários e validação no S24; próximas: F2 e P2-07a A6–A8)
+**Atualizado:** 05/12/2026 (Coach F1 encerrada: eval dos 30 cenários e validação no S24; reexecução do eval, 200% e TalkBack deferidos; próximas: F2 e P2-07a A6–A8)
 
 ## Sessão 2026-12-05 — Coach F1d: eval dos 30 cenários e validação no S24 (ADR 0078)
 
@@ -17,11 +17,11 @@
 - **200%:** o golden `coach-run-analysis-200-dark` segue verde e o card empilha via teste. No aparelho com fonte do sistema em 2.0, a barra global de ações rápidas e os labels da navegação inferior ficam cortados; a barra de ações é scroll horizontal por design, mas o achado global fica registrado e não bloqueia a F1 (fora do card). TalkBack não foi testado no aparelho por decisão do usuário; a cobertura de semântica/ordem segue nos testes Compose.
 - **Gates:** domínio **1.532**, app **2.000** (1 skip do eval sem token; inclui o A5 do clima), proxy **44**, `:app:assembleDebug`, `spotlessApply`/`spotlessKotlinCheck`, `check -x spotlessMiscCheck`, `koverVerify` e `:app:verifyRoborazziDebug --tests '*CoachRunAnalysis*'` verdes. Sem dado real no diff, sem schema/migração, sem motor/ciência, sem dependência nova.
 
-### Pendente
+### Encerramento e pendências aceitas
 
-- **Redeploy do proxy** com o prompt de 450 caracteres/seção; o eval rodou contra o proxy de produção anterior e por isso o R10 caiu no fallback seguro.
-- **200% global:** decidir se a barra de ações rápidas/labels da nav entram numa correção de acessibilidade fora do card.
-- TalkBack físico não executado (decisão do usuário nesta sessão).
+- **F1 encerrada em 05/12/2026.** Código, testes, docs, commit e push concluídos.
+- **Redeploy do proxy:** o push publica o proxy automaticamente; o prompt de 450 caracteres/seção entrou com o push da F1d. A reexecução do eval/R10 fica para quando o usuário solicitar.
+- **200% global (barra de ações rápidas/labels da nav) e TalkBack físico:** deferidos a pedido do usuário; o card segue coberto pelo golden 200% e pelos testes de semântica/ordem.
 - `P1-12` (4 semanas de uso real) continua aberto e é critério separado.
 
 ### Próximo

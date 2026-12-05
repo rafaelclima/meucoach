@@ -382,7 +382,7 @@ Fluxo completo com dados reais; 4 semanas de uso; ajuste de pesos e paces.
 
 ### P1-18 · IA Coach (fora dos ciclos 1–4)
 
-**Status:** concluído no MVP em 18/11/2026 e ampliado até 05/12/2026 (3.1 + 3.2 + 3.3-A/B/C + Room v22 + histórico + goldens da bar + input livre + conversa aberta + dossiê do executado + lembrete fiel + docs da Fatia 7 + aba Coach v4 + upstream DeepSeek + Fase 2 + Fase 3 code + Flash mantido + F1a–F1d do ADR 0078). **F1d fechou o eval dos 30 cenários (29 válidos + 1 fallback seguro) e a validação no S24.** **Pendente:** redeploy do proxy com o prompt de 450 caracteres/seção, decisão de 200% global, `P1-12` e a F2 (Como aplicar o treino).
+**Status:** concluído no MVP em 18/11/2026 e ampliado até 05/12/2026 (3.1 + 3.2 + 3.3-A/B/C + Room v22 + histórico + goldens da bar + input livre + conversa aberta + dossiê do executado + lembrete fiel + docs da Fatia 7 + aba Coach v4 + upstream DeepSeek + Fase 2 + Fase 3 code + Flash mantido + F1a–F1d do ADR 0078). **F1d fechou o eval dos 30 cenários (29 válidos + 1 fallback seguro) e a validação no S24; F1 encerrada em 05/12/2026.** O push publica o proxy automaticamente (prompt de 450 caracteres/seção no ar); reexecução do eval/R10, 200% global e TalkBack físico ficam deferidos a pedido do usuário. **Pendente:** `P1-12` e a F2 (Como aplicar o treino).
 
 - [x] Proxy stateless no Dokploy, `X-Coach-Token`, cadeia com fallback e sem log de payload ([ADR 0051](adr/0051-ia-coach-proxy.md)).
 - [x] Aba central Coach, opt-in/revogação, explicação da semana com validação e fallback determinístico.
@@ -422,7 +422,7 @@ Fluxo completo com dados reais; 4 semanas de uso; ajuste de pesos e paces.
 - [x] F1a do ADR 0078 (04/12/2026): domínio da análise da última corrida (`CoachFactPack`, `RunSplitCalculator`, `CoachRunAnalysis`, pack, `ANALYZE_LAST_RUN` e validador ANALYSIS), sem schema/motor/ciência; testes de domínio verdes.
 - [x] F1b do ADR 0078 (04/12/2026): fonte Room read-only, `mode`/`facts`/`sections`/`factsUsed`, `SYSTEM_RUN_ANALYSIS` no proxy e `CoachRunAnalysisFlow` com cache/fallback.
 - [x] F1c do ADR 0078 (05/12/2026): consentimento v4, card determinístico + oferta de corrida nova, `CoachNewRunStore`/toggle e goldens dark/light/200%.
-- [x] F1d do ADR 0078 (05/12/2026): eval dos 30 cenários (29 válidos + 1 fallback seguro; checagem de números/fatos/plano), validação no S24, `dayOffset` de hoje/ontem e correção do falso positivo de “frequência cardíaca”. Próxima: F2.
+- [x] F1d do ADR 0078 (05/12/2026): eval dos 30 cenários (29 válidos + 1 fallback seguro; checagem de números/fatos/plano), validação no S24, `dayOffset` de hoje/ontem e correção do falso positivo de “frequência cardíaca”. **F1 encerrada**; reexecução do eval, 200% global e TalkBack deferidos a pedido do usuário. Próxima: F2.
 
 **Aceite:** a IA não decide; lê e analisa fatos read-only com `factsUsed` (ADR 0078), qualquer falha cai no determinístico; memória é local, opcional, expira e nunca decide carga, pace ou plano.
 
