@@ -145,6 +145,7 @@ sem o nome canônico antes.
 | `HRV` | **Variabilidade cardíaca** | Variação entre batimentos por noite. A tendência importa mais que um valor isolado. | `Saúde`, `Hoje` |
 | `SpO₂` | **Oxigenação** | Percentual médio de oxigênio no sangue durante o sono. | `Saúde` |
 | `RHR` | **FC de repouso** | Batimentos por minuto em repouso. Compare com a sua própria base. | `Saúde`, `Hoje` |
+| `WeatherHeat` | **Calor na previsão** | Se a previsão da cidade indica calor no horário do treino, “Está muito calor?” já vem ligado; você pode desligar e a escolha é sua. | `Check-in` |
 
 > **Estado de prontidão tem um nome só.** “Alta / Moderada / Baixa” é a única
 > forma de falar de prontidão no app. “Verde”, “vermelho” e “amarelo” não
@@ -203,6 +204,7 @@ compactos:
 | 03/11/2026 | Versão inicial (`docs/GLOSSARY.md`), com carga, calibração, zonas e prontidão. |
 | 27/11/2026 | **Catálogo canônico (ADR 0071):** lista negra, mapa de enums → rótulos, nomes de sessão, fases, glossário de saída rápida e regras de primeiro uso. |
 | 27/11/2026 | **Ajuste pelas decisões do usuário 0 (ADR 0071 §2.10):** “Longão” sai da lista negra e passa a ser o rótulo canônico da sessão longa; o registro coloquial do Coach é mantido (a gíria é desejada). |
+| 05/12/2026 | **Clima (ADR 0079/P2-07a):** “Calor na previsão” entra como nome do pré-preenchimento do check-in; a legenda sempre cita a hora e a fonte, e o override do usuário é a autoridade. |
 
 **Pendência:** validar com o usuário 0 (`TESTING.md` §7 — “o usuário consegue
 explicar a recomendação em ≥ 80% dos casos”). O glossário hoje é derivado de

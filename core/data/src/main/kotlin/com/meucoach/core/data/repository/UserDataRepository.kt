@@ -14,6 +14,7 @@ import com.meucoach.core.data.db.entity.LapEntity
 import com.meucoach.core.data.db.entity.RaceEventEntity
 import com.meucoach.core.data.db.entity.SampleBlobEntity
 import com.meucoach.core.data.db.entity.SessionExecutionEntity
+import com.meucoach.core.data.db.entity.WeatherSnapshotEntity
 import com.meucoach.core.data.health.HealthSyncStore
 import com.meucoach.core.data.prescription.PlanJson
 import org.json.JSONArray
@@ -67,6 +68,7 @@ class UserDataRepository(
                 .put("sessionExecutions", exportExecutions(trashedIds))
                 .put("raceEvents", exportRaceEvents())
                 .put("coachTurns", exportCoachTurns())
+                .put("weatherSnapshots", exportWeatherSnapshots())
                 .put("activities", exportActivities(includeTrash))
                 .put(
                     "importJobs",
@@ -171,6 +173,11 @@ class UserDataRepository(
         .chatTurnDao()
         .getAll()
         .toJsonArray { it.toJson() }
+
+    private suspend fun exportWeatherSnapshots(): JSONArray = database
+        .weatherSnapshotDao()
+        .getAll()
+        .toJsonArray { it.toJson() }
 }
 
 private inline fun <T> List<T>.toJsonArray(crossinline toJson: (T) -> JSONObject): JSONArray {
@@ -244,6 +251,21 @@ private fun DailyCheckInEntity.toJson(): JSONObject = JSONObject().apply {
     put("heatLevel", heatLevel.name)
     put("createdAt", Instant.ofEpochMilli(createdAt).toString())
     put("updatedAt", Instant.ofEpochMilli(updatedAt).toString())
+}
+
+private fun WeatherSnapshotEntity.toJson(): JSONObject = JSONObject().apply {
+    put("locationKey", locationKey)
+    put("validAt", Instant.ofEpochSecond(validAtEpochSec).toString())
+    put("fetchedAt", Instant.ofEpochSecond(fetchedAtEpochSec).toString())
+    putNullable("temperatureC", temperatureC)
+    putNullable("dewPointC", dewPointC)
+    putNullable("apparentTemperatureC", apparentTemperatureC)
+    putNullable("relativeHumidityPct", relativeHumidityPct)
+    putNullable("precipitationProbabilityPct", precipitationProbabilityPct)
+    putNullable("weatherCode", weatherCode)
+    putNullable("windSpeedKph", windSpeedKph)
+    put("source", source)
+    put("timezone", timezone)
 }
 
 private fun DailyMetricsEntity.toJson(): JSONObject = JSONObject().apply {

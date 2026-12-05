@@ -1,6 +1,6 @@
 # TESTING.md — MeuCoach
 
-**Versão:** 1.41 · **Data:** 05/12/2026 · P2-07a A5 adiciona testes do opt-in de clima no Perfil/Dados (default off, CTA de cidade, clear ao desligar, reset e TalkBack) e regrava os goldens de Dados; A3+A4 mantêm os testes do cliente Open-Meteo e do repositório cache-first. P1-22 e Story V3 LIVE-3D seguem conforme a versão anterior; flakes conhecidos documentados (§10.1).
+**Versão:** 1.42 · **Data:** 05/12/2026 · P2-07a A7 adiciona testes do pré-preenchimento do calor no check-in (fonte só-cache, HOT, valor salvo/override vencem, NONE/UNKNOWN/offline, falha da fonte) e o golden `checkin-heat-prefill-dark`; A8 cobre a exportação dos `weather_snapshots` no JSON (incluindo campos ausentes como `null`). A3–A6 seguem conforme a versão anterior; flakes conhecidos documentados (§10.1).
 
 ## 1. Princípios
 
@@ -164,7 +164,8 @@ Evidência atual (26/11/2026, após D3–D6, Fatias 1–7 e correção de 200%):
 - `DailyCheckInTest`: validação 1–5 e Hooper sum.
 - `CheckInRepositoryTest`: round-trip por data, upsert, exclusão e `createdAt`.
 - `CheckInReadinessTest`: mapeamento e prontidão só com check-in.
-- `CheckInViewModelTest` e `CheckInScreenTest`: prefill, salvamento, escalas e loading; a primeira ação local só é gravada depois de um check-in completo salvo (formulário incompleto não conta); o sucesso também arma a dica de prontidão (incompleto não arma).
+- `CheckInViewModelTest` e `CheckInScreenTest`: prefill, salvamento, escalas e loading; a primeira ação local só é gravada depois de um check-in completo salvo (formulário incompleto não conta); o sucesso também arma a dica de prontidão (incompleto não arma). P2-07a A7: `HOT` com cache ≤ 6 h pré-marca o switch sem check-in salvo; valor salvo do dia e override do usuário vencem; `NONE`/`UNKNOWN`/indisponível/falha da fonte não preenchem nem bloqueiam; a legenda com hora/fonte aparece e some no toque/save; salvar o `HOT` pré-marcado grava `HeatLevel.HOT`.
+- `WeatherHeatHintSourceTest` (P2-07a A7, Room in-memory + fakes): hora/fonte/legenda do `HOT`, nível `NONE`/`UNKNOWN` devolvido sem decisão, cache > 6 h ignorado, opt-in off sem chamada de API, sem perfil e sem cache como `null`.
 - `DailyMetricsCsvParserTest`: template, datas ISO/BR, aliases, erros por linha e duplicatas.
 - `DailyMetricsRepositoryTest`: lote, atualização por data, `createdAt` e exclusão.
 - `DailyMetricsReadinessBuilderTest`: janelas 7/30/60, HRV mínimo, sono recente, RHR elevada 2 dias, estatísticas em log e rejeição de valores não finitos.
@@ -274,7 +275,7 @@ Evidência atual (26/11/2026, após D3–D6, Fatias 1–7 e correção de 200%):
 - `WeatherSnapshotDaoTest` (Room v24): filtro por cidade/janela, `get` por hora, prune por `fetchedAtEpochSec`, `deleteAll` e isolamento entre cidades.
 - `OpenMeteoClientTest` (P2-07a A3): query documentada com coordenadas de 2 casas, fuso IANA, `forecast_hours=48` e unidades; `User-Agent: MeuCoach/<versionName>`; timeouts de 10 s; fixture sintética em `core/data/src/test/resources/weather/`; época UTC convertida para o fuso do perfil; campos/arrays ausentes como `null`; HTTP 4xx/5xx, JSON inválido, corpo vazio e falha de rede como `WeatherFetchResult.Unavailable`; fuso inválido recusado antes da requisição. Sem rede real no CI.
 - `WeatherRepositoryTest` (P2-07a A4, Room in-memory + `WeatherApi` fake): opt-in off não chama a API; cidade sem coordenadas não chama a API; fallback por catálogo; cache fresco não bate na rede; TTL de 3 h no boundary; stale de 4–10 h; cache >24 h indisponível; falha de rede usa cache ou `Unavailable`; API que lança não propaga; troca de cidade/fuso invalida a chave; `REPLACE` por cidade/hora sem duplicar; alvo no horário habitual (ou agora após 60 min) com tolerância de 90 min; `cached()` só lê cache; prune de 90 dias, `clear()` e trabalho fora da thread chamadora.
-- `UserDataRepositoryTest` (Room v24): “apagar tudo” também remove `weather_snapshots` e conta o cache apagado.
+- `UserDataRepositoryTest` (Room v24): exporta as tabelas incluindo `weatherSnapshots` (ISO para `validAt`/`fetchedAt`, fonte/fuso e campos ausentes como `null`) e “apagar tudo” também remove `weather_snapshots`, contando o cache apagado.
 - `WeatherOptInStoreTest` (P2-07a A5): default desligado, `enabled` reativo, persistência entre instâncias e `reset()` voltando ao padrão.
 - `DataManagementViewModelTest` (P2-07a A5): opt-in desligado por default; ligar persiste sem chamar a API (fake conta chamadas); desligar limpa o cache e mantém `WeatherSettings` falso; sem cidade o opt-in é recusado.
 - `DataManagementScreenTest` (P2-07a A5): toggle com content description de TalkBack, CTA “Escolha sua cidade” quando falta cidade, atribuição CC BY 4.0 e link para o guia; scroll da lixeira endurecido para a nova posição do card.
@@ -481,7 +482,7 @@ Ferramentas: Compose UI Test, Robolectric (JVM), Roborazzi (screenshot), Android
 5. Home/back durante o render: cancela com mensagem clara; nenhum MP4 parcial.
 6. Aparelho low-RAM/emulador: “Perseguição 3D” desabilitada no Studio e a Activity recusa com mensagem para usar Aérea.
 
-Screenshots atuais (155 goldens em `app/src/test/screenshots/`, Roborazzi + Robolectric Native Graphics):
+Screenshots atuais (156 goldens em `app/src/test/screenshots/`, Roborazzi + Robolectric Native Graphics):
 
 | Grupo | Arquivos |
 |---|---|
@@ -489,7 +490,7 @@ Screenshots atuais (155 goldens em `app/src/test/screenshots/`, Roborazzi + Robo
 | Atividades | `activities-dark`, `activities-light`, `activities-narrow-200-dark` |
 | Barra inferior | `bottom-bar-dark`, `bottom-bar-light`, `bottom-bar-narrow-200-dark` |
 | Calibração | `calibration-dark`, `calibration-light`, `calibration-tier-b-dark`, `calibration-tier-b-light` |
-| Check-in | `checkin-dark`, `checkin-light` |
+| Check-in | `checkin-dark`, `checkin-light`, `checkin-heat-prefill-dark` |
 | Dados | `data-management-dark`, `data-management-light` (lixeira e opção de backup) |
 | Guia | `guide-dark`, `guide-light` |
 | Saúde | `health-dark`, `health-light`, `health-narrow-dark`, `health-charts-dark`, `health-recovery-dark`, `health-sources-dark`, `health-today-hint-dark` |
@@ -529,6 +530,8 @@ Goldens de P1-14 (30/11/2026, UX-HOJE-14): `today-workout-header-narrow-dark/lig
 Goldens de P1-15 (30/11/2026, UX-HOJE-15): `today-plan-dark/light`, `today-plan-adjusted-dark/narrow-200-dark` e `today-next-week-dark` regravados após revisão visual (só a caption “Gera uma sugestão; aplicar é opcional.” + deslocamento do card abaixo; sem colisão/corte; 200% em 2 linhas em fronteira). `replan-*`, `today-workout-header-*`, `today-dark/light`, `today-narrow-*`, `today-race-*`, `today-briefing-*`, `today-load-*` e `today-cycle-summary-dark` intactos.
 
 Goldens de P2-07a A6 (05/12/2026): `today-weather-{dark,light,stale-dark,narrow-200-dark}` capturam o card compacto com previsão fresca, tema claro, cache >3 h e 360 dp/200%. Os demais goldens do Hoje não driftaram porque o estado de teste não liga o opt-in; a linha da data perdeu apenas o sol/temperatura falsos quando havia cidade.
+
+Goldens de P2-07a A7 (05/12/2026): `checkin-heat-prefill-dark` captura o switch ligado e a legenda de hora/fonte quebrando em duas linhas; a captura rola até “Está muito calor?” para o card entrar no viewport. `checkin-dark` e `checkin-light` permaneceram idênticos porque o estado base não tem preenchimento de clima.
 
 `./gradlew :app:recordRoborazziDebug` atualiza os goldens;
 `./gradlew :app:verifyRoborazziDebug --tests "*ScreenshotTest"` falha se a tela mudar.

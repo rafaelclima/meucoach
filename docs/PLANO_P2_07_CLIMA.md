@@ -1,6 +1,6 @@
 # Plano P2-07 — Clima como contexto ambiental
 
-**Status:** documentado em 04/12/2026; A1+A2 implementadas (catálogo de cidades e schema v24); A3+A4 implementadas em 05/12/2026 (cliente Open-Meteo e repositório cache-first); A5 implementada em 05/12/2026 (opt-in em Dados/privacidade); A6 implementada em 05/12/2026 (card do Hoje); A7 implementada em 05/12/2026 (pré-preenchimento do check-in); A8 pendente.
+**Status:** documentado em 04/12/2026; A1+A2 implementadas (catálogo de cidades e schema v24); A3+A4 implementadas em 05/12/2026 (cliente Open-Meteo e repositório cache-first); A5 implementada em 05/12/2026 (opt-in em Dados/privacidade); A6 implementada em 05/12/2026 (card do Hoje); A7 implementada em 05/12/2026 (pré-preenchimento do check-in); A8 implementada no código/docs em 05/12/2026 (export dos snapshots e fechamento documental), com a validação interativa no aparelho pendente.
 **ADR:** [`0079-weather-context.md`](adr/0079-weather-context.md)
 **Escopo da primeira entrega:** P2-07a (contexto + pré-preenchimento do check-in).
 **Fora da primeira entrega:** automação do motor (P2-07b), calibração histórica
@@ -411,7 +411,7 @@ Não usar "sensação" como diagnóstico, "temperatura real", "WBGT" ou
   `CheckInViewModelTest` (+8), `WeatherHeatHintSourceTest` (7),
   `CheckInScreenTest` (+2) e golden `checkin-heat-prefill-dark.png`.
 
-#### A8. Fechamento da fatia
+#### A8. Fechamento da fatia — implementada no código/docs em 05/12/2026
 
 - Atualizar `SPORTS_SCIENCE.md`, `PRD`, `ROADMAP`, `DATA_MODEL`,
   `ARCHITECTURE`, `TESTING`, `PROGRESS`, `GLOSSARY` se necessário.
@@ -420,6 +420,14 @@ Não usar "sensação" como diagnóstico, "temperatura real", "WBGT" ou
 - Confirmar que `daily-prescription-v9`, `PrescriptionPolicy` e
   `DailyPrescriptionEngine` não mudaram.
 - Aceite: todos os critérios do ADR §4/P2-07a verdes.
+- Implementação: `UserDataRepository.exportJson()` inclui `weatherSnapshots`
+  com `locationKey`, `validAt`/`fetchedAt` em ISO, valores possíveis como
+  número ou `null`, `source` e `timezone`; `UserDataRepositoryTest` cobre a
+  exportação, campos ausentes e o reset. Docs de ciência/PRD/arquitetura/modelo
+  de dados/testes/glossário/roadmap atualizados. O APK debug foi instalado e
+  aberto no aparelho do usuário 0 sem crash; a validação interativa do fluxo
+  (opt-in, offline, prefill e override) continua pendente porque o check-in do
+  dia já estava salvo.
 
 ### P2-07b — sinal automático (depois da P2-07a validada)
 

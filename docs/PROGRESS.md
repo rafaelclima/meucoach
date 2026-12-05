@@ -1,6 +1,30 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 05/12/2026 (P2-07a A7 concluída: pré-preenchimento do calor no check-in; próximas: A8 e F1d)
+**Atualizado:** 05/12/2026 (P2-07a A8 concluída no código/docs: export dos snapshots, docs e smoke test no aparelho; validação interativa pendente; próxima: P2-07b)
+
+## Sessão 2026-12-05 — P2-07a A8: export dos snapshots e fechamento da fatia
+
+**Objetivo:** fechar a P2-07a no código e nos docs, com os snapshots de clima no export JSON, sem tocar no motor, no schema ou no payload do Coach.
+
+### Concluído
+
+- **Export:** `UserDataRepository.exportJson()` passou a incluir `weatherSnapshots`, com `locationKey`, `validAt`/`fetchedAt` em ISO, `temperatureC`/`dewPointC`/`apparentTemperatureC`/umidade/precipitação/código/vento como número ou `null`, `source` e `timezone`. O reset já apagava a tabela; os testes agora cobrem o export completo e a preservação de ausentes como `null`.
+- **Aparelho:** APK debug compilado, instalado via `adb install -r` e aberto no aparelho do usuário 0 (S24) sem crash (`am start -W` ok e logcat sem `FATAL EXCEPTION`). A validação interativa não foi forçada porque o check-in do dia já estava salvo e mexer nele apagaria/alteraria um dado real; fica registrada como pendência explícita.
+- **Docs:** `SPORTS_SCIENCE` (revisão 1.21 e §8.9), PRD FR-017, `ROADMAP`, `DATA_MODEL`, `ARCHITECTURE`, `TESTING`, `GLOSSARY`, `PLANO_P2_07_CLIMA` e `HANDOFF_P2_07_CLIMA` atualizados para a P2-07a implementada e a validação interativa pendente.
+- **Testes:** `UserDataRepositoryTest` passou a cobrir `weatherSnapshots` no export (14 asserts no fluxo principal + teste dedicado de `null`), além do reset já existente.
+- **Gates:** app 2.041, domínio 1.529, data 288, model 52; `:app:assembleDebug`, `check`, `spotlessCheck`, `koverVerify` e `verifyRoborazziDebug --tests '*CheckInScreenshotTest'` verdes. O `spotlessMisc` falhou uma vez por ler um `.class` enquanto o build paralelo gravava em `core/data/build`; a reexecução isolada ficou verde, sem mudança de código. Sem dependência, schema, migração, motor, ciência ou dado real; `daily-prescription-v9`, `PrescriptionPolicy` e `DailyPrescriptionEngine` intactos.
+
+### Pendente
+
+- **Validação interativa da P2-07a no aparelho:** em dia sem check-in e com consentimento explícito, conferir opt-in off/on, offline, switch de calor pré-marcado com legenda e override (desligar e salvar). Não fazer em um check-in já salvo nem apagar dado real sem pedir.
+- **P2-07b/c:** `HeatSignal` automático e calibração histórica continuam fora desta fatia.
+- **F1d:** eval dos 30 cenários e validação do Coach no S24 seguem na frente paralela.
+
+### Próximo
+
+1. Validação interativa da P2-07a no aparelho (única pendência da A8).
+2. Depois dela, P2-07b (`HeatSignal`/motor v10) com ADR próprio.
+
 
 ## Sessão 2026-12-05 — P2-07a A7: pré-preenchimento do calor no check-in
 

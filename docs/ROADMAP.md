@@ -1,6 +1,6 @@
 # ROADMAP.md — MeuCoach
 
-**Versão:** 1.132 · **Data:** 05/12/2026 · **Mudança:** P2-07a A7 implementada — o check-in pré-marca “Está muito calor?” a partir do cache de clima com idade ≤ 6 h, só sem check-in salvo e só quando a hora escolhida é `HOT`; a legenda cita hora/fonte, o valor salvo e o override do usuário vencem e a previsão não reaplica em recomposição. A1–A6 seguem concluídas; falta A8 (export dos snapshots e validação no aparelho), com o motor `daily-prescription-v9` e o `PrescriptionPolicy` inalterados. ADR 0079 documenta o clima como contexto ambiental (P2-07a..c); P1-22 validado no S24 com copy do topo mais descritiva (origem, formatos e privacidade); Story V3 LIVE-3D (ADR 0077) validado no S24 pelo contrato da Activity; sem alteração de regra fisiológica.
+**Versão:** 1.133 · **Data:** 05/12/2026 · **Mudança:** P2-07a A8 implementada no código/docs — `weatherSnapshots` entram no export JSON (ISO, fonte/fuso e ausentes como `null`), docs de ciência/PRD/arquitetura/modelo/testes/glossário atualizados e APK debug instalado/aberto no aparelho sem crash. A7 segue: o check-in pré-marca “Está muito calor?” só com cache ≤ 6 h, sem check-in salvo e sem reaplicar override; A1–A8 fecham a P2-07a no código, com a validação interativa no aparelho (opt-in, offline, prefill e override) ainda pendente. Motor `daily-prescription-v9` e `PrescriptionPolicy` inalterados. ADR 0079 documenta o clima como contexto ambiental (P2-07a..c); P1-22 validado no S24 com copy do topo mais descritiva (origem, formatos e privacidade); Story V3 LIVE-3D (ADR 0077) validado no S24 pelo contrato da Activity; sem alteração de regra fisiológica.
 
 > Sem prazo. O critério é qualidade e confiança, não velocidade. Cada fase termina com build verde, testes e documentação atualizada.
 
@@ -703,12 +703,14 @@ prescrição.
 - P2-05 Mapa interativo (MapLibre/OSM) se necessário.
 - P2-06 Release APK assinado + GitHub Releases.
 - P2-07 Open-Meteo (clima) como contexto ambiental (ADR 0079; plano em
-  `docs/PLANO_P2_07_CLIMA.md`; **A1+A2 em 04/12/2026, A3+A4, A5 e A6 em 05/12/2026**):
+  `docs/PLANO_P2_07_CLIMA.md`; **A1+A2 em 04/12/2026, A3–A8 em 05/12/2026**):
   - **P2-07a:** catálogo de cidades/coordenadas, `weather_snapshots` (Room v24),
     cliente Open-Meteo, repositório cache-first (TTL 3/6/24 h), opt-in em
-    Dados/privacidade e card do Hoje (loading/available/stale/unavailable,
-    fonte/hora e TalkBack) concluídos; falta o pré-preenchimento do check-in;
-    motor `daily-prescription-v9` inalterado.
+    Dados/privacidade, card do Hoje (loading/available/stale/unavailable,
+    fonte/hora e TalkBack), pré-preenchimento do check-in (só `HOT`, cache
+    ≤ 6 h, valor salvo/override vencem) e export dos snapshots concluídos no
+    código; falta a validação interativa no aparelho. Motor
+    `daily-prescription-v9` inalterado.
   - **P2-07b:** `HeatSignal` automático com fonte/proveniência, precedência do
     autorreporte e `daily-prescription-v10`; sem carga/prontidão/volume/qualidade.
   - **P2-07c:** calibração histórica com Open-Meteo Historical e fato read-only

@@ -63,7 +63,8 @@ O PRD continua sendo um retrato datado; onde ele divergir do código, vale o có
 | ARCH-01/ARCH-04 / DEBT-04 — docs × código | Resolvido no C1-06: `ARCHITECTURE.md`, `DATA_MODEL.md`, `TESTING.md`, `README.md`, `PRODUCT.md`, `ROADMAP.md` e este PRD reconciliados com o schema v12. |
 | FR-004 (progressão por volume) | **Resolvido em 12/11/2026** (`ADR 0038`): o plano usa como base o maior volume concluído com evidência forte nas últimas 4 semanas, cresce no máximo 6% (faixa 5–8%) só com semana anterior ≥ 80%, prontidão verde, carga conhecida e ACWR 0,8–1,3, e mantém o volume quando o dado não sustenta aumento. A disponibilidade continua sendo teto; sem histórico, o volume vem da agenda com aviso. `R-PLAN-01` passa a ser emitida pelo gerador e o catálogo foi corrigido (N-07). |
 | FR-005 (qualidade para iniciante) | **Pendente**: depende de histórico de evidência forte e validação dos limiares do ADR 0026. |
-| FR-002/FR-007/FR-008/FR-011..FR-018 | **Pendentes**, conforme prioridade original. FR-010 foi implementado em 11/11/2026 (ADR 0033). |
+| FR-002/FR-007/FR-008/FR-011..FR-016, FR-018 | **Pendentes**, conforme prioridade original. FR-010 foi implementado em 11/11/2026 (ADR 0033). |
+| FR-017 (clima) | **Implementado na P2-07a (A1–A7, 05/12/2026)**: Open-Meteo opt-in, cache v24, card do Hoje e pré-preenchimento do calor do check-in (≤ 6 h, só `HOT`, sem sobrescrever valor salvo). Export dos snapshots no JSON e smoke test no aparelho na A8; validação interativa do fluxo (opt-in/override/offline) pendente no usuário 0. P2-07b/c e o `HeatSignal` automático seguem pendentes; `daily-prescription-v9` inalterado. |
 
 Divergências documentais apontadas em §3.9 foram corrigidas na fonte; a tabela abaixo
 permanece como registro histórico da auditoria.
@@ -968,6 +969,7 @@ O app já tem tutorial, checklist, dicas contextuais e métricas locais de prime
   5. Nenhuma temperatura/0 inventada; motor/prescrição idênticos na P2-07a.
   6. Testes com fake de clima, cache, migração, UI e privacidade; sem dados reais.
 - **Prioridade:** P2 (roadmap P2-07; reconciliado com o antigo P3) · **Dependências:** FR-001, ADR 0070, ADR 0079 · **Evidência:** `SPORTS_SCIENCE.md` §8.9/§13; `ROADMAP.md` P2-07; `PLANO_P2_07_CLIMA.md`.
+- **Status (05/12/2026):** P2-07a implementada até A7 — opt-in, cidade/coordenadas, cliente, cache, card do Hoje e pré-preenchimento do check-in; A8 adiciona os snapshots ao export e faz o smoke test no aparelho. A validação interativa do usuário 0 (opt-in off/on, offline, pré-preencher e override) e a P2-07b/c continuam pendentes.
 
 ### FR-018 — Registro nativo ou manual de corrida (opcional)
 

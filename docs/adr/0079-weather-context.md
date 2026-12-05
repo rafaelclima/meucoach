@@ -1,6 +1,6 @@
 # ADR 0079 — Clima como contexto ambiental do dia
 
-**Status:** Aceito em 04/12/2026; implementação pendente em fatias (P2-07a..c).
+**Status:** Aceito em 04/12/2026; P2-07a implementada no código/docs em 05/12/2026 (A1–A8), com a validação interativa no aparelho pendente. P2-07b (sinal automático) e P2-07c (calibração histórica) seguem pendentes.
 **Data:** 2026-12-04
 **Escopo:** `core:model` (cidade/coordenadas/clima), `core:data` (Open-Meteo,
 repositório, DAO), `app` (Hoje, check-in, Perfil/Dados), schema v24. Na P2-07a

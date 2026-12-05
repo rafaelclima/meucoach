@@ -147,6 +147,14 @@ class UserDataRepositoryTest {
         assertThat(turn.getString("inputsHash")).isEqualTo("coach-hash")
         assertThat(turn.getString("title")).isEqualTo("Foco")
         assertThat(turn.getJSONArray("bullets").getString(0)).isEqualTo("Base")
+        val weather = export.getJSONArray("weatherSnapshots").getJSONObject(0)
+        assertThat(weather.getString("locationKey")).isEqualTo("-5.79,-35.21")
+        assertThat(weather.getString("validAt")).isEqualTo(clock.instant().toString())
+        assertThat(weather.getString("fetchedAt")).isEqualTo(clock.instant().toString())
+        assertThat(weather.getDouble("temperatureC")).isEqualTo(31.0)
+        assertThat(weather.getDouble("dewPointC")).isEqualTo(23.0)
+        assertThat(weather.getString("source")).isEqualTo("OPEN_METEO")
+        assertThat(weather.getString("timezone")).isEqualTo("America/Fortaleza")
         assertThat(turn.isNull("weekStart")).isTrue()
     }
 
@@ -285,6 +293,40 @@ class UserDataRepositoryTest {
     }
 
     @Test
+    fun `export keeps missing weather values as null`(): Unit = runBlocking {
+        val validAt = Instant.parse("2026-11-02T15:00:00Z")
+        database.weatherSnapshotDao().replace(
+            listOf(
+                WeatherSnapshotEntity(
+                    locationKey = "-5.79,-35.21",
+                    validAtEpochSec = validAt.epochSecond,
+                    fetchedAtEpochSec = clock.instant().epochSecond,
+                    temperatureC = null,
+                    dewPointC = null,
+                    apparentTemperatureC = null,
+                    relativeHumidityPct = null,
+                    precipitationProbabilityPct = null,
+                    weatherCode = null,
+                    windSpeedKph = null,
+                    source = "OPEN_METEO",
+                    timezone = "America/Fortaleza",
+                ),
+            ),
+        )
+
+        val weather = JSONObject(userData.exportJson()).getJSONArray("weatherSnapshots").getJSONObject(0)
+
+        assertThat(weather.getString("validAt")).isEqualTo(validAt.toString())
+        assertThat(weather.isNull("temperatureC")).isTrue()
+        assertThat(weather.isNull("dewPointC")).isTrue()
+        assertThat(weather.isNull("apparentTemperatureC")).isTrue()
+        assertThat(weather.isNull("relativeHumidityPct")).isTrue()
+        assertThat(weather.isNull("precipitationProbabilityPct")).isTrue()
+        assertThat(weather.isNull("weatherCode")).isTrue()
+        assertThat(weather.isNull("windSpeedKph")).isTrue()
+    }
+
+    @Test
     fun `deleteAllData erases the weather cache`(): Unit = runBlocking {
         database.weatherSnapshotDao().replace(
             listOf(
@@ -385,6 +427,24 @@ class UserDataRepositoryTest {
                 weekStart = null,
                 createdAt = clock.millis(),
                 expiresAt = clock.millis() + 90L * 24 * 60 * 60 * 1000,
+            ),
+        )
+        database.weatherSnapshotDao().replace(
+            listOf(
+                WeatherSnapshotEntity(
+                    locationKey = "-5.79,-35.21",
+                    validAtEpochSec = clock.instant().epochSecond,
+                    fetchedAtEpochSec = clock.instant().epochSecond,
+                    temperatureC = 31.0,
+                    dewPointC = 23.0,
+                    apparentTemperatureC = 35.0,
+                    relativeHumidityPct = 70.0,
+                    precipitationProbabilityPct = 10.0,
+                    weatherCode = 1,
+                    windSpeedKph = 12.0,
+                    source = "OPEN_METEO",
+                    timezone = "America/Fortaleza",
+                ),
             ),
         )
     }

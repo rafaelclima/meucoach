@@ -393,7 +393,9 @@ o valor salvo e o override do usuário vencem, e a legenda cita hora e fonte. O
 opt-in é uma preferência local
 (`meucoach_weather`, default off) e desligá-lo apaga as linhas; retenção de
 90 dias no startup/reset; reset limpa preferência e cache; export/delete
-incluem os snapshots.
+incluem os snapshots. No export, cada snapshot sai como `locationKey`,
+`validAt`/`fetchedAt` em ISO, valores numéricos ou `null`, `source` e
+`timezone`; não há dados de saúde nessa tabela.
 `WeatherHeat` (`NONE`/`HOT`/`UNKNOWN`) é derivado em memória; o check-in continua
 com `HeatLevel` `NONE`/`HOT` e o motor não é alimentado por esta tabela na
 P2-07a.

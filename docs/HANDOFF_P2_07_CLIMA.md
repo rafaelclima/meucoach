@@ -1,7 +1,9 @@
 # Handoff P2-07a — Clima
 
-**Status:** A1–A7 concluídas (A1+A2 em 04/12/2026; A3+A4, A5, A6 e A7 em
-05/12/2026). A8 (export/device e fechamento da P2-07a) é a próxima fatia.
+**Status:** A1–A8 concluídas no código/docs (A1+A2 em 04/12/2026; A3+A4, A5, A6,
+A7 e A8 em 05/12/2026). A P2-07a está fechada; falta só a validação interativa
+no aparelho do usuário 0 (opt-in, offline, prefill e override), registrada como
+pendência da A8.
 **Leia primeiro:** `AGENTS.md`, `docs/adr/0079-weather-context.md`,
 `docs/PLANO_P2_07_CLIMA.md`, `docs/PROGRESS.md` (sessão P2-07a A1+A2),
 `docs/DATA_MODEL.md` §3.13 e `docs/ARCHITECTURE.md` §7.
@@ -26,6 +28,8 @@
 - Check-in: `HeatHint`/`WeatherHeatHintSource` pré-preenchem só `HOT` de cache
   ≤ 6 h, sem check-in salvo; legenda com hora/fonte, override por data e valor
   salvo vencem.
+- Export: `weatherSnapshots` entram no JSON com `validAt`/`fetchedAt` em ISO,
+  `source`, `timezone` e campos ausentes como `null`.
 - Motor/prescrição intactos (`daily-prescription-v9`).
 
 ## 2. Decisões fechadas
@@ -60,15 +64,25 @@
   `CheckInScreenTest` (+2) e golden `checkin-heat-prefill-dark.png`.
 - Sem tocar em `DailyPrescriptionEngine`, `PrescriptionPolicy` ou no plano.
 
-### Próxima fatia — A8
+### Registro — A8 (implementada no código/docs em 05/12/2026)
 
-- Atualizar `SPORTS_SCIENCE.md`, `PRD`, `ROADMAP`, `DATA_MODEL`,
-  `ARCHITECTURE`, `TESTING`, `PROGRESS` e `GLOSSARY` se necessário.
-- Export dos snapshots no JSON e validação no aparelho do usuário 0.
-- Rodar `./gradlew check`, `spotlessCheck`, `koverVerify`, migração e testes de
-  UI; sem dados reais.
-- Confirmar que `daily-prescription-v9`, `PrescriptionPolicy` e
-  `DailyPrescriptionEngine` não mudaram.
+- `UserDataRepository.exportJson()` inclui `weatherSnapshots`: `locationKey`,
+  `validAt`/`fetchedAt` em ISO, valores possíveis como número ou `null`,
+  `source` e `timezone`. O teste cobre a exportação, ausência como `null` e o
+  reset.
+- Docs atualizados: `SPORTS_SCIENCE` §8.9, PRD FR-017, `ROADMAP`, `DATA_MODEL`,
+  `ARCHITECTURE`, `TESTING`, `PROGRESS` e `GLOSSARY`.
+- O APK debug foi compilado, instalado e aberto no aparelho do usuário 0 sem
+  crash. A validação interativa (opt-in off/on, offline, prefill e override)
+  continua pendente porque o check-in do dia já estava salvo; fazer em dia sem
+  check-in e com consentimento explícito.
+- `daily-prescription-v9`, `PrescriptionPolicy` e `DailyPrescriptionEngine`
+  inalterados.
+
+### Pós-A8
+
+- P2-07b (`HeatSignal`, motor v10) e P2-07c (calibração histórica) só depois da
+  validação interativa da P2-07a no aparelho.
 
 ### Registro — A3+A4 (concluída em 05/12/2026)
 
@@ -145,14 +159,13 @@ arquivos do Coach em edição). Não tocar nesses arquivos; rodar os testes do
 
 ## 7. Prompt para a próxima sessão
 
-> Continue a P2-07a (clima) do MeuCoach na fatia **A8**. Leia
+> Continue a P2-07 (clima) do MeuCoach **depois da A8**. Leia
 > `docs/HANDOFF_P2_07_CLIMA.md`, `docs/adr/0079-weather-context.md`,
-> `docs/PLANO_P2_07_CLIMA.md` e as sessões P2-07a A5/A6/A7 do `docs/PROGRESS.md`.
-> Feche a P2-07a: inclua os snapshots de clima no export JSON (respeitando
-> opt-in/reset e sem dados de saúde), valide no aparelho do usuário 0
-> (opt-in off/on, offline, pré-preenchimento e override) e atualize
-> `SPORTS_SCIENCE.md`, `PRD`, `ROADMAP`, `DATA_MODEL`, `ARCHITECTURE`,
-> `TESTING`, `PROGRESS` e `GLOSSARY` conforme necessário. Não toque no motor, na
-> prescrição (`daily-prescription-v9`) nem no payload do Coach. Rode
-> `./gradlew check`, `spotlessCheck`, `koverVerify`, migração e goldens. Faça um
-> commit Conventional Commits.
+> `docs/PLANO_P2_07_CLIMA.md` e as sessões P2-07a A5/A6/A7/A8 do
+> `docs/PROGRESS.md`. Primeiro feche a validação interativa da P2-07a no
+> aparelho do usuário 0, em dia sem check-in e com consentimento explícito:
+> opt-in off/on, offline, “Está muito calor?” pré-marcado e override. Ela é a
+> única pendência da A8. Só depois iniciar a P2-07b (`HeatSignal`/motor
+> `daily-prescription-v10`), com ADR/plano e sem tocar no payload do Coach nem
+> na P2-07c. Rode `./gradlew check`, `spotlessCheck`, `koverVerify` e os goldens
+> afetados; sem dados reais. Faça um commit Conventional Commits.
