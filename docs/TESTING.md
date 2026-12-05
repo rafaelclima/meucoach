@@ -1,6 +1,6 @@
 # TESTING.md — MeuCoach
 
-**Versão:** 1.42 · **Data:** 05/12/2026 · P2-07a A7 adiciona testes do pré-preenchimento do calor no check-in (fonte só-cache, HOT, valor salvo/override vencem, NONE/UNKNOWN/offline, falha da fonte) e o golden `checkin-heat-prefill-dark`; A8 cobre a exportação dos `weather_snapshots` no JSON (incluindo campos ausentes como `null`). A3–A6 seguem conforme a versão anterior; flakes conhecidos documentados (§10.1).
+**Versão:** 1.43 · **Data:** 05/12/2026 · P2-07b B1+B2 adicionam `HeatSignalTest` (invariantes, autorreporte, forecast, `UNKNOWN`, precedência) e testes do motor para forecast `HOT` igual ao autorreporte, hash estável entre fontes/refresh e autorreporte `NONE` vencendo forecast `HOT`; o motor passa a `daily-prescription-v10`. P2-07a A7/A8 seguem conforme a versão anterior; flakes conhecidos documentados (§10.1).
 
 ## 1. Princípios
 
@@ -166,6 +166,8 @@ Evidência atual (26/11/2026, após D3–D6, Fatias 1–7 e correção de 200%):
 - `CheckInReadinessTest`: mapeamento e prontidão só com check-in.
 - `CheckInViewModelTest` e `CheckInScreenTest`: prefill, salvamento, escalas e loading; a primeira ação local só é gravada depois de um check-in completo salvo (formulário incompleto não conta); o sucesso também arma a dica de prontidão (incompleto não arma). P2-07a A7: `HOT` com cache ≤ 6 h pré-marca o switch sem check-in salvo; valor salvo do dia e override do usuário vencem; `NONE`/`UNKNOWN`/indisponível/falha da fonte não preenchem nem bloqueiam; a legenda com hora/fonte aparece e some no toque/save; salvar o `HOT` pré-marcado grava `HeatLevel.HOT`.
 - `WeatherHeatHintSourceTest` (P2-07a A7, Room in-memory + fakes): hora/fonte/legenda do `HOT`, nível `NONE`/`UNKNOWN` devolvido sem decisão, cache > 6 h ignorado, opt-in off sem chamada de API, sem perfil e sem cache como `null`.
+- `HeatSignalTest` (P2-07b B1): `NONE` sem dados, autorreporte `HOT`/`NONE`, forecast com hora/valores, `UNKNOWN` sem ajuste, invariantes (fonte/valores inválidos recusados) e precedência (`SELF_REPORT` sempre vence; forecast só sem check-in; `UNKNOWN` vira ausência).
+- `DailyPrescriptionEngineTest` (P2-07b B2): forecast `HOT` gera os mesmos alvos/confiança do autorreporte, cita `R-PLAN-07`/`EV-ELY-2007`, rationale “Calor previsto” e o mesmo `inputsHash`; refresh que mantém `HOT` não muda o hash; forecast `NONE` fica neutro e autorreporte `NONE` vence forecast `HOT`; versão `daily-prescription-v10`.
 - `DailyMetricsCsvParserTest`: template, datas ISO/BR, aliases, erros por linha e duplicatas.
 - `DailyMetricsRepositoryTest`: lote, atualização por data, `createdAt` e exclusão.
 - `DailyMetricsReadinessBuilderTest`: janelas 7/30/60, HRV mínimo, sono recente, RHR elevada 2 dias, estatísticas em log e rejeição de valores não finitos.

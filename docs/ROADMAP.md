@@ -1,6 +1,6 @@
 # ROADMAP.md — MeuCoach
 
-**Versão:** 1.133 · **Data:** 05/12/2026 · **Mudança:** P2-07a A8 implementada no código/docs — `weatherSnapshots` entram no export JSON (ISO, fonte/fuso e ausentes como `null`), docs de ciência/PRD/arquitetura/modelo/testes/glossário atualizados e APK debug instalado/aberto no aparelho sem crash. A7 segue: o check-in pré-marca “Está muito calor?” só com cache ≤ 6 h, sem check-in salvo e sem reaplicar override; A1–A8 fecham a P2-07a no código, com a validação interativa no aparelho (opt-in, offline, prefill e override) ainda pendente. Motor `daily-prescription-v9` e `PrescriptionPolicy` inalterados. ADR 0079 documenta o clima como contexto ambiental (P2-07a..c); P1-22 validado no S24 com copy do topo mais descritiva (origem, formatos e privacidade); Story V3 LIVE-3D (ADR 0077) validado no S24 pelo contrato da Activity; sem alteração de regra fisiológica.
+**Versão:** 1.134 · **Data:** 05/12/2026 · **Mudança:** P2-07b B1+B2 implementadas — `HeatSignal`/`HeatPolicy` no domínio, precedência autorreporte salvo > forecast, `DailyPrescriptionInput` com sinal e motor `daily-prescription-v10`; hash inclui só a classe (`NONE`/`HOT`), então refresh de valores e troca de fonte não criam nova versão. A P2-07a A1–A8 segue fechada no código/docs (validação interativa no aparelho pendente). B3 (proveniência persistida), B4 (override de esteira/UI), B5/B6 e P2-07c pendentes. ADR 0080 registra o sinal automático; ADR 0079 documenta o clima como contexto ambiental (P2-07a..c); P1-22 validado no S24; Story V3 LIVE-3D (ADR 0077) validado no S24 pelo contrato da Activity; sem alteração de regra fisiológica.
 
 > Sem prazo. O critério é qualidade e confiança, não velocidade. Cada fase termina com build verde, testes e documentação atualizada.
 
@@ -710,9 +710,12 @@ prescrição.
     fonte/hora e TalkBack), pré-preenchimento do check-in (só `HOT`, cache
     ≤ 6 h, valor salvo/override vencem) e export dos snapshots concluídos no
     código; falta a validação interativa no aparelho. Motor
-    `daily-prescription-v9` inalterado.
-  - **P2-07b:** `HeatSignal` automático com fonte/proveniência, precedência do
-    autorreporte e `daily-prescription-v10`; sem carga/prontidão/volume/qualidade.
+    `daily-prescription-v10` (B1+B2: `HeatSignal`/`HeatPolicy` e hash pela
+    classe); B3/B4 pendentes.
+  - **P2-07b:** B1+B2 implementadas (05/12/2026); B3 persistência da
+    proveniência, B4 rationale/fonte e override de esteira, B5/B6 pendentes;
+    precedência do autorreporte e `daily-prescription-v10`; sem
+    carga/prontidão/volume/qualidade.
   - **P2-07c:** calibração histórica com Open-Meteo Historical e fato read-only
     no Coach; sem fator automático sem evidência.
 - P2-08 Macrobenchmark e baseline profiles.

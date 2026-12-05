@@ -1,9 +1,10 @@
 # Handoff P2-07a — Clima
 
 **Status:** A1–A8 concluídas no código/docs (A1+A2 em 04/12/2026; A3+A4, A5, A6,
-A7 e A8 em 05/12/2026). A P2-07a está fechada; falta só a validação interativa
-no aparelho do usuário 0 (opt-in, offline, prefill e override), registrada como
-pendência da A8.
+A7 e A8 em 05/12/2026). A P2-07b B1+B2 (sinal de calor no domínio e motor
+`daily-prescription-v10`) foi implementada em 05/12/2026; faltam B3 (proveniência
+persistida), B4 (override de esteira/UI), B5 (testes de esteira) e B6. A
+validação interativa da P2-07a no aparelho do usuário 0 continua pendente.
 **Leia primeiro:** `AGENTS.md`, `docs/adr/0079-weather-context.md`,
 `docs/PLANO_P2_07_CLIMA.md`, `docs/PROGRESS.md` (sessão P2-07a A1+A2),
 `docs/DATA_MODEL.md` §3.13 e `docs/ARCHITECTURE.md` §7.
@@ -30,7 +31,8 @@ pendência da A8.
   salvo vencem.
 - Export: `weatherSnapshots` entram no JSON com `validAt`/`fetchedAt` em ISO,
   `source`, `timezone` e campos ausentes como `null`.
-- Motor/prescrição intactos (`daily-prescription-v9`).
+- Motor/prescrição da P2-07a intactos; a P2-07b B1+B2 sobe o motor para
+  `daily-prescription-v10` com `HeatSignal` (ADR 0080).
 
 ## 2. Decisões fechadas
 
@@ -83,6 +85,28 @@ pendência da A8.
 
 - P2-07b (`HeatSignal`, motor v10) e P2-07c (calibração histórica) só depois da
   validação interativa da P2-07a no aparelho.
+
+### Registro — P2-07b B1+B2 (concluídas em 05/12/2026)
+
+- `HeatSignal`/`HeatSource`/`HeatPolicy` em `core:domain/prescription`;
+  autorreporte salvo (inclusive `NONE`) vence, forecast só entra sem check-in e
+  `UNKNOWN` vira ausência.
+- `DailyPrescriptionInput` recebe `heatSignal` e expõe `heatLevel` derivado;
+  `daily-prescription-v10`; hash inclui só a classe (`NONE`/`HOT`), então
+  refresh de valores e troca de fonte não criam versão.
+- App mapeia `checkIn?.heatLevel` para `HeatSignal.selfReport`; ainda não lê o
+  forecast no motor (isso depende de B3/B4).
+- Testes: `HeatSignalTest` (10) e `DailyPrescriptionEngineTest` (+4: forecast
+  igual ao autorreporte, hash estável, forecast `NONE` e autorreporte `NONE`
+  vencendo forecast `HOT`). ADR 0080 criado; B3/B4/B5/B6 pendentes.
+
+### Próxima fatia — P2-07b B3+B4
+
+- B3: persistir a proveniência aplicada (fonte, `validAt`/`fetchedAt`, snapshot)
+  na prescrição; decidir schema v25.
+- B4: ler o forecast no `TodayViewModel`/`RefreshTodayPrescription`, mostrar a
+  origem no rationale/card e tratar esteira/override.
+- B5/B6: testes de esteira, docs e gates finais da P2-07b.
 
 ### Registro — A3+A4 (concluída em 05/12/2026)
 
@@ -159,13 +183,14 @@ arquivos do Coach em edição). Não tocar nesses arquivos; rodar os testes do
 
 ## 7. Prompt para a próxima sessão
 
-> Continue a P2-07 (clima) do MeuCoach **depois da A8**. Leia
-> `docs/HANDOFF_P2_07_CLIMA.md`, `docs/adr/0079-weather-context.md`,
-> `docs/PLANO_P2_07_CLIMA.md` e as sessões P2-07a A5/A6/A7/A8 do
-> `docs/PROGRESS.md`. Primeiro feche a validação interativa da P2-07a no
-> aparelho do usuário 0, em dia sem check-in e com consentimento explícito:
-> opt-in off/on, offline, “Está muito calor?” pré-marcado e override. Ela é a
-> única pendência da A8. Só depois iniciar a P2-07b (`HeatSignal`/motor
-> `daily-prescription-v10`), com ADR/plano e sem tocar no payload do Coach nem
-> na P2-07c. Rode `./gradlew check`, `spotlessCheck`, `koverVerify` e os goldens
-> afetados; sem dados reais. Faça um commit Conventional Commits.
+> Continue a P2-07b (calor automático) do MeuCoach na fatia **B3+B4**. Leia
+> `docs/adr/0080-auto-heat-signal.md`, `docs/adr/0079-weather-context.md`,
+> `docs/PLANO_P2_07_CLIMA.md` §9 e as sessões P2-07b B1+B2 do
+> `docs/PROGRESS.md`. Persista a proveniência aplicada (fonte, `validAt`,
+> `fetchedAt`, temperatura, ponto de orvalho) na prescrição, decidindo schema
+> v25, e ligue o forecast no `TodayViewModel`/`RefreshTodayPrescription` com a
+> precedência do `HeatPolicy` (check-in salvo sempre vence). Mostre a origem no
+> rationale/card e trate esteira/override sem tocar em carga, prontidão, volume,
+> plano ou payload do Coach. Rode `./gradlew check`, `spotlessCheck`,
+> `koverVerify`, migração e goldens afetados; sem dados reais. Atualize
+> `PROGRESS.md` e faça um commit Conventional Commits.

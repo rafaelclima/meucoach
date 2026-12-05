@@ -286,7 +286,10 @@ A versão vigente é a última linha da data (`createdAt DESC, rowid DESC`). O
 repositório grava em transação e ignora uma decisão idêntica (mesma data,
 `inputsHash` e `engineVersion`); **não existe índice único composto** no schema —
 a proteção contra duplicata é lógica, dentro da transação. Editar o check-in
-acrescenta uma versão com `supersedesId` (`ADR 0023`).
+acrescenta uma versão com `supersedesId` (`ADR 0023`). Na P2-07b B1+B2 o
+`HeatSignal` ainda não tem colunas: a prescrição grava `daily-prescription-v10`
+e o hash inclui só a classe (`NONE`/`HOT`); a proveniência aplicada (fonte,
+`validAt`, `fetchedAt`, snapshot) entra na B3, com schema v25 se necessário.
 
 ### 3.8.4 `RaceEvent` (v15; `completionSource` em v16)
 

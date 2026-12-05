@@ -2,13 +2,13 @@ package com.meucoach.app.application
 
 import com.meucoach.core.data.repository.RaceEventRepository
 import com.meucoach.core.domain.load.LoadSnapshot
+import com.meucoach.core.domain.prescription.HeatSignal
 import com.meucoach.core.domain.prescription.RecoveryWindow
 import com.meucoach.core.domain.prescription.WeeklyPlan
 import com.meucoach.core.domain.readiness.ReadinessResult
 import com.meucoach.core.domain.today.TodayDecision
 import com.meucoach.core.domain.today.TodayDecisionResolver
 import com.meucoach.core.model.AthleteProfile
-import com.meucoach.core.model.HeatLevel
 import java.time.LocalDate
 import javax.inject.Inject
 
@@ -22,7 +22,7 @@ data class TodayDecisionRequest(
     val profile: AthleteProfile?,
     val readiness: ReadinessResult,
     val load: LoadSnapshot? = null,
-    val heatLevel: HeatLevel = HeatLevel.NONE,
+    val heatSignal: HeatSignal = HeatSignal.NONE,
     val plan: WeeklyPlan? = null,
     /** Post-race recovery window (ADR 0037). */
     val recovery: RecoveryWindow? = null,
@@ -51,7 +51,7 @@ class GetTodayDecision @Inject constructor(
                 profile = profile,
                 readiness = request.readiness,
                 load = request.load,
-                heatLevel = request.heatLevel,
+                heatSignal = request.heatSignal,
                 plan = request.plan,
                 recovery = request.recovery,
             ),

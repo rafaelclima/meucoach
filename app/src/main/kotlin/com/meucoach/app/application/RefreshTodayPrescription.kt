@@ -6,11 +6,11 @@ import com.meucoach.core.data.repository.ProfileRepository
 import com.meucoach.core.data.repository.RaceEventRepository
 import com.meucoach.core.data.repository.TrainingPlanRepository
 import com.meucoach.core.domain.prescription.CompletedRace
+import com.meucoach.core.domain.prescription.HeatPolicy
 import com.meucoach.core.domain.prescription.RecoveryWindow
 import com.meucoach.core.domain.prescription.WeeklyPlan
 import com.meucoach.core.domain.today.TodayDecision
 import com.meucoach.core.model.AthleteProfile
-import com.meucoach.core.model.HeatLevel
 import com.meucoach.core.model.RaceEvent
 import java.time.Instant
 import java.time.LocalDate
@@ -93,7 +93,10 @@ class RefreshTodayPrescription @Inject constructor(
                 profile = profile,
                 readiness = snapshot.readiness,
                 load = snapshot.load,
-                heatLevel = snapshot.checkIn?.heatLevel ?: HeatLevel.NONE,
+                heatSignal = HeatPolicy.resolve(
+                    selfReport = snapshot.checkIn?.heatLevel,
+                    forecast = null,
+                ),
                 plan = plan,
                 recovery = recovery,
             ),

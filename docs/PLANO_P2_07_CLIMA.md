@@ -1,6 +1,6 @@
 # Plano P2-07 — Clima como contexto ambiental
 
-**Status:** documentado em 04/12/2026; A1+A2 implementadas (catálogo de cidades e schema v24); A3+A4 implementadas em 05/12/2026 (cliente Open-Meteo e repositório cache-first); A5 implementada em 05/12/2026 (opt-in em Dados/privacidade); A6 implementada em 05/12/2026 (card do Hoje); A7 implementada em 05/12/2026 (pré-preenchimento do check-in); A8 implementada no código/docs em 05/12/2026 (export dos snapshots e fechamento documental), com a validação interativa no aparelho pendente.
+**Status:** documentado em 04/12/2026; A1+A2 implementadas (catálogo de cidades e schema v24); A3+A4 implementadas em 05/12/2026 (cliente Open-Meteo e repositório cache-first); A5 implementada em 05/12/2026 (opt-in em Dados/privacidade); A6 implementada em 05/12/2026 (card do Hoje); A7 implementada em 05/12/2026 (pré-preenchimento do check-in); A8 implementada no código/docs em 05/12/2026 (export dos snapshots e fechamento documental), com a validação interativa no aparelho pendente; P2-07b B1+B2 implementadas em 05/12/2026 (`HeatSignal`/`HeatPolicy` e `daily-prescription-v10`), com B3–B6 pendentes.
 **ADR:** [`0079-weather-context.md`](adr/0079-weather-context.md)
 **Escopo da primeira entrega:** P2-07a (contexto + pré-preenchimento do check-in).
 **Fora da primeira entrega:** automação do motor (P2-07b), calibração histórica
@@ -429,17 +429,25 @@ Não usar "sensação" como diagnóstico, "temperatura real", "WBGT" ou
   (opt-in, offline, prefill e override) continua pendente porque o check-in do
   dia já estava salvo.
 
-### P2-07b — sinal automático (depois da P2-07a validada)
+### P2-07b — sinal automático (B1+B2 implementadas em 05/12/2026; B3–B6 pendentes)
 
-- B1: `HeatSignal`/`HeatPolicy` puros no domínio.
+- B1: `HeatSignal`/`HeatPolicy` puros no domínio. **Concluída:** `HeatSource`,
+  `HeatSignal` e `HeatPolicy.resolve` (autorreporte vence; forecast sem
+  check-in; `UNKNOWN` vira ausência); testes de invariantes e precedência.
 - B2: `DailyPrescriptionInput` + engine `daily-prescription-v10`; hash na
-  classificação; precedência.
+  classificação; precedência. **Concluída:** input recebe `heatSignal`,
+  `heatLevel` é derivado de `effectiveLevel`; hash inclui só `NONE`/`HOT`;
+  forecast `HOT` gera os mesmos alvos/hash do autorreporte e refresh que mantém
+  a classe não cria versão. Rationale já distingue “Calor previsto” de “Calor
+  informado”.
 - B3: proveniência persistida (valores aplicados na prescrição ou linha
   `APPLIED` separada; decidir schema v25 se necessário).
 - B4: rationale/fonte e override de esteira.
 - B5: testes de precedência, hash estável para mudanças que não alteram a
-  classe, versão, esteira e ausência de dupla contagem.
-- B6: docs/gates.
+  classe, versão, esteira e ausência de dupla contagem. **Parcial:** cobertos
+  precedência, hash, versão e ausência de dupla contagem; esteira/override
+  ficam para a B4.
+- B6: docs/gates. **Parcial:** ADR 0080 e docs de B1+B2; fechar com B3/B4.
 
 ### P2-07c — calibração histórica (depois da P2-07b)
 

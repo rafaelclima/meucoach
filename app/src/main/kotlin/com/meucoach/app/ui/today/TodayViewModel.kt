@@ -47,6 +47,7 @@ import com.meucoach.core.domain.prescription.CompletedRace
 import com.meucoach.core.domain.prescription.DailyPrescription
 import com.meucoach.core.domain.prescription.DailyPrescriptionEngine
 import com.meucoach.core.domain.prescription.DailyPrescriptionInput
+import com.meucoach.core.domain.prescription.HeatPolicy
 import com.meucoach.core.domain.prescription.PrescriptionAdjustment
 import com.meucoach.core.domain.prescription.RacePlan
 import com.meucoach.core.domain.prescription.RecoveryWindow
@@ -74,7 +75,6 @@ import com.meucoach.core.model.AthleteProfile
 import com.meucoach.core.model.CompletionEvidence
 import com.meucoach.core.model.DailyCheckIn
 import com.meucoach.core.model.DailyMetrics
-import com.meucoach.core.model.HeatLevel
 import com.meucoach.core.model.RaceEvent
 import com.meucoach.core.model.RaceStatus
 import com.meucoach.core.model.SessionExecution
@@ -421,7 +421,10 @@ class TodayViewModel @Inject constructor(
                     profile = context.profile,
                     readiness = readiness,
                     load = context.load,
-                    heatLevel = context.checkIn?.heatLevel ?: HeatLevel.NONE,
+                    heatSignal = HeatPolicy.resolve(
+                        selfReport = context.checkIn?.heatLevel,
+                        forecast = null,
+                    ),
                     plan = effectivePlan,
                     recovery = resolved.recovery,
                 ),
@@ -1025,7 +1028,7 @@ private fun buildPreviewPrescription(
             profile = profile,
             readiness = readiness,
             load = load,
-            heatLevel = checkIn?.heatLevel ?: HeatLevel.NONE,
+            heatSignal = HeatPolicy.resolve(selfReport = checkIn?.heatLevel, forecast = null),
             plannedSession = planned,
             plannedSessionId = if (plan != null && planned != null) {
                 "${plan.weekStart}-${planned.date}"

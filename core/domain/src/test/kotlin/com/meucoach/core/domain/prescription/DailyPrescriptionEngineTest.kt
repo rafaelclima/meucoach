@@ -13,6 +13,7 @@ import com.meucoach.core.model.Pace
 import com.meucoach.core.model.RaceDistance
 import com.meucoach.core.model.ReadinessLevel
 import com.meucoach.core.model.Sex
+import com.meucoach.core.model.WeatherHeat
 import com.meucoach.core.model.WeeklyAvailability
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.Test
@@ -881,6 +882,117 @@ class DailyPrescriptionEngineTest {
     }
 
     @Test
+    fun `forecast heat applies the same adjustment and hash as a self-report`() {
+        val session = easySession(durationMin = 40)
+        val selfReport = engine.prescribe(
+            input(
+                planned = session,
+                readiness = readiness(ReadinessLevel.GREEN),
+                load = load(acwr = 1.0),
+                heat = HeatLevel.HOT,
+            ),
+        )
+        val forecast = engine.prescribe(
+            input(
+                planned = session,
+                readiness = readiness(ReadinessLevel.GREEN),
+                load = load(acwr = 1.0),
+                heatSignal = hotForecast(temperatureC = 31.0, dewPointC = 23.0),
+            ),
+        )
+
+        assertThat(forecast.targets).isEqualTo(selfReport.targets)
+        assertThat(forecast.ruleIds).contains("R-PLAN-07")
+        assertThat(forecast.evidenceIds).contains("EV-ELY-2007")
+        assertThat(forecast.confidence).isEqualTo(selfReport.confidence)
+        assertThat(forecast.rationale).contains("Calor previsto")
+        assertThat(selfReport.rationale).contains("Calor informado")
+        // ADR 0079 §2.3: source and raw values are provenance, not decision inputs.
+        assertThat(forecast.inputsHash).isEqualTo(selfReport.inputsHash)
+    }
+
+    @Test
+    fun `forecast refreshes that keep the class do not change the hash`() {
+        val session = easySession(durationMin = 40)
+        val first = engine.prescribe(
+            input(
+                planned = session,
+                readiness = readiness(ReadinessLevel.GREEN),
+                load = load(acwr = 1.0),
+                heatSignal = hotForecast(temperatureC = 31.0, dewPointC = 23.0, fetchedAtEpochSec = 1_789_996_400),
+            ),
+        )
+        val second = engine.prescribe(
+            input(
+                planned = session,
+                readiness = readiness(ReadinessLevel.GREEN),
+                load = load(acwr = 1.0),
+                heatSignal = hotForecast(temperatureC = 33.0, dewPointC = 24.0, fetchedAtEpochSec = 1_790_007_200),
+            ),
+        )
+
+        assertThat(second.inputsHash).isEqualTo(first.inputsHash)
+        assertThat(second.targets).isEqualTo(first.targets)
+    }
+
+    @Test
+    fun `a non-hot forecast keeps the neutral day`() {
+        val session = easySession(durationMin = 40)
+        val neutral = engine.prescribe(
+            input(
+                planned = session,
+                readiness = readiness(ReadinessLevel.GREEN),
+                load = load(acwr = 1.0),
+            ),
+        )
+        val forecast = engine.prescribe(
+            input(
+                planned = session,
+                readiness = readiness(ReadinessLevel.GREEN),
+                load = load(acwr = 1.0),
+                heatSignal = HeatSignal.forecast(
+                    level = WeatherHeat.NONE,
+                    validAtEpochSec = 1_790_000_000,
+                    fetchedAtEpochSec = 1_789_996_400,
+                    temperatureC = 22.0,
+                    dewPointC = 12.0,
+                ),
+            ),
+        )
+
+        assertThat(forecast.targets).isEqualTo(neutral.targets)
+        assertThat(forecast.ruleIds).doesNotContain("R-PLAN-07")
+        assertThat(forecast.inputsHash).isEqualTo(neutral.inputsHash)
+    }
+
+    @Test
+    fun `self-report none beats a hot forecast in the engine`() {
+        val session = easySession(durationMin = 40)
+        val neutral = engine.prescribe(
+            input(
+                planned = session,
+                readiness = readiness(ReadinessLevel.GREEN),
+                load = load(acwr = 1.0),
+            ),
+        )
+        val resolved = HeatPolicy.resolve(
+            selfReport = HeatLevel.NONE,
+            forecast = hotForecast(temperatureC = 31.0, dewPointC = 23.0),
+        )
+        val prescription = engine.prescribe(
+            input(
+                planned = session,
+                readiness = readiness(ReadinessLevel.GREEN),
+                load = load(acwr = 1.0),
+                heatSignal = resolved,
+            ),
+        )
+
+        assertThat(prescription.targets).isEqualTo(neutral.targets)
+        assertThat(prescription.ruleIds).doesNotContain("R-PLAN-07")
+    }
+
+    @Test
     fun `never prescribes more duration than the plan`() {
         val cases = listOf(
             ReadinessLevel.GREEN to emptySet<ReadinessFlag>(),
@@ -922,10 +1034,10 @@ class DailyPrescriptionEngineTest {
     }
 
     @Test
-    fun `daily engine version is daily-prescription-v9`() {
-        // C4-53/ADR 0048 §2.4: a new day contract; the stored v5 is superseded
-        // by GetTodayPrescription, never overwritten.
-        assertThat(PrescriptionPolicy.ENGINE_VERSION).isEqualTo("daily-prescription-v9")
+    fun `daily engine version is daily-prescription-v10`() {
+        // ADR 0048 §2.4: a new day contract; the stored previous version is
+        // superseded by GetTodayPrescription, never overwritten.
+        assertThat(PrescriptionPolicy.ENGINE_VERSION).isEqualTo("daily-prescription-v10")
     }
 
     @Test
@@ -1195,6 +1307,15 @@ class DailyPrescriptionEngineTest {
         assertThat(prescription.ruleIds).doesNotContain("R-RACE-04")
     }
 
+    private fun hotForecast(temperatureC: Double, dewPointC: Double, fetchedAtEpochSec: Long = 1_789_996_400) =
+        HeatSignal.forecast(
+            level = WeatherHeat.HOT,
+            validAtEpochSec = 1_790_000_000,
+            fetchedAtEpochSec = fetchedAtEpochSec,
+            temperatureC = temperatureC,
+            dewPointC = dewPointC,
+        )
+
     private fun input(
         date: LocalDate = monday,
         planned: PlannedSession?,
@@ -1203,6 +1324,7 @@ class DailyPrescriptionEngineTest {
         readiness: ReadinessResult,
         load: LoadSnapshot?,
         heat: HeatLevel = HeatLevel.NONE,
+        heatSignal: HeatSignal? = null,
         recovery: RecoveryWindow? = null,
         phase: MesoPhase? = null,
         raceWeek: Boolean = false,
@@ -1211,7 +1333,7 @@ class DailyPrescriptionEngineTest {
         profile = profile,
         readiness = readiness,
         load = load,
-        heatLevel = heat,
+        heatSignal = heatSignal ?: HeatSignal.selfReport(heat),
         plannedSession = planned,
         plannedSessionId = planned?.let { "${plan?.weekStart}-${it.date}" },
         planConfidence = plan?.confidence,

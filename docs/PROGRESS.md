@@ -1,6 +1,32 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 05/12/2026 (P2-07a A8 concluída no código/docs: export dos snapshots, docs e smoke test no aparelho; validação interativa pendente; próxima: P2-07b)
+**Atualizado:** 05/12/2026 (P2-07b B1+B2 concluídas: `HeatSignal`/`HeatPolicy` e motor `daily-prescription-v10`; próximas: B3+B4)
+
+## Sessão 2026-12-05 — P2-07b B1+B2: sinal de calor no domínio e motor v10
+
+**Objetivo:** modelar o calor automático como sinal auditável e fazer o motor consumir a classificação, com precedência do autorreporte e sem criar versão a cada refresh do forecast.
+
+### Concluído
+
+- **Domínio:** `HeatSource` (`SELF_REPORT`/`FORECAST`/`NONE`), `HeatSignal` (nível `WeatherHeat`, fonte, `validAt`/`fetchedAt`, temperatura e ponto de orvalho) e `HeatPolicy.resolve`. Autorreporte salvo vence sempre (inclusive `NONE`); sem check-in, forecast `HOT` preenche; `UNKNOWN` vira ausência; invariantes recusam proveniência inválida.
+- **Motor:** `DailyPrescriptionInput` recebe `heatSignal` e deriva `heatLevel`; o motor sobe para `daily-prescription-v10`. O `inputsHash` já inclui só a classe (`NONE`/`HOT`), então `SELF_REPORT HOT` e `FORECAST HOT` têm o mesmo hash e um refresh 31→33 °C que mantém `HOT` não cria nova versão. O rationale distingue “Calor previsto” de “Calor informado”; regra, evidência, +3%, RPE e confiança seguem idênticos.
+- **App:** requests (`TodayDecisionRequest`/`TodayPrescriptionRequest`) carregam `HeatSignal`; `TodayViewModel`, `RefreshTodayPrescription` e o preview mapeiam o check-in para `HeatSignal.selfReport`. O forecast ainda não é lido no motor — isso fica para B3/B4.
+- **ADR:** `docs/adr/0080-auto-heat-signal.md` registra `HeatSignal`, precedência, hash pela classificação, bump v10 e as pendências B3/B4.
+- **Testes:** `HeatSignalTest` (10: `NONE`, autorreporte, forecast, `UNKNOWN`, precedência e invariantes) e `DailyPrescriptionEngineTest` (+4: forecast = autorreporte, hash estável, forecast `NONE`, autorreporte `NONE` vencendo forecast `HOT`). `GetTodayPrescriptionTest` e o teste de versão atualizados para v10.
+- **Gates:** domínio 1.543, app 2.041; `:core:domain:test`, `:app:testDebugUnitTest`, `:app:compileDebugKotlin` e `:app:compileDebugUnitTestKotlin` verdes. Sem schema, migração, UI nova, dependência ou dado real; carga/prontidão/volume/plano e payload do Coach intactos.
+
+### Pendente
+
+- **B3:** persistir a proveniência aplicada (fonte, horários e snapshot) na prescrição; decidir schema v25.
+- **B4:** ler o forecast no motor com a precedência do `HeatPolicy`, mostrar a fonte no card/rationale e tratar esteira/override.
+- **B5/B6:** testes de esteira/ausência de dupla contagem e fechamento documental da P2-07b.
+- **Validação interativa da P2-07a** no aparelho (única pendência da A8) segue em aberto.
+
+### Próximo
+
+1. B3+B4: proveniência persistida, forecast no motor e override de esteira.
+2. B5+B6 e validação no aparelho antes de P2-07c.
+
 
 ## Sessão 2026-12-05 — P2-07a A8: export dos snapshots e fechamento da fatia
 

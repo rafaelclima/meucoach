@@ -7,12 +7,12 @@ import com.meucoach.core.domain.prescription.ColdStartAllowance
 import com.meucoach.core.domain.prescription.DailyPrescription
 import com.meucoach.core.domain.prescription.DailyPrescriptionEngine
 import com.meucoach.core.domain.prescription.DailyPrescriptionInput
+import com.meucoach.core.domain.prescription.HeatSignal
 import com.meucoach.core.domain.prescription.RecoveryWindow
 import com.meucoach.core.domain.prescription.SessionStatus
 import com.meucoach.core.domain.prescription.WeeklyPlan
 import com.meucoach.core.domain.readiness.ReadinessResult
 import com.meucoach.core.model.AthleteProfile
-import com.meucoach.core.model.HeatLevel
 import java.time.LocalDate
 import javax.inject.Inject
 
@@ -21,7 +21,7 @@ data class TodayPrescriptionRequest(
     val profile: AthleteProfile,
     val readiness: ReadinessResult,
     val load: LoadSnapshot? = null,
-    val heatLevel: HeatLevel = HeatLevel.NONE,
+    val heatSignal: HeatSignal = HeatSignal.NONE,
     val plan: WeeklyPlan? = null,
     /** Post-race recovery window (ADR 0037). */
     val recovery: RecoveryWindow? = null,
@@ -64,7 +64,7 @@ class GetTodayPrescription @Inject constructor(private val repository: DailyPres
             profile = request.profile,
             readiness = request.readiness,
             load = request.load,
-            heatLevel = request.heatLevel,
+            heatSignal = request.heatSignal,
             plannedSession = planned,
             plannedSessionId = if (plan != null && planned != null) {
                 plannedSessionId(plan.weekStart, planned.date)

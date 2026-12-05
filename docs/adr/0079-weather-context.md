@@ -1,6 +1,6 @@
 # ADR 0079 — Clima como contexto ambiental do dia
 
-**Status:** Aceito em 04/12/2026; P2-07a implementada no código/docs em 05/12/2026 (A1–A8), com a validação interativa no aparelho pendente. P2-07b (sinal automático) e P2-07c (calibração histórica) seguem pendentes.
+**Status:** Aceito em 04/12/2026; P2-07a implementada no código/docs em 05/12/2026 (A1–A8), com a validação interativa no aparelho pendente. P2-07b B1+B2 implementadas em 05/12/2026 (ADR 0080: `HeatSignal`/`HeatPolicy` e `daily-prescription-v10`); B3/B4 pendentes. P2-07c pendente.
 **Data:** 2026-12-04
 **Escopo:** `core:model` (cidade/coordenadas/clima), `core:data` (Open-Meteo,
 repositório, DAO), `app` (Hoje, check-in, Perfil/Dados), schema v24. Na P2-07a
@@ -124,8 +124,10 @@ Escopo aprovado:
 5. **Pré-preencher o calor do check-in.** Se não houver check-in salvo para
    hoje, a previsão fresca e `HOT` pré-marca "Está muito calor?". O usuário
    confirma, desmarca ou ignora; a escolha dele é a autoridade.
-6. **Motor inalterado.** O check-in salvo continua sendo `HeatLevel`; o motor
-   segue em `daily-prescription-v9`, com `+3%`, RPE e confiança atuais.
+6. **Motor inalterado na P2-07a.** O check-in salvo continua sendo `HeatLevel`;
+   o motor segue em `daily-prescription-v9`, com `+3%`, RPE e confiança atuais.
+   Na P2-07b B1+B2 o motor passa a `daily-prescription-v10` com `HeatSignal`
+   (ADR 0080).
 7. **Hoje mostra contexto**, não número falso: card compacto com hora,
    temperatura e sensação térmica, rótulo "previsão" e fonte. Sem clima, nada
    é inventado.
@@ -140,7 +142,7 @@ Escopo aprovado:
 11. **Sem dependência nova:** `HttpURLConnection`, `org.json`, Room e
     WorkManager existentes.
 
-### 2.3 P2-07b — sinal automático com proveniência (futuro)
+### 2.3 P2-07b — sinal automático com proveniência (B1+B2 implementadas; B3/B4 pendentes)
 
 Quando a P2-07a estiver validada, o motor pode receber um `HeatSignal` com:
 

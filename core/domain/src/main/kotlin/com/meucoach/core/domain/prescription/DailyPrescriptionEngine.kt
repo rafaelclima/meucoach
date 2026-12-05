@@ -17,7 +17,8 @@ data class DailyPrescriptionInput(
     val profile: AthleteProfile,
     val readiness: ReadinessResult,
     val load: LoadSnapshot? = null,
-    val heatLevel: HeatLevel = HeatLevel.NONE,
+    /** Effective heat for the day (self-report or forecast), with provenance. */
+    val heatSignal: HeatSignal = HeatSignal.NONE,
     /** Today's planned session, or null when the week has no intent for today. */
     val plannedSession: PlannedSession? = null,
     val plannedSessionId: String? = null,
@@ -45,7 +46,14 @@ data class DailyPrescriptionInput(
      * intermediate keep one short quality (≤30 min) without 8 load days.
      */
     val coldStart: ColdStartAllowance? = null,
-)
+) {
+    /**
+     * Engine-facing class. Source and raw forecast values never change this;
+     * `UNKNOWN` from a forecast is already normalized by [HeatPolicy].
+     */
+    val heatLevel: HeatLevel
+        get() = heatSignal.effectiveLevel
+}
 
 /**
  * The single day-level decision (ADR 0023).
@@ -543,7 +551,8 @@ class DailyPrescriptionEngine {
             "reduza o ritmo pelo esforço, sem mudar a FC"
         }
         val treadmill = if (input.profile.treadmillAccess) " A esteira também é válida hoje." else ""
-        return " Calor informado: $guide e use a FC como guia.$treadmill"
+        val origin = if (input.heatSignal.source == HeatSource.FORECAST) "Calor previsto" else "Calor informado"
+        return " $origin: $guide e use a FC como guia.$treadmill"
     }
 
     private fun confidence(input: DailyPrescriptionInput, loadTrusted: Boolean): DataConfidence {
@@ -686,6 +695,9 @@ class DailyPrescriptionEngine {
             append(input.load?.coverage?.daysBeforeHistory).append(',')
             append(input.load?.coverage?.sourceFresh).append(',')
             append(input.load?.coverage?.lastActivityAt).append('|')
+            // ADR 0079 §2.3: only the effective class changes the decision.
+            // The source and raw forecast values are provenance, so a forecast
+            // refresh or a self-report that keeps the same class keeps this hash.
             append("heat=").append(input.heatLevel).append('|')
             append("recovery=").append(
                 input.recovery?.takeIf { it.isActive(input.date) }
