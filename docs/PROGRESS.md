@@ -1,6 +1,32 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 05/12/2026 (P2-07b B1+B2 concluídas: `HeatSignal`/`HeatPolicy` e motor `daily-prescription-v10`; próximas: B3+B4)
+**Atualizado:** 05/12/2026 (Coach F2a do ADR 0081 concluída: modo `APPLY` e pack do briefing; próximas F2b–F2d. P2-07b B1+B2 também concluídas; B3+B4 pendentes)
+
+## Sessão 2026-12-05 — Coach F2a: domínio de “como aplicar o treino” (ADR 0081)
+
+**Objetivo:** começar a F2 do ADR 0078 com um contrato próprio para ensinar a executar a prescrição de hoje, sem criar alvo, bloco ou treino novo.
+
+### Concluído
+
+- **Modo:** `CoachAnswerMode.APPLY` separado de `ANALYSIS`; `CoachFreeAnswerPrompt` exige ao menos um pack em qualquer modo estruturado; `CoachResponseValidator.validateWithFacts` recebe o modo e `APPLY` compartilha forma (3–4 seções, 2.500 caracteres), `factsUsed` e guardas de escopo/médicas/prescrição.
+- **Pack:** `CoachApplyWorkoutPackBuilder` formata o `SessionBriefing` em um `DAILY_PRESCRIPTION` com ID estável, alvos, estrutura em ordem, “como executar”, “se apertar”, motivo, confiança e ausências; descanso não carrega alvo/estrutura. `CoachApplyReference` (última corrida do mesmo tipo) só entra quando o `WorkoutType` coincide; o texto usa dia da semana, sem data, GPS, nome, arquivo ou samples.
+- **Números:** `CoachFactNumbers` ganhou `decimals`, alimentando o allow-list que o validador já suportava; todo decimal impresso no motivo/referência passa a ser citável.
+- **Parser:** “como aplico/aplicar/executo/executar/encaro/encarar” (com treino/sessão/corrida/dia) caem em `ASK_HOW_TO_RUN`.
+- **Testes:** `CoachApplyWorkoutPackBuilderTest` (10), `CoachApplyValidatorTest` (9), `CoachFreeAnswerPromptTest` (+2) e `FreeInputParserTest` (+2); suíte `:core:domain:test` completa verde, sem regressão na F1.
+- **Docs:** ADR 0081, `PLANO_COACH_F2_APLICAR_TREINO.md`, `DECISIONS.md` 2.14 e este registro. Sem schema, migração, motor, ciência, dependência nova ou dado real.
+
+### Pendente
+
+- **F2b:** `CoachTodayWorkoutSource`/`RoomCoachTodayWorkoutSource`, `CoachApplyWorkoutFlow`, `SYSTEM_APPLY_WORKOUT` no proxy, hash/cache e roteamento no ViewModel (hoje × futuro × descanso).
+- **F2c:** `CoachApplyWorkoutCard`, CTA proativo “Como aplicar”, estados, 200%, TalkBack e goldens.
+- **F2d:** 30 cenários e validação no S24 com token.
+- **F1d** (eval/aparelho da análise da última corrida) segue aberta por decisão do usuário 0.
+
+### Próximo
+
+1. F2b: fonte, fluxo e prompt `APPLY` no proxy, com testes de domínio/fonte/VM.
+2. F2c: card e CTA, goldens dark/light/200%.
+3. F2d: eval + aparelho; depois fechar a F1d.
 
 ## Sessão 2026-12-05 — P2-07b B1+B2: sinal de calor no domínio e motor v10
 

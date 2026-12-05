@@ -1,6 +1,6 @@
 # DECISIONS.md — Índice de decisões
 
-**Versão:** 2.11 · **Data:** 04/12/2026
+**Versão:** 2.14 · **Data:** 05/12/2026
 
 > Revisão 1.2 (06/11/2026): status de implementação dos ADRs 0022–0026 reconciliado com o ciclo 1; nenhuma decisão foi reescrita.
 > Revisão 1.3 (08/11/2026): registro resumido do replanejamento implementado (R-01..R-03).
@@ -84,6 +84,7 @@
 > Revisão 2.11 (04/12/2026): P2-07a A1+A2 implementadas — `CityCatalog` com 19 centroides e coordenadas persistidas no onboarding; `weather_snapshots` (Room v24) com DAO/mapper, migração 23→24 e schema `24.json`; motor e prescrição inalterados. Sem rede/UI ainda.
 > Revisão 2.12 (05/12/2026): P2-07a A3–A8 implementadas no código/docs — cliente Open-Meteo, repositório cache-first, opt-in em Dados/privacidade, card do Hoje, pré-preenchimento do calor do check-in (≤ 6 h, só `HOT`, valor salvo/override vencem) e export dos `weather_snapshots`; APK instalado/aberto no aparelho sem crash. Validação interativa (opt-in/offline/prefill/override) pendente; P2-07b/c e o motor `daily-prescription-v9` inalterados.
 > Revisão 2.13 (05/12/2026): ADR 0080 aceito e P2-07b B1+B2 implementadas — `HeatSignal`/`HeatPolicy` no domínio, precedência autorreporte > forecast, `DailyPrescriptionInput` com sinal e motor `daily-prescription-v10`; hash inclui só a classe (`NONE`/`HOT`), então refresh de valores e troca de fonte não criam nova versão. Persistência da proveniência (B3) e override de esteira/UI (B4) pendentes; sem schema/migração/UI nova.
+> Revisão 2.14 (05/12/2026): ADR 0081 aceito e F2a implementada — Coach aplica o treino do dia com `CoachAnswerMode.APPLY`, pacote `DAILY_PRESCRIPTION` copiado do briefing, parser de “como aplico/executo” e validação com `factsUsed`; referência opcional da última corrida do mesmo tipo (≤ 28 dias); `decimals` no pack para todo número impresso ser citável. Sem schema, migração, motor, ciência ou dependência; F2b–F2d pendentes.
 > Revisão 1.81 (22/11/2026): ADR 0057 resiliência a upstream degradado — fallback determinístico com conteúdo do motor em falha de rede + teto de 25 s no `free-answer`; builder 4 + VM 73 testes, `check` + `spotlessCheck` verdes.
 > Revisão 1.82 (22/11/2026): ADR 0057 MiMo-V2.6-Flash primeiro no Go (sem variante de pensamento); OpenRouter travado free-only por política; proxy 19 testes, `spotlessCheck` verde.
 > Revisão 1.83 (22/11/2026): ADR 0058 proposto — Arte PNG da rota como card transparente 4:5/1:1 no Story Studio, 6 fontes, 8 swatches, 2 extras, `SharedPreferences` `meucoach_art`, Q+ MediaStore / API 26–28 share-only, spike de alpha e exceção de AA; PRD v0.2 fechado, implementação F2–F8 pendente.
@@ -190,6 +191,7 @@ Uma decisão arquitetural relevante vira um ADR. O ADR registra contexto, decis�
 | [0078](adr/0078-coach-read-only-data-and-open-voice.md) | Coach com leitura ampliada e fala livre: três camadas (motor decide, app lê, IA fala), `CoachFactPack` read-only, validação por `factsUsed`, pace/FC verificados, consentimento v4, dois passes JSON na F4 e análise da última corrida como F1 | Aceito em 04/12/2026; implementação da F1 pendente (plano em `docs/PLANO_COACH_LEITURA_AMPLIADA.md`) | 04/12/2026 |
 | [0079](adr/0079-weather-context.md) | Clima como contexto ambiental: opt-in Open-Meteo, previsão na janela do treino, pré-preenchimento do calor do check-in e snapshots em Room; clima não entra em carga/prontidão/plano | Aceito em 04/12/2026; P2-07a implementada no código/docs em 05/12/2026 (A1–A8), com validação interativa no aparelho pendente; P2-07b/c pendentes (plano em `docs/PLANO_P2_07_CLIMA.md`) | 05/12/2026 |
 | [0080](adr/0080-auto-heat-signal.md) | Sinal automático de calor: `HeatSignal`/`HeatPolicy` no domínio, forecast só sem autorreporte, `daily-prescription-v10` e hash pela classificação; proveniência e override de esteira em B3/B4 | Aceito e B1+B2 implementadas em 05/12/2026; B3/B4 pendentes | 05/12/2026 |
+| [0081](adr/0081-coach-apply-workout.md) | Coach “Como aplicar o treino”: `CoachAnswerMode.APPLY`, pacote `DAILY_PRESCRIPTION` copiado do briefing (alvos e estrutura), referência executada da última corrida do mesmo tipo, parser de aplicar/executar e validação por `factsUsed`; sem schema, motor ou ciência | Aceito e F2a (domínio) implementada em 05/12/2026; F2b–F2d pendentes | 05/12/2026 |
 
 > ADR 0029 foi redigido e aceito em 10/11/2026 (C3-G2): F4 liberado apenas como copy educativa estática de hidratação, sem números; alimentação vira encaminhamento. Implementado na UI em 10/11/2026 (seções de hidratação/alimentação no sheet de briefing).
 

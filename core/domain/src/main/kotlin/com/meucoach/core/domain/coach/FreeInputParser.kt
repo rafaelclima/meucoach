@@ -138,6 +138,9 @@ object FreeInputParser {
 
     private val howToPatterns = listOf(
         Regex("""\bcomo\s+(corro|correr|faco|fazer|devo|levar)\b"""),
+        Regex("""\bcomo\s+(aplico|aplicar|executo|executar|encaro|encarar)\b"""),
+        Regex("""\b(aplico|aplicar|executo|executar)\b.*\b(treino|sessao|corrida|longao|hoje|amanha)\b"""),
+        Regex("""\b(treino|sessao|corrida|longao)\b.*\b(aplico|aplicar|executo|executar)\b"""),
         Regex("""\bcomo\s+e\b"""),
         Regex("""\bdica\b.*(correr|corrida|treino|amanha|hoje|ontem|longao|rodagem)"""),
         Regex("""\bdica\b.*(segunda|terca|quarta|quinta|sexta|sabado|domingo)"""),

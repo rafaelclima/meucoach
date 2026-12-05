@@ -184,22 +184,27 @@ object CoachResponseValidator {
     }
 
     /**
-     * Analysis entry point that enforces the ADR 0078 attribution rule: the
+     * Structured entry point that enforces the ADR 0078 attribution rule: the
      * allowed numbers come **only** from the packs the answer cites in
      * `factsUsed`. A number that exists only in an un-cited pack is rejected,
      * even when that pack travelled in the same turn.
+     *
+     * [mode] is [CoachAnswerMode.ANALYSIS] for a finished run and
+     * [CoachAnswerMode.APPLY] for guidance on today's prescription (ADR 0081);
+     * both share the section/`factsUsed` contract and the scope guardrails.
      */
     fun validateWithFacts(
         raw: CoachRawResponse,
         facts: List<CoachFactPack>,
         forbiddenCodes: Set<String> = emptySet(),
+        mode: CoachAnswerMode = CoachAnswerMode.ANALYSIS,
     ): CoachValidationResult = validate(
         raw = raw,
         allowed = citedAllowList(
             facts.filter { it.id in raw.factsUsed.map(String::trim).toSet() },
         ),
         forbiddenCodes = forbiddenCodes,
-        mode = CoachAnswerMode.ANALYSIS,
+        mode = mode,
         knownFactIds = facts.map { it.id }.toSet(),
     )
 
@@ -208,6 +213,7 @@ object CoachResponseValidator {
         percents = facts.flatMap { it.numbers.percents }.toSet(),
         distancesKm = facts.flatMap { it.numbers.distancesKm }.toSet(),
         counts = facts.flatMap { it.numbers.counts }.toSet(),
+        decimals = facts.flatMap { it.numbers.decimals }.toSet(),
         paces = facts.flatMap { it.numbers.paces }.toSet(),
         heartRates = facts.flatMap { it.numbers.heartRates }.toSet(),
     )
@@ -231,7 +237,7 @@ object CoachResponseValidator {
         "Título e corpo são obrigatórios".takeIf { raw.title.isBlank() || raw.body.isBlank() }
 
     private fun lengthReason(raw: CoachRawResponse, mode: CoachAnswerMode): String? {
-        if (mode == CoachAnswerMode.ANALYSIS) {
+        if (mode != CoachAnswerMode.CHAT) {
             return analysisShapeReason(raw) ?: "Análise longa demais".takeIf {
                 proseCharCount(raw) > MAX_ANALYSIS_CHARS
             }
@@ -255,13 +261,13 @@ object CoachResponseValidator {
             "Análise cita fatos demais".takeIf { factsUsed.size > MAX_FACTS_USED },
             unknown?.let { "Análise cita fato desconhecido: $it" },
             "Análise com número pessoal exige factsUsed".takeIf {
-                mode == CoachAnswerMode.ANALYSIS && factsUsed.isEmpty() && containsNumber(prose)
+                mode != CoachAnswerMode.CHAT && factsUsed.isEmpty() && containsNumber(prose)
             },
         ).firstOrNull()
     }
 
     private fun analysisScopeReason(prose: String, mode: CoachAnswerMode): String? =
-        if (mode == CoachAnswerMode.ANALYSIS) freeAnswerReason(normalizedKeywordForm(prose)) else null
+        if (mode != CoachAnswerMode.CHAT) freeAnswerReason(normalizedKeywordForm(prose)) else null
 
     /**
      * Free-answer path of the validator (ADR 0056 §2.2, refined by ADR 0057
