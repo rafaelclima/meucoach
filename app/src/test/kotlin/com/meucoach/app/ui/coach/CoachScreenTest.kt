@@ -35,6 +35,10 @@ import com.meucoach.core.designsystem.theme.McTheme
 import com.meucoach.core.domain.coach.CoachGuard
 import com.meucoach.core.domain.coach.CoachGuardKind
 import com.meucoach.core.domain.coach.CoachNextSubject
+import com.meucoach.core.domain.coach.CoachRunAnalysisCalculator
+import com.meucoach.core.domain.coach.CoachRunAnalysisPackBuilder
+import com.meucoach.core.domain.coach.CoachRunInput
+import com.meucoach.core.domain.coach.CoachSection
 import com.meucoach.core.domain.prescription.DailyPrescription
 import com.meucoach.core.domain.prescription.PlannedSession
 import com.meucoach.core.domain.prescription.PrescriptionAdjustment
@@ -54,11 +58,14 @@ import com.meucoach.core.domain.review.WeeklyReviewObservation
 import com.meucoach.core.domain.review.WeeklyReviewObservationKind
 import com.meucoach.core.domain.review.WeeklyReviewStatus
 import com.meucoach.core.domain.review.WeeklyVolume
+import com.meucoach.core.model.ActivityLap
 import com.meucoach.core.model.CompletionEvidence
 import com.meucoach.core.model.DataConfidence
+import com.meucoach.core.model.Pace
 import com.meucoach.core.model.RaceDistance
 import com.meucoach.core.model.RaceEvent
 import com.meucoach.core.model.ReadinessLevel
+import com.meucoach.core.model.Sport
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.After
 import org.junit.Rule
@@ -1251,6 +1258,66 @@ class CoachScreenTest {
     }
 
     @Test
+    fun `oferta de corrida nova aparece com CTA de 48 dp`() {
+        var analyzed = 0
+        setContent(
+            runOffer = CoachRunAnalysisOffer(
+                activityId = "run-1",
+                date = LocalDate.of(2026, 11, 4),
+                sport = Sport.RUNNING,
+                distanceKm = 5.0,
+                durationSec = 1_800,
+            ),
+            onAnalyzeRun = { analyzed++ },
+        )
+
+        compose.onNodeWithTag("coach-run-offer").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Você tem uma corrida nova. Quer a análise?").assertIsDisplayed()
+        compose.onNodeWithTag("coach-run-offer-action").performScrollTo().performClick()
+
+        assertThat(analyzed).isEqualTo(1)
+    }
+
+    @Test
+    fun `card da analise aparece na thread sem duplicar a resposta persistida`() {
+        val state = runAnalysisReady(automatic = false)
+        val duplicate = com.meucoach.core.domain.coach.ChatTurn.Coach(
+            id = "answer-run",
+            title = "Resposta antiga duplicada",
+            body = "Este texto não pode aparecer ao lado do cartão.",
+            bullets = emptyList(),
+            createdAt = java.time.Instant.parse("2026-11-04T12:00:00Z"),
+            origin = com.meucoach.core.domain.coach.ChatTurn.Origin.ANSWER,
+            inputsHash = state.inputsHash,
+        )
+        setContent(
+            runAnalysis = state,
+            exchanges = listOf(
+                FreeExchange("e1", "analisa minha última corrida", FreeAnswerUiState.Attached),
+            ),
+            todayTurns = listOf(duplicate),
+        )
+
+        compose.onAllNodesWithTag("coach-run-analysis-card").assertCountEquals(1)
+        compose.onNodeWithText("Resposta antiga duplicada").assertDoesNotExist()
+        compose.onNodeWithText("Não consegui abrir a leitura").assertDoesNotExist()
+    }
+
+    @Test
+    fun `toggle de analise automatica mora no como funciona`() {
+        var auto: Boolean? = null
+        setContent(
+            autoAnalyzeRuns = true,
+            onAutoAnalyzeChange = { auto = it },
+        )
+
+        compose.onNodeWithTag("coach-chat-info").performClick()
+        compose.onNodeWithTag("coach-auto-analyze-toggle").assertIsDisplayed().performClick()
+
+        assertThat(auto).isFalse()
+    }
+
+    @Test
     fun `header e composer expoem descricoes de TalkBack`() {
         setContent(consented = true)
 
@@ -1758,6 +1825,13 @@ class CoachScreenTest {
         onSendFreeText: (String) -> Unit = {},
         onEchoQuestion: (String) -> Unit = {},
         onRetryFreeAnswer: (String) -> Unit = {},
+        runAnalysis: CoachRunAnalysisUiState = CoachRunAnalysisUiState.Hidden,
+        runOffer: CoachRunAnalysisOffer? = null,
+        autoAnalyzeRuns: Boolean = true,
+        onAnalyzeRun: () -> Unit = {},
+        onRetryRunAnalysis: () -> Unit = {},
+        onOpenRun: (String) -> Unit = {},
+        onAutoAnalyzeChange: (Boolean) -> Unit = {},
         onReplanRequest: () -> Unit = {},
         onReplanRequestMissed: () -> Unit = {},
         onReplanRequestLessTime: () -> Unit = {},
@@ -1795,6 +1869,13 @@ class CoachScreenTest {
                     onSendFreeText = onSendFreeText,
                     onEchoQuestion = onEchoQuestion,
                     onRetryFreeAnswer = onRetryFreeAnswer,
+                    runAnalysis = runAnalysis,
+                    runOffer = runOffer,
+                    autoAnalyzeRuns = autoAnalyzeRuns,
+                    onAnalyzeRun = onAnalyzeRun,
+                    onRetryRunAnalysis = onRetryRunAnalysis,
+                    onOpenRun = onOpenRun,
+                    onAutoAnalyzeChange = onAutoAnalyzeChange,
                     onReplanRequest = onReplanRequest,
                     onReplanRequestMissed = onReplanRequestMissed,
                     onReplanRequestLessTime = onReplanRequestLessTime,
@@ -1805,6 +1886,48 @@ class CoachScreenTest {
                 )
             }
         }
+    }
+
+    private fun runAnalysisReady(automatic: Boolean): CoachRunAnalysisUiState.Ready {
+        val analysis = CoachRunAnalysisCalculator.calculate(
+            CoachRunInput(
+                activityId = "run-1",
+                date = LocalDate.of(2026, 11, 4),
+                sport = Sport.RUNNING,
+                durationSec = 1_800,
+                distanceM = 5_000.0,
+                averagePace = Pace.fromSecondsPerKm(360),
+                averageHeartRate = 150,
+                maxHeartRate = 170,
+                laps = (1..5).map { index ->
+                    ActivityLap(
+                        index = index - 1,
+                        durationSec = 360,
+                        distanceM = 1_000.0,
+                        averageHeartRate = 145 + index,
+                    )
+                },
+            ),
+        )
+        val pack = CoachRunAnalysisPackBuilder.build(analysis)
+        return CoachRunAnalysisUiState.Ready(
+            analysis = analysis,
+            facts = listOf(pack),
+            narrative = CoachRunAnalysisNarrative.Ready(
+                title = "Sua corrida",
+                body = "Você fez 5,0 km em 30 min.",
+                sections = listOf(
+                    CoachSection("O que foi bem", "Ritmo constante."),
+                    CoachSection("O que observar", "A FC subiu no final."),
+                    CoachSection("Como aplicar", "Comece tranquilo."),
+                ),
+                factsUsed = listOf(pack.id),
+                suggestedAction = "NONE",
+            ),
+            inputsHash = "run|run-1|no-prescription|no-engine|run-analysis-v1",
+            question = "Analise minha última corrida.",
+            automatic = automatic,
+        )
     }
 
     private fun review() = WeeklyReview(

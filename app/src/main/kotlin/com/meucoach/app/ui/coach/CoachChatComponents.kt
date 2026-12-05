@@ -27,6 +27,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -290,6 +291,8 @@ internal fun FreeExchangeRow(
                 }
             }
 
+            FreeAnswerUiState.Attached -> Unit
+
             FreeAnswerUiState.Idle -> Unit
         }
     }
@@ -428,7 +431,13 @@ private fun QuickChip(text: String, testTag: String, onClick: () -> Unit, modifi
 }
 
 @Composable
-internal fun CoachHowItWorksSheet(onDismiss: () -> Unit, onRevoke: () -> Unit = {}, aiActive: Boolean = false) {
+internal fun CoachHowItWorksSheet(
+    onDismiss: () -> Unit,
+    onRevoke: () -> Unit = {},
+    aiActive: Boolean = false,
+    autoAnalyzeRuns: Boolean = true,
+    onAutoAnalyzeChange: (Boolean) -> Unit = {},
+) {
     val colors = McTheme.colors
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -437,10 +446,12 @@ internal fun CoachHowItWorksSheet(onDismiss: () -> Unit, onRevoke: () -> Unit = 
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "As decisões de treino vêm do app; a IA só reescreve em linguagem de treinador. " +
-                        "Ela recebe a pergunta atual, as últimas mensagens do dia e um resumo do " +
-                        "treino e da prontidão. Sem nome e sem mapa. Sem IA, o plano continua igual. " +
-                        "O histórico fica só neste aparelho e apaga ao desativar a IA.",
+                    text = "As decisões de treino vêm do app; a IA lê e narra, nunca decide. " +
+                        "Com o seu consentimento, ela pode consultar sob demanda suas corridas " +
+                        "(incluindo pace, FC e parciais), plano, prescrições, check-ins, sono, " +
+                        "FC de repouso, HRV, SpO2, provas e o guia do app. Nome, mapa, GPS e arquivo " +
+                        "original não são enviados. O proxy não guarda a conversa; o histórico fica " +
+                        "neste aparelho e apaga ao desativar a IA.",
                 )
                 Text(
                     text = if (aiActive) {
@@ -449,6 +460,31 @@ internal fun CoachHowItWorksSheet(onDismiss: () -> Unit, onRevoke: () -> Unit = 
                         "IA desligada neste aparelho — o plano segue igual."
                     },
                 )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Analisar corridas automaticamente",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = colors.textPrimary,
+                        )
+                        Text(
+                            text = "Usa a IA após cada corrida nova, no máximo uma vez por " +
+                                "atividade e três por dia. Pode desligar quando quiser.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.textSecondary,
+                        )
+                    }
+                    Switch(
+                        checked = autoAnalyzeRuns,
+                        onCheckedChange = onAutoAnalyzeChange,
+                        enabled = aiActive,
+                        modifier = Modifier.testTag("coach-auto-analyze-toggle"),
+                    )
+                }
             }
         },
         confirmButton = {

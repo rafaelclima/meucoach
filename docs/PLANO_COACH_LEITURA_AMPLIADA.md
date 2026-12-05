@@ -639,13 +639,17 @@ DeepSeek.
 
 ### F1c — UI e consentimento
 
-1. `CoachConsentStore` v4 + copy.
-2. `CoachRunAnalysisCard` + `CoachRunAnalysisOfferCard`.
-3. `CoachNewRunStore` + toggle de análise automática.
-4. Tela/testes/goldens.
-5. Acessibilidade e 200%.
+**Status:** concluída em 05/12/2026 (consentimento v4, card determinístico, oferta de corrida nova, `CoachNewRunStore`, toggle, testes/goldens dark/light/200% e integração sem duplicar a análise). A F1d segue pendente.
+
+1. `CoachConsentStore` v4 + copy. ✅
+2. `CoachRunAnalysisCard` + `CoachRunAnalysisOfferCard`. ✅
+3. `CoachNewRunStore` + toggle de análise automática. ✅
+4. Tela/testes/goldens. ✅
+5. Acessibilidade e 200%. ✅
 
 ### F1d — Eval e aparelho
+
+**Status:** próxima fatia.
 
 1. Rodar os 30 cenários.
 2. Instalar com token e validar no S24:
@@ -658,6 +662,10 @@ DeepSeek.
    - revogação;
    - análise automática ligada/desligada.
 3. Atualizar `PROGRESS.md` e este plano com os resultados.
+
+**Decisão pendente da F1c:** o parser reconhece “corrida de hoje/ontem”
+(`dayOffset`), mas a fonte ainda carrega a última corrida; honrar o dia explícito
+fica para a F1d/F4 se continuar no produto.
 
 ---
 

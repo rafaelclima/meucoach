@@ -456,7 +456,7 @@ TalkBack, sem repetição Hoje/Tendências) e os 27/30 restantes do eval.
 
 ### F5 — Leitura ampliada (ADR 0078)
 
-**Status:** F1a (domínio) concluída em 04/12/2026; F1b–F1d pendentes.
+**Status:** F1a (domínio) concluída em 04/12/2026; F1b (dados/contrato/proxy/ViewModel) concluída em 04/12/2026; F1c (consentimento v4/card/oferta/toggle) concluída em 05/12/2026; F1d pendente.
 
 - A análise da última corrida vira um anexo híbrido: card determinístico com
   os números exatos + narrativa validada da IA. A pergunta “analise minha

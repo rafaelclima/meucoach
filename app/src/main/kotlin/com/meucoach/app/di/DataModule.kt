@@ -8,6 +8,7 @@ import com.meucoach.app.application.WeeklyReviewAssembler
 import com.meucoach.app.coach.CoachConsentStore
 import com.meucoach.app.coach.CoachGuardsSource
 import com.meucoach.app.coach.CoachLastRunSource
+import com.meucoach.app.coach.CoachNewRunStore
 import com.meucoach.app.coach.CoachNextSource
 import com.meucoach.app.coach.CoachPlanSource
 import com.meucoach.app.coach.CoachProgressSource
@@ -190,6 +191,10 @@ object DataModule {
     @Provides
     @Singleton
     fun provideCoachConsentStore(@ApplicationContext context: Context): CoachConsentStore = CoachConsentStore(context)
+
+    @Provides
+    @Singleton
+    fun provideCoachNewRunStore(@ApplicationContext context: Context): CoachNewRunStore = CoachNewRunStore(context)
 
     @Provides
     @Singleton

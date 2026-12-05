@@ -2,9 +2,9 @@ package com.meucoach.app.ui.coach
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.meucoach.app.coach.CoachConsentStore
 import com.meucoach.app.coach.CoachGuardsContext
 import com.meucoach.app.coach.CoachNextContext
+import com.meucoach.app.coach.CoachPreferences
 import com.meucoach.app.coach.CoachProgressContext
 import com.meucoach.app.coach.CoachProgressSource
 import com.meucoach.app.coach.CoachSources
@@ -27,7 +27,6 @@ import com.meucoach.core.domain.coach.CoachProgress
 import com.meucoach.core.domain.coach.CoachProgressAnswer
 import com.meucoach.core.domain.coach.CoachProgressSummary
 import com.meucoach.core.domain.coach.CoachPromptBuilder
-import com.meucoach.core.domain.coach.CoachResponse
 import com.meucoach.core.domain.coach.CoachResponseValidator
 import com.meucoach.core.domain.coach.CoachReviewPrompt
 import com.meucoach.core.domain.coach.CoachReviewPromptBuilder
@@ -187,6 +186,9 @@ sealed interface FreeAnswerUiState {
     data class Ready(val texts: List<String>, val reference: List<String> = emptyList()) : FreeAnswerUiState
 
     data class Fallback(val copy: String) : FreeAnswerUiState
+
+    /** Structured run analysis rendered as a card below the question, not as bubbles. */
+    data object Attached : FreeAnswerUiState
 }
 
 /**
@@ -200,7 +202,7 @@ data class FreeExchange(val id: String, val question: String, val answer: FreeAn
 
 @HiltViewModel
 class CoachViewModel @Inject constructor(
-    private val consent: CoachConsentStore,
+    private val coachPrefs: CoachPreferences,
     private val sources: CoachSources,
     private val api: CoachApi,
     private val memory: CoachMemoryRepository,
@@ -208,7 +210,7 @@ class CoachViewModel @Inject constructor(
     @ApplicationScope private val appScope: CoroutineScope,
     replanFactory: ReplanControllerFactory,
 ) : ViewModel() {
-    private val _consented = MutableStateFlow(consent.isConsented())
+    private val _consented = MutableStateFlow(coachPrefs.consent.isConsented())
     val consented: StateFlow<Boolean> = _consented
 
     /** True only when the build has a Coach API configured; consent alone is not enough. */
@@ -251,25 +253,32 @@ class CoachViewModel @Inject constructor(
     val exchanges: StateFlow<List<FreeExchange>> = _exchanges
 
     /**
-     * Validated run analyses of this ViewModel, keyed by
-     * `run|activityId|prescriptionId|engineVersion|promptVersion` (ADR 0078
-     * §6.1). Only successful structured answers are cached; fallbacks are
-     * never reused and never persisted.
+     * Run analysis state machine (ADR 0078 §6.2/§8). The coordinator owns the
+     * deterministic card, the narrative cache, the new-run offer and the
+     * automatic ceiling; the ViewModel only routes the intent.
      */
-    private val runAnalysisCache = mutableMapOf<String, CoachResponse>()
-
-    private val runAnalysis = CoachRunAnalysisFlow(
-        lastRun = sources.lastRun,
-        api = api,
-        memory = memory,
-        cache = runAnalysisCache,
-        callbacks = CoachRunAnalysisCallbacks(
-            isConsented = { _consented.value },
-            recentTurns = ::recentTurnsFor,
-            answerLocal = ::answerLocal,
+    private val runAnalysisCoordinator = CoachRunAnalysisCoordinator(
+        consent = _consented,
+        io = CoachRunAnalysisIo(
+            lastRun = sources.lastRun,
+            api = api,
+            memory = memory,
+        ),
+        store = coachPrefs.newRuns,
+        timeProvider = timeProvider,
+        scope = viewModelScope,
+        host = CoachRunAnalysisHost(
             settle = ::settle,
+            answerLocal = ::answerLocal,
+            recentTurns = ::recentTurnsFor,
         ),
     )
+
+    val runAnalysis: StateFlow<CoachRunAnalysisUiState> = runAnalysisCoordinator.analysis
+
+    val runOffer: StateFlow<CoachRunAnalysisOffer?> = runAnalysisCoordinator.offer
+
+    val autoAnalyzeRuns: StateFlow<Boolean> = runAnalysisCoordinator.autoAnalyzeRuns
 
     private val _todayTurns = MutableStateFlow<List<ChatTurn>>(emptyList())
 
@@ -309,6 +318,7 @@ class CoachViewModel @Inject constructor(
         observeGuards()
         observeProgress()
         observeTodayTurns()
+        runAnalysisCoordinator.refresh()
         viewModelScope.launch {
             combine(_consented, historyRetryTick) { isConsented, tick -> isConsented to tick }
                 .collectLatest { (isConsented, _) ->
@@ -443,12 +453,13 @@ class CoachViewModel @Inject constructor(
     }
 
     fun grant() {
-        consent.grant()
+        coachPrefs.consent.grant()
         _consented.value = true
+        runAnalysisCoordinator.refresh(autoWhenAllowed = true)
     }
 
     fun revoke() {
-        consent.revoke()
+        coachPrefs.consent.revoke()
         _consented.value = false
         _dismissed.value = false
         narrative.revoke()
@@ -456,7 +467,7 @@ class CoachViewModel @Inject constructor(
         // an answer that is still in flight and would settle later.
         _exchanges.value = emptyList()
         _freeAnswer.value = FreeAnswerUiState.Idle
-        runAnalysisCache.clear()
+        runAnalysisCoordinator.revoke()
         // App scope: the deletion must finish even if the tab/ViewModel goes away.
         appScope.launch {
             runCatching { memory.clearAll() }
@@ -467,6 +478,15 @@ class CoachViewModel @Inject constructor(
     fun dismiss() {
         _dismissed.value = true
     }
+
+    /** Toggle of the automatic narrative in "Como funciona" (ADR 0078 §2.7). */
+    fun setAutoAnalyzeRuns(enabled: Boolean) = runAnalysisCoordinator.setAutoAnalyze(enabled)
+
+    /** CTA of the new-run offer: deterministic card first, narrative only with consent. */
+    fun analyzeOfferedRun() = runAnalysisCoordinator.analyzeOffered()
+
+    /** Retry of the narrative or of a source failure; it never invents numbers. */
+    fun retryRunAnalysis() = runAnalysisCoordinator.retry()
 
     /** Erases messages and summaries only; training data and consent are untouched. */
     fun clearHistory() {
@@ -579,7 +599,7 @@ class CoachViewModel @Inject constructor(
             FreeInputIntent.ASK_PROGRESS -> answerProgress(parsed, exchangeId)
 
             FreeInputIntent.ANALYZE_LAST_RUN ->
-                runAnalysis.answer(parsed, exchangeId, localHash("STATIC", parsed))
+                runAnalysisCoordinator.analyze(parsed, exchangeId)
 
             FreeInputIntent.ASK_COACHING -> {
                 val recent = recentTurnsFor(parsed.sanitized)
@@ -1218,8 +1238,14 @@ internal object FreeAnswerCopy {
             "ou app em Corridas → Importar e eu analiso os detalhes."
     const val RUN_ANALYSIS_INSTRUCTION =
         "Analise a última corrida usando apenas os fatos enviados nos pacotes."
-    const val RUN_ANALYSIS_FALLBACK =
-        "Não consegui abrir a análise agora. A corrida continua salva no aparelho — tenta de novo em instantes."
+    const val RUN_ANALYSIS_OFFLINE =
+        "Não consegui abrir a leitura da IA agora. A análise dos dados abaixo continua valendo."
+    const val RUN_ANALYSIS_REJECTED =
+        "A leitura da IA não passou na checagem. A análise dos dados abaixo continua valendo."
+    const val RUN_ANALYSIS_NO_CONSENT =
+        "A IA está desligada. A análise abaixo usa só os dados do aparelho."
+    const val RUN_ANALYSIS_ERROR =
+        "Não consegui carregar sua corrida agora. Tenta de novo."
     const val OUTSIDE_WEEK =
         "Esse dia é de outra semana — te mostro a semana atual ou como foi a passada?"
     const val SESSION_PAST =

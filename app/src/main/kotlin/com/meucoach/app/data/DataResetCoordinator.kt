@@ -2,6 +2,7 @@ package com.meucoach.app.data
 
 import android.content.Context
 import androidx.work.WorkManager
+import com.meucoach.app.coach.CoachNewRunStore
 import com.meucoach.app.firstrun.FirstRunMetricsStore
 import com.meucoach.app.firstrun.FirstRunTipStore
 import com.meucoach.app.health.HealthSyncCoordinator
@@ -101,6 +102,12 @@ class DataResetCoordinator @Inject constructor(
             cleanup("sugestão de replanejamento") { replanSuggestions.reset() }?.let(failures::add)
             cleanup("consentimento do Coach") {
                 context.getSharedPreferences("meucoach_coach", Context.MODE_PRIVATE).edit().clear().apply()
+            }?.let(failures::add)
+            cleanup("preferências de análise do Coach") {
+                context.getSharedPreferences(CoachNewRunStore.PREFS_NAME, Context.MODE_PRIVATE)
+                    .edit()
+                    .clear()
+                    .apply()
             }?.let(failures::add)
             cleanup("avaliação de perfil") { profilePlanEvaluations.clear() }?.let(failures::add)
             cleanup("sugestão de graduação de nível") { levelGraduations.reset() }?.let(failures::add)

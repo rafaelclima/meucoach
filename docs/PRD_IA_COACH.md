@@ -189,5 +189,6 @@ treino, carga, pace e plano.
   perfil. Ajustes continuam no `ReplanController`, com diff, confirmação e undo.
 - **F1:** análise da última corrida. A F1a (domínio: pacotes, parciais, análise,
   pack, parser e validador) foi implementada em 04/12/2026; F1b (dados, payload,
-  prompt e ViewModel), F1c (UI e consentimento v4) e F1d (eval/aparelho) seguem.
+  prompt e ViewModel) e F1c (consentimento v4, card, oferta e toggle de análise
+  automática) em 04–05/12/2026; F1d (eval/aparelho) segue.
   Plano em `docs/PLANO_COACH_LEITURA_AMPLIADA.md`.

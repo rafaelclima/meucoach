@@ -56,6 +56,7 @@ fun CoachRoute(
     onOnboardingProfile: () -> Unit = {},
     onOnboardingCalibration: () -> Unit = {},
     onOnboardingImport: () -> Unit = {},
+    onActivityClick: (String) -> Unit = {},
 ) {
     val consented by viewModel.consented.collectAsStateWithLifecycle()
     val dismissed by viewModel.dismissed.collectAsStateWithLifecycle()
@@ -71,6 +72,9 @@ fun CoachRoute(
     val todayTurns by viewModel.todayTurns.collectAsStateWithLifecycle()
     val today by viewModel.today.collectAsStateWithLifecycle()
     val zoneId by viewModel.zoneId.collectAsStateWithLifecycle()
+    val runAnalysis by viewModel.runAnalysis.collectAsStateWithLifecycle()
+    val runOffer by viewModel.runOffer.collectAsStateWithLifecycle()
+    val autoAnalyzeRuns by viewModel.autoAnalyzeRuns.collectAsStateWithLifecycle()
     CoachScreen(
         consented = consented,
         aiAvailable = viewModel.aiAvailable,
@@ -87,6 +91,9 @@ fun CoachRoute(
         todayTurns = todayTurns,
         today = today,
         zoneId = zoneId,
+        runAnalysis = runAnalysis,
+        runOffer = runOffer,
+        autoAnalyzeRuns = autoAnalyzeRuns,
         onSendFreeText = {
             viewModel.sendFreeText(it)
         },
@@ -122,6 +129,10 @@ fun CoachRoute(
         onReplanUndo = { viewModel.undoReplan() },
         onReplanConsumeMessage = { viewModel.consumeReplanMessage() },
         onReplanDismiss = { viewModel.dismissReplanSuggestion() },
+        onAnalyzeRun = { viewModel.analyzeOfferedRun() },
+        onRetryRunAnalysis = { viewModel.retryRunAnalysis() },
+        onOpenRun = onActivityClick,
+        onAutoAnalyzeChange = { viewModel.setAutoAnalyzeRuns(it) },
     )
 }
 
@@ -167,6 +178,13 @@ fun CoachScreen(
     todayTurns: List<ChatTurn> = emptyList(),
     today: LocalDate? = null,
     zoneId: java.time.ZoneId = java.time.ZoneId.systemDefault(),
+    runAnalysis: CoachRunAnalysisUiState = CoachRunAnalysisUiState.Hidden,
+    runOffer: CoachRunAnalysisOffer? = null,
+    autoAnalyzeRuns: Boolean = true,
+    onAnalyzeRun: () -> Unit = {},
+    onRetryRunAnalysis: () -> Unit = {},
+    onOpenRun: (String) -> Unit = {},
+    onAutoAnalyzeChange: (Boolean) -> Unit = {},
     onOnboardingProfile: () -> Unit = {},
     onOnboardingCalibration: () -> Unit = {},
     onOnboardingImport: () -> Unit = {},
@@ -251,8 +269,24 @@ fun CoachScreen(
                 // Fase 2a: the main feed is header + plan attachment + today's
                 // timeline. Persisted turns come first (oldest), in-flight
                 // exchanges follow without duplicating what is already stored.
+                if (runOffer != null) {
+                    CoachRunAnalysisOfferCard(
+                        offer = runOffer,
+                        onAnalyze = onAnalyzeRun,
+                    )
+                }
+                if (runAnalysis.isAutomaticCard()) {
+                    CoachRunAnalysisAttachment(
+                        state = runAnalysis,
+                        onOpenActivity = onOpenRun,
+                        onToday = onNextToday,
+                        onAdjust = onReplanRequest,
+                        onRetry = onRetryRunAnalysis,
+                    )
+                }
                 val inFlightQuestions = exchanges.map { it.question }.toSet()
-                val persistedThread = filterPersistedThread(todayTurns, inFlightQuestions)
+                val hiddenHashes = setOfNotNull((runAnalysis as? CoachRunAnalysisUiState.Ready)?.inputsHash)
+                val persistedThread = filterPersistedThread(todayTurns, inFlightQuestions, hiddenHashes)
                 persistedThread.forEach { turn ->
                     TodayTurnRow(turn = turn)
                 }
@@ -260,6 +294,15 @@ fun CoachScreen(
                     FreeExchangeRow(
                         exchange = exchange,
                         onRetryFreeAnswer = onRetryFreeAnswer,
+                    )
+                }
+                if (!runAnalysis.isAutomaticCard()) {
+                    CoachRunAnalysisAttachment(
+                        state = runAnalysis,
+                        onOpenActivity = onOpenRun,
+                        onToday = onNextToday,
+                        onAdjust = onReplanRequest,
+                        onRetry = onRetryRunAnalysis,
                     )
                 }
                 if (shouldShowGuards(next, guards)) {
@@ -415,6 +458,8 @@ fun CoachScreen(
             onDismiss = { infoOpen = false },
             onRevoke = onRevoke,
             aiActive = consented && aiAvailable,
+            autoAnalyzeRuns = autoAnalyzeRuns,
+            onAutoAnalyzeChange = onAutoAnalyzeChange,
         )
     }
     if (historyOpen) {
@@ -553,8 +598,10 @@ private fun CoachAiInviteCard(
     ) {
         CoachBubble(
             text = if (expanded) {
-                "Quer ligar a IA? Ela recebe a pergunta atual, as últimas mensagens do dia e " +
-                    "um resumo do treino e da prontidão. Sem nome e sem mapa."
+                "Quer ligar a IA? Ela pode consultar, sob demanda, suas corridas (incluindo pace, " +
+                    "FC e parciais), plano, prescrições, check-ins, sono, FC de repouso, HRV, SpO2 " +
+                    "e provas para analisar e responder. Nome, mapa, GPS e arquivo original não são " +
+                    "enviados. O histórico fica neste aparelho e você pode desligar quando quiser."
             } else {
                 "A IA está desligada. Quer ligar?"
             },
@@ -611,10 +658,17 @@ internal fun shouldShowGuards(next: CoachNextUiState, guards: CoachGuardsUiState
  *
  * A `YOU` in the in-flight set hides itself plus the next `ANSWER`, which
  * is its reply in the ascending thread. Closing and reopening the app empties
- * `_exchanges`, so the full thread reappears from storage.
+ * `_exchanges`, so the full thread reappears from storage. A run-analysis
+ * answer is also hidden by its input hash while the deterministic card that
+ * already shows it is on screen.
  */
-internal fun filterPersistedThread(todayTurns: List<ChatTurn>, inFlightQuestions: Set<String>): List<ChatTurn> {
-    if (todayTurns.isEmpty() || inFlightQuestions.isEmpty()) return todayTurns
+internal fun filterPersistedThread(
+    todayTurns: List<ChatTurn>,
+    inFlightQuestions: Set<String>,
+    hiddenAnswerHashes: Set<String> = emptySet(),
+): List<ChatTurn> {
+    if (todayTurns.isEmpty()) return todayTurns
+    if (inFlightQuestions.isEmpty() && hiddenAnswerHashes.isEmpty()) return todayTurns
     val hidden = mutableSetOf<String>()
     val result = mutableListOf<ChatTurn>()
     var skipNextAnswer = false
@@ -626,6 +680,11 @@ internal fun filterPersistedThread(todayTurns: List<ChatTurn>, inFlightQuestions
             }
 
             skipNextAnswer && turn is ChatTurn.Coach && turn.origin == ChatTurn.Origin.ANSWER -> {
+                hidden.add(turn.id)
+                skipNextAnswer = false
+            }
+
+            turn is ChatTurn.Coach && turn.inputsHash in hiddenAnswerHashes -> {
                 hidden.add(turn.id)
                 skipNextAnswer = false
             }
@@ -674,6 +733,13 @@ internal fun TodayTurnRow(turn: ChatTurn, modifier: Modifier = Modifier) {
             }
         }
     }
+}
+
+private fun CoachRunAnalysisUiState.isAutomaticCard(): Boolean = when (this) {
+    is CoachRunAnalysisUiState.Loading -> automatic
+    is CoachRunAnalysisUiState.Ready -> automatic
+    is CoachRunAnalysisUiState.Error -> automatic
+    CoachRunAnalysisUiState.Hidden -> false
 }
 
 private fun openingText(next: CoachNextUiState, hour: Int): String = when (next) {

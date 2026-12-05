@@ -21,8 +21,10 @@ import com.meucoach.app.coach.CoachConsentStore
 import com.meucoach.app.coach.CoachGuardsContext
 import com.meucoach.app.coach.CoachLastRunData
 import com.meucoach.app.coach.CoachLastRunSource
+import com.meucoach.app.coach.CoachNewRunStore
 import com.meucoach.app.coach.CoachNextContext
 import com.meucoach.app.coach.CoachPlanContext
+import com.meucoach.app.coach.CoachPreferences
 import com.meucoach.app.coach.CoachProgressContext
 import com.meucoach.app.coach.CoachSources
 import com.meucoach.app.replan.ProfilePlanEvaluationStore
@@ -130,6 +132,7 @@ class CoachViewModelTest {
     }
 
     private lateinit var consent: CoachConsentStore
+    private lateinit var newRuns: CoachNewRunStore
     private lateinit var plans: MutableStateFlow<CoachPlanContext?>
     private lateinit var reviews: MutableStateFlow<WeeklyReview?>
     private lateinit var next: MutableStateFlow<CoachNextContext>
@@ -178,6 +181,7 @@ class CoachViewModelTest {
     fun setUp() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         consent = CoachConsentStore(context, "coach-vm-${System.nanoTime()}")
+        newRuns = CoachNewRunStore(context, "coach-new-run-${System.nanoTime()}")
         plans = MutableStateFlow(null)
         reviews = MutableStateFlow(null)
         next = MutableStateFlow(emptyNextContext())
@@ -241,7 +245,7 @@ class CoachViewModelTest {
         val appScope = CoroutineScope(dispatcher)
         appScopes += appScope
         val vm = CoachViewModel(
-            consent = consent,
+            coachPrefs = CoachPreferences(consent, newRuns),
             sources = CoachSources(
                 plans = object : com.meucoach.app.coach.CoachPlanSource {
                     override fun observeCurrent() = plans
@@ -1224,6 +1228,30 @@ class CoachViewModelTest {
         }
     }
 
+    private fun awaitRunAnalysis(vm: CoachViewModel): CoachRunAnalysisUiState.Ready = runBlocking {
+        withTimeout(2_000) {
+            var state = vm.runAnalysis.value
+            while (state !is CoachRunAnalysisUiState.Ready ||
+                state.narrative is CoachRunAnalysisNarrative.Loading
+            ) {
+                kotlinx.coroutines.delay(1)
+                state = vm.runAnalysis.value
+            }
+            state
+        }
+    }
+
+    private fun awaitOffer(vm: CoachViewModel): CoachRunAnalysisOffer = runBlocking {
+        withTimeout(2_000) {
+            var offer = vm.runOffer.value
+            while (offer == null) {
+                kotlinx.coroutines.delay(1)
+                offer = vm.runOffer.value
+            }
+            offer
+        }
+    }
+
     @Test
     fun `out-of-scope answers deterministically without calling the model`(): Unit = runBlocking {
         consent.grant()
@@ -2193,15 +2221,19 @@ class CoachViewModelTest {
     @Test
     fun `analisa a ultima corrida com modo ANALYSIS e pacote de fatos`(): Unit = runBlocking {
         consent.grant()
+        newRuns.setAutoAnalyzeRuns(false)
         lastRun.value = lastRunData()
         val api = FakeCoachApi(validRunAnalysis())
         val vm = viewModel(api)
         vm.sendFreeText("analisa minha última corrida")
 
-        val state = awaitFreeAnswer(vm)
-        assertThat(state).isInstanceOf(FreeAnswerUiState.Ready::class.java)
-        assertThat((state as FreeAnswerUiState.Ready).texts.joinToString(" "))
-            .contains("Sua corrida", "O que foi bem", "Como aplicar")
+        val card = awaitRunAnalysis(vm)
+        assertThat(card.narrative).isInstanceOf(CoachRunAnalysisNarrative.Ready::class.java)
+        val ready = card.narrative as CoachRunAnalysisNarrative.Ready
+        val text = (listOf(ready.title, ready.body) + ready.sections.map { "${it.heading}: ${it.text}" })
+            .joinToString(" ")
+        assertThat(text).contains("Sua corrida", "O que foi bem", "Como aplicar")
+        assertThat(vm.exchanges.value.single().answer).isEqualTo(FreeAnswerUiState.Attached)
         val prompt = api.lastFreeAnswerPrompt
         assertThat(prompt?.intent).isEqualTo(FreeInputIntent.ANALYZE_LAST_RUN)
         assertThat(prompt?.mode).isEqualTo(com.meucoach.core.domain.coach.CoachAnswerMode.ANALYSIS)
@@ -2232,13 +2264,14 @@ class CoachViewModelTest {
     @Test
     fun `cache da analise evita segunda chamada e nao duplica o turno`(): Unit = runBlocking {
         consent.grant()
+        newRuns.setAutoAnalyzeRuns(false)
         lastRun.value = lastRunData()
         val api = FakeCoachApi(validRunAnalysis())
         val vm = viewModel(api)
         vm.sendFreeText("analisa minha última corrida")
-        assertThat(awaitFreeAnswer(vm)).isInstanceOf(FreeAnswerUiState.Ready::class.java)
+        assertThat(awaitRunAnalysis(vm).narrative).isInstanceOf(CoachRunAnalysisNarrative.Ready::class.java)
         vm.sendFreeText("analisa minha última corrida")
-        assertThat(awaitFreeAnswer(vm)).isInstanceOf(FreeAnswerUiState.Ready::class.java)
+        assertThat(awaitRunAnalysis(vm).narrative).isInstanceOf(CoachRunAnalysisNarrative.Ready::class.java)
 
         assertThat(api.freeAnswerCalls).isEqualTo(1)
         val answers = memory.observeTurns().first().filterIsInstance<ChatTurn.Coach>()
@@ -2249,28 +2282,34 @@ class CoachViewModelTest {
     @Test
     fun `analise invalida cai no fallback deterministico sem persistir`(): Unit = runBlocking {
         consent.grant()
+        newRuns.setAutoAnalyzeRuns(false)
         lastRun.value = lastRunData()
         val api = FakeCoachApi(CoachRawResponse(title = "T", body = "Corra a 6:10/km hoje."))
         val vm = viewModel(api)
         vm.sendFreeText("analisa minha última corrida")
 
-        val state = awaitFreeAnswer(vm)
-        assertThat(state).isInstanceOf(FreeAnswerUiState.Fallback::class.java)
-        assertThat((state as FreeAnswerUiState.Fallback).copy).contains("Não consegui abrir a análise")
+        val card = awaitRunAnalysis(vm)
+        assertThat(card.narrative).isInstanceOf(CoachRunAnalysisNarrative.Error::class.java)
+        assertThat((card.narrative as CoachRunAnalysisNarrative.Error).copy)
+            .contains("não passou na checagem")
+        assertThat(vm.exchanges.value.single().answer).isEqualTo(FreeAnswerUiState.Attached)
         assertThat(memory.observeTurns().first().filterIsInstance<ChatTurn.Coach>()).isEmpty()
     }
 
     @Test
     fun `falha de rede na analise cai no fallback deterministico sem persistir`(): Unit = runBlocking {
         consent.grant()
+        newRuns.setAutoAnalyzeRuns(false)
         lastRun.value = lastRunData()
         val api = FakeCoachApi(error = IOException("down"))
         val vm = viewModel(api)
         vm.sendFreeText("analisa minha última corrida")
 
-        val state = awaitFreeAnswer(vm)
-        assertThat(state).isInstanceOf(FreeAnswerUiState.Fallback::class.java)
-        assertThat((state as FreeAnswerUiState.Fallback).copy).contains("Não consegui abrir a análise")
+        val card = awaitRunAnalysis(vm)
+        assertThat(card.narrative).isInstanceOf(CoachRunAnalysisNarrative.Fallback::class.java)
+        assertThat((card.narrative as CoachRunAnalysisNarrative.Fallback).copy)
+            .contains("Não consegui abrir a leitura da IA")
+        assertThat(vm.exchanges.value.single().answer).isEqualTo(FreeAnswerUiState.Attached)
         assertThat(memory.observeTurns().first().filterIsInstance<ChatTurn.Coach>()).isEmpty()
     }
 
@@ -2304,6 +2343,7 @@ class CoachViewModelTest {
     @Test
     fun `analise leva os turnos recentes do dia`(): Unit = runBlocking {
         consent.grant()
+        newRuns.setAutoAnalyzeRuns(false)
         // The fixed clock gives every repository write the same createdAt; insert
         // the previous turns with explicit, earlier instants so ordering is real.
         database.chatTurnDao().insert(
@@ -2338,9 +2378,150 @@ class CoachViewModelTest {
         val vm = viewModel(api)
         vm.sendFreeText("analisa minha última corrida")
 
-        assertThat(awaitFreeAnswer(vm)).isInstanceOf(FreeAnswerUiState.Ready::class.java)
+        assertThat(awaitRunAnalysis(vm).narrative).isInstanceOf(CoachRunAnalysisNarrative.Ready::class.java)
         val recent = api.lastFreeAnswerPrompt?.recentTurns.orEmpty().map { it.text }.joinToString(" ")
         assertThat(recent).contains("por que hoje é fácil?", "Porque o sono foi curto.")
+    }
+
+    @Test
+    fun `corrida nova analisa automaticamente com consentimento e toggle ligado`(): Unit = runBlocking {
+        consent.grant()
+        lastRun.value = lastRunData()
+        val api = FakeCoachApi(validRunAnalysis())
+        val vm = viewModel(api)
+
+        val card = awaitRunAnalysis(vm)
+        assertThat(card.automatic).isTrue()
+        assertThat(api.freeAnswerCalls).isEqualTo(1)
+        assertThat(newRuns.lastAnalyzedActivityId()).isEqualTo("run-1")
+        assertThat(vm.runOffer.value).isNull()
+        assertThat(vm.exchanges.value).isEmpty()
+        val answers = memory.observeTurns().first().filterIsInstance<ChatTurn.Coach>()
+            .filter { it.origin == ChatTurn.Origin.ANSWER }
+        assertThat(answers).hasSize(1)
+        assertThat(answers.single().inputsHash).startsWith("run|run-1|")
+    }
+
+    @Test
+    fun `corrida nova com toggle desligado mostra oferta sem chamar a IA`(): Unit = runBlocking {
+        consent.grant()
+        newRuns.setAutoAnalyzeRuns(false)
+        lastRun.value = lastRunData()
+        val api = FakeCoachApi(validRunAnalysis())
+        val vm = viewModel(api)
+
+        val offer = awaitOffer(vm)
+        assertThat(offer.activityId).isEqualTo("run-1")
+        assertThat(api.freeAnswerCalls).isZero()
+        assertThat(vm.runAnalysis.value).isEqualTo(CoachRunAnalysisUiState.Hidden)
+
+        vm.analyzeOfferedRun()
+        val card = awaitRunAnalysis(vm)
+        assertThat(card.automatic).isFalse()
+        assertThat(api.freeAnswerCalls).isEqualTo(1)
+        assertThat(vm.runOffer.value).isNull()
+    }
+
+    @Test
+    fun `limite diario de tres analises automaticas vira oferta`(): Unit = runBlocking {
+        consent.grant()
+        val today = timeProvider.currentDate()
+        repeat(CoachNewRunStore.MAX_AUTOMATIC_PER_DAY) { newRuns.recordAutomaticAnalysis(today) }
+        lastRun.value = lastRunData()
+        val api = FakeCoachApi(validRunAnalysis())
+        val vm = viewModel(api)
+
+        val offer = awaitOffer(vm)
+        assertThat(offer.activityId).isEqualTo("run-1")
+        assertThat(api.freeAnswerCalls).isZero()
+    }
+
+    @Test
+    fun `ligar o toggle pela oferta dispara a analise pendente`(): Unit = runBlocking {
+        consent.grant()
+        newRuns.setAutoAnalyzeRuns(false)
+        lastRun.value = lastRunData()
+        val api = FakeCoachApi(validRunAnalysis())
+        val vm = viewModel(api)
+        assertThat(awaitOffer(vm).activityId).isEqualTo("run-1")
+
+        vm.setAutoAnalyzeRuns(true)
+        val card = awaitRunAnalysis(vm)
+        assertThat(card.automatic).isTrue()
+        assertThat(api.freeAnswerCalls).isEqualTo(1)
+    }
+
+    @Test
+    fun `grant depois da oferta liga a analise automatica`(): Unit = runBlocking {
+        lastRun.value = lastRunData()
+        val api = FakeCoachApi(validRunAnalysis())
+        val vm = viewModel(api)
+        assertThat(awaitOffer(vm).activityId).isEqualTo("run-1")
+        assertThat(api.freeAnswerCalls).isZero()
+
+        vm.grant()
+        val card = awaitRunAnalysis(vm)
+        assertThat(card.automatic).isTrue()
+        assertThat(api.freeAnswerCalls).isEqualTo(1)
+    }
+
+    @Test
+    fun `pedido explicito aproveita a analise automatica sem segunda chamada`(): Unit = runBlocking {
+        consent.grant()
+        lastRun.value = lastRunData()
+        val api = FakeCoachApi(validRunAnalysis())
+        val vm = viewModel(api)
+        assertThat(awaitRunAnalysis(vm).automatic).isTrue()
+
+        vm.sendFreeText("analisa minha última corrida")
+        withTimeout(2_000) {
+            while (
+                vm.exchanges.value.singleOrNull()?.answer != FreeAnswerUiState.Attached ||
+                vm.runAnalysis.value !is CoachRunAnalysisUiState.Ready
+            ) {
+                delay(1)
+            }
+        }
+        val card = vm.runAnalysis.value as CoachRunAnalysisUiState.Ready
+        assertThat(card.automatic).isFalse()
+        assertThat(vm.exchanges.value.single().answer).isEqualTo(FreeAnswerUiState.Attached)
+        assertThat(api.freeAnswerCalls).isEqualTo(1)
+        val answers = memory.observeTurns().first().filterIsInstance<ChatTurn.Coach>()
+            .filter { it.origin == ChatTurn.Origin.ANSWER }
+        assertThat(answers).hasSize(1)
+    }
+
+    @Test
+    fun `retry da narrativa reaproveita o cartao deterministico`(): Unit = runBlocking {
+        consent.grant()
+        newRuns.setAutoAnalyzeRuns(false)
+        lastRun.value = lastRunData()
+        val api = FakeCoachApi(error = IOException("down"))
+        val vm = viewModel(api)
+        vm.sendFreeText("analisa minha última corrida")
+        assertThat(awaitRunAnalysis(vm).narrative)
+            .isInstanceOf(CoachRunAnalysisNarrative.Fallback::class.java)
+
+        vm.retryRunAnalysis()
+        assertThat(awaitRunAnalysis(vm).narrative)
+            .isInstanceOf(CoachRunAnalysisNarrative.Fallback::class.java)
+        assertThat(api.freeAnswerCalls).isEqualTo(2)
+    }
+
+    @Test
+    fun `corrida ja analisada nao volta a oferecer nem chamar a IA`(): Unit = runBlocking {
+        consent.grant()
+        lastRun.value = lastRunData()
+        val api = FakeCoachApi(validRunAnalysis())
+        val first = viewModel(api)
+        assertThat(awaitRunAnalysis(first).automatic).isTrue()
+        assertThat(api.freeAnswerCalls).isEqualTo(1)
+
+        val second = viewModel(api)
+        dispatcher.scheduler.advanceUntilIdle()
+        assertThat(second.runOffer.value).isNull()
+        assertThat(second.runAnalysis.value).isEqualTo(CoachRunAnalysisUiState.Hidden)
+        assertThat(api.freeAnswerCalls).isEqualTo(1)
     }
 
     private fun lastRunData(id: String = "run-1", date: LocalDate = runDate): CoachLastRunData {

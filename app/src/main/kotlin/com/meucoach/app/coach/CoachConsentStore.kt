@@ -6,9 +6,10 @@ class CoachConsentStore(context: Context, prefsName: String = PREFS_NAME) {
     private val prefs = context.applicationContext.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
 
     /**
-     * The AI now also answers typed questions, so v1 consent (summary only)
-     * must not silently cover the new payload. An older grant stays stored but
-     * is not valid until the athlete accepts the current copy again.
+     * The AI now reads complete runs, plan, check-ins and health context on
+     * demand (ADR 0078, consent v4). An older grant stays stored but is not
+     * valid until the athlete accepts the current copy again; v3 never
+     * silently covers the expanded payload.
      */
     fun isConsented(): Boolean =
         prefs.getBoolean(KEY_CONSENTED, false) && prefs.getInt(KEY_VERSION, 0) >= CONSENT_VERSION
@@ -30,7 +31,7 @@ class CoachConsentStore(context: Context, prefsName: String = PREFS_NAME) {
 
     companion object {
         const val PREFS_NAME = "meucoach_coach"
-        const val CONSENT_VERSION = 3
+        const val CONSENT_VERSION = 4
         private const val KEY_CONSENTED = "consented"
         private const val KEY_VERSION = "consentVersion"
     }

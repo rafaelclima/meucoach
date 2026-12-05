@@ -1,6 +1,55 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 05/12/2026 (P2-07a A3+A4 concluídas: cliente Open-Meteo e repositório cache-first; próximas: A5–A8 e Coach F1c)
+**Atualizado:** 05/12/2026 (P2-07a A5 concluída: opt-in do clima em Dados/privacidade; Coach F1c concluída na mesma data; próximas: A6–A8 e F1d)
+
+## Sessão 2026-12-05 — P2-07a A5: opt-in do clima em Dados e privacidade
+
+**Objetivo:** expor o opt-in explícito do clima (default off) sem card do Hoje nem pré-preenchimento, ligando o repositório ao consentimento real e apagando o cache ao desligar/reset.
+
+### Concluído
+
+- **Preferência:** `WeatherOptInStore` (`SharedPreferences` `meucoach_weather`, default off) implementa `WeatherSettings` e expõe `enabled` como `StateFlow`; o valor vale no processo e persiste entre aberturas. O `DataResetCoordinator` limpa a preferência no “apagar tudo”.
+- **ViewModel:** `DataManagementViewModel` combina lixeira, perfil e opt-in; `setWeatherEnabled` liga/desliga, recusa ligar sem cidade/coordenadas e, ao desligar, chama `WeatherRepository.clear()` em `Dispatchers.IO`; ligar não faz chamada de rede (o primeiro refresh é A6). Falha na limpeza vira mensagem sem reativar o consentimento.
+- **UI:** card “Clima local (Open-Meteo)” em Dados e privacidade com copy do plano, switch default off, CTA “Escolha sua cidade” (abre a edição do perfil) quando falta cidade, cidade atual, atribuição “Dados do tempo por Open-Meteo.com (CC BY 4.0)” com link para a licença e link para o guia “Dados e privacidade”; switch com content description para TalkBack; o guia de dados ganhou a frase do clima.
+- **Testes:** `WeatherOptInStoreTest` (default, persistência e reset), `DataManagementViewModelTest` (off por default, ligar sem fetch, desligar apaga cache, recusa sem cidade), `DataManagementScreenTest` (toggle, CTA, atribuição e TalkBack), `DataResetCoordinatorTest` (reset limpa a preferência) e goldens `data-management-{dark,light}` regravados. A suíte completa do app segue verde.
+- **Gates:** `:app:testDebugUnitTest`, `:app:assembleDebug`, `spotlessCheck`, `check`, `koverVerify`, `recordRoborazziDebug`/`verifyRoborazziDebug` (Dados e Guia) verdes no worktree isolado.
+- Sem dependência nova, schema, migração, motor ou ciência; `daily-prescription-v9` intacto.
+
+### Pendente
+
+- **A6:** card do Hoje com estados/atribuição; **A7:** pré-preenchimento do check-in; **A8:** export dos snapshots e validação no aparelho.
+- **P2-07b/c:** `HeatSignal` automático e calibração histórica continuam fora desta fatia.
+
+### Próximo
+
+1. A6: card do Hoje sem número falso e com fonte/hora.
+2. A7: pré-preenchimento do check-in com idade ≤6 h.
+3. A8: export/device e, só então, P2-07b.
+
+## Sessão 2026-12-05 — Coach F1c: consentimento v4, card, oferta e toggle (ADR 0078)
+
+**Objetivo:** fechar a UI da análise da última corrida — consentimento v4, card determinístico com narrativa opcional, oferta de corrida nova, análise automática com limites e integração na thread — sem schema, motor, ciência ou dependência nova.
+
+### Concluído
+
+- **Consentimento v4:** `CoachConsentStore.CONSENT_VERSION = 4`; grant v3 não cobre o payload ampliado e exige novo aceite. Convite e sheet “Como funciona” listam corridas (pace, FC, parciais), plano, prescrições, check-in, sono, RHR, HRV, SpO2, provas e guia; nome, mapa, GPS e arquivo original continuam fora. O `DataResetCoordinator` apaga também as preferências de análise nova.
+- **Card:** `CoachRunAnalysisCard` mostra o determinístico antes da rede: resumo executado, três seções (IA quando validada; fallback determinístico quando não), parciais, comparação com a prescrição, `missing` explícito e “Dados usados” expansível. Estados loading/ready/fallback/erro; ações “Ver corrida”, “Como correr hoje” e “Ajustar a semana” só quando o `suggestedAction` permite. Layout empilha em 200%, headings e `isTraversalGroup` para TalkBack.
+- **Oferta:** `CoachRunAnalysisOfferCard` para a corrida mais recente sem análise salva. O CTA abre o card determinístico até sem IA; a narrativa só é chamada com consentimento v4.
+- **Store/toggle:** `CoachNewRunStore` guarda `lastSeenActivityId`, `lastAnalyzedActivityId`, o toggle (padrão ligado nesta fase) e o contador diário. Máx. 1 por atividade, 3 tentativas automáticas por dia; sem worker e sem IA no primeiro paint sem corrida nova. O toggle vive no sheet “Como funciona” e ligá-lo analisa a oferta pendente.
+- **Thread/ViewModel:** `CoachRunAnalysisFlow` passou a publicar primeiro o determinístico e depois a narrativa; o `CoachViewModel` mantém um único `runAnalysis`, serializa chamadas com `Mutex`, reaproveita cache/dedupe e marca a atividade como analisada só quando a narrativa válida chega. O cartão aparece uma vez; resposta persistida do mesmo `inputsHash` é escondida por hash. Revogar limpa card, oferta, thread e cache e bloqueia a chamada em voo.
+- **Testes:** `CoachConsentStoreTest` (v3→v4), `CoachNewRunStoreTest` (toggle, IDs, teto diário e reset), `CoachRunAnalysisCardTest` (dados, seções, dados usados, ações, loading, fallback, erro, 200% e oferta), `CoachRunAnalysisLabelsTest` (alvo × executado, corrida livre, ausência), `CoachScreenTest` (oferta, card na thread sem duplicata e toggle) e `CoachViewModelTest` (auto, oferta, grant, toggle, limite, dedupe, retry, revogação e corrida já analisada). Goldens `coach-run-analysis-{dark,light,200-dark}.png`.
+- **Gates:** `:core:domain:test` 1.529, `:app:testDebugUnitTest` 1.988, `:app:assembleDebug`, `spotlessApply`/`spotlessKotlinCheck`, `check -x spotlessMiscCheck`, `koverVerify`, `verifyRoborazziDebug` e `-p infra/coach-proxy test` 44 verdes, executados em worktree isolado a partir do commit da F1c; sem dado real no diff.
+- Sem schema, migração, motor, ciência ou dependência nova. O fixture de `OnboardingValidatorTest` (“keeps legacy coordinates…”) foi corrigido no commit de clima `f04f18f6`; a suíte do app ficou 100% verde nesta execução.
+
+### Pendente
+
+- **F1d:** eval dos 30 cenários e validação no S24 com token, incluindo toggle ligado/desligado, falha de rede, revogação e esteira sem GPS.
+- **Decisão de fatia:** o parser reconhece “corrida de hoje/ontem” (`dayOffset`), mas a fonte ainda carrega a última corrida; honrar o dia explícito fica para a F1d/F4 se continuar no produto.
+
+### Próximo
+
+1. Pedir autorização e implementar a F1d (eval/aparelho).
+2. P2-07a A5–A8 no trabalho paralelo, sem tocar nos arquivos do Coach.
 
 ## Sessão 2026-12-05 — P2-07a A3+A4: cliente Open-Meteo e repositório cache-first
 

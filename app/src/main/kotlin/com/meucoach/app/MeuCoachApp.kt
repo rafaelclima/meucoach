@@ -270,6 +270,9 @@ private fun MainContent() {
                         onOnboardingImport = {
                             navController.navigateToTab(AppDestination.Activities.route)
                         },
+                        onActivityClick = { activityId ->
+                            navController.navigate(activityDetailRoute(activityId))
+                        },
                     )
                 }
                 composable(AppDestination.Profile.route) {

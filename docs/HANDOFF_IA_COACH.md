@@ -1,13 +1,30 @@
 # HANDOFF — IA Coach
 
-**Atualizado:** 04/12/2026 (ADR 0078: F1b de dados/contrato/proxy/ViewModel concluída; próxima fatia é a F1c)
-**Concluído:** 3.1 (proxy + opt-in + aba) · 3.2 (revisão da semana anterior) · 3.3-A (confirmação + diff + undo) · 3.3-B (intent explícito) · 3.3-C (dia inteiro/múltiplos dias) · ADR 0051 · memória em `chat_turns` (Room v22) · histórico somente leitura com apagar em bloco e individual · goldens da bar · auditoria de utilidade no aparelho · input livre (ADRs 0056/0057) · conversa aberta com fatos fechados/consentimento v2 (ADR 0063) · lembrete fiel à prescrição do dia (ADR 0064) · dossiê do último executado + allow-list do próprio dossiê (emenda ADR 0063 §6) · dia executado com a prescrição que ajustou o plano (emenda ADR 0063 §7) · Fatia 7 de documentação (timeouts reais e escopo médico fail-closed) · **aba Coach v4 (01/12/2026): abertura mínima + IA sob demanda** · **DeepSeek upstream live (01/12/2026, ADR 0073) + allow-list do rationale/fallback recolhido** · **Fase 2 (01/12/2026, ADR 0074): thread do dia + histórico por dia + contexto do dia com consentimento v3 + SMALL_TALK/ACK** · **ADR 0078 (04/12/2026): leitura ampliada, `factsUsed`, consentimento v4, análise da última corrida (F1) e decisão A (dois passes JSON na F4)** · **F1a (04/12/2026): domínio da análise da última corrida (`CoachFactPack`, `RunSplitCalculator`, `CoachRunAnalysis`, `ANALYZE_LAST_RUN`, validador ANALYSIS)** · **F1b (04/12/2026): fonte Room, `mode`/`facts`/`sections`/`factsUsed`, `SYSTEM_RUN_ANALYSIS` e `CoachRunAnalysisFlow` com cache/fallback**
-**Próxima fatia:** implementar a **F1c do ADR 0078** — `CoachConsentStore` v4 + copy, `CoachRunAnalysisCard`, `CoachRunAnalysisOfferCard`, `CoachNewRunStore` e toggle de análise automática, com testes/goldens/200%/TalkBack. Depois F1d (eval de 30 cenários e S24). Plano em `docs/PLANO_COACH_LEITURA_AMPLIADA.md`. A validação física da Fase 2 (3 turnos + reabertura) continua pendente e não deve ser marcada sem executar.
+**Atualizado:** 05/12/2026 (ADR 0078: F1c de consentimento v4, card, oferta e toggle concluída; próxima fatia é a F1d)
+**Concluído:** 3.1 (proxy + opt-in + aba) · 3.2 (revisão da semana anterior) · 3.3-A (confirmação + diff + undo) · 3.3-B (intent explícito) · 3.3-C (dia inteiro/múltiplos dias) · ADR 0051 · memória em `chat_turns` (Room v22) · histórico somente leitura com apagar em bloco e individual · goldens da bar · auditoria de utilidade no aparelho · input livre (ADRs 0056/0057) · conversa aberta com fatos fechados/consentimento v2 (ADR 0063) · lembrete fiel à prescrição do dia (ADR 0064) · dossiê do último executado + allow-list do próprio dossiê (emenda ADR 0063 §6) · dia executado com a prescrição que ajustou o plano (emenda ADR 0063 §7) · Fatia 7 de documentação (timeouts reais e escopo médico fail-closed) · **aba Coach v4 (01/12/2026): abertura mínima + IA sob demanda** · **DeepSeek upstream live (01/12/2026, ADR 0073) + allow-list do rationale/fallback recolhido** · **Fase 2 (01/12/2026, ADR 0074): thread do dia + histórico por dia + contexto do dia com consentimento v3 + SMALL_TALK/ACK** · **ADR 0078 (04/12/2026): leitura ampliada, `factsUsed`, consentimento v4, análise da última corrida (F1) e decisão A (dois passes JSON na F4)** · **F1a (04/12/2026): domínio da análise da última corrida (`CoachFactPack`, `RunSplitCalculator`, `CoachRunAnalysis`, `ANALYZE_LAST_RUN`, validador ANALYSIS)** · **F1b (04/12/2026): fonte Room, `mode`/`facts`/`sections`/`factsUsed`, `SYSTEM_RUN_ANALYSIS` e `CoachRunAnalysisFlow` com cache/fallback** · **F1c (05/12/2026): consentimento v4, `CoachRunAnalysisCard`/`CoachRunAnalysisOfferCard`, `CoachNewRunStore`, toggle de análise automática e goldens dark/light/200%**
+**Próxima fatia:** implementar a **F1d do ADR 0078** — eval dos 30 cenários e validação no S24 com token (corrida vinculada, livre, esteira, sem FC, descanso após corrida, falha de rede, revogação e toggle ligado/desligado). Plano em `docs/PLANO_COACH_LEITURA_AMPLIADA.md`. A validação física da Fase 2 (3 turnos + reabertura) continua pendente e não deve ser marcada sem executar.
 **Fonte de verdade:** `docs/PRD_IA_COACH.md` + código. Este doc é o estado operacional da feature; se divergir do código, o código vence.
 
 ---
 
-## 0.1 Estado em 04/12/2026 — F1b concluída (ADR 0078)
+## 0.1 Estado em 05/12/2026 — F1c concluída (ADR 0078)
+
+- **Consentimento:** `CoachConsentStore.CONSENT_VERSION = 4`; grant v3 não cobre o payload ampliado e exige novo aceite. A copy do convite e do sheet “Como funciona” lista corridas (pace/FC/parciais), plano, prescrições, check-in, sono, RHR, HRV, SpO2, provas e guia; nome, mapa, GPS e arquivo original continuam fora.
+- **Card:** `CoachRunAnalysisCard` mostra o lado determinístico antes de qualquer rede — resumo executado, seções (IA ou fallback determinístico), parciais, comparação ALVO × EXECUTADO, dados ausentes e “Dados usados”. Estados loading/ready/fallback/erro; ações “Ver corrida”, “Como correr hoje” e “Ajustar a semana” (só quando o `suggestedAction` seguro aparece). 200% empilha sem corte; headings e grupo de traversal para TalkBack.
+- **Oferta:** `CoachRunAnalysisOfferCard` aparece para a corrida mais recente ainda não analisada; o CTA abre o card determinístico mesmo sem IA e só chama o modelo com consentimento v4.
+- **Análise automática:** `CoachNewRunStore` guarda `lastSeenActivityId`, `lastAnalyzedActivityId`, o toggle (padrão ligado nesta fase) e o contador diário. Máx. 1 por atividade e 3 tentativas por dia; sem worker e sem chamada de IA no primeiro paint quando não há corrida nova.
+- **Thread:** o pedido explícito e a análise automática compartilham o mesmo estado/cache; o cartão aparece uma vez e a resposta persistida do mesmo `inputsHash` não é duplicada como bolhas. Revogar limpa card, oferta, thread e cache e bloqueia a chamada em voo.
+- **Testes/goldens:** consentimento v4, store, card, oferta, ViewModel (auto/oferta/toggle/limite/retry/dedupe), tela e `coach-run-analysis-{dark,light,200-dark}.png`.
+- **Sem** schema, migração, motor, ciência, dependência nova ou dado real.
+
+### Pendente
+
+- **F1d:** eval dos 30 cenários e validação no S24 com token; decidir o `dayOffset` de “corrida de hoje/ontem” antes da F4.
+- A suíte do app ficou 100% verde nesta execução após o commit de clima `f04f18f6` corrigir o fixture de `OnboardingValidatorTest`.
+
+---
+
+## 0.2 Estado em 04/12/2026 — F1b concluída (ADR 0078)
 
 - **Fonte Room:** `CoachLastRunSource`/`RoomCoachLastRunSource` leem a corrida/esteira mais recente via `CoachSignalsSource`, ignoram a lixeira, preferem a vinculada à sessão no mesmo dia, buscam a semana da corrida e devolvem `CoachRunAnalysis` sem nome/GPS/arquivo/device/timestamps UTC no pacote.
 - **Contrato:** `CoachFreeAnswerPrompt.mode/facts`; payload com `mode` e `facts`; `HttpCoachApi.parse` aceita `sections`/`factsUsed` e o formato antigo, com `IOException` para schema inválido.

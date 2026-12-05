@@ -15,27 +15,41 @@ import com.meucoach.core.domain.coach.CoachRunAnalysis
 import com.meucoach.core.domain.coach.CoachRunAnalysisCalculator
 import com.meucoach.core.domain.coach.CoachRunAnalysisPackBuilder
 import com.meucoach.core.domain.coach.CoachValidationResult
+import com.meucoach.core.domain.coach.FreeInputIntent
 import com.meucoach.core.domain.coach.FreeInputParse
 import kotlinx.coroutines.CancellationException
 import java.io.IOException
+
+/** Deterministic half of the card handed to the ViewModel before any network call. */
+internal data class CoachRunAnalysisCardData(
+    val analysis: CoachRunAnalysis,
+    val facts: List<CoachFactPack>,
+    val inputsHash: String,
+    val question: String,
+    val automatic: Boolean,
+)
 
 /** ViewModel ports the run-analysis flow needs to settle and persist a turn. */
 internal data class CoachRunAnalysisCallbacks(
     val isConsented: () -> Boolean,
     val recentTurns: suspend (String) -> List<CoachRecentTurn>,
-    val answerLocal: suspend (String, String, String) -> Unit,
-    val settle: (String, FreeAnswerUiState) -> Unit,
+    val onMissing: suspend (String?, String, Boolean) -> Unit,
+    val onDeterministic: (String?, CoachRunAnalysisCardData) -> Unit,
+    val onNarrative: (String?, String, CoachRunAnalysisNarrative) -> Unit,
+    val onError: (String?, String, Boolean) -> Unit,
 )
 
 /**
  * Structured analysis of the last finished run (ADR 0078 §6.1).
  *
  * The source reads the run, the pure calculator/pack builder produce the
- * deterministic facts, and only the model narrative is remote. The answer is
- * published and persisted only when [CoachResponseValidator.validateWithFacts]
- * accepts it; a failed or invalid narrative keeps the deterministic reading on
- * screen as an ephemeral fallback. The cache is keyed by the run, the
- * prescription version and the prompt version, never by the typed question.
+ * deterministic facts, and only the model narrative is remote. The callback
+ * order is the contract: deterministic facts first, narrative later. The
+ * narrative is published and persisted only when
+ * [CoachResponseValidator.validateWithFacts] accepts it; a failed or invalid
+ * narrative keeps the deterministic reading visible. The cache is keyed by the
+ * run, the prescription version and the prompt version, never by the typed
+ * question.
  */
 internal class CoachRunAnalysisFlow(
     private val lastRun: CoachLastRunSource,
@@ -44,18 +58,35 @@ internal class CoachRunAnalysisFlow(
     private val cache: MutableMap<String, CoachResponse>,
     private val callbacks: CoachRunAnalysisCallbacks,
 ) {
-    suspend fun answer(parsed: FreeInputParse, exchangeId: String, noRunHash: String) {
+    suspend fun analyze(parsed: FreeInputParse?, exchangeId: String?, noRunHash: String, automatic: Boolean) {
+        val question = parsed?.sanitized?.takeIf { it.isNotBlank() } ?: RUN_ANALYSIS_QUESTION
         when (val loaded = load()) {
-            LoadResult.Failed -> if (callbacks.isConsented()) {
-                callbacks.settle(exchangeId, FreeAnswerUiState.Fallback(FreeAnswerCopy.GENERIC))
-            }
-
-            LoadResult.Missing -> if (callbacks.isConsented()) {
-                callbacks.answerLocal(exchangeId, FreeAnswerCopy.NO_LAST_RUN, noRunHash)
-            }
-
-            is LoadResult.Found -> answerFound(loaded.data, parsed, exchangeId)
+            LoadResult.Failed -> callbacks.onError(exchangeId, FreeAnswerCopy.RUN_ANALYSIS_ERROR, automatic)
+            LoadResult.Missing -> callbacks.onMissing(exchangeId, noRunHash, automatic)
+            is LoadResult.Found -> analyzeFound(loaded.data, question, exchangeId, automatic)
         }
+    }
+
+    /**
+     * Retries only the narrative of the card already on screen. The deterministic
+     * data and the input hash are the same, so the request and dedupe identity
+     * cannot drift between the first attempt and the retry.
+     */
+    suspend fun retryNarrative(data: CoachRunAnalysisCardData, exchangeId: String?) {
+        if (!callbacks.isConsented()) {
+            callbacks.onNarrative(
+                exchangeId,
+                data.inputsHash,
+                CoachRunAnalysisNarrative.Fallback(FreeAnswerCopy.RUN_ANALYSIS_NO_CONSENT),
+            )
+            return
+        }
+        val cached = cache[data.inputsHash]
+        if (cached != null) {
+            callbacks.onNarrative(exchangeId, data.inputsHash, cached.narrative())
+            return
+        }
+        callbacks.onNarrative(exchangeId, data.inputsHash, requestNarrative(data))
     }
 
     private suspend fun load(): LoadResult = try {
@@ -67,68 +98,96 @@ internal class CoachRunAnalysisFlow(
         LoadResult.Failed
     }
 
-    private suspend fun answerFound(data: CoachLastRunData, parsed: FreeInputParse, exchangeId: String) {
+    private suspend fun analyzeFound(
+        data: CoachLastRunData,
+        question: String,
+        exchangeId: String?,
+        automatic: Boolean,
+    ) {
         val analysis = CoachRunAnalysisCalculator.calculate(data.toRunInput())
         val facts = listOf(CoachRunAnalysisPackBuilder.build(analysis))
-        val inputsHash = runHash(data)
-        val response = cache[inputsHash] ?: request(parsed, facts, inputsHash)
-        if (response != null) {
-            publish(response, exchangeId, inputsHash)
-        } else if (callbacks.isConsented()) {
-            callbacks.settle(exchangeId, FreeAnswerUiState.Fallback(runAnalysisFallback(analysis)))
+        val card = CoachRunAnalysisCardData(
+            analysis = analysis,
+            facts = facts,
+            inputsHash = runHash(data),
+            question = question,
+            automatic = automatic,
+        )
+        callbacks.onDeterministic(exchangeId, card)
+        if (!callbacks.isConsented()) {
+            callbacks.onNarrative(
+                exchangeId,
+                card.inputsHash,
+                CoachRunAnalysisNarrative.Fallback(FreeAnswerCopy.RUN_ANALYSIS_NO_CONSENT),
+            )
+            return
+        }
+        val cached = cache[card.inputsHash]
+        if (cached != null) {
+            callbacks.onNarrative(exchangeId, card.inputsHash, cached.narrative())
+            return
+        }
+        callbacks.onNarrative(exchangeId, card.inputsHash, requestNarrative(card))
+    }
+
+    private suspend fun requestNarrative(card: CoachRunAnalysisCardData): CoachRunAnalysisNarrative {
+        val result = request(card)
+        return when (result) {
+            is RequestResult.Valid -> result.response.narrative()
+
+            is RequestResult.Rejected -> {
+                android.util.Log.d("Coach", "run analysis rejected: ${result.reason}")
+                CoachRunAnalysisNarrative.Error(FreeAnswerCopy.RUN_ANALYSIS_REJECTED)
+            }
+
+            RequestResult.Failed -> CoachRunAnalysisNarrative.Fallback(FreeAnswerCopy.RUN_ANALYSIS_OFFLINE)
         }
     }
 
-    private suspend fun request(
-        parsed: FreeInputParse,
-        facts: List<CoachFactPack>,
-        inputsHash: String,
-    ): CoachResponse? {
-        if (!callbacks.isConsented()) return null
+    private suspend fun request(card: CoachRunAnalysisCardData): RequestResult {
+        if (!callbacks.isConsented()) return RequestResult.Failed
         return try {
             val raw = api.freeAnswer(
                 CoachFreeAnswerPrompt(
-                    inputsHash = inputsHash,
-                    intent = parsed.intent,
-                    dayOfWeek = parsed.slots.dayOfWeek,
-                    minutes = parsed.slots.minutes,
+                    inputsHash = card.inputsHash,
+                    intent = FreeInputIntent.ANALYZE_LAST_RUN,
+                    dayOfWeek = null,
+                    minutes = null,
                     allowedMinutes = emptySet(),
                     allowedPercents = emptySet(),
                     allowedDistancesKm = emptySet(),
                     allowedCounts = emptySet(),
-                    question = parsed.sanitized,
+                    question = card.question,
                     engineContext = FreeAnswerCopy.RUN_ANALYSIS_INSTRUCTION,
-                    recentTurns = callbacks.recentTurns(parsed.sanitized),
+                    recentTurns = callbacks.recentTurns(card.question),
                     mode = CoachAnswerMode.ANALYSIS,
-                    facts = facts,
+                    facts = card.facts,
                 ),
             )
-            if (!callbacks.isConsented()) return null
-            when (val validated = CoachResponseValidator.validateWithFacts(raw, facts)) {
+            if (!callbacks.isConsented()) return RequestResult.Failed
+            when (val validated = CoachResponseValidator.validateWithFacts(raw, card.facts)) {
                 is CoachValidationResult.Valid -> {
-                    cache[inputsHash] = validated.response
-                    validated.response
+                    cache[card.inputsHash] = validated.response
+                    persist(validated.response, card.inputsHash)
+                    RequestResult.Valid(validated.response)
                 }
 
-                is CoachValidationResult.Invalid -> {
-                    android.util.Log.d("Coach", "run analysis rejected: ${validated.reason}")
-                    null
-                }
+                is CoachValidationResult.Invalid -> RequestResult.Rejected(validated.reason)
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: IOException) {
             android.util.Log.d("Coach", "run analysis io: ${e.message}")
-            null
+            RequestResult.Failed
         } catch (e: Exception) {
             android.util.Log.d("Coach", "run analysis failed: ${e.message}")
-            null
+            RequestResult.Failed
         }
     }
 
-    private suspend fun publish(response: CoachResponse, exchangeId: String, inputsHash: String) {
-        val sections = response.sections.map { "${it.heading}: ${it.text}" }
+    private suspend fun persist(response: CoachResponse, inputsHash: String) {
         if (!callbacks.isConsented()) return
+        val sections = response.sections.map { "${it.heading}: ${it.text}" }
         runCatching {
             memory.recordMessage(
                 kind = CoachMessageKind.ANSWER,
@@ -140,12 +199,15 @@ internal class CoachRunAnalysisFlow(
         }.onFailure {
             android.util.Log.d("Coach", "run analysis memory failed: ${it.message}")
         }
-        if (!callbacks.isConsented()) return
-        callbacks.settle(
-            exchangeId,
-            FreeAnswerUiState.Ready(texts = listOf(response.title, response.body) + sections),
-        )
     }
+
+    private fun CoachResponse.narrative(): CoachRunAnalysisNarrative.Ready = CoachRunAnalysisNarrative.Ready(
+        title = title,
+        body = body,
+        sections = sections,
+        factsUsed = factsUsed,
+        suggestedAction = suggestedAction,
+    )
 
     private fun runHash(data: CoachLastRunData): String = listOf(
         "run",
@@ -155,17 +217,6 @@ internal class CoachRunAnalysisFlow(
         RUN_ANALYSIS_PROMPT_VERSION,
     ).joinToString("|")
 
-    private fun runAnalysisFallback(analysis: CoachRunAnalysis): String {
-        val lines = buildList {
-            analysis.wentWell.firstOrNull()?.let { add("O que foi bem: $it") }
-            analysis.watch.firstOrNull()?.let { add("O que observar: $it") }
-            analysis.applyNext.firstOrNull()?.let { add("Como aplicar: $it") }
-        }
-        if (lines.isEmpty()) return FreeAnswerCopy.RUN_ANALYSIS_FALLBACK
-        return "Não consegui abrir a análise agora. O que os dados mostram:\n\n" +
-            lines.joinToString("\n\n")
-    }
-
     private sealed interface LoadResult {
         data class Found(val data: CoachLastRunData) : LoadResult
 
@@ -173,7 +224,18 @@ internal class CoachRunAnalysisFlow(
 
         data object Failed : LoadResult
     }
+
+    private sealed interface RequestResult {
+        data class Valid(val response: CoachResponse) : RequestResult
+
+        data class Rejected(val reason: String) : RequestResult
+
+        data object Failed : RequestResult
+    }
 }
+
+/** Question used when the narrative starts from the new-run offer. */
+internal const val RUN_ANALYSIS_QUESTION = "Analise minha última corrida."
 
 /** Cache/dedupe identity of the run-analysis prompt (ADR 0078 §6.1). */
 private const val RUN_ANALYSIS_PROMPT_VERSION = "run-analysis-v1"

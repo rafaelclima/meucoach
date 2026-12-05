@@ -62,4 +62,19 @@ class CoachConsentStoreTest {
         store.grant()
         assertThat(store.isConsented()).isTrue()
     }
+
+    @Test
+    fun `a v3 consent does not cover the expanded v4 read`() {
+        assertThat(CoachConsentStore.CONSENT_VERSION).isEqualTo(4)
+        context.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean("consented", true)
+            .putInt("consentVersion", 3)
+            .apply()
+
+        assertThat(store.isConsented()).isFalse()
+
+        store.grant()
+        assertThat(store.isConsented()).isTrue()
+    }
 }
