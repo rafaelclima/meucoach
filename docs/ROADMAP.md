@@ -382,7 +382,7 @@ Fluxo completo com dados reais; 4 semanas de uso; ajuste de pesos e paces.
 
 ### P1-18 · IA Coach (fora dos ciclos 1–4)
 
-**Status:** concluído no MVP em 18/11/2026 e ampliado até 01/12/2026 (3.1 + 3.2 + 3.3-A/B/C + Room v22 + histórico + goldens da bar + input livre + conversa aberta + dossiê do executado + lembrete fiel + docs da Fatia 7 + aba Coach v4 + upstream DeepSeek + Fase 2 + Fase 3 code + Flash mantido + redeploy e validação no aparelho ok per usuário 0). **F1a do ADR 0078 (domínio da análise da última corrida) implementada em 04/12/2026; F1b–F1d pendentes.** **Pendente:** eval full de 30 cenários (parcial 3/30) e `P1-12`; nada disso é substituível por teste JVM.
+**Status:** concluído no MVP em 18/11/2026 e ampliado até 05/12/2026 (3.1 + 3.2 + 3.3-A/B/C + Room v22 + histórico + goldens da bar + input livre + conversa aberta + dossiê do executado + lembrete fiel + docs da Fatia 7 + aba Coach v4 + upstream DeepSeek + Fase 2 + Fase 3 code + Flash mantido + F1a–F1d do ADR 0078). **F1d fechou o eval dos 30 cenários (29 válidos + 1 fallback seguro) e a validação no S24.** **Pendente:** redeploy do proxy com o prompt de 450 caracteres/seção, decisão de 200% global, `P1-12` e a F2 (Como aplicar o treino).
 
 - [x] Proxy stateless no Dokploy, `X-Coach-Token`, cadeia com fallback e sem log de payload ([ADR 0051](adr/0051-ia-coach-proxy.md)).
 - [x] Aba central Coach, opt-in/revogação, explicação da semana com validação e fallback determinístico.
@@ -419,7 +419,10 @@ Fluxo completo com dados reais; 4 semanas de uso; ajuste de pesos e paces.
 - [x] Dossiê de avaliação (25/11/2026): `CoachExecution` com duração/distância/RPE/evidência e comparação determinística; `todayPrescription`/`todayExecution` no Coach; pace/FC seguem no cartão e fora da prosa. Testes de domínio, ViewModel e fonte ([ADR 0063](adr/0063-coach-open-answers.md)).
 - [x] Correção pós-aparelho do dossiê (25/11/2026): em dia de descanso, “avalie meu treino” usa a última sessão `DONE`/`CLOSED` (semana atual/anterior) e o dossiê autoriza todo número que imprime (“4 semanas”/“28 dias”); o dia executado mostra a prescrição que ajustou o plano (`<prescrito> · ajustado do plano: <original>`), o motivo e compara com a prescrição; fallback do `free-answer` não promete card. Logs/prints do aparelho reproduzidos; testes de domínio, ViewModel e fonte ([ADR 0063](adr/0063-coach-open-answers.md) §6/§7).
 - [x] Fatia 7 da documentação (26/11/2026): `PRODUCT.md` v1.3 com Coach/Story/Arte, `PRD_IA_COACH.md` com timeouts reais (decisão 8) e escopo médico fail-closed (decisão 21), `TESTING.md` com flakes/contagens e `DECISIONS.md`/`ARCHITECTURE.md` com a barra e as versões atuais. Nenhuma feature nova.
-- [x] F1a do ADR 0078 (04/12/2026): domínio da análise da última corrida (`CoachFactPack`, `RunSplitCalculator`, `CoachRunAnalysis`, pack, `ANALYZE_LAST_RUN` e validador ANALYSIS), sem schema/motor/ciência; 1.526 testes de domínio verdes. F1b–F1d pendentes.
+- [x] F1a do ADR 0078 (04/12/2026): domínio da análise da última corrida (`CoachFactPack`, `RunSplitCalculator`, `CoachRunAnalysis`, pack, `ANALYZE_LAST_RUN` e validador ANALYSIS), sem schema/motor/ciência; testes de domínio verdes.
+- [x] F1b do ADR 0078 (04/12/2026): fonte Room read-only, `mode`/`facts`/`sections`/`factsUsed`, `SYSTEM_RUN_ANALYSIS` no proxy e `CoachRunAnalysisFlow` com cache/fallback.
+- [x] F1c do ADR 0078 (05/12/2026): consentimento v4, card determinístico + oferta de corrida nova, `CoachNewRunStore`/toggle e goldens dark/light/200%.
+- [x] F1d do ADR 0078 (05/12/2026): eval dos 30 cenários (29 válidos + 1 fallback seguro; checagem de números/fatos/plano), validação no S24, `dayOffset` de hoje/ontem e correção do falso positivo de “frequência cardíaca”. Próxima: F2.
 
 **Aceite:** a IA não decide; lê e analisa fatos read-only com `factsUsed` (ADR 0078), qualquer falha cai no determinístico; memória é local, opcional, expira e nunca decide carga, pace ou plano.
 

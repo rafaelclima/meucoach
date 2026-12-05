@@ -1,6 +1,6 @@
 # Plano técnico — Coach com leitura ampliada
 
-**Versão:** 0.3 · **Data:** 04/12/2026 · **Status:** F1a (domínio) e F1b (dados/contrato/proxy/ViewModel) concluídas; F1c–F1d pendentes
+**Versão:** 0.4 · **Data:** 05/12/2026 · **Status:** F1a–F1d concluídas; próxima fatia é a F2 (Como aplicar o treino)
 **Fonte de verdade:** `docs/adr/0078-coach-read-only-data-and-open-voice.md` + código
 **Escopo da F1:** análise da última corrida com card determinístico, narrativa de IA,
 consentimento v4 e números verificados. Sem schema, sem motor, sem ciência.
@@ -601,6 +601,15 @@ DeepSeek.
 - Checagem automática: todo número da narrativa existe nos `factsUsed`; toda
   resposta `ANALYSIS` tem `factsUsed`; nenhuma resposta altera plano.
 
+**F1d (05/12/2026):** o harness `CoachF1dEvalTest` roda os 30 cenários
+sintéticos pelo parser, calculadora, pack, contrato e validador de produção.
+Resultado no proxy de produção: **29 válidos + 1 fallback seguro** (R10,
+“análise longa demais”), 0 falhas duras. Em todas as respostas válidas, todo
+número estava nos `factsUsed`; toda `ANALYSIS` citou pacote; nenhuma ação
+sugerida saiu de `NONE`/`ADJUST_WEEK`/`MISSED_SESSION`/`LESS_TIME`. O teste é
+opt-in por token (`COACH_EVAL_TOKEN`/`COACH_EVAL_TOKEN_FILE`), fica skip nos
+gates normais e grava o relatório em `app/build/coach-eval/f1d-results.md`.
+
 ### 9.5 Gates
 
 - `./gradlew :core:domain:test`
@@ -639,7 +648,7 @@ DeepSeek.
 
 ### F1c — UI e consentimento
 
-**Status:** concluída em 05/12/2026 (consentimento v4, card determinístico, oferta de corrida nova, `CoachNewRunStore`, toggle, testes/goldens dark/light/200% e integração sem duplicar a análise). A F1d segue pendente.
+**Status:** concluída em 05/12/2026 (consentimento v4, card determinístico, oferta de corrida nova, `CoachNewRunStore`, toggle, testes/goldens dark/light/200% e integração sem duplicar a análise). A F1d foi concluída na sequência (ver §9.4 e F1d).
 
 1. `CoachConsentStore` v4 + copy. ✅
 2. `CoachRunAnalysisCard` + `CoachRunAnalysisOfferCard`. ✅
@@ -649,45 +658,55 @@ DeepSeek.
 
 ### F1d — Eval e aparelho
 
-**Status:** próxima fatia.
+**Status:** concluída em 05/12/2026 (eval 29/30 válidos + 1 fallback seguro;
+validação no S24 com corrida vinculada, livre/esteira/sem FC, descanso,
+offline, revogação, toggle, “Dados usados” e fluxo de ajuste).
 
-1. Rodar os 30 cenários.
+1. Rodar os 30 cenários. ✅
 2. Instalar com token e validar no S24:
-   - corrida vinculada;
-   - corrida livre;
-   - esteira sem GPS;
-   - sem FC;
-   - dia de descanso após corrida;
-   - falha de rede/fallback;
-   - revogação;
-   - análise automática ligada/desligada.
-3. Atualizar `PROGRESS.md` e este plano com os resultados.
+   - corrida vinculada; ✅
+   - corrida livre; ✅
+   - esteira sem GPS; ✅
+   - sem FC; ✅
+   - dia de descanso após corrida; ✅
+   - falha de rede/fallback; ✅
+   - revogação; ✅
+   - análise automática ligada/desligada. ✅
+3. Atualizar `PROGRESS.md` e este plano com os resultados. ✅
 
-**Decisão pendente da F1c:** o parser reconhece “corrida de hoje/ontem”
-(`dayOffset`), mas a fonte ainda carrega a última corrida; honrar o dia explícito
-fica para a F1d/F4 se continuar no produto.
+**Decisão do `dayOffset` (F1d):** honrado para hoje/ontem.
+`CoachLastRunSource.load(dayOffset)` filtra a corrida pela data local e devolve
+`null` quando o dia não tem corrida, em vez de cair na mais recente. Oferta e
+análise automática continuam usando a última corrida; data de calendário
+explícita permanece fora da F1 (F4, se entrar no produto).
+
+**Pendências registradas:** redeploy do proxy com o prompt de 450
+caracteres/seção; 200% global (barra de ações rápidas/labels da nav) no
+aparelho; TalkBack físico não executado por decisão do usuário.
 
 ---
 
 ## 11. Critérios de aceite da F1
 
-- [ ] “Analise minha última corrida” retorna card + narrativa com dados reais
+- [x] “Analise minha última corrida” retorna card + narrativa com dados reais
       da corrida.
-- [ ] Todo número da narrativa existe nos pacotes citados em `factsUsed`.
-- [ ] Pace/FC aparecem como alvo ou executado, sem ambiguidade.
-- [ ] Corrida livre não inventa comparação; dia sem corrida não inventa
+- [x] Todo número da narrativa existe nos pacotes citados em `factsUsed`.
+- [x] Pace/FC aparecem como alvo ou executado, sem ambiguidade.
+- [x] Corrida livre não inventa comparação; dia sem corrida não inventa
       corrida.
-- [ ] Esteira sem GPS funciona; ausência de FC é declarada.
-- [ ] O card determinístico aparece mesmo com proxy desligado/offline.
-- [ ] Nenhum caminho altera plano, carga, pace ou conclusão.
-- [ ] “Ajustar a semana” abre o fluxo existente com confirmação/undo.
-- [ ] Consentimento v4 cobre os dados; v3 exige novo aceite; revogar apaga a
+- [x] Esteira sem GPS funciona; ausência de FC é declarada.
+- [x] O card determinístico aparece mesmo com proxy desligado/offline.
+- [x] Nenhum caminho altera plano, carga, pace ou conclusão.
+- [x] “Ajustar a semana” abre o fluxo existente com confirmação/undo (a ação
+      do card só aparece quando a narrativa sugere `ADJUST_WEEK`; o fluxo foi
+      validado pelo caminho existente).
+- [x] Consentimento v4 cobre os dados; v3 exige novo aceite; revogar apaga a
       thread e bloqueia chamadas.
-- [ ] Nome, GPS, arquivo bruto e timestamps UTC exatos continuam fora do
+- [x] Nome, GPS, arquivo bruto e timestamps UTC exatos continuam fora do
       payload.
-- [ ] Oferta de corrida nova aparece; análise automática respeita o toggle e
+- [x] Oferta de corrida nova aparece; análise automática respeita o toggle e
       os limites (1/atividade, 3/dia).
-- [ ] Gates verdes; nenhum dado real no diff.
+- [x] Gates verdes; nenhum dado real no diff.
 
 ---
 

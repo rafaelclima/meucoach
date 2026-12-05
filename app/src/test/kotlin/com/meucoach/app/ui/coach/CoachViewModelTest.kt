@@ -139,6 +139,7 @@ class CoachViewModelTest {
     private lateinit var guards: MutableStateFlow<CoachGuardsContext>
     private lateinit var progress: MutableStateFlow<CoachProgressContext>
     private lateinit var lastRun: MutableStateFlow<CoachLastRunData?>
+    private var requestedDayOffset: Int? = null
     private lateinit var database: MeuCoachDatabase
     private lateinit var memory: CoachMemoryRepository
     private lateinit var profiles: ProfileRepository
@@ -263,7 +264,10 @@ class CoachViewModelTest {
                     override fun observeProgress() = progress
                 },
                 lastRun = object : CoachLastRunSource {
-                    override suspend fun load() = lastRun.value
+                    override suspend fun load(dayOffset: Int?): CoachLastRunData? {
+                        requestedDayOffset = dayOffset
+                        return lastRun.value
+                    }
                 },
             ),
             api = api,
@@ -2245,6 +2249,19 @@ class CoachViewModelTest {
             .filter { it.origin == ChatTurn.Origin.ANSWER }
         assertThat(answers).hasSize(1)
         assertThat(answers.single().inputsHash).startsWith("run|run-1|")
+    }
+
+    @Test
+    fun `analise de ontem passa o dayOffset para a fonte`(): Unit = runBlocking {
+        consent.grant()
+        newRuns.setAutoAnalyzeRuns(false)
+        lastRun.value = lastRunData()
+        val vm = viewModel(FakeCoachApi(validRunAnalysis()))
+        vm.sendFreeText("analisa a corrida de ontem")
+
+        awaitRunAnalysis(vm)
+
+        assertThat(requestedDayOffset).isEqualTo(-1)
     }
 
     @Test

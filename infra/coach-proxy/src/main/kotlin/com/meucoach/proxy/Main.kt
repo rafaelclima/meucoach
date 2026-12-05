@@ -455,7 +455,7 @@ private const val SYSTEM_RUN_ANALYSIS =
         "Estrutura: title curto, body com o resumo da corrida, sections com exatamente os títulos " +
         "\"O que foi bem\", \"O que observar\" e \"Como aplicar\", factsUsed com os IDs citados e " +
         "suggestedAction NONE ou ADJUST_WEEK. " +
-        "Máximo 2.500 caracteres no total e 600 por seção. " +
+        "Máximo 2.500 caracteres no total e 450 por seção (o app corta acima de 600). Seja conciso. " +
         "Responda em JSON {\"title\":\"string\",\"body\":\"string\",\"sections\":" +
         "[{\"heading\":\"string\",\"text\":\"string\"}],\"factsUsed\":[\"id\"],\"suggestedAction\":\"NONE\"}. " +
         "title, body, heading e text devem ser strings; factsUsed deve conter apenas IDs que existem em `facts`."

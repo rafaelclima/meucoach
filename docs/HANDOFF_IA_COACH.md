@@ -1,13 +1,26 @@
 # HANDOFF — IA Coach
 
-**Atualizado:** 05/12/2026 (ADR 0078: F1c de consentimento v4, card, oferta e toggle concluída; próxima fatia é a F1d)
-**Concluído:** 3.1 (proxy + opt-in + aba) · 3.2 (revisão da semana anterior) · 3.3-A (confirmação + diff + undo) · 3.3-B (intent explícito) · 3.3-C (dia inteiro/múltiplos dias) · ADR 0051 · memória em `chat_turns` (Room v22) · histórico somente leitura com apagar em bloco e individual · goldens da bar · auditoria de utilidade no aparelho · input livre (ADRs 0056/0057) · conversa aberta com fatos fechados/consentimento v2 (ADR 0063) · lembrete fiel à prescrição do dia (ADR 0064) · dossiê do último executado + allow-list do próprio dossiê (emenda ADR 0063 §6) · dia executado com a prescrição que ajustou o plano (emenda ADR 0063 §7) · Fatia 7 de documentação (timeouts reais e escopo médico fail-closed) · **aba Coach v4 (01/12/2026): abertura mínima + IA sob demanda** · **DeepSeek upstream live (01/12/2026, ADR 0073) + allow-list do rationale/fallback recolhido** · **Fase 2 (01/12/2026, ADR 0074): thread do dia + histórico por dia + contexto do dia com consentimento v3 + SMALL_TALK/ACK** · **ADR 0078 (04/12/2026): leitura ampliada, `factsUsed`, consentimento v4, análise da última corrida (F1) e decisão A (dois passes JSON na F4)** · **F1a (04/12/2026): domínio da análise da última corrida (`CoachFactPack`, `RunSplitCalculator`, `CoachRunAnalysis`, `ANALYZE_LAST_RUN`, validador ANALYSIS)** · **F1b (04/12/2026): fonte Room, `mode`/`facts`/`sections`/`factsUsed`, `SYSTEM_RUN_ANALYSIS` e `CoachRunAnalysisFlow` com cache/fallback** · **F1c (05/12/2026): consentimento v4, `CoachRunAnalysisCard`/`CoachRunAnalysisOfferCard`, `CoachNewRunStore`, toggle de análise automática e goldens dark/light/200%**
-**Próxima fatia:** implementar a **F1d do ADR 0078** — eval dos 30 cenários e validação no S24 com token (corrida vinculada, livre, esteira, sem FC, descanso após corrida, falha de rede, revogação e toggle ligado/desligado). Plano em `docs/PLANO_COACH_LEITURA_AMPLIADA.md`. A validação física da Fase 2 (3 turnos + reabertura) continua pendente e não deve ser marcada sem executar.
+**Atualizado:** 05/12/2026 (ADR 0078: F1d de eval dos 30 cenários e validação no S24 concluída; próxima fatia é a F2)
+**Concluído:** 3.1 (proxy + opt-in + aba) · 3.2 (revisão da semana anterior) · 3.3-A (confirmação + diff + undo) · 3.3-B (intent explícito) · 3.3-C (dia inteiro/múltiplos dias) · ADR 0051 · memória em `chat_turns` (Room v22) · histórico somente leitura com apagar em bloco e individual · goldens da bar · auditoria de utilidade no aparelho · input livre (ADRs 0056/0057) · conversa aberta com fatos fechados/consentimento v2 (ADR 0063) · lembrete fiel à prescrição do dia (ADR 0064) · dossiê do último executado + allow-list do próprio dossiê (emenda ADR 0063 §6) · dia executado com a prescrição que ajustou o plano (emenda ADR 0063 §7) · Fatia 7 de documentação (timeouts reais e escopo médico fail-closed) · **aba Coach v4 (01/12/2026): abertura mínima + IA sob demanda** · **DeepSeek upstream live (01/12/2026, ADR 0073) + allow-list do rationale/fallback recolhido** · **Fase 2 (01/12/2026, ADR 0074): thread do dia + histórico por dia + contexto do dia com consentimento v3 + SMALL_TALK/ACK** · **ADR 0078 (04/12/2026): leitura ampliada, `factsUsed`, consentimento v4, análise da última corrida (F1) e decisão A (dois passes JSON na F4)** · **F1a (04/12/2026): domínio da análise da última corrida (`CoachFactPack`, `RunSplitCalculator`, `CoachRunAnalysis`, `ANALYZE_LAST_RUN`, validador ANALYSIS)** · **F1b (04/12/2026): fonte Room, `mode`/`facts`/`sections`/`factsUsed`, `SYSTEM_RUN_ANALYSIS` e `CoachRunAnalysisFlow` com cache/fallback** · **F1c (05/12/2026): consentimento v4, `CoachRunAnalysisCard`/`CoachRunAnalysisOfferCard`, `CoachNewRunStore`, toggle de análise automática e goldens dark/light/200%** · **F1d (05/12/2026): eval dos 30 cenários (29 válidos + 1 fallback seguro), validação no S24, `dayOffset` de hoje/ontem e correção do falso positivo de “frequência cardíaca”**
+**Próxima fatia:** implementar a **F2 do ADR 0078 — Como aplicar o treino** (briefing + prescrição + alvos + comparação + dicas de execução dentro da estrutura prescrita, sem nova autoridade de treino). Antes, redeploy do proxy com o prompt de 450 caracteres/seção. A validação física da Fase 2 (3 turnos + reabertura) continua pendente e não deve ser marcada sem executar.
 **Fonte de verdade:** `docs/PRD_IA_COACH.md` + código. Este doc é o estado operacional da feature; se divergir do código, o código vence.
 
 ---
 
-## 0.1 Estado em 05/12/2026 — F1c concluída (ADR 0078)
+## 0.1 Estado em 05/12/2026 — F1d concluída (ADR 0078)
+
+- **Eval:** `CoachF1dEvalTest` opt-in (token por env/arquivo) roda os 30 cenários sintéticos pelo parser, calculadora, pack, contrato e validador de produção. Resultado: **29/30 narrativas válidas, 1 fallback seguro** (R10 “análise longa demais”), 0 falhas duras; todo número válido estava nos `factsUsed`, toda `ANALYSIS` citou pacote e nenhuma resposta alterou plano.
+- **Validador:** `ANALYSIS` exige `factsUsed` sempre; “frequência cardíaca” deixou de casar com o léxico médico, enquanto condição cardíaca real continua barrada. Testes de regressão em `CoachAnalysisValidatorTest` e `CoachFreeAnswerValidatorTest`.
+- **Prompt:** `SYSTEM_RUN_ANALYSIS` pede 450 caracteres/seção (buffer sob 600) e concisão; o proxy de produção ainda roda o prompt anterior até o redeploy.
+- **`dayOffset`:** `CoachLastRunSource.load(dayOffset)` honra hoje/ontem e retorna `null` quando o dia não tem corrida, em vez de analisar a mais recente; data de calendário explícita segue fora da F1. Oferta/análise automática continuam na última corrida.
+- **Aparelho:** corrida vinculada, corrida livre/esteira sem GPS e sem FC, dia de descanso, offline/fallback, revogação, reconsentimento v4, toggle de análise automática, “Dados usados”, ajuste com “Desfazer/Ver o que mudou”. Dados reais restaurados do backup ao final.
+- **200%:** golden do card verde; no aparelho com fonte 2.0, a barra global de ações rápidas e os labels da nav cortam (achado global, fora do card). TalkBack físico não executado por decisão do usuário.
+- **Gates:** domínio **1.532**, app **2.000** (1 skip sem token; inclui o A5 do clima), proxy **44**, `assembleDebug`, `spotlessKotlinCheck`, `check -x spotlessMiscCheck`, `koverVerify` e `verifyRoborazziDebug` do card verdes.
+- **Pendente:** redeploy do proxy; decidir correção de 200% global; F2.
+
+---
+
+## 0.2 Estado em 05/12/2026 — F1c concluída (ADR 0078)
 
 - **Consentimento:** `CoachConsentStore.CONSENT_VERSION = 4`; grant v3 não cobre o payload ampliado e exige novo aceite. A copy do convite e do sheet “Como funciona” lista corridas (pace/FC/parciais), plano, prescrições, check-in, sono, RHR, HRV, SpO2, provas e guia; nome, mapa, GPS e arquivo original continuam fora.
 - **Card:** `CoachRunAnalysisCard` mostra o lado determinístico antes de qualquer rede — resumo executado, seções (IA ou fallback determinístico), parciais, comparação ALVO × EXECUTADO, dados ausentes e “Dados usados”. Estados loading/ready/fallback/erro; ações “Ver corrida”, “Como correr hoje” e “Ajustar a semana” (só quando o `suggestedAction` seguro aparece). 200% empilha sem corte; headings e grupo de traversal para TalkBack.
@@ -24,7 +37,7 @@
 
 ---
 
-## 0.2 Estado em 04/12/2026 — F1b concluída (ADR 0078)
+## 0.3 Estado em 04/12/2026 — F1b concluída (ADR 0078)
 
 - **Fonte Room:** `CoachLastRunSource`/`RoomCoachLastRunSource` leem a corrida/esteira mais recente via `CoachSignalsSource`, ignoram a lixeira, preferem a vinculada à sessão no mesmo dia, buscam a semana da corrida e devolvem `CoachRunAnalysis` sem nome/GPS/arquivo/device/timestamps UTC no pacote.
 - **Contrato:** `CoachFreeAnswerPrompt.mode/facts`; payload com `mode` e `facts`; `HttpCoachApi.parse` aceita `sections`/`factsUsed` e o formato antigo, com `IOException` para schema inválido.
@@ -35,7 +48,7 @@
 
 ---
 
-## 0. Estado em 26/11/2026
+## 0.4 Estado em 26/11/2026
 
 - **Docs reconciliados:** `PRD_IA_COACH.md` v0.2 com decisão 8 (45/25 s no app; 18/20 s no proxy), decisão 21 (CTA de check-in/avaliação, fail-closed) e §10 em `chat_turns` v22. `PRODUCT.md` v1.3, `ROADMAP.md`, `TESTING.md`, `DECISIONS.md` e `ARCHITECTURE.md` apontam para o código/teste correspondente.
 - **Sem pendência funcional sem token:** a feature está encerrada no MVP; o que falta é operacional (redeploy) e físico (aparelho).
@@ -48,12 +61,12 @@
 
 Prompt para colar no início da sessão:
 
-> Continue o MeuCoach pela feature IA Coach, agora na **F1c do ADR 0078** (card, consentimento v4, oferta e toggle). Leia `AGENTS.md`, `docs/PROGRESS.md` (topo: Coach F1b), `docs/adr/0078-coach-read-only-data-and-open-voice.md`, `docs/PLANO_COACH_LEITURA_AMPLIADA.md` (§8 e F1c), `docs/PRD_IA_COACH.md` §11, `docs/PRD_COACH_CHAT.md` §3/§10 e este handoff. A F1b está concluída: fonte Room, `mode`/`facts`/`sections`/`factsUsed`, `SYSTEM_RUN_ANALYSIS` e `CoachRunAnalysisFlow` com cache/fallback. O próximo trabalho é a **F1c**: `CoachConsentStore` v4 + copy, `CoachRunAnalysisCard`/`CoachRunAnalysisOfferCard`, `CoachNewRunStore` + toggle de análise automática, testes/goldens/200%/TalkBack. Depois F1d (30 cenários + S24). Antes de codar, confirme `git status`, leia os docs e rode os gates do AGENTS.md. A suíte completa do app tem 1 falha conhecida e alheia em `OnboardingValidatorTest` (clima, commit `ab80596`); não a atribua ao Coach.
+> Continue o MeuCoach pela feature IA Coach, agora na **F2 do ADR 0078** (Como aplicar o treino). Leia `AGENTS.md`, `docs/PROGRESS.md` (topo: Coach F1d), `docs/adr/0078-coach-read-only-data-and-open-voice.md`, `docs/PLANO_COACH_LEITURA_AMPLIADA.md` (§9.4, F1d e critérios), `docs/PRD_IA_COACH.md` §11, `docs/PRD_COACH_CHAT.md` §3/§10 e este handoff. A F1d está concluída: eval 29/30 válidos + 1 fallback seguro, validação no S24, `dayOffset` de hoje/ontem e correção do falso positivo de “frequência cardíaca”. Antes da F2, o proxy precisa de redeploy com o prompt de 450 caracteres/seção; o R10 caiu no fallback seguro com o prompt antigo. A F2 deve reutilizar o briefing/prescrição/alvos existentes, sem nova autoridade de treino. Antes de codar, confirme `git status`, leia os docs e rode os gates do AGENTS.md. A suíte do app está verde (1 skip do eval sem token).
 
 Ordem de leitura:
 
 1. `AGENTS.md` — regras invioláveis.
-2. `docs/PROGRESS.md` — topo: **Fatia 7 da documentação**; a sessão 3.3-B fica no histórico.
+2. `docs/PROGRESS.md` — topo: **Coach F1d**; as sessões 3.3-B e anteriores ficam no histórico.
 3. `docs/PRD_IA_COACH.md` — decisões travadas, escopo, guardrails.
 4. Este handoff — estado e próxima fatia.
 5. `docs/adr/0051-ia-coach-proxy.md` — por que existe proxy e o que ele não faz.

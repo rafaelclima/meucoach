@@ -119,7 +119,6 @@ object CoachResponseValidator {
                 "anti-inflamat",
                 "arritmia",
                 "palpit",
-                "cardiac",
                 "cardiopat",
                 "infarto",
                 "avc",
@@ -132,6 +131,13 @@ object CoachResponseValidator {
                 "sem ar" to Regex("""\bsem ar\b"""),
                 "nao consigo respirar" to Regex("""\bnao consigo respirar\b"""),
                 "aperto no peito" to Regex("""\b(aperto|apertou|apertando|peso|queimacao)\b.*\bpeito\b"""),
+                // "frequência cardíaca" is ordinary training vocabulary; only
+                // an actual cardiac condition/diagnosis is out of scope.
+                "problema cardiaco" to Regex("""\bproblema cardiac"""),
+                "doenca cardiaca" to Regex("""\bdoenca cardi"""),
+                "condicao cardiaca" to Regex("""\bcondicao cardi"""),
+                "insuficiencia cardiaca" to Regex("""\binsuficiencia cardi"""),
+                "ataque cardiaco" to Regex("""\bataque cardi"""),
             )
     private val memoryPromises =
         listOf("vou lembrar", "nao vou esquecer", "anotei", "memorizei", "jamais esqueco")
@@ -223,7 +229,7 @@ object CoachResponseValidator {
         requiredFieldsReason(raw),
         lengthReason(raw, mode),
         actionReason(action),
-        factsReason(raw, prose, mode, factsUsed, knownFactIds),
+        factsReason(raw, mode, factsUsed, knownFactIds),
         analysisScopeReason(prose, mode),
     ).firstOrNull()
 
@@ -244,7 +250,6 @@ object CoachResponseValidator {
 
     private fun factsReason(
         raw: CoachRawResponse,
-        prose: String,
         mode: CoachAnswerMode,
         factsUsed: List<String>,
         knownFactIds: Set<String>,
@@ -254,8 +259,8 @@ object CoachResponseValidator {
             "factsUsed contém id vazio".takeIf { raw.factsUsed.any { it.isBlank() } },
             "Análise cita fatos demais".takeIf { factsUsed.size > MAX_FACTS_USED },
             unknown?.let { "Análise cita fato desconhecido: $it" },
-            "Análise com número pessoal exige factsUsed".takeIf {
-                mode == CoachAnswerMode.ANALYSIS && factsUsed.isEmpty() && containsNumber(prose)
+            "Análise exige factsUsed".takeIf {
+                mode == CoachAnswerMode.ANALYSIS && factsUsed.isEmpty()
             },
         ).firstOrNull()
     }
@@ -314,8 +319,6 @@ object CoachResponseValidator {
         }
         return null
     }
-
-    private fun containsNumber(text: String): Boolean = CoachNumberPatterns.bareNumber.containsMatchIn(text)
 
     private fun freeAnswerReason(normalized: String): String? {
         val prescribes = prescriptionVerbs.any { (_, pattern) -> pattern.containsMatchIn(normalized) } &&

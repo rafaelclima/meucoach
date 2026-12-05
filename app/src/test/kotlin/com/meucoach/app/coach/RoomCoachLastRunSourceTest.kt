@@ -155,6 +155,24 @@ class RoomCoachLastRunSourceTest {
     }
 
     @Test
+    fun `honors yesterday offset even when a newer run exists today`(): Unit = runBlocking {
+        val yesterday = saveRun(start = "2026-11-17T10:00:00Z")
+        saveRun(start = "2026-11-18T10:00:00Z")
+
+        val data = source.load(dayOffset = -1)
+
+        assertThat(data?.activity?.id).isEqualTo(yesterday)
+        assertThat(data?.localDate).isEqualTo(LocalDate.of(2026, 11, 17))
+    }
+
+    @Test
+    fun `a requested day without a run stays missing instead of falling back`(): Unit = runBlocking {
+        saveRun(start = "2026-11-18T10:00:00Z")
+
+        assertThat(source.load(dayOffset = -1)).isNull()
+    }
+
+    @Test
     fun `a run without a session is a free run`(): Unit = runBlocking {
         saveRun(start = "2026-11-17T10:00:00Z")
 

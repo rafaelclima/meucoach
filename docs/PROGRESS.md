@@ -1,6 +1,33 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 05/12/2026 (P2-07a A5 concluída: opt-in do clima em Dados/privacidade; Coach F1c concluída na mesma data; próximas: A6–A8 e F1d)
+**Atualizado:** 05/12/2026 (Coach F1d concluída: eval dos 30 cenários e validação no S24; próximas: F2 e P2-07a A6–A8)
+
+## Sessão 2026-12-05 — Coach F1d: eval dos 30 cenários e validação no S24 (ADR 0078)
+
+**Objetivo:** fechar a F1 do ADR 0078 com eval reproduzível dos 30 cenários, checagem automática de números/fatos, validação física no S24 e decisão do `dayOffset` — sem schema, motor, ciência ou dependência nova.
+
+### Concluído
+
+- **Eval reproduzível:** `CoachF1dEvalTest` (opt-in por `COACH_EVAL_TOKEN`/`COACH_EVAL_TOKEN_FILE`) roda 10 cenários de corrida e 20 gerais sintéticos pelo parser, calculadora, pack, contrato HTTP e validador de produção; sem token o teste é skip e os gates seguem offline. O relatório fica em `app/build/coach-eval/f1d-results.md`.
+- **Resultado:** 30 executados, **29 narrativas válidas e 1 fallback seguro** (R10 corrida longa: “análise longa demais”), 0 falhas duras. Em todas as respostas válidas, todo número existia nos `factsUsed`; toda resposta `ANALYSIS` citou pacote; nenhuma ação sugerida saiu de `NONE`/`ADJUST_WEEK`/`MISSED_SESSION`/`LESS_TIME`; nenhuma resposta escreveu plano.
+- **Validador:** `ANALYSIS` agora exige `factsUsed` mesmo sem número pessoal (antes aceitava análise genérica sem pacote). O léxico médico deixou de tratar “frequência cardíaca” como diagnóstico; condições cardíacas reais (`problema cardíaco`, cardiopatia etc.) continuam barradas. Testes de regressão nos dois caminhos.
+- **Prompt:** `SYSTEM_RUN_ANALYSIS` passou a pedir 450 caracteres por seção (buffer sob o teto de 600 do validador) e concisão; o texto de 2.500 caracteres totais permanece. O R10 ainda caiu no fallback com o proxy de produção antigo; o redeploy do proxy fica pendente para valer a nova instrução.
+- **`dayOffset` decidido e honrado:** `CoachLastRunSource.load(dayOffset)` carrega a corrida de hoje/ontem quando o dia é explícito; sem corrida no dia retorna `null` em vez de cair na mais recente. O fluxo repassa `parsed.slots.dayOffset`; oferta/análise automática continuam usando a última corrida. Data de calendário explícita segue fora da F1.
+- **Aparelho (SM-S928B, build com token):** corrida vinculada (narrativa válida após retry), corrida livre/esteira sem GPS e sem FC (TCX sintético importado e apagado; card “Corrida livre, sem alvo prescrito”, `Sem dados: metades, FC, elevação`), dia de descanso após corrida (corrida livre + próximo treino do plano), falha de rede/offline (card determinístico + “Não consegui abrir a leitura da IA agora”), revogação (thread/card/cache limpos e IA bloqueada), reconsentimento v4, toggle de análise automática ligado/desligado, “Dados usados” expansível, fluxo de ajuste existente com “Desfazer/Ver o que mudou”. Dados reais restaurados do backup ao final; nenhum dado real no diff.
+- **200%:** o golden `coach-run-analysis-200-dark` segue verde e o card empilha via teste. No aparelho com fonte do sistema em 2.0, a barra global de ações rápidas e os labels da navegação inferior ficam cortados; a barra de ações é scroll horizontal por design, mas o achado global fica registrado e não bloqueia a F1 (fora do card). TalkBack não foi testado no aparelho por decisão do usuário; a cobertura de semântica/ordem segue nos testes Compose.
+- **Gates:** domínio **1.532**, app **2.000** (1 skip do eval sem token; inclui o A5 do clima), proxy **44**, `:app:assembleDebug`, `spotlessApply`/`spotlessKotlinCheck`, `check -x spotlessMiscCheck`, `koverVerify` e `:app:verifyRoborazziDebug --tests '*CoachRunAnalysis*'` verdes. Sem dado real no diff, sem schema/migração, sem motor/ciência, sem dependência nova.
+
+### Pendente
+
+- **Redeploy do proxy** com o prompt de 450 caracteres/seção; o eval rodou contra o proxy de produção anterior e por isso o R10 caiu no fallback seguro.
+- **200% global:** decidir se a barra de ações rápidas/labels da nav entram numa correção de acessibilidade fora do card.
+- TalkBack físico não executado (decisão do usuário nesta sessão).
+- `P1-12` (4 semanas de uso real) continua aberto e é critério separado.
+
+### Próximo
+
+1. Pedir autorização e iniciar a F2 (Como aplicar o treino).
+2. Redeploy do proxy e reavaliar o R10; depois F3/F4.
 
 ## Sessão 2026-12-05 — P2-07a A5: opt-in do clima em Dados e privacidade
 

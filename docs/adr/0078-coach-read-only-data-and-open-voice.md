@@ -1,6 +1,6 @@
 # ADR 0078 — Coach com leitura ampliada e fala livre
 
-**Status:** Aceito em 04/12/2026; implementação F1a–F1c concluída em 04–05/12/2026, com a F1d (eval/aparelho) pendente.
+**Status:** Aceito em 04/12/2026; implementação F1a–F1d concluída em 04–05/12/2026. A F1d fechou o eval dos 30 cenários (29 válidos + 1 fallback seguro) e a validação no S24; próxima fatia é a F2 (Como aplicar o treino).
 **Data:** 2026-12-04
 **Escopo:** `core:domain/coach` (pacotes de fatos, análise, validador),
 `core:data/coach` (payload/API), `app/coach` (fontes somente leitura),

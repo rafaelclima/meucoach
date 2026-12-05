@@ -79,6 +79,15 @@ class CoachAnalysisValidatorTest {
     }
 
     @Test
+    fun `frequency cardíaca is training vocabulary, not a medical refusal`() {
+        val result = validate(
+            analysis(body = "Sua frequência cardíaca média foi 152 bpm e ficou estável."),
+        )
+
+        assertThat(result).isInstanceOf(CoachValidationResult.Valid::class.java)
+    }
+
+    @Test
     fun `rejects heart rate that is not in the cited facts`() {
         val result = validate(analysis(body = "Sua FC média foi 160 bpm."))
 
@@ -104,10 +113,11 @@ class CoachAnalysisValidatorTest {
     }
 
     @Test
-    fun `accepts an analysis without numbers and without factsUsed`() {
+    fun `rejects any analysis without factsUsed even without personal numbers`() {
         val result = validate(analysis(factsUsed = emptyList()))
 
-        assertThat(result).isInstanceOf(CoachValidationResult.Valid::class.java)
+        assertThat(result).isInstanceOf(CoachValidationResult.Invalid::class.java)
+        assertThat((result as CoachValidationResult.Invalid).reason).contains("factsUsed")
     }
 
     @Test
