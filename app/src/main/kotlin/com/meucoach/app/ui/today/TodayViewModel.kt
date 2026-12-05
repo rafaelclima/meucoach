@@ -25,11 +25,10 @@ import com.meucoach.app.health.HealthSyncCoordinator
 import com.meucoach.app.health.HealthSyncGate
 import com.meucoach.app.time.TimeProvider
 import com.meucoach.app.time.weekStart
-import com.meucoach.app.ui.activities.formatDateTime
 import com.meucoach.app.ui.activities.formatDistance
 import com.meucoach.app.ui.activities.formatDuration
 import com.meucoach.app.ui.activities.paceLabel
-import com.meucoach.app.ui.activities.sportLabel
+import com.meucoach.app.weather.TreadmillHeatOverrideStore
 import com.meucoach.core.data.db.entity.plannedSessionId
 import com.meucoach.core.data.repository.ActivityRepository
 import com.meucoach.core.data.repository.CheckInRepository
@@ -78,7 +77,7 @@ import com.meucoach.core.model.DailyMetrics
 import com.meucoach.core.model.RaceEvent
 import com.meucoach.core.model.RaceStatus
 import com.meucoach.core.model.SessionExecution
-import com.meucoach.core.model.Sport
+import com.meucoach.core.model.WeatherHeat
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -124,6 +123,13 @@ private data class ResolvedDay(
     val dataGate: HealthSyncGate,
 )
 
+/** Weather and modality inputs that can change the day without a plan reload. */
+private data class DayOverrides(
+    val resolved: ResolvedDay,
+    val weather: TodayWeatherContext,
+    val treadmillDate: LocalDate?,
+)
+
 @Suppress("LongParameterList") // Today's aggregate ViewModel; grouping dependencies is a separate refactor.
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
@@ -144,6 +150,7 @@ class TodayViewModel @Inject constructor(
     private val upgradeWeekOnOpening: UpgradeWeekOnOpening,
     private val prescriptionRepository: DailyPrescriptionRepository,
     private val todayWeather: TodayWeatherState,
+    private val treadmillHeatOverride: TreadmillHeatOverrideStore,
 ) : ViewModel() {
     private val planGenerator = WeeklyPlanGenerator()
     private val previewGenerator = TodayPreviewGenerator()
@@ -207,6 +214,10 @@ class TodayViewModel @Inject constructor(
     private val weatherState = todayWeather.observe(
         profiles = profileRepository.observeProfile(),
         today = timeProvider.today,
+    ).stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+        initialValue = TodayWeatherContext(ui = null, forecastHeat = null),
     )
 
     /**
@@ -335,162 +346,182 @@ class TodayViewModel @Inject constructor(
             )
         }
 
-    private val dayState = resolvedDay
-        .mapLatest { resolved ->
-            val context = resolved.context
-            val existing = if (resolved.planIsStored) resolved.plan else null
-            val plan = existing ?: resolved.plan?.also { planRepository.saveWeek(it) }
-            // A Sunday preview is persisted before Monday so the first workout
-            // of the week already finds a plan instead of waiting for a fresh
-            // generation at 4 a.m. It is still an intent: the day authority
-            // keeps the final say on Monday.
-            if (resolved.nextWeekPlan != null &&
-                !resolved.nextWeekIsStored &&
-                resolved.nextWeekPlan.sessions.isNotEmpty()
-            ) {
-                runCatching { planRepository.saveWeek(resolved.nextWeekPlan) }
-            }
-            // ADR 0048 §2.1–§2.2: a stored week that predates the engine or was
-            // born with incomplete data upgrades itself on opening once the
-            // gate settles. Anything else stays untouched for the user.
-            val gateSettled = resolved.dataGate is HealthSyncGate.Ready ||
-                resolved.dataGate is HealthSyncGate.Failed
-            val upgraded = if (existing != null && gateSettled &&
-                openingUpgradeDue(existing, resolved.dataGate)
-            ) {
-                when (val result = upgradeWeekOnOpening(resolved.dataGate)) {
-                    is OpeningUpgradeResult.Upgraded -> {
-                        completionMessage.value = if (result.trigger == ReplanTrigger.DATA_READY) {
-                            "Plano atualizado com os dados da sincronização."
-                        } else {
-                            "Plano atualizado: nova versão do coach."
-                        }
-                        planRepository.getWeek(existing.weekStart) ?: existing
-                    }
-
-                    else -> null
-                }
-            } else {
-                null
-            }
-            val effectivePlan = upgraded ?: plan
-            retitleLegacySessionsIfNeeded(effectivePlan)
-            val zone = context.profile?.timezone
-                ?.let { runCatching { java.time.ZoneId.of(it) }.getOrNull() }
-                ?: timeProvider.zoneId.value
-            val cycleRace = resolved.events
-                .filter { it.status == RaceStatus.PLANNED }
-                .maxByOrNull { it.updatedAt }
-                ?.let(RacePlan::from)
-                ?: RacePlan.from(context.profile?.goal)?.takeIf { resolved.events.isEmpty() }
-            val cycleReferences = if (cycleRace == null) {
-                emptyList()
-            } else {
-                context.profile?.let {
-                    VolumeReferenceProjection.build(
-                        plans = resolved.recentWeeks + listOfNotNull(effectivePlan),
-                        activities = context.activities,
-                        zoneId = zone,
-                    ).references
-                }.orEmpty()
-            }
-            val cycleResult = context.profile?.let { profile ->
-                runCatching {
-                    CycleOverviewCalculator.calculate(
-                        CycleOverviewInput(
-                            today = context.today,
-                            experience = profile.experience,
-                            race = cycleRace,
-                            raceUpdatedOn = resolved.raceUpdatedOn,
-                            currentPlan = effectivePlan,
-                            nextWeekPlan = resolved.nextWeekPlan,
-                            references = cycleReferences,
-                            recovery = resolved.recovery,
-                        ),
-                    )
-                }
-            }
-            val cycleOverview = cycleResult?.getOrNull()
-            val cycleOverviewError = cycleResult?.isFailure == true
-            val readiness = readinessResult(context.checkIn, context.metrics, context.today)
-            // Competition wins and prevents any prescription calculation/persist
-            // for the race day; the resolver owns the single branch.
-            val decision = getTodayDecision(
-                TodayDecisionRequest(
-                    date = context.today,
-                    profile = context.profile,
-                    readiness = readiness,
-                    load = context.load,
-                    heatSignal = HeatPolicy.resolve(
-                        selfReport = context.checkIn?.heatLevel,
-                        forecast = null,
-                    ),
-                    plan = effectivePlan,
-                    recovery = resolved.recovery,
-                ),
-            )
-            val prescription = (decision as? TodayDecision.Training)?.prescription
-            val competition = decision is TodayDecision.Competition
-            closeBlockedSessionIfNeeded(
-                plan = effectivePlan,
-                prescription = prescription,
-                today = context.today,
-                illnessOrInjury = context.checkIn?.illnessOrInjury == true ||
-                    com.meucoach.core.domain.readiness.ReadinessFlag.ILLNESS_OR_INJURY in readiness.flags,
-            )
-            val suggestions = suggestionsFor(
-                plan = effectivePlan,
-                prescription = prescription,
-                context = context,
-                zone = timeProvider.zoneId.value,
-                competition = competition,
-            )
-            val todayExecution = if (competition) {
-                null
-            } else {
-                effectivePlan?.sessions
-                    ?.firstOrNull { it.date == context.today }
-                    ?.let { session -> executionUi(effectivePlan, session, context) }
-            }
-            // C4-31 (ADR 0044 §2.5): a planned quality that the day downgraded
-            // and later restored before it was done. History is read only when
-            // the current decision already keeps a planned quality.
-            val todaySession = effectivePlan?.sessions?.firstOrNull { it.date == context.today }
-            val qualityRestored = prescription?.prescribedType == WorkoutType.QUALITY &&
-                prescription.adjustment == PrescriptionAdjustment.KEEP &&
-                todaySession?.status == SessionStatus.PLANNED &&
-                prescriptionRepository.getVersions(context.today).hasRestoredQuality()
-            val weekPrescriptions = effectivePlan
-                ?.let { prescriptionRepository.getLatestForWeek(it.weekStart) }
-                .orEmpty()
-            todayState(
-                checkIn = context.checkIn,
-                metrics = context.metrics,
-                profile = context.profile,
-                load = context.load,
-                today = context.today,
-                now = timeProvider.now().atZone(timeProvider.zoneId.value).toLocalTime(),
-                plan = effectivePlan,
-                prescription = prescription,
-                decision = decision,
-                eventDates = resolved.events.map { event -> event.targetDate }.toSet(),
-                recovery = resolved.recovery,
-                isSyncingData = resolved.dataGate is HealthSyncGate.Idle ||
-                    resolved.dataGate is HealthSyncGate.Syncing,
-                kmByDay = context.kmByDay,
-                weeklyLoadKm = context.weeklyLoadKm,
-                recentActivity = context.recentActivity,
-                activitySuggestions = suggestions,
-                todayExecution = todayExecution,
-                completionMessage = null,
-            ).copy(
-                weekPrescriptions = weekPrescriptions,
-                qualityRestored = qualityRestored,
-                nextWeekPlan = resolved.nextWeekPlan,
-                cycleOverview = cycleOverview,
-                cycleOverviewError = cycleOverviewError,
-            )
+    private val dayState = combine(
+        resolvedDay,
+        weatherState,
+        treadmillHeatOverride.overriddenDate,
+    ) { resolved, weather, treadmillDate ->
+        DayOverrides(resolved, weather, treadmillDate)
+    }.mapLatest { overrides ->
+        val resolved = overrides.resolved
+        val context = resolved.context
+        val weather = overrides.weather
+        val treadmill = overrides.treadmillDate == context.today
+        val existing = if (resolved.planIsStored) resolved.plan else null
+        val plan = existing ?: resolved.plan?.also { planRepository.saveWeek(it) }
+        // A Sunday preview is persisted before Monday so the first workout
+        // of the week already finds a plan instead of waiting for a fresh
+        // generation at 4 a.m. It is still an intent: the day authority
+        // keeps the final say on Monday.
+        if (resolved.nextWeekPlan != null &&
+            !resolved.nextWeekIsStored &&
+            resolved.nextWeekPlan.sessions.isNotEmpty()
+        ) {
+            runCatching { planRepository.saveWeek(resolved.nextWeekPlan) }
         }
+        // ADR 0048 §2.1–§2.2: a stored week that predates the engine or was
+        // born with incomplete data upgrades itself on opening once the
+        // gate settles. Anything else stays untouched for the user.
+        val gateSettled = resolved.dataGate is HealthSyncGate.Ready ||
+            resolved.dataGate is HealthSyncGate.Failed
+        val upgraded = if (existing != null && gateSettled &&
+            openingUpgradeDue(existing, resolved.dataGate)
+        ) {
+            when (val result = upgradeWeekOnOpening(resolved.dataGate)) {
+                is OpeningUpgradeResult.Upgraded -> {
+                    completionMessage.value = if (result.trigger == ReplanTrigger.DATA_READY) {
+                        "Plano atualizado com os dados da sincronização."
+                    } else {
+                        "Plano atualizado: nova versão do coach."
+                    }
+                    planRepository.getWeek(existing.weekStart) ?: existing
+                }
+
+                else -> null
+            }
+        } else {
+            null
+        }
+        val effectivePlan = upgraded ?: plan
+        retitleLegacySessionsIfNeeded(effectivePlan)
+        val zone = context.profile?.timezone
+            ?.let { runCatching { java.time.ZoneId.of(it) }.getOrNull() }
+            ?: timeProvider.zoneId.value
+        val cycleRace = resolved.events
+            .filter { it.status == RaceStatus.PLANNED }
+            .maxByOrNull { it.updatedAt }
+            ?.let(RacePlan::from)
+            ?: RacePlan.from(context.profile?.goal)?.takeIf { resolved.events.isEmpty() }
+        val cycleReferences = if (cycleRace == null) {
+            emptyList()
+        } else {
+            context.profile?.let {
+                VolumeReferenceProjection.build(
+                    plans = resolved.recentWeeks + listOfNotNull(effectivePlan),
+                    activities = context.activities,
+                    zoneId = zone,
+                ).references
+            }.orEmpty()
+        }
+        val cycleResult = context.profile?.let { profile ->
+            runCatching {
+                CycleOverviewCalculator.calculate(
+                    CycleOverviewInput(
+                        today = context.today,
+                        experience = profile.experience,
+                        race = cycleRace,
+                        raceUpdatedOn = resolved.raceUpdatedOn,
+                        currentPlan = effectivePlan,
+                        nextWeekPlan = resolved.nextWeekPlan,
+                        references = cycleReferences,
+                        recovery = resolved.recovery,
+                    ),
+                )
+            }
+        }
+        val cycleOverview = cycleResult?.getOrNull()
+        val cycleOverviewError = cycleResult?.isFailure == true
+        val readiness = readinessResult(context.checkIn, context.metrics, context.today)
+        // ADR 0079 §2.3/B4: the check-in always wins; without it, a trusted
+        // forecast fills the day. The treadmill override only suppresses the
+        // outdoor forecast and stays a preference for the local date.
+        val treadmillOverrideApplicable = context.checkIn == null &&
+            context.profile?.treadmillAccess == true &&
+            weather.forecastHeat?.level == WeatherHeat.HOT
+        val heatSignal = HeatPolicy.resolve(
+            selfReport = context.checkIn?.heatLevel,
+            forecast = weather.forecastHeat,
+            treadmill = treadmill && treadmillOverrideApplicable,
+        )
+        // Competition wins and prevents any prescription calculation/persist
+        // for the race day; the resolver owns the single branch.
+        val decision = getTodayDecision(
+            TodayDecisionRequest(
+                date = context.today,
+                profile = context.profile,
+                readiness = readiness,
+                load = context.load,
+                heatSignal = heatSignal,
+                plan = effectivePlan,
+                recovery = resolved.recovery,
+            ),
+        )
+        val prescription = (decision as? TodayDecision.Training)?.prescription
+        val competition = decision is TodayDecision.Competition
+        val treadmillHeatOverrideAvailable = treadmillOverrideApplicable && prescription?.isRest == false
+        closeBlockedSessionIfNeeded(
+            plan = effectivePlan,
+            prescription = prescription,
+            today = context.today,
+            illnessOrInjury = context.checkIn?.illnessOrInjury == true ||
+                com.meucoach.core.domain.readiness.ReadinessFlag.ILLNESS_OR_INJURY in readiness.flags,
+        )
+        val suggestions = suggestionsFor(
+            plan = effectivePlan,
+            prescription = prescription,
+            context = context,
+            zone = timeProvider.zoneId.value,
+            competition = competition,
+            matcher = matcher,
+        )
+        val todayExecution = if (competition) {
+            null
+        } else {
+            effectivePlan?.sessions
+                ?.firstOrNull { it.date == context.today }
+                ?.let { session -> executionUi(effectivePlan, session, context) }
+        }
+        // C4-31 (ADR 0044 §2.5): a planned quality that the day downgraded
+        // and later restored before it was done. History is read only when
+        // the current decision already keeps a planned quality.
+        val todaySession = effectivePlan?.sessions?.firstOrNull { it.date == context.today }
+        val qualityRestored = prescription?.prescribedType == WorkoutType.QUALITY &&
+            prescription.adjustment == PrescriptionAdjustment.KEEP &&
+            todaySession?.status == SessionStatus.PLANNED &&
+            prescriptionRepository.getVersions(context.today).hasRestoredQuality()
+        val weekPrescriptions = effectivePlan
+            ?.let { prescriptionRepository.getLatestForWeek(it.weekStart) }
+            .orEmpty()
+        todayState(
+            checkIn = context.checkIn,
+            metrics = context.metrics,
+            profile = context.profile,
+            load = context.load,
+            today = context.today,
+            now = timeProvider.now().atZone(timeProvider.zoneId.value).toLocalTime(),
+            plan = effectivePlan,
+            prescription = prescription,
+            decision = decision,
+            eventDates = resolved.events.map { event -> event.targetDate }.toSet(),
+            recovery = resolved.recovery,
+            isSyncingData = resolved.dataGate is HealthSyncGate.Idle ||
+                resolved.dataGate is HealthSyncGate.Syncing,
+            kmByDay = context.kmByDay,
+            weeklyLoadKm = context.weeklyLoadKm,
+            recentActivity = context.recentActivity,
+            activitySuggestions = suggestions,
+            todayExecution = todayExecution,
+            completionMessage = null,
+        ).copy(
+            weekPrescriptions = weekPrescriptions,
+            qualityRestored = qualityRestored,
+            nextWeekPlan = resolved.nextWeekPlan,
+            cycleOverview = cycleOverview,
+            cycleOverviewError = cycleOverviewError,
+            treadmillHeatOverride = treadmill && treadmillOverrideApplicable,
+            treadmillHeatOverrideAvailable = treadmillHeatOverrideAvailable,
+        )
+    }
 
     /**
      * One-shot display repair for the runner-talk rename (21/11/2026):
@@ -515,7 +546,7 @@ class TodayViewModel @Inject constructor(
         completionMessage,
         weatherState,
     ) { state, message, weather ->
-        state.copy(completionMessage = message, weather = weather)
+        state.copy(completionMessage = message, weather = weather.ui)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
@@ -567,68 +598,6 @@ class TodayViewModel @Inject constructor(
             activityId = session.activityId,
             withoutRunData = session.completionEvidence == CompletionEvidence.MANUAL,
         )
-    }
-
-    private fun suggestionsFor(
-        plan: WeeklyPlan?,
-        prescription: DailyPrescription?,
-        context: TodayContext,
-        zone: java.time.ZoneId,
-        competition: Boolean = false,
-    ): List<ActivitySuggestionUi> {
-        if (competition) {
-            // On a race day the imported run may be linked to the event, never
-            // offered as a training completion.
-            return context.activities
-                .filter { activity ->
-                    (activity.sport == Sport.RUNNING || activity.sport == Sport.TREADMILL) &&
-                        activity.startTime.atZone(zone).toLocalDate() == context.today &&
-                        activity.id !in context.linkedActivityIds
-                }
-                .map { activity ->
-                    ActivitySuggestionUi(
-                        id = activity.id,
-                        title = sportLabel(activity.sport),
-                        subtitle = formatDateTime(activity.startTime, zone),
-                        distance = "${formatDistance(activity.distance)} km",
-                        duration = formatDuration(activity.durationSec),
-                    )
-                }
-        }
-        val session = plan?.sessions?.firstOrNull {
-            it.date == context.today && (
-                it.status == SessionStatus.PLANNED ||
-                    (it.status == SessionStatus.DONE && it.completionEvidence == CompletionEvidence.MANUAL)
-                )
-        } ?: return emptyList()
-        // A manual completion has no matcher baseline to compare against; offer
-        // every run of the day so the user can correct the mistake.
-        val candidates = if (session.status == SessionStatus.DONE) {
-            context.activities.filter { activity ->
-                (activity.sport == Sport.RUNNING || activity.sport == Sport.TREADMILL) &&
-                    activity.startTime.atZone(zone).toLocalDate() == context.today &&
-                    activity.id !in context.linkedActivityIds
-            }
-        } else {
-            val intended = session.copy(
-                durationMin = prescription?.prescribedDurationMin ?: session.durationMin,
-            )
-            matcher.suggest(
-                session = intended,
-                activities = context.activities,
-                zoneId = zone,
-                excludedActivityIds = context.linkedActivityIds,
-            )
-        }
-        return candidates.map { activity ->
-            ActivitySuggestionUi(
-                id = activity.id,
-                title = sportLabel(activity.sport),
-                subtitle = formatDateTime(activity.startTime, zone),
-                distance = "${formatDistance(activity.distance)} km",
-                duration = formatDuration(activity.durationSec),
-            )
-        }
     }
 
     fun completeWithActivity(date: LocalDate, activityId: String, rpe: Int? = null) {
@@ -712,6 +681,11 @@ class TodayViewModel @Inject constructor(
 
     fun consumeCompletionMessage() {
         completionMessage.value = null
+    }
+
+    /** Day-level treadmill choice; only the outdoor forecast adjustment changes. */
+    fun setTreadmillHeatOverride(enabled: Boolean) {
+        treadmillHeatOverride.setTreadmill(timeProvider.currentDate(), enabled)
     }
 
     /** Explicit race completion; the activity link is optional and never inferred. */
@@ -862,6 +836,7 @@ fun TodayRoute(
         onNoShowRace = viewModel::noShowRaceEvent,
         onUndoAutoRaceCompletion = viewModel::undoAutoCompletedRace,
         onConsumeCompletionMessage = viewModel::consumeCompletionMessage,
+        onTreadmillHeatOverride = viewModel::setTreadmillHeatOverride,
         replan = replanState,
         onReplanRequest = replanViewModel::replanNow,
         onReplanAccept = replanViewModel::accept,

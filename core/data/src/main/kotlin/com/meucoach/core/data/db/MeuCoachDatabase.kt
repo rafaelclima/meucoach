@@ -92,7 +92,7 @@ abstract class MeuCoachDatabase : RoomDatabase() {
     abstract fun weatherSnapshotDao(): WeatherSnapshotDao
 
     companion object {
-        const val VERSION = 24
+        const val VERSION = 25
         const val NAME = "meucoach.db"
 
         /**
@@ -852,6 +852,22 @@ abstract class MeuCoachDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Version 25 persists the provenance of the heat adjustment actually
+         * applied to a prescription (ADR 0079 §2.3/B3). Legacy rows keep every
+         * column `NULL`: the migration never invents a source or a forecast
+         * value, and the rationale remains the only historical trace.
+         */
+        val MIGRATION_24_25 = object : Migration(24, 25) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `daily_prescriptions` ADD COLUMN `heatSource` TEXT")
+                db.execSQL("ALTER TABLE `daily_prescriptions` ADD COLUMN `heatValidAtEpochSec` INTEGER")
+                db.execSQL("ALTER TABLE `daily_prescriptions` ADD COLUMN `heatFetchedAtEpochSec` INTEGER")
+                db.execSQL("ALTER TABLE `daily_prescriptions` ADD COLUMN `heatTemperatureC` REAL")
+                db.execSQL("ALTER TABLE `daily_prescriptions` ADD COLUMN `heatDewPointC` REAL")
+            }
+        }
+
         fun create(context: Context): MeuCoachDatabase = Room
             .databaseBuilder(context, MeuCoachDatabase::class.java, NAME)
             .addMigrations(
@@ -878,6 +894,7 @@ abstract class MeuCoachDatabase : RoomDatabase() {
                 MIGRATION_21_22,
                 MIGRATION_22_23,
                 MIGRATION_23_24,
+                MIGRATION_24_25,
             )
             .build()
     }

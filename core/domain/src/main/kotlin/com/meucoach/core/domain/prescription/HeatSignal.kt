@@ -104,10 +104,16 @@ data class HeatSignal(
  * A saved check-in is always a self-report, including `NONE`: the athlete is on
  * site and wins over the city forecast. Without a check-in, a `FORECAST` signal
  * is used; `UNKNOWN` is normalized to no signal so the engine never receives it.
+ *
+ * [treadmill] suppresses only the outdoor forecast. A treadmill session is not
+ * exposed to the city heat, so the pace adjustment would be wrong; the saved
+ * check-in still wins because it is the athlete's explicit answer. The flag is
+ * a day-level override and never changes the forecast classification itself.
  */
 object HeatPolicy {
-    fun resolve(selfReport: HeatLevel?, forecast: HeatSignal?): HeatSignal {
+    fun resolve(selfReport: HeatLevel?, forecast: HeatSignal?, treadmill: Boolean = false): HeatSignal {
         if (selfReport != null) return HeatSignal.selfReport(selfReport)
+        if (treadmill) return HeatSignal.NONE
         val candidate = forecast?.takeIf { it.source == HeatSource.FORECAST } ?: return HeatSignal.NONE
         return if (candidate.level == WeatherHeat.UNKNOWN) HeatSignal.NONE else candidate
     }

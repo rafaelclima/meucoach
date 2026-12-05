@@ -18,6 +18,7 @@ import com.meucoach.app.health.HealthSyncGate
 import com.meucoach.app.importer.RaceAutoCompletionStore
 import com.meucoach.app.time.FakeTimeProvider
 import com.meucoach.app.time.TimeProvider
+import com.meucoach.app.weather.TreadmillHeatOverrideStore
 import com.meucoach.app.weather.WeatherOptInStore
 import com.meucoach.core.data.db.MeuCoachDatabase
 import com.meucoach.core.data.health.HealthConnectReadResult
@@ -38,6 +39,7 @@ import com.meucoach.core.data.weather.WeatherApi
 import com.meucoach.core.data.weather.WeatherFetchResult
 import com.meucoach.core.data.weather.WeatherRepository
 import com.meucoach.core.data.weather.WeatherRequest
+import com.meucoach.core.domain.prescription.HeatSource
 import com.meucoach.core.model.ActivitySource
 import com.meucoach.core.model.AthleteProfile
 import com.meucoach.core.model.DailyCheckIn
@@ -92,6 +94,7 @@ class TodayViewModelPersistTest {
     private lateinit var weatherOptIn: WeatherOptInStore
     private lateinit var weatherRepository: WeatherRepository
     private lateinit var weatherApi: FakeWeatherApi
+    private lateinit var treadmillHeatOverride: TreadmillHeatOverrideStore
     private var nextActivityId = 0
     private val viewModels = mutableListOf<TodayViewModel>()
 
@@ -129,6 +132,10 @@ class TodayViewModelPersistTest {
             dao = database.weatherSnapshotDao(),
             settings = weatherOptIn,
             clock = clock,
+        )
+        treadmillHeatOverride = TreadmillHeatOverrideStore(
+            context,
+            prefsName = "today-treadmill-${System.nanoTime()}",
         )
     }
 
@@ -1092,6 +1099,7 @@ class TodayViewModelPersistTest {
             UpgradeWeekOnOpening(contexts, plans),
             prescriptions,
             TodayWeatherState(weatherRepository, weatherOptIn),
+            treadmillHeatOverride,
         ).also { viewModels += it }
     }
 
@@ -1306,6 +1314,76 @@ class TodayViewModelPersistTest {
 
         assertThat(state.weather).isNull()
         assertThat(weatherApi.calls).isZero()
+    }
+
+    @Test
+    fun `forecast heat slows the day and records its provenance`(): Unit = runBlocking {
+        val time = weatherTimeProvider()
+        profiles.saveProfile(weatherProfile(time.currentDate()))
+        weatherApi.result = WeatherFetchResult.Success(listOf(weatherSnapshot(31.4, 35.2)))
+        weatherOptIn.setEnabled(true)
+        val viewModel = createViewModel(time)
+
+        val state = withTimeout(10_000) {
+            viewModel.uiState.first { it.prescription?.appliedHeat?.source == HeatSource.FORECAST }
+        }
+
+        assertThat(state.prescription?.ruleIds).contains("R-PLAN-07")
+        assertThat(state.prescription?.appliedHeat?.temperatureC).isEqualTo(31.4)
+        assertThat(state.prescription?.appliedHeat?.dewPointC).isEqualTo(22.0)
+        assertThat(state.prescription?.rationale).contains("Calor previsto", "Open-Meteo")
+        assertThat(state.weather).isInstanceOf(TodayWeatherUi.Forecast::class.java)
+    }
+
+    @Test
+    fun `a saved check-in none wins over the forecast heat`(): Unit = runBlocking {
+        val time = weatherTimeProvider()
+        profiles.saveProfile(weatherProfile(time.currentDate()))
+        checkIns.save(
+            DailyCheckIn(time.currentDate(), sleepQuality = 4, fatigue = 2, soreness = 1, stress = 2),
+        )
+        weatherApi.result = WeatherFetchResult.Success(listOf(weatherSnapshot(31.4, 35.2)))
+        weatherOptIn.setEnabled(true)
+        val viewModel = createViewModel(time)
+
+        val state = withTimeout(10_000) {
+            viewModel.uiState.first { it.weather is TodayWeatherUi.Forecast && it.prescription != null }
+        }
+
+        assertThat(state.prescription?.ruleIds).doesNotContain("R-PLAN-07")
+        assertThat(state.prescription?.appliedHeat).isNull()
+    }
+
+    @Test
+    fun `treadmill override removes the forecast heat and can be undone`(): Unit = runBlocking {
+        val time = weatherTimeProvider()
+        profiles.saveProfile(weatherProfile(time.currentDate()).copy(treadmillAccess = true))
+        weatherApi.result = WeatherFetchResult.Success(listOf(weatherSnapshot(31.4, 35.2)))
+        weatherOptIn.setEnabled(true)
+        val viewModel = createViewModel(time)
+
+        val hot = withTimeout(10_000) {
+            viewModel.uiState.first { it.prescription?.appliedHeat?.source == HeatSource.FORECAST }
+        }
+        assertThat(hot.treadmillHeatOverrideAvailable).isTrue()
+        assertThat(hot.treadmillHeatOverride).isFalse()
+
+        viewModel.setTreadmillHeatOverride(true)
+
+        val treadmill = withTimeout(10_000) {
+            viewModel.uiState.first {
+                it.treadmillHeatOverride && it.prescription?.ruleIds?.contains("R-PLAN-07") == false
+            }
+        }
+        assertThat(treadmill.prescription?.appliedHeat).isNull()
+
+        viewModel.setTreadmillHeatOverride(false)
+
+        withTimeout(10_000) {
+            viewModel.uiState.first {
+                !it.treadmillHeatOverride && it.prescription?.ruleIds?.contains("R-PLAN-07") == true
+            }
+        }
     }
 
     private fun weatherTimeProvider() = FakeTimeProvider(

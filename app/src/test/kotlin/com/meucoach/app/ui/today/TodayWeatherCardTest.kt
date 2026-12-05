@@ -9,8 +9,10 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Density
 import com.meucoach.core.designsystem.theme.McTheme
+import org.assertj.core.api.Assertions.assertThat
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -114,6 +116,50 @@ class TodayWeatherCardTest {
         compose.onNodeWithText(
             "Open-Meteo · coleta 09:10 · pode estar desatualizada",
         ).assertIsDisplayed()
+    }
+
+    @Test
+    fun `a hot forecast offers the explicit treadmill override`() {
+        var toggled: Boolean? = null
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                TodayScreen(
+                    onDemoAction = {},
+                    state = demoTodayUiState(today).copy(
+                        cityLabel = "Natal",
+                        weather = forecast(),
+                        treadmillHeatOverrideAvailable = true,
+                    ),
+                    onTreadmillHeatOverride = { toggled = it },
+                )
+            }
+        }
+
+        compose.onNodeWithText("Vou correr na esteira").assertIsDisplayed().performClick()
+        assertThat(toggled).isTrue()
+    }
+
+    @Test
+    fun `an active treadmill override says the heat was not applied and can be undone`() {
+        var toggled: Boolean? = null
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                TodayScreen(
+                    onDemoAction = {},
+                    state = demoTodayUiState(today).copy(
+                        cityLabel = "Natal",
+                        weather = forecast(),
+                        treadmillHeatOverride = true,
+                        treadmillHeatOverrideAvailable = true,
+                    ),
+                    onTreadmillHeatOverride = { toggled = it },
+                )
+            }
+        }
+
+        compose.onNodeWithText("Ajuste de calor não aplicado: esteira escolhida.").assertIsDisplayed()
+        compose.onNodeWithText("Voltar para rua").assertIsDisplayed().performClick()
+        assertThat(toggled).isFalse()
     }
 
     private fun setState(weather: TodayWeatherUi) {

@@ -145,7 +145,9 @@ sem o nome canônico antes.
 | `HRV` | **Variabilidade cardíaca** | Variação entre batimentos por noite. A tendência importa mais que um valor isolado. | `Saúde`, `Hoje` |
 | `SpO₂` | **Oxigenação** | Percentual médio de oxigênio no sangue durante o sono. | `Saúde` |
 | `RHR` | **FC de repouso** | Batimentos por minuto em repouso. Compare com a sua própria base. | `Saúde`, `Hoje` |
-| `WeatherHeat` | **Calor na previsão** | Se a previsão da cidade indica calor no horário do treino, “Está muito calor?” já vem ligado; você pode desligar e a escolha é sua. | `Check-in` |
+| `WeatherHeat` | **Calor na previsão** | Se a previsão da cidade indica calor no horário do treino, “Está muito calor?” já vem ligado e o dia ajusta o pace; você pode desligar e a escolha é sua. | `Check-in`, `Hoje` |
+| `HeatSignal` | **Calor previsto/informado** | Origem do ajuste de calor: check-in salvo vence a previsão; sem check-in, a previsão pode entrar. A fonte e a hora ficam no “Por quê?”. | `Hoje`, `Coach` |
+| `TreadmillHeatOverride` | **Vou correr na esteira** | Escolha do dia que não aplica o ajuste de calor da previsão outdoor; o check-in continua valendo. | `Hoje` |
 
 > **Estado de prontidão tem um nome só.** “Alta / Moderada / Baixa” é a única
 > forma de falar de prontidão no app. “Verde”, “vermelho” e “amarelo” não

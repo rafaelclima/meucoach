@@ -320,6 +320,12 @@ private fun DailyPrescriptionEntity.toJson(): JSONObject = JSONObject().apply {
     putNullable("qualityBlockReason", qualityBlockReason)
     putNullable("decisionDetail", decisionDetail)
     putNullable("unlockHint", unlockHint)
+    // B3: provenance of the heat adjustment actually applied, absent as null.
+    putNullable("heatSource", heatSource)
+    putNullable("heatValidAtEpochSec", heatValidAtEpochSec)
+    putNullable("heatFetchedAtEpochSec", heatFetchedAtEpochSec)
+    putNullable("heatTemperatureC", heatTemperatureC)
+    putNullable("heatDewPointC", heatDewPointC)
     put("createdAt", Instant.ofEpochMilli(createdAt).toString())
 }
 

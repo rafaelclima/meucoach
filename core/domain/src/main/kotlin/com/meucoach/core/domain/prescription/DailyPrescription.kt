@@ -60,6 +60,13 @@ data class DailyPrescription(
      * quality drops it. Null for rest, no-plan and sessions without a shape.
      */
     val structure: WorkoutStructure? = null,
+    /**
+     * Provenance of the heat adjustment actually applied (ADR 0079 §2.3/B3).
+     * Null when the day has no heat adjustment or when the row predates v25.
+     * It never participates in [inputsHash]: source and raw values are audit
+     * trail, only the effective class changes targets.
+     */
+    val appliedHeat: HeatSignal? = null,
     /** Persistence id; null for a decision that was just computed and not stored yet. */
     val id: String? = null,
     val supersedesId: String? = null,
@@ -98,6 +105,12 @@ data class DailyPrescription(
         }
         require(structure == null || structure.totalMin == prescribedDurationMin) {
             "Structure must fit the prescribed duration"
+        }
+        require(appliedHeat == null || appliedHeat.appliesHeat) {
+            "Applied heat provenance requires a HOT signal"
+        }
+        require(appliedHeat == null || prescribedType != WorkoutType.REST) {
+            "A rest day has no heat adjustment to persist"
         }
     }
 

@@ -4,6 +4,9 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.meucoach.app.time.FakeTimeProvider
+import com.meucoach.app.weather.TreadmillHeatOverrideStore
+import com.meucoach.app.weather.WeatherHeatSource
+import com.meucoach.app.weather.WeatherOptInStore
 import com.meucoach.core.data.db.MeuCoachDatabase
 import com.meucoach.core.data.repository.ActivityRepository
 import com.meucoach.core.data.repository.CheckInRepository
@@ -13,7 +16,12 @@ import com.meucoach.core.data.repository.ProfileRepository
 import com.meucoach.core.data.repository.RaceEventRepository
 import com.meucoach.core.data.repository.SessionExecutionRepository
 import com.meucoach.core.data.repository.TrainingPlanRepository
+import com.meucoach.core.data.weather.WeatherApi
+import com.meucoach.core.data.weather.WeatherFetchResult
+import com.meucoach.core.data.weather.WeatherRepository
+import com.meucoach.core.data.weather.WeatherRequest
 import com.meucoach.core.domain.prescription.DailyPrescription
+import com.meucoach.core.domain.prescription.HeatSource
 import com.meucoach.core.domain.prescription.PlannedSession
 import com.meucoach.core.domain.prescription.SessionStatus
 import com.meucoach.core.domain.prescription.WeeklyPlan
@@ -23,6 +31,9 @@ import com.meucoach.core.model.DailyCheckIn
 import com.meucoach.core.model.DataConfidence
 import com.meucoach.core.model.Experience
 import com.meucoach.core.model.Sex
+import com.meucoach.core.model.WeatherSnapshot
+import com.meucoach.core.model.WeatherSource
+import com.meucoach.core.model.weatherLocationKey
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
@@ -50,6 +61,10 @@ class TodayPrescriptionSyncTest {
     private lateinit var plans: TrainingPlanRepository
     private lateinit var prescriptions: DailyPrescriptionRepository
     private lateinit var sync: TodayPrescriptionSync
+    private lateinit var weather: WeatherRepository
+    private lateinit var weatherApi: FakeWeatherApi
+    private lateinit var weatherOptIn: WeatherOptInStore
+    private lateinit var treadmillHeatOverride: TreadmillHeatOverrideStore
     private val today = LocalDate.of(2026, 11, 4)
     private val weekStart = LocalDate.of(2026, 11, 2)
     private val clock = Clock.fixed(Instant.parse("2026-11-04T12:00:00Z"), ZoneOffset.UTC)
@@ -75,11 +90,24 @@ class TodayPrescriptionSyncTest {
             activities = ActivityRepository(database = database, clock = clock, zoneId = ZoneOffset.UTC),
             executions = SessionExecutionRepository(database, clock),
         )
+        weatherApi = FakeWeatherApi()
+        weatherOptIn = WeatherOptInStore(context, prefsName = "sync-weather-${System.nanoTime()}")
+        weather = WeatherRepository(
+            api = weatherApi,
+            dao = database.weatherSnapshotDao(),
+            settings = weatherOptIn,
+            clock = clock,
+        )
+        treadmillHeatOverride = TreadmillHeatOverrideStore(
+            context,
+            prefsName = "sync-treadmill-${System.nanoTime()}",
+        )
         val refresh = RefreshTodayPrescription(
             profiles = profiles,
             plans = plans,
             raceEvents = raceEvents,
             signals = signals,
+            heatSource = WeatherHeatSource(weather, treadmillHeatOverride),
             getTodayDecision = GetTodayDecision(raceEvents, GetTodayPrescription(prescriptions)),
             time = time,
         )
@@ -116,6 +144,75 @@ class TodayPrescriptionSyncTest {
         assertThat(prescriptions.getVersions(today)).hasSizeGreaterThanOrEqualTo(2)
     }
 
+    @Test
+    fun `a forecast heat fills the day when there is no check-in`(): Unit = runBlocking {
+        val profile = profile().copy(
+            latitude = -5.79,
+            longitude = -35.21,
+            city = "Natal",
+            preferredTrainingTimeMinutes = 12 * 60,
+            treadmillAccess = true,
+        )
+        profiles.saveProfile(profile)
+        plans.saveWeek(plan())
+        weatherOptIn.setEnabled(true)
+        weatherApi.result = WeatherFetchResult.Success(listOf(weatherSnapshot(temperatureC = 31.0)))
+        weather.refresh(profile)
+
+        sync.start(scope)
+        val prescription = awaitPrescription { it.appliedHeat != null }
+
+        assertThat(prescription.ruleIds).contains("R-PLAN-07")
+        assertThat(prescription.appliedHeat?.source).isEqualTo(HeatSource.FORECAST)
+        assertThat(prescription.appliedHeat?.temperatureC).isEqualTo(31.0)
+        assertThat(prescription.rationale).contains("Open-Meteo")
+    }
+
+    @Test
+    fun `a saved check-in none wins over the forecast heat`(): Unit = runBlocking {
+        val profile = profile().copy(
+            latitude = -5.79,
+            longitude = -35.21,
+            city = "Natal",
+            preferredTrainingTimeMinutes = 12 * 60,
+        )
+        profiles.saveProfile(profile)
+        plans.saveWeek(plan())
+        checkIns.save(checkIn(sleepQuality = 4, fatigue = 2, soreness = 1, stress = 2))
+        weatherOptIn.setEnabled(true)
+        weatherApi.result = WeatherFetchResult.Success(listOf(weatherSnapshot(temperatureC = 31.0)))
+        weather.refresh(profile)
+
+        sync.start(scope)
+        val prescription = awaitPrescription()
+
+        assertThat(prescription.ruleIds).doesNotContain("R-PLAN-07")
+        assertThat(prescription.appliedHeat).isNull()
+    }
+
+    @Test
+    fun `the treadmill override suppresses the forecast heat in the background refresh`(): Unit = runBlocking {
+        val profile = profile().copy(
+            latitude = -5.79,
+            longitude = -35.21,
+            city = "Natal",
+            preferredTrainingTimeMinutes = 12 * 60,
+            treadmillAccess = true,
+        )
+        profiles.saveProfile(profile)
+        plans.saveWeek(plan())
+        weatherOptIn.setEnabled(true)
+        weatherApi.result = WeatherFetchResult.Success(listOf(weatherSnapshot(temperatureC = 31.0)))
+        weather.refresh(profile)
+        treadmillHeatOverride.setTreadmill(today, true)
+
+        sync.start(scope)
+        val prescription = awaitPrescription()
+
+        assertThat(prescription.ruleIds).doesNotContain("R-PLAN-07")
+        assertThat(prescription.appliedHeat).isNull()
+    }
+
     private suspend fun awaitPrescription(predicate: (DailyPrescription) -> Boolean = { true }): DailyPrescription =
         withTimeout(5_000) {
             while (true) {
@@ -142,6 +239,23 @@ class TodayPrescriptionSyncTest {
         soreness = soreness,
         stress = stress,
     )
+
+    private fun weatherSnapshot(temperatureC: Double) = WeatherSnapshot(
+        locationKey = weatherLocationKey(-5.79, -35.21),
+        validAtEpochSec = clock.instant().epochSecond,
+        fetchedAtEpochSec = clock.instant().epochSecond,
+        temperatureC = temperatureC,
+        dewPointC = 23.0,
+        apparentTemperatureC = temperatureC + 3,
+        timezone = "UTC",
+        source = WeatherSource.OPEN_METEO,
+    )
+
+    private class FakeWeatherApi : WeatherApi {
+        var result: WeatherFetchResult = WeatherFetchResult.Unavailable
+
+        override suspend fun forecast(request: WeatherRequest): WeatherFetchResult = result
+    }
 
     private fun plan() = WeeklyPlan(
         weekStart = weekStart,

@@ -1,6 +1,6 @@
 # DATA_MODEL.md — MeuCoach
 
-**Versão:** 2.2 · **Data:** 05/12/2026 · Acrescenta o opt-in explícito do clima (default off, cache apagado ao desligar/reset) e documenta o cliente Open-Meteo/cache-first de `weather_snapshots` (TTL 3/6/24 h, ADR 0079); reconcilia o schema v24 (`weather_snapshots`) e o v23 (`preferredTrainingTimeMinutes`, ADR 0070); mantém a distinção entre persistido e derivado.
+**Versão:** 2.3 · **Data:** 05/12/2026 · Acrescenta a proveniência aplicada do calor em `daily_prescriptions` (schema v25, ADR 0080) e documenta o forecast no Hoje/refresh e o override de esteira; mantém o opt-in explícito do clima (default off, cache apagado ao desligar/reset), o cliente Open-Meteo/cache-first de `weather_snapshots` (TTL 3/6/24 h, ADR 0079), o schema v24 (`weather_snapshots`) e o v23 (`preferredTrainingTimeMinutes`, ADR 0070), com a distinção entre persistido e derivado.
 
 ## 1. Convenções
 
@@ -279,6 +279,9 @@ nenhuma execução nova é produzida até a sessão guiada persistente do ciclo 
 | `engineVersion` / `inputsHash` | String | determinismo |
 | `structureJson?` | JSON | estrutura prescrita (v18, C4-45; domínio ainda não carrega — fica `null`) |
 | `qualityBlockReason?` / `decisionDetail?` / `unlockHint?` | String | motivo do dia, detalhe legível e dica de desbloqueio (v18, C4-45) |
+| `heatSource?` | enum | `SELF_REPORT`/`FORECAST` do ajuste aplicado (v25, ADR 0080); `NULL` sem ajuste/legado |
+| `heatValidAtEpochSec?` / `heatFetchedAtEpochSec?` | Long | hora prevista/coleta do snapshot aplicado (v25) |
+| `heatTemperatureC?` / `heatDewPointC?` | Double | valores do snapshot aplicado (v25); ausente nunca vira `0` |
 | `supersedesId` | UUID? | versão anterior; nada é sobrescrito |
 | `createdAt` | Long | epoch ms |
 
@@ -286,10 +289,11 @@ A versão vigente é a última linha da data (`createdAt DESC, rowid DESC`). O
 repositório grava em transação e ignora uma decisão idêntica (mesma data,
 `inputsHash` e `engineVersion`); **não existe índice único composto** no schema —
 a proteção contra duplicata é lógica, dentro da transação. Editar o check-in
-acrescenta uma versão com `supersedesId` (`ADR 0023`). Na P2-07b B1+B2 o
-`HeatSignal` ainda não tem colunas: a prescrição grava `daily-prescription-v10`
-e o hash inclui só a classe (`NONE`/`HOT`); a proveniência aplicada (fonte,
-`validAt`, `fetchedAt`, snapshot) entra na B3, com schema v25 se necessário.
+acrescenta uma versão com `supersedesId` (`ADR 0023`). Na P2-07b B1–B4 a
+prescrição grava `daily-prescription-v10`; o hash inclui só a classe
+(`NONE`/`HOT`). A proveniência aplicada (`heatSource`, horários, temperatura e
+ponto de orvalho) entra na v25 (ADR 0080), só quando há ajuste `HOT`; linha
+legada ou parcial decodifica como sem ajuste, sem backfill.
 
 ### 3.8.4 `RaceEvent` (v15; `completionSource` em v16)
 
@@ -435,7 +439,7 @@ Regras: ler apenas o intervalo desde `lastSync`; deduplicar por `metadata.id`/`d
 ## 7. Migrações
 
 - Room com `exportSchema = true`, schemas em `core/data/schemas/`.
-- Estado atual: banco **v24**; migrações 1→2 até 23→24 testadas em Robolectric.
+- Estado atual: banco **v25**; migrações 1→2 até 24→25 testadas em Robolectric.
 - `7→8` grava status/motivo da sessão; `8→9` adiciona calor no check-in e acesso a esteira; `9→10` adiciona nome e avatar do perfil.
 - `10→11` cria `daily_prescriptions` e adiciona `createdOn`/`targetsJson`.
 - `11→12` cria `session_executions`, adiciona as colunas de evidência/vínculo/encerramento e faz backfill explícito: `DONE → LEGACY_UNVERIFIED`; `SKIPPED → CLOSED/USER_SKIPPED`. Status, `completedAt`, planos e sessões são preservados.
@@ -451,6 +455,7 @@ Regras: ler apenas o intervalo desde `lastSync`; deduplicar por `metadata.id`/`d
 - `21→22` (ADR 0056) reconstrói `chat_turns` para `origin` nullable (turno `YOU`), preserva linhas e recria os índices; schema `22.json`.
 - `22→23` (ADR 0070) adiciona `preferredTrainingTimeMinutes` nullable a `athlete_profile`; o legado permanece `NULL` e os lembretes continuam em 07h/18h.
 - `23→24` (ADR 0079) cria `weather_snapshots` vazia com os índices único `(locationKey, validAtEpochSec)` e `fetchedAtEpochSec`; nenhum dado histórico é inventado e nenhuma tabela existente é reescrita.
+- `24→25` (ADR 0080) adiciona `heatSource`, `heatValidAtEpochSec`, `heatFetchedAtEpochSec`, `heatTemperatureC` e `heatDewPointC` nullable a `daily_prescriptions`; nenhuma linha é reescrita e o legado fica sem proveniência.
 - Migrações explícitas testadas com `MigrationTestHelper` em Robolectric; os schemas são assets de teste.
 - Nunca `fallbackToDestructiveMigration` em produção.
 - Ao mudar o modelo de samples, versionar o `encoding` do blob e manter leitura da versão anterior por pelo menos uma release.

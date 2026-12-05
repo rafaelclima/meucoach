@@ -1,6 +1,30 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 05/12/2026 (P2-07b B1+B2 concluídas: `HeatSignal`/`HeatPolicy` e motor `daily-prescription-v10`; próximas: B3+B4)
+**Atualizado:** 05/12/2026 (P2-07b B3–B6 concluídas: proveniência no schema v25, forecast no Hoje/refresh, fonte no rationale e override de esteira; próxima: validação no aparelho/P2-07c)
+
+## Sessão 2026-12-05 — P2-07b B3+B4: proveniência persistida, forecast no Hoje e esteira
+
+**Objetivo:** persistir a proveniência do calor realmente aplicado, ligar a previsão ao motor no Hoje e no refresh sem violar a precedência do `HeatPolicy`, mostrar a fonte no rationale/explicação e dar um override explícito de esteira.
+
+### Concluído
+
+- **Domínio:** `DailyPrescription.appliedHeat` (nullable) guarda o `HeatSignal` aplicado, com invariantes (`HOT` e nunca em dia de descanso). `HeatPolicy.resolve` ganhou `treadmill`: suprime só o forecast outdoor; o autorreporte salvo continua vencendo. O rationale passa a citar “Calor previsto (Open-Meteo, HHh)” ou “Calor informado no check-in”.
+- **Dados:** `daily_prescriptions` ganhou `heatSource`, `heatValidAtEpochSec`, `heatFetchedAtEpochSec`, `heatTemperatureC` e `heatDewPointC` (schema v25, migração 24→25 aditiva). O repositório lê proveniência parcial como ausência em vez de falhar; o export JSON inclui os campos com `null` quando ausentes.
+- **Hoje:** `TodayWeatherState` devolve card + `HeatSignal` da mesma leitura cache-first e é compartilhado por um único `StateFlow` (sem duplicar rede). O `TodayViewModel` combina plano, clima e override por data; `RefreshTodayPrescription` usa só `cached()` e aplica a mesma política. O card do clima ganhou “Vou correr na esteira”/“Voltar para rua” quando a previsão é `HOT`, não há check-in e o perfil tem acesso; a preferência é limpa no reset.
+- **Explicação:** “Calor previsto (Open-Meteo)”/“Calor informado no check-in” entram no “Por quê?” via proveniência persistida; linha legada sem proveniência mantém o texto antigo.
+- **Testes:** `HeatSignalTest` (+3), `DailyPrescriptionEngineTest` (+1), `DailyPrescriptionRepositoryTest` (+2), migração 24→25, `WeatherHeatSignalTest` (6), `TreadmillHeatOverrideStoreTest` (3), `TodayViewModelPersistTest` (+3), `TodayPrescriptionSyncTest` (+3), `TodayWeatherCardTest` (+2) e `DataResetCoordinatorTest` (+1). Testes direcionados de domínio, dados e app verdes.
+- **Gates:** `./gradlew check`, `spotlessCheck` e `koverVerify` verdes; `:app:verifyRoborazziDebug --tests '*TodayScreenshotTest'` sem drift. Contagem: 1.547 em `core:domain`, 291 em `core:data`, 2.058 no `app` e 52 em `core:model`, 0 falhas. Sem dependência nova, sem mudança em carga, prontidão, volume, plano ou payload do Coach.
+
+### Pendente
+
+- **B5/B6:** código, docs e gates concluídos nesta sessão; resta apenas o fechamento editorial no handoff/roadmap e a validação no aparelho.
+- **Validação interativa da P2-07a/P2-07b** no aparelho segue em aberto (opt-in, offline, prefill, forecast `HOT` e override de esteira).
+
+### Próximo
+
+1. Validação no aparelho.
+2. P2-07c depois da validação.
+
 
 ## Sessão 2026-12-05 — P2-07b B1+B2: sinal de calor no domínio e motor v10
 

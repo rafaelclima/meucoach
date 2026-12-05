@@ -16,6 +16,9 @@ import com.meucoach.app.application.GetTodayPrescription
 import com.meucoach.app.application.RefreshTodayPrescription
 import com.meucoach.app.application.TrainingSignalSource
 import com.meucoach.app.time.FakeTimeProvider
+import com.meucoach.app.weather.TreadmillHeatOverrideStore
+import com.meucoach.app.weather.WeatherHeatSource
+import com.meucoach.app.weather.WeatherOptInStore
 import com.meucoach.core.data.db.MeuCoachDatabase
 import com.meucoach.core.data.repository.ActivityRepository
 import com.meucoach.core.data.repository.CheckInRepository
@@ -25,6 +28,10 @@ import com.meucoach.core.data.repository.ProfileRepository
 import com.meucoach.core.data.repository.RaceEventRepository
 import com.meucoach.core.data.repository.SessionExecutionRepository
 import com.meucoach.core.data.repository.TrainingPlanRepository
+import com.meucoach.core.data.weather.WeatherApi
+import com.meucoach.core.data.weather.WeatherFetchResult
+import com.meucoach.core.data.weather.WeatherRepository
+import com.meucoach.core.data.weather.WeatherRequest
 import com.meucoach.core.domain.prescription.PlannedSession
 import com.meucoach.core.domain.prescription.PrescriptionTargets
 import com.meucoach.core.domain.prescription.SessionStatus
@@ -62,6 +69,8 @@ class ReminderWorkerTest {
     private lateinit var prescriptions: DailyPrescriptionRepository
     private lateinit var signals: TrainingSignalSource
     private lateinit var notifier: ReminderNotifier
+    private lateinit var weather: WeatherRepository
+    private lateinit var treadmillHeatOverride: TreadmillHeatOverrideStore
     private val today = LocalDate.of(2026, 11, 4)
     private val weekStart = LocalDate.of(2026, 11, 2)
     private val clock = Clock.fixed(Instant.parse("2026-11-04T10:00:00Z"), ZoneOffset.UTC)
@@ -87,6 +96,19 @@ class ReminderWorkerTest {
             executions = SessionExecutionRepository(database, clock),
         )
         notifier = ReminderNotifier(context)
+        weather = WeatherRepository(
+            api = object : WeatherApi {
+                override suspend fun forecast(request: WeatherRequest): WeatherFetchResult =
+                    WeatherFetchResult.Unavailable
+            },
+            dao = database.weatherSnapshotDao(),
+            settings = WeatherOptInStore(context, prefsName = "reminder-weather-${System.nanoTime()}"),
+            clock = clock,
+        )
+        treadmillHeatOverride = TreadmillHeatOverrideStore(
+            context,
+            prefsName = "reminder-treadmill-${System.nanoTime()}",
+        )
     }
 
     @After
@@ -170,6 +192,7 @@ class ReminderWorkerTest {
                         plans = plans,
                         raceEvents = raceEvents,
                         signals = signals,
+                        heatSource = WeatherHeatSource(weather, treadmillHeatOverride),
                         getTodayDecision = GetTodayDecision(raceEvents, GetTodayPrescription(prescriptions)),
                         time = timeProvider,
                     ),

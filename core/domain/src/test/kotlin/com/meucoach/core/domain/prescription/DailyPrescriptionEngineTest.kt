@@ -905,10 +905,48 @@ class DailyPrescriptionEngineTest {
         assertThat(forecast.ruleIds).contains("R-PLAN-07")
         assertThat(forecast.evidenceIds).contains("EV-ELY-2007")
         assertThat(forecast.confidence).isEqualTo(selfReport.confidence)
-        assertThat(forecast.rationale).contains("Calor previsto")
+        assertThat(forecast.rationale).contains("Calor previsto", "Open-Meteo")
         assertThat(selfReport.rationale).contains("Calor informado")
         // ADR 0079 §2.3: source and raw values are provenance, not decision inputs.
         assertThat(forecast.inputsHash).isEqualTo(selfReport.inputsHash)
+    }
+
+    @Test
+    fun `persists the provenance of the applied heat signal`() {
+        val forecastSignal = hotForecast(temperatureC = 31.0, dewPointC = 23.0)
+        val forecast = engine.prescribe(
+            input(
+                planned = easySession(durationMin = 40),
+                readiness = readiness(ReadinessLevel.GREEN),
+                load = load(acwr = 1.0),
+                heatSignal = forecastSignal,
+            ),
+        )
+        val selfReport = engine.prescribe(
+            input(
+                planned = easySession(durationMin = 40),
+                readiness = readiness(ReadinessLevel.GREEN),
+                load = load(acwr = 1.0),
+                heat = HeatLevel.HOT,
+            ),
+        )
+        val neutral = engine.prescribe(
+            input(
+                planned = easySession(durationMin = 40),
+                readiness = readiness(ReadinessLevel.GREEN),
+                load = load(acwr = 1.0),
+            ),
+        )
+
+        assertThat(forecast.appliedHeat).isEqualTo(forecastSignal)
+        assertThat(forecast.appliedHeat?.source).isEqualTo(HeatSource.FORECAST)
+        assertThat(forecast.appliedHeat?.validAtEpochSec).isEqualTo(forecastSignal.validAtEpochSec)
+        assertThat(forecast.appliedHeat?.fetchedAtEpochSec).isEqualTo(forecastSignal.fetchedAtEpochSec)
+        assertThat(forecast.appliedHeat?.temperatureC).isEqualTo(31.0)
+        assertThat(forecast.appliedHeat?.dewPointC).isEqualTo(23.0)
+        assertThat(selfReport.appliedHeat?.source).isEqualTo(HeatSource.SELF_REPORT)
+        assertThat(selfReport.appliedHeat?.validAtEpochSec).isNull()
+        assertThat(neutral.appliedHeat).isNull()
     }
 
     @Test

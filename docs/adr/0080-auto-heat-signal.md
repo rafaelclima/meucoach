@@ -1,8 +1,11 @@
 # ADR 0080 — Sinal automático de calor no motor
 
-**Status:** Aceito em 05/12/2026; B1+B2 implementadas (domínio `HeatSignal`/`HeatPolicy`, `DailyPrescriptionInput` e `daily-prescription-v10`). B3 (persistência da proveniência) e B4 (override de esteira/UI) pendentes.
+**Status:** Aceito em 05/12/2026; B1–B6 implementadas (domínio `HeatSignal`/`HeatPolicy`, `DailyPrescriptionInput`, `daily-prescription-v10`, schema v25, forecast no Hoje/refresh, override de esteira, testes e docs). Resta a validação interativa no aparelho.
 **Data:** 2026-12-05
-**Escopo:** `core:domain` (sinal, política, input e motor), `app` (mapeamento do check-in para o sinal). Sem schema, sem UI nova, sem migração e sem payload do Coach na B1+B2.
+**Escopo:** `core:domain` (sinal, política, input e motor), `core:data` (schema v25 e
+persistência da proveniência), `app` (forecast no Hoje/refresh, rationale/fonte e
+override de esteira). Sem mudança em carga, prontidão, volume, plano ou payload
+do Coach.
 **Relacionados:** ADR 0004 (motor determinístico), ADR 0023 (plano × prescrição), ADR 0030 (autoridade do dia), ADR 0037 (recuperação pós-prova), ADR 0044 (gate do dia), ADR 0048 (schema/upgrade), ADR 0079 (clima como contexto; P2-07a..c).
 **Plano técnico:** `docs/PLANO_P2_07_CLIMA.md` §9 (B1–B6).
 
@@ -51,6 +54,14 @@ confiança, `EV-ELY-2007` e alternativa de esteira quando `treadmillAccess`.
 Nada entra em `TrainingLoadEngine`, `ReadinessCalculator`, volume, qualidade
 ou plano. O clima não é somado duas vezes (uma como sinal e outra como carga).
 
+Se a modalidade conhecida for esteira, o ajuste outdoor não deve ser aplicado.
+Como o app não sabe a modalidade antes da corrida, o Hoje oferece um override
+explícito por data ("Vou correr na esteira") quando o perfil tem acesso e a
+previsão é `HOT` sem check-in salvo. O override suprime apenas o `FORECAST`; o
+autorreporte continua vencendo, porque é a resposta explícita do atleta. A
+escolha vive em `SharedPreferences` (`TreadmillHeatOverrideStore`), expira por
+data e é limpa no reset.
+
 ### 2.4 Hash pela classificação
 
 O `inputsHash` inclui `heat=<NONE|HOT>`, **não** a fonte nem os valores brutos.
@@ -66,10 +77,29 @@ sobrescritas.
 
 ### 2.5 Proveniência e rationale
 
-Na B1+B2 a proveniência fica no sinal e o rationale já distingue
-“Calor previsto” de “Calor informado”. A persistência dos valores aplicados
-(B3) e o override explícito de esteira/UI (B4) ficam para as próximas fatias;
-até lá, nenhuma coluna nova e nenhuma migração.
+`DailyPrescription.appliedHeat` guarda o `HeatSignal` efetivamente aplicado
+(inclusive `FORECAST` com `validAt`/`fetchedAt`, temperatura e ponto de
+orvalho) e é `null` quando não houve ajuste. A origem e os valores brutos não
+entram no `inputsHash`, então atualizar a previsão sem mudar a classe não cria
+versão e a proveniência persistida continua sendo a do snapshot que decidiu o
+dia. O rationale nomeia a fonte e a hora da previsão (“Calor previsto
+(Open-Meteo, 18h)”) ou o check-in, e o card do Hoje expõe “Calor previsto
+(Open-Meteo)” na explicação.
+
+O schema v25 adiciona cinco colunas nullable em `daily_prescriptions`
+(`heatSource`, `heatValidAtEpochSec`, `heatFetchedAtEpochSec`,
+`heatTemperatureC`, `heatDewPointC`). Linhas anteriores ficam `NULL`; a
+migração não inventa fonte nem valores. Linhas corrompidas ou com proveniência
+parcial são lidas como “sem ajuste”, nunca derrubam a prescrição.
+
+### 2.6 Forecast no Hoje e no refresh
+
+`TodayWeatherState` lê `cached()` e depois `refresh()` uma única vez
+(`StateFlow` compartilhado) e entrega o card e um `HeatSignal` da mesma hora.
+Só uma previsão com idade ≤ 6 h (mesma janela do pré-preenchimento do check-in)
+pode entrar no motor; cache visual de até 24 h continua só como contexto. O
+`RefreshTodayPrescription` usa apenas `cached()`, nunca chama a rede em
+background, e aplica a mesma precedência do `HeatPolicy`.
 
 ## 3. Consequências
 
@@ -77,18 +107,26 @@ até lá, nenhuma coluna nova e nenhuma migração.
 - O check-in salvo mantém a autoridade do atleta, inclusive quando diz `NONE`.
 - A previsão só muda a decisão quando muda a classe; refresh de valores não
   invalida a prescrição do dia.
-- B3 precisará persistir `source`/horários/valores aplicados (schema v25 ou
-  estrutura equivalente) e B4 precisará do override de esteira antes de a UI
-  mostrar a origem do ajuste.
+- A proveniência aplicada é persistida e exportada, permitindo explicar o
+  ajuste depois; linhas legadas ficam sem fonte e não são reescritas.
+- O override de esteira é explícito, por data, e não altera o check-in.
 - Nenhuma dependência nova.
 
-## 4. Testes da B1+B2
+## 4. Testes da B1–B4
 
-- `HeatSignalTest`: construção, invariantes, `NONE`, autorreporte, forecast e
-  `UNKNOWN`.
+- `HeatSignalTest`: construção, invariantes, `NONE`, autorreporte, forecast,
+  `UNKNOWN`, precedência e override de esteira (inclusive autorreporte vencendo).
 - `HeatPolicy`: autorreporte `HOT`/`NONE` vence forecast; sem check-in o
-  forecast `HOT` preenche; `UNKNOWN` vira ausência.
+  forecast `HOT` preenche; `UNKNOWN` vira ausência; esteira suprime só o
+  forecast.
 - `DailyPrescriptionEngineTest`: forecast `HOT` produz os mesmos alvos/hash do
   autorreporte; refresh que mantém a classe não muda o hash; forecast `NONE`
-  não aplica calor; autorreporte `NONE` vence forecast `HOT`.
-- Versão do motor atualizada para `daily-prescription-v10`.
+  não aplica calor; autorreporte `NONE` vence forecast `HOT`; `appliedHeat`
+  persiste fonte/valores só quando há ajuste; rationale cita Open-Meteo.
+- `DailyPrescriptionRepositoryTest` + migração 24→25: round-trip da
+  proveniência, colunas nulas no legado e ausência de backfill.
+- `WeatherHeatSignalTest`: `HOT`/`NONE` preservam hora e valores; cache > 6 h,
+  `UNKNOWN` e hora ausente não entram; `TodayViewModelPersistTest` cobre
+  forecast no Hoje, check-in `NONE` vencendo e override de esteira ida/volta;
+  `TodayPrescriptionSyncTest` cobre o refresh em background.
+- Versão do motor permanece `daily-prescription-v10`; schema v25.

@@ -1,10 +1,10 @@
 # Handoff P2-07a — Clima
 
 **Status:** A1–A8 concluídas no código/docs (A1+A2 em 04/12/2026; A3+A4, A5, A6,
-A7 e A8 em 05/12/2026). A P2-07b B1+B2 (sinal de calor no domínio e motor
-`daily-prescription-v10`) foi implementada em 05/12/2026; faltam B3 (proveniência
-persistida), B4 (override de esteira/UI), B5 (testes de esteira) e B6. A
-validação interativa da P2-07a no aparelho do usuário 0 continua pendente.
+A7 e A8 em 05/12/2026). A P2-07b B1–B6 foi implementada em 05/12/2026 (sinal no
+domínio, motor `daily-prescription-v10`, schema v25, forecast no Hoje/refresh,
+override de esteira, testes e docs). A validação interativa da P2-07a/P2-07b no
+aparelho do usuário 0 continua pendente.
 **Leia primeiro:** `AGENTS.md`, `docs/adr/0079-weather-context.md`,
 `docs/PLANO_P2_07_CLIMA.md`, `docs/PROGRESS.md` (sessão P2-07a A1+A2),
 `docs/DATA_MODEL.md` §3.13 e `docs/ARCHITECTURE.md` §7.
@@ -100,13 +100,38 @@ validação interativa da P2-07a no aparelho do usuário 0 continua pendente.
   igual ao autorreporte, hash estável, forecast `NONE` e autorreporte `NONE`
   vencendo forecast `HOT`). ADR 0080 criado; B3/B4/B5/B6 pendentes.
 
-### Próxima fatia — P2-07b B3+B4
+### Registro — P2-07b B3+B4 (concluídas em 05/12/2026)
 
-- B3: persistir a proveniência aplicada (fonte, `validAt`/`fetchedAt`, snapshot)
-  na prescrição; decidir schema v25.
-- B4: ler o forecast no `TodayViewModel`/`RefreshTodayPrescription`, mostrar a
-  origem no rationale/card e tratar esteira/override.
-- B5/B6: testes de esteira, docs e gates finais da P2-07b.
+- **B3:** `DailyPrescription.appliedHeat` guarda o `HeatSignal` aplicado
+  (fonte, `validAt`/`fetchedAt`, temperatura e ponto de orvalho). Schema v25
+  adiciona cinco colunas nullable em `daily_prescriptions`; a migração 24→25
+  não reescreve linhas e o export JSON inclui os campos. Linha parcial ou
+  desconhecida decodifica como sem ajuste.
+- **B4:** `TodayWeatherState` passou a compartilhar card e `HeatSignal` da
+  mesma leitura cache-first (≤6 h) e o `TodayViewModel`/`RefreshTodayPrescription`
+  aplicam `HeatPolicy` (check-in vence; refresh só usa cache). O rationale cita
+  “Calor previsto (Open-Meteo, HHh)” e a explicação lista a fonte. O override de
+  esteira por data (`TreadmillHeatOverrideStore`) aparece no card do clima
+  quando a previsão é `HOT`, não há check-in e o perfil tem acesso; o reset
+  limpa a preferência.
+- **Testes:** `HeatSignalTest` (+3), `DailyPrescriptionEngineTest` (+1),
+  `DailyPrescriptionRepositoryTest` (+2), migração 24→25, `WeatherHeatSignalTest`
+  (6), `TreadmillHeatOverrideStoreTest` (3), `TodayViewModelPersistTest` (+3),
+  `TodayPrescriptionSyncTest` (+3), `TodayWeatherCardTest` (+2) e
+  `DataResetCoordinatorTest` (+1).
+- **Gates parciais:** domínio, data e os testes de app da fatia verdes; falta o
+  `check`/`spotless`/goldens completos da B5+B6.
+
+### Registro — P2-07b B5+B6 (concluídas em 05/12/2026)
+
+- **B5:** `check`, `spotlessCheck`, `koverVerify`, detekt e
+  `verifyRoborazziDebug --tests '*TodayScreenshotTest'` verdes; 1.547 em
+  `core:domain`, 291 em `core:data`, 2.058 no `app` e 52 em `core:model`, 0
+  falhas. Nenhum golden do Hoje driftou.
+- **B6:** ADR 0079/0080, `PLANO_P2_07_CLIMA`, `PROGRESS`, `ROADMAP`,
+  `DATA_MODEL`, `ARCHITECTURE`, `TESTING` e `SPORTS_SCIENCE` atualizados.
+- **Pendente:** validação interativa no aparelho (opt-in, offline,
+  pré-preenchimento, forecast `HOT` e override de esteira) e P2-07c.
 
 ### Registro — A3+A4 (concluída em 05/12/2026)
 
@@ -183,14 +208,11 @@ arquivos do Coach em edição). Não tocar nesses arquivos; rodar os testes do
 
 ## 7. Prompt para a próxima sessão
 
-> Continue a P2-07b (calor automático) do MeuCoach na fatia **B3+B4**. Leia
+> Continue a P2-07b (calor automático) do MeuCoach na fatia **B5+B6**. Leia
 > `docs/adr/0080-auto-heat-signal.md`, `docs/adr/0079-weather-context.md`,
-> `docs/PLANO_P2_07_CLIMA.md` §9 e as sessões P2-07b B1+B2 do
-> `docs/PROGRESS.md`. Persista a proveniência aplicada (fonte, `validAt`,
-> `fetchedAt`, temperatura, ponto de orvalho) na prescrição, decidindo schema
-> v25, e ligue o forecast no `TodayViewModel`/`RefreshTodayPrescription` com a
-> precedência do `HeatPolicy` (check-in salvo sempre vence). Mostre a origem no
-> rationale/card e trate esteira/override sem tocar em carga, prontidão, volume,
-> plano ou payload do Coach. Rode `./gradlew check`, `spotlessCheck`,
-> `koverVerify`, migração e goldens afetados; sem dados reais. Atualize
-> `PROGRESS.md` e faça um commit Conventional Commits.
+> `docs/PLANO_P2_07_CLIMA.md` §9 e as sessões P2-07b B1–B4 do
+> `docs/PROGRESS.md`. Confirme a proveniência persistida (schema v25), o forecast
+> no `TodayViewModel`/`RefreshTodayPrescription` com a precedência do
+> `HeatPolicy`, a fonte no rationale/card e o override de esteira. Rode
+> `./gradlew check`, `spotlessCheck`, `koverVerify`, migração e goldens afetados;
+> sem dados reais. Atualize `PROGRESS.md` e faça um commit Conventional Commits.

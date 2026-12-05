@@ -1,6 +1,6 @@
 # ADR 0079 — Clima como contexto ambiental do dia
 
-**Status:** Aceito em 04/12/2026; P2-07a implementada no código/docs em 05/12/2026 (A1–A8), com a validação interativa no aparelho pendente. P2-07b B1+B2 implementadas em 05/12/2026 (ADR 0080: `HeatSignal`/`HeatPolicy` e `daily-prescription-v10`); B3/B4 pendentes. P2-07c pendente.
+**Status:** Aceito em 04/12/2026; P2-07a implementada no código/docs em 05/12/2026 (A1–A8), com a validação interativa no aparelho pendente. P2-07b B1–B6 implementadas em 05/12/2026 (ADR 0080: `HeatSignal`/`HeatPolicy`, `daily-prescription-v10`, schema v25, forecast no Hoje/refresh, override de esteira, testes e docs), restando a validação interativa. P2-07c pendente.
 **Data:** 2026-12-04
 **Escopo:** `core:model` (cidade/coordenadas/clima), `core:data` (Open-Meteo,
 repositório, DAO), `app` (Hoje, check-in, Perfil/Dados), schema v24. Na P2-07a
@@ -126,7 +126,7 @@ Escopo aprovado:
    confirma, desmarca ou ignora; a escolha dele é a autoridade.
 6. **Motor inalterado na P2-07a.** O check-in salvo continua sendo `HeatLevel`;
    o motor segue em `daily-prescription-v9`, com `+3%`, RPE e confiança atuais.
-   Na P2-07b B1+B2 o motor passa a `daily-prescription-v10` com `HeatSignal`
+   Na P2-07b B1–B6 o motor passa a `daily-prescription-v10` com `HeatSignal`
    (ADR 0080).
 7. **Hoje mostra contexto**, não número falso: card compacto com hora,
    temperatura e sensação térmica, rótulo "previsão" e fonte. Sem clima, nada
@@ -142,7 +142,7 @@ Escopo aprovado:
 11. **Sem dependência nova:** `HttpURLConnection`, `org.json`, Room e
     WorkManager existentes.
 
-### 2.3 P2-07b — sinal automático com proveniência (B1+B2 implementadas; B3/B4 pendentes)
+### 2.3 P2-07b — sinal automático com proveniência (B1–B4 implementadas; B5/B6 pendentes)
 
 Quando a P2-07a estiver validada, o motor pode receber um `HeatSignal` com:
 
@@ -163,8 +163,13 @@ Regras:
   `DailyPrescription`.
 - **Reavaliação só na mudança de classe** (`NONE ↔ HOT`), não a cada refresh.
 - **Esteira:** se a modalidade for conhecida e for esteira, não aplicar ajuste
-  outdoor; se não for conhecida, oferecer override explícito.
-- **Proveniência:** persistir o snapshot aplicado e citar a fonte no rationale.
+  outdoor; se não for conhecida, oferecer override explícito. A B4 usa
+  `TreadmillHeatOverrideStore` por data quando o perfil tem acesso e a previsão
+  é `HOT` sem check-in; o autorreporte continua vencendo.
+- **Proveniência:** persistir o snapshot aplicado em `daily_prescriptions`
+  (schema v25: `heatSource`, `heatValidAtEpochSec`, `heatFetchedAtEpochSec`,
+  `heatTemperatureC`, `heatDewPointC`) e citar fonte/hora no rationale. Linhas
+  antigas ficam `NULL`, sem backfill.
 - **Motor:** `daily-prescription-v10`; evidências `EV-ELY-2007` e
   `EV-MANTZIOS-2022`; confiança continua `LIMITED`.
 
@@ -329,11 +334,11 @@ WBGT nem prescrição fisiológica individual.
 
 ### P2-07b
 
-- [ ] `HeatSignal` com fonte/proveniência e precedência do autorreporte.
-- [ ] `inputsHash` estável para mudanças que não alteram a classificação.
-- [ ] Nenhuma alteração em carga, prontidão, volume ou qualidade.
-- [ ] Snapshot aplicado persistido e citado no rationale.
-- [ ] Testes de precedência, esteira, hash, versão e reprodutibilidade.
+- [x] `HeatSignal` com fonte/proveniência e precedência do autorreporte.
+- [x] `inputsHash` estável para mudanças que não alteram a classificação.
+- [x] Nenhuma alteração em carga, prontidão, volume ou qualidade.
+- [x] Snapshot aplicado persistido e citado no rationale.
+- [x] Testes de precedência, esteira, hash, versão e reprodutibilidade.
 
 ### P2-07c
 

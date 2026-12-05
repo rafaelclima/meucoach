@@ -30,6 +30,7 @@ import com.meucoach.app.story.StoryIntroStore
 import com.meucoach.app.story.StoryNotifier
 import com.meucoach.app.story.StoryRecipeStore
 import com.meucoach.app.ui.tutorial.TutorialStore
+import com.meucoach.app.weather.TreadmillHeatOverrideStore
 import com.meucoach.app.weather.WeatherOptInStore
 import com.meucoach.core.data.db.MeuCoachDatabase
 import com.meucoach.core.data.epoch.DataEpochStore
@@ -107,6 +108,7 @@ class DataResetCoordinatorTest {
     private lateinit var levelGraduations: com.meucoach.app.level.LevelGraduationSuggestionStore
     private lateinit var healthSync: HealthSyncCoordinator
     private lateinit var weatherOptIn: WeatherOptInStore
+    private lateinit var treadmillHeatOverride: TreadmillHeatOverrideStore
     private lateinit var coordinator: DataResetCoordinator
     private val clock = Clock.fixed(Instant.parse("2026-11-06T12:00:00Z"), ZoneOffset.UTC)
 
@@ -131,6 +133,10 @@ class DataResetCoordinatorTest {
         plans = TrainingPlanRepository(database, clock)
         healthStore = HealthSyncStore(context, prefsName = "reset-health-${System.nanoTime()}")
         weatherOptIn = WeatherOptInStore(context, prefsName = "reset-weather-${System.nanoTime()}")
+        treadmillHeatOverride = TreadmillHeatOverrideStore(
+            context,
+            prefsName = "reset-treadmill-${System.nanoTime()}",
+        )
         epochStore = DataEpochStore(context, clock, prefsName = "reset-epoch-${System.nanoTime()}")
         tutorial = TutorialStore(context, clock, prefsName = "reset-tutorial-${System.nanoTime()}")
         firstRunMetrics = FirstRunMetricsStore(
@@ -196,6 +202,7 @@ class DataResetCoordinatorTest {
             importNotifier = ImportNotifier(context),
             storyNotifier = StoryNotifier(context),
             weatherOptIn = weatherOptIn,
+            treadmillHeatOverride = treadmillHeatOverride,
         )
         clearStores()
     }
@@ -209,6 +216,7 @@ class DataResetCoordinatorTest {
     @Test
     fun `reset rotates the epoch and clears database, files and preferences`(): Unit = runBlocking {
         seedEverything()
+        treadmillHeatOverride.setTreadmill(LocalDate.of(2026, 11, 5), true)
         val oldEpoch = epochStore.current()
 
         val result = coordinator.reset()
@@ -232,6 +240,7 @@ class DataResetCoordinatorTest {
         assertThat(levelGraduations.declinedInputsHash("athlete-1")).isNull()
         assertThat(storyIntro.seen()).isFalse()
         assertThat(weatherOptIn.isEnabled()).isFalse()
+        assertThat(treadmillHeatOverride.overriddenDate.value).isNull()
         assertThat(storyRecipe.load()).isEqualTo(StoryRecipe())
         assertThat(artRecipeStore.load()).isEqualTo(com.meucoach.core.domain.story.ArtRecipe())
         assertThat(storyFailures.messageFor("activity-1")).isNull()
@@ -318,6 +327,7 @@ class DataResetCoordinatorTest {
             importNotifier = ImportNotifier(context),
             storyNotifier = StoryNotifier(context),
             weatherOptIn = weatherOptIn,
+            treadmillHeatOverride = treadmillHeatOverride,
         )
 
         val result = failing.reset()
@@ -410,6 +420,7 @@ class DataResetCoordinatorTest {
         artRecipeStore.reset()
         healthStore.reset()
         weatherOptIn.reset()
+        treadmillHeatOverride.reset()
     }
 
     private class FakeSource : HealthDailySource {

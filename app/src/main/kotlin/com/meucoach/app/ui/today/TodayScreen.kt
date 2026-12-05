@@ -129,6 +129,7 @@ fun TodayScreen(
     onNoShowRace: () -> Unit = {},
     onUndoAutoRaceCompletion: (String) -> Unit = {},
     onConsumeCompletionMessage: () -> Unit = {},
+    onTreadmillHeatOverride: (Boolean) -> Unit = {},
     replan: ReplanUiState = ReplanUiState(),
     onReplanRequest: () -> Unit = {},
     onReplanAccept: () -> Unit = {},
@@ -169,7 +170,14 @@ fun TodayScreen(
     ) {
         item { Greeting(state = state, onProfileClick = onProfileClick) }
         state.weather?.let { weather ->
-            item { TodayWeatherCard(weather = weather) }
+            item {
+                TodayWeatherCard(
+                    weather = weather,
+                    heatOverrideAvailable = state.treadmillHeatOverrideAvailable,
+                    heatOverridden = state.treadmillHeatOverride,
+                    onTreadmillOverride = onTreadmillHeatOverride,
+                )
+            }
         }
         if (checklistState.shouldShow) {
             item {
@@ -480,58 +488,89 @@ private fun Greeting(state: TodayUiState, onProfileClick: () -> Unit) {
 /**
  * Compact weather context (ADR 0079). It is context only: no number is shown
  * when the forecast is missing, and the card never changes the day's decision.
+ * When a hot forecast would slow the pace and the athlete has treadmill access,
+ * the explicit day override lives next to the attribution, outside the merged
+ * card semantics so TalkBack can focus it.
  */
 @Composable
-private fun TodayWeatherCard(weather: TodayWeatherUi) {
+private fun TodayWeatherCard(
+    weather: TodayWeatherUi,
+    heatOverrideAvailable: Boolean = false,
+    heatOverridden: Boolean = false,
+    onTreadmillOverride: (Boolean) -> Unit = {},
+) {
     val colors = McTheme.colors
-    McCard(
-        variant = McCardVariant.INSET,
-        modifier = Modifier
-            .testTag("today-weather-card")
-            .semantics(mergeDescendants = true) {
-                contentDescription = weather.accessibilityLabel
-            },
-    ) {
-        Text(text = "CLIMA", style = McTextStyles.overline, color = colors.textTertiary)
-        Spacer(modifier = Modifier.height(6.dp))
-        when (weather) {
-            TodayWeatherUi.Loading -> Text(
-                text = "Consultando previsão…",
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.textSecondary,
-                modifier = Modifier.testTag("today-weather-loading"),
+    Column {
+        McCard(
+            variant = McCardVariant.INSET,
+            modifier = Modifier
+                .testTag("today-weather-card")
+                .semantics(mergeDescendants = true) {
+                    contentDescription = weather.accessibilityLabel
+                },
+        ) {
+            Text(text = "CLIMA", style = McTextStyles.overline, color = colors.textTertiary)
+            Spacer(modifier = Modifier.height(6.dp))
+            when (weather) {
+                TodayWeatherUi.Loading -> Text(
+                    text = "Consultando previsão…",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.textSecondary,
+                    modifier = Modifier.testTag("today-weather-loading"),
+                )
+
+                TodayWeatherUi.Unavailable -> {
+                    Text(
+                        text = "Sem previsão agora.",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = colors.textPrimary,
+                        modifier = Modifier.testTag("today-weather-unavailable"),
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = "O check-in continua valendo.",
+                        style = McTextStyles.caption,
+                        color = colors.textSecondary,
+                    )
+                }
+
+                is TodayWeatherUi.Forecast -> {
+                    Text(
+                        text = weather.headline,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = colors.textPrimary,
+                        modifier = Modifier.testTag("today-weather-headline"),
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = weather.sourceLine,
+                        style = McTextStyles.caption,
+                        color = colors.textSecondary,
+                        modifier = Modifier.testTag("today-weather-source"),
+                    )
+                }
+            }
+        }
+        if (heatOverrideAvailable) {
+            if (heatOverridden) {
+                Text(
+                    text = "Ajuste de calor não aplicado: esteira escolhida.",
+                    style = McTextStyles.caption,
+                    color = colors.textSecondary,
+                    modifier = Modifier
+                        .padding(top = 6.dp)
+                        .testTag("today-heat-override-active"),
+                )
+            }
+            McTextButton(
+                text = if (heatOverridden) "Voltar para rua" else "Vou correr na esteira",
+                onClick = { onTreadmillOverride(!heatOverridden) },
+                trailingArrow = false,
+                contentColor = colors.textSecondary,
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("today-heat-override"),
             )
-
-            TodayWeatherUi.Unavailable -> {
-                Text(
-                    text = "Sem previsão agora.",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = colors.textPrimary,
-                    modifier = Modifier.testTag("today-weather-unavailable"),
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = "O check-in continua valendo.",
-                    style = McTextStyles.caption,
-                    color = colors.textSecondary,
-                )
-            }
-
-            is TodayWeatherUi.Forecast -> {
-                Text(
-                    text = weather.headline,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = colors.textPrimary,
-                    modifier = Modifier.testTag("today-weather-headline"),
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = weather.sourceLine,
-                    style = McTextStyles.caption,
-                    color = colors.textSecondary,
-                    modifier = Modifier.testTag("today-weather-source"),
-                )
-            }
         }
     }
 }

@@ -106,6 +106,38 @@ class HeatSignalTest {
     }
 
     @Test
+    fun `a treadmill override suppresses the outdoor forecast`() {
+        val forecast = HeatSignal.forecast(WeatherHeat.HOT, validAt, fetchedAt, 31.0, 23.0)
+
+        val resolved = HeatPolicy.resolve(selfReport = null, forecast = forecast, treadmill = true)
+
+        assertThat(resolved).isEqualTo(HeatSignal.NONE)
+    }
+
+    @Test
+    fun `a saved check-in still wins over the treadmill override`() {
+        val resolved = HeatPolicy.resolve(
+            selfReport = HeatLevel.HOT,
+            forecast = HeatSignal.forecast(WeatherHeat.HOT, validAt, fetchedAt, 31.0, 23.0),
+            treadmill = true,
+        )
+
+        assertThat(resolved.source).isEqualTo(HeatSource.SELF_REPORT)
+        assertThat(resolved.level).isEqualTo(WeatherHeat.HOT)
+    }
+
+    @Test
+    fun `treadmill with a non-hot forecast stays without a signal`() {
+        val resolved = HeatPolicy.resolve(
+            selfReport = null,
+            forecast = HeatSignal.forecast(WeatherHeat.NONE, validAt, fetchedAt, 22.0, 12.0),
+            treadmill = true,
+        )
+
+        assertThat(resolved).isEqualTo(HeatSignal.NONE)
+    }
+
+    @Test
     fun `without check-in or forecast there is no signal`() {
         assertThat(HeatPolicy.resolve(selfReport = null, forecast = null)).isEqualTo(HeatSignal.NONE)
     }

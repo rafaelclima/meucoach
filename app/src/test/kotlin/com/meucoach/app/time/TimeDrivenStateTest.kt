@@ -21,6 +21,7 @@ import com.meucoach.app.ui.checkin.HeatHint
 import com.meucoach.app.ui.checkin.HeatHintSource
 import com.meucoach.app.ui.today.TodayViewModel
 import com.meucoach.app.ui.today.TodayWeatherState
+import com.meucoach.app.weather.TreadmillHeatOverrideStore
 import com.meucoach.app.weather.WeatherOptInStore
 import com.meucoach.core.data.db.MeuCoachDatabase
 import com.meucoach.core.data.health.HealthConnectReadResult
@@ -218,6 +219,10 @@ class TimeDrivenStateTest {
             UpgradeWeekOnOpening(contexts, plans),
             prescriptions,
             TodayWeatherState(weather, weatherOptIn),
+            TreadmillHeatOverrideStore(
+                ApplicationProvider.getApplicationContext(),
+                prefsName = "time-treadmill-${System.nanoTime()}",
+            ),
         )
 
         val sundayState = withTimeout(5_000) {

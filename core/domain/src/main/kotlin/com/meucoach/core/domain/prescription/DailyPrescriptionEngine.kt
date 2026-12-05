@@ -8,8 +8,9 @@ import com.meucoach.core.model.AthleteProfile
 import com.meucoach.core.model.DataConfidence
 import com.meucoach.core.model.HeatLevel
 import com.meucoach.core.model.ReadinessLevel
-import java.security.MessageDigest
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import kotlin.math.roundToInt
 
 data class DailyPrescriptionInput(
@@ -456,6 +457,9 @@ class DailyPrescriptionEngine {
             confidence = DataConfidence.LOW,
             engineVersion = PrescriptionPolicy.ENGINE_VERSION,
             inputsHash = inputsHash(input),
+            appliedHeat = input.heatSignal.takeIf {
+                it.appliesHeat && recommendation.type != WorkoutType.REST
+            },
         )
     }
 
@@ -503,6 +507,9 @@ class DailyPrescriptionEngine {
             qualityBlockReason = gate?.reason,
             decisionDetail = gate?.detail,
             unlockHint = gate?.unlockHint,
+            appliedHeat = input.heatSignal.takeIf {
+                it.appliesHeat && adjustment != PrescriptionAdjustment.REST
+            },
         )
     }
 
@@ -551,7 +558,20 @@ class DailyPrescriptionEngine {
             "reduza o ritmo pelo esforço, sem mudar a FC"
         }
         val treadmill = if (input.profile.treadmillAccess) " A esteira também é válida hoje." else ""
-        val origin = if (input.heatSignal.source == HeatSource.FORECAST) "Calor previsto" else "Calor informado"
+        val origin = when (input.heatSignal.source) {
+            HeatSource.FORECAST -> {
+                val hour = runCatching {
+                    Instant.ofEpochSecond(requireNotNull(input.heatSignal.validAtEpochSec))
+                        .atZone(ZoneId.of(input.profile.timezone))
+                        .hour
+                }.getOrNull()
+                if (hour != null) "Calor previsto (Open-Meteo, ${hour}h)" else "Calor previsto (Open-Meteo)"
+            }
+
+            HeatSource.SELF_REPORT -> "Calor informado no check-in"
+
+            HeatSource.NONE -> "Calor"
+        }
         return " $origin: $guide e use a FC como guia.$treadmill"
     }
 
@@ -646,86 +666,7 @@ class DailyPrescriptionEngine {
         DataConfidence.MEDIUM, DataConfidence.LOW -> DataConfidence.LOW
     }
 
-    /**
-     * Deterministic fingerprint of every input that can change the decision.
-     * Equal hashes mean the persisted version is still authoritative.
-     */
-    private fun inputsHash(input: DailyPrescriptionInput): String {
-        val planned = input.plannedSession
-        val canonical = buildString {
-            append("engine=").append(PrescriptionPolicy.ENGINE_VERSION).append('|')
-            append("date=").append(input.date).append('|')
-            append("plannedId=").append(input.plannedSessionId).append('|')
-            append("profile=").append(input.profile.id).append(',')
-            append(input.profile.experience).append(',')
-            append(input.profile.thresholdPace?.secondsPerKm).append(',')
-            append(input.profile.lactateThresholdHeartRate).append(',')
-            append(input.profile.treadmillAccess).append(',')
-            append(input.profile.weeklyAvailability.minutesByDay.toSortedMap()).append('|')
-            append("readiness=").append(input.readiness.score).append(',')
-            append(input.readiness.level).append(',')
-            append(input.readiness.confidence).append(',')
-            append(input.readiness.flags.map { it.name }.sorted()).append(',')
-            // ADR 0044 §2.5/FR-406: a check-in can arrive without changing the
-            // score (objective-only data may already be green), so the
-            // subjective component itself must change the fingerprint.
-            append(
-                input.readiness.components.entries
-                    .sortedBy { it.key.name }
-                    .joinToString(",") { "${it.key.name}=${it.value}" },
-            ).append(',')
-            append(input.readiness.missing.map { it.name }.sorted()).append(',')
-            append(input.readiness.qualityEligibleByReadiness).append('|')
-            append("load=").append(input.load?.dataState).append(',')
-            append(input.load?.objectiveDataState).append(',')
-            append(input.load?.acwr).append(',')
-            append(input.load?.acwrReliable).append(',')
-            append(input.load?.acwrHigh).append(',')
-            append(input.load?.monotony).append(',')
-            append(input.load?.monotonyOk).append(',')
-            append(input.load?.strain).append(',')
-            append(input.load?.strainReliable).append(',')
-            append(input.load?.strainSpike).append(',')
-            append(input.load?.permitsQuality).append(',')
-            append(input.load?.subjectiveDaysInWindow).append(',')
-            append(input.load?.coverage?.daysInWindow).append(',')
-            append(input.load?.coverage?.daysWithLoad).append(',')
-            append(input.load?.coverage?.daysWithoutActivity).append(',')
-            append(input.load?.coverage?.daysWithoutData).append(',')
-            append(input.load?.coverage?.daysBeforeHistory).append(',')
-            append(input.load?.coverage?.sourceFresh).append(',')
-            append(input.load?.coverage?.lastActivityAt).append('|')
-            // ADR 0079 §2.3: only the effective class changes the decision.
-            // The source and raw forecast values are provenance, so a forecast
-            // refresh or a self-report that keeps the same class keeps this hash.
-            append("heat=").append(input.heatLevel).append('|')
-            append("recovery=").append(
-                input.recovery?.takeIf { it.isActive(input.date) }
-                    ?.let { "${it.race.eventId},${it.dayOfWindow(input.date)}" } ?: "null",
-            ).append('|')
-            append("planConfidence=").append(input.planConfidence).append('|')
-            append("status=").append(input.sessionStatus).append('|')
-            append("phase=").append(input.phase).append('|')
-            append("raceWeek=").append(input.raceWeek).append('|')
-            append("coldStart=").append(input.coldStart?.isValid()).append(',')
-            append(input.coldStart?.vdotSource).append(',')
-            append(input.coldStart?.calibratedAt).append('|')
-            if (planned != null) {
-                append("planned=").append(planned.date).append(',')
-                append(planned.type).append(',')
-                append(planned.durationMin).append(',')
-                append(planned.title).append(',')
-                append(planned.targets).append(',')
-                append(planned.ruleIds.sorted()).append(',')
-                append(planned.evidenceIds.sorted()).append(',')
-                append(planned.qualityKind).append(',')
-                append(planned.structure)
-            }
-        }
-        return MessageDigest.getInstance("SHA-256")
-            .digest(canonical.toByteArray(Charsets.UTF_8))
-            .joinToString("") { byte -> "%02x".format(byte.toInt() and 0xFF) }
-    }
+    private fun inputsHash(input: DailyPrescriptionInput): String = DailyPrescriptionHash.of(input)
 
     private companion object {
         const val EASY_REDUCED_TITLE = "Rodagem leve"

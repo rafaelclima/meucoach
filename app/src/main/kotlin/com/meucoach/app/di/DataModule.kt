@@ -31,6 +31,7 @@ import com.meucoach.app.time.TimeProvider
 import com.meucoach.app.ui.checkin.HeatHintSource
 import com.meucoach.app.ui.checkin.WeatherHeatHintSource
 import com.meucoach.app.ui.tutorial.TutorialStore
+import com.meucoach.app.weather.TreadmillHeatOverrideStore
 import com.meucoach.app.weather.WeatherOptInStore
 import com.meucoach.core.data.coach.CoachMemoryRepository
 import com.meucoach.core.data.db.MeuCoachDatabase
@@ -335,6 +336,11 @@ object DataModule {
     @Provides
     @Singleton
     fun provideWeatherOptInStore(@ApplicationContext context: Context): WeatherOptInStore = WeatherOptInStore(context)
+
+    @Provides
+    @Singleton
+    fun provideTreadmillHeatOverrideStore(@ApplicationContext context: Context): TreadmillHeatOverrideStore =
+        TreadmillHeatOverrideStore(context)
 
     @Provides
     @Singleton

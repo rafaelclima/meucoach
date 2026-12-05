@@ -27,6 +27,7 @@ import com.meucoach.app.story.StoryIntroStore
 import com.meucoach.app.story.StoryNotifier
 import com.meucoach.app.story.StoryRecipeStore
 import com.meucoach.app.ui.tutorial.TutorialStore
+import com.meucoach.app.weather.TreadmillHeatOverrideStore
 import com.meucoach.app.weather.WeatherOptInStore
 import com.meucoach.core.data.epoch.DataEpochStore
 import com.meucoach.core.data.epoch.DataWriteMutex
@@ -89,6 +90,7 @@ class DataResetCoordinator @Inject constructor(
     private val importNotifier: ImportNotifier,
     private val storyNotifier: StoryNotifier,
     private val weatherOptIn: WeatherOptInStore,
+    private val treadmillHeatOverride: TreadmillHeatOverrideStore,
 ) : DataResetter {
     override suspend fun reset(): DataResetResult = withContext(Dispatchers.IO) {
         writeMutex.mutex.withLock {
@@ -120,6 +122,7 @@ class DataResetCoordinator @Inject constructor(
                 if (directory.exists() && !directory.deleteRecursively()) error("cache não removido")
             }?.let(failures::add)
             cleanup("clima local") { weatherOptIn.reset() }?.let(failures::add)
+            cleanup("override de esteira") { treadmillHeatOverride.reset() }?.let(failures::add)
             cleanup("tutorial") { tutorial.reset() }?.let(failures::add)
             cleanup("métricas de primeiro uso") { firstRunMetrics.reset() }?.let(failures::add)
             cleanup("dicas de primeiro uso") { firstRunTips.reset() }?.let(failures::add)

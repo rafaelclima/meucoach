@@ -46,4 +46,14 @@ data class DailyPrescriptionEntity(
     val decisionDetail: String? = null,
     /** What unlocks the strong session. */
     val unlockHint: String? = null,
+    /**
+     * Provenance of the heat adjustment actually applied (ADR 0079 §2.3/B3,
+     * schema v25). Null when the day has no heat adjustment or the row
+     * predates the column; the source alone does not change targets.
+     */
+    val heatSource: String? = null,
+    val heatValidAtEpochSec: Long? = null,
+    val heatFetchedAtEpochSec: Long? = null,
+    val heatTemperatureC: Double? = null,
+    val heatDewPointC: Double? = null,
 )

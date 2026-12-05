@@ -2,11 +2,11 @@ package com.meucoach.app.application
 
 import com.meucoach.app.time.TimeProvider
 import com.meucoach.app.time.weekStart
+import com.meucoach.app.weather.WeatherHeatSource
 import com.meucoach.core.data.repository.ProfileRepository
 import com.meucoach.core.data.repository.RaceEventRepository
 import com.meucoach.core.data.repository.TrainingPlanRepository
 import com.meucoach.core.domain.prescription.CompletedRace
-import com.meucoach.core.domain.prescription.HeatPolicy
 import com.meucoach.core.domain.prescription.RecoveryWindow
 import com.meucoach.core.domain.prescription.WeeklyPlan
 import com.meucoach.core.domain.today.TodayDecision
@@ -33,6 +33,7 @@ class RefreshTodayPrescription @Inject constructor(
     private val plans: TrainingPlanRepository,
     private val raceEvents: RaceEventRepository,
     private val signals: TrainingSignalSource,
+    private val heatSource: WeatherHeatSource,
     private val getTodayDecision: GetTodayDecision,
     private val time: TimeProvider,
 ) {
@@ -87,16 +88,21 @@ class RefreshTodayPrescription @Inject constructor(
             start = weekStart,
             end = weekStart.plusDays(6),
         )
+        // Cache-only: background refreshes never call the weather network. The
+        // check-in remains the authority; the day override only suppresses the
+        // outdoor forecast.
+        val heatSignal = heatSource.resolve(
+            profile = profile,
+            date = today,
+            selfReport = snapshot.checkIn?.heatLevel,
+        )
         val decision = getTodayDecision(
             TodayDecisionRequest(
                 date = today,
                 profile = profile,
                 readiness = snapshot.readiness,
                 load = snapshot.load,
-                heatSignal = HeatPolicy.resolve(
-                    selfReport = snapshot.checkIn?.heatLevel,
-                    forecast = null,
-                ),
+                heatSignal = heatSignal,
                 plan = plan,
                 recovery = recovery,
             ),

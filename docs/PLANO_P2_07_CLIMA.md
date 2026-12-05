@@ -1,6 +1,6 @@
 # Plano P2-07 — Clima como contexto ambiental
 
-**Status:** documentado em 04/12/2026; A1+A2 implementadas (catálogo de cidades e schema v24); A3+A4 implementadas em 05/12/2026 (cliente Open-Meteo e repositório cache-first); A5 implementada em 05/12/2026 (opt-in em Dados/privacidade); A6 implementada em 05/12/2026 (card do Hoje); A7 implementada em 05/12/2026 (pré-preenchimento do check-in); A8 implementada no código/docs em 05/12/2026 (export dos snapshots e fechamento documental), com a validação interativa no aparelho pendente; P2-07b B1+B2 implementadas em 05/12/2026 (`HeatSignal`/`HeatPolicy` e `daily-prescription-v10`), com B3–B6 pendentes.
+**Status:** documentado em 04/12/2026; A1+A2 implementadas (catálogo de cidades e schema v24); A3+A4 implementadas em 05/12/2026 (cliente Open-Meteo e repositório cache-first); A5 implementada em 05/12/2026 (opt-in em Dados/privacidade); A6 implementada em 05/12/2026 (card do Hoje); A7 implementada em 05/12/2026 (pré-preenchimento do check-in); A8 implementada no código/docs em 05/12/2026 (export dos snapshots e fechamento documental), com a validação interativa no aparelho pendente; P2-07b B1–B6 implementadas em 05/12/2026 (`HeatSignal`/`HeatPolicy`, `daily-prescription-v10`, schema v25, forecast no Hoje/refresh, override de esteira, testes e docs), restando a validação interativa.
 **ADR:** [`0079-weather-context.md`](adr/0079-weather-context.md)
 **Escopo da primeira entrega:** P2-07a (contexto + pré-preenchimento do check-in).
 **Fora da primeira entrega:** automação do motor (P2-07b), calibração histórica
@@ -429,25 +429,37 @@ Não usar "sensação" como diagnóstico, "temperatura real", "WBGT" ou
   (opt-in, offline, prefill e override) continua pendente porque o check-in do
   dia já estava salvo.
 
-### P2-07b — sinal automático (B1+B2 implementadas em 05/12/2026; B3–B6 pendentes)
+### P2-07b — sinal automático (B1–B4 implementadas em 05/12/2026; B5–B6 pendentes)
 
 - B1: `HeatSignal`/`HeatPolicy` puros no domínio. **Concluída:** `HeatSource`,
   `HeatSignal` e `HeatPolicy.resolve` (autorreporte vence; forecast sem
-  check-in; `UNKNOWN` vira ausência); testes de invariantes e precedência.
+  check-in; `UNKNOWN` vira ausência; esteira suprime só o forecast); testes de
+  invariantes e precedência.
 - B2: `DailyPrescriptionInput` + engine `daily-prescription-v10`; hash na
   classificação; precedência. **Concluída:** input recebe `heatSignal`,
   `heatLevel` é derivado de `effectiveLevel`; hash inclui só `NONE`/`HOT`;
   forecast `HOT` gera os mesmos alvos/hash do autorreporte e refresh que mantém
-  a classe não cria versão. Rationale já distingue “Calor previsto” de “Calor
+  a classe não cria versão. Rationale distingue “Calor previsto” de “Calor
   informado”.
-- B3: proveniência persistida (valores aplicados na prescrição ou linha
-  `APPLIED` separada; decidir schema v25 se necessário).
-- B4: rationale/fonte e override de esteira.
+- B3: proveniência persistida. **Concluída:** `DailyPrescription.appliedHeat`
+  + colunas nullable `heatSource`/`heatValidAtEpochSec`/`heatFetchedAtEpochSec`/
+  `heatTemperatureC`/`heatDewPointC` em `daily_prescriptions` (schema v25,
+  migração 24→25, sem backfill); export inclui os campos; round-trip e
+  normalização de linha corrompida testados.
+- B4: rationale/fonte e override de esteira. **Concluída:** `TodayWeatherState`
+  entrega card + `HeatSignal` da mesma leitura (cache ≤6 h); `TodayViewModel` e
+  `RefreshTodayPrescription` aplicam `HeatPolicy` (check-in vence, refresh usa
+  só cache); rationale cita “Open-Meteo” e a hora, explicação lista “Calor
+  previsto (Open-Meteo)”; override de esteira por data em
+  `TreadmillHeatOverrideStore`, ação no card do clima e limpeza no reset.
 - B5: testes de precedência, hash estável para mudanças que não alteram a
-  classe, versão, esteira e ausência de dupla contagem. **Parcial:** cobertos
-  precedência, hash, versão e ausência de dupla contagem; esteira/override
-  ficam para a B4.
-- B6: docs/gates. **Parcial:** ADR 0080 e docs de B1+B2; fechar com B3/B4.
+  classe, versão, esteira e ausência de dupla contagem. **Concluída:** além de
+  precedência/hash/versão, a fatia cobre forecast no Hoje/refresh, override de
+  esteira ida/volta, proveniência e ausência de dupla contagem; `check`,
+  `spotless`, `kover` e goldens do Hoje verdes.
+- B6: docs/gates. **Concluída:** ADR 0079/0080, DATA_MODEL, ARCHITECTURE,
+  TESTING, PROGRESS, ROADMAP, SPORTS_SCIENCE e este plano atualizados; falta só
+  a validação interativa no aparelho.
 
 ### P2-07c — calibração histórica (depois da P2-07b)
 
@@ -501,7 +513,9 @@ Sem rede real no CI. Fixtures sintéticas; nenhum dado de saúde real.
 2. O card do Hoje deve ter link para "por que o pace mudou?" na P2-07a?
    Proposta: não; o rationale atual já explica o calor.
 3. Formato exato da proveniência na P2-07b: colunas nullable em
-   `daily_prescriptions` ou tabela de junção? Decidir com o schema em mãos.
+   `daily_prescriptions` ou tabela de junção? **Decidido na B3:** colunas
+   nullable em `daily_prescriptions` (schema v25), com `appliedHeat` no
+   domínio e leitura tolerante a linha parcial.
 4. Retenção de 90 dias é suficiente para a P2-07c? Se não, o histórico pode
    usar a API histórica e guardar só o derivado.
 5. O Coach cita clima na P2-07b ou só na P2-07c? Proposta: P2-07c, quando o

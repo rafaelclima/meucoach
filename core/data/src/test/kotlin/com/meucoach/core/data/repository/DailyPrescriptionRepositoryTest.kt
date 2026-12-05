@@ -6,6 +6,8 @@ import androidx.test.core.app.ApplicationProvider
 import com.meucoach.core.data.db.MeuCoachDatabase
 import com.meucoach.core.domain.prescription.DailyPrescription
 import com.meucoach.core.domain.prescription.HeartRateTarget
+import com.meucoach.core.domain.prescription.HeatSignal
+import com.meucoach.core.domain.prescription.HeatSource
 import com.meucoach.core.domain.prescription.PaceTarget
 import com.meucoach.core.domain.prescription.PrescriptionAdjustment
 import com.meucoach.core.domain.prescription.PrescriptionTargets
@@ -150,6 +152,35 @@ class DailyPrescriptionRepositoryTest {
         val loaded = repository.getLatest(today)
         assertThat(loaded).isEqualTo(stored)
         assertThat(loaded?.structure).isEqualTo(structure)
+    }
+
+    @Test
+    fun `round-trips the applied heat provenance`(): Unit = runBlocking {
+        val forecast = HeatSignal.forecast(
+            level = com.meucoach.core.model.WeatherHeat.HOT,
+            validAtEpochSec = 1_790_000_000,
+            fetchedAtEpochSec = 1_789_996_400,
+            temperatureC = 31.0,
+            dewPointC = 23.0,
+        )
+        val stored = repository.append(prescription().copy(appliedHeat = forecast))
+
+        val loaded = repository.getLatest(today)
+        assertThat(loaded).isEqualTo(stored)
+        assertThat(loaded?.appliedHeat).isEqualTo(forecast)
+        assertThat(loaded?.appliedHeat?.source).isEqualTo(HeatSource.FORECAST)
+    }
+
+    @Test
+    fun `a prescription without applied heat keeps every provenance column null`(): Unit = runBlocking {
+        repository.append(prescription())
+
+        val row = database.dailyPrescriptionDao().latest(today.toString())
+        assertThat(row?.heatSource).isNull()
+        assertThat(row?.heatValidAtEpochSec).isNull()
+        assertThat(row?.heatFetchedAtEpochSec).isNull()
+        assertThat(row?.heatTemperatureC).isNull()
+        assertThat(row?.heatDewPointC).isNull()
     }
 
     @Test

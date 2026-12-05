@@ -7,7 +7,11 @@ import com.meucoach.core.data.id.UuidV7
 import com.meucoach.core.data.prescription.PrescriptionJson
 import com.meucoach.core.data.prescription.WorkoutStructureJson
 import com.meucoach.core.domain.prescription.DailyPrescription
+import com.meucoach.core.domain.prescription.HeatSignal
+import com.meucoach.core.domain.prescription.HeatSource
 import com.meucoach.core.domain.prescription.QualityBlockReason
+import com.meucoach.core.domain.prescription.WorkoutType
+import com.meucoach.core.model.WeatherHeat
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.time.Clock
@@ -88,12 +92,18 @@ class DailyPrescriptionRepository(
             qualityBlockReason = qualityBlockReason?.name,
             decisionDetail = decisionDetail,
             unlockHint = unlockHint,
+            heatSource = appliedHeat?.source?.name,
+            heatValidAtEpochSec = appliedHeat?.validAtEpochSec,
+            heatFetchedAtEpochSec = appliedHeat?.fetchedAtEpochSec,
+            heatTemperatureC = appliedHeat?.temperatureC,
+            heatDewPointC = appliedHeat?.dewPointC,
         )
 
     private fun DailyPrescriptionEntity.toModel(): DailyPrescription {
         // An unknown reason (a newer writer) drops the whole block instead of
         // violating the domain invariant that reason, detail and hint agree.
         val reason = qualityBlockReason?.let { runCatching { QualityBlockReason.valueOf(it) }.getOrNull() }
+        val appliedHeat = appliedHeat()
         return DailyPrescription(
             date = LocalDate.parse(date),
             plannedSessionId = plannedSessionId,
@@ -115,8 +125,29 @@ class DailyPrescriptionRepository(
             decisionDetail = decisionDetail.takeIf { reason != null },
             unlockHint = unlockHint.takeIf { reason != null },
             structure = WorkoutStructureJson.fromJson(structureJson),
+            appliedHeat = appliedHeat,
             id = id,
             supersedesId = supersedesId,
         )
+    }
+
+    /**
+     * Rebuilds the applied heat signal from the nullable provenance columns.
+     * Corrupt or partial rows drop the provenance instead of failing the whole
+     * prescription; a rest day never carries a heat adjustment.
+     */
+    private fun DailyPrescriptionEntity.appliedHeat(): HeatSignal? {
+        val sourceName = heatSource ?: return null
+        if (prescribedType == WorkoutType.REST) return null
+        return runCatching {
+            HeatSignal(
+                level = WeatherHeat.HOT,
+                source = HeatSource.valueOf(sourceName),
+                validAtEpochSec = heatValidAtEpochSec,
+                fetchedAtEpochSec = heatFetchedAtEpochSec,
+                temperatureC = heatTemperatureC,
+                dewPointC = heatDewPointC,
+            )
+        }.getOrNull()?.takeIf { it.appliesHeat }
     }
 }

@@ -155,6 +155,10 @@ data class TodayUiState(
     val recovery: RecoveryUi? = null,
     /** True while the sync has not settled and the week was not generated yet (ADR 0048 §2.1). */
     val isSyncingData: Boolean = false,
+    /** Day-level treadmill override is active for a hot forecast (ADR 0079 §2.3/B4). */
+    val treadmillHeatOverride: Boolean = false,
+    /** A hot forecast could slow the pace and the profile has treadmill access. */
+    val treadmillHeatOverrideAvailable: Boolean = false,
     /**
      * A planned quality was downgraded and later restored before the session
      * was done (ADR 0044 §2.5, C4-31). The UI shows "Atualizado: com o

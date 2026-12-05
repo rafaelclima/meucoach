@@ -6,6 +6,7 @@ import com.meucoach.core.domain.load.LoadSnapshot
 import com.meucoach.core.domain.load.calibrationNote
 import com.meucoach.core.domain.prescription.DailyPrescription
 import com.meucoach.core.domain.prescription.ExplanationCatalog
+import com.meucoach.core.domain.prescription.HeatSource
 import com.meucoach.core.domain.prescription.PrescriptionAdjustment
 import com.meucoach.core.domain.prescription.WeeklyPlan
 import com.meucoach.core.domain.prescription.WorkoutType
@@ -100,7 +101,18 @@ private fun usedData(
     if (prescription.targets.pace != null) add("Ritmo no limite calibrado")
     if (prescription.targets.heartRate != null) add("FC no limite calibrada")
     if ("R-PLAN-08" in prescription.ruleIds) add("Acesso a esteira")
-    if (checkIn?.heatLevel == HeatLevel.HOT) add("Calor informado")
+    when (prescription.appliedHeat?.source) {
+        HeatSource.FORECAST -> add("Calor previsto (Open-Meteo)")
+
+        HeatSource.SELF_REPORT -> add("Calor informado no check-in")
+
+        HeatSource.NONE, null -> if ("R-PLAN-07" in prescription.ruleIds &&
+            checkIn?.heatLevel == HeatLevel.HOT
+        ) {
+            // Legacy rows predate the persisted provenance (schema v25).
+            add("Calor informado")
+        }
+    }
     if (prescription.plannedType != null) add("Plano da semana")
 }.distinct()
 
