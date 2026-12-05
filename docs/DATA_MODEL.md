@@ -387,7 +387,10 @@ a tabela nasce vazia. `OpenMeteoClient` busca 48 h com o centroide de 2 casas e
 o fuso IANA do perfil; `WeatherRepository` é cache-first e não chama a rede com
 opt-in desligado. O cache é fresco por 3 h, ainda pré-preenche o check-in até
 6 h e serve de contexto visual até 24 h; acima disso fica indisponível e uma
-falha de rede usa o cache válido. O opt-in é uma preferência local
+falha de rede usa o cache válido. O pré-preenchimento lê só o cache, só liga
+“Está muito calor?” quando a hora escolhida é `HOT` e só sem check-in salvo;
+o valor salvo e o override do usuário vencem, e a legenda cita hora e fonte. O
+opt-in é uma preferência local
 (`meucoach_weather`, default off) e desligá-lo apaga as linhas; retenção de
 90 dias no startup/reset; reset limpa preferência e cache; export/delete
 incluem os snapshots.

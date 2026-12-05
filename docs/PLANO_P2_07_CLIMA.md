@@ -1,6 +1,6 @@
 # Plano P2-07 — Clima como contexto ambiental
 
-**Status:** documentado em 04/12/2026; A1+A2 implementadas (catálogo de cidades e schema v24); A3+A4 implementadas em 05/12/2026 (cliente Open-Meteo e repositório cache-first); A5 implementada em 05/12/2026 (opt-in em Dados/privacidade); A6 implementada em 05/12/2026 (card do Hoje); A7–A8 pendentes.
+**Status:** documentado em 04/12/2026; A1+A2 implementadas (catálogo de cidades e schema v24); A3+A4 implementadas em 05/12/2026 (cliente Open-Meteo e repositório cache-first); A5 implementada em 05/12/2026 (opt-in em Dados/privacidade); A6 implementada em 05/12/2026 (card do Hoje); A7 implementada em 05/12/2026 (pré-preenchimento do check-in); A8 pendente.
 **ADR:** [`0079-weather-context.md`](adr/0079-weather-context.md)
 **Escopo da primeira entrega:** P2-07a (contexto + pré-preenchimento do check-in).
 **Fora da primeira entrega:** automação do motor (P2-07b), calibração histórica
@@ -393,7 +393,7 @@ Não usar "sensação" como diagnóstico, "temperatura real", "WBGT" ou
   com hora-alvo, coleta, fonte e aviso de cache >3 h; TalkBack em uma frase;
   goldens `today-weather-{dark,light,stale-dark,narrow-200-dark}`.
 
-#### A7. Pré-preenchimento do check-in
+#### A7. Pré-preenchimento do check-in — concluída em 05/12/2026
 
 - `CheckInViewModel` recebe `WeatherHeat`/hora/fonte.
 - Pré-preencher só sem check-in salvo e com idade ≤ 6 h.
@@ -402,6 +402,14 @@ Não usar "sensação" como diagnóstico, "temperatura real", "WBGT" ou
 - Testes: sem check-in + HOT; com check-in salvo; override; NONE/UNKNOWN;
   offline; recomposição não reaplica.
 - Aceite: o check-in continua funcionando sem clima.
+- Implementação: `HeatHint`/`HeatHintSource` com `WeatherHeatHintSource`, que
+  lê só o cache (`cached()`, nunca a rede); opt-in off, cidade ausente, cache
+  vazio/velho ou erro viram `null`. Só `HOT` liga o switch; o valor salvo de hoje
+  e o override do usuário vencem, e o override é lembrado por data para uma
+  recomposição/reload não reaplicar a previsão. A legenda nomeia a hora da
+  previsão e a fonte e some no primeiro toque no switch ou no save. Testes
+  `CheckInViewModelTest` (+8), `WeatherHeatHintSourceTest` (7),
+  `CheckInScreenTest` (+2) e golden `checkin-heat-prefill-dark.png`.
 
 #### A8. Fechamento da fatia
 

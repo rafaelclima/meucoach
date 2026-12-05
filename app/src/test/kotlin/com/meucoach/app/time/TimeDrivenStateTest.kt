@@ -17,6 +17,8 @@ import com.meucoach.app.health.HealthSyncCoordinator
 import com.meucoach.app.health.HealthSyncGate
 import com.meucoach.app.importer.RaceAutoCompletionStore
 import com.meucoach.app.ui.checkin.CheckInViewModel
+import com.meucoach.app.ui.checkin.HeatHint
+import com.meucoach.app.ui.checkin.HeatHintSource
 import com.meucoach.app.ui.today.TodayViewModel
 import com.meucoach.app.ui.today.TodayWeatherState
 import com.meucoach.app.weather.WeatherOptInStore
@@ -105,7 +107,7 @@ class TimeDrivenStateTest {
         val clock = Clock.fixed(Instant.parse("2026-11-07T02:59:00Z"), ZoneOffset.UTC)
         val repository = CheckInRepository(database, clock)
         val time = FakeTimeProvider(Instant.parse("2026-11-07T02:59:00Z"), zone)
-        val viewModel = CheckInViewModel(repository, time, firstRunMetrics, firstRunTips)
+        val viewModel = CheckInViewModel(repository, time, firstRunMetrics, firstRunTips, NoHeatHintSource)
 
         val before = withTimeout(5_000) { viewModel.uiState.first { !it.isLoading } }
         assertThat(before.date).isEqualTo(LocalDate.of(2026, 11, 6))
@@ -136,7 +138,7 @@ class TimeDrivenStateTest {
         val clock = Clock.fixed(Instant.parse("2026-11-07T03:30:00Z"), ZoneOffset.UTC)
         val repository = CheckInRepository(database, clock)
         val time = FakeTimeProvider(Instant.parse("2026-11-07T03:30:00Z"), ZoneId.of("America/Sao_Paulo"))
-        val viewModel = CheckInViewModel(repository, time, firstRunMetrics, firstRunTips)
+        val viewModel = CheckInViewModel(repository, time, firstRunMetrics, firstRunTips, NoHeatHintSource)
 
         withTimeout(5_000) {
             viewModel.uiState.first { !it.isLoading && it.date == LocalDate.of(2026, 11, 7) }
@@ -317,4 +319,10 @@ class TimeDrivenStateTest {
             ),
         ),
     )
+
+    private companion object {
+        val NoHeatHintSource = object : HeatHintSource {
+            override suspend fun current(): HeatHint? = null
+        }
+    }
 }

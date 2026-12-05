@@ -10,7 +10,9 @@ import com.meucoach.app.time.TimeProvider
 import com.meucoach.core.data.repository.CheckInRepository
 import com.meucoach.core.model.DailyCheckIn
 import com.meucoach.core.model.HeatLevel
+import com.meucoach.core.model.WeatherHeat
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -61,6 +63,8 @@ data class CheckInUiState(
     val existing: Boolean = false,
     val isSaving: Boolean = false,
     val isSaved: Boolean = false,
+    /** Non-null only while the heat switch still holds the forecast value. */
+    val heatPrefill: HeatHint? = null,
     val history: List<DailyCheckIn> = emptyList(),
 )
 
@@ -70,9 +74,13 @@ class CheckInViewModel @Inject constructor(
     private val timeProvider: TimeProvider,
     private val firstRunMetrics: FirstRunMetricsStore,
     private val firstRunTips: FirstRunTipStore,
+    private val heatHintSource: HeatHintSource,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(CheckInUiState(date = timeProvider.currentDate()))
     val uiState: StateFlow<CheckInUiState> = _uiState.asStateFlow()
+
+    /** A manual switch tap always wins over the forecast, even across reloads. */
+    private var heatOverrideDate: LocalDate? = null
 
     init {
         // Re-loads the form when the local day changes (including while the screen is open).
@@ -101,19 +109,48 @@ class CheckInViewModel @Inject constructor(
         val draft = existing ?: repository.getAll()
             .filter { it.date.isBefore(date) && !it.date.isBefore(date.minusDays(PREFILL_WINDOW_DAYS.toLong())) }
             .maxByOrNull { it.date }
+        // ADR 0079 §6.2: only an unsaved day gets the forecast heat, only when
+        // the cache is at most 6 h old, and only `HOT` changes the form. A
+        // manual override for this date is never overwritten by a reload.
+        val heatHint = if (existing == null && heatOverrideDate != date) {
+            try {
+                heatHintSource.current()
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (_: Exception) {
+                // Weather is optional context: a lookup failure never blocks
+                // the self-report path or reduces confidence.
+                null
+            }
+        } else {
+            null
+        }
+        val prefill = heatHint?.takeIf { it.heat == WeatherHeat.HOT }
+        val baseForm = draft?.let(CheckInForm::from) ?: CheckInForm()
+        val form = if (prefill != null) baseForm.copy(heatLevel = HeatLevel.HOT) else baseForm
         _uiState.update {
             it.copy(
                 date = date,
                 isLoading = false,
-                form = draft?.let(CheckInForm::from) ?: CheckInForm(),
+                form = form,
                 existing = existing != null,
                 isSaved = false,
+                heatPrefill = prefill,
             )
         }
     }
 
     fun update(transform: (CheckInForm) -> CheckInForm) {
-        _uiState.value = _uiState.value.copy(form = transform(_uiState.value.form))
+        val current = _uiState.value
+        val next = transform(current.form)
+        val heatChanged = next.heatLevel != current.form.heatLevel
+        if (heatChanged) heatOverrideDate = current.date
+        _uiState.value = current.copy(
+            form = next,
+            // Once the athlete touches the switch the caption would be a lie;
+            // the hint stays applied only while it still describes the value.
+            heatPrefill = if (heatChanged) null else current.heatPrefill,
+        )
     }
 
     fun save() {
@@ -135,6 +172,9 @@ class CheckInViewModel @Inject constructor(
                     isSaving = false,
                     isSaved = current.date == savedDate,
                     existing = current.existing || current.date == savedDate,
+                    // A saved value is a self-report; the forecast hint no
+                    // longer describes it.
+                    heatPrefill = if (current.date == savedDate) null else current.heatPrefill,
                 )
             }
         }

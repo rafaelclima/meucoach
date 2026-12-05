@@ -14,6 +14,8 @@ import androidx.compose.ui.test.performScrollToNode
 import com.meucoach.core.designsystem.theme.McTheme
 import com.meucoach.core.model.DailyCheckIn
 import com.meucoach.core.model.HeatLevel
+import com.meucoach.core.model.WeatherHeat
+import com.meucoach.core.model.WeatherSource
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.Rule
 import org.junit.Test
@@ -77,6 +79,37 @@ class CheckInScreenTest {
         setContent(loadedState().copy(existing = true))
 
         compose.onNodeWithText("Atualizar check-in").assertIsDisplayed()
+    }
+
+    @Test
+    fun `shows the forecast caption while the heat prefill is active`() {
+        setContent(
+            loadedState().copy(
+                form = CheckInForm(
+                    sleepQuality = 4,
+                    fatigue = 2,
+                    soreness = 2,
+                    stress = 2,
+                    heatLevel = HeatLevel.HOT,
+                ),
+                heatPrefill = HeatHint(WeatherHeat.HOT, "18h", WeatherSource.OPEN_METEO),
+            ),
+        )
+
+        val list = compose.onNodeWithTag("checkin-list")
+        list.performScrollToNode(hasText("Está muito calor?"))
+        compose.onNodeWithText(
+            "Calor pré-preenchido pela previsão de 18h (Open-Meteo). Ajuste se necessário.",
+        ).assertIsDisplayed()
+    }
+
+    @Test
+    fun `hides the forecast caption when there is no heat prefill`() {
+        setContent(loadedState())
+
+        val list = compose.onNodeWithTag("checkin-list")
+        list.performScrollToNode(hasText("Está muito calor?"))
+        compose.onAllNodesWithText("Calor pré-preenchido", substring = true).assertCountEquals(0)
     }
 
     @Test

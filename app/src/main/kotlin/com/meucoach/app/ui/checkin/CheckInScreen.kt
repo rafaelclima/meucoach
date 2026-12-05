@@ -251,6 +251,14 @@ internal fun CheckInContent(
                                 ),
                             )
                         }
+                        state.heatPrefill?.let { prefill ->
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = prefill.caption,
+                                style = McTextStyles.caption,
+                                color = colors.textSecondary,
+                            )
+                        }
                     }
                 }
                 if (state.history.isNotEmpty()) {

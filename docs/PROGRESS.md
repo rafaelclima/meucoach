@@ -1,6 +1,30 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 05/12/2026 (P2-07a A6 concluída: card do clima no Hoje; próximas: A7–A8 e F1d)
+**Atualizado:** 05/12/2026 (P2-07a A7 concluída: pré-preenchimento do calor no check-in; próximas: A8 e F1d)
+
+## Sessão 2026-12-05 — P2-07a A7: pré-preenchimento do calor no check-in
+
+**Objetivo:** pré-marcar “Está muito calor?” com a previsão de até 6 h apenas quando não há check-in salvo, sem rede no check-in e sem tocar no motor.
+
+### Concluído
+
+- **Fonte:** `HeatHint`/`HeatHintSource` e `WeatherHeatHintSource` em `app/.../ui/checkin/CheckInHeatHint.kt`. A fonte lê só `WeatherRepository.cached()` (nunca chama a rede), usa `canPrefill` (idade ≤ 6 h e hora escolhida presente) e devolve o nível, a hora-alvo no fuso do perfil e a fonte. Opt-in desligado, sem perfil, cache vazio/velho ou erro viram `null`; o ViewModel também protege o caminho com `try/catch` (relança `CancellationException`), então o check-in nunca fica preso esperando clima.
+- **ViewModel:** `CheckInViewModel` recebe `HeatHintSource`; só aplica `WeatherHeat.HOT`, só quando `existing == null` e só se o usuário ainda não mexeu no calor naquele dia. O override é lembrado por `LocalDate` e `update` limpa a legenda no primeiro toque; o save também limpa a legenda. Valor salvo de hoje vence a previsão e não há redução de confiança por ausência de clima.
+- **UI:** a legenda “Calor pré-preenchido pela previsão de 18h (Open-Meteo). Ajuste se necessário.” aparece abaixo do switch, com a hora e a fonte reais; sem preenchimento, nada muda. Golden `checkin-heat-prefill-dark.png` cobre o estado com switch ligado e a legenda quebrando em duas linhas.
+- **Testes:** `CheckInViewModelTest` (+8: HOT sem check-in salvo, valor salvo vence, override/recomposição, NONE, UNKNOWN, indisponível, falha da fonte e save do HOT pré-preenchido), `WeatherHeatHintSourceTest` (7: HOT com hora/fonte, NONE, UNKNOWN, cache >6 h, opt-in off sem API, sem perfil e sem cache), `CheckInScreenTest` (+2: legenda visível/ausente) e `CheckInScreenshotTest` +1. `TimeDrivenStateTest` ganhou uma fonte sem clima.
+- **Gates:** app 2.041, domínio 1.529, data 287, model 52; `:app:assembleDebug`, `check`, `spotlessCheck`, `koverVerify` e `verifyRoborazziDebug --tests '*CheckInScreenshotTest'` verdes. Sem dependência, schema, migração, motor, ciência ou dado real; `daily-prescription-v9` e `PrescriptionPolicy` intactos.
+
+### Pendente
+
+- **A8:** export dos snapshots no JSON, validação no aparelho e fechamento dos docs da P2-07a.
+- **P2-07b/c:** `HeatSignal` automático e calibração histórica continuam fora desta fatia.
+- **F1d:** eval dos 30 cenários e validação do Coach no S24 seguem na frente paralela.
+
+### Próximo
+
+1. A8: export dos snapshots e validação no aparelho.
+2. P2-07b/c somente depois da P2-07a validada.
+
 
 ## Sessão 2026-12-05 — P2-07a A6: card do clima no Hoje
 

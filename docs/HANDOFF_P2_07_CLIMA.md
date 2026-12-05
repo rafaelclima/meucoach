@@ -1,8 +1,7 @@
 # Handoff P2-07a — Clima
 
-**Status:** A1–A6 concluídas (A1+A2 em 04/12/2026; A3+A4, A5 e A6 em
-05/12/2026). A7 (pré-preenchimento do check-in) é a próxima fatia; A8 fecha a
-P2-07a.
+**Status:** A1–A7 concluídas (A1+A2 em 04/12/2026; A3+A4, A5, A6 e A7 em
+05/12/2026). A8 (export/device e fechamento da P2-07a) é a próxima fatia.
 **Leia primeiro:** `AGENTS.md`, `docs/adr/0079-weather-context.md`,
 `docs/PLANO_P2_07_CLIMA.md`, `docs/PROGRESS.md` (sessão P2-07a A1+A2),
 `docs/DATA_MODEL.md` §3.13 e `docs/ARCHITECTURE.md` §7.
@@ -22,6 +21,11 @@ P2-07a.
   schema `24.json`.
 - Testes: `CityCatalogTest`, `WeatherTest`, `WeatherSnapshotDaoTest`,
   `WeatherSnapshotMapperTest` e migração 1→24.
+- Hoje: `TodayWeatherUi`/`TodayWeatherState` com card compacto, cache antes da
+  rede, opt-in reativo e estados explícitos.
+- Check-in: `HeatHint`/`WeatherHeatHintSource` pré-preenchem só `HOT` de cache
+  ≤ 6 h, sem check-in salvo; legenda com hora/fonte, override por data e valor
+  salvo vencem.
 - Motor/prescrição intactos (`daily-prescription-v9`).
 
 ## 2. Decisões fechadas
@@ -38,18 +42,33 @@ P2-07a.
 - Nada entra em carga, prontidão, volume ou plano.
 - Sem dependência nova: `HttpURLConnection`, `org.json`, Room.
 
-## 3. Próxima fatia — A7
+## 3. Fatias A7 e A8
 
-- `CheckInViewModel` recebe `WeatherHeat`, hora e fonte.
-- Pré-preencher só sem check-in salvo e com previsão de até 6 h; legenda
-  “Calor pré-preenchido pela previsão de 18h (Open-Meteo). Ajuste se
-  necessário.”
-- Valor salvo e override do usuário vencem; recomposição não reaplica.
-- Sem clima/offline, o check-in continua o caminho normal, sem confiança
-  reduzida.
-- Testes: sem check-in + HOT; com check-in salvo; override; NONE/UNKNOWN;
-  offline; recomposição.
-- Não tocar em `DailyPrescriptionEngine`, `PrescriptionPolicy` ou no plano.
+### Registro — A7 (concluída em 05/12/2026)
+
+- `HeatHint`/`HeatHintSource` + `WeatherHeatHintSource` em
+  `app/.../ui/checkin/CheckInHeatHint.kt`; o ViewModel recebe o `heat` da
+  previsão, a hora-alvo e a fonte.
+- `WeatherHeatHintSource` usa só `WeatherRepository.cached()` (nunca rede) e
+  `canPrefill` (≤ 6 h) + hora escolhida existente; opt-in off, sem perfil,
+  cache vazio/velho ou erro viram `null` e o check-in segue normal.
+- O ViewModel só aplica `WeatherHeat.HOT`, só sem check-in salvo hoje; valor
+  salvo e override do usuário vencem. O override é lembrado por data, então
+  recomposição/reload no mesmo dia não reaplica. A legenda nomeia a hora e a
+  fonte e some no primeiro toque no switch ou no save.
+- Testes: `CheckInViewModelTest` (+8), `WeatherHeatHintSourceTest` (7),
+  `CheckInScreenTest` (+2) e golden `checkin-heat-prefill-dark.png`.
+- Sem tocar em `DailyPrescriptionEngine`, `PrescriptionPolicy` ou no plano.
+
+### Próxima fatia — A8
+
+- Atualizar `SPORTS_SCIENCE.md`, `PRD`, `ROADMAP`, `DATA_MODEL`,
+  `ARCHITECTURE`, `TESTING`, `PROGRESS` e `GLOSSARY` se necessário.
+- Export dos snapshots no JSON e validação no aparelho do usuário 0.
+- Rodar `./gradlew check`, `spotlessCheck`, `koverVerify`, migração e testes de
+  UI; sem dados reais.
+- Confirmar que `daily-prescription-v9`, `PrescriptionPolicy` e
+  `DailyPrescriptionEngine` não mudaram.
 
 ### Registro — A3+A4 (concluída em 05/12/2026)
 
@@ -104,6 +123,8 @@ P2-07a.
 - `core/data/.../db/MeuCoachDatabase.kt`
 - `core/data/schemas/.../24.json`
 - `app/.../ui/today/TodayWeather.kt`, `TodayWeatherState.kt`, `TodayScreen.kt`
+- `app/.../ui/checkin/CheckInHeatHint.kt`, `CheckInViewModel.kt`,
+  `CheckInScreen.kt`
 - `docs/DATA_MODEL.md` §3.13, `docs/ARCHITECTURE.md` §7
 
 ## 6. Comandos
@@ -124,14 +145,14 @@ arquivos do Coach em edição). Não tocar nesses arquivos; rodar os testes do
 
 ## 7. Prompt para a próxima sessão
 
-> Continue a P2-07a (clima) do MeuCoach na fatia **A7**. Leia
+> Continue a P2-07a (clima) do MeuCoach na fatia **A8**. Leia
 > `docs/HANDOFF_P2_07_CLIMA.md`, `docs/adr/0079-weather-context.md`,
-> `docs/PLANO_P2_07_CLIMA.md` e as sessões P2-07a A5/A6 do `docs/PROGRESS.md`.
-> Implemente o pré-preenchimento do calor no check-in: sem check-in salvo e com
-> previsão de até 6 h, ligue “Está muito calor?” e mostre a legenda com a hora e
-> a fonte; o valor salvo e o override do usuário sempre vencem, e recomposição
-> não reaplica. Sem clima/offline, o check-in segue normal, sem confiança
-> reduzida. Não toque no motor, na prescrição (`daily-prescription-v9`) nem no
-> payload do Coach. Rode os testes focados de `:app`, `check`, `spotlessCheck`,
-> `koverVerify` e os goldens afetados. Atualize `PROGRESS.md` e o plano e faça
-> um commit Conventional Commits.
+> `docs/PLANO_P2_07_CLIMA.md` e as sessões P2-07a A5/A6/A7 do `docs/PROGRESS.md`.
+> Feche a P2-07a: inclua os snapshots de clima no export JSON (respeitando
+> opt-in/reset e sem dados de saúde), valide no aparelho do usuário 0
+> (opt-in off/on, offline, pré-preenchimento e override) e atualize
+> `SPORTS_SCIENCE.md`, `PRD`, `ROADMAP`, `DATA_MODEL`, `ARCHITECTURE`,
+> `TESTING`, `PROGRESS` e `GLOSSARY` conforme necessário. Não toque no motor, na
+> prescrição (`daily-prescription-v9`) nem no payload do Coach. Rode
+> `./gradlew check`, `spotlessCheck`, `koverVerify`, migração e goldens. Faça um
+> commit Conventional Commits.

@@ -11,6 +11,9 @@ import com.meucoach.app.time.FakeTimeProvider
 import com.meucoach.core.data.db.MeuCoachDatabase
 import com.meucoach.core.data.repository.CheckInRepository
 import com.meucoach.core.model.DailyCheckIn
+import com.meucoach.core.model.HeatLevel
+import com.meucoach.core.model.WeatherHeat
+import com.meucoach.core.model.WeatherSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -41,6 +44,9 @@ class CheckInViewModelTest {
     private lateinit var repository: CheckInRepository
     private lateinit var firstRunMetrics: FirstRunMetricsStore
     private lateinit var firstRunTips: FirstRunTipStore
+    private var heatHint: HeatHint? = null
+    private var heatHintCalls = 0
+    private var heatHintFails = false
 
     @Before
     fun setUp() {
@@ -69,7 +75,19 @@ class CheckInViewModelTest {
         Dispatchers.resetMain()
     }
 
-    private fun viewModel() = CheckInViewModel(repository, FakeTimeProvider(), firstRunMetrics, firstRunTips)
+    private fun viewModel() = CheckInViewModel(
+        repository,
+        FakeTimeProvider(),
+        firstRunMetrics,
+        firstRunTips,
+        object : HeatHintSource {
+            override suspend fun current(): HeatHint? {
+                heatHintCalls += 1
+                if (heatHintFails) error("weather lookup failed")
+                return heatHint
+            }
+        },
+    )
 
     @Test
     fun `starts with unanswered questions when there is no recent check-in`(): Unit = runBlocking {
@@ -201,5 +219,105 @@ class CheckInViewModelTest {
         assertThat(saved?.fatigue).isEqualTo(4)
         assertThat(saved?.illnessOrInjury).isTrue()
         assertThat(viewModel.uiState.value.existing).isTrue()
+    }
+
+    @Test
+    fun `pre-fills heat from a hot forecast without a saved check-in`(): Unit = runBlocking {
+        heatHint = HeatHint(WeatherHeat.HOT, "18h", WeatherSource.OPEN_METEO)
+
+        val state = viewModel().uiState.first { !it.isLoading }
+
+        assertThat(state.existing).isFalse()
+        assertThat(state.form.heatLevel).isEqualTo(HeatLevel.HOT)
+        assertThat(state.heatPrefill?.targetHourLabel).isEqualTo("18h")
+        assertThat(state.heatPrefill?.caption)
+            .isEqualTo("Calor pré-preenchido pela previsão de 18h (Open-Meteo). Ajuste se necessário.")
+    }
+
+    @Test
+    fun `keeps the saved check-in heat instead of the forecast`(): Unit = runBlocking {
+        repository.save(
+            DailyCheckIn(LocalDate.now(), sleepQuality = 5, fatigue = 1, soreness = 2, stress = 2),
+        )
+        heatHint = HeatHint(WeatherHeat.HOT, "18h", WeatherSource.OPEN_METEO)
+
+        val state = viewModel().uiState.first { !it.isLoading }
+
+        assertThat(state.existing).isTrue()
+        assertThat(state.form.heatLevel).isEqualTo(HeatLevel.NONE)
+        assertThat(state.heatPrefill).isNull()
+        assertThat(heatHintCalls).isZero()
+    }
+
+    @Test
+    fun `a manual heat override wins and the hint is not applied again`(): Unit = runBlocking {
+        heatHint = HeatHint(WeatherHeat.HOT, "18h", WeatherSource.OPEN_METEO)
+        val viewModel = viewModel()
+        viewModel.uiState.first { !it.isLoading }
+
+        viewModel.update { it.copy(heatLevel = HeatLevel.NONE) }
+        // Recomposition/other field edits must not bring the forecast back.
+        viewModel.update { it.copy(sleepQuality = 4) }
+
+        val state = viewModel.uiState.first { it.form.sleepQuality == 4 }
+        assertThat(state.form.heatLevel).isEqualTo(HeatLevel.NONE)
+        assertThat(state.heatPrefill).isNull()
+        assertThat(heatHintCalls).isEqualTo(1)
+    }
+
+    @Test
+    fun `does not pre-fill heat when the forecast is not hot`(): Unit = runBlocking {
+        heatHint = HeatHint(WeatherHeat.NONE, "18h", WeatherSource.OPEN_METEO)
+
+        val state = viewModel().uiState.first { !it.isLoading }
+
+        assertThat(state.form.heatLevel).isEqualTo(HeatLevel.NONE)
+        assertThat(state.heatPrefill).isNull()
+    }
+
+    @Test
+    fun `does not pre-fill heat when the forecast is unknown`(): Unit = runBlocking {
+        heatHint = HeatHint(WeatherHeat.UNKNOWN, "18h", WeatherSource.OPEN_METEO)
+
+        val state = viewModel().uiState.first { !it.isLoading }
+
+        assertThat(state.form.heatLevel).isEqualTo(HeatLevel.NONE)
+        assertThat(state.heatPrefill).isNull()
+    }
+
+    @Test
+    fun `keeps the normal check-in when the forecast is unavailable`(): Unit = runBlocking {
+        heatHint = null
+
+        val state = viewModel().uiState.first { !it.isLoading }
+
+        assertThat(state.form.heatLevel).isEqualTo(HeatLevel.NONE)
+        assertThat(state.form.isComplete).isFalse()
+        assertThat(state.heatPrefill).isNull()
+    }
+
+    @Test
+    fun `keeps the normal check-in when the forecast lookup fails`(): Unit = runBlocking {
+        heatHintFails = true
+
+        val state = viewModel().uiState.first { !it.isLoading }
+
+        assertThat(state.form.heatLevel).isEqualTo(HeatLevel.NONE)
+        assertThat(state.form.isComplete).isFalse()
+        assertThat(state.heatPrefill).isNull()
+    }
+
+    @Test
+    fun `saving the prefilled heat records it as the athlete confirmation`(): Unit = runBlocking {
+        heatHint = HeatHint(WeatherHeat.HOT, "18h", WeatherSource.OPEN_METEO)
+        val viewModel = viewModel()
+        viewModel.uiState.first { !it.isLoading }
+
+        viewModel.update { it.copy(sleepQuality = 4, fatigue = 2, soreness = 1, stress = 2) }
+        viewModel.save()
+        withTimeout(5_000) { viewModel.uiState.first { it.isSaved } }
+
+        assertThat(repository.get(LocalDate.now())?.heatLevel).isEqualTo(HeatLevel.HOT)
+        assertThat(viewModel.uiState.value.heatPrefill).isNull()
     }
 }

@@ -28,6 +28,8 @@ import com.meucoach.app.importer.RaceAutoCompletionStore
 import com.meucoach.app.level.LevelGraduationSuggestionStore
 import com.meucoach.app.replan.ReplanSuggestionStore
 import com.meucoach.app.time.TimeProvider
+import com.meucoach.app.ui.checkin.HeatHintSource
+import com.meucoach.app.ui.checkin.WeatherHeatHintSource
 import com.meucoach.app.ui.tutorial.TutorialStore
 import com.meucoach.app.weather.WeatherOptInStore
 import com.meucoach.core.data.coach.CoachMemoryRepository
@@ -346,6 +348,11 @@ object DataModule {
         settings: WeatherSettings,
         clock: Clock,
     ): WeatherRepository = WeatherRepository(api, database.weatherSnapshotDao(), settings, clock)
+
+    @Provides
+    @Singleton
+    fun provideHeatHintSource(profiles: ProfileRepository, weather: WeatherRepository): HeatHintSource =
+        WeatherHeatHintSource(profiles, weather)
 
     @Provides
     @Singleton
