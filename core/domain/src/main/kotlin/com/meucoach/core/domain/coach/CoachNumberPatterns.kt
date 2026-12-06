@@ -15,6 +15,13 @@ internal object CoachNumberPatterns {
     val distanceKm = Regex("""(\d+(?:[.,]\d+)?)\s?km""", RegexOption.IGNORE_CASE)
     val pace = Regex("""\b(\d{1,2}):(\d{2})(?:/km)?\b""", RegexOption.IGNORE_CASE)
     val bpm = Regex("""\b(\d{2,3})\s?bpm\b""", RegexOption.IGNORE_CASE)
-    val bpmRange = Regex("""\b(\d{2,3})\s*[–-]\s*(\d{2,3})\s?bpm\b""", RegexOption.IGNORE_CASE)
+
+    /**
+     * Heart-rate range in either the dash form ("133–147 bpm") or the
+     * conjunction the deterministic briefing emits ("entre 133 e 147 bpm",
+     * `SessionBriefingEngine.heartRateLed`). Both ends are typed: a faithful
+     * echo of the engine copy must never read as a bare number.
+     */
+    val bpmRange = Regex("""\b(\d{2,3})\s*(?:[–-]|e)\s*(\d{2,3})\s?bpm\b""", RegexOption.IGNORE_CASE)
     val bareNumber = Regex("""\d+(?:[.,]\d+)?""")
 }

@@ -198,3 +198,14 @@ diagnóstico “tendinite”), `CoachFreeAnswerValidatorTest` (sintoma com
 parada + médico passa; encaminhamento sem parada continua barrado).
 Gates: domínio, proxy, `:app` (coach), `spotlessCheck` verdes; sem schema,
 motor, ciência nova ou dependência.
+
+**Emenda 2 (mesmo dia, log detalhado no aparelho):** a primeira correção
+trocou o motivo para `prescreve (verbo 'troque' + número '133')`. O “133” é
+a FC mínima: o briefing escreve “entre 133 e 147 bpm” (conjunção
+`SessionBriefingEngine.heartRateLed`), mas `CoachNumberPatterns.bpmRange`
+só aceitava hífen — o “133” virava número avulso e qualquer verbo de
+prescrição na resposta a derrubava. `bpmRange` passa a aceitar a conjunção
+(`133 e 147 bpm`), cobrindo `typedRanges`, `invalidHeartRate` e
+`fromText`; o motivo de recusa agora cita o gatilho (só no logcat, sem
+PII) para diagnóstico futuro. Teste de regressão com a copy exata do
+motor.

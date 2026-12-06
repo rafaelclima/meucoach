@@ -1,6 +1,30 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 06/12/2026 (emenda ADR 0081 pós-aparelho: prompt + validador R-SAFE-01 no “Como aplicar”; F2d/validação com token pendentes)
+**Atualizado:** 06/12/2026 (corredor animado no story: `StoryRunnerAvatar` no lugar do pin/dot + 15 goldens regravados; validação no aparelho pendente; antes: emenda ADR 0081 pós-aparelho em 2 partes)
+
+## Sessão 2026-12-06 — Story: corredor animado sobre o trajeto (referência runcut)
+
+**Objetivo:** atender ao pedido do usuário 0 (vídeo do `@runcut.app` em `~/Downloads`): um avatar correndo sobre o mapa como visualização extra do trajeto no Story Studio — sem copiar asset, paleta ou layout deles.
+
+### Concluído
+
+- **`StoryRunnerAvatar`** (`app/.../story/render/StoryRunnerAvatar.kt`): marcador procedural do Canvas — atleta visto de costas com sombra no solo, balanço de passada, impulso vertical e camisa lima; a foto do perfil vira a cabeça quando existe (antes: badge circular / dot). Fase `phaseRad(timeSec)` pura e determinística (`STRIDE_HZ = 1.4`, decorativo e nunca apresentado como cadência real); mesma pose em prévia, worker e chase ao vivo. Sem dependência nova, sem `android.*` no domínio, cores só via `StoryPalette`.
+- **Fiação:** `StoryRoutePainter.drawRunnerAvatar` (screen-space, fica em pé sob a câmera), usado no `StoryFrameRenderer.render` (AERIAL) e `renderLive` (CHASE); `StoryRouteRenderer` expõe o método. Foto viva (`PhotoStoryFrameRenderer`) continua com o pin — intocado.
+- **Testes:** `StoryRunnerAvatarTest` (4: fase determinística, pixel opaco nos pés, pose muda a cada quarto de período, cabeça com foto). `StoryRoutePainterTest` segue verde (marcador geográfico intacto).
+- **Goldens:** 15 PNGs do `StoryFrameScreenshotTest` regravados (só o marcador mudou; conferido nos `_compare.png`); `StoryPreviewFrameTest`, `StoryStudioScreenshotTest`, `StoryPosterScreenshotTest`, `PhotoStoryScreenshotTest` e `StoryFrameRendererTest` verdes.
+- **Gates:** `spotlessCheck`, `:app:detekt`, `:app:testDebugUnitTest` (story), `verifyRoborazziDebug` (frames) e `:app:assembleDebug` verdes.
+
+### Pendente
+
+- Validação no aparelho: gerar um story (AERIAL e CHASE) e conferir o corredor em 1080p30 no S24 — tamanho, legibilidade sobre mapa claro/escuro e custo de export.
+- Possível polimento: inclinação pela direção da rota (bearing) e variação da passada; faixa de pace sincronizada na base (ideia do mesmo vídeo, ainda não implementada).
+
+### Próximo
+
+1. Validar no aparelho e decidir o polimento (bearing/variação) antes de fechar.
+2. F2d: eval com token + validação do card no aparelho (frente paralela, intocada).
+
+## Sessão 2026-12-06 — Emenda ADR 0081: fallback do “Como aplicar” no aparelho
 
 ## Sessão 2026-12-06 — Emenda ADR 0081: fallback do “Como aplicar” no aparelho
 

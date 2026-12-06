@@ -92,6 +92,29 @@ class CoachApplyValidatorTest {
     }
 
     @Test
+    fun `accepts the engine entre-X-e-Y-bpm conjunction`() {
+        // SessionBriefingEngine writes "fique entre 133 e 147 bpm". A faithful
+        // echo of that copy must not be rejected as an uncovered number: the
+        // conjunction form is typed, exactly like the dash form.
+        val factsWithHr = listOf(
+            CoachFactPack(
+                id = "prescription:2026-12-01:session-briefing-v2",
+                kind = CoachFactKind.DAILY_PRESCRIPTION,
+                text = "fato",
+                numbers = CoachFactNumbers(heartRates = setOf(133, 147)),
+                sensitivity = CoachFactSensitivity.TRAINING,
+                sourceLabel = "Treino de segunda",
+            ),
+        )
+        val result = validate(
+            apply(body = "Guie pela FC: fique entre 133 e 147 bpm."),
+            facts = factsWithHr,
+        )
+
+        assertThat(result).isInstanceOf(CoachValidationResult.Valid::class.java)
+    }
+
+    @Test
     fun `accepts R-SAFE-01 stop and referral with red-flag symptoms`() {
         // SPORTS_SCIENCE R-SAFE-01 (STRONG): red-flag signs stop the session
         // and recommend evaluation. The deterministic briefing carries this
