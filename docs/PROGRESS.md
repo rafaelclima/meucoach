@@ -45,8 +45,12 @@
 
 ### Pendente
 
-- Redeploy do proxy (publicação automática no push) e novo build do app no S24; tocar em “Tentar de novo” para confirmar a narrativa válida em dia de treino.
-- F2d parte 2 (eval com token + achados) e acessibilidade da F2c, como antes.
+- F2d parte 2: eval com token (10 APPLY + 20 gerais) + achados.
+- Acessibilidade da F2c (200%/TalkBack/goldens), como antes.
+
+### Validado no aparelho (S24, 06/12/2026, com token)
+
+- Retry do “Como aplicar” após reinstall: narrativa válida, sem fallback. Emenda dada como encerrada pelo usuário 0.
 
 ### Próximo
 
