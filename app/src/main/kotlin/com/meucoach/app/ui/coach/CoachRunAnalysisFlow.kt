@@ -60,7 +60,7 @@ internal class CoachRunAnalysisFlow(
 ) {
     suspend fun analyze(parsed: FreeInputParse?, exchangeId: String?, noRunHash: String, automatic: Boolean) {
         val question = parsed?.sanitized?.takeIf { it.isNotBlank() } ?: RUN_ANALYSIS_QUESTION
-        when (val loaded = load()) {
+        when (val loaded = load(parsed?.slots?.dayOffset)) {
             LoadResult.Failed -> callbacks.onError(exchangeId, FreeAnswerCopy.RUN_ANALYSIS_ERROR, automatic)
             LoadResult.Missing -> callbacks.onMissing(exchangeId, noRunHash, automatic)
             is LoadResult.Found -> analyzeFound(loaded.data, question, exchangeId, automatic)
@@ -89,8 +89,8 @@ internal class CoachRunAnalysisFlow(
         callbacks.onNarrative(exchangeId, data.inputsHash, requestNarrative(data))
     }
 
-    private suspend fun load(): LoadResult = try {
-        lastRun.load()?.let(LoadResult::Found) ?: LoadResult.Missing
+    private suspend fun load(dayOffset: Int?): LoadResult = try {
+        lastRun.load(dayOffset)?.let(LoadResult::Found) ?: LoadResult.Missing
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {

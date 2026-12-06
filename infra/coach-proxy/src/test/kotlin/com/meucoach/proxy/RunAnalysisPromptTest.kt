@@ -39,6 +39,7 @@ class RunAnalysisPromptTest {
         assertTrue(prompt.contains("não prescreva treino novo"), "must never prescribe")
         assertTrue(prompt.contains("não altere o plano"), "must never change the plan")
         assertTrue(prompt.contains("2.500"), "must cap the answer")
+        assertTrue(prompt.contains("450 por seção"), "must leave room below the validator ceiling")
         assertTrue(prompt.contains("O que foi bem"), "must use the three section titles")
         assertTrue(prompt.contains("O que observar"), "must use the three section titles")
         assertTrue(prompt.contains("Como aplicar"), "must use the three section titles")

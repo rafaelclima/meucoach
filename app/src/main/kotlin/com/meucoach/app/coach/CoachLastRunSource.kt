@@ -31,7 +31,13 @@ import javax.inject.Inject
  * the athlete name, GPS, raw file, device name or exact UTC timestamps.
  */
 interface CoachLastRunSource {
-    suspend fun load(): CoachLastRunData?
+    /**
+     * Loads the run of [dayOffset] (0 = today, -1 = yesterday) or the latest
+     * run when null. F1 only resolves relative days; an explicit calendar date
+     * stays out of scope. A day without a run returns null instead of falling
+     * back to another day, so the analysis never attributes the wrong run.
+     */
+    suspend fun load(dayOffset: Int? = null): CoachLastRunData?
 }
 
 data class CoachLastRunData(
@@ -82,12 +88,14 @@ class RoomCoachLastRunSource @Inject constructor(
     private val next: CoachNextSource,
     private val time: TimeProvider,
 ) : CoachLastRunSource {
-    override suspend fun load(): CoachLastRunData? {
+    override suspend fun load(dayOffset: Int?): CoachLastRunData? {
         val today = time.currentDate()
         val zone = time.zoneId.value
+        val targetDate = dayOffset?.let { today.plusDays(it.toLong()) }
         val persisted = signals.observeSignals().first()
         val runs = persisted.activities
             .filter { it.sport == Sport.RUNNING || it.sport == Sport.TREADMILL }
+            .filter { targetDate == null || it.startTime.atZone(zone).toLocalDate() == targetDate }
         val latest = runs.firstOrNull() ?: return null
 
         val latestDay = latest.startTime.atZone(zone).toLocalDate()

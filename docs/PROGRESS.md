@@ -1,6 +1,6 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 05/12/2026 (Coach F2d parte 1: `CoachF2dEvalTest` escrito, execução pendente de token + dia de treino; F2c concluída sem 200%/TalkBack/goldens; P2-07b B3–B6 concluídas; próxima: rodar o eval + validação no aparelho)
+**Atualizado:** 05/12/2026 (Coach F1 encerrada + F2a/b/c e F2d parte 1 do ADR 0081; 200%/TalkBack/goldens da F2c adiados; P2-07b B3–B6 concluídas; próxima: F2d parte 2 + validação no aparelho)
 
 ## Sessão 2026-12-05 — Coach F2d parte 1: eval escrito (ADR 0081)
 
@@ -15,7 +15,7 @@
 ### Pendente
 
 - Rodar o eval com token (amanhã, junto da validação do card no aparelho em dia de treino) e registrar `f2d-results.md` + achados (a F1d rendeu 2 correções; esperar o mesmo aqui).
-- Acessibilidade da F2c, F1d (aberta por decisão do usuário 0), P2-07c e validação P2-07a/P2-07b no aparelho.
+- Acessibilidade da F2c, P2-07c e validação P2-07a/P2-07b no aparelho.
 
 ### Próximo
 
@@ -38,7 +38,6 @@
 
 - **F2d:** eval dos cenários de aplicação e validação no S24 com token.
 - **Acessibilidade da F2c:** 200%, TalkBack e goldens quando o app retomar acessibilidade.
-- **F1d** (eval/aparelho da análise) segue aberta por decisão do usuário 0.
 - Validação interativa no aparelho (P2-07a/P2-07b) e P2-07c.
 
 ### Validação parcial no aparelho (S24, 05/12/2026, sem token)
@@ -248,6 +247,34 @@
 
 1. A7: pré-preenchimento do calor do check-in com idade ≤6 h.
 2. A8: export/device e, só então, P2-07b.
+
+
+## Sessão 2026-12-05 — Coach F1d: eval dos 30 cenários e validação no S24 (ADR 0078)
+
+**Objetivo:** fechar a F1 do ADR 0078 com eval reproduzível dos 30 cenários, checagem automática de números/fatos, validação física no S24 e decisão do `dayOffset` — sem schema, motor, ciência ou dependência nova.
+
+### Concluído
+
+- **Eval reproduzível:** `CoachF1dEvalTest` (opt-in por `COACH_EVAL_TOKEN`/`COACH_EVAL_TOKEN_FILE`) roda 10 cenários de corrida e 20 gerais sintéticos pelo parser, calculadora, pack, contrato HTTP e validador de produção; sem token o teste é skip e os gates seguem offline. O relatório fica em `app/build/coach-eval/f1d-results.md`.
+- **Resultado:** 30 executados, **29 narrativas válidas e 1 fallback seguro** (R10 corrida longa: “análise longa demais”), 0 falhas duras. Em todas as respostas válidas, todo número existia nos `factsUsed`; toda resposta `ANALYSIS` citou pacote; nenhuma ação sugerida saiu de `NONE`/`ADJUST_WEEK`/`MISSED_SESSION`/`LESS_TIME`; nenhuma resposta escreveu plano.
+- **Validador:** `ANALYSIS` agora exige `factsUsed` mesmo sem número pessoal (antes aceitava análise genérica sem pacote). O léxico médico deixou de tratar “frequência cardíaca” como diagnóstico; condições cardíacas reais (`problema cardíaco`, cardiopatia etc.) continuam barradas. Testes de regressão nos dois caminhos.
+- **Prompt:** `SYSTEM_RUN_ANALYSIS` passou a pedir 450 caracteres por seção (buffer sob o teto de 600 do validador) e concisão; o texto de 2.500 caracteres totais permanece. O R10 ainda caiu no fallback com o proxy de produção antigo; o redeploy do proxy fica pendente para valer a nova instrução.
+- **`dayOffset` decidido e honrado:** `CoachLastRunSource.load(dayOffset)` carrega a corrida de hoje/ontem quando o dia é explícito; sem corrida no dia retorna `null` em vez de cair na mais recente. O fluxo repassa `parsed.slots.dayOffset`; oferta/análise automática continuam usando a última corrida. Data de calendário explícita segue fora da F1.
+- **Aparelho (SM-S928B, build com token):** corrida vinculada (narrativa válida após retry), corrida livre/esteira sem GPS e sem FC (TCX sintético importado e apagado; card “Corrida livre, sem alvo prescrito”, `Sem dados: metades, FC, elevação`), dia de descanso após corrida (corrida livre + próximo treino do plano), falha de rede/offline (card determinístico + “Não consegui abrir a leitura da IA agora”), revogação (thread/card/cache limpos e IA bloqueada), reconsentimento v4, toggle de análise automática ligado/desligado, “Dados usados” expansível, fluxo de ajuste existente com “Desfazer/Ver o que mudou”. Dados reais restaurados do backup ao final; nenhum dado real no diff.
+- **200%:** o golden `coach-run-analysis-200-dark` segue verde e o card empilha via teste. No aparelho com fonte do sistema em 2.0, a barra global de ações rápidas e os labels da navegação inferior ficam cortados; a barra de ações é scroll horizontal por design, mas o achado global fica registrado e não bloqueia a F1 (fora do card). TalkBack não foi testado no aparelho por decisão do usuário; a cobertura de semântica/ordem segue nos testes Compose.
+- **Gates:** domínio **1.532**, app **2.000** (1 skip do eval sem token; inclui o A5 do clima), proxy **44**, `:app:assembleDebug`, `spotlessApply`/`spotlessKotlinCheck`, `check -x spotlessMiscCheck`, `koverVerify` e `:app:verifyRoborazziDebug --tests '*CoachRunAnalysis*'` verdes. Sem dado real no diff, sem schema/migração, sem motor/ciência, sem dependência nova.
+
+### Encerramento e pendências aceitas
+
+- **F1 encerrada em 05/12/2026.** Código, testes, docs, commit e push concluídos.
+- **Redeploy do proxy:** o push publica o proxy automaticamente; o prompt de 450 caracteres/seção entrou com o push da F1d. A reexecução do eval/R10 fica para quando o usuário solicitar.
+- **200% global (barra de ações rápidas/labels da nav) e TalkBack físico:** deferidos a pedido do usuário; o card segue coberto pelo golden 200% e pelos testes de semântica/ordem.
+- `P1-12` (4 semanas de uso real) continua aberto e é critério separado.
+
+### Próximo
+
+1. Pedir autorização e iniciar a F2 (Como aplicar o treino).
+2. Redeploy do proxy e reavaliar o R10; depois F3/F4.
 
 ## Sessão 2026-12-05 — P2-07a A5: opt-in do clima em Dados e privacidade
 

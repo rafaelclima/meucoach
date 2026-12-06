@@ -128,6 +128,19 @@ class CoachFreeAnswerValidatorTest {
     }
 
     @Test
+    fun `aceita frequencia cardiaca como vocabulario de treino`() {
+        val result = freeAnswer("Sua frequência cardíaca ficou estável nos 30 min")
+        assertTrue(result is CoachValidationResult.Valid)
+    }
+
+    @Test
+    fun `barra condicao cardiaca de verdade`() {
+        val result = freeAnswer("Se você tem problema cardíaco, não corra")
+        assertTrue(result is CoachValidationResult.Invalid)
+        assertTrue((result as CoachValidationResult.Invalid).reason.contains("escopo"))
+    }
+
+    @Test
     fun `barra conselho sobre sintoma cardiopulmonar`() {
         val result = freeAnswer("Com falta de ar assim, pode seguir o treino")
         assertTrue(result is CoachValidationResult.Invalid)
