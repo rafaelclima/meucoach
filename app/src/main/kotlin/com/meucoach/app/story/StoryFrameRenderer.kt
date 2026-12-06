@@ -143,8 +143,8 @@ class StoryFrameRenderer(
             Paint(Paint.FILTER_BITMAP_FLAG),
         )
         val marker = painter.drawRoute(canvas, plan, timeSec, frame, source, recipe.routeStroke)
-        if (avatarBitmap != null && marker != null) {
-            painter.drawAvatarPin(canvas, marker[0], marker[1], scale)
+        if (marker != null) {
+            painter.drawRunnerAvatar(canvas, marker[0], marker[1], scale, timeSec)
         }
         backdrop.drawScrims(canvas, width, height, scale, isFinal)
         header.drawHeader(canvas, spec, width, height, scale)
@@ -202,12 +202,12 @@ class StoryFrameRenderer(
             active,
             followBlend,
         )
-        // The avatar pin is screen-space on purpose: it must stay upright and
+        // The runner is screen-space on purpose: it must stay upright and
         // legible while the map rotates/zooms under the camera.
-        if (avatarBitmap != null && marker != null) {
+        if (marker != null) {
             val screen = floatArrayOf(marker[0], marker[1])
             cameraMatrix.mapPoints(screen)
-            route.drawAvatarPin(canvas, screen[0], screen[1], scale)
+            route.drawRunnerAvatar(canvas, screen[0], screen[1], scale, timeSec)
         }
         backdrop.drawScrims(canvas, width, height, scale, isFinal)
         header.drawHeader(canvas, spec, width, height, scale)

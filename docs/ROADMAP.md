@@ -827,6 +827,7 @@ medição de memória no aparelho (ENC-08) e DEV-07/QA-06.
 - [~] Story V3 — DOM-09 (Sprint 3, fatia 1): `StoryRecordDetector` determinístico com testes; wiring (spec/badge/golden) pendente.
 - [~] Story V3 — ENC-05/ENC-08: fatia 1 concluída em 14/11/2026 (receita como fonte única do estilo do mapa; reciclagem de bitmaps no worker/view model/exporter, pico estimado ~96–116 MB); falta medir pico e tempo no S24 Ultra e no mid-range 4 GB.
 - [x] Story V3 — LIVE-3D (04/12/2026): `StoryCameraMode.CHASE` + `StoryReplayActivity` foreground com MapView em texture mode capturado frame a frame, câmera de perseguição pura (`StoryChaseCamera`), prédios extrudados, rota projetada pela `MapView.projection`, composição pelo mesmo `StoryFrameRenderer` e encode Surface. Codec de receita v3, cache de estilo v2, guarda low-RAM, progresso/cancelamento e capa/pôster. `AERIAL` continua no Worker. S24 validado pelo contrato da Activity (MP4/capa/pôster); revisão do fluxo tocando o Studio pendente.
+- [x] Story — corredor animado (06/12/2026, pedido do usuário 0 a partir de referência runcut): `StoryRunnerAvatar` procedural no Canvas (sombra, passada, bob, camisa lima; foto vira a cabeça) no lugar do pin/dot, em AERIAL e CHASE; foto viva intocada; 4 testes novos + 15 goldens regravados; validação no aparelho pendente.
 
 **Descrição da feature (proposta inicial):**
 

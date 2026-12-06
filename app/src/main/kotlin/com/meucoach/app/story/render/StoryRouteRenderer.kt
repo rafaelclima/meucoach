@@ -50,6 +50,10 @@ internal class StoryRouteRenderer(
         painter.drawAvatarPin(canvas, x, y, scale)
     }
 
+    fun drawRunnerAvatar(canvas: Canvas, x: Float, y: Float, scale: Float, timeSec: Float) {
+        painter.drawRunnerAvatar(canvas, x, y, scale, timeSec)
+    }
+
     private fun drawBlend(
         canvas: Canvas,
         frame: StoryCameraFrame,

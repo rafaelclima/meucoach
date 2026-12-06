@@ -102,20 +102,6 @@ internal class StoryRoutePainter(
         drawTraveledRoute(canvas, plan, measure, progress, traveledPath, overlayScale, stroke)
         drawKmTicks(canvas, plan, measure, route, overlayScale)
 
-        if (avatarBitmap == null && position != null) {
-            val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = palette.accent
-                alpha = 60
-            }
-            canvas.drawCircle(position[0], position[1], 24f * overlayScale, glow)
-            canvas.drawCircle(
-                position[0],
-                position[1],
-                9f * overlayScale,
-                scope.paint(palette.accent, 0f).apply { alpha = 255 },
-            )
-        }
-
         // The start/end dots are a static-story affordance. In the chase they
         // can project far outside the visible ground and read as stray dots.
         if (!live) {
@@ -143,6 +129,29 @@ internal class StoryRoutePainter(
             )
         }
         return position
+    }
+
+    /**
+     * Animated runner seen from behind, running on the route head. The feet
+     * sit at ([x], [y]); the profile photo becomes the head when present.
+     * Screen-space on purpose: the marker stays upright while the map
+     * rotates/zooms underneath.
+     */
+    fun drawRunnerAvatar(canvas: Canvas, x: Float, y: Float, scale: Float, timeSec: Float) {
+        with(StoryRunnerAvatar) {
+            canvas.drawRunner(
+                x = x,
+                y = y,
+                scale = scale,
+                timeSec = timeSec,
+                avatar = avatarBitmap,
+                style = StoryRunnerAvatar.RunnerStyle(
+                    accent = scope.palette.accent,
+                    casing = scope.palette.mapCasing,
+                    limb = scope.palette.textPrimary,
+                ),
+            )
+        }
     }
 
     /**
