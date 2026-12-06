@@ -19,6 +19,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.meucoach.app.story.render.StoryRunnerSprites
 import com.meucoach.app.ui.activitydetail.ActivityDetailTestData
 import com.meucoach.core.designsystem.theme.McTheme
 import com.meucoach.core.domain.prescription.PlannedSession
@@ -34,6 +35,8 @@ import com.meucoach.core.model.ActivitySource
 import com.meucoach.core.model.ImportedActivity
 import com.meucoach.core.model.Sport
 import org.assertj.core.api.Assertions.assertThat
+import org.junit.After
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -47,6 +50,20 @@ import java.time.LocalDate
 @Config(sdk = [35], qualifiers = "w393dp-h852dp-xxhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class StoryFrameScreenshotTest {
+    private lateinit var sprites: StoryRunnerSprites
+
+    @Before
+    fun loadRunnerSprites() {
+        sprites = checkNotNull(
+            StoryRunnerSprites.loadFromAssets(ApplicationProvider.getApplicationContext()),
+        )
+    }
+
+    @After
+    fun recycleRunnerSprites() {
+        sprites.recycle()
+    }
+
     @get:Rule
     val compose = createComposeRule()
 
@@ -62,7 +79,7 @@ class StoryFrameScreenshotTest {
                 val colors = McTheme.colors
                 val palette = remember(colors) { colors.toStoryPalette() }
                 LaunchedEffect(Unit) {
-                    frame = StoryFrameRenderer(palette, Typeface.DEFAULT)
+                    frame = StoryFrameRenderer(palette, Typeface.DEFAULT, runnerSprites = sprites)
                         .render(storyPlan, timeSec = 8f, width = 720, height = 1280)
                 }
                 frame?.let { bitmap ->
@@ -91,7 +108,7 @@ class StoryFrameScreenshotTest {
                 val colors = McTheme.colors
                 val palette = remember(colors) { colors.toStoryPalette() }
                 LaunchedEffect(Unit) {
-                    frame = StoryFrameRenderer(palette, Typeface.DEFAULT, logo)
+                    frame = StoryFrameRenderer(palette, Typeface.DEFAULT, logo, runnerSprites = sprites)
                         .render(storyPlan, timeSec = 8f, width = 720, height = 1280)
                 }
                 frame?.let { bitmap ->
@@ -121,7 +138,7 @@ class StoryFrameScreenshotTest {
                 val colors = McTheme.colors
                 val palette = remember(colors) { colors.toStoryPalette() }
                 LaunchedEffect(Unit) {
-                    frame = StoryFrameRenderer(palette, Typeface.DEFAULT, logo)
+                    frame = StoryFrameRenderer(palette, Typeface.DEFAULT, logo, runnerSprites = sprites)
                         .render(storyPlan, timeSec = finalStart + 1f, width = 720, height = 1280)
                 }
                 frame?.let { bitmap ->
@@ -151,7 +168,7 @@ class StoryFrameScreenshotTest {
                 val colors = McTheme.colors
                 val palette = remember(colors) { colors.toStoryPalette() }
                 LaunchedEffect(Unit) {
-                    frame = StoryFrameRenderer(palette, Typeface.DEFAULT, logo, map)
+                    frame = StoryFrameRenderer(palette, Typeface.DEFAULT, logo, map, runnerSprites = sprites)
                         .render(storyPlan, timeSec = 8f, width = 720, height = 1280)
                 }
                 frame?.let { bitmap ->
@@ -187,6 +204,7 @@ class StoryFrameScreenshotTest {
                         logoBitmap = logo,
                         mapBackground = map,
                         recipe = StoryRecipe(routeStroke = StoryRouteStroke.DASHED),
+                        runnerSprites = sprites,
                     ).render(storyPlan, timeSec = 8f, width = 720, height = 1280)
                 }
                 frame?.let { bitmap ->
@@ -217,7 +235,7 @@ class StoryFrameScreenshotTest {
                 val colors = McTheme.colors
                 val palette = remember(colors) { colors.toStoryPalette() }
                 LaunchedEffect(Unit) {
-                    frame = StoryFrameRenderer(palette, Typeface.DEFAULT, logo, map)
+                    frame = StoryFrameRenderer(palette, Typeface.DEFAULT, logo, map, runnerSprites = sprites)
                         .render(storyPlan, timeSec = finalStart + 1f, width = 720, height = 1280)
                 }
                 frame?.let { bitmap ->
@@ -249,7 +267,7 @@ class StoryFrameScreenshotTest {
                 val colors = McTheme.colors
                 val palette = remember(colors) { colors.toStoryPalette() }
                 LaunchedEffect(Unit) {
-                    frame = StoryFrameRenderer(palette, Typeface.DEFAULT, null, map)
+                    frame = StoryFrameRenderer(palette, Typeface.DEFAULT, null, map, runnerSprites = sprites)
                         .render(storyPlan, timeSec = cardStart + 1f, width = 720, height = 1280)
                 }
                 frame?.let { bitmap ->
@@ -278,7 +296,7 @@ class StoryFrameScreenshotTest {
                 val colors = McTheme.colors
                 val palette = remember(colors) { colors.toStoryPalette() }
                 LaunchedEffect(Unit) {
-                    frame = StoryFrameRenderer(palette, Typeface.DEFAULT, logo)
+                    frame = StoryFrameRenderer(palette, Typeface.DEFAULT, logo, runnerSprites = sprites)
                         .render(storyPlan, timeSec = finalStart + 1f, width = 720, height = 1280)
                 }
                 frame?.let { bitmap ->
@@ -318,6 +336,7 @@ class StoryFrameScreenshotTest {
                         typeface = Typeface.DEFAULT,
                         mapBackground = map,
                         recipe = recipe,
+                        runnerSprites = sprites,
                     ).render(storyPlan, timeSec = cardStart + 1f, width = 720, height = 1280)
                 }
                 frame?.let { bitmap ->
@@ -354,6 +373,7 @@ class StoryFrameScreenshotTest {
                         typeface = Typeface.DEFAULT,
                         logoBitmap = logo,
                         recipe = recipe,
+                        runnerSprites = sprites,
                     ).render(storyPlan, timeSec = finalStart + 1f, width = 720, height = 1280)
                 }
                 frame?.let { bitmap ->
@@ -380,7 +400,7 @@ class StoryFrameScreenshotTest {
                 val colors = McTheme.colors
                 val palette = remember(colors) { colors.toStoryPalette() }
                 LaunchedEffect(Unit) {
-                    frame = StoryFrameRenderer(palette, Typeface.DEFAULT)
+                    frame = StoryFrameRenderer(palette, Typeface.DEFAULT, runnerSprites = sprites)
                         .render(storyPlan, timeSec = 8f, width = 720, height = 1280)
                 }
                 frame?.let { bitmap ->
@@ -418,6 +438,7 @@ class StoryFrameScreenshotTest {
                         typeface = Typeface.DEFAULT,
                         mapBackground = map,
                         recipe = recipe,
+                        runnerSprites = sprites,
                     ).render(storyPlan, timeSec = cardStart + 1f, width = 720, height = 1280)
                 }
                 frame?.let { bitmap ->
@@ -452,6 +473,7 @@ class StoryFrameScreenshotTest {
                         typeface = Typeface.DEFAULT,
                         logoBitmap = logo,
                         recipe = recipe,
+                        runnerSprites = sprites,
                     ).render(storyPlan, timeSec = finalStart + 1f, width = 720, height = 1280)
                 }
                 frame?.let { bitmap ->
@@ -490,6 +512,7 @@ class StoryFrameScreenshotTest {
                         typeface = Typeface.DEFAULT,
                         mapBackground = map,
                         recipe = recipe,
+                        runnerSprites = sprites,
                     ).render(storyPlan, timeSec = cardStart + 1f, width = 720, height = 1280)
                 }
                 frame?.let { bitmap ->
@@ -574,8 +597,9 @@ class StoryFrameScreenshotTest {
                 val colors = McTheme.colors
                 val palette = remember(colors) { colors.toStoryPalette() }
                 LaunchedEffect(Unit) {
-                    frame = StoryFrameRenderer(palette, Typeface.DEFAULT, logo, map, fakeAvatar())
-                        .render(storyPlan, timeSec = 8f, width = 720, height = 1280)
+                    frame =
+                        StoryFrameRenderer(palette, Typeface.DEFAULT, logo, map, fakeAvatar(), runnerSprites = sprites)
+                            .render(storyPlan, timeSec = 8f, width = 720, height = 1280)
                 }
                 frame?.let { bitmap ->
                     Image(

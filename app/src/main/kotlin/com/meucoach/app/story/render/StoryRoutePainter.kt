@@ -12,6 +12,7 @@ import com.meucoach.core.domain.story.StoryPlan
 import com.meucoach.core.domain.story.StoryRouteStroke
 import com.meucoach.core.domain.story.StoryRouteSurface
 import com.meucoach.core.domain.story.storyStrokeWidths
+import kotlin.math.atan2
 
 /**
  * Stroke styling of the story route: casing, base, traveled zones, km ticks,
@@ -40,7 +41,7 @@ internal class StoryRoutePainter(
         frame: StoryCameraFrame,
         route: StoryRouteSource,
         stroke: StoryRouteStroke,
-    ): FloatArray? {
+    ): StoryRouteMarker? {
         val palette = scope.palette
         val overlayScale = frame.overlayScale
         val side = frame.square.side
@@ -60,8 +61,21 @@ internal class StoryRoutePainter(
         // PathMeasure fraction would use screen length, which a pitched camera
         // stretches near the bottom and compresses near the horizon.
         val prefix = if (live) route.prefixAt(progress) else null
+        val pos = FloatArray(2)
+        val tan = FloatArray(2)
+        if (!live) measure.getPosTan(measure.length * progress, pos, tan)
         val position = prefix?.marker ?: if (prefix == null) {
-            FloatArray(2).also { measure.getPosTan(measure.length * progress, it, null) }
+            pos
+        } else {
+            null
+        }
+        // The chase camera flies behind the runner, so the route always heads
+        // up-screen there and the back view is always correct. Static snapshots
+        // keep every screen direction, so the sprite is picked by the
+        // screen-space heading instead of rotated (a rotated back view reads
+        // as lying down on a top-down map).
+        val bearingDeg = if (!live && position != null && measure.length > 0f) {
+            screenBearing(frame, position, tan)
         } else {
             null
         }
@@ -102,6 +116,20 @@ internal class StoryRoutePainter(
         drawTraveledRoute(canvas, plan, measure, progress, traveledPath, overlayScale, stroke)
         drawKmTicks(canvas, plan, measure, route, overlayScale)
 
+        if (avatarBitmap == null && position != null) {
+            val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = palette.accent
+                alpha = 60
+            }
+            canvas.drawCircle(position[0], position[1], 24f * overlayScale, glow)
+            canvas.drawCircle(
+                position[0],
+                position[1],
+                9f * overlayScale,
+                scope.paint(palette.accent, 0f).apply { alpha = 255 },
+            )
+        }
+
         // The start/end dots are a static-story affordance. In the chase they
         // can project far outside the visible ground and read as stray dots.
         if (!live) {
@@ -128,30 +156,56 @@ internal class StoryRoutePainter(
                 scope.paint(palette.coral, 0f).apply { alpha = 255 },
             )
         }
-        return position
+        return position?.let { StoryRouteMarker(it, bearingDeg) }
     }
 
     /**
-     * Animated runner seen from behind, running on the route head. The feet
-     * sit at ([x], [y]); the profile photo becomes the head when present.
-     * Screen-space on purpose: the marker stays upright while the map
-     * rotates/zooms underneath.
+     * Screen-space travel direction at the marker, clockwise from up in
+     * degrees. The tangent leaves [PathMeasure] in path coordinates; mapping
+     * it through the camera keeps the heading exact under rotation or pitch.
+     * `null` keeps the back-view sprite.
      */
-    fun drawRunnerAvatar(canvas: Canvas, x: Float, y: Float, scale: Float, timeSec: Float) {
-        with(StoryRunnerAvatar) {
-            canvas.drawRunner(
-                x = x,
-                y = y,
-                scale = scale,
-                timeSec = timeSec,
-                avatar = avatarBitmap,
-                style = StoryRunnerAvatar.RunnerStyle(
-                    accent = scope.palette.accent,
-                    casing = scope.palette.mapCasing,
-                    limb = scope.palette.textPrimary,
-                ),
-            )
+    private fun screenBearing(frame: StoryCameraFrame, position: FloatArray, tangent: FloatArray): Float? {
+        if (tangent[0] == 0f && tangent[1] == 0f) return null
+        val mapped = floatArrayOf(
+            position[0],
+            position[1],
+            position[0] + tangent[0],
+            position[1] + tangent[1],
+        )
+        frame.cameraMatrix.mapPoints(mapped)
+        val dx = mapped[2] - mapped[0]
+        val dy = mapped[3] - mapped[1]
+        if (dx == 0f && dy == 0f) return null
+        return Math.toDegrees(atan2(dx.toDouble(), -dy.toDouble())).toFloat()
+    }
+
+    /**
+     * Runner marker: sprite frame when the professional sheet is loaded,
+     * otherwise the profile-photo badge (foto viva parity). Callers keep the
+     * historical condition (badge only with a photo), so bundling this
+     * pipeline alone changes nothing on screen.
+     */
+    fun drawRunnerSprite(
+        canvas: Canvas,
+        sprites: StoryRunnerSprites?,
+        x: Float,
+        y: Float,
+        scale: Float,
+        timeSec: Float,
+        bearingDeg: Float? = null,
+    ) {
+        val sheet = sprites
+        if (sheet == null) {
+            drawAvatarPin(canvas, x, y, scale)
+            return
         }
+        // Never rotated: a rotated sprite reads as lying down on a top-down
+        // map (verified on device). Instead the sheet carries one drawn view
+        // per direction and the bearing only picks the row, so the body always
+        // looks upright and faces the travel.
+        val row = StoryRunnerSprites.rowFor(bearingDeg)
+        sheet.drawFrame(canvas, sheet.frameIndexAt(timeSec), row, x, y, scale)
     }
 
     /**

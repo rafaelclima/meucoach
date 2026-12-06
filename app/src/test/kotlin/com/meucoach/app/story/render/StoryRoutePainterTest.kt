@@ -75,8 +75,62 @@ class StoryRoutePainterTest {
             val expected = checkNotNull(source.pointAtProgress(progress))
 
             assertThat(marker).isNotNull
-            assertThat(marker!![0]).isCloseTo(expected[0], within(0.001f))
-            assertThat(marker[1]).isCloseTo(expected[1], within(0.001f))
+            assertThat(marker!!.position[0]).isCloseTo(expected[0], within(0.001f))
+            assertThat(marker.position[1]).isCloseTo(expected[1], within(0.001f))
+            // Live chase keeps the back view: the camera flies behind the runner.
+            assertThat(marker.bearingDeg).isNull()
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    @Test
+    fun `static snapshot reports the screen-space travel bearing`() {
+        val plan = checkNotNull(
+            StoryPlanCalculator.calculate(
+                ActivityDetailTestData.state().activity!!.imported,
+                targetDurationSec = 30,
+            ),
+        )
+        // Straight east on screen: tangent (1, 0) -> bearing 90 degrees.
+        val source = StoryRouteSource.fromPixels(
+            pixels = listOf(PointF(0f, 500f), PointF(1_000f, 500f)),
+            startPixel = null,
+            endPixel = null,
+            bitmapWidth = 1080,
+            bitmapHeight = 1920,
+            frameWidth = 1080f,
+            frameHeight = 1920f,
+            routeProgress = floatArrayOf(0f, 1f),
+        )
+        val painter = StoryRoutePainter(
+            scope = StoryDrawScope(palette(), Typeface.DEFAULT),
+            avatarBitmap = null,
+            hasMap = true,
+            showZones = false,
+        )
+        val frame = StoryCameraFrame(
+            cameraMatrix = Matrix(),
+            square = StoryLayout.routeSquare(1080f, 1920f),
+            overlayScale = 1f,
+            width = 1080,
+            height = 1920,
+        )
+        val bitmap = Bitmap.createBitmap(1080, 1920, Bitmap.Config.ARGB_8888)
+        try {
+            val marker = painter.drawRoute(
+                canvas = Canvas(bitmap),
+                plan = plan,
+                timeSec = 8f,
+                frame = frame,
+                route = source,
+                stroke = StoryRouteStroke.SOLID,
+            )
+            assertThat(marker).isNotNull
+            assertThat(marker!!.bearingDeg).isNotNull
+            assertThat(marker.bearingDeg!!).isCloseTo(90f, within(1f))
+            assertThat(StoryRunnerSprites.rowFor(marker.bearingDeg))
+                .isEqualTo(StoryRunnerSprites.ROW_PROFILE_RIGHT)
         } finally {
             bitmap.recycle()
         }

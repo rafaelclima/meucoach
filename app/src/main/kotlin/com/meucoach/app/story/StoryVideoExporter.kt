@@ -8,6 +8,7 @@ import android.media.MediaCodecInfo
 import android.media.MediaFormat
 import android.net.Uri
 import androidx.core.content.res.ResourcesCompat
+import com.meucoach.app.story.render.StoryRunnerSprites
 import com.meucoach.core.designsystem.R
 import com.meucoach.core.domain.story.StoryPlan
 import com.meucoach.core.domain.story.StoryRecipe
@@ -186,10 +187,11 @@ class CanvasStoryVideoExporter @Inject constructor(
         val avatar = runCatching {
             profiles.getProfile()?.avatarPath?.let { photos.load(it, maxSize = 256) }
         }.getOrNull()
+        val sprites = runCatching { StoryRunnerSprites.loadFromAssets(context) }.getOrNull()
         return try {
-            encode(renderJob, maps, output, cancelled, onProgress, avatar)
+            encode(renderJob, maps, output, cancelled, onProgress, avatar, sprites)
             val cover = runCatching {
-                writeCover(renderJob, maps, directory, stamp, avatar)
+                writeCover(renderJob, maps, directory, stamp, avatar, sprites)
             }.getOrNull()
             // The poster is an extra: a failure (or a plan without a route)
             // still leaves a completed video and cover.
@@ -207,6 +209,7 @@ class CanvasStoryVideoExporter @Inject constructor(
             // logo bitmap stays alive. Releasing here covers encode, cover and
             // failure paths with a single owner.
             avatar?.let { runCatching { it.recycle() } }
+            sprites?.let { runCatching { it.recycle() } }
         }
     }
 
@@ -220,6 +223,7 @@ class CanvasStoryVideoExporter @Inject constructor(
         directory: File,
         stamp: Long,
         avatar: Bitmap?,
+        sprites: StoryRunnerSprites?,
     ): File {
         val file = File(directory, StoryFileNames.cover(renderJob.plan, stamp))
         val bitmap = Bitmap.createBitmap(StoryVideoExporter.WIDTH, StoryVideoExporter.HEIGHT, Bitmap.Config.ARGB_8888)
@@ -237,6 +241,7 @@ class CanvasStoryVideoExporter @Inject constructor(
                 maps.opening,
                 maps.final,
                 renderJob.recipe,
+                sprites,
             ).render(canvas, renderJob.plan, timeSec, StoryVideoExporter.WIDTH, StoryVideoExporter.HEIGHT)
             StoryFilm.drawGrain(canvas, StoryVideoExporter.WIDTH, StoryVideoExporter.HEIGHT, timeSec)
             file.outputStream().use { output ->
@@ -281,6 +286,7 @@ class CanvasStoryVideoExporter @Inject constructor(
         isCancelled: () -> Boolean,
         onProgress: suspend (progress: Float) -> Unit,
         avatar: Bitmap?,
+        sprites: StoryRunnerSprites?,
     ) {
         // ENC-02: the recipe quality owns the frame rate (1080p30 today; 60 fps
         // stays unexposed until DEV-04 validates it on device).
@@ -295,6 +301,7 @@ class CanvasStoryVideoExporter @Inject constructor(
             maps.opening,
             maps.final,
             renderJob.recipe,
+            sprites,
         )
         StoryMp4Encoder.encode(
             output = output,

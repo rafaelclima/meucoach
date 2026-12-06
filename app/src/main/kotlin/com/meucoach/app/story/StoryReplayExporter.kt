@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.graphics.Typeface
 import androidx.core.content.res.ResourcesCompat
 import com.meucoach.app.profile.ProfilePhotoStore
+import com.meucoach.app.story.render.StoryRunnerSprites
 import com.meucoach.core.data.repository.ProfileRepository
 import com.meucoach.core.designsystem.R
 import com.meucoach.core.domain.story.StoryPlan
@@ -60,12 +61,14 @@ internal class StoryReplayExporter @Inject constructor(
         val avatar = runCatching {
             profiles.getProfile()?.avatarPath?.let { photos.load(it, maxSize = 256) }
         }.getOrNull()
+        val sprites = runCatching { StoryRunnerSprites.loadFromAssets(context) }.getOrNull()
         val frameRenderer = StoryFrameRenderer(
             palette = palette,
             typeface = typeface,
             logoBitmap = defaultLogoBitmap,
             avatarBitmap = avatar,
             recipe = recipe,
+            runnerSprites = sprites,
         )
         try {
             onProgress(0.01f)
@@ -85,6 +88,7 @@ internal class StoryReplayExporter @Inject constructor(
         } finally {
             host.release()
             avatar?.let { runCatching { it.recycle() } }
+            sprites?.let { runCatching { it.recycle() } }
         }
     }
 

@@ -1,6 +1,6 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 06/12/2026 (corredor animado no story: `StoryRunnerAvatar` no lugar do pin/dot + 15 goldens regravados; validação no aparelho pendente; antes: emenda ADR 0081 pós-aparelho em 2 partes)
+**Atualizado:** 06/12/2026 (sprite direcional de 4 linhas — costas/frente/perfil — escolhe a linha pelo bearing da rota, sem girar a arte; arte nova do usuário 0)
 
 ## Sessão 2026-12-06 — Story: corredor animado sobre o trajeto (referência runcut)
 
@@ -14,14 +14,40 @@
 - **Goldens:** 15 PNGs do `StoryFrameScreenshotTest` regravados (só o marcador mudou; conferido nos `_compare.png`); `StoryPreviewFrameTest`, `StoryStudioScreenshotTest`, `StoryPosterScreenshotTest`, `PhotoStoryScreenshotTest` e `StoryFrameRendererTest` verdes.
 - **Gates:** `spotlessCheck`, `:app:detekt`, `:app:testDebugUnitTest` (story), `verifyRoborazziDebug` (frames) e `:app:assembleDebug` verdes.
 
+### Revertido no mesmo dia (decisão do usuário 0)
+
+- O boneco procedural ficou com cara de "palito" — abaixo do padrão visual do app e impublicável. Revert total: `StoryRunnerAvatar` + teste apagados, `StoryFrameRenderer`/`StoryRoutePainter`/`StoryRouteRenderer` idênticos ao pré-feature, 15 goldens restaurados do commit pai. Lição: avatar de corredor exige sprite desenhado por designer (ou asset curado), não desenho procedural no Canvas.
+
+### Sprite profissional fiado de ponta a ponta (mesma sessão)
+
+- **Arte:** o GIF do usuário (`~/Downloads/corrida_animada.gif`, 6 quadros 358×720) prestou — personagem consistente, camisa lima, fundo chapado. Convertido com ImageMagick (floodfill a partir dos cantos para não furar as solas brancas, crop comum 264×657 com margem para manter alinhamento, resize para 96×144, tira 576×144) em `app/src/main/assets/story/runner_sheet.png` (55 KB).
+- **Fiação:** `StoryVideoExporter` (vídeo + capa), `StoryReplayExporter` (CHASE) e preview do `StoryStudioSheet` carregam via `loadFromAssets` com fallback para o badge; reciclagem no `finally`/`onDispose` seguindo o padrão do avatar.
+- **Testes:** `loadFromAssets` coberto (assets visíveis no Robolectric) + integração no `StoryFrameRendererTest` (frame com sprite difere do sem sprite); 15 goldens de frames + 1 do Studio regravados com o corredor (conferidos: só o marcador mudou; sprite vence a foto no vídeo — personagem único, sem Frankenstein).
+- **Gates:** 690 testes (story + activitydetail) verdes, `verifyRoborazziDebug`, `:app:detekt`, `spotlessCheck`, `:app:assembleDebug` verdes.
+
+### Corpo sempre ereto (mesma sessão, após ver o MP4 real)
+
+- **Achado no vídeo do aparelho:** com o corpo girado para deitar ao longo da rota, o corredor parecia *deitado* sobre o mapa nos trechos horizontais/verticais. Em câmera de cima, sprite de costas girado lê como queda — o CHASE passa ileso porque a câmera voa baixo atrás do corredor.
+- **Decisão:** corpo sempre ereto em todos os modos, como no CHASE aprovado. Revert total da rotação (`StoryRouteMarker` apagado, `drawRoute`/`drawCoverage` voltam a `FloatArray?`, teste de bearing removido); 16 goldens regravados com o corredor em pé sobre a rota. A direção voltou depois como **escolha de linha do sprite** (nunca rotação da arte) — ver seção abaixo.
+- ~~Validação no aparelho~~ (parcial, 06/12/2026): usuário reexportou no S24 (`meucoach-story-2026-12-04-3.93km-*.mp4`, AERIAL 30 s) — corredor ereto em todos os quadros, sem mais efeito "deitado".
+
+### Sprite direcional de 4 linhas (mesma sessão, arte nova do usuário 0)
+
+- **Problema:** com uma única linha de costas, o corredor parecia recuar em trechos em que a rota ia para baixo da tela. Decisão do usuário 0 via pergunta: sprite direcional "frente + perfil (4 direções)" — e **sem rotação da arte** (giro lê como "deitado sobre a rota", verificado no aparelho); o bearing só escolhe a linha do sprite.
+- **Arte:** o usuário gerou 3 pranchas novas no Gemini (`~/Downloads/gemini_{costas,frente,lado}.jpg`, 1584×672, 6 quadros cada, mesmo personagem, fundo branco sólido). Montagem com ImageMagick em `/tmp/opencode/sheetbuild`: floodfill 4 cantos (fuzz 8%) para tirar o fundo sem furar as solas, split dos 6 corredores pelos gaps de coluna transparente (o `lado` não segue grade de 264 px), janela comum 400×600 com pés em `FEET_AT=596` e âncora na **cabeça** (banda superior de 12%) — centralizar na bounding box fazia o corpo oscilar 5,5 px entre quadros porque a perna avança; recorte limitado à região entre gaps para nenhum vizinho vazar; perfil espelhado (`-flop`) na linha 3. Tira final 576×576 (`srgba`), `app/src/main/assets/story/runner_sheet.png`.
+- **Loader/pintura:** `StoryRunnerSprites.load` aceita 1 linha (atual, tudo clampa para costas) ou 4; `rowFor(bearingDeg)`: `null`/não-finito → costas (CHASE voa atrás), `<45||≥315` costas, `<135` perfil-dir, `<225` frente, senão perfil-esq; `drawFrame(index, row, ...)` lê a linha escolhida. `StoryRoutePainter.drawRoute` volta a devolver `StoryRouteMarker?` com `screenBearing()` (tangente do `PathMeasure` mapeada pela câmera); `StoryFrameRenderer` liga `marker.position` + `marker.bearingDeg` no AERIAL e mantém `bearingDeg = null` no CHASE.
+- **Testes:** `StoryRunnerSpritesTest` +5 (4 linhas carrega e reporta `rows`, altura que não é 1 nem 4 linhas rejeitada, `rowFor` com limites/negativos/não-finitos, folha de 1 linha clampa todas as direções, quadro desenhado por linha em folha de 4) e `bundled sheet` agora exige `rows == 4`; `StoryRoutePainterTest` +1 (snapshot estático reporta bearing ≈ 90° para rota a leste e mapeia para `ROW_PROFILE_RIGHT`, vivo mantém `null`).
+- **Goldens:** 16 PNGs regravados com a nova arte (conferidos: perfil encara a direção da rota, pés no glow).
+- **Tamanho:** a tira em RGBA cheio ficou com 614 KB; quantizada para 256 cores sem dithering (`-colors 256 -dither None`, alfa preservado) caiu para **236 KB** com diferença média de 0,5/255 sobre o fundo escuro do mapa (0,43% dos pixels acima de 8%) — invisível nos goldens regravados.
+- **Gates:** 696 testes (story + activitydetail) verdes, `verifyRoborazziDebug`, `:app:detekt`, `spotlessCheck`, `:app:assembleDebug` verdes.
+
 ### Pendente
 
-- Validação no aparelho: gerar um story (AERIAL e CHASE) e conferir o corredor em 1080p30 no S24 — tamanho, legibilidade sobre mapa claro/escuro e custo de export.
-- Possível polimento: inclinação pela direção da rota (bearing) e variação da passada; faixa de pace sincronizada na base (ideia do mesmo vídeo, ainda não implementada).
+- Validar no aparelho a arte nova (story AERIAL + CHASE com sprite direcional).
 
 ### Próximo
 
-1. Validar no aparelho e decidir o polimento (bearing/variação) antes de fechar.
+1. Validar no aparelho (`install.sh`, gerar story de uma corrida com GPS).
 2. F2d: eval com token + validação do card no aparelho (frente paralela, intocada).
 
 ## Sessão 2026-12-06 — Emenda ADR 0081: fallback do “Como aplicar” no aparelho

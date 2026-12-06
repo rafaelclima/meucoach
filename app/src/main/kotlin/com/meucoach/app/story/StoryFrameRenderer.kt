@@ -15,6 +15,7 @@ import com.meucoach.app.story.render.StoryHeaderRenderer
 import com.meucoach.app.story.render.StoryRoutePainter
 import com.meucoach.app.story.render.StoryRouteRenderer
 import com.meucoach.app.story.render.StoryRouteSource
+import com.meucoach.app.story.render.StoryRunnerSprites
 import com.meucoach.core.domain.story.StoryPlan
 import com.meucoach.core.domain.story.StoryRecipe
 import com.meucoach.core.domain.story.StoryRenderSpec
@@ -65,12 +66,13 @@ class StoryFrameRenderer(
     private val openingMap: StoryMapSnapshot? = null,
     private val finalMap: StoryMapSnapshot? = null,
     private val recipe: StoryRecipe = StoryRecipe(),
+    private val runnerSprites: StoryRunnerSprites? = null,
 ) {
     private val scope = StoryDrawScope(palette, typeface, logoBitmap)
     private val header = StoryHeaderRenderer(scope)
     private val cards = StoryCardRenderer(scope)
     private val closing = StoryFinalRenderer(scope)
-    private val route = StoryRouteRenderer(scope, avatarBitmap, mapBackground, recipe.routeStroke)
+    private val route = StoryRouteRenderer(scope, avatarBitmap, mapBackground, recipe.routeStroke, runnerSprites)
     private val backdrop = StoryBackdropRenderer(scope)
 
     private var cachedSpec: StoryRenderSpec? = null
@@ -143,8 +145,16 @@ class StoryFrameRenderer(
             Paint(Paint.FILTER_BITMAP_FLAG),
         )
         val marker = painter.drawRoute(canvas, plan, timeSec, frame, source, recipe.routeStroke)
-        if (marker != null) {
-            painter.drawRunnerAvatar(canvas, marker[0], marker[1], scale, timeSec)
+        if (marker != null && (runnerSprites != null || avatarBitmap != null)) {
+            painter.drawRunnerSprite(
+                canvas,
+                runnerSprites,
+                marker.position[0],
+                marker.position[1],
+                scale,
+                timeSec,
+                marker.bearingDeg,
+            )
         }
         backdrop.drawScrims(canvas, width, height, scale, isFinal)
         header.drawHeader(canvas, spec, width, height, scale)
@@ -203,11 +213,12 @@ class StoryFrameRenderer(
             followBlend,
         )
         // The runner is screen-space on purpose: it must stay upright and
-        // legible while the map rotates/zooms under the camera.
-        if (marker != null) {
-            val screen = floatArrayOf(marker[0], marker[1])
+        // legible while the map rotates/zooms under the camera. The bearing
+        // picks the sprite view (back/front/profile), it never rotates the art.
+        if (marker != null && (runnerSprites != null || avatarBitmap != null)) {
+            val screen = marker.position.copyOf()
             cameraMatrix.mapPoints(screen)
-            route.drawRunnerAvatar(canvas, screen[0], screen[1], scale, timeSec)
+            route.drawRunnerSprite(canvas, screen[0], screen[1], scale, timeSec, marker.bearingDeg)
         }
         backdrop.drawScrims(canvas, width, height, scale, isFinal)
         header.drawHeader(canvas, spec, width, height, scale)

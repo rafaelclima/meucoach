@@ -22,6 +22,7 @@ internal class StoryRouteRenderer(
     avatarBitmap: Bitmap?,
     private val follow: StoryMapSnapshot?,
     private val stroke: StoryRouteStroke,
+    private val runnerSprites: StoryRunnerSprites? = null,
 ) {
     private val painter = StoryRoutePainter(scope, avatarBitmap, hasMap = follow != null)
 
@@ -33,11 +34,11 @@ internal class StoryRouteRenderer(
         opening: StoryMapSnapshot?,
         active: StoryMapSnapshot?,
         followBlend: Float,
-    ): FloatArray? {
+    ): StoryRouteMarker? {
         if (opening != null && follow != null && followBlend < 1f) {
             return drawBlend(canvas, frame, plan, timeSec, opening, followBlend)
         }
-        var marker: FloatArray? = null
+        var marker: StoryRouteMarker? = null
         withCamera(frame.cameraMatrix, canvas) {
             drawMapLayer(canvas, frame, active?.bitmap)
             val activeRoute = StoryRouteSource.of(plan, active, frame, active != null)
@@ -50,8 +51,8 @@ internal class StoryRouteRenderer(
         painter.drawAvatarPin(canvas, x, y, scale)
     }
 
-    fun drawRunnerAvatar(canvas: Canvas, x: Float, y: Float, scale: Float, timeSec: Float) {
-        painter.drawRunnerAvatar(canvas, x, y, scale, timeSec)
+    fun drawRunnerSprite(canvas: Canvas, x: Float, y: Float, scale: Float, timeSec: Float, bearingDeg: Float? = null) {
+        painter.drawRunnerSprite(canvas, runnerSprites, x, y, scale, timeSec, bearingDeg)
     }
 
     private fun drawBlend(
@@ -61,10 +62,10 @@ internal class StoryRouteRenderer(
         timeSec: Float,
         opening: StoryMapSnapshot,
         followBlend: Float,
-    ): FloatArray? {
+    ): StoryRouteMarker? {
         val openingRoute = StoryRouteSource.of(plan, opening, frame, hasMap = true)
         val followRoute = StoryRouteSource.of(plan, follow, frame, hasMap = true)
-        var marker: FloatArray? = null
+        var marker: StoryRouteMarker? = null
         withCamera(frame.cameraMatrix, canvas) {
             drawMapLayer(canvas, frame, opening.bitmap)
             marker = painter.drawRoute(canvas, plan, timeSec, frame, openingRoute, stroke)
@@ -82,12 +83,12 @@ internal class StoryRouteRenderer(
         // Radial reveal around the runner: the follow shot opens over the
         // opening without the double exposure of a map crossfade.
         val layer = canvas.saveLayer(0f, 0f, frame.width.toFloat(), frame.height.toFloat(), null)
-        var followPosition: FloatArray? = null
+        var followPosition: StoryRouteMarker? = null
         withCamera(frame.cameraMatrix, canvas) {
             drawMapLayer(canvas, frame, follow?.bitmap)
             followPosition = painter.drawRoute(canvas, plan, timeSec, frame, followRoute, stroke)
         }
-        val center = followPosition?.copyOf() ?: floatArrayOf(frame.width / 2f, frame.height / 2f)
+        val center = followPosition?.position?.copyOf() ?: floatArrayOf(frame.width / 2f, frame.height / 2f)
         frame.cameraMatrix.mapPoints(center)
         val maxRadius = kotlin.math.hypot(
             maxOf(center[0], frame.width - center[0]).toDouble(),

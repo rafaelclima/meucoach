@@ -56,6 +56,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -83,6 +84,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.res.ResourcesCompat
 import com.meucoach.app.story.StoryBranding
 import com.meucoach.app.story.StoryFrameRenderer
+import com.meucoach.app.story.render.StoryRunnerSprites
 import com.meucoach.app.story.toStoryPalette
 import com.meucoach.core.designsystem.R
 import com.meucoach.core.designsystem.component.McCard
@@ -719,6 +721,10 @@ private fun StoryPreviewCard(
         ResourcesCompat.getFont(context, R.font.inter_variable) ?: Typeface.DEFAULT
     }
     val logo = remember(context) { StoryBranding.logo(context) }
+    val runnerSprites = remember(context) { StoryRunnerSprites.loadFromAssets(context) }
+    DisposableEffect(runnerSprites) {
+        onDispose { runnerSprites?.recycle() }
+    }
     val storyPalette = McTheme.colors.toStoryPalette(recipe.mapStyle)
     val timeSec = plan?.let(frame::timeSec)
     val preview by produceState<StoryPreviewState>(
@@ -728,6 +734,7 @@ private fun StoryPreviewCard(
         storyPalette,
         timeSec,
         avatar,
+        runnerSprites,
     ) {
         value = when {
             plan == null -> StoryPreviewState.Empty
@@ -744,6 +751,7 @@ private fun StoryPreviewCard(
                             mapBackground = null,
                             avatarBitmap = avatar,
                             recipe = recipe,
+                            runnerSprites = runnerSprites,
                         ).render(
                             plan = plan,
                             timeSec = timeSec,
