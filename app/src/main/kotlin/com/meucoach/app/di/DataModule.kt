@@ -14,6 +14,7 @@ import com.meucoach.app.coach.CoachPlanSource
 import com.meucoach.app.coach.CoachProgressSource
 import com.meucoach.app.coach.CoachReviewSource
 import com.meucoach.app.coach.CoachSignalsSource
+import com.meucoach.app.coach.CoachTodayWorkoutSource
 import com.meucoach.app.coach.RoomCoachGuardsSource
 import com.meucoach.app.coach.RoomCoachLastRunSource
 import com.meucoach.app.coach.RoomCoachNextSource
@@ -21,6 +22,7 @@ import com.meucoach.app.coach.RoomCoachPlanSource
 import com.meucoach.app.coach.RoomCoachProgressSource
 import com.meucoach.app.coach.RoomCoachReviewSource
 import com.meucoach.app.coach.RoomCoachSignalsSource
+import com.meucoach.app.coach.RoomCoachTodayWorkoutSource
 import com.meucoach.app.firstrun.FirstRunMetricsStore
 import com.meucoach.app.firstrun.FirstRunTipStore
 import com.meucoach.app.importer.ImportedRunPromptStore
@@ -279,6 +281,20 @@ object DataModule {
         comparisons = comparison,
         signals = signals,
         next = next,
+        time = time,
+    )
+
+    @Provides
+    @Singleton
+    fun provideCoachTodayWorkoutSource(
+        next: CoachNextSource,
+        plans: TrainingPlanRepository,
+        signals: CoachSignalsSource,
+        time: TimeProvider,
+    ): CoachTodayWorkoutSource = RoomCoachTodayWorkoutSource(
+        next = next,
+        plans = plans,
+        signals = signals,
         time = time,
     )
 

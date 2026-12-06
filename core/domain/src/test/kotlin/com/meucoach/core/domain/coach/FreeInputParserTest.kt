@@ -243,6 +243,19 @@ class FreeInputParserTest {
     }
 
     @Test
+    fun `como aplico o treino de hoje vira ASK_HOW_TO_RUN`() {
+        val parsed = FreeInputParser.parse("como aplico o treino de hoje?", DayOfWeek.MONDAY)
+        assertEquals(FreeInputIntent.ASK_HOW_TO_RUN, parsed.intent)
+        assertEquals(FreeInputSlots(dayOfWeek = DayOfWeek.MONDAY, dayOffset = 0), parsed.slots)
+    }
+
+    @Test
+    fun `como executar a sessao vira ASK_HOW_TO_RUN`() {
+        val parsed = FreeInputParser.parse("como executo a sessão de hoje?", DayOfWeek.MONDAY)
+        assertEquals(FreeInputIntent.ASK_HOW_TO_RUN, parsed.intent)
+    }
+
+    @Test
     fun `como e o treino de hoje vira ASK_HOW_TO_RUN`() {
         val parsed = FreeInputParser.parse("como é o treino de hoje?", DayOfWeek.MONDAY)
         assertEquals(FreeInputIntent.ASK_HOW_TO_RUN, parsed.intent)

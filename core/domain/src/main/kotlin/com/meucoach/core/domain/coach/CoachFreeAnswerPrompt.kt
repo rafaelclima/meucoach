@@ -59,10 +59,10 @@ data class CoachRecentTurn(val speaker: Speaker, val text: String) {
  * oldest first. It never crosses days and never carries name, GPS or exact
  * timestamps.
  *
- * [mode] selects the answer contract (ADR 0078). [CHAT] keeps the legacy
- * bubbles and allow-lists; [ANALYSIS] requires at least one [facts] pack and
- * lets [engineContext] carry only the short question/instruction, because the
- * packs are the source of every personal number.
+ * [mode] selects the answer contract (ADR 0078/0081). [CHAT] keeps the legacy
+ * bubbles and allow-lists; [ANALYSIS] and [APPLY] require at least one [facts]
+ * pack and let [engineContext] carry only the short question/instruction,
+ * because the packs are the source of every personal number.
  */
 data class CoachFreeAnswerPrompt(
     val inputsHash: String,
@@ -91,8 +91,8 @@ data class CoachFreeAnswerPrompt(
         require(recentTurns.size <= ChatTurns.MAX_RECENT_TURNS) {
             "recentTurns must hold at most ${ChatTurns.MAX_RECENT_TURNS} turns"
         }
-        require(mode != CoachAnswerMode.ANALYSIS || facts.isNotEmpty()) {
-            "An analysis answer requires at least one fact pack"
+        require(mode == CoachAnswerMode.CHAT || facts.isNotEmpty()) {
+            "A structured answer requires at least one fact pack"
         }
     }
 }

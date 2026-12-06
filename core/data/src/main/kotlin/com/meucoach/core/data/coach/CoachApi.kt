@@ -212,6 +212,7 @@ class HttpCoachApi(
                 .put("percents", numbers.percents.sorted())
                 .put("distancesKm", numbers.distancesKm.sorted())
                 .put("counts", numbers.counts.sorted())
+                .put("decimals", numbers.decimals.sorted())
                 .put("paces", numbers.paces.sorted())
                 .put("heartRates", numbers.heartRates.sorted()),
         )

@@ -259,6 +259,7 @@ class CoachApiTest {
             assertThat(received).contains("\"kind\":\"ACTIVITY_DETAIL\"")
             assertThat(received).contains("\"sensitivity\":\"TRAINING\"")
             assertThat(received).contains("\"sourceLabel\":\"Corrida de terça\"")
+            assertThat(received).contains("\"decimals\":[1.6]")
             assertThat(received).contains("\"paces\":[360]")
             assertThat(received).contains("\"heartRates\":[150]")
             assertThat(received).contains("\"allowedMinutes\":[30]")
@@ -383,6 +384,7 @@ class CoachApiTest {
         numbers = CoachFactNumbers(
             minutes = setOf(30),
             distancesKm = setOf(5.0),
+            decimals = setOf(1.6),
             paces = setOf(360),
             heartRates = setOf(150),
         ),

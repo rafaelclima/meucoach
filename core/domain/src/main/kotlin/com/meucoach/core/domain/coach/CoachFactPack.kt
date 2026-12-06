@@ -7,6 +7,9 @@ enum class CoachAnswerMode {
 
     /** Structured run analysis with sections and `factsUsed`. */
     ANALYSIS,
+
+    /** Guidance on how to apply today's prescription (ADR 0081). */
+    APPLY,
 }
 
 /** Catalogue of read-only facts the app can hand to the Coach (ADR 0078 §2.2). */
@@ -44,6 +47,7 @@ data class CoachFactNumbers(
     val percents: Set<Int> = emptySet(),
     val distancesKm: Set<Double> = emptySet(),
     val counts: Set<Int> = emptySet(),
+    val decimals: Set<Double> = emptySet(),
     val paces: Set<Int> = emptySet(),
     val heartRates: Set<Int> = emptySet(),
 ) {
@@ -52,6 +56,7 @@ data class CoachFactNumbers(
         percents = percents,
         distancesKm = distancesKm,
         counts = counts,
+        decimals = decimals,
         paces = paces,
         heartRates = heartRates,
     )
@@ -78,6 +83,10 @@ data class CoachFactNumbers(
                         ?.takeIf { it == it.toInt().toDouble() }
                         ?.toInt()
                 }
+                .toSet(),
+            decimals = CoachNumberPatterns.bareNumber.findAll(text)
+                .mapNotNull { it.value.replace(',', '.').toDoubleOrNull() }
+                .filter { it != it.toInt().toDouble() }
                 .toSet(),
             paces = CoachNumberPatterns.pace.findAll(text)
                 .mapNotNull { match ->

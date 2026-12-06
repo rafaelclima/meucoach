@@ -15,4 +15,5 @@ data class CoachSources @Inject constructor(
     val guards: CoachGuardsSource,
     val progress: CoachProgressSource,
     val lastRun: CoachLastRunSource,
+    val todayWorkout: CoachTodayWorkoutSource,
 )
