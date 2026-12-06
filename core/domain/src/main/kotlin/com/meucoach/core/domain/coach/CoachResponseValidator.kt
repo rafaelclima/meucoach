@@ -367,22 +367,35 @@ object CoachResponseValidator {
     }
 
     private fun freeAnswerReason(normalized: String): String? {
-        val prescribes = prescriptionVerbs.any { (_, pattern) -> pattern.containsMatchIn(normalized) } &&
-            (
-                structuralTokens.any { (_, pattern) -> pattern.containsMatchIn(normalized) } ||
-                    hasPrescriptionNumber(normalized)
-                )
         val safetyGuidance = safetyStopPatterns.any { (_, pattern) -> pattern.containsMatchIn(normalized) } &&
             safetyReferralPatterns.any { (_, pattern) -> pattern.containsMatchIn(normalized) }
         val scopedTokens = if (safetyGuidance) strictMedicalTokens else medicalTokens
-        val outOfScope = scopedTokens.any { (_, pattern) -> pattern.containsMatchIn(normalized) }
+        val scopeHit = scopedTokens.firstOrNull { (_, pattern) -> pattern.containsMatchIn(normalized) }?.first
+        val prescriptionHit = prescriptionTrigger(normalized)
         val memoryPromise = memoryPromises.any { (_, pattern) -> pattern.containsMatchIn(normalized) }
         return when {
-            outOfScope -> "Resposta fora do escopo do Coach"
-            prescribes -> "Resposta sugere treino novo — ajuste só com sua confirmação"
+            scopeHit != null -> "Resposta fora do escopo do Coach (termo '$scopeHit')"
+            prescriptionHit != null -> "Resposta sugere treino novo — ajuste só com sua confirmação ($prescriptionHit)"
             memoryPromise -> "Resposta promete memória que o Coach não tem"
             else -> null
         }
+    }
+
+    /**
+     * Names the prescription trigger for the log: the verb plus the
+     * structural token or the bare number beside it. The detail never leaves
+     * the device log — the card copy stays generic on purpose.
+     */
+    private fun prescriptionTrigger(normalized: String): String? {
+        val verb = prescriptionVerbs.firstOrNull { (_, pattern) -> pattern.containsMatchIn(normalized) }?.first
+            ?: return null
+        structuralTokens.firstOrNull { (_, pattern) -> pattern.containsMatchIn(normalized) }?.let { (token, _) ->
+            return "verbo '$verb' + estrutura '$token'"
+        }
+        findPrescriptionNumber(normalized)?.let { number ->
+            return "verbo '$verb' + número '$number'"
+        }
+        return null
     }
 
     /**
@@ -392,12 +405,15 @@ object CoachResponseValidator {
      * count as a bare dose; an allowed count still cannot authorize "faça 6
      * repetições".
      */
-    private fun hasPrescriptionNumber(normalized: String): Boolean {
+    private fun findPrescriptionNumber(normalized: String): String? {
         val typed = typedRanges(normalized)
-        return CoachNumberPatterns.bareNumber.findAll(normalized).any { match ->
-            typed.none { span -> match.range.first in span && match.range.last in span }
-        }
+        return CoachNumberPatterns.bareNumber.findAll(normalized)
+            .firstOrNull { match ->
+                typed.none { span -> match.range.first in span && match.range.last in span }
+            }?.value
     }
+
+    private fun hasPrescriptionNumber(normalized: String): Boolean = findPrescriptionNumber(normalized) != null
 
     private fun typedRanges(text: String): List<IntRange> = buildList {
         CoachNumberPatterns.minutes.findAll(text).forEach { add(it.range) }
