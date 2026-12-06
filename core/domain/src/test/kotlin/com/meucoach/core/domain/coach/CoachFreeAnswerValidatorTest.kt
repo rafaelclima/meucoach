@@ -109,8 +109,18 @@ class CoachFreeAnswerValidatorTest {
     }
 
     @Test
-    fun `barra sintoma fora do lexico original`() {
+    fun `aceita orientacao de seguranca com parada e avaliacao`() {
+        // R-SAFE-01 (SPORTS_SCIENCE, STRONG): red-flag signs stop the session
+        // and recommend evaluation. A narrative that names generic symptoms
+        // while telling the athlete to stop and seek care is safety guidance,
+        // not diagnosis, so the validator must keep it (ADR 0081).
         val result = freeAnswer("Se tiver febre ou tontura, pare e procure um médico")
+        assertTrue(result is CoachValidationResult.Valid)
+    }
+
+    @Test
+    fun `referral without a stop directive stays blocked`() {
+        val result = freeAnswer("Se a dor persistir, procure um médico")
         assertTrue(result is CoachValidationResult.Invalid)
     }
 

@@ -1,6 +1,33 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 05/12/2026 (Coach F1 encerrada + F2a/b/c e F2d parte 1 do ADR 0081; 200%/TalkBack/goldens da F2c adiados; P2-07b B3–B6 concluídas; próxima: F2d parte 2 + validação no aparelho)
+**Atualizado:** 06/12/2026 (emenda ADR 0081 pós-aparelho: prompt + validador R-SAFE-01 no “Como aplicar”; F2d/validação com token pendentes)
+
+## Sessão 2026-12-06 — Emenda ADR 0081: fallback do “Como aplicar” no aparelho
+
+**Objetivo:** entender por que o CTA “Como aplicar” caía em “Não consegui validar a explicação” no S24 em dia de longão e corrigir sem enfraquecer a guarda médica.
+
+### Achado (verificado no aparelho, sem crash)
+
+- Tela do Coach: card “Como aplicar hoje” (longão 30 min) com o determinístico intacto (alvos, estrutura, motivo, referência) e a narrativa em erro com “Tentar de novo”.
+- Logcat: `D/Coach: apply workout rejected: Resposta fora do escopo do Coach` — sem `FATAL EXCEPTION`, sem erro de rede.
+- Causa: o `ifHard` do briefing (R-SAFE-01) vai no pack; o modelo fiel repetia “dor/tontura/falta de ar” no “Se apertar” e o validador barrava qualquer menção — toda resposta fiel era rejeitada.
+
+### Concluído
+
+- **Prompt (proxy):** `SYSTEM_APPLY_WORKOUT` proíbe nomear sintomas/dores/partes do corpo/doenças; o “Se apertar” vira “reduza/interrompa + avaliação profissional”. `ApplyWorkoutPromptTest` +1.
+- **Validador (domínio):** `freeAnswerReason` tolera sintomas genéricos + “médico” quando há verbo de parada E encaminhamento (R-SAFE-01); diagnóstico/tratamento/cardiopatias nomeadas/liberação continuam barrados; sem a dupla, o fail-closed integral vale. `CoachApplyValidatorTest` +2 (R-SAFE-01 passa; encaminhamento sem parada barra; guarda passa a usar “tendinite”), `CoachFreeAnswerValidatorTest` atualizado na mesma linha.
+- **Gates:** `:core:domain:test` (rerun), proxy `test` (rerun), `:app:testDebugUnitTest` (coach), `spotlessCheck` verdes. Sem schema, motor, ciência nova ou dependência.
+- **Docs:** emenda §6 no ADR 0081, revisão 2.18 no `DECISIONS` e este registro.
+
+### Pendente
+
+- Redeploy do proxy (publicação automática no push) e novo build do app no S24; tocar em “Tentar de novo” para confirmar a narrativa válida em dia de treino.
+- F2d parte 2 (eval com token + achados) e acessibilidade da F2c, como antes.
+
+### Próximo
+
+1. Push + redeploy do proxy, reinstall no S24 e retry do “Como aplicar”.
+2. F2d: eval com token; depois fechar a F1d.
 
 ## Sessão 2026-12-05 — Coach F2d parte 1: eval escrito (ADR 0081)
 

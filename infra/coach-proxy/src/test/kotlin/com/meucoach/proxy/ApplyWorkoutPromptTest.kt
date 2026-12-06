@@ -60,6 +60,14 @@ class ApplyWorkoutPromptTest {
     }
 
     @Test
+    fun `apply prompt avoids naming symptoms so the validator keeps the narrative`() {
+        val prompt = system("""{"mode":"APPLY"}""")
+
+        assertTrue(prompt.contains("sem nomear sintoma"), "must tell the model not to name symptoms")
+        assertTrue(prompt.contains("avaliação profissional"), "must phrase the referral without the barred word")
+    }
+
+    @Test
     fun `deepseek apply body uses the apply prompt`() {
         val body = buildDeepSeekBody(
             model = "deepseek-flash",

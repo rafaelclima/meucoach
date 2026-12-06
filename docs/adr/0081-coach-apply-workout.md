@@ -155,3 +155,46 @@ allow-list; faltava o pack alimentá-lo.
 - `CoachViewModelTest` (+1): o CTA usa o mesmo fluxo `mode=APPLY`.
 
 Cada fatia termina com testes, gates do AGENTS.md e `PROGRESS.md`.
+
+## 6. Emenda 06/12/2026 — R-SAFE-01 no prompt e no validador
+
+**Achado no aparelho (S24, dia de longão):** o CTA “Como aplicar” publicava o
+card determinístico e caía em `APPLY_REJECTED` (“Não consegui validar a
+explicação”), com `apply workout rejected: Resposta fora do escopo do Coach`
+no logcat. Causa: o `SessionBriefingEngine.ifHard` carrega a copy da
+`R-SAFE-01` (“Dor no peito, tontura ou falta de ar… parar e procurar
+avaliação”, `SPORTS_SCIENCE` §8.10, STRONG), o pack copia esse texto nos
+fatos e o modelo fiel repetia os sintomas na seção “Se apertar” — e o
+validador barrava qualquer menção a dor/tontura/falta de ar. Toda resposta
+fiel ao briefing era rejeitada; o determinístico seguia visível, mas sem
+narrativa.
+
+**Duas partes (decisão do usuário 0):**
+
+1. **Prompt (desbloqueio imediato, sem mudar guarda):**
+   `SYSTEM_APPLY_WORKOUT` proíbe nomear sintomas, dores, partes do corpo,
+   doenças ou quadros; a seção “Se apertar” diz apenas para reduzir o
+   esforço ou interromper e procurar avaliação profissional, sem nomear
+   sintoma. O card determinístico continua exibindo a copy R-SAFE-01
+   completa; o proxy precisa de redeploy (publicação automática no push).
+2. **Validador (correção definitiva):** `CoachResponseValidator.freeAnswerReason`
+   aceita sintomas genéricos de alerta (dor, febre, tontura, desmaio,
+   vertigem, falta de ar e o encaminhamento “médico”) quando a prosa contém
+   **verbo de parada** (pare/parar, interrompa/interromper, reduza/reduzir)
+   **e encaminhamento** (procure/procurar, avaliação, médico, profissional).
+   Diagnóstico (tendinite, canelite…), tratamento (remédio, suplemento,
+   dieta, fisioterapia…), condições cardíacas nomeadas e liberação (“é
+   seguro…”, “pode seguir o treino” com sintoma) continuam `Invalid` mesmo
+   com encaminhamento; sem a dupla parada + encaminhamento, o léxico
+   fail-closed integral continua valendo (PRD IA Coach §5). Vale para
+   `APPLY`, `ANALYSIS` (via `analysisScopeReason`) e `CHAT`
+   (`validateFreeAnswer`); a porteira de perguntas do usuário (parser
+   `OUT_OF_SCOPE` antes da rede) não muda.
+
+**Testes:** `ApplyWorkoutPromptTest` (+1: prompt sem nomear sintoma),
+`CoachApplyValidatorTest` (+2: R-SAFE-01 com parada + avaliação passa;
+encaminhamento sem parada continua barrado; guarda médica passa a usar
+diagnóstico “tendinite”), `CoachFreeAnswerValidatorTest` (sintoma com
+parada + médico passa; encaminhamento sem parada continua barrado).
+Gates: domínio, proxy, `:app` (coach), `spotlessCheck` verdes; sem schema,
+motor, ciência nova ou dependência.

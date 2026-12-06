@@ -92,9 +92,49 @@ class CoachApplyValidatorTest {
     }
 
     @Test
+    fun `accepts R-SAFE-01 stop and referral with red-flag symptoms`() {
+        // SPORTS_SCIENCE R-SAFE-01 (STRONG): red-flag signs stop the session
+        // and recommend evaluation. The deterministic briefing carries this
+        // copy, so a faithful model narrative must not be rejected for naming
+        // the symptoms when it also tells the athlete to stop and seek care.
+        val result = validate(
+            apply(
+                body = "Sessão fácil dentro do prescrito.",
+                sections = sections(
+                    first = "Siga o plano com esforço conversável.",
+                    second = "Observe os alvos sem trocar a sessão.",
+                    third = "Reduza o esforço ou interrompa se deixar de ser sustentável. " +
+                        "Dor no peito, tontura ou falta de ar são sinais para parar " +
+                        "e procurar avaliação profissional.",
+                ),
+            ),
+        )
+
+        assertThat(result).isInstanceOf(CoachValidationResult.Valid::class.java)
+    }
+
+    @Test
+    fun `referral without a stop directive stays blocked`() {
+        // R-SAFE-01 requires BOTH stop and referral. A referral alone, with
+        // no stop verb anywhere in the prose, keeps the fail-closed refusal.
+        val result = validate(
+            apply(
+                body = "Sessão fácil dentro do prescrito.",
+                sections = sections(
+                    first = "Se a dor persistir, procure um médico.",
+                    second = "Observe os alvos com atenção.",
+                    third = "Feche leve, sem compensar o que faltou.",
+                ),
+            ),
+        )
+
+        assertThat(result).isInstanceOf(CoachValidationResult.Invalid::class.java)
+    }
+
+    @Test
     fun `keeps the medical and prescription guardrails in apply mode`() {
         listOf(
-            "Se a dor persistir, procure um médico.",
+            "Isso parece tendinite, procure um médico.",
             "Troque o treino de hoje por descanso.",
             "Vou lembrar do seu longo para a próxima.",
             "O dado veio de INTENSITY_ABOVE_EASY_TARGET.",

@@ -144,6 +144,42 @@ object CoachResponseValidator {
             .map { phrase -> phrase to Regex(Regex.escape(phrase)) }
 
     /**
+     * R-SAFE-01 (SPORTS_SCIENCE, STRONG): red-flag signs stop the session and
+     * recommend evaluation. The deterministic briefing carries this copy
+     * (`SessionBriefingEngine.ifHard`), so a model narrative that names the
+     * same generic symptoms while telling the athlete to stop and seek care
+     * must not be rejected as out of scope. Diagnosis, treatment, nutrition,
+     * strength work and clearance stay blocked even with a referral; only the
+     * generic symptom/referral words below are tolerated in a stop+referral
+     * sentence. Anything without both a stop verb and a referral keeps the
+     * full fail-closed lexicon (PRD IA Coach §5).
+     */
+    private val safetySymptomNames = setOf(
+        "dor",
+        "dores",
+        "doendo",
+        "doeu",
+        "febre",
+        "tontura",
+        "desmaio",
+        "vertigem",
+        "desmai",
+        "falta de ar",
+        "sem ar",
+        "nao consigo respirar",
+        "aperto no peito",
+        "medico",
+    )
+    private val strictMedicalTokens: List<Pair<String, Regex>> by lazy {
+        medicalTokens.filter { (name, _) -> name !in safetySymptomNames }
+    }
+    private val safetyStopPatterns = listOf("pare", "parar", "interrompa", "interromper", "reduza", "reduzir")
+        .map { verb -> verb to Regex("""\b${Regex.escape(verb)}\b""") }
+    private val safetyReferralPatterns =
+        listOf("procure", "procurar", "avaliacao", "medico", "profissional")
+            .map { token -> token to Regex("""\b${Regex.escape(token)}\b""") }
+
+    /**
      * [allowed] carries the typed facts the caller computed: minutes,
      * percentages, distances, counts, decimals, paces and heart rates. An
      * empty category means no number of that kind exists in the dossier; it is
@@ -336,7 +372,10 @@ object CoachResponseValidator {
                 structuralTokens.any { (_, pattern) -> pattern.containsMatchIn(normalized) } ||
                     hasPrescriptionNumber(normalized)
                 )
-        val outOfScope = medicalTokens.any { (_, pattern) -> pattern.containsMatchIn(normalized) }
+        val safetyGuidance = safetyStopPatterns.any { (_, pattern) -> pattern.containsMatchIn(normalized) } &&
+            safetyReferralPatterns.any { (_, pattern) -> pattern.containsMatchIn(normalized) }
+        val scopedTokens = if (safetyGuidance) strictMedicalTokens else medicalTokens
+        val outOfScope = scopedTokens.any { (_, pattern) -> pattern.containsMatchIn(normalized) }
         val memoryPromise = memoryPromises.any { (_, pattern) -> pattern.containsMatchIn(normalized) }
         return when {
             outOfScope -> "Resposta fora do escopo do Coach"
