@@ -1,6 +1,30 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 05/12/2026 (Coach F2a do ADR 0081 concluída: modo `APPLY` e pack do briefing; próximas F2b–F2d. P2-07b B1+B2 também concluídas; B3+B4 pendentes)
+**Atualizado:** 05/12/2026 (Coach F2b do ADR 0081 concluída: fonte do briefing, fluxo `APPLY`, proxy e roteamento; próxima F2c. P2-07b B1+B2 também concluídas; B3+B4 pendentes)
+
+## Sessão 2026-12-05 — Coach F2b: fonte, fluxo e prompt de “como aplicar” (ADR 0081)
+
+**Objetivo:** ligar a F2 de ponta a ponta no app — briefing de hoje, referência da última corrida do mesmo tipo, fluxo estruturado `APPLY`, prompt no proxy e roteamento sem sequestrar as perguntas de dias futuros.
+
+### Concluído
+
+- **Fonte:** `CoachTodayWorkoutSource`/`RoomCoachTodayWorkoutSource` leem `CoachNextSource` (prescrição/sessão de hoje), aplicam `SessionBriefingEngine` e buscam a última corrida **vinculada a uma sessão do mesmo `WorkoutType`** dentro de 28 dias. Corrida livre, tipo diferente, sessão não concluída ou fora da janela não geram referência; a fonte devolve `null` sem prescrição e sem briefing para sessão `DONE`/`CLOSED`. Só derivados entram no pack (distância/duração/pace/FC/RPE), sem GPS, nome, arquivo ou device.
+- **Fluxo:** `CoachApplyWorkoutFlow` publica o card determinístico antes da rede, monta o `DAILY_PRESCRIPTION`, chama `free-answer` com `mode=APPLY`, valida com `validateWithFacts(mode=APPLY)` e persiste só `ANSWER` válido. Sem consentimento, descanso, falha ou resposta inválida, o briefing determinístico permanece; cache por `apply|data|prescrição|engine|briefing|apply-workout-v1`. `CoachApplyWorkoutCoordinator` controla estado, retry e revogação (bloqueia callback em voo).
+- **Roteamento:** `ASK_HOW_TO_RUN` só vai para `APPLY` quando o alvo é hoje, há prescrição não-descanso e a sessão não está concluída; amanhã/passado/descanso continuam no caminho antigo. O `CoachSources` agrupa a nova fonte e o Hilt a fornece.
+- **Proxy/contrato:** `SYSTEM_APPLY_WORKOUT` selecionado por `mode=APPLY`, com `factsUsed`, ALVO × EXECUTADO, títulos “Como executar/O que observar/Se apertar”, limites de 2.500/600 e proibição de treino/bloco novo; `payload` passa a enviar `decimals`.
+- **Testes:** `RoomCoachTodayWorkoutSourceTest` (9: briefing, sem prescrição, descanso, sessão concluída, referência mais recente, tipo diferente, janela de 28 dias, corrida livre e privacidade do pack), `CoachViewModelTest` (+1: pergunta de hoje vira `APPLY` com pack e narrativa), `ApplyWorkoutPromptTest` (6 no proxy) e `CoachApiTest` (`decimals`). Gates: app 2.051, domínio 1.566, data 288, model 52, proxy 50; `check` (detekt/lint/kover), `spotlessCheck` e `assembleDebug` verdes.
+- **Docs:** ADR 0081, plano da F2, `DECISIONS`, `HANDOFF`, `ROADMAP` e `TESTING` atualizados. Sem schema, migração, motor, ciência, dependência nova ou dado real.
+
+### Pendente
+
+- **F2c:** `CoachApplyWorkoutCard`, CTA proativo “Como aplicar”, estados, 200%, TalkBack e goldens.
+- **F2d:** 30 cenários e validação no S24.
+- **F1d** (eval/aparelho da análise da última corrida) segue aberta por decisão do usuário 0.
+
+### Próximo
+
+1. F2c: renderizar o card e o CTA, com testes de tela e goldens.
+2. F2d: eval + aparelho; depois fechar a F1d.
 
 ## Sessão 2026-12-05 — Coach F2a: domínio de “como aplicar o treino” (ADR 0081)
 

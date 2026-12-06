@@ -1,6 +1,6 @@
 # Plano técnico — F2: Como aplicar o treino
 
-**Versão:** 0.1 · **Data:** 05/12/2026 · **Status:** F2a concluída; F2b–F2d pendentes
+**Versão:** 0.2 · **Data:** 05/12/2026 · **Status:** F2a e F2b concluídas; F2c–F2d pendentes
 **Fonte de verdade:** `docs/adr/0081-coach-apply-workout.md` + código
 **Escopo:** briefing do dia + prescrição + alvos + referência da última corrida
 do mesmo tipo + dicas de execução dentro da estrutura prescrita. Sem schema,
@@ -143,7 +143,12 @@ data class CoachTodayWorkoutData(
 )
 ```
 
-Implementação `RoomCoachTodayWorkoutSource`:
+Implementação **Implementação F2b:** `RoomCoachTodayWorkoutSource` usa `CoachNextSource` para
+prescrição/sessão, `SessionBriefingEngine` para o briefing e varre as últimas
+5 semanas do `TrainingPlanRepository` para a referência. Só entram sessões
+`DONE`/`CLOSED` de corrida/esteira vinculadas, do mesmo tipo, dentro de 28 dias.
+
+`RoomCoachTodayWorkoutSource`:
 
 - `DailyPrescriptionRepository.getLatest(today)` (ou `GetTodayDecision` quando
   a decisão do dia precisa existir);
@@ -198,6 +203,11 @@ Roteamento no `CoachViewModel`:
 - `ASK_HOW_TO_RUN` com alvo hoje e prescrição não-descanso → fluxo `APPLY`;
 - descanso → resposta local atual;
 - futuro/passado → caminho atual.
+
+**Implementação F2b:** o fluxo vive em `CoachApplyWorkoutFlow` + coordinator,
+com estado `Hidden/Loading/Ready/Error`; o roteamento no `CoachViewModel` exige
+alvo hoje, prescrição não-descanso e sessão ainda não concluída. `CoachSources`
+passou a agrupar a nova fonte.
 
 ### 5.3 Proxy
 
@@ -258,7 +268,7 @@ Goldens:
 - `CoachFreeAnswerPromptTest` (+2);
 - `FreeInputParserTest` (+2).
 
-### 7.2 F2b
+### 7.2 F2b (concluída)
 
 - `RoomCoachTodayWorkoutSourceTest`: prescrição de hoje, briefing, descanso,
   referência do mesmo tipo, tipo diferente, corrida livre, janela de 28 dias,
@@ -330,6 +340,6 @@ Sem dados reais no CI; sem `fallbackToDestructiveMigration`.
 ## 10. Ordem de implementação
 
 1. **F2a — Domínio.** ✅ 05/12/2026.
-2. **F2b — Fonte, fluxo e proxy.** Próxima.
-3. **F2c — Card, CTA e goldens.**
+2. **F2b — Fonte, fluxo e proxy.** ✅ 05/12/2026.
+3. **F2c — Card, CTA e goldens.** Próxima.
 4. **F2d — Eval e aparelho.**

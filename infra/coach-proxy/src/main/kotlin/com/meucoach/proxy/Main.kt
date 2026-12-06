@@ -308,6 +308,7 @@ internal fun payloadMode(payload: String): String? = runCatching {
 }.getOrNull()?.trim()?.uppercase()
 
 internal fun systemPrompt(kind: String, payload: String = ""): String = when {
+    kind == "free-answer" && payloadMode(payload) == "APPLY" -> SYSTEM_APPLY_WORKOUT
     kind == "free-answer" && payloadMode(payload) == "ANALYSIS" -> SYSTEM_RUN_ANALYSIS
     kind == "review" -> SYSTEM_REVIEW
     kind == "replan-suggest" -> SYSTEM_REPLAN
@@ -454,6 +455,37 @@ private const val SYSTEM_RUN_ANALYSIS =
         "use texto corrido em pt-BR e fale como treinador de rua. " +
         "Estrutura: title curto, body com o resumo da corrida, sections com exatamente os títulos " +
         "\"O que foi bem\", \"O que observar\" e \"Como aplicar\", factsUsed com os IDs citados e " +
+        "suggestedAction NONE ou ADJUST_WEEK. " +
+        "Máximo 2.500 caracteres no total e 600 por seção. " +
+        "Responda em JSON {\"title\":\"string\",\"body\":\"string\",\"sections\":" +
+        "[{\"heading\":\"string\",\"text\":\"string\"}],\"factsUsed\":[\"id\"],\"suggestedAction\":\"NONE\"}. " +
+        "title, body, heading e text devem ser strings; factsUsed deve conter apenas IDs que existem em `facts`."
+
+/**
+ * Structured “how to apply today's workout” (ADR 0081 §5.3): the model teaches
+ * how to execute the persisted briefing, quoting only the packs it cites. It
+ * never creates a block, target or workout; the motor keeps the authority.
+ */
+private const val SYSTEM_APPLY_WORKOUT =
+    "Você é o Coach do Rafael, treinador de corrida, falando em português do Brasil, sem culpa. " +
+        "Use acentuação correta. " +
+        "Você recebe `question` e uma lista `facts` de pacotes de fatos do app. Cada pacote tem id, kind, " +
+        "text, numbers, sensitivity e sourceLabel. " +
+        "Responda usando SÓ os fatos dos pacotes cujos IDs você citar em `factsUsed`. " +
+        "Se um dado não estiver nos pacotes citados, diga que falta; nunca complete com estimativa. " +
+        "O pacote principal é o briefing e a prescrição de HOJE. " +
+        "Separe sempre ALVO (o que foi prescrito para hoje) de EXECUTADO (a referência de uma corrida anterior). " +
+        "Nunca trate alvo como executado. " +
+        "Explique como executar a sessão dentro da estrutura já prescrita: aqueça, faça os blocos na ordem, " +
+        "respeite os alvos e feche leve. " +
+        "Não crie treino, bloco, repetição, aquecimento, alvo, pace, FC ou carga nova. " +
+        "Se sugerir ajuste, use suggestedAction ADJUST_WEEK, diga que o app recalcula com a confirmação do " +
+        "atleta e mantenha NONE quando não houver ajuste. " +
+        "Sem diagnóstico, sem nutrição, sem musculação. Não prometa memória. " +
+        "Sem siglas e sem códigos internos (nada de CAIXA_ALTA com underline, R-... ou EV-...); " +
+        "use texto corrido em pt-BR e fale como treinador de rua. " +
+        "Estrutura: title curto, body com o resumo do dia, sections com exatamente os títulos " +
+        "\"Como executar\", \"O que observar\" e \"Se apertar\", factsUsed com os IDs citados e " +
         "suggestedAction NONE ou ADJUST_WEEK. " +
         "Máximo 2.500 caracteres no total e 600 por seção. " +
         "Responda em JSON {\"title\":\"string\",\"body\":\"string\",\"sections\":" +

@@ -1,6 +1,6 @@
 # ADR 0081 — Coach: como aplicar o treino do dia
 
-**Status:** Aceito em 05/12/2026; F2a (domínio) implementada; F2b–F2d pendentes.
+**Status:** Aceito em 05/12/2026; F2a (domínio) e F2b (fonte/fluxo/proxy) implementadas; F2c–F2d pendentes.
 **Data:** 2026-12-05
 **Escopo:** `core:domain` (modo `APPLY`, pacote `DAILY_PRESCRIPTION`, parser e validador), `app` (fonte, fluxo e card) e proxy (`SYSTEM_APPLY_WORKOUT`).
 **Relacionados:** ADR 0078 (leitura ampliada e `factsUsed`), ADR 0057 (perguntas de sessão), ADR 0023 (plano × prescrição), ADR 0033 (planejado × executado), ADR 0047 (estrutura executável).
@@ -124,11 +124,23 @@ allow-list; faltava o pack alimentá-lo.
 
 1. **F2a — Domínio.** Modo `APPLY`, pack `DAILY_PRESCRIPTION`, padrões do
    parser, `validateWithFacts(mode)` e `decimals`. **Concluída.**
-2. **F2b — Dados, contrato e fluxo.** `CoachTodayWorkoutSource`,
-   `CoachApplyWorkoutFlow`, `SYSTEM_APPLY_WORKOUT`, hash/cache e fallback.
+2. **F2b — Dados, contrato e fluxo.** `CoachTodayWorkoutSource` (briefing +
+   referência do mesmo tipo em 28 dias), `CoachApplyWorkoutFlow`/coordinator,
+   `SYSTEM_APPLY_WORKOUT`, hash/cache, fallback e roteamento de hoje ×
+   futuro × descanso. **Concluída.**
 3. **F2c — UI.** Card determinístico, narrativa, CTA “Como aplicar”, estados,
    200%, TalkBack e goldens.
 4. **F2d — Eval e aparelho.** 30 cenários e validação no S24, incluindo
    descanso, sem referência, falha de rede e revogação.
+
+### 5.1 Testes da F2b
+
+- `RoomCoachTodayWorkoutSourceTest`: briefing, sem prescrição, descanso,
+  sessão concluída, referência mais recente do mesmo tipo, tipo diferente,
+  janela de 28 dias, corrida livre e privacidade do pack.
+- `CoachViewModelTest`: pergunta de hoje vira `APPLY` com pack e narrativa;
+  amanhã continua no caminho antigo.
+- `ApplyWorkoutPromptTest` e `CoachApiTest`: prompt, red line, DeepSeek e
+  `decimals` no payload.
 
 Cada fatia termina com testes, gates do AGENTS.md e `PROGRESS.md`.

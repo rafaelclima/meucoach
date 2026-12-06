@@ -280,6 +280,26 @@ class CoachViewModel @Inject constructor(
 
     val autoAnalyzeRuns: StateFlow<Boolean> = runAnalysisCoordinator.autoAnalyzeRuns
 
+    /**
+     * “How to apply today's workout” card (ADR 0081). The coordinator owns the
+     * deterministic briefing, the narrative cache and revoke; the ViewModel
+     * only decides whether the question targets today.
+     */
+    private val applyWorkoutCoordinator = CoachApplyWorkoutCoordinator(
+        consent = _consented,
+        source = sources.todayWorkout,
+        api = api,
+        memory = memory,
+        scope = viewModelScope,
+        host = CoachApplyWorkoutHost(
+            settle = ::settle,
+            answerLocal = ::answerLocal,
+            recentTurns = ::recentTurnsFor,
+        ),
+    )
+
+    val applyWorkout: StateFlow<CoachApplyWorkoutUiState> = applyWorkoutCoordinator.state
+
     private val _todayTurns = MutableStateFlow<List<ChatTurn>>(emptyList())
 
     /**
@@ -468,6 +488,7 @@ class CoachViewModel @Inject constructor(
         _exchanges.value = emptyList()
         _freeAnswer.value = FreeAnswerUiState.Idle
         runAnalysisCoordinator.revoke()
+        applyWorkoutCoordinator.revoke()
         // App scope: the deletion must finish even if the tab/ViewModel goes away.
         appScope.launch {
             runCatching { memory.clearAll() }
@@ -487,6 +508,9 @@ class CoachViewModel @Inject constructor(
 
     /** Retry of the narrative or of a source failure; it never invents numbers. */
     fun retryRunAnalysis() = runAnalysisCoordinator.retry()
+
+    /** Retry of the apply narrative; the deterministic briefing stays on screen. */
+    fun retryApplyWorkout() = applyWorkoutCoordinator.retry(null)
 
     /** Erases messages and summaries only; training data and consent are untouched. */
     fun clearHistory() {
@@ -592,7 +616,13 @@ class CoachViewModel @Inject constructor(
 
             FreeInputIntent.ASK_SESSION -> answerSession(parsed, SessionTask.WHAT, exchangeId)
 
-            FreeInputIntent.ASK_HOW_TO_RUN -> answerSession(parsed, SessionTask.HOW_TO, exchangeId)
+            FreeInputIntent.ASK_HOW_TO_RUN -> {
+                if (shouldApplyToday(parsed)) {
+                    applyWorkoutCoordinator.analyze(parsed, exchangeId)
+                } else {
+                    answerSession(parsed, SessionTask.HOW_TO, exchangeId)
+                }
+            }
 
             FreeInputIntent.ASK_REVIEW -> answerReview(parsed, exchangeId)
 
@@ -606,6 +636,31 @@ class CoachViewModel @Inject constructor(
                 answerOpenContent(parsed, exchangeId, timeProvider.currentDate(), sources, recent, ::freeAnswer)
             }
         }
+    }
+
+    /**
+     * APPLY only when the question targets today and today has a persisted,
+     * non-rest prescription. Future/past days keep the lightweight session
+     * answer; the source re-checks presence, so this is a routing hint.
+     */
+    private suspend fun shouldApplyToday(parsed: FreeInputParse): Boolean {
+        val today = timeProvider.currentDate()
+        val offset = parsed.slots.dayOffset
+        val day = parsed.slots.dayOfWeek
+        val target = when {
+            offset != null -> today.plusDays(offset.toLong())
+            day != null -> CoachSessionAnswer.resolveDayInWeek(today, day)
+            else -> null
+        }
+        if (target != null && target != today) return false
+        val context = sources.next.observeNext().first()
+        val prescription = context.todayPrescription
+        val status = context.todaySession?.status
+        return (target == today || (target == null && context.isToday)) &&
+            prescription != null &&
+            !prescription.isRest &&
+            status != SessionStatus.DONE &&
+            status != SessionStatus.CLOSED
     }
 
     /** Terminal state of one exchange, mirrored to the legacy single-answer state. */

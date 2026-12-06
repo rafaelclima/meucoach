@@ -27,6 +27,8 @@ import com.meucoach.app.coach.CoachPlanContext
 import com.meucoach.app.coach.CoachPreferences
 import com.meucoach.app.coach.CoachProgressContext
 import com.meucoach.app.coach.CoachSources
+import com.meucoach.app.coach.CoachTodayWorkoutData
+import com.meucoach.app.coach.CoachTodayWorkoutSource
 import com.meucoach.app.replan.ProfilePlanEvaluationStore
 import com.meucoach.app.replan.ReplanControllerFactory
 import com.meucoach.app.replan.ReplanOperations
@@ -46,7 +48,9 @@ import com.meucoach.core.data.repository.RaceEventRepository
 import com.meucoach.core.data.repository.SessionExecutionRepository
 import com.meucoach.core.data.repository.StoredActivity
 import com.meucoach.core.data.repository.TrainingPlanRepository
+import com.meucoach.core.domain.briefing.SessionBriefingEngine
 import com.meucoach.core.domain.coach.ChatTurn
+import com.meucoach.core.domain.coach.CoachAnswerMode
 import com.meucoach.core.domain.coach.CoachExecution
 import com.meucoach.core.domain.coach.CoachFreeAnswerPrompt
 import com.meucoach.core.domain.coach.CoachMessageKind
@@ -139,6 +143,7 @@ class CoachViewModelTest {
     private lateinit var guards: MutableStateFlow<CoachGuardsContext>
     private lateinit var progress: MutableStateFlow<CoachProgressContext>
     private lateinit var lastRun: MutableStateFlow<CoachLastRunData?>
+    private lateinit var todayWorkout: MutableStateFlow<CoachTodayWorkoutData?>
     private lateinit var database: MeuCoachDatabase
     private lateinit var memory: CoachMemoryRepository
     private lateinit var profiles: ProfileRepository
@@ -188,6 +193,7 @@ class CoachViewModelTest {
         guards = MutableStateFlow(CoachGuardsContext(emptyList()))
         progress = MutableStateFlow(CoachProgressContext(emptyList(), null, 0, null, LocalDate.of(2026, 11, 16)))
         lastRun = MutableStateFlow(null)
+        todayWorkout = MutableStateFlow(null)
         database = Room
             .inMemoryDatabaseBuilder(context, MeuCoachDatabase::class.java)
             .allowMainThreadQueries()
@@ -264,6 +270,9 @@ class CoachViewModelTest {
                 },
                 lastRun = object : CoachLastRunSource {
                     override suspend fun load() = lastRun.value
+                },
+                todayWorkout = object : CoachTodayWorkoutSource {
+                    override suspend fun load() = todayWorkout.value
                 },
             ),
             api = api,
@@ -1228,6 +1237,19 @@ class CoachViewModelTest {
         }
     }
 
+    private fun awaitApplyWorkout(vm: CoachViewModel): CoachApplyWorkoutUiState.Ready = runBlocking {
+        withTimeout(2_000) {
+            var state = vm.applyWorkout.value
+            while (state !is CoachApplyWorkoutUiState.Ready ||
+                state.narrative is CoachApplyWorkoutNarrative.Loading
+            ) {
+                kotlinx.coroutines.delay(1)
+                state = vm.applyWorkout.value
+            }
+            state
+        }
+    }
+
     private fun awaitRunAnalysis(vm: CoachViewModel): CoachRunAnalysisUiState.Ready = runBlocking {
         withTimeout(2_000) {
             var state = vm.runAnalysis.value
@@ -1550,6 +1572,45 @@ class CoachViewModelTest {
         assertThat(api.freeAnswerCalls).isEqualTo(1)
         assertThat(api.lastFreeAnswerPrompt?.intent).isEqualTo(FreeInputIntent.ASK_HOW_TO_RUN)
         assertThat(api.lastFreeAnswerPrompt?.engineContext).contains("Como executar")
+    }
+
+    @Test
+    fun `how-to question for today uses the structured apply card`(): Unit = runBlocking {
+        consent.grant()
+        plans.value = CoachPlanContext(sessionWeek(LocalDate.of(2026, 11, 2), LocalDate.of(2026, 11, 4)), "hash-s")
+        next.value = sessionNextContext(LocalDate.of(2026, 11, 4), todayPrescription = todayPrescription())
+        val prescription = todayPrescription()
+        val briefing = requireNotNull(SessionBriefingEngine().brief(prescription, SessionStatus.PLANNED))
+        todayWorkout.value = CoachTodayWorkoutData(
+            today = LocalDate.of(2026, 11, 4),
+            prescription = prescription,
+            briefing = briefing,
+            reference = null,
+            sessionStatus = SessionStatus.PLANNED,
+        )
+        val packId = com.meucoach.core.domain.coach.CoachApplyWorkoutPackBuilder.build(briefing).id
+        val api = FakeCoachApi(
+            CoachRawResponse(
+                title = "Como aplicar",
+                body = "Hoje é rodagem: comece soltinho.",
+                sections = listOf(
+                    CoachSection("Como executar", "Comece soltinho."),
+                    CoachSection("O que observar", "Mantenha o esforço fácil."),
+                    CoachSection("Se apertar", "Reduza e feche leve."),
+                ),
+                factsUsed = listOf(packId),
+            ),
+        )
+        val vm = viewModel(api)
+        vm.sendFreeText("como aplico o treino de hoje?")
+
+        val state = awaitApplyWorkout(vm)
+        assertThat(api.freeAnswerCalls).isEqualTo(1)
+        assertThat(api.lastFreeAnswerPrompt?.mode).isEqualTo(CoachAnswerMode.APPLY)
+        assertThat(api.lastFreeAnswerPrompt?.intent).isEqualTo(FreeInputIntent.ASK_HOW_TO_RUN)
+        assertThat(api.lastFreeAnswerPrompt?.facts).isNotEmpty
+        assertThat(state.narrative).isInstanceOf(CoachApplyWorkoutNarrative.Ready::class.java)
+        assertThat((state.narrative as CoachApplyWorkoutNarrative.Ready).sections).hasSize(3)
     }
 
     @Test
