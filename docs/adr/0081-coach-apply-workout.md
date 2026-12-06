@@ -1,6 +1,6 @@
 # ADR 0081 — Coach: como aplicar o treino do dia
 
-**Status:** Aceito em 05/12/2026; F2a (domínio) e F2b (fonte/fluxo/proxy) implementadas; F2c–F2d pendentes.
+**Status:** Aceito em 05/12/2026; F2a (domínio), F2b (fonte/fluxo/proxy) e F2c (card/CTA/testes funcionais) implementadas; 200%/TalkBack/goldens da F2c adiados por decisão do usuário 0; F2d pendente.
 **Data:** 2026-12-05
 **Escopo:** `core:domain` (modo `APPLY`, pacote `DAILY_PRESCRIPTION`, parser e validador), `app` (fonte, fluxo e card) e proxy (`SYSTEM_APPLY_WORKOUT`).
 **Relacionados:** ADR 0078 (leitura ampliada e `factsUsed`), ADR 0057 (perguntas de sessão), ADR 0023 (plano × prescrição), ADR 0033 (planejado × executado), ADR 0047 (estrutura executável).
@@ -128,8 +128,9 @@ allow-list; faltava o pack alimentá-lo.
    referência do mesmo tipo em 28 dias), `CoachApplyWorkoutFlow`/coordinator,
    `SYSTEM_APPLY_WORKOUT`, hash/cache, fallback e roteamento de hoje ×
    futuro × descanso. **Concluída.**
-3. **F2c — UI.** Card determinístico, narrativa, CTA “Como aplicar”, estados,
-   200%, TalkBack e goldens.
+3. **F2c — UI.** Card determinístico, narrativa, CTA “Como aplicar” e
+   estados, com testes funcionais. **Concluída em 05/12/2026 sem 200%,
+   TalkBack e goldens (adiados por decisão do usuário 0).**
 4. **F2d — Eval e aparelho.** 30 cenários e validação no S24, incluindo
    descanso, sem referência, falha de rede e revogação.
 
@@ -142,5 +143,15 @@ allow-list; faltava o pack alimentá-lo.
   amanhã continua no caminho antigo.
 - `ApplyWorkoutPromptTest` e `CoachApiTest`: prompt, red line, DeepSeek e
   `decimals` no payload.
+
+### 5.2 Testes da F2c
+
+- `CoachApplyWorkoutLabelsTest` (4): resumo, precedência dos alvos, linha da
+  referência e seções determinísticas.
+- `CoachApplyWorkoutCardTest` (7): dados, ações, loading, fallback, erro,
+  descanso e ausência de referência — sem 200% nem TalkBack.
+- `CoachApplyWorkoutScreenTest` (4): CTA visível em hoje e oculto em
+  descanso/futuro; card sem duplicar a resposta persistida.
+- `CoachViewModelTest` (+1): o CTA usa o mesmo fluxo `mode=APPLY`.
 
 Cada fatia termina com testes, gates do AGENTS.md e `PROGRESS.md`.

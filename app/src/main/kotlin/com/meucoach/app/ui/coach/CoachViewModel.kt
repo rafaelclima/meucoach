@@ -509,6 +509,9 @@ class CoachViewModel @Inject constructor(
     /** Retry of the narrative or of a source failure; it never invents numbers. */
     fun retryRunAnalysis() = runAnalysisCoordinator.retry()
 
+    /** Proactive CTA “Como aplicar” on the next-today card: same flow as the typed question. */
+    fun requestApplyWorkout() = sendFreeText(APPLY_WORKOUT_QUESTION)
+
     /** Retry of the apply narrative; the deterministic briefing stays on screen. */
     fun retryApplyWorkout() = applyWorkoutCoordinator.retry(null)
 

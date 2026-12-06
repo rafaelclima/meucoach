@@ -75,6 +75,7 @@ fun CoachRoute(
     val runAnalysis by viewModel.runAnalysis.collectAsStateWithLifecycle()
     val runOffer by viewModel.runOffer.collectAsStateWithLifecycle()
     val autoAnalyzeRuns by viewModel.autoAnalyzeRuns.collectAsStateWithLifecycle()
+    val applyWorkout by viewModel.applyWorkout.collectAsStateWithLifecycle()
     CoachScreen(
         consented = consented,
         aiAvailable = viewModel.aiAvailable,
@@ -94,6 +95,10 @@ fun CoachRoute(
         runAnalysis = runAnalysis,
         runOffer = runOffer,
         autoAnalyzeRuns = autoAnalyzeRuns,
+        applyWorkout = applyWorkout,
+        onApplyWorkout = { viewModel.requestApplyWorkout() },
+        onRetryApplyWorkout = { viewModel.retryApplyWorkout() },
+        onAnalyzeLastRun = { viewModel.sendFreeText("Analise minha última corrida.") },
         onSendFreeText = {
             viewModel.sendFreeText(it)
         },
@@ -181,6 +186,10 @@ fun CoachScreen(
     runAnalysis: CoachRunAnalysisUiState = CoachRunAnalysisUiState.Hidden,
     runOffer: CoachRunAnalysisOffer? = null,
     autoAnalyzeRuns: Boolean = true,
+    applyWorkout: CoachApplyWorkoutUiState = CoachApplyWorkoutUiState.Hidden,
+    onApplyWorkout: () -> Unit = {},
+    onRetryApplyWorkout: () -> Unit = {},
+    onAnalyzeLastRun: () -> Unit = {},
     onAnalyzeRun: () -> Unit = {},
     onRetryRunAnalysis: () -> Unit = {},
     onOpenRun: (String) -> Unit = {},
@@ -264,6 +273,8 @@ fun CoachScreen(
                 onProfile = onOnboardingProfile,
                 onCalibration = onOnboardingCalibration,
                 onImport = onOnboardingImport,
+                onApply = onApplyWorkout,
+                showApply = true,
             )
             if (!onboarding) {
                 // Fase 2a: the main feed is header + plan attachment + today's
@@ -285,7 +296,10 @@ fun CoachScreen(
                     )
                 }
                 val inFlightQuestions = exchanges.map { it.question }.toSet()
-                val hiddenHashes = setOfNotNull((runAnalysis as? CoachRunAnalysisUiState.Ready)?.inputsHash)
+                val hiddenHashes = setOfNotNull(
+                    (runAnalysis as? CoachRunAnalysisUiState.Ready)?.inputsHash,
+                    (applyWorkout as? CoachApplyWorkoutUiState.Ready)?.inputsHash,
+                )
                 val persistedThread = filterPersistedThread(todayTurns, inFlightQuestions, hiddenHashes)
                 persistedThread.forEach { turn ->
                     TodayTurnRow(turn = turn)
@@ -305,6 +319,12 @@ fun CoachScreen(
                         onRetry = onRetryRunAnalysis,
                     )
                 }
+                CoachApplyWorkoutAttachment(
+                    state = applyWorkout,
+                    onToday = onNextToday,
+                    onAnalyzeLastRun = onAnalyzeLastRun,
+                    onRetry = onRetryApplyWorkout,
+                )
                 if (shouldShowGuards(next, guards)) {
                     CoachGuardsCard(state = guards, onRetry = onGuardsRetry)
                 }

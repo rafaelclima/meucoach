@@ -1,6 +1,62 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 05/12/2026 (P2-07b B3–B6 e Coach F2b do ADR 0081 concluídas; próxima: F2c + validação no aparelho/P2-07c)
+**Atualizado:** 05/12/2026 (Coach F2d parte 1: `CoachF2dEvalTest` escrito, execução pendente de token + dia de treino; F2c concluída sem 200%/TalkBack/goldens; P2-07b B3–B6 concluídas; próxima: rodar o eval + validação no aparelho)
+
+## Sessão 2026-12-05 — Coach F2d parte 1: eval escrito (ADR 0081)
+
+**Objetivo:** deixar o eval dos 30 cenários pronto para rodar, espelhando o padrão opt-in da F1d, sem gastar orçamento do proxy hoje.
+
+### Concluído
+
+- **`CoachF2dEvalTest`:** 10 cenários APPLY (A01–A10: fácil, longo, forte com estrutura, sem estrutura, sem alvo numérico, com/sem referência, descanso, dia ajustado, semana de prova) + 20 gerais G01–G20 (mesmos da F1d: semana, revisão, progresso, sessão, saúde, plano, recusa médica, small talk, follow-up). Cada APPLY monta `DailyPrescription` sintética → `SessionBriefingEngine` → pack `DAILY_PRESCRIPTION` → `free-answer(mode=APPLY)` → `validateWithFacts(mode=APPLY)` + checagem independente de números e `factsUsed`; rejeição vira fallback tolerado (teto 3), relatório em `build/coach-eval/f2d-results.md`.
+- **Gates:** compila, pula sem token (`assumeTrue`, verificado: 1 skipped, 0 falhas) e `spotlessCheck` verde. Sem custo de proxy, sem dado real, sem rede nos gates normais.
+- Contrato de execução: `COACH_EVAL_TOKEN_FILE=/tmp/opencode/coach-token ./gradlew :app:testDebugUnitTest --tests '*CoachF2dEvalTest*'` (com `COACH_EVAL_ONLY=A01,...` para fatias).
+
+### Pendente
+
+- Rodar o eval com token (amanhã, junto da validação do card no aparelho em dia de treino) e registrar `f2d-results.md` + achados (a F1d rendeu 2 correções; esperar o mesmo aqui).
+- Acessibilidade da F2c, F1d (aberta por decisão do usuário 0), P2-07c e validação P2-07a/P2-07b no aparelho.
+
+### Próximo
+
+1. Amanhã (longão): validar o CTA + card no aparelho e rodar o eval com token.
+2. F2d parte 2: resultados, correções e fechamento.
+
+## Sessão 2026-12-05 — Coach F2c: card “Como aplicar” e CTA (ADR 0081)
+
+**Objetivo:** renderizar o `CoachApplyWorkoutCard` e o CTA “Como aplicar” no card do próximo treino, com testes funcionais e sem desenvolver para 200%/TalkBack (acessibilidade adiada por decisão do usuário 0).
+
+### Concluído
+
+- **Card:** `CoachApplyWorkoutCard`/`CoachApplyWorkoutAttachment` no idioma visual da F1 — “Como aplicar hoje” + dia, resumo, três seções (IA ou fallback determinístico `howToRun`/motivo/`ifHard`), alvos com nota de precedência, estrutura ordenada, motivo/confiança, referência executada (ou ausência declarada) e “Dados usados” expansível; ações “Ver no Hoje” e “Analisar última corrida”; estados loading/ready/fallback/erro com “Tentar de novo”. `CoachApplyWorkoutLabels` formata resumo, alvos, referência e seções só com o briefing persistido. Sem `semantics` de acessibilidade nesta fatia.
+- **CTA:** `CoachNextCard` ganha “Como aplicar” (primário sem check-in pendente, secundário com check-in) só em hoje com prescrição não-descanso e sessão aberta; descanso e dia futuro escondem o CTA. `CoachViewModel.requestApplyWorkout()` reaproveita o fluxo do pedido digitado; o card entra na thread com dedupe pelo `inputsHash` e a revogação continua limpando card/thread/cache.
+- **Testes (16, sem 200%/TalkBack):** `CoachApplyWorkoutLabelsTest` (4), `CoachApplyWorkoutCardTest` (7: dados, ações, loading, fallback, erro, descanso, sem referência), `CoachApplyWorkoutScreenTest` (4: CTA visível/oculto em descanso e futuro, card sem duplicar persistido) e `CoachViewModelTest` (+1: CTA usa o mesmo fluxo `APPLY`).
+- **Gates:** `:app:testDebugUnitTest` (pacote `ui.coach` + `CoachViewModelTest` 114 testes verdes), `:app:assembleDebug`, `spotlessCheck` e `:app:detekt` verdes. Sem schema, migração, motor, ciência, dependência ou dado real.
+- **Docs:** plano da F2, handoff, roadmap e este registro; 200%/TalkBack/goldens (`coach-apply-workout-{dark,light,200-dark}.png`) registrados como pendência explícita da fatia de acessibilidade.
+
+### Pendente
+
+- **F2d:** eval dos cenários de aplicação e validação no S24 com token.
+- **Acessibilidade da F2c:** 200%, TalkBack e goldens quando o app retomar acessibilidade.
+- **F1d** (eval/aparelho da análise) segue aberta por decisão do usuário 0.
+- Validação interativa no aparelho (P2-07a/P2-07b) e P2-07c.
+
+### Validação parcial no aparelho (S24, 05/12/2026, sem token)
+
+- Build F2c instalado com `install -r` (dados preservados); Hoje abre normal
+  (Descanso + card do clima) e o Coach renderiza sem crash nem erro no logcat.
+- Sábado é descanso e o próximo assunto é amanhã: o CTA “Como aplicar”
+  **não aparece** no card “Amanhã · Planejado” — comportamento esperado
+  (CTA só em hoje com prescrição não-descanso).
+- Caso positivo (CTA visível + card “Como aplicar hoje” em dia de treino)
+  não foi executável hoje sem alterar dado real; fica para amanhã
+  (longão planejado) pelo roteiro abaixo, com ou sem token (sem token a
+  narrativa vira fallback e o determinístico continua visível).
+
+### Próximo
+
+1. F2d: eval + aparelho.
+2. Validação no aparelho; depois P2-07c.
 
 ## Sessão 2026-12-05 — P2-07b: detalhar a proveniência do calor no “Por quê?”
 

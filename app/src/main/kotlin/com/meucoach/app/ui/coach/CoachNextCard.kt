@@ -37,6 +37,8 @@ internal fun CoachNextCard(
     onProfile: () -> Unit = {},
     onCalibration: () -> Unit = {},
     onImport: () -> Unit = {},
+    onApply: () -> Unit = {},
+    showApply: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val colors = McTheme.colors
@@ -117,6 +119,8 @@ internal fun CoachNextCard(
                 state = state,
                 onCheckIn = onCheckIn,
                 onToday = onToday,
+                onApply = onApply,
+                showApply = showApply,
                 modifier = modifier,
             )
         }
@@ -124,7 +128,14 @@ internal fun CoachNextCard(
 }
 
 @Composable
-private fun ReadyCard(state: CoachNextUiState.Ready, onCheckIn: () -> Unit, onToday: () -> Unit, modifier: Modifier) {
+private fun ReadyCard(
+    state: CoachNextUiState.Ready,
+    onCheckIn: () -> Unit,
+    onToday: () -> Unit,
+    onApply: () -> Unit,
+    showApply: Boolean,
+    modifier: Modifier,
+) {
     val colors = McTheme.colors
     val context = state.context
     val restDay = context.todaySession?.type == WorkoutType.REST ||
@@ -164,7 +175,27 @@ private fun ReadyCard(state: CoachNextUiState.Ready, onCheckIn: () -> Unit, onTo
                     .fillMaxWidth()
                     .testTag("coach-next-checkin"),
             )
-        } else {
+        }
+        if (canApply(showApply, context)) {
+            if (needsCheckIn) {
+                McSecondaryButton(
+                    text = "Como aplicar",
+                    onClick = onApply,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("coach-next-apply"),
+                )
+            } else {
+                McPrimaryButton(
+                    text = "Como aplicar",
+                    onClick = onApply,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("coach-next-apply"),
+                )
+            }
+        }
+        if (!needsCheckIn) {
             TextButton(
                 onClick = onToday,
                 modifier = Modifier.testTag("coach-next-today"),
@@ -173,4 +204,14 @@ private fun ReadyCard(state: CoachNextUiState.Ready, onCheckIn: () -> Unit, onTo
             }
         }
     }
+}
+
+private fun canApply(showApply: Boolean, context: com.meucoach.app.coach.CoachNextContext): Boolean {
+    if (!showApply) return false
+    if (!context.isToday) return false
+    val prescription = context.prescription ?: return false
+    if (prescription.isRest) return false
+    val status = context.todaySession?.status
+    return status != com.meucoach.core.domain.prescription.SessionStatus.DONE &&
+        status != com.meucoach.core.domain.prescription.SessionStatus.CLOSED
 }

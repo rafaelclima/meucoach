@@ -1614,6 +1614,42 @@ class CoachViewModelTest {
     }
 
     @Test
+    fun `CTA proativo usa o mesmo fluxo do pedido digitado`(): Unit = runBlocking {
+        consent.grant()
+        plans.value = CoachPlanContext(sessionWeek(LocalDate.of(2026, 11, 2), LocalDate.of(2026, 11, 4)), "hash-s")
+        next.value = sessionNextContext(LocalDate.of(2026, 11, 4), todayPrescription = todayPrescription())
+        val prescription = todayPrescription()
+        val briefing = requireNotNull(SessionBriefingEngine().brief(prescription, SessionStatus.PLANNED))
+        todayWorkout.value = CoachTodayWorkoutData(
+            today = LocalDate.of(2026, 11, 4),
+            prescription = prescription,
+            briefing = briefing,
+            reference = null,
+            sessionStatus = SessionStatus.PLANNED,
+        )
+        val packId = com.meucoach.core.domain.coach.CoachApplyWorkoutPackBuilder.build(briefing).id
+        val api = FakeCoachApi(
+            CoachRawResponse(
+                title = "Como aplicar",
+                body = "Hoje é rodagem: comece soltinho.",
+                sections = listOf(
+                    CoachSection("Como executar", "Comece soltinho."),
+                    CoachSection("O que observar", "Mantenha o esforço fácil."),
+                    CoachSection("Se apertar", "Reduza e feche leve."),
+                ),
+                factsUsed = listOf(packId),
+            ),
+        )
+        val vm = viewModel(api)
+        vm.requestApplyWorkout()
+
+        val state = awaitApplyWorkout(vm)
+        assertThat(api.freeAnswerCalls).isEqualTo(1)
+        assertThat(api.lastFreeAnswerPrompt?.mode).isEqualTo(CoachAnswerMode.APPLY)
+        assertThat(state.narrative).isInstanceOf(CoachApplyWorkoutNarrative.Ready::class.java)
+    }
+
+    @Test
     fun `rest day answers locally without a model call`(): Unit = runBlocking {
         consent.grant()
         plans.value = CoachPlanContext(sessionWeek(LocalDate.of(2026, 11, 2), LocalDate.of(2026, 11, 5)), "hash-s")

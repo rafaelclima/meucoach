@@ -1,6 +1,6 @@
 # Plano técnico — F2: Como aplicar o treino
 
-**Versão:** 0.2 · **Data:** 05/12/2026 · **Status:** F2a e F2b concluídas; F2c–F2d pendentes
+**Versão:** 0.3 · **Data:** 05/12/2026 · **Status:** F2a, F2b e F2c concluídas no código e nos testes funcionais; 200%/TalkBack/goldens da F2c adiados por decisão do usuário 0; F2d pendente
 **Fonte de verdade:** `docs/adr/0081-coach-apply-workout.md` + código
 **Escopo:** briefing do dia + prescrição + alvos + referência da última corrida
 do mesmo tipo + dicas de execução dentro da estrutura prescrita. Sem schema,
@@ -243,8 +243,9 @@ Testes do proxy:
 - ações “Ver no Hoje” e “Analisar última corrida” (quando houver);
 - estados: loading da narrativa com card determinístico já visível, pronto,
   fallback e erro com “Tentar de novo”;
-- 200% empilha sem corte; TalkBack lê o card como grupo, seções com `heading()`
-  e estrutura como lista.
+- 200%/TalkBack/goldens adiados por decisão do usuário 0 (o card não usa
+  `semantics` de acessibilidade nem layout específico de fonte grande nesta
+  fatia; retomar antes do release).
 
 CTA proativo:
 
@@ -252,10 +253,10 @@ CTA proativo:
   prescrição não é descanso;
 - o CTA chama o mesmo fluxo; não duplica estado nem chamada.
 
-Goldens:
+Goldens (adiados por decisão do usuário 0, junto com 200%/TalkBack):
 
 - `coach-apply-workout-{dark,light,200-dark}.png`;
-- revisar dark/light e 200% antes de commitar.
+- revisar dark/light e 200% antes de commitar a fatia de acessibilidade.
 
 ---
 
@@ -279,17 +280,23 @@ Goldens:
 - `CoachViewModelTest`: roteamento de hoje × futuro × descanso; CTA;
   `ASK_HOW_TO_RUN` continua funcionando no caminho antigo.
 - `CoachApiTest`/proxy: `mode=APPLY`, prompt e parse.
-- `CoachApplyWorkoutCardTest`: dados, seções, referência, “dados usados”,
-  ações, loading/fallback/erro, 200% e TalkBack.
-- `CoachScreenTest`: CTA “Como aplicar”, card na thread e sem duplicata.
+- `CoachApplyWorkoutCardTest` (F2c): dados, seções, referência, “dados usados”,
+  ações, loading/fallback/erro, descanso e ausência de referência — sem 200%
+  nem TalkBack por decisão do usuário 0.
+- `CoachApplyWorkoutScreenTest` (F2c): CTA “Como aplicar” visível em hoje e
+  oculto em descanso/futuro; card na thread sem duplicar a resposta persistida.
+- `CoachApplyWorkoutLabelsTest` (F2c): resumo, precedência dos alvos, linha da
+  referência e seções determinísticas.
 
 ### 7.3 F2d
 
 - 10 cenários de aplicação: fácil, longo, forte com estrutura, sem estrutura,
   sem alvos (RPE), com referência, sem referência, descanso, dia ajustado e
-  prova.
+  prova (`CoachF2dEvalTest` A01–A10; teste escrito em 05/12/2026, execução com
+  token pendente).
 - 20 cenários gerais para não regredir: análise da corrida, semana, revisão,
-  progresso, sessão, saúde, plano, recusa médica, small talk e follow-up.
+  progresso, sessão, saúde, plano, recusa médica, small talk e follow-up
+  (G01–G20, mesmos da F1d).
 - Validação no S24 com token: CTA, card, narrativa, offline, revogação e
   esteira.
 
@@ -341,5 +348,5 @@ Sem dados reais no CI; sem `fallbackToDestructiveMigration`.
 
 1. **F2a — Domínio.** ✅ 05/12/2026.
 2. **F2b — Fonte, fluxo e proxy.** ✅ 05/12/2026.
-3. **F2c — Card, CTA e goldens.** Próxima.
+3. **F2c — Card, CTA e testes funcionais.** ✅ 05/12/2026 (200%/TalkBack/goldens adiados por decisão do usuário 0).
 4. **F2d — Eval e aparelho.**
