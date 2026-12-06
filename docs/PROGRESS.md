@@ -1,6 +1,26 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 05/12/2026 (P2-07b B3–B6 concluídas: proveniência no schema v25, forecast no Hoje/refresh, fonte no rationale e override de esteira; próxima: validação no aparelho/P2-07c)
+**Atualizado:** 05/12/2026 (P2-07b B3–B6 concluídas; “Por quê?” do calor agora mostra T/ponto de orvalho aplicados; próxima: validação no aparelho/P2-07c)
+
+## Sessão 2026-12-05 — P2-07b: detalhar a proveniência do calor no “Por quê?”
+
+**Objetivo:** mostrar no “Por quê?” os valores que justificaram o ajuste de calor, usando a proveniência persistida, sem inventar número e sem tocar no motor.
+
+### Concluído
+
+- **Explicação:** a linha de calor no `usedData` passou a ser gerada por `heatUsedData`. Forecast com valores mostra “Calor previsto (Open-Meteo) · 31 °C, orvalho 23 °C”; valor ausente é omitido; forecast sem valores mantém só a fonte; autorreporte continua “Calor informado no check-in” sem temperatura; linha legada sem proveniência mantém “Calor informado”.
+- **Testes:** `TodayExplanationHeatTest` (5: forecast completo, parcial sem zero, sem valores, autorreporte e legado).
+- **Docs:** questão aberta do plano decidida (card com T/sensação; detalhe com T/orvalho) e ADR 0080/TESTING atualizados.
+- **Gates:** `./gradlew check`, `spotlessCheck` e `koverVerify` verdes; 1.547 em `core:domain`, 291 em `core:data`, 2.063 no `app` e 52 em `core:model` (3.953 no total), 0 falhas. Sem schema, migração, motor, dependência ou dado real.
+
+### Pendente
+
+- Validação interativa no aparelho (P2-07a/P2-07b) e P2-07c.
+
+### Próximo
+
+1. Validação no aparelho; depois P2-07c.
+
 
 ## Sessão 2026-12-05 — P2-07b B3+B4: proveniência persistida, forecast no Hoje e esteira
 

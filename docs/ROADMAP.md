@@ -1,6 +1,6 @@
 # ROADMAP.md — MeuCoach
 
-**Versão:** 1.135 · **Data:** 05/12/2026 · **Mudança:** P2-07b B1–B6 implementadas — `HeatSignal`/`HeatPolicy`, motor `daily-prescription-v10`, proveniência do calor persistida em `daily_prescriptions` (schema v25), forecast no `TodayViewModel`/`RefreshTodayPrescription`, rationale/fonte e override de esteira por data, com testes e docs fechados. A P2-07a A1–A8 segue fechada no código/docs; a validação interativa no aparelho e P2-07c pendentes. ADR 0080 registra o sinal automático e a proveniência; ADR 0079 documenta o clima como contexto ambiental (P2-07a..c); sem alteração de regra fisiológica.
+**Versão:** 1.136 · **Data:** 05/12/2026 · **Mudança:** o “Por quê?” do Hoje mostra a temperatura e o ponto de orvalho aplicados do forecast, usando a proveniência do schema v25, sem inventar valor ausente. P2-07b B1–B6 seguem concluídas; validação no aparelho e P2-07c pendentes. Sem alteração de regra fisiológica.
 
 > Sem prazo. O critério é qualidade e confiança, não velocidade. Cada fase termina com build verde, testes e documentação atualizada.
 

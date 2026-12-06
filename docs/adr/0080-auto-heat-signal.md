@@ -84,7 +84,8 @@ entram no `inputsHash`, então atualizar a previsão sem mudar a classe não cri
 versão e a proveniência persistida continua sendo a do snapshot que decidiu o
 dia. O rationale nomeia a fonte e a hora da previsão (“Calor previsto
 (Open-Meteo, 18h)”) ou o check-in, e o card do Hoje expõe “Calor previsto
-(Open-Meteo)” na explicação.
+(Open-Meteo)” na explicação, com a temperatura e o ponto de orvalho aplicados
+quando existem (“31 °C, orvalho 23 °C”), sem inventar zero para valor ausente.
 
 O schema v25 adiciona cinco colunas nullable em `daily_prescriptions`
 (`heatSource`, `heatValidAtEpochSec`, `heatFetchedAtEpochSec`,

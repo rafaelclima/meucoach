@@ -1,6 +1,6 @@
 # TESTING.md — MeuCoach
 
-**Versão:** 1.44 · **Data:** 05/12/2026 · P2-07b B3–B6 adicionam proveniência do calor (schema v25), `WeatherHeatSignalTest`, `TreadmillHeatOverrideStoreTest`, forecast no Hoje/refresh, precedência do check-in, override de esteira e migração 24→25; `HeatSignalTest`/motor v10 seguem da B1+B2. P2-07a A7/A8 seguem conforme a versão anterior; flakes conhecidos documentados (§10.1).
+**Versão:** 1.45 · **Data:** 05/12/2026 · O “Por quê?” passa a mostrar a temperatura e o ponto de orvalho aplicados do forecast (`TodayExplanationHeatTest`), usando a proveniência do schema v25; P2-07b B3–B6 seguem conforme a versão anterior. Flakes conhecidos documentados (§10.1).
 
 ## 1. Princípios
 
@@ -94,7 +94,7 @@ O parser FIT deve ser testado contra um **vetor de bytes conhecido** e contra os
 
 Evidência atual (26/11/2026, após D3–D6, Fatias 1–7 e correção de 200%):
 
-- **Evidência P2-07b B3–B6 (05/12/2026):** 3.948 testes no repositório (1.547 em `core:domain`, 2.058 em `:app`, 291 em `core:data`, 52 em `core:model`), 0 falhas; `check`, `spotlessCheck`, `koverVerify` e detekt verdes; `verifyRoborazziDebug --tests '*TodayScreenshotTest'` sem drift. Cobre proveniência do calor (schema v25), forecast no Hoje/refresh, precedência do check-in e override de esteira.
+- **Evidência P2-07b B3–B6 (05/12/2026):** 3.953 testes no repositório (1.547 em `core:domain`, 2.063 em `:app`, 291 em `core:data`, 52 em `core:model`), 0 falhas; `check`, `spotlessCheck`, `koverVerify` e detekt verdes; `verifyRoborazziDebug --tests '*TodayScreenshotTest'` sem drift. Cobre proveniência do calor (schema v25), forecast no Hoje/refresh, precedência do check-in, override de esteira e detalhe de T/orvalho no “Por quê?”.
 - **3.265 testes** no repositório (1389 em `core:domain`, 1590 em `:app`, 245 em `core:data`, 41 em `core:model`), 0 falhas, 0 erros e 0 `@Ignore`/`@Disabled`.
 - Comando executado: `./gradlew :core:model:test :core:domain:test :core:data:testDebugUnitTest :app:testDebugUnitTest --rerun-tasks --no-parallel` (3m39s, verde). O `--no-parallel` evita os flakes de carga do §10.1; a suíte do app também foi validada sem ele em sessões anteriores.
 - 4 FIT + 3 TCX reais sanitizados; 2 GPX sintéticos.
@@ -280,6 +280,7 @@ Evidência atual (26/11/2026, após D3–D6, Fatias 1–7 e correção de 200%):
 - `UserDataRepositoryTest` (Room v25): exporta as tabelas incluindo `weatherSnapshots` (ISO para `validAt`/`fetchedAt`, fonte/fuso e campos ausentes como `null`) e “apagar tudo” também remove `weather_snapshots`, contando o cache apagado.
 - `WeatherHeatSignalTest` (P2-07b B4): `HOT`/`NONE` preservam hora e valores; cache visual (>6 h), `UNKNOWN` e hora ausente não entram no motor; `TreadmillHeatOverrideStoreTest` cobre default, data e reset.
 - `TodayViewModelPersistTest` (P2-07b B4): forecast `HOT` sem check-in vira `appliedHeat` `FORECAST` no Hoje, check-in `NONE` vence a previsão e o override de esteira remove/restaura o ajuste; `TodayPrescriptionSyncTest` cobre a mesma precedência no refresh em background.
+- `TodayExplanationHeatTest` (P2-07b B3/B6): o “Por quê?” mostra a temperatura e o ponto de orvalho aplicados no forecast, omite valor ausente sem inventar zero, mantém só a fonte sem valores e não mostra `°C` no autorreporte; linha legada sem proveniência conserva “Calor informado”.
 - `TodayWeatherCardTest` (P2-07b B4): “Vou correr na esteira”/“Voltar para rua” e a legenda de ajuste não aplicado.
 - `WeatherOptInStoreTest` (P2-07a A5): default desligado, `enabled` reativo, persistência entre instâncias e `reset()` voltando ao padrão.
 - `DataManagementViewModelTest` (P2-07a A5): opt-in desligado por default; ligar persiste sem chamar a API (fake conta chamadas); desligar limpa o cache e mantém `WeatherSettings` falso; sem cidade o opt-in é recusado.

@@ -509,7 +509,8 @@ Sem rede real no CI. Fixtures sintéticas; nenhum dado de saúde real.
 ## 13. Questões abertas (decidir na fatia)
 
 1. Mostrar ponto de orvalho no card compacto ou só no detalhe/"por quê"?
-   Proposta: card com T e sensação; ponto de orvalho no detalhe/rationale.
+   **Decidido:** card com T e sensação; o “Por quê?” mostra T e ponto de orvalho
+   aplicados (ex.: “Calor previsto (Open-Meteo) · 31 °C, orvalho 23 °C”).
 2. O card do Hoje deve ter link para "por que o pace mudou?" na P2-07a?
    Proposta: não; o rationale atual já explica o calor.
 3. Formato exato da proveniência na P2-07b: colunas nullable em

@@ -101,20 +101,43 @@ private fun usedData(
     if (prescription.targets.pace != null) add("Ritmo no limite calibrado")
     if (prescription.targets.heartRate != null) add("FC no limite calibrada")
     if ("R-PLAN-08" in prescription.ruleIds) add("Acesso a esteira")
-    when (prescription.appliedHeat?.source) {
-        HeatSource.FORECAST -> add("Calor previsto (Open-Meteo)")
-
-        HeatSource.SELF_REPORT -> add("Calor informado no check-in")
-
-        HeatSource.NONE, null -> if ("R-PLAN-07" in prescription.ruleIds &&
-            checkIn?.heatLevel == HeatLevel.HOT
-        ) {
-            // Legacy rows predate the persisted provenance (schema v25).
-            add("Calor informado")
-        }
-    }
+    heatUsedData(prescription, checkIn)?.let(::add)
     if (prescription.plannedType != null) add("Plano da semana")
 }.distinct()
+
+/**
+ * Provenance of the heat adjustment with the values that actually justified
+ * it. The forecast line shows temperature and dew point only when persisted
+ * (schema v25) and never invents a zero; the self-report has no measured value.
+ */
+private fun heatUsedData(prescription: DailyPrescription, checkIn: DailyCheckIn?): String? {
+    val heat = prescription.appliedHeat
+    if (heat == null) {
+        return if ("R-PLAN-07" in prescription.ruleIds && checkIn?.heatLevel == HeatLevel.HOT) {
+            // Legacy rows predate the persisted provenance (schema v25).
+            "Calor informado"
+        } else {
+            null
+        }
+    }
+    return when (heat.source) {
+        HeatSource.FORECAST -> {
+            val values = listOfNotNull(
+                heat.temperatureC?.let { "${it.roundToInt()} °C" },
+                heat.dewPointC?.let { "orvalho ${it.roundToInt()} °C" },
+            )
+            if (values.isEmpty()) {
+                "Calor previsto (Open-Meteo)"
+            } else {
+                "Calor previsto (Open-Meteo) · ${values.joinToString(", ")}"
+            }
+        }
+
+        HeatSource.SELF_REPORT -> "Calor informado no check-in"
+
+        HeatSource.NONE -> null
+    }
+}
 
 private fun missingData(result: ReadinessResult, prescription: DailyPrescription, load: LoadSnapshot?): List<String> =
     buildList {
