@@ -365,6 +365,32 @@ class TodayScreenshotTest {
         apparentTemperatureC = 35,
         collectedAtLabel = if (stale) "09:10" else "15:20",
         stale = stale,
+        hours = listOf(
+            WeatherHourUi(
+                hourLabel = "16h",
+                temperatureC = 30,
+                apparentTemperatureC = 34,
+                humidityPct = 70,
+                precipitationPct = 10,
+                isTarget = false,
+            ),
+            WeatherHourUi(
+                hourLabel = "18h",
+                temperatureC = 31,
+                apparentTemperatureC = 35,
+                humidityPct = 75,
+                precipitationPct = 5,
+                isTarget = true,
+            ),
+            WeatherHourUi(
+                hourLabel = "20h",
+                temperatureC = 28,
+                apparentTemperatureC = 30,
+                humidityPct = 80,
+                precipitationPct = null,
+                isTarget = false,
+            ),
+        ),
     )
 
     private fun raceEvent() = RaceEvent(

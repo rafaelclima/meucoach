@@ -146,6 +146,7 @@ fun TodayScreen(
     var explanationSource by remember { mutableStateOf<ExplanationSource?>(null) }
     var briefingOpen by remember { mutableStateOf(false) }
     var cycleOpen by remember { mutableStateOf(false) }
+    var weatherHourlyOpen by remember { mutableStateOf(false) }
     val planExplanation = remember(state.plan) { state.plan?.let(::buildPlanExplanation) }
     val openExplanation: (ExplanationSource) -> Unit = { source ->
         val available = when (source) {
@@ -176,6 +177,7 @@ fun TodayScreen(
                     heatOverrideAvailable = state.treadmillHeatOverrideAvailable,
                     heatOverridden = state.treadmillHeatOverride,
                     onTreadmillOverride = onTreadmillHeatOverride,
+                    onHourlyClick = { weatherHourlyOpen = true },
                 )
             }
         }
@@ -420,6 +422,17 @@ fun TodayScreen(
             onDismiss = { cycleOpen = false },
         )
     }
+    if (weatherHourlyOpen) {
+        val forecast = state.weather as? TodayWeatherUi.Forecast
+        if (forecast != null) {
+            WeatherHourlySheet(
+                forecast = forecast,
+                onDismiss = { weatherHourlyOpen = false },
+            )
+        } else {
+            weatherHourlyOpen = false
+        }
+    }
 }
 
 private enum class ExplanationSource { READINESS, WORKOUT, PLAN }
@@ -498,6 +511,7 @@ private fun TodayWeatherCard(
     heatOverrideAvailable: Boolean = false,
     heatOverridden: Boolean = false,
     onTreadmillOverride: (Boolean) -> Unit = {},
+    onHourlyClick: () -> Unit = {},
 ) {
     val colors = McTheme.colors
     Column {
@@ -548,6 +562,17 @@ private fun TodayWeatherCard(
                         color = colors.textSecondary,
                         modifier = Modifier.testTag("today-weather-source"),
                     )
+                    if (weather.hours.isNotEmpty()) {
+                        McTextButton(
+                            text = "Ver hora a hora",
+                            onClick = onHourlyClick,
+                            trailingArrow = true,
+                            contentColor = colors.textSecondary,
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("today-weather-hourly-open"),
+                        )
+                    }
                 }
             }
         }

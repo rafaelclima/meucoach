@@ -30,6 +30,13 @@ sealed interface TodayWeatherUi {
         val collectedAtLabel: String,
         /** True after the 3 h freshness window; the card says it may be outdated. */
         val stale: Boolean,
+        /**
+         * Every cached hour of the target local day, sorted ascending.
+         * Read-only context for the hourly sheet; the engine still reads only
+         * the chosen hour via `forecastHeat`. Empty when the cache has no day
+         * to show.
+         */
+        val hours: List<WeatherHourUi> = emptyList(),
     ) : TodayWeatherUi {
         val headline: String
             get() = buildString {
@@ -68,6 +75,48 @@ sealed interface TodayWeatherUi {
         }
 }
 
+/**
+ * One cached hour of the target local day for the hourly sheet.
+ *
+ * Missing values stay null; the sheet renders "—", never a made-up zero.
+ * This is read-only context: tapping another hour never changes the
+ * prescription.
+ */
+data class WeatherHourUi(
+    /** Hour in the profile zone, e.g. "16h". */
+    val hourLabel: String,
+    val temperatureC: Int?,
+    val apparentTemperatureC: Int?,
+    val humidityPct: Int?,
+    val precipitationPct: Int?,
+    /** True for the hour the card and the engine use. */
+    val isTarget: Boolean,
+) {
+    val line: String
+        get() = buildString {
+            append(hourLabel)
+            append(" · ")
+            append(temperatureC?.let { "$it °C" } ?: "—")
+            apparentTemperatureC?.let { append(" · sensação ").append(it).append(" °C") }
+            humidityPct?.let { append(" · UR ").append(it).append("%") }
+            precipitationPct?.let { append(" · chuva ").append(it).append("%") }
+            if (isTarget) append(" · hora do treino")
+        }
+
+    val rowAccessibilityLabel: String
+        get() = buildString {
+            append("Previsão para ")
+            append(hourLabel)
+            append(". ")
+            temperatureC?.let { append(it).append(" graus Celsius. ") }
+            apparentTemperatureC?.let { append("Sensação de ").append(it).append(" graus. ") }
+            humidityPct?.let { append("Umidade ").append(it).append(" por cento. ") }
+            precipitationPct?.let { append("Chance de chuva ").append(it).append(" por cento. ") }
+            if (temperatureC == null && apparentTemperatureC == null) append("Sem temperatura. ")
+            if (isTarget) append("Hora do treino. ")
+        }.trimEnd()
+}
+
 /** Maps the repository result to the card; `null` means the opt-in is off. */
 internal fun WeatherResult.toTodayWeatherUi(): TodayWeatherUi? = when (this) {
     WeatherResult.Disabled -> null
@@ -81,6 +130,20 @@ internal fun WeatherResult.Available.toTodayWeatherUi(): TodayWeatherUi {
     val apparent = hour.apparentTemperatureC
     if (temperature == null && apparent == null) return TodayWeatherUi.Unavailable
     val zone = runCatching { ZoneId.of(timezone) }.getOrNull() ?: return TodayWeatherUi.Unavailable
+    val targetDate = Instant.ofEpochSecond(hour.validAtEpochSec).atZone(zone).toLocalDate()
+    val dayHours = forecast.hours
+        .filter { Instant.ofEpochSecond(it.validAtEpochSec).atZone(zone).toLocalDate() == targetDate }
+        .sortedBy { it.validAtEpochSec }
+        .map { snapshot ->
+            WeatherHourUi(
+                hourLabel = HOUR_FORMAT.format(Instant.ofEpochSecond(snapshot.validAtEpochSec).atZone(zone)),
+                temperatureC = snapshot.temperatureC?.roundToInt(),
+                apparentTemperatureC = snapshot.apparentTemperatureC?.roundToInt(),
+                humidityPct = snapshot.relativeHumidityPct?.roundToInt(),
+                precipitationPct = snapshot.precipitationProbabilityPct?.roundToInt(),
+                isTarget = snapshot.validAtEpochSec == hour.validAtEpochSec,
+            )
+        }
     return TodayWeatherUi.Forecast(
         targetHourLabel = HOUR_FORMAT.format(Instant.ofEpochSecond(hour.validAtEpochSec).atZone(zone)),
         temperatureC = temperature?.roundToInt(),
@@ -89,6 +152,7 @@ internal fun WeatherResult.Available.toTodayWeatherUi(): TodayWeatherUi {
             Instant.ofEpochSecond(forecast.fetchedAtEpochSec).atZone(zone),
         ),
         stale = freshness != WeatherFreshness.FRESH,
+        hours = dayHours,
     )
 }
 

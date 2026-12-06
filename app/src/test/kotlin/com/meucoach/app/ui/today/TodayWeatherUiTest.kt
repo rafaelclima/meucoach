@@ -111,6 +111,75 @@ class TodayWeatherUiTest {
             .isEqualTo("Sem previsão agora. O check-in continua valendo.")
     }
 
+    @Test
+    fun `hourly sheet keeps only the target local day and marks the target`() {
+        val dayOne = Instant.parse("2027-01-15T20:00:00Z").epochSecond
+        val dayOneLate = Instant.parse("2027-01-15T23:00:00Z").epochSecond
+        val dayTwo = Instant.parse("2027-01-16T04:00:00Z").epochSecond
+        val hours = listOf(
+            hourAt(dayOne, temperatureC = 30.0, apparentC = 33.0, humidity = 70.0, precipitation = 10.0),
+            hourAt(dayOneLate, temperatureC = 28.0, apparentC = 30.0, humidity = 80.0, precipitation = 20.0),
+            hourAt(dayTwo, temperatureC = 27.0, apparentC = 29.0, humidity = 85.0, precipitation = 40.0),
+        )
+        val chosen = hours[1]
+        val result = WeatherResult.Available(
+            forecast = WeatherForecast(
+                locationKey = locationKey,
+                fetchedAtEpochSec = fetchedAt,
+                hours = hours,
+            ),
+            chosen = chosen,
+            ageSec = 0,
+            freshness = WeatherFreshness.FRESH,
+            fromCache = true,
+            timezone = zone,
+        )
+
+        val ui = result.toTodayWeatherUi() as TodayWeatherUi.Forecast
+
+        assertThat(ui.hours).hasSize(2)
+        assertThat(ui.hours.map { it.hourLabel }).containsExactly("17h", "20h")
+        assertThat(ui.hours.first { it.isTarget }.hourLabel).isEqualTo("20h")
+        assertThat(ui.hours.first().temperatureC).isEqualTo(30)
+        assertThat(ui.hours.first().humidityPct).isEqualTo(70)
+        assertThat(ui.hours.first().precipitationPct).isEqualTo(10)
+        assertThat(ui.hours.first().line).contains("17h")
+    }
+
+    @Test
+    fun `hourly rows never invent a zero and label the target for TalkBack`() {
+        val at = Instant.parse("2027-01-15T21:00:00Z").epochSecond
+        val hours = listOf(hourAt(at, temperatureC = null, apparentC = null, humidity = null, precipitation = null))
+        val result = WeatherResult.Available(
+            forecast = WeatherForecast(
+                locationKey = locationKey,
+                fetchedAtEpochSec = fetchedAt,
+                hours = hours,
+            ),
+            chosen = WeatherSnapshot(
+                locationKey = locationKey,
+                validAtEpochSec = at,
+                fetchedAtEpochSec = fetchedAt,
+                temperatureC = 31.0,
+                dewPointC = 22.0,
+                apparentTemperatureC = 35.0,
+                timezone = zone,
+            ),
+            ageSec = 0,
+            freshness = WeatherFreshness.FRESH,
+            fromCache = true,
+            timezone = zone,
+        )
+
+        val ui = result.toTodayWeatherUi() as TodayWeatherUi.Forecast
+        val row = ui.hours.single()
+
+        assertThat(row.temperatureC).isNull()
+        assertThat(row.line).contains("—")
+        assertThat(row.line).doesNotContain("0 °C")
+        assertThat(row.rowAccessibilityLabel).contains("Hora do treino.")
+    }
+
     private fun available(
         temperatureC: Double? = 31.0,
         apparentC: Double? = 35.0,
@@ -132,6 +201,24 @@ class TodayWeatherUiTest {
             timezone = timezone,
         )
     }
+
+    private fun hourAt(
+        validAtEpochSec: Long,
+        temperatureC: Double?,
+        apparentC: Double?,
+        humidity: Double?,
+        precipitation: Double?,
+    ) = WeatherSnapshot(
+        locationKey = locationKey,
+        validAtEpochSec = validAtEpochSec,
+        fetchedAtEpochSec = fetchedAt,
+        temperatureC = temperatureC,
+        dewPointC = 22.0,
+        apparentTemperatureC = apparentC,
+        relativeHumidityPct = humidity,
+        precipitationProbabilityPct = precipitation,
+        timezone = zone,
+    )
 
     private fun snapshot(temperatureC: Double?, apparentC: Double?) = WeatherSnapshot(
         locationKey = locationKey,

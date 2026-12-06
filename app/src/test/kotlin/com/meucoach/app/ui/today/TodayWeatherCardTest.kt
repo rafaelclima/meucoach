@@ -182,5 +182,61 @@ class TodayWeatherCardTest {
         apparentTemperatureC = 35,
         collectedAtLabel = if (stale) "09:10" else "15:20",
         stale = stale,
+        hours = listOf(
+            WeatherHourUi(
+                hourLabel = "16h",
+                temperatureC = 30,
+                apparentTemperatureC = 34,
+                humidityPct = 70,
+                precipitationPct = 10,
+                isTarget = false,
+            ),
+            WeatherHourUi(
+                hourLabel = "18h",
+                temperatureC = 31,
+                apparentTemperatureC = 35,
+                humidityPct = 75,
+                precipitationPct = 5,
+                isTarget = true,
+            ),
+            WeatherHourUi(
+                hourLabel = "20h",
+                temperatureC = 28,
+                apparentTemperatureC = 30,
+                humidityPct = 80,
+                precipitationPct = null,
+                isTarget = false,
+            ),
+        ),
     )
+
+    @Test
+    fun `hourly button opens the day sheet without numbers invented`() {
+        setState(forecast())
+
+        compose.onNodeWithTag("today-weather-hourly-open").assertIsDisplayed().performClick()
+
+        compose.onNodeWithTag("today-weather-hourly-sheet").assertIsDisplayed()
+        compose.onNodeWithText("Previsão hora a hora").assertIsDisplayed()
+        compose.onNodeWithTag("today-weather-hour-row-16h").assertIsDisplayed()
+        compose.onNodeWithText("30 °C · sensação 34 °C · UR 70% · chuva 10%", substring = true)
+            .assertIsDisplayed()
+        compose.onNodeWithText("treino").assertIsDisplayed()
+    }
+
+    @Test
+    fun `forecast without hours hides the hourly button`() {
+        setState(
+            TodayWeatherUi.Forecast(
+                targetHourLabel = "18h",
+                temperatureC = 31,
+                apparentTemperatureC = 35,
+                collectedAtLabel = "15:20",
+                stale = false,
+                hours = emptyList(),
+            ),
+        )
+
+        compose.onNodeWithTag("today-weather-hourly-open").assertDoesNotExist()
+    }
 }
