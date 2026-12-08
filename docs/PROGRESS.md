@@ -1,6 +1,6 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 08/12/2026 (UX-DIAS-02: prevenção do confronto longão × forte e chips com tempo livre; gates verdes; instalação no aparelho pendente)
+**Atualizado:** 08/12/2026 (UX-DIAS-02 validada no S24; próxima fatia: hierarquia/erro/semântica)
 
 ## Sessão 2026-12-08 — UX-DIAS-02: prevenção do confronto longão × forte e chips com tempo livre
 
@@ -14,11 +14,11 @@
 - **Testes:** `WeekDayPreferenceSheetTest` +3 cenários (longão não oferecido ao forte, forte não oferecido ao longão, chips com tempo livre) e o teste de seleção inválida defensiva; `OnboardingScreenTest` e `ContentVocabularyUiTest` atualizados. Golden de erro removido: a UI não gera mais a combinação inválida (o erro segue coberto pelo teste comportamental e por `validateWeekSelection`).
 - **Goldens:** 3 do sheet regravados e conferidos (dark, light, desabilitado); onboarding de dias inalterado.
 - **Gates:** `:app:testDebugUnitTest` completo, `spotlessCheck`, `koverVerify`, `:app:assembleDebug` e `check --no-parallel` verdes.
+- **Validação no aparelho:** concluída pelo usuário 0 no S24 em 08/12, após a reinstalação via `./install.sh` (backup + desinstalação + restauração por causa da keystore da outra máquina): rodapé fixo, motivos nos chips e seleção sem conflito conferidos.
 
 ### Pendente
 
-- Validação no aparelho após a reinstalação pelo usuário 0 (keystore): rodapé visível sem rolar, motivos nos chips e 200%.
-- Fatia 3 do review: hierarquia dos grupos, erro em 14 sp, preview delta e semântica de `heading`.
+- Fatia 3 do review: hierarquia dos grupos, check de seleção, erro em 14 sp, preview delta e semântica de `heading`.
 
 ### Próximo
 
