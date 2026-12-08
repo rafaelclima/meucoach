@@ -1,0 +1,55 @@
+{
+  "scenarioId": "G-PLAN-12",
+  "qualityCount": 1,
+  "weeklyMinutes": 125,
+  "quality": {
+    "dayOfWeek": "THURSDAY",
+    "title": "Fartlek leve",
+    "kind": "FARTLEK",
+    "durationMin": 40,
+    "planDecision": "QUALITY_OPPORTUNITY"
+  },
+  "longRun": {
+    "dayOfWeek": "SATURDAY",
+    "title": "Longão",
+    "durationMin": 45,
+    "planDecision": null
+  },
+  "ruleIds": ["R-PLAN-12"],
+  "rationaleContains": [
+    "Longão em sábado como você escolheu.",
+    "Treino forte nos dias que você escolheu."
+  ],
+  "forbiddenTitles": [],
+  "forbiddenVocabulary": [
+    "ACWR",
+    "CTL / ATL / TSB",
+    "TRIMP / rTSS",
+    "sRPE",
+    "LTHR",
+    "VDOT",
+    "Tier A / Tier B / Tier C",
+    "monotonia / monótona",
+    "strain",
+    "guardrails",
+    "Strides / strides",
+    "Colinas",
+    "Fácil",
+    "taper",
+    "deload",
+    "mesociclo / bloco",
+    "qualidade",
+    "pace",
+    "splits",
+    "micro-dose",
+    "blob / tiles",
+    "analytics",
+    "especificidade",
+    "performance",
+    "Riegel",
+    "TT",
+    "PEAK / BUILD / TAPER / BASE / RECOVERY",
+    "R- / EV-",
+    "motor"
+  ]
+}

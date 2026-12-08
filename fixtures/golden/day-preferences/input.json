@@ -1,0 +1,58 @@
+{
+  "scenarioId": "G-PLAN-12",
+  "description": "R-PLAN-12: preferred Saturday long run and Thursday quality are both honored; durations follow each day's availability and the rationale names the choice.",
+  "weekStart": "2026-11-02",
+  "today": "2026-11-02",
+  "profile": {
+    "id": "athlete-1",
+    "birthDate": "1988-01-01",
+    "sex": "MALE",
+    "restingHeartRate": 58,
+    "maxHeartRateObserved": 187,
+    "lactateThresholdHeartRate": 180,
+    "thresholdPaceSecPerKm": 360,
+    "experience": "INTERMEDIATE",
+    "timezone": "America/Sao_Paulo",
+    "availability": {
+      "TUESDAY": 40,
+      "THURSDAY": 40,
+      "SATURDAY": 90
+    },
+    "dayPreferences": {
+      "longRunDay": "SATURDAY",
+      "qualityDays": ["THURSDAY"]
+    }
+  },
+  "readiness": {
+    "score": 80,
+    "level": "GREEN",
+    "confidence": "HIGH",
+    "components": {
+      "SUBJECTIVE": 80
+    },
+    "missing": [],
+    "flags": []
+  },
+  "volumeReferences": [
+    {
+      "weekStart": "2026-10-19",
+      "plannedMinutes": 140,
+      "executedMinutes": 140,
+      "strongMinutes": 140,
+      "strongSessions": 4,
+      "plannedSessions": 4,
+      "createdOn": "2026-10-19",
+      "specialWeek": false
+    },
+    {
+      "weekStart": "2026-10-26",
+      "plannedMinutes": 140,
+      "executedMinutes": 140,
+      "strongMinutes": 140,
+      "strongSessions": 4,
+      "plannedSessions": 4,
+      "createdOn": "2026-10-26",
+      "specialWeek": false
+    }
+  ]
+}

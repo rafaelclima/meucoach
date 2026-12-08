@@ -13,6 +13,7 @@ import com.meucoach.core.model.Pace
 import com.meucoach.core.model.PaceZone
 import com.meucoach.core.model.RaceDistance
 import com.meucoach.core.model.ReadinessLevel
+import com.meucoach.core.model.SessionDayRules
 import com.meucoach.core.model.isRace
 import java.time.DayOfWeek
 import java.time.Instant
@@ -277,16 +278,19 @@ class WeeklyPlanGenerator {
         }
         // D1: a slot below the executable minimum removes the day; the plan
         // never inflates a session to fit its floor.
-        val slotDaysSkipped = raceEligibleDays.any { availability.getValue(it) < MIN_EASY_MIN } ||
-            raceEligiblePostRaceDays.any { availability.getValue(it) < MIN_EASY_MIN }
-        val days = raceEligibleDays.filter { availability.getValue(it) >= MIN_EASY_MIN }
-        val postRaceDays = raceEligiblePostRaceDays.filter { availability.getValue(it) >= MIN_EASY_MIN }
+        val slotDaysSkipped = raceEligibleDays.any { availability.getValue(it) < SessionDayRules.MIN_EASY_MINUTES } ||
+            raceEligiblePostRaceDays.any { availability.getValue(it) < SessionDayRules.MIN_EASY_MINUTES }
+        val days = raceEligibleDays.filter { availability.getValue(it) >= SessionDayRules.MIN_EASY_MINUTES }
+        val postRaceDays = raceEligiblePostRaceDays.filter {
+            availability.getValue(it) >=
+                SessionDayRules.MIN_EASY_MINUTES
+        }
         if (days.isEmpty() && postRaceDays.isEmpty()) {
             val message = when {
                 slotDaysSkipped ->
                     "Sua disponibilidade restante é menor que o mínimo executável de " +
-                        "$MIN_EASY_MIN min. O app não estica a sessão; registre mais tempo em um dia " +
-                        "para voltar a treinar."
+                        "${SessionDayRules.MIN_EASY_MINUTES} min. O app não estica a sessão; " +
+                        "registre mais tempo em um dia para voltar a treinar."
 
                 daysAfterToday.isNotEmpty() && race != null ->
                     "Não há dias de treino antes da prova nesta semana. O próximo plano " +
@@ -315,13 +319,19 @@ class WeeklyPlanGenerator {
         // keep the reduced plan (ADR 0043 §3.3: "antes da prova, nada muda").
         val longCandidateDays = days.filter { day ->
             val date = weekStart.plusDays((day.value - 1).toLong())
-            availability.getValue(day) >= MIN_LONG_MIN &&
+            availability.getValue(day) >= SessionDayRules.MIN_LONG_MINUTES &&
                 (race == null || date < race.targetDate.minusDays(1))
         }
         val longDay = if (input.longAlreadyDone) {
             null
         } else {
-            selectLongDay(longCandidateDays, availability, recovery, weekStart)
+            selectLongDay(
+                longCandidateDays,
+                availability,
+                recovery,
+                weekStart,
+                preferredDay = input.profile.dayPreferences.longRunDay,
+            )
         }
         val recoveryDays = days.map { weekStart.plusDays((it.value - 1).toLong()) }
             .filter { recovery?.isActive(it) == true }
@@ -409,7 +419,7 @@ class WeeklyPlanGenerator {
         }
         val qualityCandidateDays = days.filter { day ->
             val date = weekStart.plusDays((day.value - 1).toLong())
-            availability.getValue(day) >= MIN_QUALITY_MIN &&
+            availability.getValue(day) >= SessionDayRules.MIN_QUALITY_MINUTES &&
                 (race?.allowsQuality(date) ?: true) && (recovery?.allowsQuality(date) ?: true)
         }
         val microDoseCandidateDays = days.filter { day ->
@@ -482,6 +492,7 @@ class WeeklyPlanGenerator {
                 longDay = longDay,
                 maxQualities = qualitySelection.size,
                 previousSundayLong = previousSundayLong,
+                preferredDays = input.profile.dayPreferences.qualityDays,
             )
         }
         val qualityByDay = qualityDays.sortedBy { it.value }.zip(qualitySelection).toMap()
@@ -567,7 +578,13 @@ class WeeklyPlanGenerator {
         // other sessions' durations define the share target and the "longest
         // other" preference; the availability of the long day is a hard ceiling.
         val reducedByPeriodization = deload || taperLimitsQuality
-        val longFloor = if (reducedByPeriodization) MIN_LONG_MIN else longRunFloor(input.profile.experience)
+        val longFloor = if (reducedByPeriodization) {
+            SessionDayRules.MIN_LONG_MINUTES
+        } else {
+            longRunFloor(
+                input.profile.experience,
+            )
+        }
         val otherDurations = (days + postRaceDays)
             .filter { it != longDay }
             .associateWith { day ->
@@ -956,6 +973,42 @@ class WeeklyPlanGenerator {
         } else {
             null
         }
+        // R-PLAN-12: with quality preferences the copy below owns the day
+        // explanation (including the Sunday-long reason); the move/no-safe
+        // notes above would contradict or duplicate it.
+        val hasQualityPreferences = input.profile.dayPreferences.qualityDays.isNotEmpty()
+        val shownMoveNote = if (hasQualityPreferences) null else qualityMoveNote
+        val shownNoSafeNote = if (hasQualityPreferences) null else qualityNoSafeNote
+        val longTitle = adjusted.firstOrNull { it.type == WorkoutType.LONG }?.title
+        // R-PLAN-12: the preference only chooses the date, never the dose or
+        // the guards. The notes below name the chosen day and the reason the
+        // preferred one did not fit.
+        val preferenceContext = PreferenceNoteContext(
+            availability = input.profile.weeklyAvailability.minutesByDay,
+            race = race,
+            eventDates = input.eventDates + listOfNotNull(race?.targetDate),
+            recovery = input.recovery,
+            previousSundayLong = previousSundayLong,
+            longDay = longDay,
+            weekStart = weekStart,
+            today = input.today,
+        )
+        val preferredLongDay = input.profile.dayPreferences.longRunDay
+        val preferenceLongNote = if (preferredLongDay == null || input.longAlreadyDone || longDay == null) {
+            null
+        } else {
+            longPreferenceNote(preferredLongDay, longDay, longTitle, preferenceContext)
+        }
+        val preferenceQualityNote = if (
+            input.profile.dayPreferences.qualityDays.isEmpty() ||
+            input.profile.experience == Experience.BEGINNER ||
+            microDoseDays.isNotEmpty()
+        ) {
+            null
+        } else {
+            qualityPreferenceNote(input.profile.dayPreferences.qualityDays, qualityDays, preferenceContext)
+        }
+        val preferenceNotes = PreferenceNotes(preferenceLongNote, preferenceQualityNote)
         val taperStridesOmitted = taperStridesWindowPresent && taperStridesDay == null
         val rationale = buildString {
             append("Etapa: ${MesoPhaseLabels.of(meso.phase)}. ")
@@ -1030,7 +1083,7 @@ class WeeklyPlanGenerator {
             }
             if (slotDaysSkipped) {
                 append(
-                    "Dias com menos de $MIN_EASY_MIN min ficam de fora: " +
+                    "Dias com menos de ${SessionDayRules.MIN_EASY_MINUTES} min ficam de fora: " +
                         "o app não estica a sessão para caber. ",
                 )
             }
@@ -1069,11 +1122,17 @@ class WeeklyPlanGenerator {
                 )
                 append(" ")
             }
-            if (qualityMoveNote != null) {
-                append(qualityMoveNote)
+            if (shownMoveNote != null) {
+                append(shownMoveNote)
             }
-            if (qualityNoSafeNote != null) {
-                append(qualityNoSafeNote)
+            if (shownNoSafeNote != null) {
+                append(shownNoSafeNote)
+            }
+            if (preferenceNotes.longNote != null) {
+                append(preferenceNotes.longNote)
+            }
+            if (preferenceNotes.qualityNote != null) {
+                append(preferenceNotes.qualityNote)
             }
             if (taperStridesOmitted) {
                 append(TAPER_STRIDES_OMITTED)
@@ -1134,6 +1193,10 @@ class WeeklyPlanGenerator {
                 if (loadTrusted && !permitsQuality) add("R-LOAD-03")
                 if (recoveryActive) add("R-RACE-04")
                 if (raceGoalWithoutDate) add("R-PLAN-11")
+                // R-PLAN-12 is a product rule with no physiological claim: the
+                // athlete's preferred days only choose which date holds a
+                // session, never the dose or the guards.
+                if (!input.profile.dayPreferences.isEmpty) add("R-PLAN-12")
                 if (taperActive) add("R-PLAN-05")
                 if (taperActive) add("R-PLAN-10")
                 if (deload) add("R-PLAN-04")
@@ -1172,9 +1235,13 @@ class WeeklyPlanGenerator {
         longDay: DayOfWeek?,
         maxQualities: Int,
         previousSundayLong: PlannedSession?,
+        preferredDays: Set<DayOfWeek> = emptySet(),
     ): Set<DayOfWeek> {
+        // R-PLAN-12: the preferred days go first, in chronological order; the
+        // same safety filters apply to every candidate, preferred or not.
+        val ordered = (preferredDays.sorted() + days).distinct().filter { it in days }
         val selected = mutableListOf<DayOfWeek>()
-        days.forEach { day ->
+        ordered.forEach { day ->
             if (selected.size >= maxQualities) return@forEach
             // ADR 0068: Monday follows Sunday, even when Sunday belongs to the
             // previous civil week. A missing previous week blocks nothing.
@@ -1398,8 +1465,8 @@ class WeeklyPlanGenerator {
         reduction: QualityReduction?,
         extraNote: String? = null,
     ): String {
-        require(durationMin >= MIN_QUALITY_MIN) {
-            "Quality duration must be at least $MIN_QUALITY_MIN minutes"
+        require(durationMin >= SessionDayRules.MIN_QUALITY_MINUTES) {
+            "Quality duration must be at least ${SessionDayRules.MIN_QUALITY_MINUTES} minutes"
         }
         val advanced = profile.experience == Experience.ADVANCED
         val note = when (reduction) {
@@ -1503,13 +1570,15 @@ class WeeklyPlanGenerator {
     /**
      * ADR 0045 §2.1: availability is the primary key; ties prefer the weekend
      * and, inside the weekend, the later day. Recovery days never receive the
-     * long run (ADR 0037).
+     * long run (ADR 0037). R-PLAN-12: the preferred day goes first when it is
+     * already a candidate; every candidate passed the same safety filters.
      */
     private fun selectLongDay(
         days: List<DayOfWeek>,
         availability: Map<DayOfWeek, Int>,
         recovery: RecoveryWindow?,
         weekStart: LocalDate,
+        preferredDay: DayOfWeek? = null,
     ): DayOfWeek? = days
         .filter { day ->
             val date = weekStart.plusDays((day.value - 1).toLong())
@@ -1517,6 +1586,7 @@ class WeeklyPlanGenerator {
         }
         .maxWithOrNull(
             compareBy(
+                { day: DayOfWeek -> if (day == preferredDay) 1 else 0 },
                 { day: DayOfWeek -> availability.getValue(day) },
                 { day: DayOfWeek -> weekendPriority(day) },
                 { day: DayOfWeek -> day.value },
@@ -1584,7 +1654,7 @@ class WeeklyPlanGenerator {
         reducedByPeriodization: Boolean,
         ramp: LongRunRamp?,
     ): Int {
-        val floor = if (reducedByPeriodization) MIN_LONG_MIN else longRunFloor(experience)
+        val floor = if (reducedByPeriodization) SessionDayRules.MIN_LONG_MINUTES else longRunFloor(experience)
         val candidate = longRunCandidate(floor, otherDurations)
         val bounded = if (ramp != null) {
             maxOf(floor, minOf(candidate, ramp.limit))
@@ -1740,6 +1810,117 @@ class WeeklyPlanGenerator {
         DayOfWeek.SUNDAY -> "domingo"
     }
 
+    private data class PreferenceNotes(val longNote: String?, val qualityNote: String?)
+
+    /**
+     * Shared inputs for the day-preference explanations (R-PLAN-12). The
+     * preference never creates a session or relaxes a guard; these notes only
+     * name the day the engine chose and why the preferred one did not fit.
+     */
+    private data class PreferenceNoteContext(
+        val availability: Map<DayOfWeek, Int>,
+        val race: RacePlan?,
+        val eventDates: Set<LocalDate>,
+        val recovery: RecoveryWindow?,
+        val previousSundayLong: PlannedSession?,
+        val longDay: DayOfWeek?,
+        val weekStart: LocalDate,
+        val today: LocalDate,
+    )
+
+    private fun longPreferenceNote(
+        preferred: DayOfWeek,
+        longDay: DayOfWeek,
+        longTitle: String?,
+        context: PreferenceNoteContext,
+    ): String? {
+        if (preferred == longDay) {
+            return "${longTitle ?: LONG_RUN_TITLE} em ${dayLabel(longDay)} como você escolheu. "
+        }
+        val date = context.weekStart.plusDays((preferred.value - 1).toLong())
+        if (date < context.today) {
+            return "Seu dia preferido (${dayLabel(preferred)}) já passou nesta semana; " +
+                "a preferência vale a partir da próxima. "
+        }
+        return "Seu dia preferido para a sessão longa (${dayLabel(preferred)}) " +
+            "${longPreferenceReason(preferred, date, context)}; ela ficou em ${dayLabel(longDay)}. "
+    }
+
+    private fun longPreferenceReason(preferred: DayOfWeek, date: LocalDate, context: PreferenceNoteContext): String =
+        when {
+            (context.availability[preferred] ?: 0) <= 0 -> "não está na sua agenda"
+            (context.availability[preferred] ?: 0) < SessionDayRules.MIN_LONG_MINUTES -> "tem menos de 30 min"
+            date in context.eventDates -> "é dia de prova"
+            context.race != null && date == context.race.targetDate.minusDays(1) -> "é véspera da prova"
+            context.recovery?.isActive(date) == true -> "está em recuperação"
+            else -> "não era viável nesta semana"
+        }
+
+    private fun qualityPreferenceNote(
+        preferredDays: Set<DayOfWeek>,
+        qualityDays: Set<DayOfWeek>,
+        context: PreferenceNoteContext,
+    ): String? {
+        val honored = qualityDays.filter { it in preferredDays }.sortedBy { it.value }
+        val ordered = preferredDays.sortedBy { it.value }
+        if (honored.isNotEmpty() && qualityDays.all { it in preferredDays }) {
+            return "Treino forte nos dias que você escolheu. "
+        }
+        if (honored.isNotEmpty()) {
+            val other = qualityDays.filter { it !in preferredDays }.sortedBy { it.value }.first()
+            return "Treino forte em ${dayLabel(honored.first())} como você escolheu; " +
+                "o outro ficou em ${dayLabel(other)} por segurança. "
+        }
+        if (ordered.all { context.weekStart.plusDays((it.value - 1).toLong()) < context.today }) {
+            val days = ordered.joinToString(" e ") { dayLabel(it) }
+            return if (ordered.size == 1) {
+                "Seu dia preferido ($days) já passou nesta semana; " +
+                    "a preferência vale a partir da próxima. "
+            } else {
+                "Seus dias preferidos ($days) já passaram nesta semana; " +
+                    "a preferência vale a partir da próxima. "
+            }
+        }
+        val first = ordered.firstOrNull { preferred ->
+            context.weekStart.plusDays((preferred.value - 1).toLong()) >= context.today
+        } ?: ordered.first()
+        val date = context.weekStart.plusDays((first.value - 1).toLong())
+        val reason = qualityPreferenceReason(first, date, context)
+        return if (qualityDays.isEmpty()) {
+            "O dia que você escolheu para o treino forte não era seguro; a semana ficou " +
+                "sem treino forte. "
+        } else {
+            val landed = qualityDays.sortedBy { it.value }.joinToString(" e ") { dayLabel(it) }
+            "O dia que você escolheu para o treino forte (${dayLabel(first)}) $reason; " +
+                "ele ficou em $landed. "
+        }
+    }
+
+    private fun qualityPreferenceReason(
+        preferred: DayOfWeek,
+        date: LocalDate,
+        context: PreferenceNoteContext,
+    ): String = when {
+        (context.availability[preferred] ?: 0) <= 0 -> "não está na sua agenda"
+
+        (context.availability[preferred] ?: 0) < SessionDayRules.MIN_QUALITY_MINUTES -> "tem menos de 25 min"
+
+        date in context.eventDates -> "é dia de prova"
+
+        context.race != null && context.race.isInTaperWindow(date) -> "está na semana da prova"
+
+        context.recovery?.isActive(date) == true -> "está em recuperação"
+
+        preferred == context.longDay -> "é o dia do longão"
+
+        context.longDay != null && adjacentDays(preferred, context.longDay) -> "fica ao lado do longão"
+
+        preferred == DayOfWeek.MONDAY && context.previousSundayLong != null ->
+            "o longão de domingo ainda pesa na segunda"
+
+        else -> "não era seguro"
+    }
+
     private data class LongRunCopy(val title: String, val rationale: String, val decision: PlanDecision?)
 
     /**
@@ -1763,9 +1944,9 @@ class WeeklyPlanGenerator {
     private fun scaledMinutes(session: PlannedSession, factor: Double): Int {
         val current = requireNotNull(session.durationMin) { "Scaled session must have a duration" }
         val floor = when (session.type) {
-            WorkoutType.QUALITY -> MIN_QUALITY_MIN
-            WorkoutType.LONG -> MIN_LONG_MIN
-            else -> MIN_EASY_MIN
+            WorkoutType.QUALITY -> SessionDayRules.MIN_QUALITY_MINUTES
+            WorkoutType.LONG -> SessionDayRules.MIN_LONG_MINUTES
+            else -> SessionDayRules.MIN_EASY_MINUTES
         }
         return maxOf(floor, (current * factor).roundToInt())
     }
@@ -1865,9 +2046,9 @@ class WeeklyPlanGenerator {
     private fun volumeFloor(session: PlannedSession, longFloor: Int): Int {
         val minutes = session.durationMin ?: return 0
         return when (session.type) {
-            WorkoutType.QUALITY -> MIN_QUALITY_MIN
+            WorkoutType.QUALITY -> SessionDayRules.MIN_QUALITY_MINUTES
             WorkoutType.LONG -> minOf(longFloor, minutes)
-            else -> MIN_EASY_MIN
+            else -> SessionDayRules.MIN_EASY_MINUTES
         }
     }
 
@@ -1880,7 +2061,13 @@ class WeeklyPlanGenerator {
     private fun scaleToVolume(session: PlannedSession, longMinutes: Int, otherFactor: Double): PlannedSession {
         val minutes = session.durationMin ?: return session
         if (session.type == WorkoutType.LONG) return session.copy(durationMin = longMinutes)
-        val floor = if (session.type == WorkoutType.QUALITY) MIN_QUALITY_MIN else MIN_EASY_MIN
+        val floor = if (session.type ==
+            WorkoutType.QUALITY
+        ) {
+            SessionDayRules.MIN_QUALITY_MINUTES
+        } else {
+            SessionDayRules.MIN_EASY_MINUTES
+        }
         return session.copy(durationMin = maxOf(floor, (minutes * otherFactor).roundToInt()))
     }
 
@@ -2100,7 +2287,7 @@ class WeeklyPlanGenerator {
 
     companion object {
         /** Version of the weekly generation rules; persisted with each plan revision. */
-        const val ENGINE_VERSION = "weekly-plan-v12"
+        const val ENGINE_VERSION = "weekly-plan-v13"
 
         private const val RECOVERY_TITLE = "Recuperação: fácil e curto"
         private const val MICRO_DOSE_TITLE = "Acelerações curtas"
@@ -2115,11 +2302,8 @@ class WeeklyPlanGenerator {
 
         /** EASY curto após a prova na mesma semana (decisão do usuário 0, ADR 0043 §3.3). */
         private const val POST_RACE_EASY_MAX_MIN = 30
-        private const val MIN_EASY_MIN = 20
         private const val MAX_EASY_MIN = 60
-        private const val MIN_QUALITY_MIN = 25
         private const val MAX_QUALITY_MIN = 45
-        private const val MIN_LONG_MIN = 30
 
         /** Long-run target: 28% of the final week, so the share is a target, not a ceiling. */
         private const val LONG_TARGET_SHARE = 0.28

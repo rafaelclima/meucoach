@@ -15,6 +15,7 @@ import com.meucoach.core.model.Experience
 import com.meucoach.core.model.Pace
 import com.meucoach.core.model.RaceDistance
 import com.meucoach.core.model.ReadinessLevel
+import com.meucoach.core.model.SessionDayPreferences
 import com.meucoach.core.model.Sex
 import com.meucoach.core.model.WeeklyAvailability
 import org.assertj.core.api.Assertions.assertThat
@@ -102,6 +103,55 @@ class PlanGoldenTest {
         assertGoldenVocabulary(expected, listOf("plan" to plan), "fixtures/golden/per-opportunity/expected.json")
     }
 
+    /**
+     * G-PLAN-12 (R-PLAN-12): the preferred Saturday long run and Thursday
+     * quality are honored with durations sized to each day, the plan cites
+     * `R-PLAN-12` and the rationale names the choice.
+     */
+    @Test
+    fun `matches the day preferences scenario`() {
+        val input = readGolden("/golden/day-preferences/input.json")
+        val expected = readGolden("/golden/day-preferences/expected.json")
+
+        val plan = WeeklyPlanGenerator().generate(
+            WeeklyPlanInput(
+                profile = input.getJSONObject("profile").toProfile(),
+                readiness = input.getJSONObject("readiness").toReadiness(),
+                weekStart = LocalDate.parse(input.getString("weekStart")),
+                today = LocalDate.parse(input.getString("today")),
+                race = input.optJSONObject("race")?.toRace(),
+                volumeReferences = input.optJSONArray("volumeReferences")?.let { references ->
+                    List(references.length()) { index -> references.getJSONObject(index).toVolumeReference() }
+                },
+            ),
+        )
+
+        assertThat(plan.qualityCount).isEqualTo(expected.getInt("qualityCount"))
+        assertThat(plan.weeklyMinutes).isEqualTo(expected.getInt("weeklyMinutes"))
+
+        val qualityExpected = expected.getJSONObject("quality")
+        val quality = plan.sessions.single { it.type == WorkoutType.QUALITY }
+        assertThat(quality.date.dayOfWeek.name).isEqualTo(qualityExpected.getString("dayOfWeek"))
+        assertThat(quality.title).isEqualTo(qualityExpected.getString("title"))
+        assertThat(quality.qualityKind).isEqualTo(QualityKind.valueOf(qualityExpected.getString("kind")))
+        assertThat(quality.durationMin).isEqualTo(qualityExpected.getInt("durationMin"))
+        assertThat(quality.planDecision?.reason?.name).isEqualTo(qualityExpected.getString("planDecision"))
+
+        val longExpected = expected.getJSONObject("longRun")
+        val longRun = plan.sessions.single { it.type == WorkoutType.LONG }
+        assertThat(longRun.date.dayOfWeek.name).isEqualTo(longExpected.getString("dayOfWeek"))
+        assertThat(longRun.title).isEqualTo(longExpected.getString("title"))
+        assertThat(longRun.durationMin).isEqualTo(longExpected.getInt("durationMin"))
+        assertThat(longRun.planDecision).isNull()
+
+        val ruleIds = expected.getJSONArray("ruleIds").toStringList()
+        assertThat(plan.ruleIds).containsAll(ruleIds)
+        val rationaleContains = expected.getJSONArray("rationaleContains").toStringList()
+        rationaleContains.forEach { snippet -> assertThat(plan.rationale).contains(snippet) }
+
+        assertGoldenVocabulary(expected, listOf("plan" to plan), "fixtures/golden/day-preferences/expected.json")
+    }
+
     private fun JSONObject.toProfile(): AthleteProfile {
         val availabilityJson = getJSONObject("availability")
         val availability = availabilityJson.keys().asSequence().associate { key ->
@@ -118,6 +168,21 @@ class PlanGoldenTest {
             experience = Experience.valueOf(getString("experience")),
             timezone = getString("timezone"),
             weeklyAvailability = WeeklyAvailability(availability),
+            dayPreferences = toDayPreferences(),
+        )
+    }
+
+    private fun JSONObject.toDayPreferences(): SessionDayPreferences {
+        val prefs = optJSONObject("dayPreferences") ?: return SessionDayPreferences()
+        val qualityDays = if (prefs.isNull("qualityDays")) {
+            emptySet()
+        } else {
+            val array = prefs.getJSONArray("qualityDays")
+            List(array.length()) { index -> DayOfWeek.valueOf(array.getString(index)) }.toSet()
+        }
+        return SessionDayPreferences(
+            longRunDay = if (prefs.isNull("longRunDay")) null else DayOfWeek.valueOf(prefs.getString("longRunDay")),
+            qualityDays = qualityDays,
         )
     }
 

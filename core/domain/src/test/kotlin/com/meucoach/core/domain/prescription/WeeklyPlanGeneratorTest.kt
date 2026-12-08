@@ -12,6 +12,7 @@ import com.meucoach.core.model.Experience
 import com.meucoach.core.model.Pace
 import com.meucoach.core.model.RaceDistance
 import com.meucoach.core.model.ReadinessLevel
+import com.meucoach.core.model.SessionDayPreferences
 import com.meucoach.core.model.Sex
 import com.meucoach.core.model.WeeklyAvailability
 import org.assertj.core.api.Assertions.assertThat
@@ -36,10 +37,10 @@ class WeeklyPlanGeneratorTest {
     }
 
     @Test
-    fun `weekly engine version is weekly-plan-v12`() {
-        // ADR 0071 F5: RacePace note in runner talk (no rule change).
+    fun `weekly engine version is weekly-plan-v13`() {
+        // R-PLAN-12: day preferences only choose the date; same guards.
         // Older rows are upgraded by PlanUpgrade on opening (ADR 0048).
-        assertThat(WeeklyPlanGenerator.ENGINE_VERSION).isEqualTo("weekly-plan-v12")
+        assertThat(WeeklyPlanGenerator.ENGINE_VERSION).isEqualTo("weekly-plan-v13")
     }
 
     @Test
@@ -152,6 +153,367 @@ class WeeklyPlanGeneratorTest {
         assertThat(plan.longRunMinutes).isEqualTo(45)
         assertThat(plan.sessions.none { it.type == WorkoutType.QUALITY && it.date.dayOfWeek == DayOfWeek.FRIDAY })
             .isTrue()
+    }
+
+    @Test
+    fun `preferred long day moves the long run and sizes it to that day`() {
+        val availability = mapOf(
+            DayOfWeek.MONDAY to 40,
+            DayOfWeek.WEDNESDAY to 40,
+            DayOfWeek.SATURDAY to 90,
+        )
+        val plan = generator.generate(
+            input(
+                profile = profile(
+                    Experience.INTERMEDIATE,
+                    availability,
+                    dayPreferences = SessionDayPreferences(longRunDay = DayOfWeek.WEDNESDAY),
+                ),
+                readiness = readiness(ReadinessLevel.GREEN),
+                load = load(acwr = 1.0),
+                race = buildRace(),
+            ),
+        )
+
+        val long = plan.sessions.single { it.type == WorkoutType.LONG }
+        assertThat(long.date.dayOfWeek).isEqualTo(DayOfWeek.WEDNESDAY)
+        assertThat(long.title).isEqualTo("Corrida mais longa")
+        assertThat(plan.longRunMinutes).isEqualTo(40)
+        assertThat(plan.rationale).contains("Corrida mais longa em quarta-feira como você escolheu.")
+        assertThat(plan.ruleIds).contains("R-PLAN-12")
+    }
+
+    @Test
+    fun `preferred long day outside availability falls back with copy`() {
+        val availability = mapOf(DayOfWeek.MONDAY to 40, DayOfWeek.SATURDAY to 90)
+        val base = generator.generate(
+            input(
+                profile = profile(Experience.INTERMEDIATE, availability),
+                readiness = readiness(ReadinessLevel.GREEN),
+                load = load(acwr = 1.0),
+                race = buildRace(),
+            ),
+        )
+        val plan = generator.generate(
+            input(
+                profile = profile(
+                    Experience.INTERMEDIATE,
+                    availability,
+                    dayPreferences = SessionDayPreferences(longRunDay = DayOfWeek.TUESDAY),
+                ),
+                readiness = readiness(ReadinessLevel.GREEN),
+                load = load(acwr = 1.0),
+                race = buildRace(),
+            ),
+        )
+
+        val long = plan.sessions.single { it.type == WorkoutType.LONG }
+        assertThat(long.date.dayOfWeek).isEqualTo(DayOfWeek.SATURDAY)
+        assertThat(plan.rationale).contains(
+            "Seu dia preferido para a sessão longa (terça-feira) não está na sua agenda; " +
+                "ela ficou em sábado.",
+        )
+        assertThat(plan.longRunMinutes).isEqualTo(base.longRunMinutes)
+        assertThat(plan.weeklyMinutes).isEqualTo(base.weeklyMinutes)
+        assertThat(plan.ruleIds).contains("R-PLAN-12")
+    }
+
+    @Test
+    fun `preferred long day with less time shrinks the long run without compensation`() {
+        val availability = mapOf(DayOfWeek.MONDAY to 60, DayOfWeek.SATURDAY to 90)
+        val base = generator.generate(
+            input(
+                profile = profile(Experience.INTERMEDIATE, availability),
+                readiness = readiness(ReadinessLevel.GREEN),
+                load = load(acwr = 1.0),
+                race = buildRace(),
+            ),
+        )
+        val plan = generator.generate(
+            input(
+                profile = profile(
+                    Experience.INTERMEDIATE,
+                    availability,
+                    dayPreferences = SessionDayPreferences(longRunDay = DayOfWeek.MONDAY),
+                ),
+                readiness = readiness(ReadinessLevel.GREEN),
+                load = load(acwr = 1.0),
+                race = buildRace(),
+            ),
+        )
+
+        assertThat(base.sessions.single { it.type == WorkoutType.LONG }.date.dayOfWeek)
+            .isEqualTo(DayOfWeek.SATURDAY)
+        val long = plan.sessions.single { it.type == WorkoutType.LONG }
+        assertThat(long.date.dayOfWeek).isEqualTo(DayOfWeek.MONDAY)
+        assertThat(plan.longRunMinutes).isLessThan(base.longRunMinutes)
+        assertThat(plan.weeklyMinutes).isLessThan(base.weeklyMinutes)
+        assertThat(plan.rationale).contains("Longão em segunda-feira como você escolheu.")
+    }
+
+    @Test
+    fun `preferred quality day moves the quality session`() {
+        val availability = mapOf(
+            DayOfWeek.MONDAY to 40,
+            DayOfWeek.WEDNESDAY to 40,
+            DayOfWeek.FRIDAY to 40,
+            DayOfWeek.SATURDAY to 90,
+        )
+        val plan = generator.generate(
+            input(
+                profile = profile(
+                    Experience.INTERMEDIATE,
+                    availability,
+                    dayPreferences = SessionDayPreferences(qualityDays = setOf(DayOfWeek.WEDNESDAY)),
+                ),
+                readiness = readiness(ReadinessLevel.GREEN),
+                load = load(acwr = 1.0),
+                race = buildRace(),
+            ),
+        )
+
+        assertThat(plan.qualityCount).isEqualTo(1)
+        assertThat(plan.sessions.single { it.type == WorkoutType.QUALITY }.date.dayOfWeek)
+            .isEqualTo(DayOfWeek.WEDNESDAY)
+        assertThat(plan.rationale).contains("Treino forte nos dias que você escolheu.")
+        assertThat(plan.ruleIds).contains("R-PLAN-12")
+    }
+
+    @Test
+    fun `preferred quality day on the long day is skipped for the next safe day`() {
+        val availability = mapOf(
+            DayOfWeek.MONDAY to 40,
+            DayOfWeek.WEDNESDAY to 40,
+            DayOfWeek.FRIDAY to 40,
+            DayOfWeek.SATURDAY to 90,
+        )
+        val plan = generator.generate(
+            input(
+                profile = profile(
+                    Experience.INTERMEDIATE,
+                    availability,
+                    dayPreferences = SessionDayPreferences(qualityDays = setOf(DayOfWeek.SATURDAY)),
+                ),
+                readiness = readiness(ReadinessLevel.GREEN),
+                load = load(acwr = 1.0),
+                race = buildRace(),
+            ),
+        )
+
+        assertThat(plan.qualityCount).isEqualTo(1)
+        assertThat(plan.sessions.single { it.type == WorkoutType.QUALITY }.date.dayOfWeek)
+            .isEqualTo(DayOfWeek.MONDAY)
+        assertThat(plan.rationale).contains(
+            "O dia que você escolheu para o treino forte (sábado) é o dia do longão; " +
+                "ele ficou em segunda-feira.",
+        )
+    }
+
+    @Test
+    fun `two consecutive preferred quality days keep only one`() {
+        val availability = mapOf(
+            DayOfWeek.MONDAY to 40,
+            DayOfWeek.TUESDAY to 40,
+            DayOfWeek.WEDNESDAY to 40,
+            DayOfWeek.SATURDAY to 90,
+        )
+        val plan = generator.generate(
+            input(
+                profile = profile(
+                    Experience.INTERMEDIATE,
+                    availability,
+                    dayPreferences = SessionDayPreferences(
+                        qualityDays = setOf(DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY),
+                    ),
+                ),
+                readiness = readiness(ReadinessLevel.GREEN),
+                load = load(acwr = 1.0),
+                previousWeek = previousWeek(completed = 4, total = 4),
+                race = buildRace(),
+            ),
+        )
+
+        assertThat(plan.qualityCount).isEqualTo(1)
+        assertThat(plan.sessions.single { it.type == WorkoutType.QUALITY }.date.dayOfWeek)
+            .isEqualTo(DayOfWeek.TUESDAY)
+        assertThat(plan.rationale).contains("Treino forte nos dias que você escolheu.")
+    }
+
+    @Test
+    fun `partially honored quality names both days`() {
+        val availability = mapOf(
+            DayOfWeek.MONDAY to 40,
+            DayOfWeek.WEDNESDAY to 40,
+            DayOfWeek.FRIDAY to 40,
+            DayOfWeek.SUNDAY to 90,
+        )
+        val plan = generator.generate(
+            input(
+                profile = profile(
+                    Experience.INTERMEDIATE,
+                    availability,
+                    dayPreferences = SessionDayPreferences(qualityDays = setOf(DayOfWeek.WEDNESDAY)),
+                ),
+                readiness = readiness(ReadinessLevel.GREEN),
+                load = load(acwr = 1.0),
+                previousWeek = previousWeek(completed = 4, total = 4),
+                race = buildRace(),
+            ),
+        )
+
+        assertThat(plan.qualityCount).isEqualTo(2)
+        assertThat(plan.sessions.filter { it.type == WorkoutType.QUALITY }.map { it.date.dayOfWeek })
+            .containsExactlyInAnyOrder(DayOfWeek.WEDNESDAY, DayOfWeek.FRIDAY)
+        assertThat(plan.rationale).contains(
+            "Treino forte em quarta-feira como você escolheu; " +
+                "o outro ficou em sexta-feira por segurança.",
+        )
+    }
+
+    @Test
+    fun `preferred quality without a safe day leaves the week without quality`() {
+        val availability = mapOf(DayOfWeek.MONDAY to 40, DayOfWeek.TUESDAY to 40)
+        val plan = generator.generate(
+            input(
+                profile = profile(
+                    Experience.INTERMEDIATE,
+                    availability,
+                    dayPreferences = SessionDayPreferences(qualityDays = setOf(DayOfWeek.MONDAY)),
+                ),
+                readiness = readiness(ReadinessLevel.GREEN),
+                load = load(acwr = 1.0),
+                race = buildRace(),
+            ),
+        )
+
+        assertThat(plan.qualityCount).isZero()
+        assertThat(plan.rationale).contains("Sem treino forte")
+        assertThat(plan.rationale).contains(
+            "O dia que você escolheu para o treino forte não era seguro; " +
+                "a semana ficou sem treino forte.",
+        )
+        assertThat(plan.ruleIds).contains("R-PLAN-12")
+    }
+
+    @Test
+    fun `empty preferences generate the current plan`() {
+        val availability = mapOf(
+            DayOfWeek.MONDAY to 40,
+            DayOfWeek.WEDNESDAY to 40,
+            DayOfWeek.FRIDAY to 40,
+            DayOfWeek.SATURDAY to 90,
+        )
+        val base = generator.generate(
+            input(
+                profile = profile(Experience.INTERMEDIATE, availability),
+                readiness = readiness(ReadinessLevel.GREEN),
+                load = load(acwr = 1.0),
+                race = buildRace(),
+            ),
+        )
+        val plan = generator.generate(
+            input(
+                profile = profile(
+                    Experience.INTERMEDIATE,
+                    availability,
+                    dayPreferences = SessionDayPreferences(),
+                ),
+                readiness = readiness(ReadinessLevel.GREEN),
+                load = load(acwr = 1.0),
+                race = buildRace(),
+            ),
+        )
+
+        assertThat(plan.sessions.map { it.date to (it.type to it.durationMin) })
+            .isEqualTo(base.sessions.map { it.date to (it.type to it.durationMin) })
+        assertThat(plan.rationale).isEqualTo(base.rationale)
+        assertThat(plan.ruleIds).isEqualTo(base.ruleIds)
+        assertThat(plan.ruleIds).doesNotContain("R-PLAN-12")
+        assertThat(plan.rationale).doesNotContain("escolheu")
+    }
+
+    @Test
+    fun `preferred long day already passed waits for next week`() {
+        val availability = mapOf(
+            DayOfWeek.MONDAY to 40,
+            DayOfWeek.WEDNESDAY to 40,
+            DayOfWeek.SATURDAY to 90,
+        )
+        val plan = generator.generate(
+            input(
+                profile = profile(
+                    Experience.INTERMEDIATE,
+                    availability,
+                    dayPreferences = SessionDayPreferences(longRunDay = DayOfWeek.MONDAY),
+                ),
+                readiness = readiness(ReadinessLevel.GREEN),
+                load = load(acwr = 1.0),
+                race = buildRace(),
+                today = monday.plusDays(2),
+            ),
+        )
+
+        assertThat(plan.sessions.single { it.type == WorkoutType.LONG }.date.dayOfWeek)
+            .isEqualTo(DayOfWeek.SATURDAY)
+        assertThat(plan.rationale).contains(
+            "Seu dia preferido (segunda-feira) já passou nesta semana; " +
+                "a preferência vale a partir da próxima.",
+        )
+    }
+
+    @Test
+    fun `preferred quality day already passed waits for next week`() {
+        val availability = mapOf(
+            DayOfWeek.WEDNESDAY to 40,
+            DayOfWeek.THURSDAY to 40,
+            DayOfWeek.SATURDAY to 90,
+        )
+        val plan = generator.generate(
+            input(
+                profile = profile(
+                    Experience.INTERMEDIATE,
+                    availability,
+                    dayPreferences = SessionDayPreferences(qualityDays = setOf(DayOfWeek.MONDAY)),
+                ),
+                readiness = readiness(ReadinessLevel.GREEN),
+                load = load(acwr = 1.0),
+                race = buildRace(),
+                today = monday.plusDays(2),
+            ),
+        )
+
+        assertThat(plan.sessions.single { it.type == WorkoutType.QUALITY }.date.dayOfWeek)
+            .isEqualTo(DayOfWeek.WEDNESDAY)
+        assertThat(plan.rationale).contains(
+            "Seu dia preferido (segunda-feira) já passou nesta semana; " +
+                "a preferência vale a partir da próxima.",
+        )
+    }
+
+    @Test
+    fun `quality preference owns the explanation when sunday long blocks monday`() {
+        val availability = mapOf(
+            DayOfWeek.MONDAY to 40,
+            DayOfWeek.WEDNESDAY to 40,
+            DayOfWeek.SATURDAY to 90,
+        )
+        val plan = generator.generate(
+            input(
+                profile = profile(
+                    Experience.INTERMEDIATE,
+                    availability,
+                    dayPreferences = SessionDayPreferences(qualityDays = setOf(DayOfWeek.WEDNESDAY)),
+                ),
+                readiness = readiness(ReadinessLevel.GREEN),
+                recentWeeks = listOf(sundayLongWeek(monday.minusWeeks(1))),
+                race = buildRace(),
+            ),
+        )
+
+        assertThat(plan.sessions.single { it.type == WorkoutType.QUALITY }.date.dayOfWeek)
+            .isEqualTo(DayOfWeek.WEDNESDAY)
+        assertThat(plan.rationale).contains("Treino forte nos dias que você escolheu.")
+        assertThat(plan.rationale).doesNotContain("ainda pesa na segunda")
     }
 
     @Test
@@ -1783,6 +2145,43 @@ class WeeklyPlanGeneratorTest {
         return diff == 1 || diff == 6
     }
 
+    private fun sundayLongWeek(weekStart: LocalDate): WeeklyPlan {
+        val sessions = listOf(
+            PlannedSession(
+                date = weekStart,
+                type = WorkoutType.EASY,
+                title = "Rodagem",
+                durationMin = 30,
+                rationale = "Base.",
+                ruleIds = listOf("R-ZONE-01"),
+                evidenceIds = listOf("EV-SEILER-2010"),
+            ),
+            PlannedSession(
+                date = weekStart.plusDays(6),
+                type = WorkoutType.LONG,
+                title = "Longão",
+                durationMin = 60,
+                rationale = "Longão em ritmo fácil.",
+                ruleIds = listOf("R-PLAN-03"),
+                evidenceIds = listOf("EV-PFITZINGER-2008"),
+                status = SessionStatus.DONE,
+                completionEvidence = CompletionEvidence.ACTIVITY,
+                activityId = "long-$weekStart",
+            ),
+        )
+        return WeeklyPlan(
+            weekStart = weekStart,
+            sessions = sessions,
+            weeklyMinutes = 90,
+            longRunMinutes = 60,
+            qualityCount = 0,
+            rationale = "Semana anterior.",
+            confidence = DataConfidence.MEDIUM,
+            ruleIds = listOf("R-PLAN-03"),
+            evidenceIds = listOf("EV-PFITZINGER-2008"),
+        )
+    }
+
     @Test
     fun `never creates a session on or after the race date in the same week`() {
         val profile = profile(
@@ -2322,6 +2721,7 @@ class WeeklyPlanGeneratorTest {
         experience: Experience = Experience.BEGINNER,
         availability: Map<DayOfWeek, Int> = mapOf(DayOfWeek.MONDAY to 40),
         treadmillAccess: Boolean = false,
+        dayPreferences: SessionDayPreferences = SessionDayPreferences(),
     ) = AthleteProfile(
         id = "athlete-1",
         birthDate = LocalDate.of(1988, 1, 1),
@@ -2333,6 +2733,7 @@ class WeeklyPlanGeneratorTest {
         experience = experience,
         timezone = "America/Sao_Paulo",
         weeklyAvailability = WeeklyAvailability(availability),
+        dayPreferences = dayPreferences,
         treadmillAccess = treadmillAccess,
     )
 

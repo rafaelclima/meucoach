@@ -1,6 +1,51 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 08/12/2026 (Coach F2d parte 2: eval ao vivo 30/30 + correção pack-aware no validador; sprite feminino por sexo do perfil; correção do longão na véspera da prova e do replan no taper; fallback NO_PLAN no taper)
+**Atualizado:** 08/12/2026 (Opção A Fatia A2: motor semanal com preferência soft — `R-PLAN-12`, engine `weekly-plan-v13`)
+
+## Sessão 2026-12-08 — Opção A Fatia A2: motor semanal (`SessionDayRules`, `selectLongDay`/`selectQualityDays`, `R-PLAN-12`, engine v13)
+
+**Objetivo:** implementar somente a Fatia A2 do plano `opcao-a-preferencia-dias` (motor semanal + copy + `R-PLAN-12` + testes + docs de ciência/arquitetura), sem replanejamento (A3) nem UI (A4).
+
+### Concluído
+
+- **`SessionDayRules` (`core:model`):** mínimos executáveis compartilhados (`MIN_EASY_MINUTES` 20, `MIN_QUALITY_MINUTES` 25, `MIN_LONG_MINUTES` 30); o gerador usa a fonte única (comportamento idêntico).
+- **Seleção com preferência soft:** `selectLongDay` recebe `preferredDay` (primeira chave de ordenação, só entre candidatos já filtrados); `selectQualityDays` recebe `preferredDays` (preferidos primeiro, em ordem cronológica) mantendo todos os filtros (máx. 2, adjacência, longão, `previousSundayLong`, prova/taper/recovery). Micro-dose não usa preferência.
+- **Copy no rationale:** longão honrado (`<título real> em <dia> como você escolheu`), fallback com motivo (fora da agenda, <30 min, prova/véspera, recuperação, inviável), dia passado (`já passou... vale a partir da próxima`); forte honrado/parcial/fallback/sem-forte; notas `qualityMoveNote`/`qualityNoSafeNote` suprimidas quando a preferência de forte explica (sem duplicar nem contradizer); iniciante e micro-dose sem copy de preferência (travas existentes prevalecem). Sem vocabulário proibido (`ContentVocabularyTest`/goldens verdes).
+- **`R-PLAN-12` + engine:** regra de produto `LIMITED` no `ruleIds` quando `dayPreferences` não vazio, título no `ExplanationCatalog`, `ENGINE_VERSION = weekly-plan-v13`.
+- **Testes (14):** 13 em `WeeklyPlanGeneratorTest` (long válido/inválido/menos-tempo, forte válido/adjacente/consecutivo/parcial/sem-dia-seguro, regressão sem preferência, `R-PLAN-12`, dia passado long/forte, supressão da nota do longão de domingo) + `SessionDayRulesTest` + golden `G-PLAN-12` (`fixtures/golden/day-preferences/`, com `dayPreferences` opcional no `PlanGoldenTest` e `assertGoldenVocabulary`).
+- **Docs:** `SPORTS_SCIENCE` 1.24 (revisão + bullet §8.8 + linha `R-PLAN-12` no §14), `ARCHITECTURE` (v13 + preferência), `DECISIONS` 2.16 e esta entrada. `PlanningFingerprint` intocado; ADR 0082 fica para A5.
+- **Gates:** `:core:model:test`, `:core:domain:test` (1.599, 0 falhas), `:app:assembleDebug`, `spotlessApply` + `spotlessCheck` verdes.
+
+### Pendente
+
+- A3 (replan + `DAY_PREFERENCE_CHANGED` + validação de hoje + `explicit` no store), A4 (UI onboarding/perfil/Hoje + sheet "Dias desta semana") e A5 (ADR 0082 + docs restantes + validação no aparelho).
+- Dívida conhecida herdada do plano (§2.5): `SessionSwapper` sem disponibilidade/`previousSundayLong` e sem recalcular rationale (itens 1–3); adjacência `diff == 6` conservadora (item 4); sem `dayPreferencesHash` no fingerprint/checkpoint (item 5); flag `explicit` no store (item 6, A3); `PLANNED` de hoje fora da validação de espaçamento (item 7, A3). `WorkoutRecommender`/`PrescriptionTargets` mantêm seus mínimos locais (mesmos valores; consolidação futura opcional).
+
+### Próximo
+
+1. A3 — replanejamento da semana vigente com `ReplanIntent.dayPreferences`.
+
+## Sessão 2026-12-08 — Opção A Fatia A1: modelo e persistência (`SessionDayPreferences`, schema v26)
+
+**Objetivo:** implementar somente a Fatia A1 do plano `opcao-a-preferencia-dias` (modelo + persistência + JSON + export + testes + docs), sem motor (A2), replanejamento (A3) nem UI (A4).
+
+### Concluído
+
+- **Modelo (`core:model`):** `SessionDayPreferences(longRunDay, qualityDays)` com invariantes (máx. 2 fortes; longão fora dos fortes), `isEmpty` e `canonical()` estável (quality ordenado por `DayOfWeek.value`); `AthleteProfile.dayPreferences` com default vazio, logo após `weeklyAvailability`. Sem validação contra disponibilidade (preferência é soft) e sem tocar em `PlanningFingerprint`.
+- **Persistência (`core:data`):** `AthleteProfileEntity.dayPreferencesJson` nullable; `MeuCoachDatabase` v26 + `MIGRATION_25_26` (`ADD COLUMN dayPreferencesJson TEXT`) registrada no `addMigrations`; schema `26.json` gerado e commitado; sem `fallbackToDestructiveMigration`.
+- **JSON/mapper/export:** `ProfileJson.encodeDayPreferences` (`null` quando vazio) e `decodeDayPreferences` tolerante (null/JSON inválido/dia desconhecido → vazio; conflito longão×forte resolve para o longão; >2 fortes trunca de forma determinística); `ProfileMapper.toModel` sanitiza para dias presentes em `weeklyAvailability`, `toEntity` grava o modelo; `UserDataRepository` exporta `dayPreferences` (objeto ou `NULL`).
+- **Testes:** `SessionDayPreferencesTest` (4: default, máx. 2, longão×forte, canonical estável); `ProfileJsonTest` (+4: round-trip, vazio→null, null/malformado→vazio, dia desconhecido); `ProfileRepositoryTest` (+3: round-trip, legado sem campo→vazio, sanitização fora da disponibilidade); `UserDataRepositoryTest` (+2: export com preferência, vazio→null); `MeuCoachDatabaseMigrationTest` (20 cadeias atualizadas para v26 + teste novo 25→26 nullable sem reescrever linhas).
+- **Docs:** `DATA_MODEL.md` 2.4 (`dayPreferences`, migração 25→26, formato JSON, export); esta entrada no `PROGRESS.md`. `SPORTS_SCIENCE`/R-PLAN-12/`ARCHITECTURE` intocados (A2).
+- **Gates:** `:core:model:test`, `:core:data:test`, `:app:assembleDebug`, `spotlessApply` + `spotlessCheck` verdes.
+
+### Pendente
+
+- A2 (motor: `selectLongDay`/`selectQualityDays` + copy + R-PLAN-12 + engine v13), A3 (replan + `DAY_PREFERENCE_CHANGED`), A4 (UI onboarding/perfil/Hoje) e A5 (ADR 0082 + docs restantes).
+- Dívida conhecida herdada do plano (§2.5): `SessionSwapper` sem disponibilidade/`previousSundayLong` e sem recalcular rationale (item 1–3); adjacência `diff == 6` conservadora (item 4); sem `dayPreferencesHash` no fingerprint/checkpoint (item 5, trilha = datas + rationale + R-PLAN-12 + perfil/export); flag `explicit` no store (item 6); `PLANNED` de hoje fora da validação de espaçamento (item 7, corrige na A3).
+
+### Próximo
+
+1. A2 — motor semanal com preferência soft e `R-PLAN-12`.
 
 ## Sessão 2026-12-08 — Coach F2d parte 2: eval ao vivo + correção pack-aware (ADR 0081)
 
