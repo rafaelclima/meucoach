@@ -1,6 +1,52 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 08/12/2026 (Opção A Fatia A5: ADR 0082 + docs + gates; validado no aparelho)
+**Atualizado:** 08/12/2026 (UX-DIAS-02: prevenção do confronto longão × forte e chips com tempo livre; gates verdes; instalação no aparelho pendente)
+
+## Sessão 2026-12-08 — UX-DIAS-02: prevenção do confronto longão × forte e chips com tempo livre
+
+**Objetivo:** executar a Fatia 2 do review do sheet “Ajustar dias”: impedir a combinação inválida já na seleção, com motivo visível, e eliminar a ambiguidade dos minutos do chip. Sem mudar motor, schema ou replan.
+
+### Concluído
+
+- **Motivos por grupo (`WeekDayPreferenceSheet.kt`):** `weekGroupDisabledReasons` parte de `weekDisabledDays` (passado/hoje/amanhã) e bloqueia o confronto nos dois sentidos a partir da seleção atual — o dia do longão e os adjacentes ficam fora do grupo forte; os dias de forte e os adjacentes ficam fora do grupo longão. O motivo acompanha o chip (“dia do longão”, “ao lado do longão”, “dia do forte”, “ao lado do forte”) e o TalkBack lê a frase completa. Razões curtas para caber no chip: “é hoje”, “já passou”, “ao lado de hoje”.
+- **Chips (`DayPreferencePicker.kt`):** o rótulo passou a **dia + tempo livre** (“Sáb · 60 min livres”), sem o título da sessão atual — era ele que fazia “Sáb · 60 min · Corrida mais longa” parecer uma opção de longão dentro do grupo forte. “máx. 2 dias” quando o limite de fortes já foi atingido; caption “Dias com menos de 30/25 min ficam de fora...” quando houver dia curto; descrição acessível com “minutos livres”. A API trocou `disabledDays`/`disabledReason`/`sessionsByDay` por mapas de motivo por grupo.
+- **Rodapé fixo:** o `Spacer(navigationBarsPadding())` extra foi removido — o `ModalBottomSheet` já aplica `contentWindowInsets`; era ele que empurrava o rodapé para fora da tela quando o conteúdo crescia. Com `weight(1f, fill = false)` o rodapé fica visível e a folha continua curta quando o conteúdo é curto (regressão pega pelo golden dark).
+- **Testes:** `WeekDayPreferenceSheetTest` +3 cenários (longão não oferecido ao forte, forte não oferecido ao longão, chips com tempo livre) e o teste de seleção inválida defensiva; `OnboardingScreenTest` e `ContentVocabularyUiTest` atualizados. Golden de erro removido: a UI não gera mais a combinação inválida (o erro segue coberto pelo teste comportamental e por `validateWeekSelection`).
+- **Goldens:** 3 do sheet regravados e conferidos (dark, light, desabilitado); onboarding de dias inalterado.
+- **Gates:** `:app:testDebugUnitTest` completo, `spotlessCheck`, `koverVerify`, `:app:assembleDebug` e `check --no-parallel` verdes.
+
+### Pendente
+
+- Validação no aparelho após a reinstalação pelo usuário 0 (keystore): rodapé visível sem rolar, motivos nos chips e 200%.
+- Fatia 3 do review: hierarquia dos grupos, erro em 14 sp, preview delta e semântica de `heading`.
+
+### Próximo
+
+1. Usuário 0 instala via `./install.sh` e confere no S24.
+2. Fatia 3 — hierarquia, erro e semântica.
+
+## Sessão 2026-12-08 — UX-DIAS-01: rodapé fixo no sheet “Dias desta semana”
+
+**Objetivo:** executar a Fatia 1 do review de UI/UX do sheet “Ajustar dias” — CTA e saída sempre visíveis, sem redesenhar a tela — e alinhar o repo ao build que está no aparelho. Sem mudar motor, schema, replan ou copy de ação.
+
+### Concluído
+
+- **Diagnóstico do build do aparelho:** o APK instalado (08/12, 17:44) diferia do HEAD em **3 de 269** arquivos: `WeekDayPreferenceSheet.kt` (frase “Só aparecem os dias da sua disponibilidade.”), `DayPreferencePicker.kt` (~6 linhas deslocadas, sem string/recurso novo) e a tabela do Hilt (cascata). Tudo o mais — recursos, `resources.arsc`, manifest, libs, 30/33 DEX — era byte a byte idêntico. A frase foi portada; as ~6 linhas sem origem rastreável (nenhum commit, reflog ou dangling) foram descartadas por não terem efeito observável.
+- **UI (`WeekDayPreferenceSheet.kt`):** corpo em `verticalScroll` com `weight(1f, fill = false)`; `McDivider` + rodapé fixo fora do scroll com “Ver sugestão” (`McPrimaryButton`, 56 dp, largura total) e “Cancelar” (`McTextButton`, 48 dp, à direita); o aviso “A semana já está assim.” foi movido para o rodapé, acima da primária desabilitada; introdução com a frase validada no S24. Contrato de motor/validação intacto (`validateWeekSelection` continua a autoridade).
+- **Testes:** `WeekDayPreferenceSheetTest` e `TodayScreenTest` ajustados (nós do rodapé não usam mais `performScrollTo`; cópia nova); `ContentVocabularyUiTest` com a string nova; 4 goldens do sheet regravados (`week-day-preferences-{dark,light,disabled-dark,error-dark}`); `:app:testDebugUnitTest` completo verde.
+- **Gates:** `spotlessCheck`, `koverVerify` e `:app:assembleDebug` verdes; `check --no-parallel` verde no rerun. A 1ª execução de `check` caiu no crash interno do lint em `NavigationTest.kt` (mesma assinatura do episódio de 08/12 registrado na A5); `:app:lintDebug` isolado passou.
+- **Instalação:** `adb install -r` recusado com `INSTALL_FAILED_UPDATE_INCOMPATIBLE` — o APK no S24 foi assinado pela debug keystore da **outra** máquina, diferente da desta. Nenhum dado foi alterado; o usuário 0 vai reinstalar via `./install.sh` (fluxo de backup + desinstalação + restauração do RUNBOOK).
+- **Docs:** `DESIGN_SYSTEM` 2.6 (§11 + cabeçalho), `ROADMAP` 1.138 (P1-06) e este diário.
+
+### Pendente
+
+- Validação no aparelho do rodapé fixo, após a reinstalação pelo usuário 0: CTA visível sem rolar, aviso no rodapé e 200%.
+- Fatias 2 e 3 do review: prevenção de conflito longão×forte com motivo visível, minutos como “tempo livre”, check na seleção; hierarquia dos grupos, erro em 14 sp, preview delta e semântica de `heading`.
+
+### Próximo
+
+1. Usuário 0 instala via `./install.sh` e confere no S24; exportar/importar a debug keystore (`--export-key`/`--import-key`) para alinhar as duas máquinas.
+2. Fatia 2 — desabilitar no grupo forte o dia do longão e os adjacentes, com o motivo visível (padrão do `MoveSessionSheet`).
 
 ## Sessão 2026-12-08 — Opção A Fatia A5: documentação, gates e validação no aparelho
 

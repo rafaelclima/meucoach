@@ -4,6 +4,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -58,8 +59,8 @@ class WeekDayPreferenceSheetTest {
     fun `past days and today stay disabled with a reason`() {
         val disabled = weekDisabledDays(weekPlan(), today)
 
-        assertThat(disabled[DayOfWeek.MONDAY]).isEqualTo("já passou nesta semana")
-        assertThat(disabled[DayOfWeek.WEDNESDAY]).isEqualTo("o treino de hoje não muda")
+        assertThat(disabled[DayOfWeek.MONDAY]).isEqualTo("já passou")
+        assertThat(disabled[DayOfWeek.WEDNESDAY]).isEqualTo("é hoje")
         assertThat(disabled).doesNotContainKey(DayOfWeek.THURSDAY)
     }
 
@@ -68,7 +69,7 @@ class WeekDayPreferenceSheetTest {
         val plan = weekPlan(todayType = WorkoutType.QUALITY)
         val disabled = weekDisabledDays(plan, today)
 
-        assertThat(disabled[today.plusDays(1).dayOfWeek]).isEqualTo("ao lado do treino de hoje")
+        assertThat(disabled[today.plusDays(1).dayOfWeek]).isEqualTo("ao lado de hoje")
     }
 
     @Test
@@ -229,15 +230,16 @@ class WeekDayPreferenceSheetTest {
 
         compose.onNodeWithText("Dias desta semana").assertIsDisplayed()
         compose.onNodeWithText(
-            "Vale só para esta semana. Para mudar o padrão, edite seus dias no perfil.",
+            "Vale só para esta semana. Para mudar o padrão, edite seus dias no perfil. " +
+                "Só aparecem os dias da sua disponibilidade.",
         ).assertIsDisplayed()
         compose.onNodeWithTag("week-day-pref-sheet").assertIsDisplayed()
         compose.onNodeWithTag("day-pref-long-SATURDAY").performScrollTo().assertIsDisplayed()
         compose.onNodeWithTag("week-day-pref-preview").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Longão: sábado (sem mudança)").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Treino forte: quinta-feira (sem mudança)").assertIsDisplayed()
-        compose.onNodeWithText("A semana já está assim.").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithTag("week-day-pref-apply").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithText("A semana já está assim.").assertIsDisplayed()
+        compose.onNodeWithTag("week-day-pref-apply").assertIsNotEnabled()
         compose.onNodeWithText("O app confirma a duração e o volume na sugestão.").assertIsDisplayed()
     }
 
@@ -260,7 +262,7 @@ class WeekDayPreferenceSheetTest {
         }
 
         compose.onNodeWithText("A semana já está assim.").assertDoesNotExist()
-        compose.onNodeWithTag("week-day-pref-apply").performScrollTo().assertIsEnabled()
+        compose.onNodeWithTag("week-day-pref-apply").assertIsEnabled()
     }
 
     @Test
@@ -281,7 +283,7 @@ class WeekDayPreferenceSheetTest {
         }
 
         compose.onNodeWithTag("day-pref-quality-FRIDAY").performScrollTo().performClick()
-        compose.onNodeWithTag("week-day-pref-apply").performScrollTo().assertIsEnabled()
+        compose.onNodeWithTag("week-day-pref-apply").assertIsEnabled()
         compose.onNodeWithTag("week-day-pref-apply").performClick()
 
         assertThat(submitted).isEqualTo(
@@ -308,14 +310,83 @@ class WeekDayPreferenceSheetTest {
             }
         }
 
-        compose.onNodeWithTag("week-day-pref-apply").performScrollTo().performClick()
+        compose.onNodeWithTag("week-day-pref-apply").performClick()
 
         assertThat(submitted).isNull()
-        compose.onNodeWithText("A semana já está assim.").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("A semana já está assim.").assertIsDisplayed()
     }
 
     @Test
-    fun `an adjacent pick shows an inline error without submitting`() {
+    fun `the long day is never offered for the strong session`() {
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                WeekDayPreferenceSheet(
+                    plan = weekPlan(),
+                    availabilityMinutes = availability,
+                    today = today,
+                    initialPreferences = currentWeekPreferences(weekPlan()),
+                    onDismiss = {},
+                    onSubmit = {},
+                )
+            }
+        }
+
+        compose.onNodeWithTag("day-pref-quality-SATURDAY").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithTag("day-pref-quality-FRIDAY").performScrollTo().assertIsNotEnabled()
+        val saturday = compose.onNodeWithTag("day-pref-quality-SATURDAY").fetchSemanticsNode()
+        assertThat(saturday.config[SemanticsProperties.ContentDescription])
+            .anyMatch { it.contains("dia do longão") }
+        val friday = compose.onNodeWithTag("day-pref-quality-FRIDAY").fetchSemanticsNode()
+        assertThat(friday.config[SemanticsProperties.ContentDescription])
+            .anyMatch { it.contains("ao lado do longão") }
+    }
+
+    @Test
+    fun `the strong day is never offered for the long run`() {
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                WeekDayPreferenceSheet(
+                    plan = weekPlan(),
+                    availabilityMinutes = availability,
+                    today = today,
+                    initialPreferences = currentWeekPreferences(weekPlan()),
+                    onDismiss = {},
+                    onSubmit = {},
+                )
+            }
+        }
+
+        compose.onNodeWithTag("day-pref-long-THURSDAY").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithTag("day-pref-long-FRIDAY").performScrollTo().assertIsNotEnabled()
+        val thursday = compose.onNodeWithTag("day-pref-long-THURSDAY").fetchSemanticsNode()
+        assertThat(thursday.config[SemanticsProperties.ContentDescription])
+            .anyMatch { it.contains("dia do forte") }
+        val friday = compose.onNodeWithTag("day-pref-long-FRIDAY").fetchSemanticsNode()
+        assertThat(friday.config[SemanticsProperties.ContentDescription])
+            .anyMatch { it.contains("ao lado do forte") }
+    }
+
+    @Test
+    fun `chips show free time instead of the current session`() {
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                WeekDayPreferenceSheet(
+                    plan = weekPlan(),
+                    availabilityMinutes = availability,
+                    today = today,
+                    initialPreferences = currentWeekPreferences(weekPlan()),
+                    onDismiss = {},
+                    onSubmit = {},
+                )
+            }
+        }
+
+        compose.onNodeWithTag("day-pref-long-SATURDAY").assertTextContains("Sáb · 90 min livres")
+        compose.onNodeWithTag("day-pref-long-SUNDAY").assertTextContains("Dom · 60 min livres")
+    }
+
+    @Test
+    fun `an invalid stale selection still errors without submitting`() {
         var submitted: SessionDayPreferences? = null
         compose.setContent {
             McTheme(darkTheme = true) {
@@ -323,16 +394,17 @@ class WeekDayPreferenceSheetTest {
                     plan = weekPlan(),
                     availabilityMinutes = availability,
                     today = today,
-                    initialPreferences = SessionDayPreferences(),
+                    initialPreferences = SessionDayPreferences(
+                        longRunDay = DayOfWeek.SATURDAY,
+                        qualityDays = setOf(DayOfWeek.SUNDAY),
+                    ),
                     onDismiss = {},
                     onSubmit = { submitted = it },
                 )
             }
         }
 
-        compose.onNodeWithTag("day-pref-long-SATURDAY").performScrollTo().performClick()
-        compose.onNodeWithTag("day-pref-quality-SUNDAY").performScrollTo().performClick()
-        compose.onNodeWithTag("week-day-pref-apply").performScrollTo().performClick()
+        compose.onNodeWithTag("week-day-pref-apply").performClick()
 
         compose.onNodeWithTag("day-pref-error").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText(
@@ -420,7 +492,7 @@ class WeekDayPreferenceSheetTest {
 
         val node = compose.onNodeWithTag("day-pref-quality-THURSDAY").fetchSemanticsNode()
         val descriptions = node.config[SemanticsProperties.ContentDescription]
-        assertThat(descriptions).anyMatch { it.contains("ao lado do treino de hoje") }
+        assertThat(descriptions).anyMatch { it.contains("ao lado de hoje") }
     }
 
     @Test

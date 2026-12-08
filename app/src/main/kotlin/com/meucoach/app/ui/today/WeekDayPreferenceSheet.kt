@@ -5,9 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -26,6 +24,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.meucoach.app.ui.common.DayPreferenceMode
 import com.meucoach.app.ui.common.DayPreferencePicker
+import com.meucoach.core.designsystem.component.McDivider
 import com.meucoach.core.designsystem.component.McPrimaryButton
 import com.meucoach.core.designsystem.component.McTextButton
 import com.meucoach.core.designsystem.theme.McTextStyles
@@ -66,11 +65,8 @@ internal fun currentWeekPreferences(plan: WeeklyPlan): SessionDayPreferences = S
         .toSet(),
 )
 
-internal fun weekSessionsByDay(plan: WeeklyPlan): Map<DayOfWeek, String> =
-    plan.sessions.associate { it.date.dayOfWeek to it.title }
-
 /**
- * Days the sheet disables with a spoken reason. Today and the past never move;
+ * Days the sheet disables with a visible reason. Today and the past never move;
  * the day after a strong/long today cannot take a strong session.
  */
 internal fun weekDisabledDays(plan: WeeklyPlan, today: LocalDate): Map<DayOfWeek, String> {
@@ -78,19 +74,49 @@ internal fun weekDisabledDays(plan: WeeklyPlan, today: LocalDate): Map<DayOfWeek
     DayOfWeek.entries.forEach { day ->
         val date = plan.weekStart.plusDays(day.value - 1L)
         if (date.isEqual(today)) {
-            disabled[day] = "o treino de hoje não muda"
+            disabled[day] = "é hoje"
         } else if (date.isBefore(today)) {
-            disabled[day] = "já passou nesta semana"
+            disabled[day] = "já passou"
         }
     }
     val todayType = plan.sessions.firstOrNull { it.date == today }?.type
     if (todayType == WorkoutType.QUALITY || todayType == WorkoutType.LONG) {
         val tomorrow = today.plusDays(1)
         if (!tomorrow.isAfter(plan.weekStart.plusDays(6))) {
-            disabled.putIfAbsent(tomorrow.dayOfWeek, "ao lado do treino de hoje")
+            disabled.putIfAbsent(tomorrow.dayOfWeek, "ao lado de hoje")
         }
     }
     return disabled
+}
+
+/**
+ * Group-specific reasons for the week sheet (UX-DIAS-02). The base past/today/
+ * tomorrow rules apply to both groups; then each group blocks the long/strong
+ * clash from the current selection, so the invalid pair is never tappable and
+ * the reason is visible on the chip.
+ */
+internal fun weekGroupDisabledReasons(
+    plan: WeeklyPlan,
+    today: LocalDate,
+    longRunDay: DayOfWeek?,
+    qualityDays: Set<DayOfWeek>,
+): Pair<Map<DayOfWeek, String>, Map<DayOfWeek, String>> {
+    val base = weekDisabledDays(plan, today)
+    val longDisabled = base.toMutableMap()
+    val qualityDisabled = base.toMutableMap()
+    if (longRunDay != null) {
+        qualityDisabled.putIfAbsent(longRunDay, "dia do longão")
+        DayOfWeek.entries.forEach { day ->
+            if (isAdjacentDay(day, longRunDay)) qualityDisabled.putIfAbsent(day, "ao lado do longão")
+        }
+    }
+    qualityDays.forEach { day ->
+        longDisabled.putIfAbsent(day, "dia do forte")
+        DayOfWeek.entries.forEach { other ->
+            if (isAdjacentDay(other, day)) longDisabled.putIfAbsent(other, "ao lado do forte")
+        }
+    }
+    return longDisabled to qualityDisabled
 }
 
 internal fun weekLongUnavailableMessage(plan: WeeklyPlan): String? {
@@ -224,8 +250,9 @@ fun WeekDayPreferenceSheet(
     var qualityDays by remember(initialPreferences) { mutableStateOf(initialPreferences.qualityDays) }
     var error by remember { mutableStateOf<String?>(null) }
 
-    val disabled = remember(plan, today) { weekDisabledDays(plan, today) }
-    val sessionsByDay = remember(plan) { weekSessionsByDay(plan) }
+    val (longDisabled, qualityDisabled) = remember(plan, today, longRunDay, qualityDays) {
+        weekGroupDisabledReasons(plan, today, longRunDay, qualityDays)
+    }
     val currentLong = remember(plan) { plan.sessions.firstOrNull { it.type == WorkoutType.LONG } }
     val currentQualities = remember(plan) { plan.sessions.filter { it.type == WorkoutType.QUALITY } }
     val current = remember(plan) { currentWeekPreferences(plan) }
@@ -251,133 +278,149 @@ fun WeekDayPreferenceSheet(
         sheetState = sheetState,
         containerColor = colors.surface,
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(start = 20.dp, end = 20.dp, bottom = 28.dp)
-                .testTag("week-day-pref-sheet"),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(
-                text = "Dias desta semana",
-                style = MaterialTheme.typography.headlineSmall,
-                color = colors.textPrimary,
-            )
-            Text(
-                text = "Vale só para esta semana. Para mudar o padrão, edite seus dias no perfil.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.textSecondary,
-            )
-            DayPreferencePicker(
-                availableMinutes = availabilityMinutes,
-                longRunDay = longRunDay,
-                qualityDays = qualityDays,
-                onLongRunDay = { day ->
-                    error = null
-                    longRunDay = day
-                },
-                onQualityDay = { day ->
-                    error = null
-                    qualityDays = if (day in qualityDays) {
-                        qualityDays - day
-                    } else if (qualityDays.size >= SessionDayPreferences.MAX_QUALITY_DAYS) {
-                        qualityDays
-                    } else {
-                        qualityDays + day
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 20.dp, end = 20.dp, bottom = 12.dp)
+                    .testTag("week-day-pref-sheet"),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = "Dias desta semana",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = colors.textPrimary,
+                )
+                Text(
+                    text = "Vale só para esta semana. Para mudar o padrão, edite seus dias no perfil. " +
+                        "Só aparecem os dias da sua disponibilidade.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.textSecondary,
+                )
+                Text(
+                    text = "Os minutos indicam o tempo livre no dia; a sessão pode ser mais curta.",
+                    style = McTextStyles.caption,
+                    color = colors.textTertiary,
+                )
+                DayPreferencePicker(
+                    availableMinutes = availabilityMinutes,
+                    longRunDay = longRunDay,
+                    qualityDays = qualityDays,
+                    onLongRunDay = { day ->
+                        error = null
+                        longRunDay = day
+                    },
+                    onQualityDay = { day ->
+                        error = null
+                        qualityDays = if (day in qualityDays) {
+                            qualityDays - day
+                        } else if (qualityDays.size >= SessionDayPreferences.MAX_QUALITY_DAYS) {
+                            qualityDays
+                        } else {
+                            qualityDays + day
+                        }
+                    },
+                    onClearLongRun = {
+                        error = null
+                        longRunDay = null
+                    },
+                    onClearQuality = {
+                        error = null
+                        qualityDays = emptySet()
+                    },
+                    error = error,
+                    mode = DayPreferenceMode.WEEK,
+                    longDisabledReasons = longDisabled,
+                    qualityDisabledReasons = qualityDisabled,
+                    longUnavailableMessage = longMessage,
+                    qualityUnavailableMessage = qualityMessage,
+                )
+                if (longMessage == null && qualityMessage == null) {
+                    Column(
+                        modifier = Modifier.testTag("week-day-pref-preview"),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        longPreviewLine(
+                            current = currentLong?.date?.dayOfWeek,
+                            currentDurationMin = currentLong?.durationMin,
+                            selected = longRunDay,
+                            availabilityMinutes = availabilityMinutes,
+                        )?.let { line ->
+                            Text(text = line, style = McTextStyles.caption, color = colors.textSecondary)
+                        }
+                        Text(
+                            text = qualityPreviewLine(
+                                current = currentQualities.map { it.date.dayOfWeek }.toSet(),
+                                selected = qualityDays,
+                            ),
+                            style = McTextStyles.caption,
+                            color = colors.textSecondary,
+                        )
+                        Text(
+                            text = "O app confirma a duração e o volume na sugestão.",
+                            style = McTextStyles.caption,
+                            color = colors.textTertiary,
+                        )
                     }
-                },
-                onClearLongRun = {
-                    error = null
-                    longRunDay = null
-                },
-                onClearQuality = {
-                    error = null
-                    qualityDays = emptySet()
-                },
-                sessionsByDay = sessionsByDay,
-                error = error,
-                mode = DayPreferenceMode.WEEK,
-                disabledDays = disabled.keys,
-                disabledReason = { disabled[it] },
-                longUnavailableMessage = longMessage,
-                qualityUnavailableMessage = qualityMessage,
-            )
-            if (longMessage == null && qualityMessage == null) {
-                Column(
-                    modifier = Modifier.testTag("week-day-pref-preview"),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    longPreviewLine(
-                        current = currentLong?.date?.dayOfWeek,
-                        currentDurationMin = currentLong?.durationMin,
-                        selected = longRunDay,
-                        availabilityMinutes = availabilityMinutes,
-                    )?.let { line ->
-                        Text(text = line, style = McTextStyles.caption, color = colors.textSecondary)
-                    }
+                }
+                if (volumeNote) {
                     Text(
-                        text = qualityPreviewLine(
-                            current = currentQualities.map { it.date.dayOfWeek }.toSet(),
-                            selected = qualityDays,
-                        ),
+                        text = "Esse dia tem mais tempo, mas o app não aumenta o volume no meio da semana. " +
+                            "A preferência vale para a próxima.",
                         style = McTextStyles.caption,
                         color = colors.textSecondary,
                     )
+                }
+            }
+            // Sticky actions: the primary and the dismissal stay visible while
+            // the two day lists scroll (UX-DIAS-01).
+            McDivider()
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 20.dp, end = 20.dp, top = 12.dp)
+                    .testTag("week-day-pref-actions"),
+            ) {
+                if (unchanged) {
                     Text(
-                        text = "O app confirma a duração e o volume na sugestão.",
+                        text = "A semana já está assim.",
                         style = McTextStyles.caption,
-                        color = colors.textTertiary,
+                        color = colors.textSecondary,
+                        modifier = Modifier.padding(bottom = 8.dp),
+                    )
+                }
+                McPrimaryButton(
+                    text = "Ver sugestão",
+                    onClick = {
+                        val failure = validateWeekSelection(
+                            longRunDay = longRunDay,
+                            qualityDays = qualityDays,
+                            availabilityMinutes = availabilityMinutes,
+                            plan = plan,
+                            today = today,
+                        )
+                        if (failure != null) {
+                            error = failure
+                        } else {
+                            onSubmit(SessionDayPreferences(longRunDay = longRunDay, qualityDays = qualityDays))
+                        }
+                    },
+                    enabled = !unchanged,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("week-day-pref-apply"),
+                )
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    McTextButton(
+                        text = "Cancelar",
+                        onClick = onDismiss,
+                        trailingArrow = false,
+                        contentColor = colors.textSecondary,
+                        modifier = Modifier.heightIn(min = 48.dp),
                     )
                 }
             }
-            if (volumeNote) {
-                Text(
-                    text = "Esse dia tem mais tempo, mas o app não aumenta o volume no meio da semana. " +
-                        "A preferência vale para a próxima.",
-                    style = McTextStyles.caption,
-                    color = colors.textSecondary,
-                )
-            }
-            if (unchanged) {
-                Text(
-                    text = "A semana já está assim.",
-                    style = McTextStyles.caption,
-                    color = colors.textSecondary,
-                )
-            }
-            Spacer(modifier = Modifier.height(6.dp))
-            McPrimaryButton(
-                text = "Ver sugestão",
-                onClick = {
-                    val failure = validateWeekSelection(
-                        longRunDay = longRunDay,
-                        qualityDays = qualityDays,
-                        availabilityMinutes = availabilityMinutes,
-                        plan = plan,
-                        today = today,
-                    )
-                    if (failure != null) {
-                        error = failure
-                    } else {
-                        onSubmit(SessionDayPreferences(longRunDay = longRunDay, qualityDays = qualityDays))
-                    }
-                },
-                enabled = !unchanged,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("week-day-pref-apply"),
-            )
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                McTextButton(
-                    text = "Cancelar",
-                    onClick = onDismiss,
-                    trailingArrow = false,
-                    contentColor = colors.textSecondary,
-                    modifier = Modifier.heightIn(min = 48.dp),
-                )
-            }
-            Spacer(modifier = Modifier.navigationBarsPadding())
         }
     }
 }

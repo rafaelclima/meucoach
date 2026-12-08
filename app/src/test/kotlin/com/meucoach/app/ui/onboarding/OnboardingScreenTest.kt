@@ -377,11 +377,11 @@ class OnboardingScreenTest {
         compose.onNodeWithTag("onboarding-list")
             .performScrollToNode(hasTestTag("day-pref-long-MONDAY"))
         compose.onNodeWithTag("day-pref-long-MONDAY").assertIsDisplayed()
-        compose.onNodeWithTag("day-pref-long-MONDAY").assertTextContains("Seg · 40 min")
+        compose.onNodeWithTag("day-pref-long-MONDAY").assertTextContains("Seg · 40 min livres")
         compose.onNodeWithTag("onboarding-list")
             .performScrollToNode(hasTestTag("day-pref-long-SATURDAY"))
         compose.onNodeWithTag("day-pref-long-SATURDAY").assertIsDisplayed()
-        compose.onNodeWithTag("day-pref-long-SATURDAY").assertTextContains("Sáb · 90 min")
+        compose.onNodeWithTag("day-pref-long-SATURDAY").assertTextContains("Sáb · 90 min livres")
         compose.onNodeWithTag("day-pref-long-TUESDAY").assertDoesNotExist()
         compose.onNodeWithTag("onboarding-list")
             .performScrollToNode(hasTestTag("day-pref-clear-long"))
@@ -526,12 +526,12 @@ class OnboardingScreenTest {
 
         compose.onNodeWithTag("onboarding-list")
             .performScrollToNode(hasTestTag("day-pref-long-SATURDAY"))
-        compose.onNodeWithContentDescription("Sábado, 90 minutos, selecionado para o longão")
+        compose.onNodeWithContentDescription("Sábado, 90 minutos livres, selecionado para o longão")
             .assertIsDisplayed()
         compose.onNodeWithTag("onboarding-list")
             .performScrollToNode(hasTestTag("day-pref-quality-MONDAY"))
         compose.onNodeWithContentDescription(
-            "Segunda-feira, 40 minutos, não selecionado para treino forte",
+            "Segunda-feira, 40 minutos livres, não selecionado para treino forte",
         ).assertIsDisplayed()
     }
 

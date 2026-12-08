@@ -219,6 +219,18 @@ class ContentVocabularyUiTest {
                 "Esse dia pode deixar a sessão longa mais curta; o app avisa.",
             ),
             CheckedText(
+                "$DAY_PREFERENCE_COPY [freeTime]",
+                "Os minutos indicam o tempo livre no dia; a sessão pode ser mais curta.",
+            ),
+            CheckedText(
+                "$DAY_PREFERENCE_COPY [shortLong]",
+                "Dias com menos de 30 min ficam de fora do longão.",
+            ),
+            CheckedText(
+                "$DAY_PREFERENCE_COPY [shortQuality]",
+                "Dias com menos de 25 min ficam de fora do treino forte.",
+            ),
+            CheckedText(
                 "$DAY_PREFERENCE_COPY [beginner]",
                 "No seu nível, a semana pode não ter treino forte; " +
                     "a preferência fica guardada para quando houver.",
@@ -261,7 +273,8 @@ class ContentVocabularyUiTest {
             ),
             CheckedText(
                 "$DAY_PREFERENCE_COPY [weekSubtitle]",
-                "Vale só para esta semana. Para mudar o padrão, edite seus dias no perfil.",
+                "Vale só para esta semana. Para mudar o padrão, edite seus dias no perfil. " +
+                    "Só aparecem os dias da sua disponibilidade.",
             ),
             CheckedText(
                 "$DAY_PREFERENCE_COPY [weekLongPreview]",

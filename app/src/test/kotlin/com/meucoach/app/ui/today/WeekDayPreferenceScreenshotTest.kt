@@ -84,29 +84,6 @@ class WeekDayPreferenceScreenshotTest {
         compose.onRoot().captureRoboImage("src/test/screenshots/week-day-preferences-disabled-dark.png")
     }
 
-    @Test
-    fun weekDayPreferencesErrorDark() {
-        compose.setContent {
-            McTheme(darkTheme = true) {
-                WeekDayPreferenceSheet(
-                    plan = weekPlan(),
-                    availabilityMinutes = availability,
-                    today = today,
-                    initialPreferences = SessionDayPreferences(),
-                    onDismiss = {},
-                    onSubmit = {},
-                )
-            }
-        }
-
-        compose.onNodeWithTag("day-pref-long-SATURDAY").performScrollTo().performClick()
-        compose.onNodeWithTag("day-pref-quality-SUNDAY").performScrollTo().performClick()
-        compose.onNodeWithTag("week-day-pref-apply").performScrollTo().performClick()
-        compose.onNodeWithTag("day-pref-error").performScrollTo()
-
-        compose.onRoot().captureRoboImage("src/test/screenshots/week-day-preferences-error-dark.png")
-    }
-
     private fun capture(darkTheme: Boolean, file: String, initial: SessionDayPreferences) {
         compose.setContent {
             McTheme(darkTheme = darkTheme) {

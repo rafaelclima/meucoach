@@ -64,7 +64,7 @@ class TodayScreenTest {
 
         compose.onNodeWithTag("week-day-pref-sheet").assertIsDisplayed()
         compose.onNodeWithTag("week-day-pref-preview").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithTag("week-day-pref-apply").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("week-day-pref-apply").assertIsDisplayed()
     }
 
     @Test
@@ -100,7 +100,7 @@ class TodayScreenTest {
         compose.onNodeWithTag("today-list").performScrollToNode(hasText("Ajustar dias"))
         compose.onNodeWithTag("plan-adjust-days").performClick()
         compose.onNodeWithTag("day-pref-long-SUNDAY").performScrollTo().performClick()
-        compose.onNodeWithTag("week-day-pref-apply").performScrollTo().performClick()
+        compose.onNodeWithTag("week-day-pref-apply").performClick()
 
         assertThat(submitted).containsExactly(
             SessionDayPreferences(
@@ -127,7 +127,7 @@ class TodayScreenTest {
 
         compose.onNodeWithTag("today-list").performScrollToNode(hasText("Ajustar dias"))
         compose.onNodeWithTag("plan-adjust-days").performClick()
-        compose.onNodeWithText("Cancelar").performScrollTo().performClick()
+        compose.onNodeWithText("Cancelar").performClick()
 
         assertThat(submitted).isEmpty()
         compose.onNodeWithTag("week-day-pref-sheet").assertDoesNotExist()

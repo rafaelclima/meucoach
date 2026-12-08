@@ -54,17 +54,16 @@ fun DayPreferencePicker(
     onClearLongRun: () -> Unit,
     onClearQuality: () -> Unit,
     modifier: Modifier = Modifier,
-    sessionsByDay: Map<DayOfWeek, String> = emptyMap(),
     error: String? = null,
     isBeginner: Boolean = false,
     mode: DayPreferenceMode = DayPreferenceMode.PROFILE,
     /**
-     * Week-only overrides (A4b). Days here stay disabled even when they meet
-     * the executable minimum; [disabledReason] feeds the TalkBack description.
-     * PROFILE callers keep the default empty set.
+     * Week-only overrides (A4b). The reason is shown on the chip and read by
+     * TalkBack. Each group has its own map because the long/strong clash is
+     * asymmetric. PROFILE callers keep the default empty maps.
      */
-    disabledDays: Set<DayOfWeek> = emptySet(),
-    disabledReason: (DayOfWeek) -> String? = { null },
+    longDisabledReasons: Map<DayOfWeek, String> = emptyMap(),
+    qualityDisabledReasons: Map<DayOfWeek, String> = emptyMap(),
     /**
      * Week-only group overrides (A4b). When non-null, the group shows the
      * message instead of chips (ex.: no quality planned this week). PROFILE
@@ -129,25 +128,26 @@ fun DayPreferencePicker(
                 )
                 longCandidates.forEach { day ->
                     val minutes = availableMinutes[day] ?: 0
-                    val overrideReason = disabledReason(day)?.takeIf { day in disabledDays }
+                    val overrideReason = longDisabledReasons[day]
                     val enabled = minutes >= SessionDayRules.MIN_LONG_MINUTES && overrideReason == null
                     val selected = day == longRunDay
                     val short = shortDayLabel(day)
-                    val session = sessionsByDay[day]
-                    val label = if (session != null) {
-                        "$short · $minutes min · $session"
+                    val label = if (overrideReason != null) {
+                        "$short · $overrideReason"
                     } else {
-                        "$short · $minutes min"
+                        "$short · $minutes min livres"
                     }
                     val full = fullDayLabel(day)
-                    val description = if (overrideReason != null) {
-                        "$full, $minutes minutos, não disponível, $overrideReason"
-                    } else if (!enabled) {
-                        "$full, $minutes minutos, não disponível para o longão, precisa de 30 min"
-                    } else if (selected) {
-                        "$full, $minutes minutos, selecionado para o longão"
-                    } else {
-                        "$full, $minutes minutos, não selecionado para o longão"
+                    val description = when {
+                        overrideReason != null ->
+                            "$full, $minutes minutos livres, não disponível, $overrideReason"
+
+                        !enabled ->
+                            "$full, $minutes minutos livres, não disponível para o longão, precisa de 30 min"
+
+                        selected -> "$full, $minutes minutos livres, selecionado para o longão"
+
+                        else -> "$full, $minutes minutos livres, não selecionado para o longão"
                     }
                     FilterChip(
                         selected = selected,
@@ -168,6 +168,13 @@ fun DayPreferencePicker(
             if (selectedMinutes != null && selectedMinutes in SessionDayRules.MIN_LONG_MINUTES..44) {
                 Text(
                     text = "Esse dia pode deixar a sessão longa mais curta; o app avisa.",
+                    style = McTextStyles.caption,
+                    color = colors.textTertiary,
+                )
+            }
+            if (longCandidates.any { (availableMinutes[it] ?: 0) < SessionDayRules.MIN_LONG_MINUTES }) {
+                Text(
+                    text = "Dias com menos de 30 min ficam de fora do longão.",
                     style = McTextStyles.caption,
                     color = colors.textTertiary,
                 )
@@ -224,33 +231,32 @@ fun DayPreferencePicker(
                 longCandidates.forEach { day ->
                     val minutes = availableMinutes[day] ?: 0
                     val meetsMinimum = minutes >= SessionDayRules.MIN_QUALITY_MINUTES
-                    val overrideReason = disabledReason(day)?.takeIf { day in disabledDays }
+                    val overrideReason = qualityDisabledReasons[day]
                     val selected = day in qualityDays
                     val fullSelection = qualityDays.size >= maxQuality && !selected
                     val enabled = meetsMinimum && !fullSelection && overrideReason == null
                     val short = shortDayLabel(day)
-                    val session = sessionsByDay[day]
-                    val label = if (session != null) {
-                        "$short · $minutes min · $session"
-                    } else {
-                        "$short · $minutes min"
+                    val label = when {
+                        overrideReason != null -> "$short · $overrideReason"
+                        fullSelection -> "$short · máx. 2 dias"
+                        else -> "$short · $minutes min livres"
                     }
                     val full = fullDayLabel(day)
                     val description = when {
                         overrideReason != null ->
-                            "$full, $minutes minutos, não disponível, $overrideReason"
+                            "$full, $minutes minutos livres, não disponível, $overrideReason"
 
                         !meetsMinimum ->
-                            "$full, $minutes minutos, não disponível para treino forte, precisa de 25 min"
+                            "$full, $minutes minutos livres, não disponível para treino forte, precisa de 25 min"
 
                         fullSelection ->
-                            "$full, $minutes minutos, não disponível, já escolheu 2 dias para treino forte"
+                            "$full, $minutes minutos livres, não disponível, já escolheu 2 dias para treino forte"
 
                         selected ->
-                            "$full, $minutes minutos, selecionado para treino forte"
+                            "$full, $minutes minutos livres, selecionado para treino forte"
 
                         else ->
-                            "$full, $minutes minutos, não selecionado para treino forte"
+                            "$full, $minutes minutos livres, não selecionado para treino forte"
                     }
                     FilterChip(
                         selected = selected,
@@ -266,6 +272,13 @@ fun DayPreferencePicker(
                         border = preferenceChipBorder(selected = selected),
                     )
                 }
+            }
+            if (longCandidates.any { (availableMinutes[it] ?: 0) < SessionDayRules.MIN_QUALITY_MINUTES }) {
+                Text(
+                    text = "Dias com menos de 25 min ficam de fora do treino forte.",
+                    style = McTextStyles.caption,
+                    color = colors.textTertiary,
+                )
             }
             if (isBeginner) {
                 Text(
