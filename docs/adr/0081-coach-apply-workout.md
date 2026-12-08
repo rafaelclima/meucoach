@@ -1,6 +1,6 @@
 # ADR 0081 — Coach: como aplicar o treino do dia
 
-**Status:** Aceito em 05/12/2026; F2a (domínio), F2b (fonte/fluxo/proxy) e F2c (card/CTA/testes funcionais) implementadas; 200%/TalkBack/goldens da F2c adiados por decisão do usuário 0; F2d pendente.
+**Status:** Aceito em 05/12/2026; F2a (domínio), F2b (fonte/fluxo/proxy), F2c (card/CTA/testes funcionais) e F2d (eval ao vivo 30/30 em 08/12/2026, com correção pack-aware no validador) implementadas; 200%/TalkBack/goldens da F2c adiados por decisão do usuário 0; validação no S24 com token pendente.
 **Data:** 2026-12-05
 **Escopo:** `core:domain` (modo `APPLY`, pacote `DAILY_PRESCRIPTION`, parser e validador), `app` (fonte, fluxo e card) e proxy (`SYSTEM_APPLY_WORKOUT`).
 **Relacionados:** ADR 0078 (leitura ampliada e `factsUsed`), ADR 0057 (perguntas de sessão), ADR 0023 (plano × prescrição), ADR 0033 (planejado × executado), ADR 0047 (estrutura executável).

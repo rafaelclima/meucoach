@@ -203,12 +203,20 @@ object CoachResponseValidator {
         forbiddenCodes: Set<String> = emptySet(),
         mode: CoachAnswerMode = CoachAnswerMode.CHAT,
         knownFactIds: Set<String> = emptySet(),
+        citedPackText: String? = null,
     ): CoachValidationResult {
         val prose = proseText(raw)
         val action = raw.suggestedAction?.trim()?.takeIf { it.isNotEmpty() }?.uppercase()
         val factsUsed = raw.factsUsed.map { it.trim() }.distinct()
-        val reason = validateContract(raw, prose, mode, action, factsUsed, knownFactIds)
-            ?: invalidReason(prose, allowed, forbiddenCodes)
+        val reason = validateContract(
+            raw,
+            prose,
+            mode,
+            action,
+            factsUsed,
+            knownFactIds,
+            PackContext(allowed, citedPackText),
+        ) ?: invalidReason(prose, allowed, forbiddenCodes)
         return if (reason != null) {
             CoachValidationResult.Invalid(reason)
         } else {
@@ -248,6 +256,9 @@ object CoachResponseValidator {
         forbiddenCodes = forbiddenCodes,
         mode = mode,
         knownFactIds = facts.map { it.id }.toSet(),
+        citedPackText = facts
+            .filter { it.id in raw.factsUsed.map(String::trim).toSet() }
+            .joinToString("\n") { it.text },
     )
 
     private fun citedAllowList(facts: List<CoachFactPack>): CoachNumberAllowList = CoachNumberAllowList(
@@ -260,6 +271,9 @@ object CoachResponseValidator {
         heartRates = facts.flatMap { it.numbers.heartRates }.toSet(),
     )
 
+    /** Numbers plus cited prose backing one free-answer verdict (F2d pack-aware APPLY). */
+    private data class PackContext(val allowed: CoachNumberAllowList, val citedPackText: String?)
+
     private fun validateContract(
         raw: CoachRawResponse,
         prose: String,
@@ -267,12 +281,13 @@ object CoachResponseValidator {
         action: String?,
         factsUsed: List<String>,
         knownFactIds: Set<String>,
+        packContext: PackContext,
     ): String? = listOfNotNull(
         requiredFieldsReason(raw),
         lengthReason(raw, mode),
         actionReason(action),
         factsReason(raw, prose, mode, factsUsed, knownFactIds),
-        analysisScopeReason(prose, mode),
+        analysisScopeReason(prose, mode, packContext),
     ).firstOrNull()
 
     private fun requiredFieldsReason(raw: CoachRawResponse): String? =
@@ -311,8 +326,12 @@ object CoachResponseValidator {
         ).firstOrNull()
     }
 
-    private fun analysisScopeReason(prose: String, mode: CoachAnswerMode): String? =
-        if (mode != CoachAnswerMode.CHAT) freeAnswerReason(normalizedKeywordForm(prose)) else null
+    private fun analysisScopeReason(prose: String, mode: CoachAnswerMode, packContext: PackContext): String? =
+        if (mode != CoachAnswerMode.CHAT) {
+            freeAnswerReason(normalizedKeywordForm(prose), mode, packContext)
+        } else {
+            null
+        }
 
     /**
      * Free-answer path of the validator (ADR 0056 §2.2, refined by ADR 0057
@@ -324,6 +343,13 @@ object CoachResponseValidator {
      * Medical/scope lexicon and memory promises are `Invalid`. Both paths share
      * the same typed number allow-list; free-answer only adds its
      * structural/medical rules. Analysis mode keeps the same guardrails.
+     *
+     * `APPLY` speaks about a known prescription in the imperative (the blessed
+     * prompt says "faça os blocos"), so the trigger is pack-aware there (F2d):
+     * a verb or structural token that echoes the cited pack prose is the model
+     * explaining the prescription, not inventing training. Bare numbers stay
+     * owned by the base coverage check. Without cited packs (`null`, e.g. the
+     * direct free-answer path) the legacy strict rule applies.
      */
     fun validateFreeAnswer(
         raw: CoachRawResponse,
@@ -331,11 +357,12 @@ object CoachResponseValidator {
         forbiddenCodes: Set<String> = emptySet(),
         mode: CoachAnswerMode = CoachAnswerMode.CHAT,
         knownFactIds: Set<String> = emptySet(),
+        citedPackText: String? = null,
     ): CoachValidationResult {
-        val base = validate(raw, allowed, forbiddenCodes, mode, knownFactIds)
+        val base = validate(raw, allowed, forbiddenCodes, mode, knownFactIds, citedPackText)
         if (base is CoachValidationResult.Invalid) return base
         val normalized = normalizedKeywordForm(proseText(raw))
-        val reason = freeAnswerReason(normalized) ?: return base
+        val reason = freeAnswerReason(normalized, mode, PackContext(allowed, citedPackText)) ?: return base
         return CoachValidationResult.Invalid(reason)
     }
 
@@ -366,12 +393,16 @@ object CoachResponseValidator {
         return null
     }
 
-    private fun freeAnswerReason(normalized: String): String? {
+    private fun freeAnswerReason(normalized: String, mode: CoachAnswerMode, packContext: PackContext): String? {
         val safetyGuidance = safetyStopPatterns.any { (_, pattern) -> pattern.containsMatchIn(normalized) } &&
             safetyReferralPatterns.any { (_, pattern) -> pattern.containsMatchIn(normalized) }
         val scopedTokens = if (safetyGuidance) strictMedicalTokens else medicalTokens
         val scopeHit = scopedTokens.firstOrNull { (_, pattern) -> pattern.containsMatchIn(normalized) }?.first
-        val prescriptionHit = prescriptionTrigger(normalized)
+        val prescriptionHit = prescriptionTrigger(
+            normalized,
+            mode,
+            packContext,
+        )
         val memoryPromise = memoryPromises.any { (_, pattern) -> pattern.containsMatchIn(normalized) }
         return when {
             scopeHit != null -> "Resposta fora do escopo do Coach (termo '$scopeHit')"
@@ -385,14 +416,33 @@ object CoachResponseValidator {
      * Names the prescription trigger for the log: the verb plus the
      * structural token or the bare number beside it. The detail never leaves
      * the device log — the card copy stays generic on purpose.
+     *
+     * With cited pack prose (`APPLY` via [validateWithFacts]), echoes are
+     * skipped: a structural token the briefing already uses ("descanso" on a
+     * rest day) describes the prescription instead of changing it, and a
+     * covered number is owned by the base coverage check. Without packs the
+     * legacy strict rule applies.
      */
-    private fun prescriptionTrigger(normalized: String): String? {
+    private fun prescriptionTrigger(normalized: String, mode: CoachAnswerMode, packContext: PackContext): String? {
         val verb = prescriptionVerbs.firstOrNull { (_, pattern) -> pattern.containsMatchIn(normalized) }?.first
             ?: return null
-        structuralTokens.firstOrNull { (_, pattern) -> pattern.containsMatchIn(normalized) }?.let { (token, _) ->
+        // Pack-aware APPLY only: echoes of the cited briefing describe the
+        // prescription instead of changing it. Every other path stays strict.
+        val applyPackText = packContext.citedPackText.takeIf { mode == CoachAnswerMode.APPLY }
+        val packEcho = applyPackText?.let(::normalizedKeywordForm).orEmpty()
+        val hasPackContext = applyPackText != null
+        structuralTokens.firstOrNull { (_, pattern) ->
+            pattern.containsMatchIn(normalized) &&
+                !(hasPackContext && pattern.containsMatchIn(packEcho))
+        }?.let { (token, _) ->
             return "verbo '$verb' + estrutura '$token'"
         }
-        findPrescriptionNumber(normalized)?.let { number ->
+        val uncovered = if (hasPackContext) {
+            uncoveredBareNumber(normalized, packContext.allowed)
+        } else {
+            findPrescriptionNumber(normalized)
+        }
+        uncovered?.let { number ->
             return "verbo '$verb' + número '$number'"
         }
         return null
@@ -412,8 +462,6 @@ object CoachResponseValidator {
                 typed.none { span -> match.range.first in span && match.range.last in span }
             }?.value
     }
-
-    private fun hasPrescriptionNumber(normalized: String): Boolean = findPrescriptionNumber(normalized) != null
 
     private fun typedRanges(text: String): List<IntRange> = buildList {
         CoachNumberPatterns.minutes.findAll(text).forEach { add(it.range) }

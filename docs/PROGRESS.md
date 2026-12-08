@@ -1,6 +1,31 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 07/12/2026 (sprite feminino por sexo do perfil; validação do direcional no aparelho OK)
+**Atualizado:** 08/12/2026 (Coach F2d parte 2: eval ao vivo 30/30 + correção pack-aware no validador; sprite feminino por sexo do perfil; correção do longão na véspera da prova e do replan no taper)
+
+## Sessão 2026-12-08 — Coach F2d parte 2: eval ao vivo + correção pack-aware (ADR 0081)
+
+**Objetivo:** rodar o `CoachF2dEvalTest` com token e fechar a F2d (a F1d rendeu 2 correções; era esperado o mesmo aqui).
+
+### Achado (primeira rodada: 20/30, 10 fallbacks, 0 falhas duras)
+
+- **9 APPLY barrados à toa:** o modelo repetia o briefing com fidelidade ("não troque por outro treino", "mantenha o descanso… reduza o ritmo") e o validador matava por co-ocorrência de verbo + palavra/estrutura no texto inteiro, sem olhar contexto — incluindo o "faça" que o próprio `SYSTEM_APPLY_WORKOUT` manda usar ("faça os blocos"). Prompt e validador se contradiziam. Mesma classe do falso positivo "frequência cardíaca" da F1d.
+- **1 CHAT (G16) barrado:** ao explicar fartlek, o modelo deu exemplo concreto ("1 min vivo e 2 min leve"); a guarda de durações não planejadas atuou como desenhada.
+
+### Concluído
+
+- **Validador pack-aware só em `APPLY` (CHAT intacto):** `validateWithFacts` passa o texto dos pacotes citados (`citedPackText`) até o `prescriptionTrigger`; verbo ou token estrutural que ecoa o pacote é explicação, não treino novo; número coberto continua owned pela checagem de base. Troca real ("troque a rodagem por descanso" em dia sem descanso) e número descoberto continuam morrendo — guardas preservadas e travadas em teste. KDoc revisada junto (doc acompanha código).
+- **Drive-by no mesmo arquivo:** removida `hasPrescriptionNumber` privada sem uso (era o `detekt` vermelho pré-existente do `check`); `validateContract` ganhava o 9º parâmetro e estourou `LongParameterList` — empacotado em `PackContext` interno em vez de suprimir.
+- **Testes:** `CoachFreeAnswerValidatorTest` +5 (2 aceites A04/A08-like, 2 guardas, 1 trava do CHAT estrito); 36/36 verdes. `PackContext` não mudou nenhuma assinatura pública (parâmetro opcional no fim).
+- **Segunda rodada: 30/30, 0 fallbacks, 0 falhas** (até o G16 passou — o modelo variou a redação). Melhor que a F1d (29/30 + 1 fallback).
+- **Gates:** `:core:domain:test`, `:core:domain:detekt`, `spotlessCheck` e suites coach do app verdes no worktree isolado `coach-f2d` (a árvore principal tinha replan não commitado; correção portada via patch e revalidada: 36/36).
+- **Docs:** esta seção + ROADMAP (F2d fechada) + revisão 2.19 no `DECISIONS` + status no ADR 0081.
+
+### Pendente
+
+- Commitar a correção (2 arquivos do validador + teste) — fica para decisão do usuário 0 junto do replan não commitado.
+- Validação no S24 com token (CTA, card, narrativa, offline, revogação, esteira) — parte física da F2d, com o usuário no aparelho.
+- Acessibilidade da F2c (200%/TalkBack/goldens), como antes.
+
 
 ## Sessão 2026-12-06 — Story: corredor animado sobre o trajeto (referência runcut)
 

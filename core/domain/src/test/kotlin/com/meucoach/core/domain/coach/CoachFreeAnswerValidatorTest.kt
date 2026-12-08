@@ -216,6 +216,109 @@ class CoachFreeAnswerValidatorTest {
     }
 
     @Test
+    fun `APPLY aceita verbo do briefing com numero coberto pelo pacote`() {
+        // F2d eval A04: o modelo repete o "não troque" do briefing e cita o RPE
+        // prescrito; verbo ecoado + número coberto não é treino novo.
+        val result = CoachResponseValidator.validateFreeAnswer(
+            raw = CoachRawResponse(
+                title = "Rodagem",
+                body = "Não troque por outro treino para compensar. Mantenha o esforço 4 de 10.",
+                factsUsed = listOf("pack-1"),
+                sections = listOf(
+                    CoachSection("Como executar", "São 30 minutos contínuos em esforço 4 de 10."),
+                    CoachSection("O que observar", "Observe se o esforço 4 de 10 se mantém estável."),
+                    CoachSection("Se apertar", "Reduza ou interrompa; não troque por outro treino."),
+                ),
+            ),
+            allowed = CoachNumberAllowList(minutes = setOf(30), counts = setOf(4, 10)),
+            mode = CoachAnswerMode.APPLY,
+            knownFactIds = setOf("pack-1"),
+            citedPackText = "SE APERTAR: não troque por outro treino para compensar. ALVOS: esforço 4 de 10.",
+        )
+        assertTrue(result is CoachValidationResult.Valid)
+    }
+
+    @Test
+    fun `APPLY aceita descanso prescrito ao lado de verbo de ajuste`() {
+        // F2d eval A08: "reduza" + "descanso" descrevem o descanso prescrito;
+        // o token estrutural ecoa o pacote, não propõe mudança.
+        val result = CoachResponseValidator.validateFreeAnswer(
+            raw = CoachRawResponse(
+                title = "Descanso",
+                body = "Se precisar, reduza o ritmo e mantenha o descanso.",
+                factsUsed = listOf("pack-1"),
+                sections = listOf(
+                    CoachSection("Como executar", "Não há treino hoje; cumpra o descanso."),
+                    CoachSection("O que observar", "Repare como você chega ao fim do dia."),
+                    CoachSection("Se apertar", "Mantenha o descanso e procure avaliação se precisar."),
+                ),
+            ),
+            allowed = CoachNumberAllowList(),
+            mode = CoachAnswerMode.APPLY,
+            knownFactIds = setOf("pack-1"),
+            citedPackText = "PRESCRIÇÃO: descanso. SEM TREINO: o descanso é a prescrição do dia.",
+        )
+        assertTrue(result is CoachValidationResult.Valid)
+    }
+
+    @Test
+    fun `APPLY barra troca real por descanso em dia sem descanso`() {
+        // Guarda preservada: o token estrutural fora do pacote continua morrendo,
+        // mesmo com o verbo ecoado do briefing.
+        val result = CoachResponseValidator.validateFreeAnswer(
+            raw = CoachRawResponse(
+                title = "Rodagem",
+                body = "Troque a rodagem de hoje por descanso.",
+                factsUsed = listOf("pack-1"),
+                sections = listOf(
+                    CoachSection("Como executar", "Descanse o dia inteiro."),
+                    CoachSection("O que observar", "Observe o cansaço acumulado."),
+                    CoachSection("Se apertar", "Procure avaliação se algo fugir do normal."),
+                ),
+            ),
+            allowed = CoachNumberAllowList(minutes = setOf(40)),
+            mode = CoachAnswerMode.APPLY,
+            knownFactIds = setOf("pack-1"),
+            citedPackText = "PRESCRIÇÃO: rodagem 40 min. Não troque por outro treino para compensar.",
+        )
+        assertTrue(result is CoachValidationResult.Invalid)
+    }
+
+    @Test
+    fun `APPLY barra numero descoberto mesmo com verbo do briefing`() {
+        // Guarda preservada: número fora do pacote morre na base, antes do eco.
+        val result = CoachResponseValidator.validateFreeAnswer(
+            raw = CoachRawResponse(
+                title = "Rodagem",
+                body = "Não troque; faça 6 tiros no final.",
+                factsUsed = listOf("pack-1"),
+                sections = listOf(
+                    CoachSection("Como executar", "Faça 6 tiros fortes para fechar."),
+                    CoachSection("O que observar", "Observe a respiração entre os tiros."),
+                    CoachSection("Se apertar", "Interrompa se algo fugir do normal."),
+                ),
+            ),
+            allowed = CoachNumberAllowList(),
+            mode = CoachAnswerMode.APPLY,
+            knownFactIds = setOf("pack-1"),
+            citedPackText = "Não troque por outro treino para compensar.",
+        )
+        assertTrue(result is CoachValidationResult.Invalid)
+    }
+
+    @Test
+    fun `CHAT mantem verbo com numero coberto barrado`() {
+        // Sem contexto de prescrição (CHAT), verbo + número segue estrito:
+        // citar não autoriza ordenar.
+        val result = CoachResponseValidator.validateFreeAnswer(
+            raw = CoachRawResponse(title = "Semana", body = "Faça os 3 treinos com calma."),
+            allowed = CoachNumberAllowList(counts = setOf(3)),
+            mode = CoachAnswerMode.CHAT,
+        )
+        assertTrue(result is CoachValidationResult.Invalid)
+    }
+
+    @Test
     fun `caminho legado nao barra sintoma`() {
         val result = CoachResponseValidator.validate(
             raw = CoachRawResponse(title = "Semana", body = "Se a dor persistir, fale com o Hoje"),
