@@ -82,6 +82,26 @@ class ReplanCopyTest {
         assertThat(ui.body).contains("dias preferidos").contains("disponibilidade")
     }
 
+    @Test
+    fun `day moved cause has its own headline and same-time body`() {
+        val ui = suggestion(
+            trigger = ReplanTrigger.USER_REQUEST,
+            causes = listOf(ReplanCause.DAY_MOVED),
+            intent = ReplanIntent(
+                sessionMove = com.meucoach.core.domain.replan.SessionMove(
+                    fromDate = LocalDate.of(2026, 11, 4),
+                    toDate = LocalDate.of(2026, 11, 3),
+                    targetMinutes = 40,
+                ),
+            ),
+        ).toUi(emptyList())
+
+        assertThat(ui.headline).isEqualTo("Mover o treino de dia?")
+        assertThat(ui.body).contains("mesmo tempo").contains("sem mexer no que já passou")
+        assertThat(ui.requestNote).contains("mover o treino").contains("mesmo tempo")
+        assertThat(ui.body).doesNotContain("motor")
+    }
+
     private fun suggestion(trigger: ReplanTrigger, causes: List<ReplanCause>, intent: ReplanIntent = ReplanIntent()) =
         ReplanSuggestion(
             weekStart = LocalDate.of(2026, 11, 2),

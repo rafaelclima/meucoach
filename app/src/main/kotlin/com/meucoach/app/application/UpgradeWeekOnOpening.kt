@@ -4,6 +4,7 @@ import com.meucoach.app.health.HealthSyncGate
 import com.meucoach.core.data.repository.PlanUpgradeOutcome
 import com.meucoach.core.data.repository.ReplanApplyOutcome
 import com.meucoach.core.data.repository.TrainingPlanRepository
+import com.meucoach.core.domain.prescription.SessionRelocator
 import com.meucoach.core.domain.prescription.WeeklyPlanGenerator
 import com.meucoach.core.domain.replan.DATA_INCOMPLETE_RULE_ID
 import com.meucoach.core.domain.replan.PlanReplanner
@@ -49,6 +50,11 @@ class UpgradeWeekOnOpening @Inject constructor(
         }
         val context = contexts.build(explicit = false) ?: return OpeningUpgradeResult.NoWeek
         val record = context.record
+        // A manual session move (R-PLAN-13) freezes the week for automatic
+        // upgrades: the user decides in an explicit replan.
+        if (SessionRelocator.MOVE_RULE_ID in record.plan.ruleIds) {
+            return OpeningUpgradeResult.NotNeeded
+        }
         val dataComplete = gate is HealthSyncGate.Ready
         val stale = record.plan.engineVersion != WeeklyPlanGenerator.ENGINE_VERSION
         val bornIncomplete = DATA_INCOMPLETE_RULE_ID in record.plan.ruleIds

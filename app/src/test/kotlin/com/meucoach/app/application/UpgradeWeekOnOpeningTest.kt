@@ -182,6 +182,21 @@ class UpgradeWeekOnOpeningTest {
         assertThat(upgrade(ready)).isEqualTo(OpeningUpgradeResult.NoWeek)
     }
 
+    @Test
+    fun `keeps a moved week without auto-upgrading the engine`(): Unit = runBlocking {
+        plans.saveWeek(
+            storedWeek(engineVersion = "weekly-plan-v6").copy(
+                ruleIds = listOf("R-PLAN-02", "R-PLAN-13"),
+            ),
+        )
+
+        val result = upgrade(ready)
+
+        assertThat(result).isEqualTo(OpeningUpgradeResult.NotNeeded)
+        assertThat(plans.getWeekRecord(weekStart)!!.version).isEqualTo(1)
+        assertThat(database.weeklyPlanRevisionDao().getAll()).isEmpty()
+    }
+
     private fun storedWeek(engineVersion: String): WeeklyPlan = replanPlan(
         sessions = listOf(
             easySession(today, durationMin = 40),

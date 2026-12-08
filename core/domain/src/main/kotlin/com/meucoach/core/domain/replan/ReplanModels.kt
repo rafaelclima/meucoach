@@ -79,6 +79,12 @@ enum class ReplanCause {
      * The persisted profile preference is untouched; the intent is the transport.
      */
     DAY_PREFERENCE_CHANGED,
+
+    /**
+     * The user moved one session to another day of the same week (R-PLAN-13).
+     * The persisted profile preference is untouched; the intent is the transport.
+     */
+    DAY_MOVED,
 }
 
 /**
@@ -105,6 +111,31 @@ data class TemporaryAvailability(val date: LocalDate, val minutes: Int) {
 }
 
 /**
+ * One explicit session move inside the same week (R-PLAN-13).
+ *
+ * [fromDate] is the session that leaves, [toDate] receives the exact same
+ * training (same type, title, duration, targets and structure). [targetMinutes]
+ * is required only when [toDate] is outside the persisted routine: the user
+ * confirms the same minutes as the origin, so the dose never changes.
+ */
+data class SessionMove(val fromDate: LocalDate, val toDate: LocalDate, val targetMinutes: Int? = null) {
+    init {
+        require(fromDate != toDate) { "Move must change the day" }
+        require(targetMinutes == null || targetMinutes in 1..MAX_MINUTES_PER_DAY) {
+            "Target minutes must be between 1 and $MAX_MINUTES_PER_DAY"
+        }
+    }
+
+    /** Stable canonical form for `ReplanIntent.canonical`. */
+    val canonical: String
+        get() = "from=$fromDate;to=$toDate;minutes=${targetMinutes?.toString() ?: "null"}"
+
+    private companion object {
+        const val MAX_MINUTES_PER_DAY = 1_440
+    }
+}
+
+/**
  * Explicit user intent for one evaluation (IA Coach 3.3-B). It is part of the
  * `inputsHash`, so a suggestion built from a different intent is stale at accept
  * time. An empty intent is the plain "replan my week" request.
@@ -114,11 +145,15 @@ data class TemporaryAvailability(val date: LocalDate, val minutes: Int) {
  * [dayPreferences] is the preference for this evaluation only:
  * `null` keeps the persisted profile preference, while an explicitly empty
  * [SessionDayPreferences] means "the app chooses this week" (R-PLAN-12).
+ *
+ * [sessionMove] moves one future session to another day of the same week with
+ * the exact same duration (R-PLAN-13). `null` means no move requested.
  */
 data class ReplanIntent(
     val temporaryAvailability: List<TemporaryAvailability> = emptyList(),
     val requestedMissedDate: LocalDate? = null,
     val dayPreferences: SessionDayPreferences? = null,
+    val sessionMove: SessionMove? = null,
 ) {
     init {
         require(temporaryAvailability.distinctBy { it.date }.size == temporaryAvailability.size) {
@@ -127,7 +162,8 @@ data class ReplanIntent(
     }
 
     val isEmpty: Boolean
-        get() = temporaryAvailability.isEmpty() && requestedMissedDate == null && dayPreferences == null
+        get() = temporaryAvailability.isEmpty() && requestedMissedDate == null && dayPreferences == null &&
+            sessionMove == null
 
     /** Stable canonical form used by `ReplanInputsHash`; order never depends on map iteration. */
     val canonical: String
@@ -137,8 +173,9 @@ data class ReplanIntent(
                 .joinToString(",") { "${it.date}:${it.minutes}" }
                 .ifEmpty { "null" }
             val preferences = dayPreferences?.canonical() ?: "null"
+            val move = sessionMove?.canonical ?: "null"
             return "temporary=$temporary;missed=" + (requestedMissedDate?.toString() ?: "null") +
-                ";dayPreferences=$preferences"
+                ";dayPreferences=$preferences;sessionMove=$move"
         }
 }
 

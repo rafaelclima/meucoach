@@ -19,6 +19,7 @@ import com.meucoach.core.domain.prescription.SessionStatus
 import com.meucoach.core.domain.replan.PlanUpgrade
 import com.meucoach.core.domain.replan.ReplanIntent
 import com.meucoach.core.domain.replan.ReplanTrigger
+import com.meucoach.core.domain.replan.SessionMove
 import com.meucoach.core.domain.replan.TemporaryAvailability
 import com.meucoach.core.model.SessionDayPreferences
 import com.meucoach.core.model.SessionDayRules
@@ -261,6 +262,62 @@ class ReplanController(
                 intent = ReplanIntent(dayPreferences = preferences),
             )
         }
+    }
+
+    /**
+     * Entry point for moving one session to another day of the same week
+     * (R-PLAN-13). The controller only pre-checks future dates and the exact
+     * duration for immediate feedback; `PlanReplanner.intentFailure` remains
+     * the authority. The move never writes the profile.
+     */
+    fun replanSessionMove(move: SessionMove) {
+        scope.launch {
+            val today = timeProvider.currentDate()
+            val weekStart = today.weekStart()
+            val profile = profiles.getProfile()
+            val reason = if (profile == null) {
+                "Ainda não há um perfil para ajustar a semana."
+            } else {
+                sessionMoveFailure(
+                    move = move,
+                    profile = profile,
+                    today = today,
+                    weekStart = weekStart,
+                )
+            }
+            if (reason != null) {
+                mutableState.update { it.copy(message = reason) }
+                return@launch
+            }
+            dismissIntent()
+            runEvaluation(
+                explicit = true,
+                intent = ReplanIntent(sessionMove = move),
+            )
+        }
+    }
+
+    private fun sessionMoveFailure(
+        move: SessionMove,
+        profile: com.meucoach.core.model.AthleteProfile,
+        today: LocalDate,
+        weekStart: LocalDate,
+    ): String? {
+        val weekEnd = weekStart.plusDays(6)
+        if (move.fromDate !in weekStart..weekEnd || move.toDate !in weekStart..weekEnd) {
+            return "Só é possível mover dentro da mesma semana."
+        }
+        if (!move.fromDate.isAfter(today) || !move.toDate.isAfter(today)) {
+            return "Só é possível mover treinos futuros desta semana."
+        }
+        // Exact duration comes from the stored week; the controller only knows
+        // the availability fit. The replanner validates the same minutes.
+        val availability = profile.weeklyAvailability.minutesByDay
+        val destAvailable = availability[move.toDate.dayOfWeek]
+        if (destAvailable == null && move.targetMinutes == null) {
+            return "Fora da rotina, confirme o mesmo tempo do treino para esse dia."
+        }
+        return null
     }
 
     private fun dayPreferencesFailure(

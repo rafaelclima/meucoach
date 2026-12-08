@@ -192,6 +192,56 @@ class TodayScreenTest {
         compose.onNodeWithTag("plan-replan").assertIsDisplayed()
     }
 
+    @Test
+    fun `future sessions offer moving the training to another day`() {
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                TodayScreen(
+                    onDemoAction = {},
+                    state = demoTodayUiState(today).copy(plan = planWithFuture()),
+                    availabilityMinutes = availability,
+                    onDayPreferences = {},
+                    onMoveSession = { _, _, _ -> },
+                )
+            }
+        }
+
+        val thursday = today.plusDays(1)
+        compose.onNodeWithTag("today-list").performScrollToNode(hasText("Mudar de dia"))
+        compose.onNodeWithTag("plan-move-$thursday").assertIsDisplayed()
+        compose.onNodeWithTag("plan-move-$today").assertDoesNotExist()
+    }
+
+    @Test
+    fun `submitting the move sheet forwards the exact duration and closes`() {
+        val submitted = mutableListOf<Triple<LocalDate, LocalDate, Int?>>()
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                TodayScreen(
+                    onDemoAction = {},
+                    state = demoTodayUiState(today).copy(plan = planWithFuture()),
+                    availabilityMinutes = availability,
+                    onDayPreferences = {},
+                    onMoveSession = { from, to, target -> submitted += Triple(from, to, target) },
+                )
+            }
+        }
+
+        val thursday = today.plusDays(1)
+        val friday = today.plusDays(2)
+        compose.onNodeWithTag("today-list").performScrollToNode(hasText("Mudar de dia"))
+        compose.onNodeWithTag("plan-move-$thursday").performClick()
+
+        compose.onNodeWithTag("move-session-sheet").assertIsDisplayed()
+        compose.onNodeWithTag("move-session-dest-$friday").performScrollTo().performClick()
+        compose.onNodeWithTag("move-session-apply").performScrollTo().performClick()
+
+        assertThat(submitted).hasSize(1)
+        assertThat(submitted.single().first).isEqualTo(thursday)
+        assertThat(submitted.single().second).isEqualTo(friday)
+        compose.onNodeWithTag("move-session-sheet").assertDoesNotExist()
+    }
+
     private fun planWithFuture(): WeeklyPlan {
         val weekStart = today.minusDays(today.dayOfWeek.value - 1L)
         return WeeklyPlan(

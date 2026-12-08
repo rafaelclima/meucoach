@@ -53,6 +53,7 @@ import com.meucoach.core.domain.prescription.RecoveryWindow
 import com.meucoach.core.domain.prescription.SessionClosureReason
 import com.meucoach.core.domain.prescription.SessionCompletionRules
 import com.meucoach.core.domain.prescription.SessionMatcher
+import com.meucoach.core.domain.prescription.SessionRelocator
 import com.meucoach.core.domain.prescription.SessionStatus
 import com.meucoach.core.domain.prescription.SessionSwapper
 import com.meucoach.core.domain.prescription.SessionTitleUpgrades
@@ -561,11 +562,14 @@ class TodayViewModel @Inject constructor(
     /**
      * Cheap opening filter for the automatic upgrade (ADR 0048 §2.1–§2.2).
      * The use case re-checks the same conditions against the rebuilt context;
-     * this only avoids waking it on weeks that cannot need it.
+     * this only avoids waking it on weeks that cannot need it. A week with a
+     * manual session move (R-PLAN-13) never auto-upgrades: the user decides.
      */
-    private fun openingUpgradeDue(stored: WeeklyPlan, gate: HealthSyncGate): Boolean =
-        stored.engineVersion != WeeklyPlanGenerator.ENGINE_VERSION ||
+    private fun openingUpgradeDue(stored: WeeklyPlan, gate: HealthSyncGate): Boolean {
+        if (SessionRelocator.MOVE_RULE_ID in stored.ruleIds) return false
+        return stored.engineVersion != WeeklyPlanGenerator.ENGINE_VERSION ||
             (DATA_INCOMPLETE_RULE_ID in stored.ruleIds && gate is HealthSyncGate.Ready)
+    }
 
     private suspend fun closeBlockedSessionIfNeeded(
         plan: WeeklyPlan?,
@@ -832,6 +836,15 @@ fun TodayRoute(
         onReplaceWithActivity = viewModel::replaceManualWithActivity,
         onSkipSession = viewModel::skipSession,
         onSwapSession = { first, second -> viewModel.swapSession(first, second, state.today) },
+        onMoveSession = { from, to, targetMinutes ->
+            replanViewModel.replanSessionMove(
+                com.meucoach.core.domain.replan.SessionMove(
+                    fromDate = from,
+                    toDate = to,
+                    targetMinutes = targetMinutes,
+                ),
+            )
+        },
         onCompleteRace = viewModel::completeRaceEvent,
         onCancelRace = viewModel::cancelRaceEvent,
         onNoShowRace = viewModel::noShowRaceEvent,

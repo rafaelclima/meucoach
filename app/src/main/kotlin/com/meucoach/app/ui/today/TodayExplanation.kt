@@ -202,6 +202,7 @@ internal fun buildPlanExplanation(plan: WeeklyPlan): TodayExplanationUi {
     val used = buildList {
         add("Sua disponibilidade semanal")
         if ("R-PLAN-12" in plan.ruleIds) add("Seus dias preferidos")
+        if ("R-PLAN-13" in plan.ruleIds) add("Treino movido de dia")
         add("Sua prontidão quando a semana foi montada")
         if (plan.qualityCount >= 2) add("Histórico de conclusão da semana anterior")
         if ("R-PLAN-04" in plan.ruleIds || "R-PLAN-05" in plan.ruleIds) {

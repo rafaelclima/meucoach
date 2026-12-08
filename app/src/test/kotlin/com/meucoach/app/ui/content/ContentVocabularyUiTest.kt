@@ -336,8 +336,57 @@ class ContentVocabularyUiTest {
                 "$DAY_PREFERENCE_COPY [weekOutside]",
                 "Um dos dias não faz parte da sua disponibilidade.",
             ),
+            CheckedText(
+                "$MOVE_COPY [title]",
+                "Mudar treino de dia",
+            ),
+            CheckedText(
+                "$MOVE_COPY [subtitle]",
+                "Vale só para esta semana. O treino mantém o mesmo tempo.",
+            ),
+            CheckedText(
+                "$MOVE_COPY [apply]",
+                "Ver sugestão",
+            ),
+            CheckedText(
+                "$MOVE_COPY [previewNote]",
+                "O app confirma o dia e o volume na sugestão.",
+            ),
+            CheckedText(
+                "$MOVE_COPY [headline]",
+                "Mover o treino de dia?",
+            ),
+            CheckedText(
+                "$MOVE_COPY [body]",
+                "O treino vai para o novo dia com o mesmo tempo, sem aumentar a carga e sem mexer no que já passou.",
+            ),
+            CheckedText(
+                "$MOVE_COPY [usedData]",
+                "Treino movido de dia",
+            ),
+            CheckedText(
+                "$MOVE_COPY [hint]",
+                "Escolha um dia acima para continuar.",
+            ),
+            CheckedText(
+                "$MOVE_COPY [race]",
+                "Semana de prova: o app pode recusar treino forte ou longão.",
+            ),
+            CheckedText(
+                "$MOVE_COPY [outside]",
+                "vai usar 20 min",
+            ),
+            CheckedText(
+                "$MOVE_COPY [dayLine]",
+                "Quinta-feira · 40 min livres",
+            ),
+            CheckedText(
+                "$MOVE_COPY [currentLine]",
+                "Atual: Tempo · 25 min",
+            ),
         )
         UiVocabularyGate.assertClean(texts, DAY_PREFERENCE_COPY)
+        UiVocabularyGate.assertClean(texts.filter { it.origin.startsWith(MOVE_COPY) }, MOVE_COPY)
     }
 
     @Test
@@ -942,6 +991,7 @@ class ContentVocabularyUiTest {
         const val READINESS_LABELS = "app/src/main/kotlin/com/meucoach/app/ui/common/ReadinessLabels.kt"
         const val PROFILE_LABELS = "app/src/main/kotlin/com/meucoach/app/ui/profile/ProfileLabels.kt"
         const val DAY_PREFERENCE_COPY = "app/src/main/kotlin/com/meucoach/app/ui/common/DayPreferencePicker.kt"
+        const val MOVE_COPY = "app/src/main/kotlin/com/meucoach/app/ui/today/MoveSessionSheet.kt"
         const val COACH_NEXT_LABELS = "app/src/main/kotlin/com/meucoach/app/ui/coach/CoachNextLabels.kt"
         const val RACE_PREDICTION_BLOCK = "app/src/main/kotlin/com/meucoach/app/ui/common/RacePredictionBlock.kt"
         const val WEEKLY_REVIEW_FORMAT = "app/src/main/kotlin/com/meucoach/app/ui/review/WeeklyReviewFormat.kt"

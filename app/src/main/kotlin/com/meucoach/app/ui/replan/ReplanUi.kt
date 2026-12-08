@@ -84,28 +84,44 @@ internal fun ReplanSuggestion.toUi(changes: List<ReplanChange>): ReplanSuggestio
 )
 
 private fun ReplanSuggestion.requestNote(): String? {
-    if (intent.temporaryAvailability.isNotEmpty()) {
-        val entries = intent.temporaryAvailability.sortedBy { it.date }
-        if (entries.size == 1) {
-            val entry = entries.single()
-            return if (entry.isRemoved) {
-                "Você indicou que não pode treinar em " +
-                    "${formatWeekday(entry.date)} (${formatDate(entry.date)})."
-            } else {
-                "Você indicou ${entry.minutes} min para " +
-                    "${formatWeekday(entry.date)} (${formatDate(entry.date)})."
-            }
-        }
-        val detail = entries.joinToString(" · ") { entry ->
-            val amount = if (entry.isRemoved) "sem treino" else "${entry.minutes} min"
-            "${formatWeekday(entry.date)} (${formatDate(entry.date)}): $amount"
-        }
-        return "Você indicou: $detail."
+    val missed = intent.requestedMissedDate
+    return when {
+        intent.temporaryAvailability.isNotEmpty() -> temporaryRequestNote()
+
+        missed != null ->
+            "Você indicou o treino de ${formatWeekday(missed)} " +
+                "(${formatDate(missed)}) como perdido."
+
+        intent.sessionMove != null -> moveRequestNote()
+
+        else -> null
     }
-    intent.requestedMissedDate?.let { date ->
-        return "Você indicou o treino de ${formatWeekday(date)} (${formatDate(date)}) como perdido."
+}
+
+private fun ReplanSuggestion.temporaryRequestNote(): String {
+    val entries = intent.temporaryAvailability.sortedBy { it.date }
+    if (entries.size == 1) {
+        val entry = entries.single()
+        return if (entry.isRemoved) {
+            "Você indicou que não pode treinar em " +
+                "${formatWeekday(entry.date)} (${formatDate(entry.date)})."
+        } else {
+            "Você indicou ${entry.minutes} min para " +
+                "${formatWeekday(entry.date)} (${formatDate(entry.date)})."
+        }
     }
-    return null
+    val detail = entries.joinToString(" · ") { entry ->
+        val amount = if (entry.isRemoved) "sem treino" else "${entry.minutes} min"
+        "${formatWeekday(entry.date)} (${formatDate(entry.date)}): $amount"
+    }
+    return "Você indicou: $detail."
+}
+
+private fun ReplanSuggestion.moveRequestNote(): String {
+    val move = requireNotNull(intent.sessionMove) { "Move note requires a session move" }
+    return "Você pediu para mover o treino de " +
+        "${formatWeekday(move.fromDate)} (${formatDate(move.fromDate)}) para " +
+        "${formatWeekday(move.toDate)} (${formatDate(move.toDate)}) com o mesmo tempo."
 }
 
 private fun ReplanSuggestion.headline(): String = when {
@@ -117,6 +133,8 @@ private fun ReplanSuggestion.headline(): String = when {
         "Deixar o app escolher esta semana?"
 
     causes == listOf(ReplanCause.DAY_PREFERENCE_CHANGED) -> "Ajustar os dias desta semana?"
+
+    causes == listOf(ReplanCause.DAY_MOVED) -> "Mover o treino de dia?"
 
     causes.size > 1 -> "Vale ajustar o resto da semana?"
 
@@ -152,6 +170,9 @@ private fun ReplanSuggestion.body(): String = when {
     causes == listOf(ReplanCause.DAY_PREFERENCE_CHANGED) ->
         "As próximas semanas já usam sua preferência. Posso reorganizar só os próximos dias desta, " +
             "sem aumentar a carga e sem mexer no que já passou."
+
+    causes == listOf(ReplanCause.DAY_MOVED) ->
+        "O treino vai para o novo dia com o mesmo tempo, sem aumentar a carga e sem mexer no que já passou."
 
     causes.size > 1 -> {
         "Mais de um motivo motivou a revisão: ${causes.joinToString(" e ") { it.label() }}. " +
@@ -201,6 +222,7 @@ private fun ReplanCause.label(): String = when (this) {
     ReplanCause.ENGINE_UPGRADE -> "nova versão do plano"
     ReplanCause.TEMPORARY_AVAILABILITY -> "tempo reduzido"
     ReplanCause.DAY_PREFERENCE_CHANGED -> "dias preferidos"
+    ReplanCause.DAY_MOVED -> "treino movido de dia"
 }
 
 internal fun ReplanChange.toUi(): ReplanChangeUi = ReplanChangeUi(

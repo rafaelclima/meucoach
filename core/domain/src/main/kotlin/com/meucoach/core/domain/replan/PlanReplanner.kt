@@ -6,6 +6,7 @@ import com.meucoach.core.domain.prescription.MesoCycle
 import com.meucoach.core.domain.prescription.PlannedSession
 import com.meucoach.core.domain.prescription.PrescriptionTargets
 import com.meucoach.core.domain.prescription.QualityKind
+import com.meucoach.core.domain.prescription.SessionRelocator
 import com.meucoach.core.domain.prescription.SessionStatus
 import com.meucoach.core.domain.prescription.VolumeReference
 import com.meucoach.core.domain.prescription.VolumeReferenceBuilder
@@ -111,6 +112,10 @@ class PlanReplanner(private val generator: WeeklyPlanGenerator = WeeklyPlanGener
                 input,
                 availabilityHash,
             )
+        }
+
+        if (intent.sessionMove != null) {
+            return evaluateMove(input, availabilityHash)
         }
 
         val generated = generator.generate(
@@ -231,6 +236,96 @@ class PlanReplanner(private val generator: WeeklyPlanGenerator = WeeklyPlanGener
         )
     }
 
+    /**
+     * Explicit move of one future session to another day of the same week
+     * (R-PLAN-13). The content travels with the exact same duration; the origin
+     * becomes rest and the destination opt-in outside the routine is allowed
+     * with confirmed minutes. The merged week still passes spacing, volume and
+     * race/recovery validation; today, past and `DONE`/`CLOSED` stay untouched.
+     */
+    private fun evaluateMove(input: ReplanInput, availabilityHash: String): ReplanResult {
+        val move = requireNotNull(input.intent.sessionMove) { "Move intent must be present" }
+        val relocated = when (val result = SessionRelocator.relocate(input.currentPlan, move.fromDate, move.toDate)) {
+            is SessionRelocator.RelocateResult.Rejected -> return noChange(result.reason, input, availabilityHash)
+            is SessionRelocator.RelocateResult.Applied -> result.sessions
+        }
+        val raceDates = input.eventDates + listOfNotNull(input.race?.targetDate)
+        val preserved = input.currentPlan.sessions.filter {
+            !it.date.isAfter(input.today) || it.status != SessionStatus.PLANNED
+        }
+        val preservedDates = preserved.map { it.date }.toSet()
+        val candidateFuture = relocated.filter {
+            it.date.isAfter(input.today) &&
+                it.date !in preservedDates &&
+                it.date !in raceDates
+        }
+        val candidateSessions = (preserved + candidateFuture).sortedBy { it.date }
+        val currentFuture = input.currentPlan.sessions.filter { it.date.isAfter(input.today) }
+
+        mergedMoveFailure(candidateSessions, candidateFuture, currentFuture, input)?.let { reason ->
+            return noChange(reason, input, availabilityHash)
+        }
+
+        val causes = listOf(ReplanCause.DAY_MOVED)
+        val trigger = activeTrigger(causes)
+        val rationale = "Você moveu o treino de ${move.fromDate} para ${move.toDate} com o mesmo tempo. " +
+            "O restante da semana foi reorganizado sem repor carga."
+        val candidate = WeeklyPlan(
+            weekStart = input.currentPlan.weekStart,
+            sessions = candidateSessions,
+            weeklyMinutes = candidateSessions.sumOf { it.durationMin ?: 0 },
+            longRunMinutes = candidateSessions.firstOrNull { it.type == WorkoutType.LONG }?.durationMin,
+            qualityCount = candidateSessions.count { it.type == WorkoutType.QUALITY },
+            rationale = rationale,
+            confidence = input.currentPlan.confidence,
+            ruleIds = (input.currentPlan.ruleIds + SessionRelocator.MOVE_RULE_ID).distinct(),
+            evidenceIds = input.currentPlan.evidenceIds,
+            createdOn = input.currentPlan.createdOn,
+        )
+        return ReplanResult.Suggest(
+            suggestion = ReplanSuggestion(
+                weekStart = candidate.weekStart,
+                trigger = trigger,
+                causes = causes,
+                missedTrainableCount = 0,
+                expectedVersion = input.currentVersion,
+                expectedInputsHash = inputsHash(input),
+                expectedAvailabilityHash = input.currentAvailabilityHash,
+                availabilityHash = availabilityHash,
+                expectedFingerprintVersion = input.planningFingerprint.version,
+                expectedFingerprint = input.planningFingerprint.hash,
+                profileSnapshot = input.planningFingerprint.snapshot,
+                expectedTemporalContextHash = input.temporalContextHash,
+                rationale = rationale,
+                ruleIds = (input.currentPlan.ruleIds + SessionRelocator.MOVE_RULE_ID).distinct(),
+                evidenceIds = input.currentPlan.evidenceIds,
+                confidence = candidate.confidence,
+                recoveryEventId = input.recovery?.race?.eventId,
+                intent = input.intent,
+            ),
+            candidate = candidate,
+        )
+    }
+
+    private fun mergedMoveFailure(
+        candidateSessions: List<PlannedSession>,
+        candidateFuture: List<PlannedSession>,
+        currentFuture: List<PlannedSession>,
+        input: ReplanInput,
+    ): String? {
+        validationFailure(candidateSessions, candidateFuture, input)?.let { return it }
+        ceilingFailure(
+            currentFuture = currentFuture,
+            candidateFuture = candidateFuture,
+            experience = input.profile.experience,
+            allowStructuralLongChange = false,
+        )?.let { return it }
+        if (sameProjection(currentFuture, candidateFuture)) {
+            return "O resto da semana já está como deveria; nada a sugerir."
+        }
+        return null
+    }
+
     private fun noChange(reason: String, input: ReplanInput, availabilityHash: String): ReplanResult.NoChange =
         ReplanResult.NoChange(
             reason = reason,
@@ -287,6 +382,7 @@ class PlanReplanner(private val generator: WeeklyPlanGenerator = WeeklyPlanGener
     private fun intentFailure(input: ReplanInput, effectiveAvailability: Map<DayOfWeek, Int>): String? {
         temporaryAvailabilityFailure(input)?.let { return it }
         dayPreferenceFailure(input.intent.dayPreferences, effectiveAvailability)?.let { return it }
+        sessionMoveFailure(input, effectiveAvailability)?.let { return it }
         val requestedMissed = input.intent.requestedMissedDate
         return when {
             requestedMissed == null -> null
@@ -342,6 +438,16 @@ class PlanReplanner(private val generator: WeeklyPlanGenerator = WeeklyPlanGener
         }
     }
 
+    /**
+     * A session move keeps the exact duration: the destination must hold the
+     * same minutes. Inside the routine the persisted availability must fit;
+     * outside the routine the user confirms the same minutes for this week
+     * only (`targetMinutes`). Combining a move with another intent is rejected
+     * so one explicit request stays auditable.
+     */
+    private fun sessionMoveFailure(input: ReplanInput, availability: Map<DayOfWeek, Int>): String? =
+        SessionMoveValidator.failure(input, availability)
+
     /** Validates the whole merged week: only executed sessions and the new future constrain it. */
     private fun validationFailure(
         sessions: List<PlannedSession>,
@@ -391,11 +497,25 @@ class PlanReplanner(private val generator: WeeklyPlanGenerator = WeeklyPlanGener
         }
         // A temporary availability must still be a day the athlete has; deriving
         // it here keeps the validation signature (and detekt baseline) stable.
+        // A session move may target a day outside the routine with confirmed
+        // minutes for this week only (R-PLAN-13); that date is explicitly allowed.
+        val allowedOutside = input.intent.sessionMove
+            ?.takeIf { it.toDate.dayOfWeek !in input.profile.weeklyAvailability.minutesByDay }
+            ?.let { setOf(it.toDate) }
+            .orEmpty()
+        return availabilityFailure(future, input, allowedOutside)
+    }
+
+    private fun availabilityFailure(
+        future: List<PlannedSession>,
+        input: ReplanInput,
+        allowedOutside: Set<LocalDate>,
+    ): String? {
         val availableDays = input.profile
             .withTemporaryAvailability(input.intent.temporaryAvailability)
             .weeklyAvailability.minutesByDay.keys
         future.forEach { session ->
-            if (session.date.dayOfWeek !in availableDays) {
+            if (session.date.dayOfWeek !in availableDays && session.date !in allowedOutside) {
                 return "Dia sem disponibilidade no futuro; revise sua semana."
             }
         }
@@ -493,6 +613,9 @@ class PlanReplanner(private val generator: WeeklyPlanGenerator = WeeklyPlanGener
         // preference may have changed or not.
         ReplanCause.DAY_PREFERENCE_CHANGED in causes -> ReplanTrigger.USER_REQUEST
 
+        // Moving one session to another day is also a direct request.
+        ReplanCause.DAY_MOVED in causes -> ReplanTrigger.USER_REQUEST
+
         ReplanCause.PROFILE_CHANGED in causes ||
             ReplanCause.TIMEZONE_CONTEXT_CHANGED in causes -> ReplanTrigger.PROFILE_CHANGED
 
@@ -508,59 +631,68 @@ class PlanReplanner(private val generator: WeeklyPlanGenerator = WeeklyPlanGener
         causes: List<ReplanCause>,
         missedCount: Int,
         intent: ReplanIntent,
-    ): String {
-        val temporary = intent.temporaryAvailability.sortedBy { it.date }
-        val requestedMissed = intent.requestedMissedDate
-        return when {
-            causes.size == 1 && temporary.isNotEmpty() -> temporaryRationale(temporary)
+    ): String = singleCauseRationale(causes, intent) ?: triggerRationale(trigger, causes, missedCount)
 
-            causes.size == 1 && intent.dayPreferences != null -> dayPreferencesRationale(intent.dayPreferences)
-
-            causes.size == 1 && requestedMissed != null ->
-                "Você indicou o treino de $requestedMissed como perdido. " +
-                    "O restante da semana foi reorganizado sem repor carga."
-
-            causes.size > 1 -> {
+    private fun singleCauseRationale(causes: List<ReplanCause>, intent: ReplanIntent): String? {
+        if (causes.size != 1) {
+            return if (causes.size > 1) {
                 val labels = causes.joinToString(" e ") { it.label() }
                 "Mais de um motivo motivou a revisão: $labels. " +
                     "O restante da semana foi reorganizado sem repor carga."
-            }
-
-            else -> when (trigger) {
-                ReplanTrigger.ENGINE_UPGRADE ->
-                    "Nova versão do plano disponível. " +
-                        "O restante da semana foi regenerado sem repor treinos perdidos."
-
-                ReplanTrigger.DATA_READY ->
-                    "Os dados da sincronização chegaram. " +
-                        "A semana foi reavaliada com os dados disponíveis, sem repor treinos perdidos."
-
-                ReplanTrigger.USER_REQUEST ->
-                    "Revisão pedida por você. O restante da semana foi reorganizado sem repor treinos perdidos."
-
-                ReplanTrigger.PROFILE_CHANGED -> when {
-                    ReplanCause.TIMEZONE_CONTEXT_CHANGED in causes &&
-                        ReplanCause.PROFILE_CHANGED !in causes ->
-                        "Seu fuso mudou. O restante da semana foi reorganizado sem aumentar a carga."
-
-                    else ->
-                        "Seu perfil de planejamento mudou. " +
-                            "O restante da semana foi reorganizado sem aumentar a carga."
-                }
-
-                ReplanTrigger.MISSED_SESSIONS ->
-                    "Treinos elegíveis sem conclusão: $missedCount. " +
-                        "O restante da semana foi reorganizado sem repor carga."
-
-                ReplanTrigger.RACE_COMPLETED ->
-                    "A prova foi concluída. O restante da semana foi encurtado para a recuperação, " +
-                        "sem treino forte, sem repor carga e sem mexer no que já passou."
-
-                ReplanTrigger.AVAILABILITY_CHANGED ->
-                    "Sua disponibilidade mudou. O restante da semana foi reorganizado sem aumentar a carga."
+            } else {
+                null
             }
         }
+        val temporary = intent.temporaryAvailability.sortedBy { it.date }
+        return when {
+            temporary.isNotEmpty() -> temporaryRationale(temporary)
+
+            intent.dayPreferences != null -> dayPreferencesRationale(intent.dayPreferences)
+
+            intent.sessionMove != null -> dayMoveRationale(intent.sessionMove)
+
+            intent.requestedMissedDate != null ->
+                "Você indicou o treino de ${intent.requestedMissedDate} como perdido. " +
+                    "O restante da semana foi reorganizado sem repor carga."
+
+            else -> null
+        }
     }
+
+    private fun triggerRationale(trigger: ReplanTrigger, causes: List<ReplanCause>, missedCount: Int): String =
+        when (trigger) {
+            ReplanTrigger.ENGINE_UPGRADE ->
+                "Nova versão do plano disponível. " +
+                    "O restante da semana foi regenerado sem repor treinos perdidos."
+
+            ReplanTrigger.DATA_READY ->
+                "Os dados da sincronização chegaram. " +
+                    "A semana foi reavaliada com os dados disponíveis, sem repor treinos perdidos."
+
+            ReplanTrigger.USER_REQUEST ->
+                "Revisão pedida por você. O restante da semana foi reorganizado sem repor treinos perdidos."
+
+            ReplanTrigger.PROFILE_CHANGED -> when {
+                ReplanCause.TIMEZONE_CONTEXT_CHANGED in causes &&
+                    ReplanCause.PROFILE_CHANGED !in causes ->
+                    "Seu fuso mudou. O restante da semana foi reorganizado sem aumentar a carga."
+
+                else ->
+                    "Seu perfil de planejamento mudou. " +
+                        "O restante da semana foi reorganizado sem aumentar a carga."
+            }
+
+            ReplanTrigger.MISSED_SESSIONS ->
+                "Treinos elegíveis sem conclusão: $missedCount. " +
+                    "O restante da semana foi reorganizado sem repor carga."
+
+            ReplanTrigger.RACE_COMPLETED ->
+                "A prova foi concluída. O restante da semana foi encurtado para a recuperação, " +
+                    "sem treino forte, sem repor carga e sem mexer no que já passou."
+
+            ReplanTrigger.AVAILABILITY_CHANGED ->
+                "Sua disponibilidade mudou. O restante da semana foi reorganizado sem aumentar a carga."
+        }
 
     private fun temporaryRationale(entries: List<TemporaryAvailability>): String {
         if (entries.size == 1) {
@@ -587,6 +719,10 @@ class PlanReplanner(private val generator: WeeklyPlanGenerator = WeeklyPlanGener
         "Você ajustou os dias preferidos desta semana. " +
             "O restante desta semana foi reorganizado nos mesmos limites, sem repor carga."
     }
+
+    private fun dayMoveRationale(move: SessionMove): String =
+        "Você moveu o treino de ${move.fromDate} para ${move.toDate} com o mesmo tempo. " +
+            "O restante da semana foi reorganizado sem repor carga."
 
     companion object {
         /**
@@ -637,6 +773,7 @@ private fun ReplanCause.label(): String = when (this) {
     ReplanCause.ENGINE_UPGRADE -> "nova versão do plano"
     ReplanCause.TEMPORARY_AVAILABILITY -> "tempo reduzido"
     ReplanCause.DAY_PREFERENCE_CHANGED -> "dias preferidos"
+    ReplanCause.DAY_MOVED -> "treino movido de dia"
 }
 
 /** Effective profile for generation only; the persisted profile keeps the baseline. */

@@ -307,6 +307,39 @@ class ReplanViewModelTest {
     }
 
     @Test
+    fun `session move evaluates with the exact duration`(): Unit = runBlocking {
+        seedWithoutMissed()
+
+        viewModel.replanSessionMove(
+            com.meucoach.core.domain.replan.SessionMove(
+                fromDate = REPLAN_WEEK_START.plusDays(4),
+                toDate = REPLAN_WEEK_START.plusDays(3),
+                targetMinutes = 30,
+            ),
+        )
+        val state = awaitSuggestion()
+
+        assertThat(state.suggestion?.causes).containsExactly(ReplanCause.DAY_MOVED)
+        assertThat(state.suggestion?.headline).isEqualTo("Mover o treino de dia?")
+        assertThat(state.suggestion?.requestNote).contains("mesmo tempo")
+    }
+
+    @Test
+    fun `an invalid session move is refused before evaluation`(): Unit = runBlocking {
+        seedWithoutMissed()
+
+        viewModel.replanSessionMove(
+            com.meucoach.core.domain.replan.SessionMove(
+                fromDate = REPLAN_WEEK_START,
+                toDate = REPLAN_WEEK_START.plusDays(4),
+            ),
+        )
+        assertThat(awaitMessage()).contains("futuros")
+
+        assertThat(viewModel.uiState.value.suggestion).isNull()
+    }
+
+    @Test
     fun `an explicit stored evaluation bypasses a suppressed automatic path`(): Unit = runBlocking {
         seed()
         viewModel.suppress()

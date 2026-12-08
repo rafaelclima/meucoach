@@ -1702,7 +1702,9 @@ class PlanReplannerTest {
 
     @Test
     fun `empty temporary intent keeps the canonical form with day preferences`() {
-        assertThat(ReplanIntent().canonical).isEqualTo("temporary=null;missed=null;dayPreferences=null")
+        assertThat(ReplanIntent().canonical).isEqualTo(
+            "temporary=null;missed=null;dayPreferences=null;sessionMove=null",
+        )
     }
 
     @Test
@@ -1979,7 +1981,9 @@ class PlanReplannerTest {
             ),
         )
 
-        assertThat(base.intent.canonical).isEqualTo("temporary=null;missed=null;dayPreferences=null")
+        assertThat(base.intent.canonical).isEqualTo(
+            "temporary=null;missed=null;dayPreferences=null;sessionMove=null",
+        )
         assertThat(ReplanIntent(dayPreferences = SessionDayPreferences()).isEmpty).isFalse()
         assertThat(PlanReplanner.inputsHash(base)).isNotEqualTo(PlanReplanner.inputsHash(inWeek))
         assertThat(PlanReplanner.inputsHash(base)).isNotEqualTo(PlanReplanner.inputsHash(persisted))

@@ -126,6 +126,7 @@ fun TodayScreen(
     onReplaceWithActivity: (LocalDate, String) -> Unit = { _, _ -> },
     onSkipSession: (LocalDate, String) -> Unit = { _, _ -> },
     onSwapSession: (LocalDate, LocalDate) -> Unit = { _, _ -> },
+    onMoveSession: (LocalDate, LocalDate, Int?) -> Unit = { _, _, _ -> },
     onCompleteRace: (String?) -> Unit = {},
     onCancelRace: () -> Unit = {},
     onNoShowRace: () -> Unit = {},
@@ -149,6 +150,7 @@ fun TodayScreen(
     var changesOpen by remember { mutableStateOf(false) }
     var explanationSource by remember { mutableStateOf<ExplanationSource?>(null) }
     var dayPrefOpen by remember { mutableStateOf(false) }
+    var moveFrom by remember { mutableStateOf<LocalDate?>(null) }
     var briefingOpen by remember { mutableStateOf(false) }
     var cycleOpen by remember { mutableStateOf(false) }
     var weatherHourlyOpen by remember { mutableStateOf(false) }
@@ -281,6 +283,7 @@ fun TodayScreen(
                     onExplain = { openExplanation(ExplanationSource.PLAN) },
                     onReplan = onReplanRequest,
                     onAdjustDays = { dayPrefOpen = true },
+                    onMoveRequest = { moveFrom = it },
                     onShowChanges = { changesOpen = true },
                     cycleOverview = state.cycleOverview,
                     onCycleClick = { cycleOpen = true },
@@ -423,6 +426,25 @@ fun TodayScreen(
             )
         } else {
             dayPrefOpen = false
+        }
+    }
+    moveFrom?.let { fromDate ->
+        val weekPlan = state.plan
+        if (weekPlan != null) {
+            MoveSessionSheet(
+                plan = weekPlan,
+                fromDate = fromDate,
+                availabilityMinutes = availabilityMinutes,
+                today = today,
+                eventDates = state.eventDates,
+                onDismiss = { moveFrom = null },
+                onSubmit = { toDate, targetMinutes ->
+                    moveFrom = null
+                    onMoveSession(fromDate, toDate, targetMinutes)
+                },
+            )
+        } else {
+            moveFrom = null
         }
     }
     if (changesOpen) {
@@ -1760,6 +1782,7 @@ private fun PlanWeekCard(
     onExplain: () -> Unit,
     onReplan: () -> Unit,
     onAdjustDays: () -> Unit = {},
+    onMoveRequest: (LocalDate) -> Unit = {},
     onShowChanges: () -> Unit,
     cycleOverview: com.meucoach.core.domain.cycle.CycleOverview? = null,
     onCycleClick: () -> Unit = {},
@@ -2061,6 +2084,20 @@ private fun PlanWeekCard(
                             trailingArrow = false,
                             enabled = prescription?.isRest != true,
                             modifier = Modifier.heightIn(min = 48.dp).testTag("plan-skip-${session.date}"),
+                        )
+                    }
+                }
+                if (canMoveSession(session.date, session.status, session.type, today, eventDates)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        McTextButton(
+                            text = "Mudar de dia",
+                            onClick = { onMoveRequest(session.date) },
+                            trailingArrow = false,
+                            contentColor = colors.textSecondary,
+                            modifier = Modifier.heightIn(min = 48.dp).testTag("plan-move-${session.date}"),
                         )
                     }
                 }
@@ -2885,6 +2922,15 @@ private fun formatPlanDay(date: LocalDate): String {
     val label = date.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, PLAN_LOCALE)
     return label.replaceFirstChar { it.uppercaseChar() }.trimEnd('.')
 }
+
+internal fun canMoveSession(
+    date: LocalDate,
+    status: SessionStatus,
+    type: WorkoutType,
+    today: LocalDate,
+    eventDates: Set<LocalDate>,
+): Boolean = date.isAfter(today) && status == SessionStatus.PLANNED &&
+    type != WorkoutType.REST && date !in eventDates
 
 private val RECOVERY_DATE: java.time.format.DateTimeFormatter =
     java.time.format.DateTimeFormatter.ofPattern("dd/MM")

@@ -96,6 +96,15 @@ class TodayExplanationPlanTest {
         assertThat(withoutPreference.usedData).doesNotContain("Seus dias preferidos")
     }
 
+    @Test
+    fun `a plan with R-PLAN-13 lists the moved training as used data`() {
+        val withMove = buildPlanExplanation(plan(ruleIds = listOf("R-PLAN-13")))
+        val withoutMove = buildPlanExplanation(plan(ruleIds = listOf("R-PLAN-02")))
+
+        assertThat(withMove.usedData).contains("Treino movido de dia")
+        assertThat(withoutMove.usedData).doesNotContain("Treino movido de dia")
+    }
+
     private fun plan(ruleIds: List<String>, confidence: DataConfidence = DataConfidence.MEDIUM) = WeeklyPlan(
         weekStart = LocalDate.of(2026, 11, 2),
         sessions = listOf(
