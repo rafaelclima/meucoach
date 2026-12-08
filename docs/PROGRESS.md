@@ -57,15 +57,19 @@
 - **Testes:** `DailyPrescriptionEngineTest` +2 (taper ⇒ REST; fora do taper ⇒ fácil 60) e `GetTodayPrescriptionTest` +1 (plano sem sessão hoje + prova em 13 dias ⇒ REST). Versão v11 atualizada nas asserções.
 - **Gates:** `:core:domain:test` (1586), `:app:testDebugUnitTest` e `:app:assembleDebug` verdes; `spotlessCheck` verde.
 
+### Validado no aparelho — item 2 (S24, 07/12/2026)
+
+- Build `daily-prescription-v11` instalado às 22:46; o Hoje de 07/12 virou **Descanso** (`NO_PLAN`, v11), substituindo a Rodagem 60 v10.
+- A semana começa na quarta: qua 09/12 20, qui 10/12 25, sáb 12/12 30 (75 min). Segunda fica descanso porque o replan protege o dia corrente (ADR 0028); terça, por não estar na disponibilidade e estar no taper.
+- O comportamento confirma a regra: o fallback não soma 60 min ao plano de 75.
+
 ### Pendente
 
-- Instalar o novo APK (`daily-prescription-v11`) no S24 e confirmar que o Hoje de 07/12 vira **Descanso** (o plano segue qua/qui/sáb) e que 08/12 também fica descanso (sem disponibilidade + taper).
 - Validar no aparelho a **prévia da semana da prova** (gerada no domingo 13/12 ou na abertura de segunda 14/12): não deve haver longão no sábado 19/12. O teste de domínio já cobre o cenário.
 
 ### Próximo
 
-1. Instalar e validar o `NO_PLAN` no taper no aparelho.
-2. Validar a prévia da semana da prova no aparelho (domingo/segunda).
+1. Validar a prévia da semana da prova no aparelho (domingo/segunda).
 
 
 ## Sessão 2026-12-06 — Story: corredor animado sobre o trajeto (referência runcut)
