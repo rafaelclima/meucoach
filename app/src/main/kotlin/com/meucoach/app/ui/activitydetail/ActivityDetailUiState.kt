@@ -14,6 +14,7 @@ import com.meucoach.core.domain.story.StoryPlan
 import com.meucoach.core.domain.story.StoryRecipe
 import com.meucoach.core.domain.story.StoryVerdict
 import com.meucoach.core.domain.zones.HrZoneDistribution
+import com.meucoach.core.model.Sex
 
 /**
  * Payload for the foreground 3D replay renderer. Kept as a small, serializable
@@ -178,6 +179,11 @@ data class ActivityDetailUiState(
     val storyIntroSeen: Boolean = true,
     /** Profile photo used by the story pin and the closing badge. */
     val avatar: Bitmap? = null,
+    /**
+     * Athlete sex driving the story runner sprite (`null` keeps the default
+     * sheet; only `FEMALE` switches the art).
+     */
+    val sex: Sex? = null,
     /** Private coach reading, shown on this screen and never in the video. */
     val coachVerdict: StoryVerdict? = null,
     /** Planned × executed reading (FR-010); null while loading or without an activity. */

@@ -184,10 +184,11 @@ class CanvasStoryVideoExporter @Inject constructor(
         val directory = File(context.cacheDir, "stories").apply { mkdirs() }
         val stamp = System.currentTimeMillis()
         val output = File(directory, StoryFileNames.video(renderJob.plan, stamp))
+        val profile = runCatching { profiles.getProfile() }.getOrNull()
         val avatar = runCatching {
-            profiles.getProfile()?.avatarPath?.let { photos.load(it, maxSize = 256) }
+            profile?.avatarPath?.let { photos.load(it, maxSize = 256) }
         }.getOrNull()
-        val sprites = runCatching { StoryRunnerSprites.loadFromAssets(context) }.getOrNull()
+        val sprites = runCatching { StoryRunnerSprites.loadFromAssets(context, profile?.sex) }.getOrNull()
         return try {
             encode(renderJob, maps, output, cancelled, onProgress, avatar, sprites)
             val cover = runCatching {

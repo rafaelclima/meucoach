@@ -400,6 +400,7 @@ internal fun ActivityDetailContent(
         StoryStudioSheet(
             state = state.storyStudio,
             avatar = state.avatar,
+            sex = state.sex,
             introSeen = state.storyIntroSeen,
             onDismiss = storyActions.onClose,
             onDismissIntro = storyActions.onDismissIntro,

@@ -1,6 +1,6 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 06/12/2026 (sprite direcional de 4 linhas — costas/frente/perfil — escolhe a linha pelo bearing da rota, sem girar a arte; arte nova do usuário 0)
+**Atualizado:** 07/12/2026 (sprite feminino por sexo do perfil; validação do direcional no aparelho OK)
 
 ## Sessão 2026-12-06 — Story: corredor animado sobre o trajeto (referência runcut)
 
@@ -43,11 +43,20 @@
 
 ### Pendente
 
-- Validar no aparelho a arte nova (story AERIAL + CHASE com sprite direcional).
+- ~~Validar no aparelho a arte nova (story AERIAL + CHASE com sprite direcional)~~ — validado pelo usuário 0 em 07/12/2026, tudo funcionando.
+
+### Sprite feminino por sexo do perfil (07/12/2026, arte nova do usuário 0)
+
+- **Arte:** 3 pranchas femininas do Gemini (`~/Downloads/gemini_fem_{costas,frente,lado}.jpg`, 1584×672, 6 quadros, rabo de cavalo, regata lima). Montagem com o mesmo pipeline em `/tmp/opencode/sheetbuild_fem`: floodfill 4 cantos (fuzz 8%), split pelos gaps — o `lado` feminino tem 2 pares que se tocam, cortados nos mínimos de densidade (x=284 e x=791, colunas com ~11–16 px opacos) — janela comum 400×600 com pés em `FEET_AT=596` e âncora na cabeça (spread 0–0,5 px; o rabo de cavalo não oscilou a âncora), 2 fragmentos vizinhos de 6–12 px removidos por componentes conectados (<40 px), perfil espelhado na linha 3. Tira final 576×576 quantizada para 256 cores: `app/src/main/assets/story/runner_sheet_female.png` (232 KB).
+- **Seleção:** `StoryRunnerSprites.assetPathFor(sex)`: só `FEMALE` pega a tira feminina; `MALE`/`OTHER`/`UNSPECIFIED`/`null` mantêm a atual (dado ausente não muda a tela). `loadFromAssets(context, sex = null)` com default preserva todos os chamadores antigos.
+- **Fiação:** `CanvasStoryVideoExporter` e `StoryReplayExporter` leem `profiles.getProfile()?.sex` (já injetavam o `ProfileRepository`) e passam para o loader — cobre vídeo, capa e CHASE. Preview do Studio: `sex` novo em `ActivityDetailUiState` (do perfil no `init` do ViewModel) → `StoryStudioSheet` → `StoryStudioContent` → `StoryPreviewCard` (`remember(context, sex)`).
+- **Testes:** `StoryRunnerSpritesTest` +3 (`assetPathFor` para os 5 casos, tira feminina carrega com 4 linhas, quadro feminino difere do masculino na mesma linha com perna opaca). Goldens existentes intactos (default masculino): `verifyRoborazzi` verde sem regravar.
+- **Gates:** story + activitydetail verdes, `verifyRoborazziDebug`, `:app:detekt`, `spotlessCheck`, `:app:assembleDebug` verdes.
+- **Validado no aparelho (08/12/2026):** troca por sexo confirmada pelo usuário 0 — sem regressão no masculino.
 
 ### Próximo
 
-1. Validar no aparelho (`install.sh`, gerar story de uma corrida com GPS).
+1. ~~Validar no aparelho (`install.sh`, gerar story de uma corrida com GPS)~~ — feito (direcional em 07/12, troca por sexo em 08/12).
 2. F2d: eval com token + validação do card no aparelho (frente paralela, intocada).
 
 ## Sessão 2026-12-06 — Emenda ADR 0081: fallback do “Como aplicar” no aparelho

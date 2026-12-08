@@ -180,6 +180,7 @@ class ActivityDetailViewModel @Inject constructor(
                     },
                     storyIntroSeen = storyIntro.seen(),
                     avatar = avatar,
+                    sex = profile?.sex,
                     coachVerdict = plan?.verdict,
                     comparison = comparison,
                     storyStudio = it.storyStudio.copy(

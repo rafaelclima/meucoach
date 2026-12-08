@@ -7,6 +7,7 @@ import android.graphics.Color
 import android.graphics.Typeface
 import androidx.test.core.app.ApplicationProvider
 import com.meucoach.app.story.StoryPalette
+import com.meucoach.core.model.Sex
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -183,6 +184,62 @@ class StoryRunnerSpritesTest {
             assertThat(sprites.rows).isEqualTo(StoryRunnerSprites.DIRECTION_COUNT)
         } finally {
             sprites?.recycle()
+        }
+    }
+
+    @Test
+    fun `asset path keeps the default sheet unless the sex is female`() {
+        assertThat(StoryRunnerSprites.assetPathFor(null))
+            .isEqualTo(StoryRunnerSprites.ASSET_PATH)
+        assertThat(StoryRunnerSprites.assetPathFor(Sex.MALE))
+            .isEqualTo(StoryRunnerSprites.ASSET_PATH)
+        assertThat(StoryRunnerSprites.assetPathFor(Sex.OTHER))
+            .isEqualTo(StoryRunnerSprites.ASSET_PATH)
+        assertThat(StoryRunnerSprites.assetPathFor(Sex.UNSPECIFIED))
+            .isEqualTo(StoryRunnerSprites.ASSET_PATH)
+        assertThat(StoryRunnerSprites.assetPathFor(Sex.FEMALE))
+            .isEqualTo(StoryRunnerSprites.ASSET_PATH_FEMALE)
+    }
+
+    @Test
+    fun `female bundled sheet loads from assets`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val sprites = StoryRunnerSprites.loadFromAssets(context, Sex.FEMALE)
+        try {
+            assertThat(sprites).isNotNull()
+            assertThat(sprites!!.size).isEqualTo(StoryRunnerSprites.FRAME_COUNT)
+            assertThat(sprites.rows).isEqualTo(StoryRunnerSprites.DIRECTION_COUNT)
+        } finally {
+            sprites?.recycle()
+        }
+    }
+
+    @Test
+    fun `female sheet draws a full four-direction sprite`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val male = checkNotNull(StoryRunnerSprites.loadFromAssets(context))
+        val female = checkNotNull(StoryRunnerSprites.loadFromAssets(context, Sex.FEMALE))
+        try {
+            // Same contract, different art: the female pixels must differ
+            // from the male ones on the same frame and row.
+            val maleBitmap = Bitmap.createBitmap(400, 400, Bitmap.Config.ARGB_8888)
+            val femaleBitmap = Bitmap.createBitmap(400, 400, Bitmap.Config.ARGB_8888)
+            try {
+                male.drawFrame(Canvas(maleBitmap), 0, 0, 200f, 300f, 1f)
+                female.drawFrame(Canvas(femaleBitmap), 0, 0, 200f, 300f, 1f)
+                assertThat(femaleBitmap.getPixel(200, 228))
+                    .describedAs("female back view differs from male")
+                    .isNotEqualTo(maleBitmap.getPixel(200, 228))
+                assertThat(femaleBitmap.getPixel(200, 290))
+                    .describedAs("female frame has an opaque lower leg")
+                    .isNotEqualTo(Color.TRANSPARENT)
+            } finally {
+                maleBitmap.recycle()
+                femaleBitmap.recycle()
+            }
+        } finally {
+            male.recycle()
+            female.recycle()
         }
     }
 

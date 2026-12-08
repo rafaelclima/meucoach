@@ -7,6 +7,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
+import com.meucoach.core.model.Sex
 
 /**
  * Sprite strip for the story runner marker (runcut-style replay).
@@ -23,7 +24,8 @@ import android.graphics.RectF
  * [rowFor] picks one from the screen-space bearing; a single-row sheet
  * clamps every direction to the back view, so the art can land in stages.
  *
- * Art spec for the designer (`app/src/main/assets/story/runner_sheet.png`):
+ * Art spec for the designer (`app/src/main/assets/story/runner_sheet.png`,
+ * female variant `runner_sheet_female.png`):
  * - PNG with transparency, 6 frames per row (stride cycle), rows stacked:
  *   back, front, profile-right, profile-left (left may be the mirrored
  *   profile baked in at assembly).
@@ -89,6 +91,16 @@ class StoryRunnerSprites private constructor(
         /** Asset path, relative to `src/main/assets`, once the art lands. */
         const val ASSET_PATH = "story/runner_sheet.png"
 
+        /** Female variant of the sheet: same layout, ponytail athlete. */
+        const val ASSET_PATH_FEMALE = "story/runner_sheet_female.png"
+
+        /**
+         * Bundled sheet for [sex]. Only `FEMALE` picks the female art; every
+         * other value (including `null`, i.e. unknown) keeps the default
+         * sheet, so a missing answer never changes what is on screen today.
+         */
+        fun assetPathFor(sex: Sex?): String = if (sex == Sex.FEMALE) ASSET_PATH_FEMALE else ASSET_PATH
+
         /** Row order in the sheet: back, front, profile-right, profile-left. */
         const val ROW_BACK = 0
         const val ROW_FRONT = 1
@@ -143,13 +155,14 @@ class StoryRunnerSprites private constructor(
         }
 
         /**
-         * Reads the bundled sheet (`assets/story/runner_sheet.png`) or returns
-         * `null` when the asset cannot be read. Callers fall back to the
-         * badge/dot marker on `null`, so a missing asset never fails an export.
+         * Reads the bundled sheet (`assets/story/runner_sheet*.png`) for [sex]
+         * or returns `null` when the asset cannot be read. Callers fall back
+         * to the badge/dot marker on `null`, so a missing asset never fails
+         * an export.
          */
-        fun loadFromAssets(context: Context): StoryRunnerSprites? {
+        fun loadFromAssets(context: Context, sex: Sex? = null): StoryRunnerSprites? {
             val bitmap = runCatching {
-                context.assets.open(ASSET_PATH).use { input ->
+                context.assets.open(assetPathFor(sex)).use { input ->
                     BitmapFactory.decodeStream(
                         input,
                         null,

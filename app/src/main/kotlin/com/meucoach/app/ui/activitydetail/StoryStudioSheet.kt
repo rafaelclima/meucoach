@@ -102,6 +102,7 @@ import com.meucoach.core.domain.story.StoryPreset
 import com.meucoach.core.domain.story.StoryRecipe
 import com.meucoach.core.domain.story.StoryRouteStroke
 import com.meucoach.core.domain.story.StorySegmentType
+import com.meucoach.core.model.Sex
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -147,6 +148,7 @@ internal enum class StoryStudioTab(val label: String) {
 internal fun StoryStudioSheet(
     state: StoryStudioUiState,
     avatar: Bitmap?,
+    sex: Sex? = null,
     introSeen: Boolean,
     onDismiss: () -> Unit,
     onDismissIntro: () -> Unit,
@@ -172,6 +174,7 @@ internal fun StoryStudioSheet(
         StoryStudioContent(
             state = state,
             avatar = avatar,
+            sex = sex,
             introSeen = introSeen,
             onClose = onDismiss,
             onDismissIntro = onDismissIntro,
@@ -196,6 +199,7 @@ internal fun StoryStudioSheet(
 internal fun StoryStudioContent(
     state: StoryStudioUiState,
     avatar: Bitmap?,
+    sex: Sex? = null,
     introSeen: Boolean,
     onClose: () -> Unit,
     onDismissIntro: () -> Unit,
@@ -314,6 +318,7 @@ internal fun StoryStudioContent(
                         plan = state.plan,
                         recipe = state.recipe,
                         avatar = avatar,
+                        sex = sex,
                         imageHeight = videoHeight,
                     )
                     Spacer(modifier = Modifier.height(16.dp))
@@ -712,6 +717,7 @@ private fun StoryPreviewCard(
     plan: StoryPlan?,
     recipe: StoryRecipe,
     avatar: Bitmap?,
+    sex: Sex? = null,
     imageHeight: Dp = PREVIEW_HEIGHT_DP,
 ) {
     val colors = McTheme.colors
@@ -721,7 +727,7 @@ private fun StoryPreviewCard(
         ResourcesCompat.getFont(context, R.font.inter_variable) ?: Typeface.DEFAULT
     }
     val logo = remember(context) { StoryBranding.logo(context) }
-    val runnerSprites = remember(context) { StoryRunnerSprites.loadFromAssets(context) }
+    val runnerSprites = remember(context, sex) { StoryRunnerSprites.loadFromAssets(context, sex) }
     DisposableEffect(runnerSprites) {
         onDispose { runnerSprites?.recycle() }
     }
