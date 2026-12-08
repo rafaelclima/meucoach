@@ -11,6 +11,8 @@ import com.meucoach.core.model.AthleteProfile
 import com.meucoach.core.model.CityCatalog
 import com.meucoach.core.model.Experience
 import com.meucoach.core.model.GoalType
+import com.meucoach.core.model.SessionDayPreferences
+import com.meucoach.core.model.SessionDayRules
 import com.meucoach.core.model.Sex
 import com.meucoach.core.model.TrainingGoal
 import com.meucoach.core.model.Units
@@ -50,6 +52,10 @@ data class OnboardingForm(
     val targetTimeParts: TargetTimeParts = TargetTimeParts(),
     val targetTimeUnit: TargetTimeUnit = TargetTimeUnit.MINUTES,
     val availabilityMinutes: Map<DayOfWeek, String> = emptyMap(),
+    /** Preferred long-run day for future weeks (R-PLAN-12). */
+    val preferredLongRunDay: DayOfWeek? = null,
+    /** At most [SessionDayPreferences.MAX_QUALITY_DAYS] preferred quality days. */
+    val preferredQualityDays: Set<DayOfWeek> = emptySet(),
     val restingHeartRate: String = "",
     val maxHeartRateObserved: String = "",
     val lactateThresholdHeartRate: String = "",
@@ -90,6 +96,7 @@ object OnboardingValidator {
         val cityName = form.city.trim().ifBlank { null }
         val selectedCity = CityCatalog.find(cityName)
         val unchangedCoordinates = existing?.takeIf { it.city == cityName }
+        val availableDays = form.availabilityMinutes.keys
         return AthleteProfile(
             id = id,
             name = form.name.trim().ifBlank { null },
@@ -107,6 +114,10 @@ object OnboardingValidator {
             timezone = form.timezone.trim(),
             weeklyAvailability = WeeklyAvailability(
                 form.availabilityMinutes.mapValues { (_, minutes) -> requireNotNull(minutes.toIntOrNull()) },
+            ),
+            dayPreferences = SessionDayPreferences(
+                longRunDay = form.preferredLongRunDay?.takeIf { it in availableDays },
+                qualityDays = form.preferredQualityDays intersect availableDays,
             ),
             preferredTrainingTimeMinutes = parseTrainingTime(form.preferredTrainingTime),
             goal = goalFor(form, existing),
@@ -135,6 +146,8 @@ object OnboardingValidator {
             targetTimeParts = targetTimeParts(targetTimeSec, targetUnit),
             targetTimeUnit = targetUnit,
             availabilityMinutes = profile.weeklyAvailability.minutesByDay.mapValues { it.value.toString() },
+            preferredLongRunDay = profile.dayPreferences.longRunDay,
+            preferredQualityDays = profile.dayPreferences.qualityDays,
             restingHeartRate = profile.restingHeartRate?.toString() ?: "",
             maxHeartRateObserved = profile.maxHeartRateObserved?.toString() ?: "",
             lactateThresholdHeartRate = profile.lactateThresholdHeartRate?.toString() ?: "",

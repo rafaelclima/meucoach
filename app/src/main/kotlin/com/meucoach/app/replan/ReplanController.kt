@@ -20,6 +20,8 @@ import com.meucoach.core.domain.replan.PlanUpgrade
 import com.meucoach.core.domain.replan.ReplanIntent
 import com.meucoach.core.domain.replan.ReplanTrigger
 import com.meucoach.core.domain.replan.TemporaryAvailability
+import com.meucoach.core.model.SessionDayPreferences
+import com.meucoach.core.model.SessionDayRules
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,6 +29,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.time.DayOfWeek
 import java.time.LocalDate
 
 /**
@@ -64,18 +67,19 @@ class ReplanController(
         val today = timeProvider.currentDate()
         scope.launch {
             val currentVersion = plans.getWeekRecord(today.weekStart())?.version
-            val stillCurrent = stored !is EvaluateReplanResult.Suggestion ||
-                currentVersion == stored.suggestion.expectedVersion
+            val storedResult = stored?.result
+            val stillCurrent = storedResult !is EvaluateReplanResult.Suggestion ||
+                currentVersion == storedResult.suggestion.expectedVersion
             if (stored != null && stillCurrent) {
                 mutableState.update { it.copy(isLoading = true) }
                 present(
-                    result = stored,
+                    result = stored.result,
                     today = today,
-                    explicit = false,
+                    explicit = stored.explicit,
                     surfaceNoChange = true,
                 )
             } else {
-                runEvaluation(explicit = false, surfaceNoChange = false)
+                runEvaluation(explicit = stored?.explicit ?: false, surfaceNoChange = false)
             }
         }
     }
@@ -224,6 +228,68 @@ class ReplanController(
     /** Closes the intent pickers without evaluating or remembering a decline. */
     fun dismissIntent() {
         mutableState.update { it.copy(missedSessions = null, lessTimeDays = null) }
+    }
+
+    /**
+     * Entry point for the week sheet ("Dias desta semana"). The controller only
+     * pre-checks future/available days and executable minimums for immediate
+     * feedback; `PlanReplanner.intentFailure` remains the authority. The intent
+     * never writes the persisted profile preference.
+     */
+    fun replanDayPreferences(preferences: SessionDayPreferences) {
+        scope.launch {
+            val today = timeProvider.currentDate()
+            val weekStart = today.weekStart()
+            val profile = profiles.getProfile()
+            val reason = if (profile == null) {
+                "Ainda não há um perfil para ajustar a semana."
+            } else {
+                dayPreferencesFailure(
+                    preferences = preferences,
+                    availability = profile.weeklyAvailability.minutesByDay,
+                    today = today,
+                    weekStart = weekStart,
+                )
+            }
+            if (reason != null) {
+                mutableState.update { it.copy(message = reason) }
+                return@launch
+            }
+            dismissIntent()
+            runEvaluation(
+                explicit = true,
+                intent = ReplanIntent(dayPreferences = preferences),
+            )
+        }
+    }
+
+    private fun dayPreferencesFailure(
+        preferences: SessionDayPreferences,
+        availability: Map<DayOfWeek, Int>,
+        today: LocalDate,
+        weekStart: LocalDate,
+    ): String? {
+        val days = listOfNotNull(preferences.longRunDay) + preferences.qualityDays
+        val longRun = preferences.longRunDay
+        val qualityBelowMinimum = preferences.qualityDays.firstOrNull { day ->
+            availability[day]?.let { it < SessionDayRules.MIN_QUALITY_MINUTES } == true
+        }
+        return when {
+            days.any { day -> !weekStart.plusDays(day.value - 1L).isAfter(today) } ->
+                "Escolha apenas os próximos dias desta semana."
+
+            days.any { it !in availability } -> "Um dos dias não faz parte da sua disponibilidade."
+
+            longRun != null && availability.getValue(longRun) < SessionDayRules.MIN_LONG_MINUTES ->
+                "O dia escolhido para a sessão longa precisa de pelo menos " +
+                    "${SessionDayRules.MIN_LONG_MINUTES} min."
+
+            qualityBelowMinimum != null ->
+                "O dia escolhido para o treino forte precisa de pelo menos " +
+                    "${SessionDayRules.MIN_QUALITY_MINUTES} min."
+
+            else -> null
+        }
     }
 
     fun accept() {

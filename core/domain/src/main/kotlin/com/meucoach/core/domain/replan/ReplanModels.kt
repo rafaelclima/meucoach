@@ -8,6 +8,7 @@ import com.meucoach.core.domain.prescription.WeeklyPlan
 import com.meucoach.core.domain.readiness.ReadinessResult
 import com.meucoach.core.model.AthleteProfile
 import com.meucoach.core.model.DataConfidence
+import com.meucoach.core.model.SessionDayPreferences
 import java.time.LocalDate
 
 /**
@@ -72,6 +73,12 @@ enum class ReplanCause {
      * only. It is copy/audit context, never a persisted availability change.
      */
     TEMPORARY_AVAILABILITY,
+
+    /**
+     * The user chose the long-run/quality days for this revision only (R-PLAN-12).
+     * The persisted profile preference is untouched; the intent is the transport.
+     */
+    DAY_PREFERENCE_CHANGED,
 }
 
 /**
@@ -103,10 +110,15 @@ data class TemporaryAvailability(val date: LocalDate, val minutes: Int) {
  * time. An empty intent is the plain "replan my week" request.
  *
  * Temporary entries are unique per date; `0` removes the day entirely.
+ *
+ * [dayPreferences] is the preference for this evaluation only:
+ * `null` keeps the persisted profile preference, while an explicitly empty
+ * [SessionDayPreferences] means "the app chooses this week" (R-PLAN-12).
  */
 data class ReplanIntent(
     val temporaryAvailability: List<TemporaryAvailability> = emptyList(),
     val requestedMissedDate: LocalDate? = null,
+    val dayPreferences: SessionDayPreferences? = null,
 ) {
     init {
         require(temporaryAvailability.distinctBy { it.date }.size == temporaryAvailability.size) {
@@ -114,7 +126,8 @@ data class ReplanIntent(
         }
     }
 
-    val isEmpty: Boolean get() = temporaryAvailability.isEmpty() && requestedMissedDate == null
+    val isEmpty: Boolean
+        get() = temporaryAvailability.isEmpty() && requestedMissedDate == null && dayPreferences == null
 
     /** Stable canonical form used by `ReplanInputsHash`; order never depends on map iteration. */
     val canonical: String
@@ -123,7 +136,9 @@ data class ReplanIntent(
                 .sortedBy { it.date }
                 .joinToString(",") { "${it.date}:${it.minutes}" }
                 .ifEmpty { "null" }
-            return "temporary=$temporary;missed=" + (requestedMissedDate?.toString() ?: "null")
+            val preferences = dayPreferences?.canonical() ?: "null"
+            return "temporary=$temporary;missed=" + (requestedMissedDate?.toString() ?: "null") +
+                ";dayPreferences=$preferences"
         }
 }
 

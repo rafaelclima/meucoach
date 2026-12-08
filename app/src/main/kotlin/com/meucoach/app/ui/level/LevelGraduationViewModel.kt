@@ -122,7 +122,7 @@ class LevelGraduationViewModel @Inject constructor(
                     .onSuccess { evaluation ->
                         when (evaluation) {
                             is EvaluateReplanResult.Unavailable -> planEvaluations.clear()
-                            else -> planEvaluations.publish(evaluation)
+                            else -> planEvaluations.publish(evaluation, explicit = false)
                         }
                     }
                 pending = null

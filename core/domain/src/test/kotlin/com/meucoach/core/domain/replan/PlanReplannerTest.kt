@@ -28,6 +28,7 @@ import com.meucoach.core.model.Experience
 import com.meucoach.core.model.Pace
 import com.meucoach.core.model.RaceDistance
 import com.meucoach.core.model.ReadinessLevel
+import com.meucoach.core.model.SessionDayPreferences
 import com.meucoach.core.model.Sex
 import com.meucoach.core.model.WeeklyAvailability
 import org.assertj.core.api.Assertions.assertThat
@@ -1700,8 +1701,8 @@ class PlanReplannerTest {
     }
 
     @Test
-    fun `empty temporary intent keeps the legacy canonical form`() {
-        assertThat(ReplanIntent().canonical).isEqualTo("temporary=null;missed=null")
+    fun `empty temporary intent keeps the canonical form with day preferences`() {
+        assertThat(ReplanIntent().canonical).isEqualTo("temporary=null;missed=null;dayPreferences=null")
     }
 
     @Test
@@ -1879,6 +1880,341 @@ class PlanReplannerTest {
         ) as ReplanResult.NoChange
         assertThat(illnessPick.reason).contains("não está como perdido")
     }
+
+    // --- R-PLAN-12: day preferences in the current week -------------------
+
+    @Test
+    fun `day preference intent moves the long run and records the cause`() {
+        val availability = mapOf(
+            DayOfWeek.TUESDAY to 40,
+            DayOfWeek.WEDNESDAY to 40,
+            DayOfWeek.THURSDAY to 40,
+            DayOfWeek.FRIDAY to 40,
+            DayOfWeek.SATURDAY to 90,
+            DayOfWeek.SUNDAY to 60,
+        )
+        val profile = profile(availability)
+        val current = generatedWithHistory(profile)
+        assertThat(current.sessions.first { it.type == WorkoutType.LONG }.date).isEqualTo(saturday)
+        val intent = ReplanIntent(dayPreferences = SessionDayPreferences(longRunDay = DayOfWeek.SUNDAY))
+
+        val suggested = planner.evaluate(
+            input(
+                current = current,
+                today = monday,
+                trigger = ReplanTrigger.USER_REQUEST,
+                profile = profile,
+                load = null,
+                volumeReferences = volumeHistory(),
+                intent = intent,
+            ),
+        ) as ReplanResult.Suggest
+
+        assertThat(suggested.suggestion.intent).isEqualTo(intent)
+        assertThat(suggested.suggestion.causes).containsExactly(ReplanCause.DAY_PREFERENCE_CHANGED)
+        assertThat(suggested.suggestion.trigger).isEqualTo(ReplanTrigger.USER_REQUEST)
+        assertThat(suggested.suggestion.rationale)
+            .contains("dias preferidos")
+            .contains("desta semana")
+            .contains("sem repor carga")
+        assertThat(suggested.candidate.sessions.first { it.type == WorkoutType.LONG }.date)
+            .isEqualTo(sunday)
+        // A revisão nunca repõe volume nem adiciona treino forte.
+        assertThat(suggested.candidate.sessions.filter { it.date.isAfter(monday) }.sumOf { it.durationMin ?: 0 })
+            .isLessThanOrEqualTo(current.sessions.filter { it.date.isAfter(monday) }.sumOf { it.durationMin ?: 0 })
+        assertThat(suggested.candidate.sessions.count { it.type == WorkoutType.QUALITY })
+            .isLessThanOrEqualTo(current.sessions.count { it.type == WorkoutType.QUALITY })
+    }
+
+    @Test
+    fun `quality day preference moves a quality session`() {
+        val availability = mapOf(
+            DayOfWeek.TUESDAY to 40,
+            DayOfWeek.THURSDAY to 40,
+            DayOfWeek.FRIDAY to 40,
+            DayOfWeek.SUNDAY to 90,
+        )
+        val profile = profile(availability)
+        val current = generatedWithHistory(profile)
+        assertThat(current.sessions.single { it.type == WorkoutType.QUALITY }.date).isEqualTo(tuesday)
+        val intent = ReplanIntent(
+            dayPreferences = SessionDayPreferences(qualityDays = setOf(DayOfWeek.THURSDAY)),
+        )
+
+        val suggested = planner.evaluate(
+            input(
+                current = current,
+                today = monday,
+                trigger = ReplanTrigger.USER_REQUEST,
+                profile = profile,
+                load = null,
+                volumeReferences = volumeHistory(),
+                intent = intent,
+            ),
+        ) as ReplanResult.Suggest
+
+        assertThat(suggested.suggestion.causes).containsExactly(ReplanCause.DAY_PREFERENCE_CHANGED)
+        assertThat(suggested.candidate.sessions.single { it.type == WorkoutType.QUALITY }.date)
+            .isEqualTo(thursday)
+        assertThat(suggested.candidate.sessions.sumOf { it.durationMin ?: 0 })
+            .isLessThanOrEqualTo(current.sessions.sumOf { it.durationMin ?: 0 })
+    }
+
+    @Test
+    fun `inputs hash changes when the preference changes`() {
+        val profile = profile(defaultAvailability())
+        val current = planOf(session(monday, WorkoutType.EASY, 40))
+        val base = input(current = current, today = monday, profile = profile)
+        val inWeek = base.copy(
+            intent = ReplanIntent(
+                dayPreferences = SessionDayPreferences(
+                    longRunDay = DayOfWeek.SATURDAY,
+                    qualityDays = setOf(DayOfWeek.WEDNESDAY),
+                ),
+            ),
+        )
+        val persisted = base.copy(
+            profile = profile.copy(
+                dayPreferences = SessionDayPreferences(longRunDay = DayOfWeek.SATURDAY),
+            ),
+        )
+
+        assertThat(base.intent.canonical).isEqualTo("temporary=null;missed=null;dayPreferences=null")
+        assertThat(ReplanIntent(dayPreferences = SessionDayPreferences()).isEmpty).isFalse()
+        assertThat(PlanReplanner.inputsHash(base)).isNotEqualTo(PlanReplanner.inputsHash(inWeek))
+        assertThat(PlanReplanner.inputsHash(base)).isNotEqualTo(PlanReplanner.inputsHash(persisted))
+        assertThat(inWeek.intent.canonical).contains("dayPreferences=longRunDay=SATURDAY;qualityDays=WEDNESDAY")
+    }
+
+    @Test
+    fun `a preference outside the effective availability is refused`() {
+        val profile = profile(
+            mapOf(
+                DayOfWeek.MONDAY to 40,
+                DayOfWeek.WEDNESDAY to 40,
+                DayOfWeek.SATURDAY to 90,
+            ),
+        )
+        val current = planOf(
+            session(monday, WorkoutType.EASY, 40),
+            session(saturday, WorkoutType.LONG, 34),
+        )
+
+        val long = planner.evaluate(
+            input(
+                current = current,
+                today = monday,
+                trigger = ReplanTrigger.USER_REQUEST,
+                profile = profile,
+                intent = ReplanIntent(
+                    dayPreferences = SessionDayPreferences(longRunDay = DayOfWeek.TUESDAY),
+                ),
+            ),
+        ) as ReplanResult.NoChange
+        assertThat(long.reason).contains("sessão longa").contains("não faz parte")
+
+        val quality = planner.evaluate(
+            input(
+                current = current,
+                today = monday,
+                trigger = ReplanTrigger.USER_REQUEST,
+                profile = profile,
+                intent = ReplanIntent(
+                    dayPreferences = SessionDayPreferences(qualityDays = setOf(DayOfWeek.TUESDAY)),
+                ),
+            ),
+        ) as ReplanResult.NoChange
+        assertThat(quality.reason).contains("treino forte").contains("não faz parte")
+
+        // A temporary reduction also shrinks the effective availability the
+        // preference must fit into.
+        val removed = planner.evaluate(
+            input(
+                current = current,
+                today = monday,
+                trigger = ReplanTrigger.USER_REQUEST,
+                profile = profile,
+                intent = ReplanIntent(
+                    temporaryAvailability = listOf(TemporaryAvailability(saturday, 0)),
+                    dayPreferences = SessionDayPreferences(longRunDay = DayOfWeek.SATURDAY),
+                ),
+            ),
+        ) as ReplanResult.NoChange
+        assertThat(removed.reason).contains("sessão longa").contains("não faz parte")
+    }
+
+    @Test
+    fun `a preference below the executable minimum is refused with the amount`() {
+        val profile = profile(
+            mapOf(
+                DayOfWeek.MONDAY to 40,
+                DayOfWeek.SUNDAY to 20,
+            ),
+        )
+        val current = planOf(session(monday, WorkoutType.EASY, 40))
+
+        val long = planner.evaluate(
+            input(
+                current = current,
+                today = monday,
+                trigger = ReplanTrigger.USER_REQUEST,
+                profile = profile,
+                intent = ReplanIntent(
+                    dayPreferences = SessionDayPreferences(longRunDay = DayOfWeek.SUNDAY),
+                ),
+            ),
+        ) as ReplanResult.NoChange
+        assertThat(long.reason).contains("sessão longa").contains("30 min").contains("20")
+
+        val quality = planner.evaluate(
+            input(
+                current = current,
+                today = monday,
+                trigger = ReplanTrigger.USER_REQUEST,
+                profile = profile,
+                intent = ReplanIntent(
+                    dayPreferences = SessionDayPreferences(qualityDays = setOf(DayOfWeek.SUNDAY)),
+                ),
+            ),
+        ) as ReplanResult.NoChange
+        assertThat(quality.reason).contains("treino forte").contains("25 min").contains("20")
+    }
+
+    @Test
+    fun `a preference for a day with more time cannot grow the week`() {
+        val availability = mapOf(
+            DayOfWeek.TUESDAY to 40,
+            DayOfWeek.THURSDAY to 40,
+            DayOfWeek.SATURDAY to 60,
+            DayOfWeek.SUNDAY to 90,
+        )
+        val current = planOf(
+            session(tuesday, WorkoutType.EASY, 40),
+            session(thursday, WorkoutType.EASY, 40),
+            session(saturday, WorkoutType.LONG, 60),
+        )
+
+        val result = planner.evaluate(
+            input(
+                current = current,
+                today = monday,
+                trigger = ReplanTrigger.USER_REQUEST,
+                profile = profile(availability),
+                intent = ReplanIntent(
+                    dayPreferences = SessionDayPreferences(longRunDay = DayOfWeek.SUNDAY),
+                ),
+            ),
+        )
+
+        val noChange = result as ReplanResult.NoChange
+        assertThat(noChange.reason)
+            .contains("mais tempo")
+            .contains("não aumenta o volume")
+            .contains("próxima")
+    }
+
+    @Test
+    fun `the current week already following the preference returns no change`() {
+        val availability = mapOf(
+            DayOfWeek.SATURDAY to 90,
+            DayOfWeek.SUNDAY to 90,
+        )
+        val preferences = SessionDayPreferences(longRunDay = DayOfWeek.SATURDAY)
+        val profile = profile(availability).copy(dayPreferences = preferences)
+        val current = generatedWithHistory(profile)
+        assertThat(current.sessions.first { it.type == WorkoutType.LONG }.date).isEqualTo(saturday)
+
+        val result = planner.evaluate(
+            input(
+                current = current,
+                today = monday,
+                trigger = ReplanTrigger.USER_REQUEST,
+                profile = profile,
+                load = null,
+                volumeReferences = volumeHistory(),
+                intent = ReplanIntent(dayPreferences = preferences),
+            ),
+        )
+
+        assertThat(result).isInstanceOf(ReplanResult.NoChange::class.java)
+        assertThat((result as ReplanResult.NoChange).reason).contains("já está")
+    }
+
+    @Test
+    fun `an empty preference hands the week back to the app without touching the profile`() {
+        val availability = mapOf(
+            DayOfWeek.SATURDAY to 90,
+            DayOfWeek.SUNDAY to 90,
+        )
+        val persisted = SessionDayPreferences(longRunDay = DayOfWeek.SATURDAY)
+        val profile = profile(availability).copy(dayPreferences = persisted)
+        val current = generatedWithHistory(profile)
+        assertThat(current.sessions.first { it.type == WorkoutType.LONG }.date).isEqualTo(saturday)
+
+        val suggested = planner.evaluate(
+            input(
+                current = current,
+                today = monday,
+                trigger = ReplanTrigger.USER_REQUEST,
+                profile = profile,
+                load = null,
+                volumeReferences = volumeHistory(),
+                intent = ReplanIntent(dayPreferences = SessionDayPreferences()),
+            ),
+        ) as ReplanResult.Suggest
+
+        assertThat(suggested.suggestion.causes).containsExactly(ReplanCause.DAY_PREFERENCE_CHANGED)
+        assertThat(suggested.suggestion.rationale)
+            .contains("devolveu a escolha")
+            .contains("nesta semana")
+        assertThat(suggested.candidate.sessions.first { it.type == WorkoutType.LONG }.date)
+            .isEqualTo(sunday)
+        // The persisted preference is never touched by the intent.
+        assertThat(profile.dayPreferences).isEqualTo(persisted)
+        assertThat(suggested.suggestion.intent.dayPreferences).isEqualTo(SessionDayPreferences())
+    }
+
+    @Test
+    fun `a quality preference tomorrow is refused when today already has a quality`() {
+        val availability = mapOf(
+            DayOfWeek.WEDNESDAY to 40,
+            DayOfWeek.THURSDAY to 40,
+            DayOfWeek.SATURDAY to 90,
+            DayOfWeek.SUNDAY to 40,
+        )
+        val profile = profile(availability)
+        val current = generatedWithHistory(profile, today = wednesday)
+        assertThat(current.sessions.single { it.type == WorkoutType.QUALITY }.date).isEqualTo(wednesday)
+
+        val result = planner.evaluate(
+            input(
+                current = current,
+                today = wednesday,
+                trigger = ReplanTrigger.USER_REQUEST,
+                profile = profile,
+                load = null,
+                volumeReferences = volumeHistory(),
+                intent = ReplanIntent(
+                    dayPreferences = SessionDayPreferences(qualityDays = setOf(DayOfWeek.THURSDAY)),
+                ),
+            ),
+        )
+
+        assertThat(result).isInstanceOf(ReplanResult.NoChange::class.java)
+        assertThat((result as ReplanResult.NoChange).reason).contains("dias consecutivos")
+    }
+
+    private fun generatedWithHistory(profile: AthleteProfile, today: LocalDate = monday): WeeklyPlan =
+        generator.generate(
+            WeeklyPlanInput(
+                profile = profile,
+                readiness = readiness(),
+                load = null,
+                weekStart = monday,
+                today = today,
+                volumeReferences = volumeHistory(),
+            ),
+        )
 
     private fun fridayAvailability(): Map<DayOfWeek, Int> = mapOf(
         DayOfWeek.MONDAY to 40,

@@ -17,6 +17,8 @@ import com.meucoach.core.domain.prescription.longRunFloorMinutes
 import com.meucoach.core.domain.readiness.ReadinessResult
 import com.meucoach.core.model.AthleteProfile
 import com.meucoach.core.model.Experience
+import com.meucoach.core.model.SessionDayPreferences
+import com.meucoach.core.model.SessionDayRules
 import com.meucoach.core.model.WeeklyAvailability
 import java.security.MessageDigest
 import java.time.DayOfWeek
@@ -43,7 +45,9 @@ class PlanReplanner(private val generator: WeeklyPlanGenerator = WeeklyPlanGener
         val fingerprint = input.planningFingerprint
         val intent = input.intent
         val temporaryAvailability = intent.temporaryAvailability
-        val effectiveProfile = input.profile.withTemporaryAvailability(temporaryAvailability)
+        val effectiveProfile = input.profile
+            .withTemporaryAvailability(temporaryAvailability)
+            .withDayPreferences(intent.dayPreferences)
         val profileChanged = input.currentEvaluatedFingerprintVersion != null &&
             input.currentEvaluatedFingerprint != null &&
             (
@@ -57,7 +61,7 @@ class PlanReplanner(private val generator: WeeklyPlanGenerator = WeeklyPlanGener
         if (input.currentPlan.weekStart != currentWeekStart(input.today)) {
             return noChange("Só é possível replanejar a semana vigente.", input, availabilityHash)
         }
-        intentFailure(input, temporaryAvailability)?.let { reason ->
+        intentFailure(input, effectiveProfile.weeklyAvailability.minutesByDay)?.let { reason ->
             return noChange(reason, input, availabilityHash)
         }
 
@@ -157,6 +161,7 @@ class PlanReplanner(private val generator: WeeklyPlanGenerator = WeeklyPlanGener
             // upgrade triggers, never on a manual or deviation revision.
             allowQualitySlot = input.allowStructuralQualitySlot &&
                 (engineUpgradeTriggered || dataReadyTriggered),
+            preferenceRequested = intent.dayPreferences?.isEmpty == false,
         )?.let { reason ->
             return noChange(reason, input, availabilityHash)
         }
@@ -175,6 +180,7 @@ class PlanReplanner(private val generator: WeeklyPlanGenerator = WeeklyPlanGener
             // the UI explains the exact day/time the user indicated.
             if (userRequested && intent.isEmpty) add(ReplanCause.USER_REQUEST)
             if (temporaryAvailability.isNotEmpty()) add(ReplanCause.TEMPORARY_AVAILABILITY)
+            if (intent.dayPreferences != null) add(ReplanCause.DAY_PREFERENCE_CHANGED)
             if (profileChanged) add(ReplanCause.PROFILE_CHANGED)
             if (temporalChanged) add(ReplanCause.TIMEZONE_CONTEXT_CHANGED)
             if (recoveryTriggered) add(ReplanCause.RACE_COMPLETED)
@@ -273,13 +279,26 @@ class PlanReplanner(private val generator: WeeklyPlanGenerator = WeeklyPlanGener
     /**
      * A temporary availability may only reduce future days that already exist in
      * the persisted availability (`0` removes the day); a missed-session pick must
-     * be one of the eligible ones. Anything else is a `NoChange` with a clear
-     * reason — never a silent fallback to the persisted baseline.
+     * be one of the eligible ones. A day preference must exist in the effective
+     * availability and clear the executable minimum for its role. Anything else is
+     * a `NoChange` with a clear reason — never a silent fallback to the persisted
+     * baseline.
      */
-    private fun intentFailure(input: ReplanInput, temporary: List<TemporaryAvailability>): String? {
+    private fun intentFailure(input: ReplanInput, effectiveAvailability: Map<DayOfWeek, Int>): String? {
+        temporaryAvailabilityFailure(input)?.let { return it }
+        dayPreferenceFailure(input.intent.dayPreferences, effectiveAvailability)?.let { return it }
+        val requestedMissed = input.intent.requestedMissedDate
+        return when {
+            requestedMissed == null -> null
+            eligibleMissedSessions(input).any { it.date == requestedMissed } -> null
+            else -> "Esse treino não está como perdido nesta semana. Escolha um treino que ficou para trás."
+        }
+    }
+
+    private fun temporaryAvailabilityFailure(input: ReplanInput): String? {
         val weekEnd = input.currentPlan.weekStart.plusDays(6)
         val availability = input.profile.weeklyAvailability.minutesByDay
-        temporary.forEach { temp ->
+        input.intent.temporaryAvailability.forEach { temp ->
             val failure = when {
                 !temp.date.isAfter(input.today) || temp.date.isAfter(weekEnd) ->
                     "A disponibilidade temporária precisa ser em um dia futuro desta semana."
@@ -294,11 +313,32 @@ class PlanReplanner(private val generator: WeeklyPlanGenerator = WeeklyPlanGener
             }
             if (failure != null) return failure
         }
-        val requestedMissed = input.intent.requestedMissedDate ?: return null
-        return if (eligibleMissedSessions(input).none { it.date == requestedMissed }) {
-            "Esse treino não está como perdido nesta semana. Escolha um treino que ficou para trás."
-        } else {
-            null
+        return null
+    }
+
+    private fun dayPreferenceFailure(preferences: SessionDayPreferences?, availability: Map<DayOfWeek, Int>): String? {
+        if (preferences == null) return null
+        val longRunMinutes = preferences.longRunDay?.let { availability[it] }
+        val qualityBelowMinimum = preferences.qualityDays.firstOrNull { day ->
+            availability[day]?.let { it < SessionDayRules.MIN_QUALITY_MINUTES } == true
+        }
+        return when {
+            preferences.longRunDay != null && longRunMinutes == null ->
+                "O dia escolhido para a sessão longa não faz parte da sua disponibilidade nesta semana."
+
+            longRunMinutes != null && longRunMinutes < SessionDayRules.MIN_LONG_MINUTES ->
+                "O dia escolhido para a sessão longa precisa de pelo menos " +
+                    "${SessionDayRules.MIN_LONG_MINUTES} min; ele tem $longRunMinutes."
+
+            preferences.qualityDays.any { it !in availability } ->
+                "O dia escolhido para o treino forte não faz parte da sua disponibilidade nesta semana."
+
+            qualityBelowMinimum != null ->
+                "O dia escolhido para o treino forte precisa de pelo menos " +
+                    "${SessionDayRules.MIN_QUALITY_MINUTES} min; ele tem " +
+                    "${availability.getValue(qualityBelowMinimum)}."
+
+            else -> null
         }
     }
 
@@ -327,7 +367,7 @@ class PlanReplanner(private val generator: WeeklyPlanGenerator = WeeklyPlanGener
         }
         val effective = sessions.filter {
             it.status == SessionStatus.DONE ||
-                (it.status == SessionStatus.PLANNED && it.date.isAfter(input.today))
+                (it.status == SessionStatus.PLANNED && !it.date.isBefore(input.today))
         }
         val qualities = effective.filter { it.type == WorkoutType.QUALITY }
         if (qualities.size > MAX_QUALITIES) {
@@ -394,6 +434,7 @@ class PlanReplanner(private val generator: WeeklyPlanGenerator = WeeklyPlanGener
         experience: Experience,
         allowStructuralLongChange: Boolean,
         allowQualitySlot: Boolean = false,
+        preferenceRequested: Boolean = false,
     ): String? {
         val current = currentFuture.filter { it.status == SessionStatus.PLANNED }
         val candidate = candidateFuture.filter { it.status == SessionStatus.PLANNED }
@@ -411,7 +452,12 @@ class PlanReplanner(private val generator: WeeklyPlanGenerator = WeeklyPlanGener
             candidateLong > currentLong &&
             candidateOther <= currentOther
         if (candidateVolume > currentVolume && !floorCorrection && !structuralLongChange) {
-            return "A revisão não pode aumentar o volume futuro da semana; ela não repõe treinos perdidos."
+            return if (preferenceRequested) {
+                "O dia preferido tem mais tempo, mas o app não aumenta o volume no meio da semana. " +
+                    "A preferência vale para a próxima."
+            } else {
+                "A revisão não pode aumentar o volume futuro da semana; ela não repõe treinos perdidos."
+            }
         }
         val currentQuality = current.count { it.type == WorkoutType.QUALITY }
         val candidateQuality = candidate.count { it.type == WorkoutType.QUALITY }
@@ -443,6 +489,10 @@ class PlanReplanner(private val generator: WeeklyPlanGenerator = WeeklyPlanGener
         // its own because the persisted availability did not change.
         ReplanCause.TEMPORARY_AVAILABILITY in causes -> ReplanTrigger.USER_REQUEST
 
+        // Choosing days for this week is also a direct request; the persisted
+        // preference may have changed or not.
+        ReplanCause.DAY_PREFERENCE_CHANGED in causes -> ReplanTrigger.USER_REQUEST
+
         ReplanCause.PROFILE_CHANGED in causes ||
             ReplanCause.TIMEZONE_CONTEXT_CHANGED in causes -> ReplanTrigger.PROFILE_CHANGED
 
@@ -463,6 +513,8 @@ class PlanReplanner(private val generator: WeeklyPlanGenerator = WeeklyPlanGener
         val requestedMissed = intent.requestedMissedDate
         return when {
             causes.size == 1 && temporary.isNotEmpty() -> temporaryRationale(temporary)
+
+            causes.size == 1 && intent.dayPreferences != null -> dayPreferencesRationale(intent.dayPreferences)
 
             causes.size == 1 && requestedMissed != null ->
                 "Você indicou o treino de $requestedMissed como perdido. " +
@@ -528,6 +580,14 @@ class PlanReplanner(private val generator: WeeklyPlanGenerator = WeeklyPlanGener
             "O restante da semana foi reorganizado para caber nesse tempo, sem repor carga."
     }
 
+    private fun dayPreferencesRationale(preferences: SessionDayPreferences): String = if (preferences.isEmpty) {
+        "Você devolveu a escolha dos dias ao app nesta semana. " +
+            "O restante desta semana foi reorganizado nos mesmos limites, sem repor carga."
+    } else {
+        "Você ajustou os dias preferidos desta semana. " +
+            "O restante desta semana foi reorganizado nos mesmos limites, sem repor carga."
+    }
+
     companion object {
         /**
          * Product heuristic (A6), not a scientific threshold: two eligible missed
@@ -576,6 +636,7 @@ private fun ReplanCause.label(): String = when (this) {
     ReplanCause.DATA_READY -> "dados da sincronização"
     ReplanCause.ENGINE_UPGRADE -> "nova versão do plano"
     ReplanCause.TEMPORARY_AVAILABILITY -> "tempo reduzido"
+    ReplanCause.DAY_PREFERENCE_CHANGED -> "dias preferidos"
 }
 
 /** Effective profile for generation only; the persisted profile keeps the baseline. */
@@ -591,6 +652,10 @@ private fun AthleteProfile.withTemporaryAvailability(temporary: List<TemporaryAv
     }
     return copy(weeklyAvailability = weeklyAvailability.copy(minutesByDay = days))
 }
+
+/** Preference for this evaluation only; `null` keeps the persisted profile. */
+private fun AthleteProfile.withDayPreferences(preferences: SessionDayPreferences?): AthleteProfile =
+    if (preferences == null) this else copy(dayPreferences = preferences)
 
 private fun PlannedSession.projection(): SessionProjection = SessionProjection(
     date = date,
@@ -615,6 +680,7 @@ private fun ReplanInput.canonical(): String = buildString {
     append(";createdOn=").append(currentPlan.createdOn)
     append(";today=").append(today)
     append(";availability=").append(PlanReplanner.availabilityHash(profile.weeklyAvailability))
+    append(";dayPreferences=").append(profile.dayPreferences.canonical())
     append(";fingerprintVersion=").append(planningFingerprint.version)
     append(";fingerprint=").append(planningFingerprint.hash)
     append(";temporalContext=").append(temporalContextHash)

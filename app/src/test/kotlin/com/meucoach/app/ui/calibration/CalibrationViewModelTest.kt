@@ -286,8 +286,9 @@ class CalibrationViewModelTest {
         viewModel.save()
         withTimeout(5_000) { viewModel.uiState.first { it.isSaved } }
 
-        assertThat(store.result.value).isInstanceOf(EvaluateReplanResult.NoChange::class.java)
-        assertThat(store.result.value).isNotNull()
+        val evaluation = store.result.value
+        assertThat(evaluation?.result).isInstanceOf(EvaluateReplanResult.NoChange::class.java)
+        assertThat(evaluation?.explicit).isFalse()
     }
 
     @Test

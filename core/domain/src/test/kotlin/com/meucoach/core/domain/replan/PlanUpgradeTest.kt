@@ -244,6 +244,82 @@ class PlanUpgradeTest {
         assertThat(upgraded.qualityCount).isEqualTo(1)
     }
 
+    @Test
+    fun `refuses a future quality adjacent to a planned quality of today`() {
+        val thursday = monday.plusDays(3)
+        val current = week(
+            engineVersion = "weekly-plan-v6",
+            sessions = listOf(
+                session(monday, WorkoutType.EASY, 40, "Fácil de segunda"),
+                session(wednesday, WorkoutType.QUALITY, 40, "Fartlek leve", kind = QualityKind.FARTLEK),
+                session(thursday, WorkoutType.EASY, 40, "Fácil de quinta"),
+                session(friday, WorkoutType.QUALITY, 40, "Fartlek leve", kind = QualityKind.FARTLEK),
+                session(sunday, WorkoutType.LONG, 40, "Corrida mais longa"),
+            ),
+        )
+        val regenerated = week(
+            engineVersion = target,
+            sessions = listOf(
+                session(monday, WorkoutType.EASY, 40, "Fácil de segunda"),
+                session(wednesday, WorkoutType.EASY, 40, "Fácil de hoje"),
+                session(thursday, WorkoutType.QUALITY, 40, "Fartlek leve", kind = QualityKind.FARTLEK),
+                session(friday, WorkoutType.EASY, 40, "Fácil de sexta"),
+                session(sunday, WorkoutType.LONG, 40, "Corrida mais longa"),
+            ),
+        )
+
+        val result = PlanUpgrade.upgrade(current, regenerated, today, target, Experience.INTERMEDIATE)
+
+        assertThat(result).isInstanceOf(PlanUpgradeResult.Skipped::class.java)
+        assertThat((result as PlanUpgradeResult.Skipped).reason).contains("dias consecutivos")
+    }
+
+    @Test
+    fun `refuses a third quality when today already counts in the week`() {
+        val thursday = monday.plusDays(3)
+        val current = week(
+            engineVersion = "weekly-plan-v6",
+            sessions = listOf(
+                session(
+                    monday,
+                    WorkoutType.QUALITY,
+                    40,
+                    "Fartlek leve",
+                    status = SessionStatus.DONE,
+                    evidence = CompletionEvidence.MANUAL,
+                    kind = QualityKind.FARTLEK,
+                ),
+                session(wednesday, WorkoutType.QUALITY, 40, "Fartlek leve", kind = QualityKind.FARTLEK),
+                session(thursday, WorkoutType.EASY, 40, "Fácil de quinta"),
+                session(friday, WorkoutType.QUALITY, 40, "Fartlek leve", kind = QualityKind.FARTLEK),
+                session(sunday, WorkoutType.LONG, 40, "Corrida mais longa"),
+            ),
+        )
+        val regenerated = week(
+            engineVersion = target,
+            sessions = listOf(
+                session(
+                    monday,
+                    WorkoutType.QUALITY,
+                    40,
+                    "Fartlek leve",
+                    status = SessionStatus.DONE,
+                    evidence = CompletionEvidence.MANUAL,
+                    kind = QualityKind.FARTLEK,
+                ),
+                session(wednesday, WorkoutType.EASY, 40, "Fácil de hoje"),
+                session(thursday, WorkoutType.QUALITY, 40, "Fartlek leve", kind = QualityKind.FARTLEK),
+                session(friday, WorkoutType.EASY, 40, "Fácil de sexta"),
+                session(sunday, WorkoutType.LONG, 40, "Corrida mais longa"),
+            ),
+        )
+
+        val result = PlanUpgrade.upgrade(current, regenerated, today, target, Experience.INTERMEDIATE)
+
+        assertThat(result).isInstanceOf(PlanUpgradeResult.Skipped::class.java)
+        assertThat((result as PlanUpgradeResult.Skipped).reason).contains("2 treinos fortes")
+    }
+
     private fun week(
         engineVersion: String,
         weekStart: LocalDate = monday,

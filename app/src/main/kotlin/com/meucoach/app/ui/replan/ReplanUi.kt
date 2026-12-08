@@ -110,15 +110,30 @@ private fun ReplanSuggestion.requestNote(): String? {
 
 private fun ReplanSuggestion.headline(): String = when {
     intent.temporaryAvailability.isNotEmpty() -> "Cabe no tempo que você tem?"
+
     intent.requestedMissedDate != null -> "Ajustar o resto da semana?"
+
+    causes == listOf(ReplanCause.DAY_PREFERENCE_CHANGED) && intent.dayPreferences?.isEmpty == true ->
+        "Deixar o app escolher esta semana?"
+
+    causes == listOf(ReplanCause.DAY_PREFERENCE_CHANGED) -> "Ajustar os dias desta semana?"
+
     causes.size > 1 -> "Vale ajustar o resto da semana?"
+
     causes == listOf(ReplanCause.TIMEZONE_CONTEXT_CHANGED) -> "Seu fuso mudou"
+
     trigger == ReplanTrigger.ENGINE_UPGRADE -> "Nova versão do treino disponível"
+
     trigger == ReplanTrigger.DATA_READY -> "Chegaram dados novos do seu relógio"
+
     trigger == ReplanTrigger.PROFILE_CHANGED -> "Seu perfil mudou"
+
     trigger == ReplanTrigger.USER_REQUEST -> "Reorganizar o resto da semana?"
+
     trigger == ReplanTrigger.RACE_COMPLETED -> "Ajustar o resto da semana após a prova?"
+
     trigger == ReplanTrigger.MISSED_SESSIONS -> "Dá para ajustar o resto da semana"
+
     else -> "Sua disponibilidade mudou"
 }
 
@@ -129,6 +144,14 @@ private fun ReplanSuggestion.body(): String = when {
 
     intent.requestedMissedDate != null ->
         "Posso reorganizar só os próximos dias, sem repor o treino perdido e sem mexer no que já passou."
+
+    causes == listOf(ReplanCause.DAY_PREFERENCE_CHANGED) && intent.dayPreferences?.isEmpty == true ->
+        "Você devolveu a escolha dos dias ao app nesta semana. " +
+            "Posso reorganizar só os próximos dias, sem repor carga e sem mexer no que já passou."
+
+    causes == listOf(ReplanCause.DAY_PREFERENCE_CHANGED) ->
+        "As próximas semanas já usam sua preferência. Posso reorganizar só os próximos dias desta, " +
+            "sem aumentar a carga e sem mexer no que já passou."
 
     causes.size > 1 -> {
         "Mais de um motivo motivou a revisão: ${causes.joinToString(" e ") { it.label() }}. " +
@@ -177,6 +200,7 @@ private fun ReplanCause.label(): String = when (this) {
     ReplanCause.DATA_READY -> "dados da sincronização"
     ReplanCause.ENGINE_UPGRADE -> "nova versão do plano"
     ReplanCause.TEMPORARY_AVAILABILITY -> "tempo reduzido"
+    ReplanCause.DAY_PREFERENCE_CHANGED -> "dias preferidos"
 }
 
 internal fun ReplanChange.toUi(): ReplanChangeUi = ReplanChangeUi(

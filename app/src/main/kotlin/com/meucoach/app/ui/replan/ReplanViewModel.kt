@@ -3,6 +3,7 @@ package com.meucoach.app.ui.replan
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.meucoach.app.replan.ReplanControllerFactory
+import com.meucoach.core.model.SessionDayPreferences
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.StateFlow
 import javax.inject.Inject
@@ -22,6 +23,8 @@ class ReplanViewModel @Inject constructor(factory: ReplanControllerFactory) : Vi
     fun refreshForProfile() = controller.refreshForProfile()
 
     fun replanNow() = controller.replanNow()
+
+    fun replanDayPreferences(preferences: SessionDayPreferences) = controller.replanDayPreferences(preferences)
 
     fun accept() = controller.accept()
 

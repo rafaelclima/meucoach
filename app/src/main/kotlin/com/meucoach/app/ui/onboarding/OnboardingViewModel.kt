@@ -9,7 +9,10 @@ import com.meucoach.app.time.TimeProvider
 import com.meucoach.app.ui.tutorial.TutorialStore
 import com.meucoach.core.data.id.UuidV7
 import com.meucoach.core.data.repository.ProfileRepository
+import com.meucoach.core.domain.replan.ReplanIntent
 import com.meucoach.core.model.AthleteProfile
+import com.meucoach.core.model.SessionDayPreferences
+import com.meucoach.core.model.SessionDayRules
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -63,8 +66,17 @@ class OnboardingViewModel @Inject constructor(
     fun toggleDay(day: DayOfWeek) {
         update { form ->
             val minutes = form.availabilityMinutes.toMutableMap()
-            if (minutes.remove(day) == null) minutes[day] = DEFAULT_DAY_MINUTES
-            form.copy(availabilityMinutes = minutes)
+            val removed = minutes.remove(day) != null
+            if (!removed) minutes[day] = DEFAULT_DAY_MINUTES
+            form.copy(
+                availabilityMinutes = minutes,
+                preferredLongRunDay = if (removed) {
+                    form.preferredLongRunDay?.takeUnless { it == day }
+                } else {
+                    form.preferredLongRunDay
+                },
+                preferredQualityDays = if (removed) form.preferredQualityDays - day else form.preferredQualityDays,
+            )
         }
     }
 
@@ -73,7 +85,21 @@ class OnboardingViewModel @Inject constructor(
             if (day !in form.availabilityMinutes) {
                 form
             } else {
-                form.copy(availabilityMinutes = form.availabilityMinutes + (day to minutes.filter { it.isDigit() }))
+                val digits = minutes.filter { it.isDigit() }
+                val parsed = digits.toIntOrNull()
+                form.copy(
+                    availabilityMinutes = form.availabilityMinutes + (day to digits),
+                    preferredLongRunDay = if (parsed == null || parsed < SessionDayRules.MIN_LONG_MINUTES) {
+                        form.preferredLongRunDay?.takeUnless { it == day }
+                    } else {
+                        form.preferredLongRunDay
+                    },
+                    preferredQualityDays = if (parsed == null || parsed < SessionDayRules.MIN_QUALITY_MINUTES) {
+                        form.preferredQualityDays - day
+                    } else {
+                        form.preferredQualityDays
+                    },
+                )
             }
         }
     }
@@ -137,13 +163,25 @@ class OnboardingViewModel @Inject constructor(
             if (state.existingProfile == null) {
                 tutorialStore.startChecklist()
             }
+            // A changed day preference is an explicit request for the current
+            // week (R-PLAN-12); the persisted profile is already the new one, so
+            // the intent only makes the week follow it. Other edits keep T4's
+            // automatic evaluation.
+            val newPreferences = profile.dayPreferences
+            val previousPreferences = state.existingProfile?.dayPreferences ?: SessionDayPreferences()
+            val preferencesChanged = previousPreferences != newPreferences
+            val intent = if (preferencesChanged) {
+                ReplanIntent(dayPreferences = newPreferences)
+            } else {
+                ReplanIntent()
+            }
             // Profile edits must evaluate T4 after the write. A first-run
             // onboarding has no week yet, so the store is simply cleared.
-            runCatching { evaluateReplan(explicit = false) }
+            runCatching { evaluateReplan(explicit = preferencesChanged, intent = intent) }
                 .onSuccess { result ->
                     when (result) {
                         is EvaluateReplanResult.Unavailable -> planEvaluationStore.clear()
-                        else -> planEvaluationStore.publish(result)
+                        else -> planEvaluationStore.publish(result, explicit = preferencesChanged)
                     }
                 }
             _uiState.value = _uiState.value.copy(

@@ -182,7 +182,7 @@ class CalibrationViewModel @Inject constructor(
                 .onSuccess { evaluation ->
                     when (evaluation) {
                         is EvaluateReplanResult.Unavailable -> planEvaluationStore.clear()
-                        else -> planEvaluationStore.publish(evaluation)
+                        else -> planEvaluationStore.publish(evaluation, explicit = false)
                     }
                 }
             _uiState.value = _uiState.value.copy(isSaving = false, isSaved = true)

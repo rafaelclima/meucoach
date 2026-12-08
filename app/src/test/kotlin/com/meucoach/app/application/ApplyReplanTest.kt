@@ -29,6 +29,7 @@ import com.meucoach.core.domain.replan.ReplanTrigger
 import com.meucoach.core.domain.replan.TemporaryAvailability
 import com.meucoach.core.model.CompletionEvidence
 import com.meucoach.core.model.DataConfidence
+import com.meucoach.core.model.SessionDayPreferences
 import kotlinx.coroutines.runBlocking
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.After
@@ -213,6 +214,66 @@ class ApplyReplanTest {
         val evaluated = evaluate(explicit = true) as EvaluateReplanResult.Suggestion
 
         profiles.saveProfile(replanProfile().copy(experience = com.meucoach.core.model.Experience.ADVANCED))
+        val outcome = apply(
+            ApplyReplanRequest(
+                suggestion = evaluated.suggestion,
+                candidate = evaluated.candidate,
+                today = REPLAN_TODAY,
+                explicit = true,
+            ),
+        )
+
+        assertThat(outcome).isInstanceOf(ApplyReplanResult.Stale::class.java)
+        assertThat(plans.getWeekRecord(REPLAN_WEEK_START)!!.version).isEqualTo(1)
+        assertThat(database.weeklyPlanRevisionDao().getAll()).isEmpty()
+    }
+
+    @Test
+    fun `accepting a day preference revision does not persist it in the profile`(): Unit = runBlocking {
+        profiles.saveProfile(replanProfile())
+        checkIns.save(replanCheckIn())
+        plans.saveWeek(replanPlan())
+        val friday = REPLAN_WEEK_START.plusDays(4)
+        val evaluated = evaluate(
+            explicit = true,
+            intent = ReplanIntent(
+                dayPreferences = SessionDayPreferences(longRunDay = DayOfWeek.FRIDAY),
+            ),
+        ) as EvaluateReplanResult.Suggestion
+
+        val outcome = apply(
+            ApplyReplanRequest(
+                suggestion = evaluated.suggestion,
+                candidate = evaluated.candidate,
+                today = REPLAN_TODAY,
+                explicit = true,
+            ),
+        )
+
+        assertThat(outcome).isInstanceOf(ApplyReplanResult.Applied::class.java)
+        assertThat(plans.getWeek(REPLAN_WEEK_START)!!.sessions.single { it.date == friday }.type)
+            .isEqualTo(WorkoutType.LONG)
+        assertThat(profiles.getProfile()!!.dayPreferences).isEqualTo(SessionDayPreferences())
+    }
+
+    @Test
+    fun `re-evaluates when the day preference changed before acceptance`(): Unit = runBlocking {
+        profiles.saveProfile(replanProfile())
+        checkIns.save(replanCheckIn())
+        plans.saveWeek(replanPlan())
+        val evaluated = evaluate(
+            explicit = true,
+            intent = ReplanIntent(
+                dayPreferences = SessionDayPreferences(longRunDay = DayOfWeek.FRIDAY),
+            ),
+        ) as EvaluateReplanResult.Suggestion
+
+        // The user changed the profile preference between evaluation and accept.
+        profiles.saveProfile(
+            replanProfile().copy(
+                dayPreferences = SessionDayPreferences(longRunDay = DayOfWeek.MONDAY),
+            ),
+        )
         val outcome = apply(
             ApplyReplanRequest(
                 suggestion = evaluated.suggestion,

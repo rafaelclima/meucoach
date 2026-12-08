@@ -155,7 +155,7 @@ object PlanUpgrade {
     ): String? {
         val effective = merged.filter {
             it.status == SessionStatus.DONE ||
-                (it.status == SessionStatus.PLANNED && it.date.isAfter(today))
+                (it.status == SessionStatus.PLANNED && !it.date.isBefore(today))
         }
         val qualities = effective.filter { it.type == WorkoutType.QUALITY }
         val longDays = merged.filter { it.type == WorkoutType.LONG }.map { it.date.dayOfWeek }

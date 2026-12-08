@@ -31,6 +31,7 @@ import com.meucoach.core.model.AthleteProfile
 import com.meucoach.core.model.Experience
 import com.meucoach.core.model.GoalType
 import com.meucoach.core.model.Pace
+import com.meucoach.core.model.SessionDayPreferences
 import com.meucoach.core.model.Sex
 import com.meucoach.core.model.TrainingGoal
 import com.meucoach.core.model.WeeklyAvailability
@@ -50,6 +51,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.time.Clock
+import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -259,11 +261,123 @@ class OnboardingViewModelTest {
         viewModel.save()
         withTimeout(5_000) { viewModel.uiState.first { it.isSaved } }
 
-        val result = store.result.value
+        val result = store.result.value?.result
         assertThat(result).isInstanceOf(EvaluateReplanResult.Suggestion::class.java)
         assertThat((result as EvaluateReplanResult.Suggestion).suggestion.causes)
             .contains(ReplanCause.PROFILE_CHANGED)
         assertThat(repository.getProfile()?.experience).isEqualTo(Experience.BEGINNER)
+    }
+
+    @Test
+    fun `loads persisted day preferences into the form`(): Unit = runBlocking {
+        repository.saveProfile(
+            replanProfile().copy(
+                dayPreferences = SessionDayPreferences(
+                    longRunDay = DayOfWeek.FRIDAY,
+                    qualityDays = setOf(DayOfWeek.MONDAY),
+                ),
+            ),
+        )
+        val viewModel = viewModel()
+        val state = viewModel.uiState.first { !it.isLoading }
+
+        assertThat(state.form.preferredLongRunDay).isEqualTo(DayOfWeek.FRIDAY)
+        assertThat(state.form.preferredQualityDays).containsExactly(DayOfWeek.MONDAY)
+    }
+
+    @Test
+    fun `saving a changed day preference evaluates explicitly with the new preference`(): Unit = runBlocking {
+        val timeProvider = FakeTimeProvider(
+            Instant.parse("2026-11-04T12:00:00Z"),
+            ZoneOffset.UTC,
+        )
+        repository.saveProfile(replanProfile())
+        plans.saveWeek(
+            replanPlan(
+                createdOn = REPLAN_TODAY,
+                sessions = listOf(
+                    easySession(REPLAN_TODAY),
+                    qualitySession(REPLAN_WEEK_START.plusDays(4)),
+                ),
+            ),
+        )
+        val store = ProfilePlanEvaluationStore()
+        val viewModel = viewModel(timeProvider, store)
+        withTimeout(5_000) { viewModel.uiState.first { !it.isLoading } }
+        fillValidForm(viewModel)
+        viewModel.update {
+            it.copy(
+                availabilityMinutes = mapOf(
+                    DayOfWeek.MONDAY to "40",
+                    DayOfWeek.TUESDAY to "35",
+                    DayOfWeek.WEDNESDAY to "40",
+                    DayOfWeek.FRIDAY to "30",
+                ),
+                preferredLongRunDay = DayOfWeek.FRIDAY,
+            )
+        }
+
+        viewModel.save()
+        withTimeout(5_000) { viewModel.uiState.first { it.isSaved } }
+
+        val evaluation = store.result.value
+        assertThat(evaluation?.explicit).isTrue()
+        val suggestion = evaluation?.result as EvaluateReplanResult.Suggestion
+        assertThat(suggestion.suggestion.causes).contains(ReplanCause.DAY_PREFERENCE_CHANGED)
+        assertThat(suggestion.suggestion.intent.dayPreferences?.longRunDay).isEqualTo(DayOfWeek.FRIDAY)
+        assertThat(repository.getProfile()?.dayPreferences?.longRunDay).isEqualTo(DayOfWeek.FRIDAY)
+
+        // Saving again without changing the preference is an automatic T4
+        // evaluation: it must not force the suppressed explicit path.
+        store.consume()
+        viewModel.consumeSaved()
+        viewModel.save()
+        withTimeout(5_000) { viewModel.uiState.first { it.isSaved } }
+
+        val unchanged = store.result.value
+        assertThat(unchanged?.explicit).isFalse()
+        assertThat(unchanged?.result).isInstanceOf(EvaluateReplanResult.NoChange::class.java)
+    }
+
+    @Test
+    fun `removing an available day also clears its preference`(): Unit = runBlocking {
+        val viewModel = viewModel()
+        viewModel.uiState.first { !it.isLoading }
+        fillValidForm(viewModel)
+        viewModel.update {
+            it.copy(
+                preferredLongRunDay = DayOfWeek.MONDAY,
+                preferredQualityDays = setOf(DayOfWeek.WEDNESDAY),
+            )
+        }
+
+        viewModel.toggleDay(DayOfWeek.MONDAY)
+
+        assertThat(viewModel.uiState.value.form.availabilityMinutes).doesNotContainKey(DayOfWeek.MONDAY)
+        assertThat(viewModel.uiState.value.form.preferredLongRunDay).isNull()
+        assertThat(viewModel.uiState.value.form.preferredQualityDays).containsExactly(DayOfWeek.WEDNESDAY)
+    }
+
+    @Test
+    fun `reducing a day below the minimum clears its preference`(): Unit = runBlocking {
+        val viewModel = viewModel()
+        viewModel.uiState.first { !it.isLoading }
+        fillValidForm(viewModel)
+        viewModel.update {
+            it.copy(
+                preferredLongRunDay = DayOfWeek.WEDNESDAY,
+                preferredQualityDays = setOf(DayOfWeek.WEDNESDAY),
+            )
+        }
+        // 25 min still holds a quality but not a long run.
+        viewModel.updateDayMinutes(DayOfWeek.WEDNESDAY, "25")
+        assertThat(viewModel.uiState.value.form.preferredLongRunDay).isNull()
+        assertThat(viewModel.uiState.value.form.preferredQualityDays).containsExactly(DayOfWeek.WEDNESDAY)
+
+        // 20 min no longer holds a quality either.
+        viewModel.updateDayMinutes(DayOfWeek.WEDNESDAY, "20")
+        assertThat(viewModel.uiState.value.form.preferredLongRunDay).isNull()
+        assertThat(viewModel.uiState.value.form.preferredQualityDays).isEmpty()
     }
 
     private fun viewModel(

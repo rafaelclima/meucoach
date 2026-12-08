@@ -1,6 +1,37 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 08/12/2026 (Opção A Fatia A2: motor semanal com preferência soft — `R-PLAN-12`, engine `weekly-plan-v13`)
+**Atualizado:** 08/12/2026 (Opção A Fatia A3: replanejamento da semana vigente com `ReplanIntent.dayPreferences`, `DAY_PREFERENCE_CHANGED` e hoje `PLANNED` no espaçamento)
+
+## Sessão 2026-12-08 — Opção A Fatia A3: replanejamento da semana vigente (`ReplanIntent.dayPreferences`, `DAY_PREFERENCE_CHANGED`, hoje no espaçamento)
+
+**Objetivo:** implementar somente a Fatia A3 do plano `opcao-a-preferencia-dias`: levar a preferência de dias ao replanejamento com diff/aceite/undo, sem UI nova (A4) e sem ADR/docs de ciência (A5).
+
+### Concluído
+
+- **`ReplanIntent.dayPreferences`:** campo opcional (`null` = usa o perfil; vazio = “o app escolhe nesta semana”), incluído em `isEmpty`, no `canonical` (`;dayPreferences=<canonical|null>`) e no `canonical` do `ReplanInput` via `profile.dayPreferences.canonical()`. Mudar a preferência do intent ou do perfil muda `inputsHash` e invalida sugestões antigas no aceite (`Stale`).
+- **Perfil efêmero:** `PlanReplanner` aplica `withDayPreferences(intent.dayPreferences)` somente na avaliação, depois da disponibilidade temporária; o perfil persistido e o `availabilityHash` não mudam.
+- **Validação de intent:** cada dia da preferência precisa existir na disponibilidade efetiva (após `TemporaryAvailability`); longão exige `SessionDayRules.MIN_LONG_MINUTES` (30) e forte exige `MIN_QUALITY_MINUTES` (25). Dia fora da agenda, abaixo do mínimo ou removido pela disponibilidade temporária vira `NoChange` com motivo e o valor atual; sem fallback silencioso.
+- **Causa e copy:** `ReplanCause.DAY_PREFERENCE_CHANGED` + `activeTrigger` → `USER_REQUEST`; label “dias preferidos” no domínio e na UI. `ReplanUi` ganhou headline/body próprios (“Ajustar os dias desta semana?” e “Deixar o app escolher esta semana?” para intent vazio); múltiplas causas incluem “dias preferidos”. Rationale do domínio explica “desta semana”, “nos mesmos limites” e “sem repor carga”.
+- **Teto da revisão:** `ceilingFailure` recebe `preferenceRequested`; se o dia preferido tem mais tempo e o candidato cresceria, recusa com “A preferência vale para a próxima”; mover para um dia com menos tempo continua permitido e explicado. Revisão nunca aumenta volume, fortes ou longão.
+- **Hoje no espaçamento:** `PLANNED` de hoje passou a contar no conjunto efetivo de `PlanReplanner.validationFailure` e `PlanUpgrade.validationFailure`; forte amanhã com forte hoje, terceiro forte e longão duplicado são recusados com motivo.
+- **`ProfilePlanEvaluationStore`:** guarda `ProfilePlanEvaluation(result, explicit)`; `ReplanController.refreshForProfile` apresenta com `stored.explicit` (uma sugestão explícita não é suprimida pelo caminho automático). Calibração/graduação continuam publicando `explicit = false`.
+- **Onboarding:** `save` compara `previousPreferences` (perfil existente ou vazio no primeiro uso) com `profile.dayPreferences`; quando muda, avalia `explicit = true` com `ReplanIntent(dayPreferences = newPrefs)` e publica `explicit = true`; sem mudança, mantém `explicit = false`.
+- **Plumbing mínimo no formulário (sem UI):** `OnboardingForm` ganhou `preferredLongRunDay`/`preferredQualityDays`, `fromProfile`/`toProfile` preservam e sanitizam para os dias disponíveis, `toggleDay` remove a preferência do dia removido e `updateDayMinutes` limpa a preferência quando o dia cai abaixo do mínimo do papel. Chips, validação de formulário, test tags e copy de tela continuam na A4.
+- **Controller:** `ReplanController.replanDayPreferences(prefs)` pré-valida dias futuros/disponíveis/mínimos e chama `runEvaluation(explicit = true, intent = ReplanIntent(dayPreferences = prefs))`; `ReplanViewModel` expõe a facade. É o entrypoint do sheet da A4b, sem UI nesta fatia.
+- **Testes (27 novos/ajustados):** `PlanReplannerTest` +9 (preferência aplicada, causa, `inputsHash` com intent/perfil, fora da disponibilidade após temporária, abaixo do mínimo, dia com mais tempo recusado, já está assim, intent vazio devolve a escolha só nesta semana, forte amanhã com forte hoje) e literal do `canonical` atualizado; `PlanUpgradeTest` +2 (forte de hoje + adjacente e terceiro forte); `ReplanCopyTest` +3; `ApplyReplanTest` +2 (preferência muda antes do aceite → `Stale`; aceite não persiste a preferência no perfil); `ProfilePlanEvaluationStoreTest` +3; `OnboardingViewModelTest` +4 (carrega preferências, salva com/sem mudança e limpeza em `toggleDay`/`updateDayMinutes`); `ReplanViewModelTest` +4 (intent, recusa imediata de dia futuro/fora da agenda, mínimos e avaliação explícita salva mesmo com sugestão automática suprimida).
+- **Gates:** `:core:domain:test`, `:app:testDebugUnitTest` (0 falhas; execução final com `--no-parallel`), `:app:assembleDebug`, `spotlessCheck`, `check --no-parallel` e `koverVerify` verdes. Uma execução cheia do app teve um timeout isolado em `ReplanViewModelTest` (teste de supressão) que passou isolado e na reexecução completa; nenhum assert foi alterado.
+- **Docs:** esta entrada. `SPORTS_SCIENCE`, ADR 0082, `ROADMAP` e demais docs ficam para A5; `ARCHITECTURE` intocado porque o contrato de replan mudou apenas de forma aditiva.
+
+### Pendente
+
+- A4a (UI de perfil/onboarding: chips, validação, resumo, test tags, TalkBack/screenshots), A4b (sheet “Dias desta semana”, ação “Ajustar dias” no Hoje e CTA no “Por que este plano?”) e A5 (ADR 0082 + docs restantes + validação manual no aparelho).
+- Dívida conhecida herdada do plano (§2.5): `SessionSwapper` sem disponibilidade/`previousSundayLong` e sem recalcular rationale (itens 1–3); adjacência `diff == 6` conservadora (item 4); sem `dayPreferencesHash` no fingerprint/checkpoint (item 5 — a trilha atual é intent + `inputsHash` + perfil/export); preferência de dia não entra no `PlanningFingerprint` (decisão mantida). Itens 6 (`explicit` no store) e 7 (hoje no espaçamento) resolvidos aqui.
+- A validação de chips do formulário (máximo de 2 fortes, longão × forte, adjacência, mínimos na UI e copy de erro) permanece na A4a; a autoridade do replanner já valida disponibilidade e mínimos.
+
+### Próximo
+
+1. A4a — UI de dias preferidos no onboarding/perfil reutilizando o plumbing desta fatia.
+2. A4b — sheet “Dias desta semana” chamando `ReplanController.replanDayPreferences`.
 
 ## Sessão 2026-12-08 — Opção A Fatia A2: motor semanal (`SessionDayRules`, `selectLongDay`/`selectQualityDays`, `R-PLAN-12`, engine v13)
 

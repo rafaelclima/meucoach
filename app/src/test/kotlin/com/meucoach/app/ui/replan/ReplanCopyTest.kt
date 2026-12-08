@@ -2,12 +2,15 @@ package com.meucoach.app.ui.replan
 
 import com.meucoach.core.domain.replan.PlanningProfileSnapshot
 import com.meucoach.core.domain.replan.ReplanCause
+import com.meucoach.core.domain.replan.ReplanIntent
 import com.meucoach.core.domain.replan.ReplanSuggestion
 import com.meucoach.core.domain.replan.ReplanTrigger
 import com.meucoach.core.model.DataConfidence
 import com.meucoach.core.model.Experience
+import com.meucoach.core.model.SessionDayPreferences
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.Test
+import java.time.DayOfWeek
 import java.time.LocalDate
 
 /**
@@ -37,28 +40,72 @@ class ReplanCopyTest {
         assertThat(ui.body).doesNotContain("motor")
     }
 
-    private fun suggestion(trigger: ReplanTrigger, causes: List<ReplanCause>) = ReplanSuggestion(
-        weekStart = LocalDate.of(2026, 11, 2),
-        trigger = trigger,
-        causes = causes,
-        missedTrainableCount = 0,
-        expectedVersion = 1,
-        expectedInputsHash = "inputs",
-        expectedAvailabilityHash = null,
-        availabilityHash = "availability",
-        expectedFingerprintVersion = "planning-v1",
-        expectedFingerprint = "fingerprint",
-        profileSnapshot = PlanningProfileSnapshot(
-            experience = Experience.BEGINNER,
-            thresholdPaceSecondsPerKm = null,
-            lactateThresholdHeartRate = null,
-            treadmillAccess = false,
-            goal = null,
-        ),
-        expectedTemporalContextHash = "temporal",
-        rationale = "Revisão.",
-        ruleIds = listOf("R-PLAN-02"),
-        evidenceIds = listOf("EV-DANIELS-2014"),
-        confidence = DataConfidence.MEDIUM,
-    )
+    @Test
+    fun `day preference cause has its own headline and week-scoped body`() {
+        val ui = suggestion(
+            trigger = ReplanTrigger.USER_REQUEST,
+            causes = listOf(ReplanCause.DAY_PREFERENCE_CHANGED),
+            intent = ReplanIntent(
+                dayPreferences = SessionDayPreferences(longRunDay = DayOfWeek.SATURDAY),
+            ),
+        ).toUi(emptyList())
+
+        assertThat(ui.headline).isEqualTo("Ajustar os dias desta semana?")
+        assertThat(ui.body)
+            .contains("próximas semanas")
+            .contains("só os próximos dias desta")
+            .doesNotContain("motor")
+    }
+
+    @Test
+    fun `clearing the day preference says the app chooses this week`() {
+        val ui = suggestion(
+            trigger = ReplanTrigger.USER_REQUEST,
+            causes = listOf(ReplanCause.DAY_PREFERENCE_CHANGED),
+            intent = ReplanIntent(dayPreferences = SessionDayPreferences()),
+        ).toUi(emptyList())
+
+        assertThat(ui.headline).isEqualTo("Deixar o app escolher esta semana?")
+        assertThat(ui.body).contains("devolveu a escolha").contains("nesta semana")
+    }
+
+    @Test
+    fun `multiple causes include the day preference label`() {
+        val ui = suggestion(
+            trigger = ReplanTrigger.USER_REQUEST,
+            causes = listOf(ReplanCause.DAY_PREFERENCE_CHANGED, ReplanCause.AVAILABILITY_CHANGED),
+            intent = ReplanIntent(
+                dayPreferences = SessionDayPreferences(qualityDays = setOf(DayOfWeek.TUESDAY)),
+            ),
+        ).toUi(emptyList())
+
+        assertThat(ui.body).contains("dias preferidos").contains("disponibilidade")
+    }
+
+    private fun suggestion(trigger: ReplanTrigger, causes: List<ReplanCause>, intent: ReplanIntent = ReplanIntent()) =
+        ReplanSuggestion(
+            weekStart = LocalDate.of(2026, 11, 2),
+            trigger = trigger,
+            causes = causes,
+            missedTrainableCount = 0,
+            expectedVersion = 1,
+            expectedInputsHash = "inputs",
+            expectedAvailabilityHash = null,
+            availabilityHash = "availability",
+            expectedFingerprintVersion = "planning-v1",
+            expectedFingerprint = "fingerprint",
+            profileSnapshot = PlanningProfileSnapshot(
+                experience = Experience.BEGINNER,
+                thresholdPaceSecondsPerKm = null,
+                lactateThresholdHeartRate = null,
+                treadmillAccess = false,
+                goal = null,
+            ),
+            expectedTemporalContextHash = "temporal",
+            rationale = "Revisão.",
+            ruleIds = listOf("R-PLAN-02"),
+            evidenceIds = listOf("EV-DANIELS-2014"),
+            confidence = DataConfidence.MEDIUM,
+            intent = intent,
+        )
 }

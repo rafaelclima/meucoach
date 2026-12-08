@@ -31,6 +31,9 @@ import com.meucoach.core.data.repository.RaceEventRepository
 import com.meucoach.core.data.repository.SessionExecutionRepository
 import com.meucoach.core.data.repository.TrainingPlanRepository
 import com.meucoach.core.domain.replan.PlanReplanner
+import com.meucoach.core.domain.replan.ReplanCause
+import com.meucoach.core.domain.replan.ReplanIntent
+import com.meucoach.core.model.SessionDayPreferences
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -48,6 +51,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.time.Clock
+import java.time.DayOfWeek
 import java.time.Instant
 import java.time.ZoneOffset
 
@@ -61,6 +65,7 @@ class ReplanViewModelTest {
     private lateinit var checkIns: CheckInRepository
     private lateinit var plans: TrainingPlanRepository
     private lateinit var store: ReplanSuggestionStore
+    private lateinit var evaluate: EvaluateReplan
     private lateinit var viewModel: ReplanViewModel
     private val profileResults = ProfilePlanEvaluationStore()
     private val clock = Clock.fixed(Instant.parse("2026-11-04T12:00:00Z"), ZoneOffset.UTC)
@@ -94,6 +99,7 @@ class ReplanViewModelTest {
             timeProvider = timeProvider,
         )
         val evaluate = EvaluateReplan(contexts, plans)
+        this.evaluate = evaluate
         store = ReplanSuggestionStore(context, "replan-view-${System.nanoTime()}")
         viewModel = ReplanViewModel(
             ReplanControllerFactory(
@@ -122,6 +128,7 @@ class ReplanViewModelTest {
     fun `profile refresh surfaces a stored no change reason once`(): Unit = runBlocking {
         profileResults.publish(
             EvaluateReplanResult.NoChange("Seu plano já está no limite seguro."),
+            explicit = false,
         )
 
         viewModel.refreshForProfile()
@@ -262,12 +269,88 @@ class ReplanViewModelTest {
         assertThat(plans.getWeekRecord(REPLAN_WEEK_START)?.version).isEqualTo(1)
     }
 
+    @Test
+    fun `day preference request evaluates with the week intent`(): Unit = runBlocking {
+        seedWithoutMissed()
+
+        viewModel.replanDayPreferences(SessionDayPreferences(longRunDay = DayOfWeek.FRIDAY))
+        val state = awaitSuggestion()
+
+        assertThat(state.suggestion?.causes).containsExactly(ReplanCause.DAY_PREFERENCE_CHANGED)
+        assertThat(state.suggestion?.headline).isEqualTo("Ajustar os dias desta semana?")
+    }
+
+    @Test
+    fun `an invalid day preference is refused before evaluation`(): Unit = runBlocking {
+        seedWithoutMissed()
+
+        viewModel.replanDayPreferences(SessionDayPreferences(longRunDay = DayOfWeek.TUESDAY))
+        assertThat(awaitMessage()).contains("próximos dias")
+        viewModel.consumeMessage()
+
+        viewModel.replanDayPreferences(SessionDayPreferences(longRunDay = DayOfWeek.SATURDAY))
+        assertThat(awaitMessage()).contains("não faz parte")
+
+        assertThat(viewModel.uiState.value.suggestion).isNull()
+    }
+
+    @Test
+    fun `a day preference below the executable minimum is refused`(): Unit = runBlocking {
+        profiles.saveProfile(replanProfile(fridayMinutes = 20))
+
+        viewModel.replanDayPreferences(SessionDayPreferences(longRunDay = DayOfWeek.FRIDAY))
+        assertThat(awaitMessage()).contains("sessão longa").contains("30 min")
+        viewModel.consumeMessage()
+
+        viewModel.replanDayPreferences(SessionDayPreferences(qualityDays = setOf(DayOfWeek.FRIDAY)))
+        assertThat(awaitMessage()).contains("treino forte").contains("25 min")
+    }
+
+    @Test
+    fun `an explicit stored evaluation bypasses a suppressed automatic path`(): Unit = runBlocking {
+        seed()
+        viewModel.suppress()
+        val suggestion = evaluate(
+            explicit = true,
+            intent = ReplanIntent(dayPreferences = SessionDayPreferences(longRunDay = DayOfWeek.FRIDAY)),
+        ) as EvaluateReplanResult.Suggestion
+        profileResults.publish(suggestion, explicit = true)
+
+        viewModel.refreshForProfile()
+        val state = awaitSuggestion()
+
+        assertThat(state.suggestion).isNotNull
+        assertThat(state.suggestion?.causes).contains(ReplanCause.DAY_PREFERENCE_CHANGED)
+    }
+
     private suspend fun awaitSuggestion(): ReplanUiState = withTimeout(5_000) {
         viewModel.uiState.first { !it.isLoading && it.suggestion != null }
     }
 
     private suspend fun awaitIdle(): ReplanUiState = withTimeout(5_000) {
         viewModel.uiState.first { !it.isLoading }
+    }
+
+    private suspend fun awaitMessage(): String = withTimeout(5_000) {
+        viewModel.uiState.first { !it.isLoading && it.message != null }.message.orEmpty()
+    }
+
+    private suspend fun seedWithoutMissed() {
+        profiles.saveProfile(replanProfile())
+        checkIns.save(replanCheckIn())
+        plans.saveWeek(
+            replanPlan(
+                createdOn = REPLAN_TODAY,
+                sessions = listOf(
+                    easySession(REPLAN_TODAY, durationMin = 40),
+                    qualitySession(REPLAN_WEEK_START.plusDays(4)),
+                ),
+            ),
+        )
+        plans.captureAvailabilityBaseline(
+            REPLAN_WEEK_START,
+            PlanReplanner.availabilityHash(replanProfile().weeklyAvailability),
+        )
     }
 
     private suspend fun seed() {
