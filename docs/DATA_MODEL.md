@@ -1,6 +1,6 @@
 # DATA_MODEL.md — MeuCoach
 
-**Versão:** 2.3 · **Data:** 05/12/2026 · Acrescenta a proveniência aplicada do calor em `daily_prescriptions` (schema v25, ADR 0080) e documenta o forecast no Hoje/refresh e o override de esteira; mantém o opt-in explícito do clima (default off, cache apagado ao desligar/reset), o cliente Open-Meteo/cache-first de `weather_snapshots` (TTL 3/6/24 h, ADR 0079), o schema v24 (`weather_snapshots`) e o v23 (`preferredTrainingTimeMinutes`, ADR 0070), com a distinção entre persistido e derivado.
+**Versão:** 2.4 · **Data:** 05/12/2026 · Acrescenta a proveniência aplicada do calor em `daily_prescriptions` (schema v25, ADR 0080) e documenta o forecast no Hoje/refresh e o override de esteira; mantém o opt-in explícito do clima (default off, cache apagado ao desligar/reset), o cliente Open-Meteo/cache-first de `weather_snapshots` (TTL 3/6/24 h, ADR 0079), o schema v24 (`weather_snapshots`) e o v23 (`preferredTrainingTimeMinutes`, ADR 0070), com a distinção entre persistido e derivado.
 
 ## 1. Convenções
 
@@ -69,6 +69,7 @@ erDiagram
 | `experience` | enum | `BEGINNER`, `INTERMEDIATE`, `ADVANCED` |
 | `treadmillAccess` | Boolean | alternativa de qualidade por velocidade/inclinação |
 | `weeklyAvailability` | JSON | dias + minutos por dia |
+| `dayPreferences` | JSON (`dayPreferencesJson`, nullable) | preferência soft de dias (longão + até 2 fortes); `NULL` = app escolhe (A1, ADR 0082) |
 | `preferredTrainingTimeMinutes` | Int? | horário habitual local em minutos desde a meia-noite; `NULL` mantém 07h/18h nos lembretes (ADR 0070) |
 | `goal` | JSON | tipo, prova, data, distância, tempo alvo |
 | `timezone` | String | IANA |
@@ -439,7 +440,7 @@ Regras: ler apenas o intervalo desde `lastSync`; deduplicar por `metadata.id`/`d
 ## 7. Migrações
 
 - Room com `exportSchema = true`, schemas em `core/data/schemas/`.
-- Estado atual: banco **v25**; migrações 1→2 até 24→25 testadas em Robolectric.
+- Estado atual: banco **v26**; migrações 1→2 até 25→26 testadas em Robolectric.
 - `7→8` grava status/motivo da sessão; `8→9` adiciona calor no check-in e acesso a esteira; `9→10` adiciona nome e avatar do perfil.
 - `10→11` cria `daily_prescriptions` e adiciona `createdOn`/`targetsJson`.
 - `11→12` cria `session_executions`, adiciona as colunas de evidência/vínculo/encerramento e faz backfill explícito: `DONE → LEGACY_UNVERIFIED`; `SKIPPED → CLOSED/USER_SKIPPED`. Status, `completedAt`, planos e sessões são preservados.
@@ -456,6 +457,7 @@ Regras: ler apenas o intervalo desde `lastSync`; deduplicar por `metadata.id`/`d
 - `22→23` (ADR 0070) adiciona `preferredTrainingTimeMinutes` nullable a `athlete_profile`; o legado permanece `NULL` e os lembretes continuam em 07h/18h.
 - `23→24` (ADR 0079) cria `weather_snapshots` vazia com os índices único `(locationKey, validAtEpochSec)` e `fetchedAtEpochSec`; nenhum dado histórico é inventado e nenhuma tabela existente é reescrita.
 - `24→25` (ADR 0080) adiciona `heatSource`, `heatValidAtEpochSec`, `heatFetchedAtEpochSec`, `heatTemperatureC` e `heatDewPointC` nullable a `daily_prescriptions`; nenhuma linha é reescrita e o legado fica sem proveniência.
+- `25→26` (ADR 0082/A1) adiciona `dayPreferencesJson` nullable a `athlete_profile`; o legado permanece `NULL` (app escolhe) e o `ProfileMapper` sanitiza a preferência para os dias presentes em `weeklyAvailability`. Formato: `{"longRunDay":"SATURDAY","qualityDays":["TUESDAY","THURSDAY"]}`; encode retorna `NULL` quando vazio e decode é tolerante (null/JSON inválido/dia desconhecido → vazio).
 - Migrações explícitas testadas com `MigrationTestHelper` em Robolectric; os schemas são assets de teste.
 - Nunca `fallbackToDestructiveMigration` em produção.
 - Ao mudar o modelo de samples, versionar o `encoding` do blob e manter leitura da versão anterior por pelo menos uma release.
@@ -478,6 +480,6 @@ O usuário pode exportar hoje:
 
 Planejado (não implementado): arquivos originais FIT/TCX/GPX, CSV de métricas diárias e ZIP com `manifest.json` (versão do schema, data, contagens, hashes).
 
-Estado atual: `UserDataRepository.exportJson()` exporta perfil, check-ins, métricas diárias, planos/sessões (com evidência, encerramento e versão), revisões append-only do plano, prescrições diárias, execuções, atividades, laps, contagem de samples, jobs de importação, eventos de prova, mensagens/resumos do Coach e o objeto local `firstRun`. A lixeira fica fora por padrão e só entra com `includeTrash = true`; execuções ligadas a atividades na lixeira também ficam fora. Export ZIP, arquivos originais e séries completas ficam para a Fase 1.
+Estado atual: `UserDataRepository.exportJson()` exporta perfil, check-ins, métricas diárias, planos/sessões (com evidência, encerramento e versão), revisões append-only do plano, prescrições diárias, execuções, atividades, laps, contagem de samples, jobs de importação, eventos de prova, mensagens/resumos do Coach e o objeto local `firstRun`. O perfil exporta `dayPreferences` (objeto decodificado ou `null` quando vazio). A lixeira fica fora por padrão e só entra com `includeTrash = true`; execuções ligadas a atividades na lixeira também ficam fora. Export ZIP, arquivos originais e séries completas ficam para a Fase 1.
 
 Excluir tudo remove banco (incluindo `coach_*`), arquivos, blobs, staging, cache, avatar e preferências de dados; a época de dados é o único metadado preservado, sem recibo de exclusão (`ADR 0025`).

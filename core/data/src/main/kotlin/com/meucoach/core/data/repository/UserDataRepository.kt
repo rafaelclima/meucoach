@@ -231,6 +231,10 @@ private fun AthleteProfileEntity.toJson(): JSONObject = JSONObject().apply {
     put("timezone", timezone)
     put("weeklyAvailability", JSONObject(availabilityJson))
     putNullable("preferredTrainingTimeMinutes", preferredTrainingTimeMinutes)
+    put(
+        "dayPreferences",
+        dayPreferencesJson?.let { runCatching { JSONObject(it) }.getOrNull() } ?: JSONObject.NULL,
+    )
     put("goal", goalJson?.let(::JSONObject) ?: JSONObject.NULL)
     putNullable("city", city)
     putNullable("latitude", latitude)

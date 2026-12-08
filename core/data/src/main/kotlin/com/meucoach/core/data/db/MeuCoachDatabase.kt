@@ -92,7 +92,7 @@ abstract class MeuCoachDatabase : RoomDatabase() {
     abstract fun weatherSnapshotDao(): WeatherSnapshotDao
 
     companion object {
-        const val VERSION = 25
+        const val VERSION = 26
         const val NAME = "meucoach.db"
 
         /**
@@ -868,6 +868,12 @@ abstract class MeuCoachDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_25_26 = object : Migration(25, 26) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `athlete_profile` ADD COLUMN `dayPreferencesJson` TEXT")
+            }
+        }
+
         fun create(context: Context): MeuCoachDatabase = Room
             .databaseBuilder(context, MeuCoachDatabase::class.java, NAME)
             .addMigrations(
@@ -895,6 +901,7 @@ abstract class MeuCoachDatabase : RoomDatabase() {
                 MIGRATION_22_23,
                 MIGRATION_23_24,
                 MIGRATION_24_25,
+                MIGRATION_25_26,
             )
             .build()
     }

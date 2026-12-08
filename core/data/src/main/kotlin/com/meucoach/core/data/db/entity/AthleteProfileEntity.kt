@@ -26,6 +26,7 @@ data class AthleteProfileEntity(
     val experience: Experience,
     val timezone: String,
     val availabilityJson: String,
+    val dayPreferencesJson: String? = null,
     val preferredTrainingTimeMinutes: Int? = null,
     val goalJson: String?,
     val city: String?,

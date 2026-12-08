@@ -8,6 +8,7 @@ import com.meucoach.core.model.AthleteProfile
 import com.meucoach.core.model.Experience
 import com.meucoach.core.model.GoalType
 import com.meucoach.core.model.Pace
+import com.meucoach.core.model.SessionDayPreferences
 import com.meucoach.core.model.Sex
 import com.meucoach.core.model.TrainingGoal
 import com.meucoach.core.model.Units
@@ -118,6 +119,39 @@ class ProfileRepositoryTest {
     fun `starts empty`(): Unit = runBlocking {
         assertThat(repository.getProfile()).isNull()
         assertThat(repository.observeProfile().first()).isNull()
+    }
+
+    @Test
+    fun `round-trips day preferences`(): Unit = runBlocking {
+        val prefs = SessionDayPreferences(
+            longRunDay = DayOfWeek.SATURDAY,
+            qualityDays = setOf(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY),
+        )
+        repository.saveProfile(profile().copy(dayPreferences = prefs))
+
+        assertThat(repository.getProfile()?.dayPreferences).isEqualTo(prefs)
+    }
+
+    @Test
+    fun `legacy profile without preferences reads empty`(): Unit = runBlocking {
+        repository.saveProfile(profile())
+
+        val entity = database.profileDao().get()
+        assertThat(entity?.dayPreferencesJson).isNull()
+        assertThat(repository.getProfile()?.dayPreferences).isEqualTo(SessionDayPreferences())
+    }
+
+    @Test
+    fun `sanitizes preferences outside availability`(): Unit = runBlocking {
+        val prefs = SessionDayPreferences(
+            longRunDay = DayOfWeek.SUNDAY,
+            qualityDays = setOf(DayOfWeek.TUESDAY, DayOfWeek.MONDAY),
+        )
+        repository.saveProfile(profile().copy(dayPreferences = prefs))
+
+        assertThat(repository.getProfile()?.dayPreferences).isEqualTo(
+            SessionDayPreferences(qualityDays = setOf(DayOfWeek.MONDAY)),
+        )
     }
 
     private fun profile() = AthleteProfile(

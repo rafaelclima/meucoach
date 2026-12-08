@@ -1,6 +1,7 @@
 package com.meucoach.core.data.profile
 
 import com.meucoach.core.model.GoalType
+import com.meucoach.core.model.SessionDayPreferences
 import com.meucoach.core.model.TrainingGoal
 import com.meucoach.core.model.WeeklyAvailability
 import org.assertj.core.api.Assertions.assertThat
@@ -64,5 +65,43 @@ class ProfileJsonTest {
         val goal = TrainingGoal()
 
         assertThat(ProfileJson.decodeGoal(ProfileJson.encodeGoal(goal))).isEqualTo(goal)
+    }
+
+    @Test
+    fun `round-trips day preferences`() {
+        val prefs = SessionDayPreferences(
+            longRunDay = DayOfWeek.SATURDAY,
+            qualityDays = setOf(DayOfWeek.THURSDAY, DayOfWeek.TUESDAY),
+        )
+
+        val encoded = ProfileJson.encodeDayPreferences(prefs)
+
+        assertThat(encoded).isNotNull()
+        assertThat(ProfileJson.decodeDayPreferences(encoded)).isEqualTo(
+            SessionDayPreferences(
+                longRunDay = DayOfWeek.SATURDAY,
+                qualityDays = setOf(DayOfWeek.TUESDAY, DayOfWeek.THURSDAY),
+            ),
+        )
+    }
+
+    @Test
+    fun `encodes empty day preferences as null`() {
+        assertThat(ProfileJson.encodeDayPreferences(SessionDayPreferences())).isNull()
+    }
+
+    @Test
+    fun `decodes null and malformed day preferences as empty`() {
+        assertThat(ProfileJson.decodeDayPreferences(null)).isEqualTo(SessionDayPreferences())
+        assertThat(ProfileJson.decodeDayPreferences("not-json")).isEqualTo(SessionDayPreferences())
+    }
+
+    @Test
+    fun `ignores unknown days in day preferences`() {
+        val raw = "{\"longRunDay\":\"FUNDAY\",\"qualityDays\":[\"TUESDAY\",\"FUNDAY\"]}"
+
+        assertThat(ProfileJson.decodeDayPreferences(raw)).isEqualTo(
+            SessionDayPreferences(qualityDays = setOf(DayOfWeek.TUESDAY)),
+        )
     }
 }

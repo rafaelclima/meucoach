@@ -97,6 +97,7 @@ class UserDataRepositoryTest {
             .isEqualTo(40)
         assertThat(export.getJSONObject("profile").getJSONObject("goal").getString("type"))
             .isEqualTo("GENERAL_FITNESS")
+        assertThat(export.getJSONObject("profile").isNull("dayPreferences")).isTrue()
         assertThat(export.getJSONArray("checkIns").getJSONObject(0).getInt("sleepQuality")).isEqualTo(4)
         assertThat(export.getJSONArray("dailyMetrics").getJSONObject(0).getInt("sleepDurationMin"))
             .isEqualTo(450)
@@ -329,6 +330,24 @@ class UserDataRepositoryTest {
         assertThat(weather.isNull("precipitationProbabilityPct")).isTrue()
         assertThat(weather.isNull("weatherCode")).isTrue()
         assertThat(weather.isNull("windSpeedKph")).isTrue()
+    }
+
+    @Test
+    fun `export contains day preferences`(): Unit = runBlocking {
+        profiles.saveProfile(
+            profile().copy(
+                dayPreferences = com.meucoach.core.model.SessionDayPreferences(
+                    longRunDay = java.time.DayOfWeek.MONDAY,
+                    qualityDays = setOf(java.time.DayOfWeek.WEDNESDAY),
+                ),
+            ),
+        )
+
+        val exported = JSONObject(userData.exportJson()).getJSONObject("profile")
+        val prefs = exported.getJSONObject("dayPreferences")
+
+        assertThat(prefs.getString("longRunDay")).isEqualTo("MONDAY")
+        assertThat(prefs.getJSONArray("qualityDays").getString(0)).isEqualTo("WEDNESDAY")
     }
 
     @Test

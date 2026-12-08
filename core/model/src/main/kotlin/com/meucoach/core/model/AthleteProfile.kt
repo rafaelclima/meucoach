@@ -106,6 +106,7 @@ data class AthleteProfile(
     val experience: Experience = Experience.BEGINNER,
     val timezone: String = "UTC",
     val weeklyAvailability: WeeklyAvailability = WeeklyAvailability(),
+    val dayPreferences: SessionDayPreferences = SessionDayPreferences(),
     /**
      * Usual local training time, in minutes since midnight. `null` means the
      * athlete has not told the app yet; reminders then keep their legacy times.
