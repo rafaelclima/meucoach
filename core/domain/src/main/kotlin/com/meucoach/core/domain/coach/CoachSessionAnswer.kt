@@ -258,10 +258,20 @@ object CoachSessionAnswer {
         val prescribed = input.prescribed
         val adjustment = when (prescribed?.adjustment) {
             PrescriptionAdjustment.KEEP -> "Mantido como planejado"
+
             PrescriptionAdjustment.REDUCE -> "Reduzido para o dia"
+
             PrescriptionAdjustment.DOWNGRADE -> "Ajustado para fácil"
+
             PrescriptionAdjustment.REST -> "Descanso prescrito"
-            PrescriptionAdjustment.NO_PLAN -> "Fácil conservador"
+
+            PrescriptionAdjustment.NO_PLAN ->
+                if (prescribed?.prescribedType == WorkoutType.REST) {
+                    "Descanso fora do plano"
+                } else {
+                    "Fácil conservador"
+                }
+
             null -> "Prescrito para hoje"
         }
         return prescribed?.let {

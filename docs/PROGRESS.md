@@ -1,6 +1,6 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 08/12/2026 (Coach F2d parte 2: eval ao vivo 30/30 + correção pack-aware no validador; sprite feminino por sexo do perfil; correção do longão na véspera da prova e do replan no taper)
+**Atualizado:** 08/12/2026 (Coach F2d parte 2: eval ao vivo 30/30 + correção pack-aware no validador; sprite feminino por sexo do perfil; correção do longão na véspera da prova e do replan no taper; fallback NO_PLAN no taper)
 
 ## Sessão 2026-12-08 — Coach F2d parte 2: eval ao vivo + correção pack-aware (ADR 0081)
 
@@ -25,6 +25,47 @@
 - Commitar a correção (2 arquivos do validador + teste) — fica para decisão do usuário 0 junto do replan não commitado.
 - Validação no S24 com token (CTA, card, narrativa, offline, revogação, esteira) — parte física da F2d, com o usuário no aparelho.
 - Acessibilidade da F2c (200%/TalkBack/goldens), como antes.
+
+## Sessão 2026-12-07 — Correção: longão na véspera e replan bloqueado no taper
+
+**Objetivo:** corrigir dois achados do usuário 0 no S24 com prova de 5K em 20/12/2026: (1) a semana da prova gerava um `LONG` de 30 min no sábado 19/12, véspera da prova, quando sábado tinha a maior disponibilidade; (2) o card de replanejamento não aparecia após mudar a disponibilidade no meio do taper.
+
+### Achados
+
+- **Longão na véspera:** o gerador escolhia o longão pelo maior slot e, com sábado 60 min, colocava `Corrida mais longa` 30 min no dia anterior à prova. Contraria o ADR 0030 e o `SPORTS_SCIENCE.md` §8.6 (nada de sessão forte na véspera).
+- **Card ausente:** a disponibilidade no plano era a antiga (ter/sex/dom) e o T2 deveria sugerir a revisão, mas o `PlanReplanner` rejeitava qualquer `QUALITY` dentro do corte — inclusive a micro-dose `STRIDES_ONLY` que o próprio gerador cria (ADR 0069/R-PLAN-10). O resultado era `NoChange`; como a avaliação automática esconde `NoChange`, nenhum card aparecia.
+
+### Concluído
+
+- **Gerador:** o longão não pode cair na véspera nem no dia da prova; o candidato é filtrado por `date < race.targetDate.minusDays(1)`. Dias anteriores da semana da prova seguem o plano reduzido (ADR 0043 §3.3).
+- **Replanejador:** o validador aceita a micro-dose de taper (`qualityKind == STRIDES_ONLY`) no corte/semana da prova e continua vetando qualidade longa/normal. Isso destrava o T2 de disponibilidade e o card volta a aparecer.
+- **Testes:** `WeeklyPlanGeneratorTest` +1 (prova no domingo, sábado disponível ⇒ nenhum `LONG` na véspera) e `PlanReplannerTest` +1 (T2 em semana de taper sugere candidato com a micro-dose, sem sessão no dia da prova).
+- **Docs:** emendas §8 no ADR 0030 e §7 no ADR 0069.
+
+### Validado no aparelho (S24, 07/12/2026)
+
+- Instalação do APK com a correção e reabertura do Hoje: o card “Sua disponibilidade mudou” apareceu.
+- Aceite às 22:27: revisão `v1 → v2`, trigger `AVAILABILITY_CHANGED`, `createdOn` preservado; hoje (07/12) não foi tocado.
+- Sessões finais: qua 09/12 fácil 20, qui 10/12 acelerações 25, sáb 12/12 longa 30 — 75 min. As antigas ter/sex/dom ficaram no snapshot da revisão.
+- O caso confirma o bug corrigido: antes o mesmo aceite terminava em `NoChange` por causa da micro-dose no corte.
+
+### Item 2 — fallback `NO_PLAN` no taper (mesma sessão)
+
+- **Regra:** dia sem sessão planejada **dentro da janela de taper/semana da prova** vira **descanso** (`R-PLAN-05`/`R-PLAN-10`/`R-PRESC-03`), não rodagem cheia de até 60 min. O plano semanal já carrega o volume reduzido; a copy permite uma corrida leve curta sem prescrevê-la.
+- **Fiação:** `DailyPrescriptionInput.race` recebe a corrida ativa; `GetTodayPrescription`/`TodayDecisionRequest`/`TodayViewModel`/`RefreshTodayPrescription` passam o evento planejado (ou a meta legada com data). O `inputsHash` inclui a corrida e o motor diário sobe para **`daily-prescription-v11`**.
+- **Copy:** “Descanso fora do plano” no Coach/Hoje quando o `NO_PLAN` é REST; “sem sessão hoje” na explicação.
+- **Testes:** `DailyPrescriptionEngineTest` +2 (taper ⇒ REST; fora do taper ⇒ fácil 60) e `GetTodayPrescriptionTest` +1 (plano sem sessão hoje + prova em 13 dias ⇒ REST). Versão v11 atualizada nas asserções.
+- **Gates:** `:core:domain:test` (1586), `:app:testDebugUnitTest` e `:app:assembleDebug` verdes; `spotlessCheck` verde.
+
+### Pendente
+
+- Instalar o novo APK (`daily-prescription-v11`) no S24 e confirmar que o Hoje de 07/12 vira **Descanso** (o plano segue qua/qui/sáb) e que 08/12 também fica descanso (sem disponibilidade + taper).
+- Validar no aparelho a **prévia da semana da prova** (gerada no domingo 13/12 ou na abertura de segunda 14/12): não deve haver longão no sábado 19/12. O teste de domínio já cobre o cenário.
+
+### Próximo
+
+1. Instalar e validar o `NO_PLAN` no taper no aparelho.
+2. Validar a prévia da semana da prova no aparelho (domingo/segunda).
 
 
 ## Sessão 2026-12-06 — Story: corredor animado sobre o trajeto (referência runcut)

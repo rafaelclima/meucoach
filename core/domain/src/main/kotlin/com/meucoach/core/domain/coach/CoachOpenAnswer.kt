@@ -327,7 +327,8 @@ data class CoachOpenAnswer(
         private fun prescriptionFacts(prescription: DailyPrescription): String = buildString {
             appendLine(
                 "PRESCRIÇÃO DE HOJE: ${prescription.title} · " +
-                    "${duration(prescription.prescribedDurationMin)} (${prescription.adjustment.label()}).",
+                    "${duration(prescription.prescribedDurationMin)} " +
+                    "(${prescription.adjustment.label(prescription.prescribedType)}).",
             )
             appendLine("MOTIVO DE HOJE: ${prescription.rationale}")
         }
@@ -469,12 +470,17 @@ data class CoachOpenAnswer(
             review.quality?.let { append("; qualidade mantida em ${it.kept} de ${it.planned}") }
         }
 
-        private fun PrescriptionAdjustment.label(): String = when (this) {
+        private fun PrescriptionAdjustment.label(type: WorkoutType? = null): String = when (this) {
             PrescriptionAdjustment.KEEP -> "mantido"
+
             PrescriptionAdjustment.REDUCE -> "reduzido"
+
             PrescriptionAdjustment.DOWNGRADE -> "ajustado para fácil"
+
             PrescriptionAdjustment.REST -> "descanso"
-            PrescriptionAdjustment.NO_PLAN -> "fácil conservador"
+
+            PrescriptionAdjustment.NO_PLAN ->
+                if (type == WorkoutType.REST) "descanso fora do plano" else "fácil conservador"
         }
     }
 }

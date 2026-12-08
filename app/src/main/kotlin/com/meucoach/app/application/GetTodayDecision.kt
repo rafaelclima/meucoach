@@ -3,6 +3,7 @@ package com.meucoach.app.application
 import com.meucoach.core.data.repository.RaceEventRepository
 import com.meucoach.core.domain.load.LoadSnapshot
 import com.meucoach.core.domain.prescription.HeatSignal
+import com.meucoach.core.domain.prescription.RacePlan
 import com.meucoach.core.domain.prescription.RecoveryWindow
 import com.meucoach.core.domain.prescription.WeeklyPlan
 import com.meucoach.core.domain.readiness.ReadinessResult
@@ -26,6 +27,8 @@ data class TodayDecisionRequest(
     val plan: WeeklyPlan? = null,
     /** Post-race recovery window (ADR 0037). */
     val recovery: RecoveryWindow? = null,
+    /** Active race for the taper/race-day context. */
+    val race: RacePlan? = null,
 )
 
 /**
@@ -54,6 +57,7 @@ class GetTodayDecision @Inject constructor(
                 heatSignal = request.heatSignal,
                 plan = request.plan,
                 recovery = request.recovery,
+                race = request.race,
             ),
         )
         return TodayDecisionResolver.resolve(date = request.date, event = null, prescription = prescription)

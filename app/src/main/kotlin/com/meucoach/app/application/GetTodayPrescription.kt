@@ -8,6 +8,7 @@ import com.meucoach.core.domain.prescription.DailyPrescription
 import com.meucoach.core.domain.prescription.DailyPrescriptionEngine
 import com.meucoach.core.domain.prescription.DailyPrescriptionInput
 import com.meucoach.core.domain.prescription.HeatSignal
+import com.meucoach.core.domain.prescription.RacePlan
 import com.meucoach.core.domain.prescription.RecoveryWindow
 import com.meucoach.core.domain.prescription.SessionStatus
 import com.meucoach.core.domain.prescription.WeeklyPlan
@@ -25,6 +26,8 @@ data class TodayPrescriptionRequest(
     val plan: WeeklyPlan? = null,
     /** Post-race recovery window (ADR 0037). */
     val recovery: RecoveryWindow? = null,
+    /** Active race for the taper/race-day context. */
+    val race: RacePlan? = null,
 )
 
 /**
@@ -74,6 +77,7 @@ class GetTodayPrescription @Inject constructor(private val repository: DailyPres
             sessionStatus = todaySession?.status,
             planConfidence = plan?.confidence,
             recovery = request.recovery,
+            race = request.race,
             coldStart = ColdStartAllowance.fromProfile(request.profile, request.date),
         )
         val fresh = engine.prescribe(input)

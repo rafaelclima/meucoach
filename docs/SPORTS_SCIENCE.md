@@ -398,6 +398,11 @@ No iniciante, a micro-dose de taper é **1 strides `EASY` ≤25 min**, com estru
 
 ### 8.7 Recomendação diária conservadora
 
+Antes da precedência abaixo, um dia **sem sessão planejada dentro da janela de
+taper/semana da prova** é **descanso** (`R-PLAN-05`, `R-PLAN-10`, `R-PRESC-03`),
+mesmo com disponibilidade: o plano semanal já carrega o volume reduzido. A copy
+pode mencionar uma corrida leve curta como opção, mas o motor não a prescreve.
+
 Precedência determinística do `WorkoutRecommender`:
 
 1. Doença/lesão ou prontidão vermelha ⇒ **descanso** (`R-SAFE-01`, `R-READY-03`).

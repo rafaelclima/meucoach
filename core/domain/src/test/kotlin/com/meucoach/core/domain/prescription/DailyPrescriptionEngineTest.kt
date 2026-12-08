@@ -766,6 +766,43 @@ class DailyPrescriptionEngineTest {
     }
 
     @Test
+    fun `no plan inside the taper window returns rest instead of a full easy day`() {
+        val prescription = engine.prescribe(
+            input(
+                planned = null,
+                profile = profile(availability = mapOf(DayOfWeek.MONDAY to 60)),
+                readiness = readiness(ReadinessLevel.GREEN),
+                load = load(acwr = 1.0),
+                race = RacePlan("race-1", RaceDistance.FIVE_K, monday.plusDays(13)),
+            ),
+        )
+
+        assertThat(prescription.adjustment).isEqualTo(PrescriptionAdjustment.NO_PLAN)
+        assertThat(prescription.prescribedType).isEqualTo(WorkoutType.REST)
+        assertThat(prescription.prescribedDurationMin).isNull()
+        assertThat(prescription.targets.isEmpty).isTrue()
+        assertThat(prescription.rationale).contains("semana de prova", "descansar", "taper")
+        assertThat(prescription.ruleIds).contains("R-PLAN-05", "R-PLAN-10", "R-PRESC-03")
+    }
+
+    @Test
+    fun `no plan outside the taper keeps the conservative easy day`() {
+        val prescription = engine.prescribe(
+            input(
+                planned = null,
+                profile = profile(availability = mapOf(DayOfWeek.MONDAY to 60)),
+                readiness = readiness(ReadinessLevel.GREEN),
+                load = load(acwr = 1.0),
+                race = RacePlan("race-1", RaceDistance.FIVE_K, monday.plusDays(30)),
+            ),
+        )
+
+        assertThat(prescription.adjustment).isEqualTo(PrescriptionAdjustment.NO_PLAN)
+        assertThat(prescription.prescribedType).isEqualTo(WorkoutType.EASY)
+        assertThat(prescription.prescribedDurationMin).isEqualTo(60)
+    }
+
+    @Test
     fun `no plan below the easy minimum returns rest with the availability reason`() {
         val prescription = engine.prescribe(
             input(
@@ -1072,10 +1109,10 @@ class DailyPrescriptionEngineTest {
     }
 
     @Test
-    fun `daily engine version is daily-prescription-v10`() {
+    fun `daily engine version is daily-prescription-v11`() {
         // ADR 0048 §2.4: a new day contract; the stored previous version is
         // superseded by GetTodayPrescription, never overwritten.
-        assertThat(PrescriptionPolicy.ENGINE_VERSION).isEqualTo("daily-prescription-v10")
+        assertThat(PrescriptionPolicy.ENGINE_VERSION).isEqualTo("daily-prescription-v11")
     }
 
     @Test
@@ -1366,6 +1403,7 @@ class DailyPrescriptionEngineTest {
         recovery: RecoveryWindow? = null,
         phase: MesoPhase? = null,
         raceWeek: Boolean = false,
+        race: RacePlan? = null,
     ) = DailyPrescriptionInput(
         date = date,
         profile = profile,
@@ -1378,6 +1416,7 @@ class DailyPrescriptionEngineTest {
         recovery = recovery,
         phase = phase,
         raceWeek = raceWeek,
+        race = race,
     )
 
     private fun planWithQuality(): WeeklyPlan = WeeklyPlanGenerator().generate(

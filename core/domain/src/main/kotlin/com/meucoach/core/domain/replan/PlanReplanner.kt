@@ -5,6 +5,7 @@ import com.meucoach.core.domain.prescription.MacroPlanResolver
 import com.meucoach.core.domain.prescription.MesoCycle
 import com.meucoach.core.domain.prescription.PlannedSession
 import com.meucoach.core.domain.prescription.PrescriptionTargets
+import com.meucoach.core.domain.prescription.QualityKind
 import com.meucoach.core.domain.prescription.SessionStatus
 import com.meucoach.core.domain.prescription.VolumeReference
 import com.meucoach.core.domain.prescription.VolumeReferenceBuilder
@@ -312,7 +313,10 @@ class PlanReplanner(private val generator: WeeklyPlanGenerator = WeeklyPlanGener
             if (session.date in raceDates) {
                 return "Dia de prova não recebe sessão de treino."
             }
-            if (session.type == WorkoutType.QUALITY && input.race?.allowsQuality(session.date) == false) {
+            if (session.type == WorkoutType.QUALITY &&
+                input.race?.allowsQuality(session.date) == false &&
+                !session.isTaperMicroDose()
+            ) {
                 return "Sem treino forte na semana da prova nem dentro do corte conservador."
             }
             if (input.recovery != null &&
@@ -357,6 +361,14 @@ class PlanReplanner(private val generator: WeeklyPlanGenerator = WeeklyPlanGener
         }
         return null
     }
+
+    /**
+     * ADR 0069/R-PLAN-10: the taper micro-dose is a `QUALITY` session by design
+     * and is allowed inside the conservative cutoff and the race week. The
+     * replanner must not reject the very session the generator created to keep
+     * the stimulus without adding load.
+     */
+    private fun PlannedSession.isTaperMicroDose(): Boolean = qualityKind == QualityKind.STRIDES_ONLY
 
     /**
      * A revision never compensates missed work: future volume and the number of

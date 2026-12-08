@@ -251,3 +251,26 @@ Permanecem válidos: `TodayDecision`, `COMPLETED` sem atividade, uma única prov
 [ADR 0037](0037-post-race-recovery.md) em 2026-11-12; a restrição do §2 de não
 automatizar recuperação fica limitada ao Ciclo 3 v0.2 e a recuperação passa a ser
 determinística, sem LLM e com sugestão explícita de revisão.
+
+## 8. Emenda 2026-12-07 — longão na semana da prova e micro-dose no replanejamento
+
+Dois defeitos de implementação encontrados no S24 com prova de 5K em 20/12/2026 e
+disponibilidade nova com sábado:
+
+- `WeeklyPlanGenerator` escolhia o longão pelo maior slot disponível e podia colocá-lo
+  no sábado, véspera da prova, quando sábado tinha a maior disponibilidade. Correção:
+  o longão não pode cair no dia anterior à prova (nem no dia da prova); o candidato é
+  filtrado por `date < race.targetDate.minusDays(1)`. Dias anteriores da semana da prova
+  seguem o plano reduzido (ADR 0043 §3.3). Teste de regressão com prova no domingo e
+  sábado disponível.
+- `PlanReplanner` rejeitava qualquer `QUALITY` dentro do corte, inclusive a micro-dose
+  `STRIDES_ONLY` que o próprio gerador cria (ADR 0069/R-PLAN-10). Isso fazia o T2 de
+  disponibilidade terminar em `NoChange` e o card de ajuste não aparecer. Correção: a
+  validação aceita a micro-dose de taper (marcador `qualityKind == STRIDES_ONLY`) e
+  continua vetando qualidade longa/normal no corte e na semana da prova. Teste de
+  regressão do T2 em semana de taper.
+- O fallback `NO_PLAN` também respeita o taper: dia sem sessão planejada dentro da
+  janela de prova vira **descanso** (`R-PLAN-05`/`R-PLAN-10`/`R-PRESC-03`), não uma
+  rodagem cheia de até 60 min. O motor diário recebe a corrida ativa, inclui a corrida
+  no `inputsHash` e sobe para `daily-prescription-v11`; a copy permite uma corrida
+  leve curta sem prescrevê-la.

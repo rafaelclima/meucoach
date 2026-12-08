@@ -43,6 +43,11 @@ data class DailyPrescriptionInput(
     /** Race week context; a main quality is not confirmed (micro-dose still is). */
     val raceWeek: Boolean = false,
     /**
+     * Active race (event or dated legacy goal) for the taper/race-day context.
+     * A no-plan day inside the taper window must not prescribe a full easy run.
+     */
+    val race: RacePlan? = null,
+    /**
      * Cold-start ramp (ADR 0053): recent VDOT with provenance. Lets a green
      * intermediate keep one short quality (≤30 min) without 8 load days.
      */
@@ -410,6 +415,10 @@ class DailyPrescriptionEngine {
     )
 
     private fun noPlan(input: DailyPrescriptionInput): DailyPrescription {
+        val race = input.race
+        if (race != null && race.isInTaperWindow(input.date)) {
+            return noPlanTaperRest(input, race)
+        }
         val recommendation = WorkoutRecommender().recommend(
             PrescriptionInput(
                 profile = input.profile,
@@ -460,6 +469,44 @@ class DailyPrescriptionEngine {
             appliedHeat = input.heatSignal.takeIf {
                 it.appliesHeat && recommendation.type != WorkoutType.REST
             },
+        )
+    }
+
+    /**
+     * A taper/race-window day with no planned session is rest, not an extra easy
+     * run. The weekly plan already carries the reduced volume; adding a full
+     * 60-min fallback would erase the taper (SPORTS_SCIENCE §8.6, ADR 0030).
+     * The copy leaves the choice open to a short easy run without prescribing it.
+     */
+    private fun noPlanTaperRest(input: DailyPrescriptionInput, race: RacePlan): DailyPrescription {
+        val days = race.daysTo(input.date)
+        val rationale = when {
+            days == 0L -> "Prova hoje: nenhuma sessão comum é prescrita."
+
+            days == 1L -> "Véspera da prova: descanso. O plano não inclui treino hoje."
+
+            else ->
+                "Sem plano para hoje: semana de prova em $days dias. " +
+                    "O plano desta semana já está montado; descansar preserva o taper. " +
+                    "Se quiser correr, mantenha leve e curto, sem treino forte."
+        }
+        return DailyPrescription(
+            date = input.date,
+            plannedSessionId = null,
+            plannedType = null,
+            plannedTitle = null,
+            plannedDurationMin = null,
+            prescribedType = WorkoutType.REST,
+            title = "Descanso",
+            prescribedDurationMin = null,
+            targets = PrescriptionTargets(primary = TargetKind.RPE),
+            adjustment = PrescriptionAdjustment.NO_PLAN,
+            rationale = rationale,
+            ruleIds = listOf("R-PLAN-05", "R-PLAN-10", "R-PRESC-03"),
+            evidenceIds = listOf("EV-BOSQUET-2007", "EV-MUJIKA-2003"),
+            confidence = DataConfidence.LOW,
+            engineVersion = PrescriptionPolicy.ENGINE_VERSION,
+            inputsHash = inputsHash(input),
         )
     }
 

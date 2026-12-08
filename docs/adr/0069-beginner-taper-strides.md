@@ -177,3 +177,13 @@ iniciante, o gerador escolhe no máximo um dia seguro na janela 7–10/10–14 (
 da prova), com 20–25 min e estrutura; sem dia seguro, omite com copy. `qualityCount`
 continua 0 e `R-PRESC-04` permanece. Golden `BeginnerTaperStridesGoldenTest`;
 `weekly-plan-v9`.
+
+## 7. Emenda 2026-12-07 — replanejamento aceita a micro-dose
+
+O `PlanReplanner` passou a reconhecer a micro-dose `QUALITY` marcada com
+`qualityKind == STRIDES_ONLY` como sessão permitida dentro do corte conservador e da
+semana da prova. Antes, o validador do replanejamento tratava essa sessão como
+qualidade normal e rejeitava o próprio candidato do gerador, fazendo o T2 de
+disponibilidade terminar em `NoChange` (e o card de ajuste não aparecer). Qualidade
+longa/normal dentro do corte continua vetada. Teste de regressão em
+`PlanReplannerTest` (T2 em semana de taper).

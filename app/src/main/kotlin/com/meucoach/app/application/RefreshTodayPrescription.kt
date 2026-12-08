@@ -7,11 +7,13 @@ import com.meucoach.core.data.repository.ProfileRepository
 import com.meucoach.core.data.repository.RaceEventRepository
 import com.meucoach.core.data.repository.TrainingPlanRepository
 import com.meucoach.core.domain.prescription.CompletedRace
+import com.meucoach.core.domain.prescription.RacePlan
 import com.meucoach.core.domain.prescription.RecoveryWindow
 import com.meucoach.core.domain.prescription.WeeklyPlan
 import com.meucoach.core.domain.today.TodayDecision
 import com.meucoach.core.model.AthleteProfile
 import com.meucoach.core.model.RaceEvent
+import com.meucoach.core.model.RaceStatus
 import java.time.Instant
 import java.time.LocalDate
 import javax.inject.Inject
@@ -96,6 +98,11 @@ class RefreshTodayPrescription @Inject constructor(
             date = today,
             selfReport = snapshot.checkIn?.heatLevel,
         )
+        val race = races
+            .filter { it.status == RaceStatus.PLANNED }
+            .maxByOrNull { it.updatedAt }
+            ?.let(RacePlan::from)
+            ?: RacePlan.from(profile.goal)?.takeIf { races.isEmpty() }
         val decision = getTodayDecision(
             TodayDecisionRequest(
                 date = today,
@@ -105,6 +112,7 @@ class RefreshTodayPrescription @Inject constructor(
                 heatSignal = heatSignal,
                 plan = plan,
                 recovery = recovery,
+                race = race,
             ),
         )
         return TodayAuthority(today, plan, decision)

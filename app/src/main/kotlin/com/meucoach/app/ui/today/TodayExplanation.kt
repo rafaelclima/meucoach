@@ -174,10 +174,15 @@ private fun planComparison(prescription: DailyPrescription): String? {
         "${prescription.prescribedDurationMin?.let { "$it min" } ?: "—"}"
     val verb = when (prescription.adjustment) {
         PrescriptionAdjustment.KEEP -> "mantido"
+
         PrescriptionAdjustment.REDUCE -> "reduzido"
+
         PrescriptionAdjustment.DOWNGRADE -> "rebaixado"
+
         PrescriptionAdjustment.REST -> "trocado por descanso"
-        PrescriptionAdjustment.NO_PLAN -> "sem plano"
+
+        PrescriptionAdjustment.NO_PLAN ->
+            if (prescription.prescribedType == WorkoutType.REST) "sem sessão hoje" else "sem plano"
     }
     return "Planejado: $planned → Hoje: $today (plano $verb)."
 }

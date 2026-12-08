@@ -454,6 +454,7 @@ class TodayViewModel @Inject constructor(
                 heatSignal = heatSignal,
                 plan = effectivePlan,
                 recovery = resolved.recovery,
+                race = cycleRace,
             ),
         )
         val prescription = (decision as? TodayDecision.Training)?.prescription

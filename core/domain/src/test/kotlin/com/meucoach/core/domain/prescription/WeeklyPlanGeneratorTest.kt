@@ -548,6 +548,35 @@ class WeeklyPlanGeneratorTest {
     }
 
     @Test
+    fun `race week never puts a long run on the eve of the race`() {
+        val raceDay = monday.plusDays(6) // Sunday
+        val raceWeekProfile = profile(
+            experience = Experience.INTERMEDIATE,
+            availability = mapOf(
+                DayOfWeek.MONDAY to 60,
+                DayOfWeek.WEDNESDAY to 60,
+                DayOfWeek.THURSDAY to 40,
+                DayOfWeek.SATURDAY to 60,
+            ),
+        )
+
+        val plan = generator.generate(
+            input(
+                profile = raceWeekProfile,
+                readiness = readiness(ReadinessLevel.GREEN),
+                race = RacePlan("race-1", RaceDistance.FIVE_K, raceDay),
+                today = monday.minusDays(1),
+            ),
+        )
+
+        assertThat(plan.sessions.none { it.date == raceDay.minusDays(1) && it.type == WorkoutType.LONG })
+            .isTrue()
+        // Earlier race-week days keep the plan before the race (ADR 0043 §3.3).
+        assertThat(plan.sessions.any { it.type == WorkoutType.LONG && it.date < raceDay.minusDays(1) })
+            .isTrue()
+    }
+
+    @Test
     fun `does not taper a distant race`() {
         val profile = profile(
             experience = Experience.BEGINNER,

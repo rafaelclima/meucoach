@@ -12,6 +12,7 @@ import com.meucoach.core.domain.prescription.DailyPrescription
 import com.meucoach.core.domain.prescription.PlannedSession
 import com.meucoach.core.domain.prescription.PrescriptionAdjustment
 import com.meucoach.core.domain.prescription.PrescriptionTargets
+import com.meucoach.core.domain.prescription.RacePlan
 import com.meucoach.core.domain.prescription.SessionClosureReason
 import com.meucoach.core.domain.prescription.SessionStatus
 import com.meucoach.core.domain.prescription.WeeklyPlan
@@ -24,6 +25,7 @@ import com.meucoach.core.model.CompletionEvidence
 import com.meucoach.core.model.DataConfidence
 import com.meucoach.core.model.Experience
 import com.meucoach.core.model.Pace
+import com.meucoach.core.model.RaceDistance
 import com.meucoach.core.model.ReadinessLevel
 import com.meucoach.core.model.Sex
 import com.meucoach.core.model.WeeklyAvailability
@@ -91,7 +93,7 @@ class GetTodayPrescriptionTest {
 
         val upgraded = useCase(request(plan = plan()))
 
-        assertThat(upgraded.engineVersion).isEqualTo("daily-prescription-v10")
+        assertThat(upgraded.engineVersion).isEqualTo("daily-prescription-v11")
         assertThat(upgraded.id).isNotEqualTo(current.id)
         assertThat(repository.getLatest(today)?.id).isEqualTo(upgraded.id)
         assertThat(repository.getVersions(today)).hasSize(3)
@@ -174,6 +176,23 @@ class GetTodayPrescriptionTest {
         assertThat(prescription.plannedType).isNull()
         assertThat(prescription.ruleIds).isNotEmpty
         assertThat(prescription.evidenceIds).isNotEmpty
+    }
+
+    @Test
+    fun `a no-plan taper day is rest, not a full easy run`(): Unit = runBlocking {
+        val taperPlan = plan().copy(sessions = emptyList())
+        val prescription = useCase(
+            request(
+                plan = taperPlan,
+                profile = profile(availability = mapOf(DayOfWeek.MONDAY to 60)),
+                race = RacePlan("race-1", RaceDistance.FIVE_K, today.plusDays(13)),
+            ),
+        )
+
+        assertThat(prescription.adjustment).isEqualTo(PrescriptionAdjustment.NO_PLAN)
+        assertThat(prescription.prescribedType).isEqualTo(WorkoutType.REST)
+        assertThat(prescription.prescribedDurationMin).isNull()
+        assertThat(prescription.rationale).contains("semana de prova")
     }
 
     @Test
@@ -496,12 +515,14 @@ class GetTodayPrescriptionTest {
         readiness: ReadinessResult = readiness(ReadinessLevel.GREEN),
         profile: AthleteProfile = profile(),
         load: LoadSnapshot = load(acwr = 1.0),
+        race: RacePlan? = null,
     ) = TodayPrescriptionRequest(
         date = today,
         profile = profile,
         readiness = readiness,
         load = load,
         plan = plan,
+        race = race,
     )
 
     private fun plan() = WeeklyPlan(
@@ -558,7 +579,10 @@ class GetTodayPrescriptionTest {
         evidenceIds = listOf("EV-SEILER-2010"),
     )
 
-    private fun profile(experience: Experience = Experience.BEGINNER) = AthleteProfile(
+    private fun profile(
+        experience: Experience = Experience.BEGINNER,
+        availability: Map<DayOfWeek, Int> = mapOf(DayOfWeek.MONDAY to 40),
+    ) = AthleteProfile(
         id = "athlete-1",
         birthDate = LocalDate.of(1988, 1, 1),
         sex = Sex.MALE,
@@ -568,7 +592,7 @@ class GetTodayPrescriptionTest {
         thresholdPace = Pace.fromSecondsPerKm(360),
         experience = experience,
         timezone = "America/Sao_Paulo",
-        weeklyAvailability = WeeklyAvailability(mapOf(DayOfWeek.MONDAY to 40)),
+        weeklyAvailability = WeeklyAvailability(availability),
     )
 
     private fun readiness(

@@ -64,6 +64,10 @@ internal object DailyPrescriptionHash {
             append("status=").append(input.sessionStatus).append('|')
             append("phase=").append(input.phase).append('|')
             append("raceWeek=").append(input.raceWeek).append('|')
+            // The taper/race context changes a no-plan day; it must change the hash.
+            append("race=").append(
+                input.race?.let { "${it.distance},${it.targetDate}" } ?: "null",
+            ).append('|')
             append("coldStart=").append(input.coldStart?.isValid()).append(',')
             append(input.coldStart?.vdotSource).append(',')
             append(input.coldStart?.calibratedAt).append('|')

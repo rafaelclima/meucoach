@@ -6,6 +6,7 @@ import com.meucoach.app.ui.review.WeeklyReviewFormat
 import com.meucoach.core.domain.coach.CoachNextSubject
 import com.meucoach.core.domain.prescription.PrescriptionAdjustment
 import com.meucoach.core.domain.prescription.QualityBlockReason
+import com.meucoach.core.domain.prescription.WorkoutType
 import com.meucoach.core.domain.readiness.ReadinessFlag
 import com.meucoach.core.model.ReadinessLevel
 import java.time.DayOfWeek
@@ -77,10 +78,19 @@ object CoachNextLabels {
         val reason = prescription.qualityBlockReason?.let(::blockCopy)
         val adjustment = when (prescription.adjustment) {
             PrescriptionAdjustment.KEEP -> null
+
             PrescriptionAdjustment.REDUCE -> "Reduzido para o dia."
+
             PrescriptionAdjustment.DOWNGRADE -> "Ajustado para fácil."
+
             PrescriptionAdjustment.REST -> null
-            PrescriptionAdjustment.NO_PLAN -> "Leve conservador."
+
+            PrescriptionAdjustment.NO_PLAN ->
+                if (prescription.prescribedType == WorkoutType.REST) {
+                    "Descanso fora do plano."
+                } else {
+                    "Leve conservador."
+                }
         }
         return listOfNotNull(adjustment, reason).joinToString(" ").ifBlank { null }
     }
@@ -198,10 +208,19 @@ object CoachNextLabels {
         val prescription = context.prescription ?: return plannedCopy(context)
         val base = when (prescription.adjustment) {
             PrescriptionAdjustment.KEEP -> "Mantido como planejado."
+
             PrescriptionAdjustment.REDUCE -> "Reduzido para o dia."
+
             PrescriptionAdjustment.DOWNGRADE -> "Ajustado para fácil."
+
             PrescriptionAdjustment.REST -> "Descanso prescrito."
-            PrescriptionAdjustment.NO_PLAN -> "Leve conservador."
+
+            PrescriptionAdjustment.NO_PLAN ->
+                if (prescription.prescribedType == WorkoutType.REST) {
+                    "Descanso fora do plano."
+                } else {
+                    "Leve conservador."
+                }
         }
         val reason = prescription.qualityBlockReason ?: return base
         return "$base ${blockCopy(reason)}"

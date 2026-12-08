@@ -310,7 +310,14 @@ class WeeklyPlanGenerator {
         // A completed long run suppresses a second one: the week keeps a
         // single longão (ADR 0028 addendum 19/11/2026). A slot below the long
         // minimum is not a long run: the day stays easy instead.
-        val longCandidateDays = days.filter { availability.getValue(it) >= MIN_LONG_MIN }
+        // A race day never receives a long run; neither does the day before it
+        // (ADR 0030 §3.4: no session 24–48 h before). Earlier race-week days
+        // keep the reduced plan (ADR 0043 §3.3: "antes da prova, nada muda").
+        val longCandidateDays = days.filter { day ->
+            val date = weekStart.plusDays((day.value - 1).toLong())
+            availability.getValue(day) >= MIN_LONG_MIN &&
+                (race == null || date < race.targetDate.minusDays(1))
+        }
         val longDay = if (input.longAlreadyDone) {
             null
         } else {
@@ -1229,7 +1236,7 @@ class WeeklyPlanGenerator {
                 }, { it.value }),
             )
 
-            raceWeek -> candidates.minWith(
+            raceWeek -> candidates.minWithOrNull(
                 compareBy({ day ->
                     race.daysTo(weekStart.plusDays((day.value - 1).toLong()))
                 }, { it.value }),

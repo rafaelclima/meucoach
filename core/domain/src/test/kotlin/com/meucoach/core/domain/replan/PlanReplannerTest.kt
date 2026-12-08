@@ -5,6 +5,7 @@ import com.meucoach.core.domain.load.LoadSnapshot
 import com.meucoach.core.domain.prescription.CompletedRace
 import com.meucoach.core.domain.prescription.PlannedSession
 import com.meucoach.core.domain.prescription.PrescriptionTargets
+import com.meucoach.core.domain.prescription.QualityKind
 import com.meucoach.core.domain.prescription.RacePlan
 import com.meucoach.core.domain.prescription.RecoveryWindow
 import com.meucoach.core.domain.prescription.SessionClosureReason
@@ -328,6 +329,57 @@ class PlanReplannerTest {
 
         assertThat(result).isInstanceOf(ReplanResult.NoChange::class.java)
         assertThat((result as ReplanResult.NoChange).reason).contains("volume")
+    }
+
+    @Test
+    fun `availability change during taper keeps the micro dose revision`() {
+        // The generator is allowed to keep one STRIDES_ONLY micro-dose inside the
+        // conservative cutoff; the replanner must not reject its own candidate
+        // as a normal strong session.
+        val raceDay = sunday.plusWeeks(1)
+        val oldAvailability = mapOf(
+            DayOfWeek.TUESDAY to 40,
+            DayOfWeek.FRIDAY to 40,
+            DayOfWeek.SUNDAY to 60,
+        )
+        val newAvailability = mapOf(
+            DayOfWeek.MONDAY to 60,
+            DayOfWeek.WEDNESDAY to 60,
+            DayOfWeek.THURSDAY to 40,
+            DayOfWeek.SATURDAY to 60,
+        )
+        val current = planOf(
+            session(tuesday, WorkoutType.EASY, 20),
+            session(
+                friday,
+                WorkoutType.QUALITY,
+                25,
+                title = "Acelerações curtas",
+                qualityKind = QualityKind.STRIDES_ONLY,
+            ),
+            session(sunday, WorkoutType.LONG, 30),
+            createdOn = monday.minusDays(1),
+        )
+
+        val result = planner.evaluate(
+            input(
+                current = current,
+                today = monday,
+                trigger = ReplanTrigger.AVAILABILITY_CHANGED,
+                profile = profile(newAvailability),
+                currentAvailabilityHash = PlanReplanner.availabilityHash(
+                    WeeklyAvailability(oldAvailability),
+                ),
+                volumeReferences = volumeHistory(),
+                race = RacePlan("race-1", RaceDistance.FIVE_K, raceDay),
+                eventDates = setOf(raceDay),
+            ),
+        )
+
+        val suggested = result as ReplanResult.Suggest
+        assertThat(suggested.candidate.sessions)
+            .anyMatch { it.type == WorkoutType.QUALITY && it.qualityKind == QualityKind.STRIDES_ONLY }
+        assertThat(suggested.candidate.sessions.none { it.date == raceDay }).isTrue()
     }
 
     // --- T3 and semantic equality -----------------------------------------
@@ -1981,6 +2033,7 @@ class PlanReplannerTest {
         completionEvidence: CompletionEvidence? = null,
         activityId: String? = null,
         closureReason: SessionClosureReason? = null,
+        qualityKind: QualityKind? = null,
     ) = PlannedSession(
         date = date,
         type = type,
@@ -1994,6 +2047,7 @@ class PlanReplannerTest {
         completionEvidence = completionEvidence,
         activityId = activityId,
         closureReason = closureReason,
+        qualityKind = qualityKind,
     )
 
     private fun defaultTitle(type: WorkoutType): String = when (type) {
