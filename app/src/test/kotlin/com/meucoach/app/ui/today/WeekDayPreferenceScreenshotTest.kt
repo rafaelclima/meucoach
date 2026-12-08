@@ -17,6 +17,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.time.DayOfWeek
@@ -82,6 +83,23 @@ class WeekDayPreferenceScreenshotTest {
         }
 
         compose.onRoot().captureRoboImage("src/test/screenshots/week-day-preferences-disabled-dark.png")
+    }
+
+    @Test
+    fun weekDayPreferencesNarrow200Dark() {
+        RuntimeEnvironment.setFontScale(2f)
+        try {
+            capture(
+                darkTheme = true,
+                file = "src/test/screenshots/week-day-preferences-narrow-200-dark.png",
+                initial = SessionDayPreferences(
+                    longRunDay = DayOfWeek.SUNDAY,
+                    qualityDays = setOf(DayOfWeek.THURSDAY),
+                ),
+            )
+        } finally {
+            RuntimeEnvironment.setFontScale(1f)
+        }
     }
 
     private fun capture(darkTheme: Boolean, file: String, initial: SessionDayPreferences) {

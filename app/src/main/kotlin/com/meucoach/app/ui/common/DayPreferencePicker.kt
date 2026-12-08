@@ -7,15 +7,21 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -85,6 +91,9 @@ fun DayPreferencePicker(
             text = "Longão",
             style = MaterialTheme.typography.titleSmall,
             color = colors.textPrimary,
+            modifier = Modifier
+                .padding(top = 12.dp)
+                .semantics { heading() },
         )
         Text(
             text = "O longão é a sessão mais longa da semana. Escolha o dia que costuma caber melhor.",
@@ -117,6 +126,7 @@ fun DayPreferencePicker(
                 FilterChip(
                     selected = clearSelected,
                     onClick = onClearLongRun,
+                    leadingIcon = selectedCheck(clearSelected),
                     label = { Text(text = "Deixar o app escolher") },
                     modifier = Modifier
                         .heightIn(min = 48.dp)
@@ -153,6 +163,7 @@ fun DayPreferencePicker(
                         selected = selected,
                         onClick = { if (enabled) onLongRunDay(day) },
                         enabled = enabled,
+                        leadingIcon = selectedCheck(selected),
                         label = { Text(text = label) },
                         modifier = Modifier
                             .heightIn(min = 48.dp)
@@ -187,9 +198,12 @@ fun DayPreferencePicker(
             text = "Treino forte",
             style = MaterialTheme.typography.titleSmall,
             color = colors.textPrimary,
+            modifier = Modifier
+                .padding(top = 12.dp)
+                .semantics { heading() },
         )
         Text(
-            text = "Até 2 dias. O app não coloca forte no dia do longão nem ao lado dele.",
+            text = "Escolha até 2 dias. O app não coloca o treino forte no dia do longão nem ao lado dele.",
             style = McTextStyles.caption,
             color = colors.textTertiary,
         )
@@ -219,6 +233,7 @@ fun DayPreferencePicker(
                 FilterChip(
                     selected = clearSelected,
                     onClick = onClearQuality,
+                    leadingIcon = selectedCheck(clearSelected),
                     label = { Text(text = "Deixar o app escolher") },
                     modifier = Modifier
                         .heightIn(min = 48.dp)
@@ -262,6 +277,7 @@ fun DayPreferencePicker(
                         selected = selected,
                         onClick = { if (enabled) onQualityDay(day) },
                         enabled = enabled,
+                        leadingIcon = selectedCheck(selected),
                         label = { Text(text = label) },
                         modifier = Modifier
                             .heightIn(min = 48.dp)
@@ -297,14 +313,27 @@ fun DayPreferencePicker(
         error?.let {
             Text(
                 text = it,
-                style = McTextStyles.caption,
+                style = MaterialTheme.typography.bodyMedium,
                 color = colors.danger,
                 modifier = Modifier
                     .testTag("day-pref-error")
-                    .semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Assertive },
+                    .semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite },
             )
         }
     }
+}
+
+/** Non-color cue for the selected chip (WCAG 1.4.1); mirrors MoveSession's check. */
+private fun selectedCheck(selected: Boolean): (@Composable () -> Unit)? = if (selected) {
+    {
+        Icon(
+            imageVector = Icons.Filled.Check,
+            contentDescription = null,
+            modifier = Modifier.size(FilterChipDefaults.IconSize),
+        )
+    }
+} else {
+    null
 }
 
 @Composable

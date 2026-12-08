@@ -1,6 +1,31 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 08/12/2026 (UX-DIAS-02 validada no S24; próxima fatia: hierarquia/erro/semântica)
+**Atualizado:** 08/12/2026 (UX-DIAS-03: hierarquia, check, erro em 14 sp, heading e prévia em delta; gates verdes)
+
+## Sessão 2026-12-08 — UX-DIAS-03: hierarquia, check, erro e prévia em delta
+
+**Objetivo:** executar a Fatia 3 do review do sheet “Ajustar dias”: fechar os itens de percepção e acessibilidade sem mexer em motor, schema ou replan.
+
+### Concluído
+
+- **Hierarquia:** 12 dp antes de “Longão” e de “Treino forte” (antes 8 dp, igual ao caption); o rodapé fecha com “Nada é aplicado antes de você confirmar.” no lugar da frase sobre duração/volume.
+- **Check de seleção:** `leadingIcon` com `Icons.Filled.Check` só quando selecionado (WCAG 1.4.1), no padrão do `MoveSessionSheet`; vale também para “Deixar o app escolher”.
+- **Semântica:** título do sheet e títulos dos grupos com `heading()`; erro em `bodyMedium` (14 sp) e `liveRegion = Polite` (era caption/Assertive).
+- **Prévia em delta:** `qualityPreviewLine` mostra “+ sábado” / “sem sexta-feira” / a combinação, em vez de “quinta-feira → quinta-feira e sábado”; a nota de volume é suprimida quando há erro.
+- **Cópia:** “Escolha até 2 dias. O app não coloca o treino forte no dia do longão nem ao lado dele.”; helper “Nada é aplicado antes de você confirmar.”
+- **Testes:** teste unitário do delta; cópias atualizadas em `WeekDayPreferenceSheetTest` e `ContentVocabularyUiTest`; golden 200% (`week-day-preferences-narrow-200-dark`) via `RuntimeEnvironment.setFontScale(2f)` — o `LocalDensity` não atravessa o dialog do `ModalBottomSheet`.
+- **Goldens:** 3 regravados + 1 novo (200%), conferidos: rodapé visível em 100% e 200%, check presente e motivos legíveis.
+- **Gates:** `:app:testDebugUnitTest` completo, `spotlessCheck`, `koverVerify`, `:app:assembleDebug` e `check --no-parallel` verdes. `:app:verifyRoborazziDebug` vermelho apenas nos 4 narrow-200 preexistentes (`TodayLoadChart` ×2 e `TodayLoad` ×2, mesmas assinaturas da A4a/A4b/A5, mesmo reaplicados); os goldens do sheet e do onboarding passaram e nenhum golden da carga foi tocado.
+
+### Pendente
+
+- Nenhum item da fatia. O erro de conflito segue como estado defensivo: a UI impede a combinação inválida (golden de erro removido na Fatia 2).
+- Instalação no aparelho da Fatia 3 (o S24 está com a Fatia 2 validada; a assinatura da outra máquina segue pendente de `--export-key`/`--import-key`).
+
+### Próximo
+
+1. Instalar e conferir no S24 (200% já coberto pelo golden).
+2. Itens de produto fora do sheet: link para o perfil e rótulo “Ver prévia” (decisão de copy).
 
 ## Sessão 2026-12-08 — UX-DIAS-02: prevenção do confronto longão × forte e chips com tempo livre
 

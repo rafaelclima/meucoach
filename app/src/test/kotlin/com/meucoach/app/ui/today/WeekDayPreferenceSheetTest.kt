@@ -188,6 +188,28 @@ class WeekDayPreferenceSheetTest {
     }
 
     @Test
+    fun `preview shows the strong delta instead of repeating the current day`() {
+        assertThat(
+            qualityPreviewLine(
+                current = setOf(DayOfWeek.THURSDAY),
+                selected = setOf(DayOfWeek.THURSDAY, DayOfWeek.FRIDAY),
+            ),
+        ).isEqualTo("Treino forte: + sexta-feira")
+        assertThat(
+            qualityPreviewLine(
+                current = setOf(DayOfWeek.THURSDAY, DayOfWeek.FRIDAY),
+                selected = setOf(DayOfWeek.THURSDAY),
+            ),
+        ).isEqualTo("Treino forte: sem sexta-feira")
+        assertThat(
+            qualityPreviewLine(
+                current = setOf(DayOfWeek.THURSDAY),
+                selected = setOf(DayOfWeek.FRIDAY),
+            ),
+        ).isEqualTo("Treino forte: + sexta-feira, sem quinta-feira")
+    }
+
+    @Test
     fun `volume note fires only when a bigger day is chosen`() {
         assertThat(
             showsWeekVolumeNote(
@@ -240,7 +262,9 @@ class WeekDayPreferenceSheetTest {
         compose.onNodeWithText("Treino forte: quinta-feira (sem mudança)").assertIsDisplayed()
         compose.onNodeWithText("A semana já está assim.").assertIsDisplayed()
         compose.onNodeWithTag("week-day-pref-apply").assertIsNotEnabled()
-        compose.onNodeWithText("O app confirma a duração e o volume na sugestão.").assertIsDisplayed()
+        compose.onNodeWithText(
+            "Nada é aplicado antes de você confirmar.",
+        ).assertIsDisplayed()
     }
 
     @Test

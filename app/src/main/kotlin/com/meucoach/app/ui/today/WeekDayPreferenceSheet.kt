@@ -21,6 +21,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.meucoach.app.ui.common.DayPreferenceMode
 import com.meucoach.app.ui.common.DayPreferencePicker
@@ -203,10 +205,15 @@ internal fun longPreviewLine(
     return "Longão: $currentPart → ${fullDayLabel(selected).lowercase(PT_BR)} (até $available min)"
 }
 
-internal fun qualityPreviewLine(current: Set<DayOfWeek>, selected: Set<DayOfWeek>): String = if (selected == current) {
-    "Treino forte: ${joinFullDays(current)} (sem mudança)"
-} else {
-    "Treino forte: ${joinFullDays(current)} → ${joinFullDays(selected)}"
+internal fun qualityPreviewLine(current: Set<DayOfWeek>, selected: Set<DayOfWeek>): String {
+    if (selected == current) return "Treino forte: ${joinFullDays(current)} (sem mudança)"
+    val added = selected - current
+    val removed = current - selected
+    val parts = buildList {
+        if (added.isNotEmpty()) add("+ ${joinFullDays(added)}")
+        if (removed.isNotEmpty()) add("sem ${joinFullDays(removed)}")
+    }
+    return "Treino forte: ${parts.joinToString(", ")}"
 }
 
 /** True when a chosen day has more minutes than the session it would replace. */
@@ -291,6 +298,7 @@ fun WeekDayPreferenceSheet(
                     text = "Dias desta semana",
                     style = MaterialTheme.typography.headlineSmall,
                     color = colors.textPrimary,
+                    modifier = Modifier.semantics { heading() },
                 )
                 Text(
                     text = "Vale só para esta semana. Para mudar o padrão, edite seus dias no perfil. " +
@@ -358,13 +366,13 @@ fun WeekDayPreferenceSheet(
                             color = colors.textSecondary,
                         )
                         Text(
-                            text = "O app confirma a duração e o volume na sugestão.",
+                            text = "Nada é aplicado antes de você confirmar.",
                             style = McTextStyles.caption,
                             color = colors.textTertiary,
                         )
                     }
                 }
-                if (volumeNote) {
+                if (volumeNote && error == null) {
                     Text(
                         text = "Esse dia tem mais tempo, mas o app não aumenta o volume no meio da semana. " +
                             "A preferência vale para a próxima.",

@@ -208,7 +208,7 @@ class ContentVocabularyUiTest {
             ),
             CheckedText(
                 "$DAY_PREFERENCE_COPY [qualityHelp]",
-                "Até 2 dias. O app não coloca forte no dia do longão nem ao lado dele.",
+                "Escolha até 2 dias. O app não coloca o treino forte no dia do longão nem ao lado dele.",
             ),
             CheckedText(
                 "$DAY_PREFERENCE_COPY [clear]",
@@ -286,7 +286,7 @@ class ContentVocabularyUiTest {
             ),
             CheckedText(
                 "$DAY_PREFERENCE_COPY [weekLegend]",
-                "O app confirma a duração e o volume na sugestão.",
+                "Nada é aplicado antes de você confirmar.",
             ),
             CheckedText(
                 "$DAY_PREFERENCE_COPY [weekApply]",
