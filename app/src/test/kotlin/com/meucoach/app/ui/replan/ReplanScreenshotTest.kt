@@ -41,6 +41,69 @@ class ReplanScreenshotTest {
         capture(darkTheme = false, file = "src/test/screenshots/replan-light.png")
     }
 
+    @Test
+    fun replanDayPreferencesDark() {
+        captureDayPreference(darkTheme = true, file = "src/test/screenshots/replan-day-preferences-dark.png")
+    }
+
+    @Test
+    fun replanDayPreferencesLight() {
+        captureDayPreference(darkTheme = false, file = "src/test/screenshots/replan-day-preferences-light.png")
+    }
+
+    private fun captureDayPreference(darkTheme: Boolean, file: String) {
+        compose.setContent {
+            McTheme(darkTheme = darkTheme) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(McTheme.colors.background)
+                        .padding(20.dp),
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        ReplanSuggestionCard(
+                            state = ReplanUiState(
+                                planVersion = 1,
+                                suggestion = ReplanSuggestionUi(
+                                    versionFrom = 1,
+                                    versionTo = 2,
+                                    trigger = ReplanTrigger.USER_REQUEST,
+                                    causes = listOf(ReplanCause.DAY_PREFERENCE_CHANGED),
+                                    headline = "Ajustar os dias desta semana?",
+                                    body = "As próximas semanas já usam sua preferência. Posso reorganizar " +
+                                        "só os próximos dias desta, sem aumentar a carga e sem mexer " +
+                                        "no que já passou.",
+                                    changes = listOf(
+                                        ReplanChangeUi(
+                                            date = LocalDate.of(2026, 11, 8),
+                                            kind = ReplanChangeKind.MODIFIED,
+                                            kindLabel = "Muda",
+                                            previousLabel = "Longão · 90 min",
+                                            nextLabel = "Corrida mais longa · 60 min",
+                                        ),
+                                        ReplanChangeUi(
+                                            date = LocalDate.of(2026, 11, 6),
+                                            kind = ReplanChangeKind.MODIFIED,
+                                            kindLabel = "Muda",
+                                            previousLabel = "Tempo · 30 min",
+                                            nextLabel = "Fácil e conversável · 40 min",
+                                        ),
+                                    ),
+                                    confidence = DataConfidence.MEDIUM,
+                                ),
+                            ),
+                            onAccept = {},
+                            onDecline = {},
+                            onSuppress = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        compose.onRoot().captureRoboImage(file)
+    }
+
     private fun capture(darkTheme: Boolean, file: String) {
         compose.setContent {
             McTheme(darkTheme = darkTheme) {

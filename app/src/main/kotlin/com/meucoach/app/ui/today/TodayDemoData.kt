@@ -109,6 +109,8 @@ data class TodayUiState(
     val cycleOverviewError: Boolean = false,
     /** Single authority of the day; null only before a profile exists. */
     val prescription: com.meucoach.core.domain.prescription.DailyPrescription? = null,
+    /** Declared availability backing the "Dias desta semana" sheet (A4b). */
+    val availabilityMinutes: Map<java.time.DayOfWeek, Int> = emptyMap(),
     /**
      * Latest day decision for each date of the visible week. The plan card
      * shows the prescribed title/duration instead of the original plan when

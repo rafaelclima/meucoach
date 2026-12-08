@@ -1,6 +1,31 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 08/12/2026 (Opção A Fatia A4a: UI de perfil/onboarding com chips de dias preferidos, validação `DAY_PREFERENCES`, resumo e `usedData`)
+**Atualizado:** 08/12/2026 (Opção A Fatia A4b: sheet “Dias desta semana” no Hoje com prévia, validação e fiação no `replanDayPreferences`)
+
+## Sessão 2026-12-08 — Opção A Fatia A4b: ajuste da semana vigente (sheet, entradas, fiação, testes, goldens)
+
+**Objetivo:** implementar somente a Fatia A4b do plano `opcao-a-preferencia-dias`: ação “Ajustar dias” no card vigente + CTA no “Por que este plano?”, sheet “Dias desta semana” com chips/sessões/prévia/validação, fiação em `ReplanViewModel.replanDayPreferences`, sem gravar perfil e sem ADR/docs da A5.
+
+### Concluído
+
+- **Entradas (Hoje):** ação secundária “Ajustar dias” (`plan-adjust-days`) no card vigente, só com dias futuros (não na prévia); CTA “Mudar os dias desta semana” (`explanation-adjust-days`) no “Por que este plano?”, só fonte PLAN com dias futuros. Ambos abrem o mesmo sheet; o CTA fecha a explicação antes.
+- **Sheet (`WeekDayPreferenceSheet` em `app/ui/today`):** título + “Vale só para esta semana. Para mudar o padrão, edite seus dias no perfil.”; reutiliza `DayPreferencePicker` (modo `WEEK`) com dia+min+sessão atual por chip; prévia “Longão: sábado 90 min → domingo (até 60 min)” / “Treino forte: … (sem mudança)” + “O app confirma a duração e o volume na sugestão.”; primária “Ver sugestão” (`week-day-pref-apply`), secundária “Cancelar”. Fecha no `onSubmit`; diff/aceite/undo continuam no `ReplanCard`.
+- **Estados:** semana já assim → “A semana já está assim.” com primária desabilitada e sem pedido; dia inválido → erro inline (`day-pref-error`) sem chamada; `qualityCount==0` → “Esta semana não tem treino forte; …”; sem longa → “Esta semana não tem sessão longa.”; longão concluído → “O longão desta semana já foi concluído.”; dia maior → “Esse dia tem mais tempo, mas o app não aumenta o volume no meio da semana. …”. Achado via golden: o “já assim” comparava com o `initial` e não com a semana planejada — agora compara com `currentWeekPreferences(plan)`, com teste de regressão para `initial` obsoleto.
+- **Validação (pré-check; autoridade segue no replanner):** passado/hoje, fora da disponibilidade, mínimos 30/25 (`SessionDayRules`), máximo 2, longão × forte e adjacência (`diff == 1 || 6`), forte amanhã ao lado do treino de hoje. Hoje/passado e amanhã-pós-forte/longão ficam desabilitados com motivo anunciado no TalkBack.
+- **Fiação:** `TodayUiState.availabilityMinutes` (do perfil, via `todayState`); `TodayRoute` passa `onDayPreferences = replanViewModel::replanDayPreferences`; `ReplanIntent` é o único transporte (sem gravar perfil).
+- **Design:** mesmos tokens/componentes da A4a (`McPrimaryButton`/`McTextButton` 48 dp, `FilterChip`/`FlowRow`, `McTextStyles.caption`, cores do tema); dark/light e fonte grande via `FlowRow`; sem hex solto; copy nova coberta pelo gate (`ContentVocabularyUiTest`, sem “motor/qualidade/pace/taper/micro-dose/ACWR/VDOT/R-/EV-”).
+- **Testes (28 novos + 2 ajustados):** `WeekDayPreferenceSheetTest` (19: lógica pura + sheet — prévia, já-assim, obsoleto, inválido, grupos, hoje+amanhã, volume, TalkBack); `TodayScreenTest` (7: visibilidade, sheet, submit/fecha, cancelar, CTA da explicação com/sem futuro, convivência com replan); `ContentVocabularyUiTest` +20 strings da semana; `TodayPlanVersionAuditTest` ajustado (rolagem até o toggle, deslocado pelo CTA); `ReplanCopyTest`/`TodayReplanTest`/`ReplanViewModelTest` inalterados e verdes (headline/body `DAY_PREFERENCE_CHANGED` já cobertos na A3).
+- **Screenshots (11 arquivos):** 6 novos (`week-day-preferences-dark/light`, `error-dark`, `disabled-dark`, `replan-day-preferences-dark/light` com causa + diff) conferidos pixel a pixel; 5 regravados com mudança intencional e isolada (`today-plan-dark/light`, `today-plan-adjusted-dark`, `today-plan-adjusted-narrow-200-dark`, `today-next-week-dark`: só o botão novo). `TodayLoadChart/TodayLoad narrow-200` seguem flakes preexistentes (erro de captura/diff de seta, passam isolados com a mudança aplicada, sem relação com esta fatia; nenhum golden deles foi tocado).
+- **Gates:** `:app:testDebugUnitTest --no-parallel` verde (cheia), `:app:assembleDebug` verde, `spotlessApply` + `spotlessCheck` verdes, `:app:verifyRoborazziDebug` verde exceto os 4 narrow-200 preexistentes (verdes isolados), `check --no-parallel` e `koverVerify` verdes. Detekt exigiu `validateWeekSelection` em `when` único (`ReturnCount`).
+
+### Pendente
+
+- A5 (ADR 0082 + `SPORTS_SCIENCE`/`ARCHITECTURE`/`DATA_MODEL`/`PRODUCT`/`DECISIONS`/`ROADMAP` + validação manual no aparelho). `ARCHITECTURE.md` intocado: o contrato mudou só de forma aditiva (parâmetros opcionais + sheet novo).
+- Dívida conhecida herdada (§2.5 do plano): itens 1–5 mantidos; itens 6–7 resolvidos na A3. Nada novo.
+
+### Próximo
+
+1. A5 — ADR 0082 + docs restantes + validação manual no aparelho (`install.sh`): “Ajustar dias” → prévia → sugestão → aplicar/desfazer; semana já assim; export com preferência.
 
 ## Sessão 2026-12-08 — Opção A Fatia A4a: UI de perfil/onboarding (chips, validação, resumo, `usedData`)
 

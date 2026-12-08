@@ -100,7 +100,9 @@ import com.meucoach.core.domain.prescription.SwapResult
 import com.meucoach.core.domain.prescription.WeeklyPlan
 import com.meucoach.core.domain.prescription.WorkoutType
 import com.meucoach.core.model.DataConfidence
+import com.meucoach.core.model.SessionDayPreferences
 import kotlinx.coroutines.delay
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
 import java.util.Locale
@@ -132,6 +134,8 @@ fun TodayScreen(
     onTreadmillHeatOverride: (Boolean) -> Unit = {},
     replan: ReplanUiState = ReplanUiState(),
     onReplanRequest: () -> Unit = {},
+    onDayPreferences: (SessionDayPreferences) -> Unit = {},
+    availabilityMinutes: Map<DayOfWeek, Int> = emptyMap(),
     onReplanAccept: () -> Unit = {},
     onReplanDecline: () -> Unit = {},
     onReplanSuppress: () -> Unit = {},
@@ -144,6 +148,7 @@ fun TodayScreen(
     var correctionOpen by remember { mutableStateOf(false) }
     var changesOpen by remember { mutableStateOf(false) }
     var explanationSource by remember { mutableStateOf<ExplanationSource?>(null) }
+    var dayPrefOpen by remember { mutableStateOf(false) }
     var briefingOpen by remember { mutableStateOf(false) }
     var cycleOpen by remember { mutableStateOf(false) }
     var weatherHourlyOpen by remember { mutableStateOf(false) }
@@ -275,6 +280,7 @@ fun TodayScreen(
                     onSkip = onSkipSession,
                     onExplain = { openExplanation(ExplanationSource.PLAN) },
                     onReplan = onReplanRequest,
+                    onAdjustDays = { dayPrefOpen = true },
                     onShowChanges = { changesOpen = true },
                     cycleOverview = state.cycleOverview,
                     onCycleClick = { cycleOpen = true },
@@ -388,7 +394,35 @@ fun TodayScreen(
                 onDismiss = { explanationSource = null },
                 confidenceContext = if (source == ExplanationSource.PLAN) "Plano" else null,
                 planVersion = if (source == ExplanationSource.PLAN) replan.planVersion else null,
+                onAdjustDays = if (source == ExplanationSource.PLAN &&
+                    state.plan?.sessions?.any { session -> session.date.isAfter(today) } == true
+                ) {
+                    {
+                        explanationSource = null
+                        dayPrefOpen = true
+                    }
+                } else {
+                    null
+                },
             )
+        }
+    }
+    if (dayPrefOpen) {
+        val weekPlan = state.plan
+        if (weekPlan != null) {
+            WeekDayPreferenceSheet(
+                plan = weekPlan,
+                availabilityMinutes = availabilityMinutes,
+                today = today,
+                initialPreferences = remember(weekPlan) { currentWeekPreferences(weekPlan) },
+                onDismiss = { dayPrefOpen = false },
+                onSubmit = { prefs ->
+                    dayPrefOpen = false
+                    onDayPreferences(prefs)
+                },
+            )
+        } else {
+            dayPrefOpen = false
         }
     }
     if (changesOpen) {
@@ -1725,6 +1759,7 @@ private fun PlanWeekCard(
     onSkip: (LocalDate, String) -> Unit,
     onExplain: () -> Unit,
     onReplan: () -> Unit,
+    onAdjustDays: () -> Unit = {},
     onShowChanges: () -> Unit,
     cycleOverview: com.meucoach.core.domain.cycle.CycleOverview? = null,
     onCycleClick: () -> Unit = {},
@@ -2097,6 +2132,14 @@ private fun PlanWeekCard(
                 enabled = !replan.isLoading,
                 modifier = Modifier.heightIn(min = 48.dp).testTag("plan-replan"),
             )
+            McTextButton(
+                text = "Ajustar dias",
+                onClick = onAdjustDays,
+                trailingArrow = false,
+                enabled = !replan.isLoading,
+                contentColor = colors.textSecondary,
+                modifier = Modifier.heightIn(min = 48.dp).testTag("plan-adjust-days"),
+            )
             // UX-HOJE-15: gerar (Replanejar) × aplicar (Ajustar) com descrição clara —
             // o pedido só gera uma sugestão; o plano continua valendo até a confirmação.
             Text(
@@ -2156,6 +2199,7 @@ private fun ExplanationSheet(
     onDismiss: () -> Unit,
     confidenceContext: String? = null,
     planVersion: Int? = null,
+    onAdjustDays: (() -> Unit)? = null,
 ) {
     val colors = McTheme.colors
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -2236,6 +2280,16 @@ private fun ExplanationSheet(
                     text = note,
                     style = McTextStyles.caption,
                     color = colors.textTertiary,
+                )
+            }
+            if (onAdjustDays != null) {
+                Spacer(modifier = Modifier.height(6.dp))
+                McTextButton(
+                    text = "Mudar os dias desta semana",
+                    onClick = onAdjustDays,
+                    trailingArrow = false,
+                    contentColor = colors.textSecondary,
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("explanation-adjust-days"),
                 )
             }
             Spacer(modifier = Modifier.height(18.dp))

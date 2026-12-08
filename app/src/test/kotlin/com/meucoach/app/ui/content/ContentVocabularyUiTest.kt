@@ -255,6 +255,87 @@ class ContentVocabularyUiTest {
                 "$DAY_PREFERENCE_COPY [errorMax]",
                 "Escolha até 2 dias para o treino forte.",
             ),
+            CheckedText(
+                "$DAY_PREFERENCE_COPY [weekTitle]",
+                "Dias desta semana",
+            ),
+            CheckedText(
+                "$DAY_PREFERENCE_COPY [weekSubtitle]",
+                "Vale só para esta semana. Para mudar o padrão, edite seus dias no perfil.",
+            ),
+            CheckedText(
+                "$DAY_PREFERENCE_COPY [weekLongPreview]",
+                "Longão: sábado 90 min → domingo (até 60 min)",
+            ),
+            CheckedText(
+                "$DAY_PREFERENCE_COPY [weekQualityPreview]",
+                "Treino forte: terça-feira e quinta-feira (sem mudança)",
+            ),
+            CheckedText(
+                "$DAY_PREFERENCE_COPY [weekLegend]",
+                "O app confirma a duração e o volume na sugestão.",
+            ),
+            CheckedText(
+                "$DAY_PREFERENCE_COPY [weekApply]",
+                "Ver sugestão",
+            ),
+            CheckedText(
+                "$DAY_PREFERENCE_COPY [weekCancel]",
+                "Cancelar",
+            ),
+            CheckedText(
+                "$DAY_PREFERENCE_COPY [weekAdjustDays]",
+                "Ajustar dias",
+            ),
+            CheckedText(
+                "$DAY_PREFERENCE_COPY [weekAdjustCta]",
+                "Mudar os dias desta semana",
+            ),
+            CheckedText(
+                "$DAY_PREFERENCE_COPY [weekSame]",
+                "A semana já está assim.",
+            ),
+            CheckedText(
+                "$DAY_PREFERENCE_COPY [weekPast]",
+                "Escolha apenas os próximos dias desta semana.",
+            ),
+            CheckedText(
+                "$DAY_PREFERENCE_COPY [weekPastReason]",
+                "já passou nesta semana",
+            ),
+            CheckedText(
+                "$DAY_PREFERENCE_COPY [weekTodayReason]",
+                "o treino de hoje não muda",
+            ),
+            CheckedText(
+                "$DAY_PREFERENCE_COPY [weekTomorrowReason]",
+                "ao lado do treino de hoje",
+            ),
+            CheckedText(
+                "$DAY_PREFERENCE_COPY [weekTomorrowError]",
+                "Amanhã não pode ter treino forte ao lado do treino de hoje.",
+            ),
+            CheckedText(
+                "$DAY_PREFERENCE_COPY [weekNoQuality]",
+                "Esta semana não tem treino forte; a preferência de forte vale para a próxima.",
+            ),
+            CheckedText(
+                "$DAY_PREFERENCE_COPY [weekNoLong]",
+                "Esta semana não tem sessão longa.",
+            ),
+            CheckedText(
+                "$DAY_PREFERENCE_COPY [weekLongDone]",
+                "O longão desta semana já foi concluído.",
+            ),
+            CheckedText(
+                "$DAY_PREFERENCE_COPY [weekVolume]",
+                "Esse dia tem mais tempo, mas o app não aumenta o volume no meio da semana. " +
+                    "A preferência vale para a próxima.",
+            ),
+            CheckedText(
+                "$DAY_PREFERENCE_COPY [weekOutside]",
+                "Um dos dias não faz parte da sua disponibilidade.",
+            ),
         )
         UiVocabularyGate.assertClean(texts, DAY_PREFERENCE_COPY)
     }

@@ -102,7 +102,7 @@ class TodayPlanVersionAuditTest {
         val list = compose.onNodeWithTag("today-list")
         list.performScrollToNode(hasText("Por que este plano?"))
         compose.onNodeWithTag("plan-explanation-link").performClick()
-        compose.onNodeWithTag("explanation-technical-toggle").performClick()
+        compose.onNodeWithTag("explanation-technical-toggle").performScrollTo().performClick()
 
         compose.onNodeWithTag("plan-details-version").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Plano atual · versão 2").performScrollTo().assertIsDisplayed()

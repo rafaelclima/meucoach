@@ -58,6 +58,20 @@ fun DayPreferencePicker(
     error: String? = null,
     isBeginner: Boolean = false,
     mode: DayPreferenceMode = DayPreferenceMode.PROFILE,
+    /**
+     * Week-only overrides (A4b). Days here stay disabled even when they meet
+     * the executable minimum; [disabledReason] feeds the TalkBack description.
+     * PROFILE callers keep the default empty set.
+     */
+    disabledDays: Set<DayOfWeek> = emptySet(),
+    disabledReason: (DayOfWeek) -> String? = { null },
+    /**
+     * Week-only group overrides (A4b). When non-null, the group shows the
+     * message instead of chips (ex.: no quality planned this week). PROFILE
+     * callers keep the default null.
+     */
+    longUnavailableMessage: String? = null,
+    qualityUnavailableMessage: String? = null,
 ) {
     val colors = McTheme.colors
     val orderedDays = DayOfWeek.entries.sortedBy { it.value }
@@ -81,6 +95,12 @@ fun DayPreferencePicker(
         if (!hasLongCandidate) {
             Text(
                 text = "Nenhum dia tem 30 min ou mais para a sessão longa.",
+                style = McTextStyles.caption,
+                color = colors.textSecondary,
+            )
+        } else if (longUnavailableMessage != null) {
+            Text(
+                text = longUnavailableMessage,
                 style = McTextStyles.caption,
                 color = colors.textSecondary,
             )
@@ -109,7 +129,8 @@ fun DayPreferencePicker(
                 )
                 longCandidates.forEach { day ->
                     val minutes = availableMinutes[day] ?: 0
-                    val enabled = minutes >= SessionDayRules.MIN_LONG_MINUTES
+                    val overrideReason = disabledReason(day)?.takeIf { day in disabledDays }
+                    val enabled = minutes >= SessionDayRules.MIN_LONG_MINUTES && overrideReason == null
                     val selected = day == longRunDay
                     val short = shortDayLabel(day)
                     val session = sessionsByDay[day]
@@ -119,7 +140,9 @@ fun DayPreferencePicker(
                         "$short · $minutes min"
                     }
                     val full = fullDayLabel(day)
-                    val description = if (!enabled) {
+                    val description = if (overrideReason != null) {
+                        "$full, $minutes minutos, não disponível, $overrideReason"
+                    } else if (!enabled) {
                         "$full, $minutes minutos, não disponível para o longão, precisa de 30 min"
                     } else if (selected) {
                         "$full, $minutes minutos, selecionado para o longão"
@@ -169,6 +192,12 @@ fun DayPreferencePicker(
                 style = McTextStyles.caption,
                 color = colors.textSecondary,
             )
+        } else if (qualityUnavailableMessage != null) {
+            Text(
+                text = qualityUnavailableMessage,
+                style = McTextStyles.caption,
+                color = colors.textSecondary,
+            )
         } else {
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -195,9 +224,10 @@ fun DayPreferencePicker(
                 longCandidates.forEach { day ->
                     val minutes = availableMinutes[day] ?: 0
                     val meetsMinimum = minutes >= SessionDayRules.MIN_QUALITY_MINUTES
+                    val overrideReason = disabledReason(day)?.takeIf { day in disabledDays }
                     val selected = day in qualityDays
                     val fullSelection = qualityDays.size >= maxQuality && !selected
-                    val enabled = meetsMinimum && !fullSelection
+                    val enabled = meetsMinimum && !fullSelection && overrideReason == null
                     val short = shortDayLabel(day)
                     val session = sessionsByDay[day]
                     val label = if (session != null) {
@@ -207,6 +237,9 @@ fun DayPreferencePicker(
                     }
                     val full = fullDayLabel(day)
                     val description = when {
+                        overrideReason != null ->
+                            "$full, $minutes minutos, não disponível, $overrideReason"
+
                         !meetsMinimum ->
                             "$full, $minutes minutos, não disponível para treino forte, precisa de 25 min"
 
