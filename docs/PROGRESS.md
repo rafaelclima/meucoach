@@ -1,6 +1,31 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 08/12/2026 (Opção A Fatia A3: replanejamento da semana vigente com `ReplanIntent.dayPreferences`, `DAY_PREFERENCE_CHANGED` e hoje `PLANNED` no espaçamento)
+**Atualizado:** 08/12/2026 (Opção A Fatia A4a: UI de perfil/onboarding com chips de dias preferidos, validação `DAY_PREFERENCES`, resumo e `usedData`)
+
+## Sessão 2026-12-08 — Opção A Fatia A4a: UI de perfil/onboarding (chips, validação, resumo, `usedData`)
+
+**Objetivo:** implementar somente a Fatia A4a do plano `opcao-a-preferencia-dias`: chips de longão/forte no onboarding, validação de formulário, resumo no perfil e `R-PLAN-12` em `usedData`, sem sheet da semana (A4b) e sem ADR/docs restantes (A5).
+
+### Concluído
+
+- **Validação (`OnboardingForm`):** `OnboardingField.DAY_PREFERENCES` com mínimos via `SessionDayRules` (longão 30, forte 25), máximo 2 fortes, longão × forte e adjacência `diff == 1 || diff == 6`; mensagens pt-BR sem fallback silencioso; `fromProfile` sanitiza para dias disponíveis, `toProfile` mantém o round-trip; `GOAL_FIELDS` inclui o novo campo para o `stepFor` voltar à etapa de disponibilidade.
+- **Chips (`DayPreferencePicker` em `app/ui/common`):** composite reutilizável (modo `PROFILE`, `WEEK` futuro) com `FilterChip`/`FlowRow`, `McCard`/`INSET`, `McTextStyles.caption`, `McDivider` e cores do tema (`accentSoft`/`accentText`, `danger`, `textTertiary`); dia + minutos (“Sáb · 90 min”), desabilitados com motivo, máximo 2, hint 30–44 min, caption de iniciante e erro com `liveRegion`; test tags `day-pref-long-<DAY>`, `day-pref-quality-<DAY>`, `day-pref-clear-long/quality`, `day-pref-error` e TalkBack com dia completo + minutos + grupo + estado; alvos de 48 dp.
+- **Onboarding (`OnboardingScreen`):** seção “Dias preferidos (opcional)” com a copy do plano, oculta sem disponibilidade e com estados “Nenhum dia tem 30/25 min…”; `DayPreferencePicker` recebe minutos parseados, `isBeginner` e erro.
+- **Resumo (`ProfileLabels`/`ProfileScreen`):** `longRunPreferenceLabel`/`qualityPreferenceLabel` reutilizando `availabilityDayLabel` (“O app escolhe” vazio; “Sábado”, “Terça-feira e Quinta-feira” com preferência); duas linhas perto de “Disponibilidade”.
+- **“Por que este plano?” (`TodayExplanation`):** `buildPlanExplanation` adiciona “Seus dias preferidos” em `usedData` quando `R-PLAN-12` está presente; título do catálogo inalterado.
+- **Testes (30 novos/ajustados):** `OnboardingValidatorTest` +8 (válida, fora da agenda, long <30, forte <25, 3 fortes, mesmo dia, adjacência `diff 1/6`, round-trip/sanitização); `OnboardingFormTest` +2 (copy preserva, round-trip); `OnboardingViewModelTest` +2 (inválida trava no passo 1, válida persiste); `OnboardingScreenTest` +8 (chips só disponíveis com dia+min, desabilitados com motivo, máximo 2, limpar + caption iniciante, erro anunciado, seção oculta, TalkBack, hint 30–44); `ProfileLabelsTest` +2; `ProfileScreenTest` +2; `TodayExplanationPlanTest` +1 (`R-PLAN-12` em `usedData`); `ContentVocabularyUiTest` +1 (`day preference copy` + labels novos, gate sem vocabulário proibido).
+- **Screenshots:** `OnboardingScreenshotTest` +3 (`onboarding-day-preferences-dark/light`, `error-dark` com erro/desabilitado) e `ProfileScreenshotTest` +2 (`profile-day-preferences-dark/light`); `profile-dark/light/health/race` regravados após revisão (só as duas linhas novas, sem colisão/corte).
+- **Gates:** `:app:testDebugUnitTest --no-parallel` verde, `:app:assembleDebug` verde, `spotlessApply` + `spotlessCheck` verdes, `:app:verifyRoborazziDebug --tests '*OnboardingScreenshotTest,*ProfileScreenshotTest'` verde, `check --no-parallel` e `koverVerify` verdes. `TodayLoadChartScreenshotTest`/`TodayLoadScreenshotTest` narrow-200 falham na suíte cheia e passam isolados (flakes preexistentes documentados); nenhum golden foi tocado por eles.
+
+### Pendente
+
+- A4b (sheet “Dias desta semana”, ação “Ajustar dias” no Hoje e CTA no “Por que este plano?”, wiring de `replanDayPreferences` na UI), A5 (ADR 0082 + `SPORTS_SCIENCE`/`ARCHITECTURE`/`DATA_MODEL`/`PRODUCT`/`DECISIONS`/`ROADMAP` + validação manual no aparelho).
+- Dívida conhecida herdada (§2.5 do plano): itens 1–5 mantidos (`SessionSwapper` sem disponibilidade/`previousSundayLong`/rationale, adjacência `diff == 6` conservadora, sem `dayPreferencesHash` no fingerprint/checkpoint); itens 6–7 resolvidos na A3.
+
+### Próximo
+
+1. A4b — sheet “Dias desta semana” reutilizando `DayPreferencePicker` (modo `WEEK`) e chamando `ReplanController.replanDayPreferences`.
+2. A5 — ADR 0082 + docs restantes + validação manual no aparelho (`install.sh`).
 
 ## Sessão 2026-12-08 — Opção A Fatia A3: replanejamento da semana vigente (`ReplanIntent.dayPreferences`, `DAY_PREFERENCE_CHANGED`, hoje no espaçamento)
 

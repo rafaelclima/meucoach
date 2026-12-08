@@ -63,6 +63,16 @@ class ProfileScreenshotTest {
         captureRace(darkTheme = false, file = "src/test/screenshots/profile-race-light.png")
     }
 
+    @Test
+    fun profileDayPreferencesDark() {
+        capture(darkTheme = true, file = "src/test/screenshots/profile-day-preferences-dark.png", withPrefs = true)
+    }
+
+    @Test
+    fun profileDayPreferencesLight() {
+        capture(darkTheme = false, file = "src/test/screenshots/profile-day-preferences-light.png", withPrefs = true)
+    }
+
     private fun captureRace(darkTheme: Boolean, file: String) {
         val event = raceEvent()
         val calibrated = profile().copy(
@@ -129,11 +139,11 @@ class ProfileScreenshotTest {
         compose.onRoot().captureRoboImage(file)
     }
 
-    private fun capture(darkTheme: Boolean, file: String) {
+    private fun capture(darkTheme: Boolean, file: String, withPrefs: Boolean = false) {
         compose.setContent {
             McTheme(darkTheme = darkTheme) {
                 ProfileContent(
-                    state = state(),
+                    state = state(withPrefs = withPrefs),
                     onEdit = {},
                     onCalibrate = {},
                     onOpenHealth = {},
@@ -143,12 +153,16 @@ class ProfileScreenshotTest {
             }
         }
 
+        if (withPrefs) {
+            compose.onNodeWithTag("profile-list")
+                .performScrollToNode(hasText("Longão preferido"))
+        }
         compose.onRoot().captureRoboImage(file)
     }
 
-    private fun state() = ProfileUiState(
+    private fun state(withPrefs: Boolean = false) = ProfileUiState(
         isLoading = false,
-        profile = profile(),
+        profile = profile(withPrefs = withPrefs),
         today = LocalDate.of(2026, 11, 6),
         now = Instant.now(),
         health = ProfileHealthSummary(
@@ -159,7 +173,7 @@ class ProfileScreenshotTest {
         ),
     )
 
-    private fun profile() = AthleteProfile(
+    private fun profile(withPrefs: Boolean = false) = AthleteProfile(
         id = "athlete-1",
         birthDate = LocalDate.of(1988, 1, 1),
         sex = Sex.MALE,
@@ -171,6 +185,14 @@ class ProfileScreenshotTest {
         weeklyAvailability = WeeklyAvailability(
             mapOf(DayOfWeek.MONDAY to 40, DayOfWeek.WEDNESDAY to 50, DayOfWeek.SATURDAY to 90),
         ),
+        dayPreferences = if (withPrefs) {
+            com.meucoach.core.model.SessionDayPreferences(
+                longRunDay = DayOfWeek.SATURDAY,
+                qualityDays = setOf(DayOfWeek.MONDAY),
+            )
+        } else {
+            com.meucoach.core.model.SessionDayPreferences()
+        },
         goal = TrainingGoal(
             type = GoalType.FIVE_K,
             targetDate = LocalDate.of(2027, 3, 14),

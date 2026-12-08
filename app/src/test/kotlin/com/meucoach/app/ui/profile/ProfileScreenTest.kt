@@ -1,8 +1,10 @@
 package com.meucoach.app.ui.profile
 
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -444,6 +446,41 @@ class ProfileScreenTest {
         compose.onNodeWithText("Rever passos iniciais").performClick()
 
         assertThat(reopened).isTrue()
+    }
+
+    @Test
+    fun `shows day preference summary near availability`() {
+        setContent(
+            state = ProfileUiState(isLoading = false, profile = profile()),
+            onEdit = {},
+        )
+
+        val list = compose.onNodeWithTag("profile-list")
+        list.performScrollToNode(hasText("Longão preferido"))
+        compose.onNodeWithText("Longão preferido").assertIsDisplayed()
+        list.performScrollToNode(hasText("Treino forte preferido"))
+        compose.onNodeWithText("Treino forte preferido").assertIsDisplayed()
+        compose.onAllNodesWithText("O app escolhe").assertCountEquals(2)
+    }
+
+    @Test
+    fun `shows chosen day preferences in the summary`() {
+        val withPrefs = profile().copy(
+            dayPreferences = com.meucoach.core.model.SessionDayPreferences(
+                longRunDay = DayOfWeek.SATURDAY,
+                qualityDays = setOf(DayOfWeek.TUESDAY),
+            ),
+        )
+        setContent(
+            state = ProfileUiState(isLoading = false, profile = withPrefs),
+            onEdit = {},
+        )
+
+        val list = compose.onNodeWithTag("profile-list")
+        list.performScrollToNode(hasText("Longão preferido"))
+        compose.onNodeWithText("Sábado").assertIsDisplayed()
+        list.performScrollToNode(hasText("Terça-feira"))
+        compose.onNodeWithText("Terça-feira").assertIsDisplayed()
     }
 
     private fun profile() = AthleteProfile(

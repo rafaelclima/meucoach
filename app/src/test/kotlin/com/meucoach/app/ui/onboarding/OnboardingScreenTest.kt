@@ -6,10 +6,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -359,6 +362,196 @@ class OnboardingScreenTest {
                 )
             }
         }
+    }
+
+    @Test
+    fun `shows preferred day chips only for available days with minutes`() {
+        val form = form().copy(
+            availabilityMinutes = mapOf(
+                java.time.DayOfWeek.MONDAY to "40",
+                java.time.DayOfWeek.SATURDAY to "90",
+            ),
+        )
+        setContent(state = step(1).copy(form = form))
+
+        compose.onNodeWithTag("onboarding-list")
+            .performScrollToNode(hasTestTag("day-pref-long-MONDAY"))
+        compose.onNodeWithTag("day-pref-long-MONDAY").assertIsDisplayed()
+        compose.onNodeWithTag("day-pref-long-MONDAY").assertTextContains("Seg · 40 min")
+        compose.onNodeWithTag("onboarding-list")
+            .performScrollToNode(hasTestTag("day-pref-long-SATURDAY"))
+        compose.onNodeWithTag("day-pref-long-SATURDAY").assertIsDisplayed()
+        compose.onNodeWithTag("day-pref-long-SATURDAY").assertTextContains("Sáb · 90 min")
+        compose.onNodeWithTag("day-pref-long-TUESDAY").assertDoesNotExist()
+        compose.onNodeWithTag("onboarding-list")
+            .performScrollToNode(hasTestTag("day-pref-clear-long"))
+        compose.onNodeWithTag("day-pref-clear-long").assertIsDisplayed()
+        compose.onNodeWithTag("onboarding-list")
+            .performScrollToNode(hasTestTag("day-pref-clear-quality"))
+        compose.onNodeWithTag("day-pref-clear-quality").assertIsDisplayed()
+    }
+
+    @Test
+    fun `disables days below the minimum with a reason`() {
+        val form = form().copy(
+            availabilityMinutes = mapOf(
+                java.time.DayOfWeek.MONDAY to "20",
+                java.time.DayOfWeek.SATURDAY to "90",
+            ),
+        )
+        setContent(state = step(1).copy(form = form))
+
+        compose.onNodeWithTag("onboarding-list")
+            .performScrollToNode(hasTestTag("day-pref-long-MONDAY"))
+        compose.onNodeWithTag("day-pref-long-MONDAY").assertIsNotEnabled()
+        compose.onNodeWithTag("day-pref-long-SATURDAY").assertIsEnabled()
+        compose.onNodeWithTag("onboarding-list")
+            .performScrollToNode(hasTestTag("day-pref-quality-MONDAY"))
+        compose.onNodeWithTag("day-pref-quality-MONDAY").assertIsNotEnabled()
+    }
+
+    @Test
+    fun `disables remaining quality days after two are chosen`() {
+        val form = form().copy(
+            availabilityMinutes = mapOf(
+                java.time.DayOfWeek.MONDAY to "40",
+                java.time.DayOfWeek.TUESDAY to "40",
+                java.time.DayOfWeek.WEDNESDAY to "40",
+            ),
+            preferredQualityDays = setOf(
+                java.time.DayOfWeek.MONDAY,
+                java.time.DayOfWeek.TUESDAY,
+            ),
+        )
+        setContent(state = step(1).copy(form = form))
+
+        compose.onNodeWithTag("onboarding-list")
+            .performScrollToNode(hasTestTag("day-pref-quality-WEDNESDAY"))
+        compose.onNodeWithTag("day-pref-quality-MONDAY").assertIsEnabled()
+        compose.onNodeWithTag("day-pref-quality-WEDNESDAY").assertIsNotEnabled()
+    }
+
+    @Test
+    fun `clears preferences and shows the beginner note`() {
+        var state by androidx.compose.runtime.mutableStateOf(
+            step(1).copy(
+                form = form().copy(
+                    availabilityMinutes = mapOf(
+                        java.time.DayOfWeek.MONDAY to "40",
+                        java.time.DayOfWeek.SATURDAY to "90",
+                    ),
+                    experience = com.meucoach.core.model.Experience.BEGINNER,
+                    preferredLongRunDay = java.time.DayOfWeek.SATURDAY,
+                    preferredQualityDays = setOf(java.time.DayOfWeek.MONDAY),
+                ),
+            ),
+        )
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                OnboardingContent(
+                    state = state,
+                    onUpdate = { transform -> state = state.copy(form = transform(state.form)) },
+                    onNext = {},
+                    onBack = {},
+                    onSave = {},
+                    onToggleDay = {},
+                    onDayMinutes = { _, _ -> },
+                )
+            }
+        }
+
+        compose.onNodeWithTag("onboarding-list")
+            .performScrollToNode(hasTestTag("day-pref-clear-long"))
+        compose.onNodeWithTag("onboarding-list")
+            .performScrollToNode(hasText("No seu nível, a semana pode não ter treino forte", substring = true))
+        compose.onNodeWithText(
+            "No seu nível, a semana pode não ter treino forte",
+            substring = true,
+        ).assertIsDisplayed()
+        compose.onNodeWithTag("onboarding-list")
+            .performScrollToNode(hasTestTag("day-pref-clear-long"))
+        compose.onNodeWithTag("day-pref-clear-long").performClick()
+        compose.onNodeWithTag("onboarding-list")
+            .performScrollToNode(hasTestTag("day-pref-clear-quality"))
+        compose.onNodeWithTag("day-pref-clear-quality").performClick()
+
+        org.assertj.core.api.Assertions.assertThat(state.form.preferredLongRunDay).isNull()
+        org.assertj.core.api.Assertions.assertThat(state.form.preferredQualityDays).isEmpty()
+    }
+
+    @Test
+    fun `shows the day preference error with an accessible tag`() {
+        val form = form().copy(
+            availabilityMinutes = mapOf(
+                java.time.DayOfWeek.MONDAY to "40",
+                java.time.DayOfWeek.SATURDAY to "90",
+            ),
+        )
+        setContent(
+            state = step(1).copy(
+                form = form,
+                errors = mapOf(
+                    OnboardingField.DAY_PREFERENCES to
+                        "O treino forte não pode ficar no dia do longão nem ao lado dele.",
+                ),
+            ),
+        )
+
+        compose.onNodeWithTag("onboarding-list")
+            .performScrollToNode(hasTestTag("day-pref-error"))
+        compose.onNodeWithTag("day-pref-error").assertIsDisplayed()
+        compose.onNodeWithText(
+            "O treino forte não pode ficar no dia do longão nem ao lado dele.",
+        ).assertIsDisplayed()
+    }
+
+    @Test
+    fun `hides the preference section without availability`() {
+        setContent(state = step(1).copy(form = form()))
+
+        compose.onNodeWithText("Dias preferidos (opcional)").assertDoesNotExist()
+        compose.onNodeWithTag("day-pref-clear-long").assertDoesNotExist()
+    }
+
+    @Test
+    fun `announces chips with day minutes and group`() {
+        val form = form().copy(
+            availabilityMinutes = mapOf(
+                java.time.DayOfWeek.MONDAY to "40",
+                java.time.DayOfWeek.SATURDAY to "90",
+            ),
+            preferredLongRunDay = java.time.DayOfWeek.SATURDAY,
+        )
+        setContent(state = step(1).copy(form = form))
+
+        compose.onNodeWithTag("onboarding-list")
+            .performScrollToNode(hasTestTag("day-pref-long-SATURDAY"))
+        compose.onNodeWithContentDescription("Sábado, 90 minutos, selecionado para o longão")
+            .assertIsDisplayed()
+        compose.onNodeWithTag("onboarding-list")
+            .performScrollToNode(hasTestTag("day-pref-quality-MONDAY"))
+        compose.onNodeWithContentDescription(
+            "Segunda-feira, 40 minutos, não selecionado para treino forte",
+        ).assertIsDisplayed()
+    }
+
+    @Test
+    fun `shows the short long run hint between 30 and 44 minutes`() {
+        val form = form().copy(
+            availabilityMinutes = mapOf(
+                java.time.DayOfWeek.MONDAY to "40",
+                java.time.DayOfWeek.SATURDAY to "90",
+            ),
+            preferredLongRunDay = java.time.DayOfWeek.MONDAY,
+        )
+        setContent(state = step(1).copy(form = form))
+
+        compose.onNodeWithTag("onboarding-list")
+            .performScrollToNode(hasText("Esse dia pode deixar a sessão longa mais curta", substring = true))
+        compose.onNodeWithText(
+            "Esse dia pode deixar a sessão longa mais curta",
+            substring = true,
+        ).assertIsDisplayed()
     }
 
     private fun step(index: Int) = OnboardingUiState(

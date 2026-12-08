@@ -373,6 +373,8 @@ private fun ProfileDetails(
                     SummaryRow("Tempo que você quer completar", targetTimeLabel(profile.goal?.targetTimeSec))
                 }
                 SummaryRow("Disponibilidade", availabilityLabel(profile))
+                SummaryRow("Longão preferido", longRunPreferenceLabel(profile))
+                SummaryRow("Treino forte preferido", qualityPreferenceLabel(profile))
                 val plannedRace = raceEvents.any { it.status == RaceStatus.PLANNED }
                 when {
                     plannedRace -> {

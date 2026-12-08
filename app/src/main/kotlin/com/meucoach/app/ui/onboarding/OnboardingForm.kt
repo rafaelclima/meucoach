@@ -31,6 +31,7 @@ enum class OnboardingField {
     TARGET_DATE,
     TARGET_TIME,
     AVAILABILITY,
+    DAY_PREFERENCES,
     RESTING_HEART_RATE,
     MAX_HEART_RATE,
     LACTATE_THRESHOLD_HEART_RATE,
@@ -133,6 +134,7 @@ object OnboardingValidator {
         if (profile == null) return OnboardingForm()
         val targetTimeSec = profile.goal?.targetTimeSec
         val targetUnit = targetTimeUnitFor(targetTimeSec)
+        val availableDays = profile.weeklyAvailability.minutesByDay.keys
         return OnboardingForm(
             name = profile.name.orEmpty(),
             avatarPath = profile.avatarPath.orEmpty(),
@@ -146,8 +148,8 @@ object OnboardingValidator {
             targetTimeParts = targetTimeParts(targetTimeSec, targetUnit),
             targetTimeUnit = targetUnit,
             availabilityMinutes = profile.weeklyAvailability.minutesByDay.mapValues { it.value.toString() },
-            preferredLongRunDay = profile.dayPreferences.longRunDay,
-            preferredQualityDays = profile.dayPreferences.qualityDays,
+            preferredLongRunDay = profile.dayPreferences.longRunDay?.takeIf { it in availableDays },
+            preferredQualityDays = profile.dayPreferences.qualityDays intersect availableDays,
             restingHeartRate = profile.restingHeartRate?.toString() ?: "",
             maxHeartRateObserved = profile.maxHeartRateObserved?.toString() ?: "",
             lactateThresholdHeartRate = profile.lactateThresholdHeartRate?.toString() ?: "",
@@ -217,7 +219,36 @@ object OnboardingValidator {
                 errors[OnboardingField.AVAILABILITY] = "Minutos por dia entre 1 e 1.440 (24 h)."
             }
         }
+        validateDayPreferences(form)?.let { errors[OnboardingField.DAY_PREFERENCES] = it }
         return OnboardingValidation(errors)
+    }
+
+    internal fun validateDayPreferences(form: OnboardingForm): String? {
+        val long = form.preferredLongRunDay
+        val qualities = form.preferredQualityDays
+        if (long == null && qualities.isEmpty()) return null
+        val availableKeys = form.availabilityMinutes.keys
+        val minutesByDay = form.availabilityMinutes.mapValues { it.value.toIntOrNull() }
+        val outside = (long != null && long !in availableKeys) || qualities.any { it !in availableKeys }
+        val longTooShort = long != null &&
+            ((minutesByDay[long] ?: 0) < SessionDayRules.MIN_LONG_MINUTES)
+        val qualityTooShort = qualities.any { (minutesByDay[it] ?: 0) < SessionDayRules.MIN_QUALITY_MINUTES }
+        val tooMany = qualities.size > SessionDayPreferences.MAX_QUALITY_DAYS
+        val sameDay = long != null && long in qualities
+        val adjacent = long != null && qualities.any { isAdjacentDay(long, it) }
+        return when {
+            outside -> "A preferência precisa estar em dias disponíveis."
+            longTooShort -> "O longão precisa de um dia com 30 min ou mais."
+            qualityTooShort -> "O treino forte precisa de dias com 25 min ou mais."
+            tooMany -> "Escolha até 2 dias para o treino forte."
+            sameDay || adjacent -> "O treino forte não pode ficar no dia do longão nem ao lado dele."
+            else -> null
+        }
+    }
+
+    private fun isAdjacentDay(first: DayOfWeek, second: DayOfWeek): Boolean {
+        val diff = kotlin.math.abs(first.value - second.value)
+        return diff == 1 || diff == 6
     }
 
     private fun validateRoutine(form: OnboardingForm): OnboardingValidation {

@@ -59,6 +59,26 @@ class ProfileLabelsTest {
         assertThat(availabilityDayLabel(DayOfWeek.MONDAY)).isEqualTo("Segunda-feira")
     }
 
+    @Test
+    fun `formats empty day preferences as the app choosing`() {
+        assertThat(longRunPreferenceLabel(profile())).isEqualTo("O app escolhe")
+        assertThat(qualityPreferenceLabel(profile())).isEqualTo("O app escolhe")
+    }
+
+    @Test
+    fun `formats day preferences with day names`() {
+        val withPrefs = profile().copy(
+            dayPreferences = com.meucoach.core.model.SessionDayPreferences(
+                longRunDay = DayOfWeek.SATURDAY,
+                qualityDays = setOf(DayOfWeek.TUESDAY, DayOfWeek.THURSDAY),
+            ),
+        )
+
+        assertThat(longRunPreferenceLabel(withPrefs)).isEqualTo("Sábado")
+        assertThat(qualityPreferenceLabel(withPrefs))
+            .isEqualTo("Terça-feira e Quinta-feira")
+    }
+
     private fun profile() = AthleteProfile(
         id = "athlete-1",
         birthDate = LocalDate.of(1988, 1, 1),

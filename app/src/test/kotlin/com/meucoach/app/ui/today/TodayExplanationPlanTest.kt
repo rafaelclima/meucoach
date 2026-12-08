@@ -87,6 +87,15 @@ class TodayExplanationPlanTest {
         assertThat(medium).isNull()
     }
 
+    @Test
+    fun `a plan with R-PLAN-12 lists preferred days as used data`() {
+        val withPreference = buildPlanExplanation(plan(ruleIds = listOf("R-PLAN-12")))
+        val withoutPreference = buildPlanExplanation(plan(ruleIds = listOf("R-PLAN-02")))
+
+        assertThat(withPreference.usedData).contains("Seus dias preferidos")
+        assertThat(withoutPreference.usedData).doesNotContain("Seus dias preferidos")
+    }
+
     private fun plan(ruleIds: List<String>, confidence: DataConfidence = DataConfidence.MEDIUM) = WeeklyPlan(
         weekStart = LocalDate.of(2026, 11, 2),
         sessions = listOf(

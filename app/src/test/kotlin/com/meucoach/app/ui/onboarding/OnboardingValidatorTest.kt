@@ -306,6 +306,142 @@ class OnboardingValidatorTest {
     }
 
     @Test
+    fun `accepts a valid day preference`() {
+        val profile = OnboardingValidator.toProfile(
+            form().copy(
+                preferredLongRunDay = DayOfWeek.SATURDAY,
+                preferredQualityDays = setOf(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY),
+            ),
+            id = "athlete-1",
+            today = today,
+        )
+
+        assertThat(profile.dayPreferences.longRunDay).isEqualTo(DayOfWeek.SATURDAY)
+        assertThat(profile.dayPreferences.qualityDays)
+            .containsExactlyInAnyOrder(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY)
+    }
+
+    @Test
+    fun `rejects a day preference outside availability`() {
+        assertInvalid(
+            1,
+            form().copy(preferredLongRunDay = DayOfWeek.TUESDAY),
+            OnboardingField.DAY_PREFERENCES,
+        )
+        assertInvalid(
+            1,
+            form().copy(preferredQualityDays = setOf(DayOfWeek.TUESDAY)),
+            OnboardingField.DAY_PREFERENCES,
+        )
+    }
+
+    @Test
+    fun `rejects a long run below the minimum`() {
+        val form = form().copy(
+            availabilityMinutes = mapOf(DayOfWeek.MONDAY to "20", DayOfWeek.SATURDAY to "90"),
+            preferredLongRunDay = DayOfWeek.MONDAY,
+        )
+
+        assertInvalid(1, form, OnboardingField.DAY_PREFERENCES)
+    }
+
+    @Test
+    fun `rejects a quality day below the minimum`() {
+        val form = form().copy(
+            availabilityMinutes = mapOf(DayOfWeek.MONDAY to "20", DayOfWeek.SATURDAY to "90"),
+            preferredQualityDays = setOf(DayOfWeek.MONDAY),
+        )
+
+        assertInvalid(1, form, OnboardingField.DAY_PREFERENCES)
+    }
+
+    @Test
+    fun `rejects more than two quality days`() {
+        val form = form().copy(
+            availabilityMinutes = mapOf(
+                DayOfWeek.MONDAY to "40",
+                DayOfWeek.TUESDAY to "40",
+                DayOfWeek.WEDNESDAY to "40",
+            ),
+            preferredQualityDays = setOf(DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY),
+        )
+
+        assertInvalid(1, form, OnboardingField.DAY_PREFERENCES)
+    }
+
+    @Test
+    fun `rejects a quality day on the long run day`() {
+        assertInvalid(
+            1,
+            form().copy(
+                preferredLongRunDay = DayOfWeek.MONDAY,
+                preferredQualityDays = setOf(DayOfWeek.MONDAY),
+            ),
+            OnboardingField.DAY_PREFERENCES,
+        )
+    }
+
+    @Test
+    fun `rejects a quality day next to the long run`() {
+        assertInvalid(
+            1,
+            form().copy(
+                availabilityMinutes = mapOf(
+                    DayOfWeek.MONDAY to "40",
+                    DayOfWeek.TUESDAY to "40",
+                    DayOfWeek.SATURDAY to "90",
+                ),
+                preferredLongRunDay = DayOfWeek.MONDAY,
+                preferredQualityDays = setOf(DayOfWeek.TUESDAY),
+            ),
+            OnboardingField.DAY_PREFERENCES,
+        )
+        assertInvalid(
+            1,
+            form().copy(
+                availabilityMinutes = mapOf(
+                    DayOfWeek.MONDAY to "40",
+                    DayOfWeek.SUNDAY to "40",
+                    DayOfWeek.SATURDAY to "90",
+                ),
+                preferredLongRunDay = DayOfWeek.MONDAY,
+                preferredQualityDays = setOf(DayOfWeek.SUNDAY),
+            ),
+            OnboardingField.DAY_PREFERENCES,
+        )
+    }
+
+    @Test
+    fun `round-trips day preferences and sanitizes days outside availability`() {
+        val profile = OnboardingValidator.toProfile(
+            form().copy(
+                preferredLongRunDay = DayOfWeek.SATURDAY,
+                preferredQualityDays = setOf(DayOfWeek.MONDAY),
+            ),
+            id = "athlete-1",
+            today = today,
+        )
+        val roundTripped = OnboardingValidator.toProfile(
+            form = OnboardingValidator.fromProfile(profile),
+            id = profile.id,
+            existing = profile,
+            today = today,
+        )
+
+        assertThat(roundTripped.dayPreferences).isEqualTo(profile.dayPreferences)
+        assertThat(OnboardingValidator.fromProfile(profile).preferredLongRunDay)
+            .isEqualTo(DayOfWeek.SATURDAY)
+
+        val withoutMonday = profile.copy(
+            weeklyAvailability = WeeklyAvailability(mapOf(DayOfWeek.SATURDAY to 90)),
+        )
+        val sanitized = OnboardingValidator.fromProfile(withoutMonday)
+
+        assertThat(sanitized.preferredLongRunDay).isEqualTo(DayOfWeek.SATURDAY)
+        assertThat(sanitized.preferredQualityDays).isEmpty()
+    }
+
+    @Test
     fun `aggregates errors from every step`() {
         val validation = OnboardingValidator.validateAll(
             form().copy(

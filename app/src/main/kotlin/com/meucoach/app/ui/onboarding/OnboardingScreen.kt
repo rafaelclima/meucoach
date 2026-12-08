@@ -66,6 +66,7 @@ import com.meucoach.app.ui.common.AVAILABLE_CITIES
 import com.meucoach.app.ui.common.AVAILABLE_TIMEZONES
 import com.meucoach.app.ui.common.DateMask
 import com.meucoach.app.ui.common.DateVisualTransformation
+import com.meucoach.app.ui.common.DayPreferencePicker
 import com.meucoach.app.ui.common.ProfileAvatar
 import com.meucoach.app.ui.common.TargetTimeField
 import com.meucoach.app.ui.common.TimeMask
@@ -480,6 +481,51 @@ private fun goalStep(
     }
     state.errors[OnboardingField.AVAILABILITY]?.let { error ->
         Text(text = error, style = McTextStyles.caption, color = McTheme.colors.danger)
+    }
+    if (form.availabilityMinutes.isNotEmpty()) {
+        McCard(variant = McCardVariant.INSET) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "Dias preferidos (opcional)",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = McTheme.colors.textPrimary,
+                )
+                Text(
+                    text = "O app usa sua preferência quando a semana permite. Se o dia não for seguro, " +
+                        "ele escolhe outro e explica. A preferência só muda o dia: o volume continua " +
+                        "limitado pela sua disponibilidade e pelas regras da semana.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = McTheme.colors.textSecondary,
+                )
+                val availableMinutes = form.availabilityMinutes.mapNotNull { (day, raw) ->
+                    raw.toIntOrNull()?.let { day to it }
+                }.toMap()
+                DayPreferencePicker(
+                    availableMinutes = availableMinutes,
+                    longRunDay = form.preferredLongRunDay,
+                    qualityDays = form.preferredQualityDays,
+                    onLongRunDay = { day ->
+                        if (day != null) onUpdate { it.copy(preferredLongRunDay = day) }
+                    },
+                    onQualityDay = { day ->
+                        onUpdate {
+                            val current = it.preferredQualityDays
+                            if (day in current) {
+                                it.copy(preferredQualityDays = current - day)
+                            } else if (current.size < 2) {
+                                it.copy(preferredQualityDays = current + day)
+                            } else {
+                                it
+                            }
+                        }
+                    },
+                    onClearLongRun = { onUpdate { it.copy(preferredLongRunDay = null) } },
+                    onClearQuality = { onUpdate { it.copy(preferredQualityDays = emptySet()) } },
+                    error = state.errors[OnboardingField.DAY_PREFERENCES],
+                    isBeginner = form.experience == Experience.BEGINNER,
+                )
+            }
+        }
     }
 }
 

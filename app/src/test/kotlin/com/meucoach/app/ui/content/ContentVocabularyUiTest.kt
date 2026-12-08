@@ -164,7 +164,99 @@ class ContentVocabularyUiTest {
         )
         texts += CheckedText("$PROFILE_LABELS [goalLabel profile]", goalLabel(datedProfile()))
         texts += CheckedText("$PROFILE_LABELS [availabilityDayLabel]", availabilityDayLabel(DayOfWeek.MONDAY))
+        texts += CheckedText(
+            "$PROFILE_LABELS [longRunPreferenceLabel empty]",
+            com.meucoach.app.ui.profile.longRunPreferenceLabel(profile()),
+        )
+        texts += CheckedText(
+            "$PROFILE_LABELS [qualityPreferenceLabel empty]",
+            com.meucoach.app.ui.profile.qualityPreferenceLabel(profile()),
+        )
+        val withPrefs = profile().copy(
+            dayPreferences = com.meucoach.core.model.SessionDayPreferences(
+                longRunDay = DayOfWeek.SATURDAY,
+                qualityDays = setOf(DayOfWeek.TUESDAY, DayOfWeek.THURSDAY),
+            ),
+        )
+        texts += CheckedText(
+            "$PROFILE_LABELS [longRunPreferenceLabel set]",
+            com.meucoach.app.ui.profile.longRunPreferenceLabel(withPrefs),
+        )
+        texts += CheckedText(
+            "$PROFILE_LABELS [qualityPreferenceLabel set]",
+            com.meucoach.app.ui.profile.qualityPreferenceLabel(withPrefs),
+        )
         UiVocabularyGate.assertClean(texts, PROFILE_LABELS)
+    }
+
+    @Test
+    fun `day preference copy stays clean`() {
+        val texts = listOf(
+            CheckedText(
+                "$DAY_PREFERENCE_COPY [title]",
+                "Dias preferidos (opcional)",
+            ),
+            CheckedText(
+                "$DAY_PREFERENCE_COPY [intro]",
+                "O app usa sua preferência quando a semana permite. Se o dia não for seguro, " +
+                    "ele escolhe outro e explica. A preferência só muda o dia: o volume continua " +
+                    "limitado pela sua disponibilidade e pelas regras da semana.",
+            ),
+            CheckedText(
+                "$DAY_PREFERENCE_COPY [longHelp]",
+                "O longão é a sessão mais longa da semana. Escolha o dia que costuma caber melhor.",
+            ),
+            CheckedText(
+                "$DAY_PREFERENCE_COPY [qualityHelp]",
+                "Até 2 dias. O app não coloca forte no dia do longão nem ao lado dele.",
+            ),
+            CheckedText(
+                "$DAY_PREFERENCE_COPY [clear]",
+                "Deixar o app escolher",
+            ),
+            CheckedText(
+                "$DAY_PREFERENCE_COPY [shortHint]",
+                "Esse dia pode deixar a sessão longa mais curta; o app avisa.",
+            ),
+            CheckedText(
+                "$DAY_PREFERENCE_COPY [beginner]",
+                "No seu nível, a semana pode não ter treino forte; " +
+                    "a preferência fica guardada para quando houver.",
+            ),
+            CheckedText(
+                "$DAY_PREFERENCE_COPY [noLong]",
+                "Nenhum dia tem 30 min ou mais para a sessão longa.",
+            ),
+            CheckedText(
+                "$DAY_PREFERENCE_COPY [noQuality]",
+                "Nenhum dia tem 25 min ou mais para treino forte.",
+            ),
+            CheckedText(
+                "$DAY_PREFERENCE_COPY [usedData]",
+                "Seus dias preferidos",
+            ),
+            CheckedText(
+                "$DAY_PREFERENCE_COPY [errorSame]",
+                "O treino forte não pode ficar no dia do longão nem ao lado dele.",
+            ),
+            CheckedText(
+                "$DAY_PREFERENCE_COPY [errorOutside]",
+                "A preferência precisa estar em dias disponíveis.",
+            ),
+            CheckedText(
+                "$DAY_PREFERENCE_COPY [errorLongMin]",
+                "O longão precisa de um dia com 30 min ou mais.",
+            ),
+            CheckedText(
+                "$DAY_PREFERENCE_COPY [errorQualityMin]",
+                "O treino forte precisa de dias com 25 min ou mais.",
+            ),
+            CheckedText(
+                "$DAY_PREFERENCE_COPY [errorMax]",
+                "Escolha até 2 dias para o treino forte.",
+            ),
+        )
+        UiVocabularyGate.assertClean(texts, DAY_PREFERENCE_COPY)
     }
 
     @Test
@@ -768,6 +860,7 @@ class ContentVocabularyUiTest {
         const val STRINGS = "app/src/main/res/values/strings.xml"
         const val READINESS_LABELS = "app/src/main/kotlin/com/meucoach/app/ui/common/ReadinessLabels.kt"
         const val PROFILE_LABELS = "app/src/main/kotlin/com/meucoach/app/ui/profile/ProfileLabels.kt"
+        const val DAY_PREFERENCE_COPY = "app/src/main/kotlin/com/meucoach/app/ui/common/DayPreferencePicker.kt"
         const val COACH_NEXT_LABELS = "app/src/main/kotlin/com/meucoach/app/ui/coach/CoachNextLabels.kt"
         const val RACE_PREDICTION_BLOCK = "app/src/main/kotlin/com/meucoach/app/ui/common/RacePredictionBlock.kt"
         const val WEEKLY_REVIEW_FORMAT = "app/src/main/kotlin/com/meucoach/app/ui/review/WeeklyReviewFormat.kt"

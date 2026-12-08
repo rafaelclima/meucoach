@@ -74,3 +74,12 @@ fun goalLabel(profile: AthleteProfile): String = profile.goal?.type?.let(::goalL
 
 fun availabilityDayLabel(day: DayOfWeek): String =
     day.getDisplayName(TextStyle.FULL, PT_BR).replaceFirstChar { it.uppercaseChar() }
+
+fun longRunPreferenceLabel(profile: AthleteProfile): String =
+    profile.dayPreferences.longRunDay?.let(::availabilityDayLabel) ?: "O app escolhe"
+
+fun qualityPreferenceLabel(profile: AthleteProfile): String {
+    val days = profile.dayPreferences.qualityDays.sortedBy { it.value }
+    if (days.isEmpty()) return "O app escolhe"
+    return days.joinToString(" e ") { availabilityDayLabel(it) }
+}

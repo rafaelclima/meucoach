@@ -216,6 +216,7 @@ class OnboardingViewModel @Inject constructor(
             OnboardingField.TARGET_DATE,
             OnboardingField.TARGET_TIME,
             OnboardingField.AVAILABILITY,
+            OnboardingField.DAY_PREFERENCES,
         )
     }
 }

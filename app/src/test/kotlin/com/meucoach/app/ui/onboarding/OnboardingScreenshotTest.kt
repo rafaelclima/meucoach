@@ -49,6 +49,68 @@ class OnboardingScreenshotTest {
         )
     }
 
+    @Test
+    fun onboardingDayPreferencesDark() {
+        capture(
+            darkTheme = true,
+            step = 1,
+            file = "src/test/screenshots/onboarding-day-preferences-dark.png",
+            form = dayPreferenceForm(),
+        )
+    }
+
+    @Test
+    fun onboardingDayPreferencesLight() {
+        capture(
+            darkTheme = false,
+            step = 1,
+            file = "src/test/screenshots/onboarding-day-preferences-light.png",
+            form = dayPreferenceForm(),
+        )
+    }
+
+    @Test
+    fun onboardingDayPreferencesErrorDark() {
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                OnboardingContent(
+                    state = OnboardingUiState(
+                        isLoading = false,
+                        step = 1,
+                        form = dayPreferenceForm(),
+                        errors = mapOf(
+                            OnboardingField.DAY_PREFERENCES to
+                                "O treino forte não pode ficar no dia do longão nem ao lado dele.",
+                        ),
+                    ),
+                    onUpdate = {},
+                    onNext = {},
+                    onBack = {},
+                    onSave = {},
+                    onToggleDay = {},
+                    onDayMinutes = { _, _ -> },
+                )
+            }
+        }
+
+        compose.onRoot().captureRoboImage("src/test/screenshots/onboarding-day-preferences-error-dark.png")
+    }
+
+    private fun dayPreferenceForm() = defaultForm().copy(
+        goalType = GoalType.FIVE_K,
+        targetDate = "14032027",
+        targetTimeParts = TargetTimeParts(minutes = "30", seconds = "00"),
+        experience = com.meucoach.core.model.Experience.BEGINNER,
+        availabilityMinutes = mapOf(
+            java.time.DayOfWeek.MONDAY to "40",
+            java.time.DayOfWeek.TUESDAY to "20",
+            java.time.DayOfWeek.WEDNESDAY to "50",
+            java.time.DayOfWeek.SATURDAY to "90",
+        ),
+        preferredLongRunDay = java.time.DayOfWeek.SATURDAY,
+        preferredQualityDays = setOf(java.time.DayOfWeek.MONDAY),
+    )
+
     private fun capture(darkTheme: Boolean, step: Int = 0, file: String, form: OnboardingForm = defaultForm()) {
         compose.setContent {
             McTheme(darkTheme = darkTheme) {

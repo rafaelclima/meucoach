@@ -380,6 +380,47 @@ class OnboardingViewModelTest {
         assertThat(viewModel.uiState.value.form.preferredQualityDays).isEmpty()
     }
 
+    @Test
+    fun `saving with an invalid day preference stays on the goal step`(): Unit = runBlocking {
+        val viewModel = viewModel()
+        viewModel.uiState.first { !it.isLoading }
+        fillValidForm(viewModel)
+        viewModel.update {
+            it.copy(
+                preferredLongRunDay = DayOfWeek.MONDAY,
+                preferredQualityDays = setOf(DayOfWeek.MONDAY),
+            )
+        }
+
+        viewModel.save()
+
+        val state = viewModel.uiState.value
+        assertThat(state.step).isEqualTo(1)
+        assertThat(state.errors).containsKey(OnboardingField.DAY_PREFERENCES)
+        assertThat(repository.getProfile()).isNull()
+        assertThat(state.isSaved).isFalse()
+    }
+
+    @Test
+    fun `saving with a valid day preference persists it`(): Unit = runBlocking {
+        val viewModel = viewModel()
+        viewModel.uiState.first { !it.isLoading }
+        fillValidForm(viewModel)
+        viewModel.update {
+            it.copy(
+                preferredLongRunDay = DayOfWeek.SATURDAY,
+                preferredQualityDays = setOf(DayOfWeek.MONDAY),
+            )
+        }
+
+        viewModel.save()
+        withTimeout(5_000) { viewModel.uiState.first { it.isSaved } }
+
+        val saved = repository.getProfile()
+        assertThat(saved?.dayPreferences?.longRunDay).isEqualTo(DayOfWeek.SATURDAY)
+        assertThat(saved?.dayPreferences?.qualityDays).containsExactly(DayOfWeek.MONDAY)
+    }
+
     private fun viewModel(
         timeProvider: TimeProvider = FakeTimeProvider(),
         planEvaluationStore: ProfilePlanEvaluationStore = ProfilePlanEvaluationStore(),
