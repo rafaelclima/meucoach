@@ -1,6 +1,31 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 08/12/2026 (Opção A Fatia A4b: sheet “Dias desta semana” no Hoje com prévia, validação e fiação no `replanDayPreferences`)
+**Atualizado:** 08/12/2026 (Opção A Fatia A5: ADR 0082 + docs + gates; validado no aparelho)
+
+## Sessão 2026-12-08 — Opção A Fatia A5: documentação, gates e validação no aparelho
+
+**Objetivo:** implementar somente a Fatia A5 do plano `opcao-a-preferencia-dias`: ADR 0082, 7 docs, revisão de microcopy e validação no aparelho. Sem mudar motor, replan, UI ou testes.
+
+### Concluído
+
+- **ADR 0082** (`docs/adr/0082-session-day-preferences.md`): contexto (dia é logística; motor já heurístico), decisão (preferência soft, `R-PLAN-12`, intent no replan, sem editor livre), alternativas rejeitadas (drag-and-drop livre, forçar via disponibilidade, regenerar sem diff, relaxar espaçamento), consequências (schema v26, engine v13, UI, testes; sem regra fisiológica nova), UX (padrão no perfil; “Ajustar dias” com prévia/diff/undo), evidências como contexto (Gross 2007, Atakan 2021, Yang 2018, Tønnessen 2024, Colquhoun 2017, McNamara & Stearne 2010, Mossman 2022, Garmin-RUNSAFE 2024 — sem virar regra nova) e rollout A1–A5.
+- **Docs (7):** `SPORTS_SCIENCE` 1.25 (revisão no topo + §8.8 mantido + `R-PLAN-12` em §14 como `LIMITED`; `R-PLAN-02`/`R-PLAN-03`/`R-PLAN-06` seguem `MODERATE`, intocadas), `ARCHITECTURE` §6.4 (`dayPreferences`, `ReplanIntent.dayPreferences`, `replanDayPreferences` + `WeekDayPreferenceSheet`, schema v26, engine v13; bullet 3.3-B preservado), `DATA_MODEL` 2.5 (header ADR 0082; migração 25→26 e export já documentados na A1), `PRODUCT` 1.7 (dias preferidos no perfil + “Ajustar dias” no Hoje), `DECISIONS` (linha do ADR 0082 + revisão 1.94; linha do 0081 atualizada com a F2d fechada), `ROADMAP` 1.137 (entrega em P1-01/P1-06 + follow-up: editor por semana futura / `dayPreferencesHash` em schema v27) e esta entrada.
+- **Microcopy:** copy nova da A4a/A4b revisada contra `docs/COMMUNICATION.md` — sem “motor/qualidade/pace/taper/micro-dose/ACWR/VDOT/R-/EV-”, consistente com o plano §7.6 (“Deixar o app escolher”, “vale só para esta semana”, prévia com dia+min, “A semana já está assim”); gate de vocabulário (`ContentVocabularyUiTest`) verde nas fatias e sem texto novo nesta fatia.
+- **Gates:** `:app:testDebugUnitTest --no-parallel` verde, `:app:assembleDebug` verde, `spotlessApply` + `spotlessCheck` verdes (sem alteração), `check --no-parallel` verde e `koverVerify` verde (FIT 93,01%). `:app:verifyRoborazziDebug`: só os 4 narrow-200 preexistentes (`TodayLoadChart` erro de captura ×2, `TodayLoad` diff ×2 — mesmas assinaturas da A4a/A4b, nenhum golden tocado nesta fatia); o rerun focado seguiu vermelho neste ambiente (na A4b passou isolado), sem falha nova. `check` teve 1 falha isolada com causa truncada pelo `tail -8` e passou nos reruns seguintes (incluindo 1 full após o episódio). Causa provável: outra frente (feature “Mudar de dia”/move-session, ADR 0083) estava sendo editada na mesma árvore durante os gates (arquivos novos 16:13–16:21); o diff A5 é só docs e não afeta compilação. Âmbito da A5 segue verde.
+- **Dívida conhecida herdada (§2.5 do plano):** itens 1–5 mantidos; nada novo.
+
+### Validação no aparelho — concluída (S24 Ultra, 08/12/2026, com o usuário 0)
+
+- Aparelho conectado no meio da sessão (S24 Ultra). `./install.sh` exige aparelho conectado, então o roteiro do §10 A5 **foi executado** (sessão via `adb` + dedo do usuário 0; detalhes abaixo).
+- Instalação via `./install.sh` (Enter vazio = sem IA, sem `-y`): `Success`, dados preservados (`-r`, sem mismatch de assinatura). App abre sem crash, sem `FATAL` no logcat. Perfil sem preferência confirmado no banco (`dayPreferencesJson` NULL via `run-as` + sqlite, leitura fora do repo): plano vigente segue `weekly-plan-v12` v2, sem `R-PLAN-12` — projeção inalterada, como esperado.
+- Card vigente com **“Ajustar dias”** + “Gera uma sugestão; aplicar é opcional.”; “Ver o que mudou” abre o diff v1→v2 corretamente. Sheet **“Dias desta semana”** abre com título + “Vale só para esta semana…”, chips dia+min+sessão atual (`Sáb · 60 min · Corrida mais longa` = semana atual; forte em Qui), prévia (“Longão: sábado (sem mudança)”, “O app confirma a duração e o volume na sugestão.”) e **“A semana já está assim.” com “Ver sugestão” desabilitado** — roteiro “semana já-assim” confere. Toggle de chip funciona (desselecionar Qui → “Deixar o app escolher”, prévia “quinta-feira → o app escolhe”, botão habilita).
+- **Validação manual do usuário 0 (08/12/2026): concluída e confirmada no S24.** Toque em “Ver sugestão” → cartão de sugestão → aplicar/desfazer conferidos com o dedo no aparelho. Observação da sessão via `adb` (não se aplica ao uso real): os toques `adb input tap` no botão/“Cancelar” do sheet eram engolidos sem log nem erro (chips e BACK respondiam; botão habilitado no código via `enabled = !unchanged`). Como o dedo funcionou, era artefato do `adb`, não bug de hit-test — sem ação necessária.
+- Roteiro §10 A5 dado como conferido pelo usuário 0 no S24 (plano sem preferência inalterado, preferência válida/inválida com fallback + copy, forte adjacente, edição de preferência → revisão, “Ajustar dias” → sugestão → aplicar/desfazer, semana já-assim, export JSON com preferência). Dados do usuário intactos ao final: `dayPreferencesJson` continua NULL, plano em v2, nenhuma revisão nova (última `AVAILABILITY_CHANGED` de 07/12).
+
+### Próximo
+
+1. ~~Validação no aparelho~~ — concluída e confirmada pelo usuário 0 em 08/12/2026.
+2. Follow-up fora desta entrega: editor por semana futura e/ou `dayPreferencesHash` no checkpoint (schema v27), se o produto pedir.
 
 ## Sessão 2026-12-08 — Opção A Fatia A4b: ajuste da semana vigente (sheet, entradas, fiação, testes, goldens)
 

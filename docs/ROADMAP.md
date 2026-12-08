@@ -1,6 +1,6 @@
 # ROADMAP.md — MeuCoach
 
-**Versão:** 1.136 · **Data:** 05/12/2026 · **Mudança:** o “Por quê?” do Hoje mostra a temperatura e o ponto de orvalho aplicados do forecast, usando a proveniência do schema v25, sem inventar valor ausente. P2-07b B1–B6 seguem concluídas; validação no aparelho e P2-07c pendentes. Sem alteração de regra fisiológica.
+**Versão:** 1.137 · **Data:** 08/12/2026 · **Mudança:** preferência de dias entregue de ponta a ponta (ADR 0082, Opção A A1–A5): dias preferidos de longão/forte no perfil como padrão das próximas semanas + “Ajustar dias” temporário no Hoje; `R-PLAN-12` `LIMITED`, schema v26, engine `weekly-plan-v13`. Sem regra fisiológica nova; follow-up (editor por semana futura / `dayPreferencesHash`) registrado em P1-06.
 
 > Sem prazo. O critério é qualidade e confiança, não velocidade. Cada fase termina com build verde, testes e documentação atualizada.
 
@@ -154,6 +154,7 @@
 - [x] Persistência local em Room v4 e edição preservando calibração.
 - [x] Gate de primeiro uso e tela de resumo do perfil.
 - [x] Validação por passo, mensagens em pt-BR e testes de ViewModel/UI.
+- [x] Dias preferidos de longão/forte (ADR 0082, Opção A A1/A4a): seção opcional com chips dia+min, validação `DAY_PREFERENCES`, resumo “Longão/Treino forte preferido” e `R-PLAN-12` em `usedData`; salvar com mudança avalia a semana vigente uma vez (`explicit = true`).
 
 **Aceite:** perfil completo é salvo e reaberto; ausência de dados não bloqueia o app depois do onboarding.
 
@@ -251,6 +252,8 @@
 - [x] Treino concluído: selo “Concluído”, resumo do que foi feito, plano como contexto e ações escondidas; “feito sem registro” explicado no card e no plano (08/11/2026).
 - [x] Sem streak: dias sem check-in não geram punição nem cobrança (princípio "sem culpa").
 - [x] PRD UI/UX Hoje (30/11/2026): 20 achados; P0-01 corrigido (dia/título/duração em colunas fixas, status em linha própria, goldens 100%/200%), P0-02 corrigido (`McCompactPill` de uma linha para a zona acima das métricas, `McStatusLabel` junto ao título; goldens 360 dp/200%), P0-03 corrigido (número + unidade na mesma linha de base, delta neutro de uma linha abaixo com seta, descrição acessível; goldens 360 dp/200% dark/light), P0-04 corrigido (gráfico de carga com leitura, unidade em km, valores diretos, zero como slot vazio, “Hoje” marcador separado do dado, semana zerada com estado claro e descrição acessível; goldens do gráfico em 360 dp/200% e semana vazia) e P0-05 corrigido (D1 A+B: CTA acima da rationale, Iniciar primária + Trocar secundária, Como executar/Já corri terciárias com o mesmo sheet/diálogo, POR QUÊ tocável sem entrada duplicada; goldens do Hoje regravados), P0-06 corrigido (bottom bar 72 dp + safe area) e P1-07 a P1-15 corrigidos (supressão em overflow com confirmação, versões só no sheet, glossário, política de links, resumo com divisor, métricas com unidade, matriz de cor, título real primeiro com “No lugar de …” sem duplicar o “Planejado”, uma entrada de explicação por contexto com “Replanejar semana” descrito) e P2-16 corrigido (check-in concluído em inset neutro + ícone de sucesso, alvo único “Revisar”) e P2-17 verificado como **não reproduzido** (5 ícones outlined, render único, labels mantidos; regressão travada) e P2-18 com durações tabulares no plano (`PlanDurationTextStyle`; 7 goldens regravados) e P2-19 verificado como **não reproduzido** (jargão ausente; `TodayMicrocopyTest` trava; sem mudança de produção) e P2-20 com a barra do POR QUÊ intrínseca (`TodayWhyBarTest`; 6 goldens regravados). **PRD do Hoje completa e validada no aparelho: 20/20 (tudo ok, 30/11/2026).** Próximo ciclo de produto a priorizar com o usuário 0.
+- [x] “Ajustar dias” da semana vigente (ADR 0082, Opção A A3/A4b): ação no card vigente + CTA no “Por que este plano?”, sheet “Dias desta semana” com dia+min+sessão atual, prévia honesta, validação imediata e `replanDayPreferences`; temporário (não grava o perfil), com diff/aceite/undo pelo replan versionado.
+- [ ] Follow-up (fora do MVP desta entrega): editor de preferência por semana futura e/ou `dayPreferencesHash` no checkpoint/plano (schema v27) se o produto pedir proveniência exata ou reoferta automática; hoje a trilha é datas + rationale + `R-PLAN-12` + intent/`inputsHash` + perfil/export.
 
 ### P1-07 · Tendências
 

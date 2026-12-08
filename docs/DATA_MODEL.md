@@ -1,6 +1,6 @@
 # DATA_MODEL.md — MeuCoach
 
-**Versão:** 2.4 · **Data:** 05/12/2026 · Acrescenta a proveniência aplicada do calor em `daily_prescriptions` (schema v25, ADR 0080) e documenta o forecast no Hoje/refresh e o override de esteira; mantém o opt-in explícito do clima (default off, cache apagado ao desligar/reset), o cliente Open-Meteo/cache-first de `weather_snapshots` (TTL 3/6/24 h, ADR 0079), o schema v24 (`weather_snapshots`) e o v23 (`preferredTrainingTimeMinutes`, ADR 0070), com a distinção entre persistido e derivado.
+**Versão:** 2.5 · **Data:** 08/12/2026 · ADR 0082 fechado (Opção A A1–A5): `dayPreferencesJson` nullable em `athlete_profile` (schema v26, legado `NULL` = app escolhe), sanitização para a disponibilidade no `ProfileMapper`, formato/round-trip tolerante e export com `dayPreferences`. Mantém a proveniência do calor (schema v25, ADR 0080), o forecast/opt-in do clima e a distinção entre persistido e derivado.
 
 ## 1. Convenções
 
