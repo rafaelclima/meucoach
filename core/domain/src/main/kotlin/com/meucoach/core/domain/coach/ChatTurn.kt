@@ -31,6 +31,8 @@ sealed interface ChatTurn {
          * missing hash never hides a turn, it only skips the dedupe filters.
          */
         val inputsHash: String? = null,
+        /** Transport/model that produced the validated turn; null on legacy rows. */
+        val provenance: CoachProvenance? = null,
     ) : ChatTurn
 
     /**

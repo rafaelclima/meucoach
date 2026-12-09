@@ -9,6 +9,8 @@ data class CoachRawResponse(
     val suggestedAction: String? = null,
     val sections: List<CoachSection> = emptyList(),
     val factsUsed: List<String> = emptyList(),
+    /** Transport/model that produced this raw response, when known. */
+    val provenance: CoachProvenance? = null,
 )
 
 data class CoachResponse(
@@ -18,6 +20,8 @@ data class CoachResponse(
     val suggestedAction: String? = null,
     val sections: List<CoachSection> = emptyList(),
     val factsUsed: List<String> = emptyList(),
+    /** Provenance travels through validation so the UI can label the turn. */
+    val provenance: CoachProvenance? = null,
 )
 
 sealed interface CoachValidationResult {
@@ -228,6 +232,7 @@ object CoachResponseValidator {
                     suggestedAction = action,
                     sections = raw.sections.map { CoachSection(it.heading.trim(), it.text.trim()) },
                     factsUsed = factsUsed,
+                    provenance = raw.provenance,
                 ),
             )
         }

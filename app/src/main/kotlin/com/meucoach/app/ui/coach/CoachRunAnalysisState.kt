@@ -1,6 +1,7 @@
 package com.meucoach.app.ui.coach
 
 import com.meucoach.core.domain.coach.CoachFactPack
+import com.meucoach.core.domain.coach.CoachProvenance
 import com.meucoach.core.domain.coach.CoachRunAnalysis
 import com.meucoach.core.domain.coach.CoachSection
 import com.meucoach.core.model.Sport
@@ -43,6 +44,7 @@ sealed interface CoachRunAnalysisNarrative {
         val sections: List<CoachSection>,
         val factsUsed: List<String>,
         val suggestedAction: String?,
+        val provenance: CoachProvenance? = null,
     ) : CoachRunAnalysisNarrative
 
     /** Model unreachable: deterministic sections stay, with an honest notice. */

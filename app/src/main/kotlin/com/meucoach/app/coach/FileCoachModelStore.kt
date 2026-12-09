@@ -32,13 +32,21 @@ class FileCoachModelStore @Inject constructor(
 
     private val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-    override suspend fun installed(): CoachModelInfo? = withContext(Dispatchers.IO) {
-        readInstalled(activeModel())
+    override suspend fun installed(): CoachModelInfo? = installed(selectedModel())
+
+    override suspend fun installed(model: CoachModel): CoachModelInfo? = withContext(Dispatchers.IO) {
+        readInstalled(model)
+    }
+
+    override fun selectedModel(): CoachModel = activeModel()
+
+    override fun chooseModel(model: CoachModel) {
+        prefs.edit().putString(KEY_MODEL_ID, model.id).apply()
     }
 
     /**
-     * Selects the installed model without changing the routed default. Used by
-     * the L4 debug eval to measure the LARGE candidate on the same store.
+     * Selects any model, including `null` for the default. Debug/eval only:
+     * the product UI always chooses a concrete model through [chooseModel].
      */
     fun selectModel(model: CoachModel?) {
         prefs.edit().putString(KEY_MODEL_ID, model?.id).apply()
@@ -93,6 +101,15 @@ class FileCoachModelStore @Inject constructor(
             prefs.edit().remove(KEY_FAILURE).remove(KEY_MODEL_ID).apply()
             _state.value = CoachModelState.NotInstalled
         }
+    }
+
+    override suspend fun delete(model: CoachModel) {
+        scheduler.cancel()
+        withContext(Dispatchers.IO) {
+            modelDir(model).deleteRecursively()
+            prefs.edit().remove(KEY_FAILURE).apply()
+        }
+        refresh()
     }
 
     override fun cancelDownload() {

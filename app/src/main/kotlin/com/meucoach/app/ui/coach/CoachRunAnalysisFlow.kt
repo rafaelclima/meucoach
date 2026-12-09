@@ -195,6 +195,7 @@ internal class CoachRunAnalysisFlow(
                 title = response.title,
                 body = response.body,
                 bullets = sections.take(5),
+                provenance = response.provenance,
             )
         }.onFailure {
             android.util.Log.d("Coach", "run analysis memory failed: ${it.message}")
@@ -207,6 +208,7 @@ internal class CoachRunAnalysisFlow(
         sections = sections,
         factsUsed = factsUsed,
         suggestedAction = suggestedAction,
+        provenance = provenance,
     )
 
     private fun runHash(data: CoachLastRunData): String = listOf(

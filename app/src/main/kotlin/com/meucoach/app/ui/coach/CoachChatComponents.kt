@@ -44,6 +44,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.meucoach.core.designsystem.theme.McTheme
+import com.meucoach.core.domain.coach.CoachProvenance
 import com.meucoach.core.domain.coach.CoachSessionReference
 
 /**
@@ -164,6 +165,7 @@ internal fun CoachBubbleSequence(
     testTag: String,
     modifier: Modifier = Modifier,
     showAvatar: Boolean = false,
+    provenance: CoachProvenance? = null,
 ) {
     Column(
         modifier = modifier,
@@ -176,6 +178,7 @@ internal fun CoachBubbleSequence(
                 showAvatar = showAvatar,
             )
         }
+        CoachProvenanceBadge(provenance)
     }
 }
 
@@ -272,6 +275,7 @@ internal fun FreeExchangeRow(
                 CoachBubbleSequence(
                     texts = answer.texts,
                     testTag = "coach-free-answer",
+                    provenance = answer.provenance,
                 )
                 if (answer.reference.isNotEmpty()) {
                     CoachReferenceCard(lines = answer.reference)

@@ -59,6 +59,7 @@ internal fun CoachReviewCard(review: WeeklyReview, state: CoachReviewState, modi
                 CoachBubbleSequence(
                     texts = CoachBubbles.split(state.title) + CoachBubbles.split(state.body),
                     testTag = "coach-review-bubble",
+                    provenance = state.provenance,
                 )
                 state.bullets.forEach { bullet ->
                     CoachBubble(

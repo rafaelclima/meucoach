@@ -111,6 +111,7 @@ internal class CoachNarrativeLoader(
                                     title = response.title,
                                     body = response.body,
                                     bullets = response.bullets,
+                                    provenance = response.provenance,
                                 )
                             }
                             lastExplainContext = context
@@ -120,6 +121,7 @@ internal class CoachNarrativeLoader(
                                 title = response.title,
                                 body = response.body,
                                 bullets = response.bullets,
+                                provenance = response.provenance,
                             )
                         }
 
@@ -194,6 +196,7 @@ internal class CoachNarrativeLoader(
                                     title = response.title,
                                     body = response.body,
                                     bullets = response.bullets,
+                                    provenance = response.provenance,
                                 )
                                 memory.recordSummary(
                                     weekStart = review.weekStart,
@@ -201,6 +204,7 @@ internal class CoachNarrativeLoader(
                                     title = response.title,
                                     body = response.body,
                                     bullets = response.bullets,
+                                    provenance = response.provenance,
                                 )
                             }
                             lastReviewHash = prompt.inputsHash
@@ -209,6 +213,7 @@ internal class CoachNarrativeLoader(
                                 title = response.title,
                                 body = response.body,
                                 bullets = response.bullets,
+                                provenance = response.provenance,
                             )
                         }
 

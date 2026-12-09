@@ -81,6 +81,34 @@ class FileCoachModelStoreTest {
     }
 
     @Test
+    fun `chooseModel changes the lookup and delete keeps the other model`(): Unit = runBlocking {
+        val small = CoachModelCatalog.Gemma3_1B
+        val large = CoachModelCatalog.Gemma4_E2B
+        install(small)
+        install(large)
+
+        store.chooseModel(large)
+        assertThat(store.selectedModel().id).isEqualTo(large.id)
+        assertThat(store.installed()?.id).isEqualTo(large.id)
+        assertThat(store.installed(small)?.id).isEqualTo(small.id)
+
+        store.delete(large)
+        assertThat(store.installed(large)).isNull()
+        assertThat(store.installed(small)?.id).isEqualTo(small.id)
+
+        store.chooseModel(small)
+        assertThat(store.installed()?.id).isEqualTo(small.id)
+    }
+
+    private fun install(model: CoachModel) {
+        val part = store.partFile(model).apply {
+            parentFile?.mkdirs()
+            RandomAccessFile(this, "rw").use { it.setLength(model.bytes) }
+        }
+        store.reportInstalled(model, part, store.modelFile(model))
+    }
+
+    @Test
     fun `download refuses a model larger than the free-space budget`(): Unit = runBlocking {
         val huge = model.copy(bytes = Long.MAX_VALUE / 3)
 

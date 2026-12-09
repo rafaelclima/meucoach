@@ -100,5 +100,8 @@ object CoachModelCatalog {
 
     val default: CoachModel = Gemma3_1B
 
-    fun byId(id: String): CoachModel? = listOf(Gemma3_1B, Gemma4_E2B).firstOrNull { it.id == id }
+    /** Both choices shown in the offline settings screen. */
+    val all: List<CoachModel> = listOf(Gemma3_1B, Gemma4_E2B)
+
+    fun byId(id: String): CoachModel? = all.firstOrNull { it.id == id }
 }

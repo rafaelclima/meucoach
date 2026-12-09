@@ -90,8 +90,27 @@ class CoachOfflineViewModelTest {
         viewModel.deleteModel()
 
         assertThat(store.deleted).isEqualTo(1)
+        assertThat(store.deletedModel).isEqualTo(CoachModelCatalog.default)
         assertThat(runtime.closed).isTrue()
-        assertThat(viewModel.uiState.value.message).contains("Modelo apagado")
+        assertThat(viewModel.uiState.value.message).contains("Gemma 3 1B apagado")
+    }
+
+    @Test
+    fun `selecting E2B changes the choice and asks for its license`() {
+        viewModel.selectModel(CoachModelCatalog.Gemma4_E2B)
+
+        assertThat(viewModel.uiState.value.model.id).isEqualTo(CoachModelCatalog.Gemma4_E2B.id)
+        assertThat(store.selectedModel().id).isEqualTo(CoachModelCatalog.Gemma4_E2B.id)
+        assertThat(viewModel.uiState.value.licenseAccepted).isFalse()
+    }
+
+    @Test
+    fun `model cannot be changed during a download`() {
+        store.publish(CoachModelState.Downloading(1, 10))
+        viewModel.selectModel(CoachModelCatalog.Gemma4_E2B)
+
+        assertThat(viewModel.uiState.value.model.id).isEqualTo(CoachModelCatalog.default.id)
+        assertThat(viewModel.uiState.value.message).contains("Termine ou cancele")
     }
 
     @Test
@@ -126,17 +145,29 @@ class CoachOfflineViewModelTest {
         private val mutable = MutableStateFlow<CoachModelState>(CoachModelState.Checking)
         override val state: StateFlow<CoachModelState> = mutable.asStateFlow()
         var installedInfo: CoachModelInfo? = null
+        var selected: CoachModel = CoachModelCatalog.default
         var downloads = 0
         var deleted = 0
+        var deletedModel: CoachModel? = null
 
         fun publish(state: CoachModelState) {
             mutable.value = state
         }
 
-        override suspend fun installed(): CoachModelInfo? = installedInfo
+        override fun selectedModel(): CoachModel = selected
+
+        override fun chooseModel(model: CoachModel) {
+            selected = model
+        }
+
+        override suspend fun installed(): CoachModelInfo? = installedInfo?.takeIf { it.id == selected.id }
+
+        override suspend fun installed(model: CoachModel): CoachModelInfo? = installedInfo?.takeIf { it.id == model.id }
 
         override suspend fun refresh() {
-            mutable.value = installedInfo?.let { CoachModelState.Installed(it) } ?: CoachModelState.NotInstalled
+            mutable.value = installedInfo?.takeIf { it.id == selected.id }
+                ?.let { CoachModelState.Installed(it) }
+                ?: CoachModelState.NotInstalled
         }
 
         override suspend fun download(model: CoachModel): Boolean {
@@ -147,7 +178,15 @@ class CoachOfflineViewModelTest {
 
         override suspend fun delete() {
             deleted += 1
+            deletedModel = null
             installedInfo = null
+            mutable.value = CoachModelState.NotInstalled
+        }
+
+        override suspend fun delete(model: CoachModel) {
+            deleted += 1
+            deletedModel = model
+            if (installedInfo?.id == model.id) installedInfo = null
             mutable.value = CoachModelState.NotInstalled
         }
 

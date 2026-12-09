@@ -194,6 +194,7 @@ internal class CoachApplyWorkoutFlow(
                 title = response.title,
                 body = response.body,
                 bullets = sections.take(5),
+                provenance = response.provenance,
             )
         }.onFailure {
             android.util.Log.d("Coach", "apply workout memory failed: ${it.message}")
@@ -206,6 +207,7 @@ internal class CoachApplyWorkoutFlow(
         sections = sections,
         factsUsed = factsUsed,
         suggestedAction = suggestedAction,
+        provenance = provenance,
     )
 
     private fun applyHash(data: CoachTodayWorkoutData): String = listOf(

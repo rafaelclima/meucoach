@@ -3,6 +3,7 @@ package com.meucoach.app.ui.coach
 import com.meucoach.core.domain.briefing.SessionBriefing
 import com.meucoach.core.domain.coach.CoachApplyReference
 import com.meucoach.core.domain.coach.CoachFactPack
+import com.meucoach.core.domain.coach.CoachProvenance
 import com.meucoach.core.domain.coach.CoachSection
 
 /**
@@ -40,6 +41,7 @@ sealed interface CoachApplyWorkoutNarrative {
         val sections: List<CoachSection>,
         val factsUsed: List<String>,
         val suggestedAction: String?,
+        val provenance: CoachProvenance? = null,
     ) : CoachApplyWorkoutNarrative
 
     /** Model unreachable: deterministic briefing stays with an honest notice. */

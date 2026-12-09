@@ -519,20 +519,20 @@ private fun ProfileDetails(
         item {
             McCard(variant = McCardVariant.INSET) {
                 Text(
-                    text = "Seus dados, sob seu controle",
+                    text = "Dados, clima e Coach offline",
                     style = MaterialTheme.typography.titleMedium,
                     color = colors.textPrimary,
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "Baixe uma cópia completa em JSON ou apague tudo. Nada sai deste " +
-                        "aparelho sem uma ação sua.",
+                    text = "Exporte ou apague seus dados, ligue a previsão do tempo e escolha o " +
+                        "modelo do Coach offline. Nada sai deste aparelho sem uma ação sua.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.textSecondary,
                 )
                 Spacer(modifier = Modifier.height(12.dp))
                 McSecondaryButton(
-                    text = "Exportar ou apagar dados",
+                    text = "Gerenciar dados e serviços",
                     onClick = onManageData,
                     modifier = Modifier
                         .fillMaxWidth()

@@ -8,6 +8,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import com.meucoach.app.coach.CoachDeviceBudget
+import com.meucoach.app.coach.CoachModel
 import com.meucoach.app.coach.CoachModelCatalog
 import com.meucoach.app.coach.CoachModelInfo
 import com.meucoach.app.coach.CoachModelState
@@ -94,6 +95,21 @@ class CoachOfflineScreenTest {
     }
 
     @Test
+    fun `model picker selects E2B`() {
+        var selected: CoachModel? = null
+        setContent(
+            state = baseState(),
+            onSelectModel = { selected = it },
+        )
+
+        compose.onNodeWithTag("coach-offline-list")
+            .performScrollToNode(hasTestTag("coach-model-${CoachModelCatalog.Gemma4_E2B.id}"))
+        compose.onNodeWithTag("coach-model-${CoachModelCatalog.Gemma4_E2B.id}").performClick()
+
+        assertThat(selected?.id).isEqualTo(CoachModelCatalog.Gemma4_E2B.id)
+    }
+
+    @Test
     fun `unsupported device explains and hides the download`() {
         setContent(
             state = baseState(
@@ -143,6 +159,7 @@ class CoachOfflineScreenTest {
         onCancelDownload: () -> Unit = {},
         onDelete: () -> Unit = {},
         onToggleEnabled: (Boolean) -> Unit = {},
+        onSelectModel: (CoachModel) -> Unit = {},
         onAcceptLicense: () -> Unit = {},
         onDismissLicense: () -> Unit = {},
     ) {
@@ -155,6 +172,7 @@ class CoachOfflineScreenTest {
                     onCancelDownload = onCancelDownload,
                     onDelete = onDelete,
                     onToggleEnabled = onToggleEnabled,
+                    onSelectModel = onSelectModel,
                     onAcceptLicense = onAcceptLicense,
                     onDismissLicense = onDismissLicense,
                 )

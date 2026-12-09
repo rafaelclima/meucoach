@@ -20,7 +20,9 @@ import javax.inject.Inject
 
 data class CoachOfflineUiState(
     val loading: Boolean = true,
+    val models: List<CoachModel> = CoachModelCatalog.all,
     val model: CoachModel = CoachModelCatalog.default,
+    val installedModelIds: Set<String> = emptySet(),
     val device: CoachDeviceBudget? = null,
     val modelState: CoachModelState = CoachModelState.Checking,
     val enabled: Boolean = true,
@@ -37,6 +39,9 @@ data class CoachOfflineUiState(
 
     val installed: CoachModelState.Installed?
         get() = modelState as? CoachModelState.Installed
+
+    val canChangeModel: Boolean
+        get() = modelState !is CoachModelState.Downloading && modelState !is CoachModelState.Verifying
 
     val canDownload: Boolean
         get() = supported && when (modelState) {
@@ -62,19 +67,30 @@ class CoachOfflineViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             val budget = deviceProbe.evaluate()
+            val selected = modelStore.selectedModel()
+            val installedIds = installedModelIds()
             _uiState.update {
                 it.copy(
                     loading = false,
                     device = budget,
+                    model = selected,
+                    installedModelIds = installedIds,
                     enabled = settings.isEnabled(),
-                    licenseAccepted = settings.isLicenseAccepted(it.model),
+                    licenseAccepted = settings.isLicenseAccepted(selected),
                 )
             }
             modelStore.refresh()
         }
         viewModelScope.launch {
             modelStore.state.collect { state ->
-                _uiState.update { it.copy(modelState = state, loading = false) }
+                _uiState.update { current ->
+                    val installed = if (state is CoachModelState.Installed) {
+                        current.installedModelIds + current.model.id
+                    } else {
+                        current.installedModelIds - current.model.id
+                    }
+                    current.copy(modelState = state, installedModelIds = installed, loading = false)
+                }
             }
         }
     }
@@ -82,14 +98,44 @@ class CoachOfflineViewModel @Inject constructor(
     fun refresh() {
         viewModelScope.launch {
             val budget = deviceProbe.evaluate()
+            val selected = modelStore.selectedModel()
+            val installedIds = installedModelIds()
             _uiState.update {
                 it.copy(
                     device = budget,
+                    model = selected,
+                    installedModelIds = installedIds,
                     enabled = settings.isEnabled(),
-                    licenseAccepted = settings.isLicenseAccepted(it.model),
+                    licenseAccepted = settings.isLicenseAccepted(selected),
                 )
             }
             modelStore.refresh()
+        }
+    }
+
+    /** Changes the choice without downloading; the status card follows. */
+    fun selectModel(model: CoachModel) {
+        val state = _uiState.value
+        if (!state.canChangeModel) {
+            _uiState.update {
+                it.copy(message = "Termine ou cancele o download antes de trocar de modelo.")
+            }
+            return
+        }
+        if (model.id == state.model.id) return
+        modelStore.chooseModel(model)
+        _uiState.update {
+            it.copy(
+                model = model,
+                modelState = CoachModelState.Checking,
+                licenseAccepted = settings.isLicenseAccepted(model),
+                message = null,
+                error = null,
+            )
+        }
+        viewModelScope.launch {
+            modelStore.refresh()
+            refreshInstalledModels()
         }
     }
 
@@ -134,17 +180,35 @@ class CoachOfflineViewModel @Inject constructor(
     }
 
     fun deleteModel() {
+        val model = _uiState.value.model
+        val otherInstalled = _uiState.value.installedModelIds.any { it != model.id }
         viewModelScope.launch {
             localRuntime.close()
-            modelStore.delete()
+            modelStore.delete(model)
             _uiState.update {
-                it.copy(message = "Modelo apagado. O Coach volta a usar a nuvem.")
+                it.copy(
+                    installedModelIds = it.installedModelIds - model.id,
+                    message = if (otherInstalled) {
+                        "${model.displayName} apagado. O outro modelo instalado continua disponível."
+                    } else {
+                        "${model.displayName} apagado. Baixe de novo quando quiser."
+                    },
+                )
             }
         }
     }
 
     fun consumeMessage() {
         _uiState.update { it.copy(message = null, error = null) }
+    }
+
+    private suspend fun installedModelIds(): Set<String> = CoachModelCatalog.all
+        .mapNotNull { model -> modelStore.installed(model)?.id }
+        .toSet()
+
+    private suspend fun refreshInstalledModels() {
+        val ids = installedModelIds()
+        _uiState.update { it.copy(installedModelIds = ids) }
     }
 
     private fun startDownload() {

@@ -47,7 +47,11 @@ internal fun CoachExplanationCard(state: CoachExplanationState.Ready, modifier: 
         modifier = modifier.testTag("coach-explanation-card"),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        CoachBubbleSequence(texts = visible, testTag = "coach-explanation-bubble")
+        CoachBubbleSequence(
+            texts = visible,
+            testTag = "coach-explanation-bubble",
+            provenance = state.provenance,
+        )
         if (hasAnnex) {
             TextButton(
                 onClick = { expanded = !expanded },

@@ -135,6 +135,9 @@ internal fun CoachApplyWorkoutCard(
         )
 
         NarrativeBlock(state.narrative, onRetry)
+        CoachProvenanceBadge(
+            (state.narrative as? CoachApplyWorkoutNarrative.Ready)?.provenance,
+        )
         sections.forEach { section -> SectionBlock(section) }
 
         if (!briefing.isRest && !briefing.targets.isEmpty) {

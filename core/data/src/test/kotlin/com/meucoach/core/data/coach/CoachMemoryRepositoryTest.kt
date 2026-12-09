@@ -7,6 +7,7 @@ import com.meucoach.core.data.db.MeuCoachDatabase
 import com.meucoach.core.data.db.entity.ChatTurnEntity
 import com.meucoach.core.domain.coach.ChatTurn
 import com.meucoach.core.domain.coach.CoachMessageKind
+import com.meucoach.core.domain.coach.CoachProvenance
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.assertj.core.api.Assertions.assertThat
@@ -47,6 +48,23 @@ class CoachMemoryRepositoryTest {
     @After
     fun tearDown() {
         database.close()
+    }
+
+    @Test
+    fun `provenance round-trips through the chat turn`(): Unit = runBlocking {
+        val provenance = CoachProvenance(CoachProvenance.TRANSPORT_LOCAL, "gemma4-e2b-it")
+        memory.recordMessage(
+            CoachMessageKind.ANSWER,
+            "hash-prov",
+            "Análise",
+            "Texto",
+            emptyList(),
+            provenance = provenance,
+        )
+
+        val turn = memory.observeTurns().first().single() as ChatTurn.Coach
+
+        assertThat(turn.provenance).isEqualTo(provenance)
     }
 
     @Test

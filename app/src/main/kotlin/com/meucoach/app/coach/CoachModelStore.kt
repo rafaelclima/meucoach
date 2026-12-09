@@ -55,7 +55,17 @@ interface CoachDownloadScheduler {
 interface CoachModelStore {
     val state: StateFlow<CoachModelState>
 
+    /** The model currently selected for download/use. */
+    fun selectedModel(): CoachModel
+
+    /** Selects the model shown in the offline screen; does not download it. */
+    fun chooseModel(model: CoachModel)
+
+    /** Metadata of the selected model, or null when it is not installed. */
     suspend fun installed(): CoachModelInfo?
+
+    /** Metadata of [model], independent of the current selection. */
+    suspend fun installed(model: CoachModel): CoachModelInfo?
 
     /** Recomputes [state] from disk and WorkManager without blocking the UI. */
     suspend fun refresh()
@@ -63,7 +73,11 @@ interface CoachModelStore {
     /** Checks free space, marks [CoachModelState.Downloading] and enqueues. */
     suspend fun download(model: CoachModel = CoachModelCatalog.default): Boolean
 
+    /** Deletes every installed model; used by the full data reset. */
     suspend fun delete()
+
+    /** Deletes only [model], preserving any other installed model. */
+    suspend fun delete(model: CoachModel)
 
     fun cancelDownload()
 

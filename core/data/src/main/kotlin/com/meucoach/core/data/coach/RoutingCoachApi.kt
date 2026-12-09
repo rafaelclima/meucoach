@@ -3,6 +3,7 @@ package com.meucoach.core.data.coach
 import com.meucoach.core.domain.coach.CoachAnswerMode
 import com.meucoach.core.domain.coach.CoachFreeAnswerPrompt
 import com.meucoach.core.domain.coach.CoachPrompt
+import com.meucoach.core.domain.coach.CoachProvenance
 import com.meucoach.core.domain.coach.CoachRawResponse
 import com.meucoach.core.domain.coach.CoachReviewPrompt
 import java.io.IOException
@@ -50,11 +51,23 @@ class RoutingCoachApi(
 
             else -> true
         }
-        if (!useLocal) return call(remote)
+        if (!useLocal) {
+            return call(remote).copy(
+                provenance = CoachProvenance(CoachProvenance.TRANSPORT_PROXY),
+            )
+        }
         // Falha do local cai no remoto; erro não-IO sobe (bug, não fallback).
         val attempted = runCatching { call(local) }
         val ioFailure = attempted.exceptionOrNull() as? IOException
-        if (ioFailure != null) return call(remote)
-        return attempted.getOrThrow()
+        if (ioFailure != null) {
+            return call(remote).copy(provenance = CoachProvenance(CoachProvenance.TRANSPORT_PROXY))
+        }
+        val response = attempted.getOrThrow()
+        return response.copy(
+            provenance = CoachProvenance(
+                transport = CoachProvenance.TRANSPORT_LOCAL,
+                model = (local as? CoachModelInfoProvider)?.modelId,
+            ),
+        )
     }
 }

@@ -7,6 +7,7 @@ import com.meucoach.core.data.id.UuidV7
 import com.meucoach.core.domain.coach.ChatTurn
 import com.meucoach.core.domain.coach.CoachMemoryPolicy
 import com.meucoach.core.domain.coach.CoachMessageKind
+import com.meucoach.core.domain.coach.CoachProvenance
 import com.meucoach.core.domain.coach.FreeInputParser
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -51,12 +52,22 @@ class CoachMemoryRepository(
         title: String,
         body: String,
         bullets: List<String>,
+        provenance: CoachProvenance? = null,
     ): Boolean = database.withTransaction {
         val now = clock.millis()
         database.chatTurnDao().deleteOlderThan(now)
         database.chatTurnDao().deleteByOriginAndInputsHash(kind.name, inputsHash)
         val inserted = database.chatTurnDao().insert(
-            turnEntity("message-${idGenerator()}", kind.name, inputsHash, title, body, bullets, now),
+            turnEntity(
+                id = "message-${idGenerator()}",
+                origin = kind.name,
+                inputsHash = inputsHash,
+                title = title,
+                body = body,
+                bullets = bullets,
+                now = now,
+                provenance = provenance,
+            ),
         )
         inserted != -1L
     }
@@ -68,6 +79,7 @@ class CoachMemoryRepository(
         title: String,
         body: String,
         bullets: List<String>,
+        provenance: CoachProvenance? = null,
     ) {
         database.withTransaction {
             val now = clock.millis()
@@ -83,6 +95,7 @@ class CoachMemoryRepository(
                     bullets = bullets,
                     now = now,
                     weekStart = weekStart.toString(),
+                    provenance = provenance,
                 ),
             )
         }
@@ -172,6 +185,7 @@ class CoachMemoryRepository(
             origin = turnOrigin,
             weekStart = weekStart?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
             inputsHash = inputsHash,
+            provenance = transport?.let { CoachProvenance(it, model) },
         )
     }
 
@@ -184,6 +198,7 @@ class CoachMemoryRepository(
         bullets: List<String>,
         now: Long,
         weekStart: String? = null,
+        provenance: CoachProvenance? = null,
     ): ChatTurnEntity {
         val createdAt = Instant.ofEpochMilli(now)
         val turnOrigin = ChatTurn.Origin.valueOf(origin)
@@ -198,6 +213,8 @@ class CoachMemoryRepository(
             createdAt = now,
             expiresAt = CoachMemoryPolicy.turnExpiresAt(createdAt, turnOrigin).toEpochMilli(),
             inputsHash = inputsHash,
+            transport = provenance?.transport,
+            model = provenance?.model,
         )
     }
 

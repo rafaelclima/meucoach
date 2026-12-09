@@ -740,6 +740,7 @@ internal fun TodayTurnRow(turn: ChatTurn, modifier: Modifier = Modifier) {
                 CoachBubbleSequence(
                     texts = texts,
                     testTag = "coach-today-answer",
+                    provenance = turn.provenance,
                 )
                 val reference = turn.bullets.filter { bullet ->
                     bullet.startsWith("Ritmo:") ||

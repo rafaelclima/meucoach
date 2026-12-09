@@ -36,6 +36,14 @@ interface CoachApi {
     suspend fun freeAnswer(prompt: CoachFreeAnswerPrompt): CoachRawResponse
 }
 
+/**
+ * A local `CoachApi` that knows which model answered. The routing layer uses
+ * this to stamp `CoachProvenance` without depending on the app module.
+ */
+interface CoachModelInfoProvider {
+    val modelId: String?
+}
+
 class DisabledCoachApi : CoachApi {
     override suspend fun explain(prompt: CoachPrompt, kind: CoachKind): CoachRawResponse =
         throw IOException("coach disabled")
@@ -46,7 +54,12 @@ class DisabledCoachApi : CoachApi {
         throw IOException("coach disabled")
 }
 
-class FakeCoachApi(var response: CoachRawResponse? = null, var error: IOException? = null) : CoachApi {
+class FakeCoachApi(
+    var response: CoachRawResponse? = null,
+    var error: IOException? = null,
+    override val modelId: String? = null,
+) : CoachApi,
+    CoachModelInfoProvider {
     var calls = 0
         private set
     var reviewCalls = 0

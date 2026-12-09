@@ -34,6 +34,7 @@ import com.meucoach.core.designsystem.component.McSecondaryButton
 import com.meucoach.core.designsystem.theme.McTextStyles
 import com.meucoach.core.designsystem.theme.McTheme
 import com.meucoach.core.domain.coach.ChatTurn
+import com.meucoach.core.domain.coach.CoachProvenance
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -282,6 +283,7 @@ private fun TurnRow(turn: ChatTurn.Coach, zoneId: ZoneId, onDelete: () -> Unit) 
         title = turn.title,
         body = turn.body,
         bullets = turn.bullets,
+        provenance = turn.provenance,
         deleteTag = "coach-history-delete-turn-${turn.id}",
         deleteDescription = "Apagar item: ${turn.title}",
         onDelete = onDelete,
@@ -339,6 +341,7 @@ private fun HistoryRow(
     deleteTag: String,
     deleteDescription: String,
     onDelete: () -> Unit,
+    provenance: CoachProvenance? = null,
 ) {
     val colors = McTheme.colors
     Row(
@@ -364,6 +367,7 @@ private fun HistoryRow(
                 style = MaterialTheme.typography.titleSmall,
                 color = colors.textPrimary,
             )
+            CoachProvenanceBadge(provenance)
             Text(
                 text = body,
                 style = MaterialTheme.typography.bodyMedium,

@@ -7,6 +7,7 @@ import com.meucoach.core.domain.coach.CoachFactPack
 import com.meucoach.core.domain.coach.CoachFactSensitivity
 import com.meucoach.core.domain.coach.CoachFreeAnswerPrompt
 import com.meucoach.core.domain.coach.CoachPrompt
+import com.meucoach.core.domain.coach.CoachProvenance
 import com.meucoach.core.domain.coach.CoachRawResponse
 import com.meucoach.core.domain.coach.CoachReviewPrompt
 import com.meucoach.core.domain.coach.CoachSessionSummary
@@ -121,6 +122,48 @@ class RoutingCoachApiTest {
         val routed = api(CoachRuntimeTier.LARGE_MODEL, local, remote)
         assertThat(routed.freeAnswer(freePrompt(CoachAnswerMode.ANALYSIS)).body).isEqualTo("local")
         assertThat(routed.review(reviewPrompt()).body).isEqualTo("local")
+    }
+
+    @Test
+    fun `stamps local provenance with the installed model`(): Unit = runBlocking {
+        val local = FakeCoachApi(
+            response = CoachRawResponse(title = "L", body = "local"),
+            modelId = "gemma4-e2b-it",
+        )
+        val routed = api(
+            CoachRuntimeTier.LARGE_MODEL,
+            local,
+            FakeCoachApi(response = CoachRawResponse(title = "R", body = "remoto")),
+        )
+
+        val response = routed.freeAnswer(freePrompt(CoachAnswerMode.ANALYSIS))
+
+        assertThat(response.provenance)
+            .isEqualTo(CoachProvenance(CoachProvenance.TRANSPORT_LOCAL, "gemma4-e2b-it"))
+    }
+
+    @Test
+    fun `stamps proxy provenance when remote answers`(): Unit = runBlocking {
+        val routed = api(
+            CoachRuntimeTier.OFF,
+            FakeCoachApi(response = CoachRawResponse(title = "L", body = "local")),
+            FakeCoachApi(response = CoachRawResponse(title = "R", body = "remoto")),
+        )
+
+        assertThat(routed.explain(prompt()).provenance)
+            .isEqualTo(CoachProvenance(CoachProvenance.TRANSPORT_PROXY))
+    }
+
+    @Test
+    fun `local failure stamps proxy provenance on the remote answer`(): Unit = runBlocking {
+        val routed = api(
+            CoachRuntimeTier.SMALL_MODEL,
+            FakeCoachApi(error = IOException("local fora")),
+            FakeCoachApi(response = CoachRawResponse(title = "R", body = "remoto")),
+        )
+
+        assertThat(routed.explain(prompt()).provenance)
+            .isEqualTo(CoachProvenance(CoachProvenance.TRANSPORT_PROXY))
     }
 
     @Test

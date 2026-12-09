@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.DeleteOutline
@@ -23,6 +24,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -43,6 +45,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.meucoach.app.coach.CoachModel
 import com.meucoach.app.coach.CoachModelState
 import com.meucoach.app.coach.formatMegabytes
 import com.meucoach.core.designsystem.component.McCard
@@ -53,6 +56,7 @@ import com.meucoach.core.designsystem.component.McPrimaryButton
 import com.meucoach.core.designsystem.component.McTextButton
 import com.meucoach.core.designsystem.theme.McTextStyles
 import com.meucoach.core.designsystem.theme.McTheme
+import java.util.Locale
 import kotlin.math.roundToInt
 
 @Composable
@@ -73,6 +77,7 @@ fun CoachOfflineScreen(
         onCancelDownload = viewModel::cancelDownload,
         onDelete = viewModel::deleteModel,
         onToggleEnabled = viewModel::setEnabled,
+        onSelectModel = viewModel::selectModel,
         onAcceptLicense = viewModel::acceptLicenseAndDownload,
         onDismissLicense = viewModel::dismissLicense,
         modifier = modifier,
@@ -90,6 +95,7 @@ internal fun CoachOfflineContent(
     onAcceptLicense: () -> Unit,
     onDismissLicense: () -> Unit,
     modifier: Modifier = Modifier,
+    onSelectModel: (CoachModel) -> Unit = {},
 ) {
     val colors = McTheme.colors
     val uriHandler = LocalUriHandler.current
@@ -143,6 +149,12 @@ internal fun CoachOfflineContent(
                     }
                 }
                 item {
+                    ModelPicker(
+                        state = state,
+                        onSelectModel = onSelectModel,
+                    )
+                }
+                item {
                     StatusCard(
                         state = state,
                         onDownload = onDownload,
@@ -187,15 +199,16 @@ internal fun CoachOfflineContent(
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = "O modelo é um arquivo grande, separado dos seus dados. " +
+                            text = "O modelo escolhido é um arquivo grande, separado dos seus dados. " +
                                 "No modo offline, a resposta é gerada no aparelho e nada é enviado. " +
-                                "Você pode apagar o modelo quando quiser; o Coach volta a usar a nuvem.",
+                                "Você pode apagar só esse modelo quando quiser; se outro estiver " +
+                                "instalado, ele continua disponível.",
                             style = McTextStyles.caption,
                             color = colors.textSecondary,
                         )
                         Spacer(modifier = Modifier.height(10.dp))
                         McTextButton(
-                            text = "Termos de uso do Gemma",
+                            text = state.model.license.title,
                             onClick = { uriHandler.openUri(state.model.license.url) },
                             modifier = Modifier.testTag("coach-offline-license"),
                         )
@@ -213,12 +226,12 @@ internal fun CoachOfflineContent(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         text = "Para usar o Coach offline, baixe o ${state.model.displayName} " +
-                            "(${formatMegabytes(state.model.bytes)}). Ele fica neste aparelho e pode ser " +
+                            "(${formatModelSize(state.model.bytes)}). Ele fica neste aparelho e pode ser " +
                             "apagado em Dados.",
                     )
                     Text(
                         text = "O download usa Wi-Fi por padrão e precisa de cerca de " +
-                            "${formatMegabytes(state.model.requiredFreeBytes)} livres.",
+                            "${formatModelSize(state.model.requiredFreeBytes)} livres.",
                     )
                     Text(
                         text = "Ao continuar, você aceita os ${state.model.license.title}.",
@@ -257,8 +270,9 @@ internal fun CoachOfflineContent(
             title = { Text(text = "Apagar o modelo?") },
             text = {
                 Text(
-                    text = "O modelo do Coach offline será removido deste aparelho e o Coach volta a usar " +
-                        "a nuvem. Você pode baixar de novo quando quiser.",
+                    text = "O ${state.model.displayName} será removido deste aparelho. " +
+                        "Os outros modelos instalados continuam disponíveis; se nenhum sobrar, " +
+                        "o Coach volta a usar a nuvem. Você pode baixar de novo quando quiser.",
                 )
             },
             confirmButton = {
@@ -281,6 +295,137 @@ internal fun CoachOfflineContent(
             titleContentColor = colors.textPrimary,
             textContentColor = colors.textSecondary,
         )
+    }
+}
+
+private fun formatModelSize(bytes: Long): String {
+    val gb = bytes / 1_000_000_000.0
+    return if (gb >= 1.0) {
+        String.format(Locale.forLanguageTag("pt-BR"), "%.1f GB", gb)
+    } else {
+        formatMegabytes(bytes)
+    }
+}
+
+@Composable
+private fun ModelPicker(state: CoachOfflineUiState, onSelectModel: (CoachModel) -> Unit) {
+    val colors = McTheme.colors
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = "Escolha o modelo",
+            style = MaterialTheme.typography.titleMedium,
+            color = colors.textPrimary,
+            modifier = Modifier.semantics { heading() },
+        )
+        Text(
+            text = "O modelo escolhido define o que o Coach faz no aparelho. " +
+                "Você pode trocar quando quiser; cada download fica separado.",
+            style = McTextStyles.caption,
+            color = colors.textSecondary,
+        )
+        Column(
+            modifier = Modifier.selectableGroup(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            state.models.forEach { model ->
+                ModelOptionCard(
+                    model = model,
+                    selected = model.id == state.model.id,
+                    installed = model.id in state.installedModelIds,
+                    supported = state.device?.supports(model) ?: true,
+                    enabled = state.canChangeModel,
+                    onSelect = { onSelectModel(model) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ModelOptionCard(
+    model: CoachModel,
+    selected: Boolean,
+    installed: Boolean,
+    supported: Boolean,
+    enabled: Boolean,
+    onSelect: () -> Unit,
+) {
+    val colors = McTheme.colors
+    val analysis = model.structuredAnalysis
+    McCard(
+        variant = if (selected) McCardVariant.ACCENT else McCardVariant.INSET,
+        onClick = if (enabled) onSelect else null,
+        modifier = Modifier.testTag("coach-model-${model.id}"),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = model.displayName,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = colors.textPrimary,
+                    )
+                    if (installed) {
+                        Text(
+                            text = "Instalado",
+                            style = McTextStyles.caption,
+                            color = colors.success,
+                        )
+                    }
+                }
+                Text(
+                    text = if (analysis) "Análise completa" else "Leve e rápido",
+                    style = McTextStyles.caption,
+                    color = if (selected) colors.accentText else colors.textSecondary,
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = if (analysis) {
+                        "Também analisa corridas e monta o “como aplicar” no aparelho."
+                    } else {
+                        "Conversa, explicações e revisões no aparelho."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.textPrimary,
+                )
+                if (analysis) {
+                    Text(
+                        text = "Análise local em aparelhos com 10 GB ou mais de RAM.",
+                        style = McTextStyles.caption,
+                        color = colors.textTertiary,
+                    )
+                    Text(
+                        text = "Usa mais espaço, bateria e memória.",
+                        style = McTextStyles.caption,
+                        color = colors.textTertiary,
+                    )
+                }
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = "${formatModelSize(model.bytes)} · ${model.license.title}",
+                    style = McTextStyles.caption,
+                    color = colors.textTertiary,
+                )
+                if (!supported) {
+                    Text(
+                        text = "Não compatível com este aparelho",
+                        style = McTextStyles.caption,
+                        color = colors.danger,
+                    )
+                }
+            }
+            RadioButton(
+                selected = selected,
+                onClick = null,
+            )
+        }
     }
 }
 
@@ -357,14 +502,14 @@ private fun LoadingStatus() {
 private fun DownloadableStatus(state: CoachOfflineUiState, onDownload: () -> Unit, onOpenLicense: () -> Unit) {
     val colors = McTheme.colors
     Text(
-        text = "${formatMegabytes(state.model.bytes)} · precisa de Wi-Fi e cerca de " +
-            "${formatMegabytes(state.model.requiredFreeBytes)} livres.",
+        text = "${formatModelSize(state.model.bytes)} · precisa de Wi-Fi e cerca de " +
+            "${formatModelSize(state.model.requiredFreeBytes)} livres.",
         style = McTextStyles.caption,
         color = colors.textSecondary,
     )
     Spacer(modifier = Modifier.height(12.dp))
     McPrimaryButton(
-        text = "Baixar modelo (${formatMegabytes(state.model.bytes)})",
+        text = "Baixar modelo (${formatModelSize(state.model.bytes)})",
         onClick = onDownload,
         enabled = state.canDownload,
         modifier = Modifier
@@ -403,7 +548,7 @@ private fun DownloadingStatus(state: CoachModelState.Downloading, onCancel: () -
     )
     Spacer(modifier = Modifier.height(8.dp))
     Text(
-        text = "${formatMegabytes(state.downloadedBytes)} de ${formatMegabytes(state.totalBytes)} · " +
+        text = "${formatModelSize(state.downloadedBytes)} de ${formatModelSize(state.totalBytes)} · " +
             "você pode sair desta tela.",
         style = McTextStyles.caption,
         color = colors.textSecondary,
@@ -438,7 +583,7 @@ private fun VerifyingStatus() {
 private fun InsufficientSpaceStatus(state: CoachModelState.InsufficientSpace) {
     val colors = McTheme.colors
     Text(
-        text = "Faltam ${formatMegabytes(state.requiredBytes - state.freeBytes)} livres. " +
+        text = "Faltam ${formatModelSize(state.requiredBytes - state.freeBytes)} livres. " +
             "Libere espaço no aparelho e tente de novo.",
         style = McTextStyles.caption,
         color = colors.danger,
@@ -474,7 +619,7 @@ private fun InstalledStatus(
 ) {
     val colors = McTheme.colors
     Text(
-        text = "Modelo instalado · ${formatMegabytes(installedBytes)}",
+        text = "Modelo instalado · ${formatModelSize(installedBytes)}",
         style = McTextStyles.caption,
         color = colors.success,
     )
@@ -517,7 +662,7 @@ private fun InstalledStatus(
     }
     Spacer(modifier = Modifier.height(12.dp))
     McDangerButton(
-        text = "Apagar modelo (libera ${formatMegabytes(installedBytes)})",
+        text = "Apagar modelo (libera ${formatModelSize(installedBytes)})",
         onClick = onDelete,
         leadingIcon = Icons.Outlined.DeleteOutline,
         modifier = Modifier

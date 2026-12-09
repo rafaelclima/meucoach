@@ -96,8 +96,8 @@ class ProfileScreenTest {
         }
 
         val list = compose.onNodeWithTag("profile-list")
-        list.performScrollToNode(hasText("Exportar ou apagar dados"))
-        compose.onNodeWithText("Exportar ou apagar dados").performClick()
+        list.performScrollToNode(hasText("Gerenciar dados e serviços"))
+        compose.onNodeWithText("Gerenciar dados e serviços").performClick()
 
         assertThat(manageData).isTrue()
     }

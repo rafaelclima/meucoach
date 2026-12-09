@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -128,7 +129,7 @@ internal fun DataManagementContent(
                         tint = colors.textPrimary,
                     )
                 }
-                Text(text = "DADOS", style = McTextStyles.overline, color = colors.textTertiary)
+                Text(text = "DADOS E SERVIÇOS", style = McTextStyles.overline, color = colors.textTertiary)
             }
 
             LazyColumn(
@@ -139,13 +140,13 @@ internal fun DataManagementContent(
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
-                            text = "Seus dados",
+                            text = "Dados e serviços",
                             style = MaterialTheme.typography.headlineLarge,
                             color = colors.textPrimary,
                         )
                         Text(
-                            text = "Tudo o que o app guarda fica neste aparelho. " +
-                                "Você pode levar um backup ou apagar tudo quando quiser.",
+                            text = "Tudo o que o app guarda fica neste aparelho. Aqui você também " +
+                                "liga o clima, escolhe o modelo do Coach offline e leva um backup.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = colors.textSecondary,
                         )
@@ -169,11 +170,12 @@ internal fun DataManagementContent(
                                 )
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Text(
-                                    text = "Baixe o modelo e responda no aparelho, sem enviar seus treinos.",
+                                    text = "Escolha o modelo, baixe e responda no aparelho sem enviar seus treinos.",
                                     style = McTextStyles.caption,
                                     color = colors.textSecondary,
                                 )
                             }
+                            Spacer(modifier = Modifier.width(12.dp))
                             Text(
                                 text = "Abrir",
                                 style = MaterialTheme.typography.titleSmall,
@@ -268,7 +270,7 @@ internal fun DataManagementContent(
                         Text(
                             text = "Um arquivo JSON com perfil, corridas, check-ins, métricas diárias, planos " +
                                 "e o histórico do Coach. As amostras aparecem só como contagem; " +
-                                "os dados brutos de cada corrida não saem do app.",
+                                "os dados brutos de cada corrida e o modelo do Coach offline não entram no backup.",
                             style = McTextStyles.caption,
                             color = colors.textSecondary,
                         )
@@ -337,7 +339,8 @@ internal fun DataManagementContent(
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             text = "Remove deste aparelho o perfil, as corridas, os check-ins, as métricas diárias, " +
-                                "os planos e o histórico do Coach. O app volta ao início e não dá para desfazer.",
+                                "os planos, o histórico do Coach e o modelo do Coach offline. " +
+                                "O app volta ao início e não dá para desfazer.",
                             style = McTextStyles.caption,
                             color = colors.textSecondary,
                         )
@@ -399,9 +402,9 @@ internal fun DataManagementContent(
             title = { Text(text = "Apagar todos os dados?") },
             text = {
                 Text(
-                    text = "Perfil, corridas, check-ins, métricas, planos, histórico do Coach, caches e arquivos " +
-                        "internos serão removidos deste aparelho. O Health Connect não é alterado. " +
-                        "Exporte um backup antes se quiser guardar o histórico.",
+                    text = "Perfil, corridas, check-ins, métricas, planos, histórico do Coach, modelo do Coach " +
+                        "offline, caches e arquivos internos serão removidos deste aparelho. O Health Connect " +
+                        "não é alterado. Exporte um backup antes se quiser guardar o histórico.",
                 )
             },
             confirmButton = {

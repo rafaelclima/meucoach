@@ -8,6 +8,7 @@ import com.meucoach.core.coach.contract.CoachAnalysisMode
 import com.meucoach.core.coach.contract.CoachSystemPrompts
 import com.meucoach.core.data.coach.CoachApi
 import com.meucoach.core.data.coach.CoachKind
+import com.meucoach.core.data.coach.CoachModelInfoProvider
 import com.meucoach.core.data.coach.HttpCoachApi
 import com.meucoach.core.domain.coach.CoachAnswerMode
 import com.meucoach.core.domain.coach.CoachFreeAnswerPrompt
@@ -37,8 +38,12 @@ class LiteRtCoachApi(
     private val chatTimeoutMs: Long = 30_000,
     private val analysisTimeoutMs: Long = 120_000,
 ) : CoachApi,
-    CoachLocalRuntime {
+    CoachLocalRuntime,
+    CoachModelInfoProvider {
     private val inference = Mutex()
+
+    override val modelId: String?
+        get() = engine.modelId.takeIf { it.isNotBlank() && it != "unknown" }
 
     override val lastMetrics: LocalCoachMetrics?
         get() = engine.lastMetrics

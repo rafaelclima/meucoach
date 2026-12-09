@@ -28,6 +28,7 @@ import com.meucoach.core.domain.coach.CoachProgress
 import com.meucoach.core.domain.coach.CoachProgressAnswer
 import com.meucoach.core.domain.coach.CoachProgressSummary
 import com.meucoach.core.domain.coach.CoachPromptBuilder
+import com.meucoach.core.domain.coach.CoachProvenance
 import com.meucoach.core.domain.coach.CoachResponseValidator
 import com.meucoach.core.domain.coach.CoachReviewPrompt
 import com.meucoach.core.domain.coach.CoachReviewPromptBuilder
@@ -67,7 +68,12 @@ sealed interface CoachExplanationState {
 
     data object Loading : CoachExplanationState
 
-    data class Ready(val title: String, val body: String, val bullets: List<String>) : CoachExplanationState
+    data class Ready(
+        val title: String,
+        val body: String,
+        val bullets: List<String>,
+        val provenance: CoachProvenance? = null,
+    ) : CoachExplanationState
 
     data class Fallback(val reason: String, val planRationale: String) : CoachExplanationState
 }
@@ -82,7 +88,12 @@ sealed interface CoachReviewState {
 
     data object Loading : CoachReviewState
 
-    data class Ready(val title: String, val body: String, val bullets: List<String>) : CoachReviewState
+    data class Ready(
+        val title: String,
+        val body: String,
+        val bullets: List<String>,
+        val provenance: CoachProvenance? = null,
+    ) : CoachReviewState
 
     data class Fallback(val reason: String) : CoachReviewState
 }
@@ -184,7 +195,11 @@ sealed interface FreeAnswerUiState {
 
     data object Loading : FreeAnswerUiState
 
-    data class Ready(val texts: List<String>, val reference: List<String> = emptyList()) : FreeAnswerUiState
+    data class Ready(
+        val texts: List<String>,
+        val reference: List<String> = emptyList(),
+        val provenance: CoachProvenance? = null,
+    ) : FreeAnswerUiState
 
     data class Fallback(val copy: String) : FreeAnswerUiState
 
@@ -703,17 +718,8 @@ class CoachViewModel @Inject constructor(
         }
     }
 
-    private fun localHash(scope: String, parsed: FreeInputParse): String {
-        val today = timeProvider.currentDate()
-        return listOf(
-            "coach-free-v1",
-            "local",
-            scope,
-            today.toString(),
-            parsed.intent.name,
-            "contract-${CoachSystemPrompts.VERSION}",
-        ).joinToString("|")
-    }
+    private fun localHash(scope: String, parsed: FreeInputParse): String =
+        coachFreeLocalHash(scope, parsed, timeProvider.currentDate())
 
     /**
      * Chat context of today for the prompt (Fase 2b, consent v3).
@@ -860,10 +866,18 @@ class CoachViewModel @Inject constructor(
                             title = response.title,
                             body = response.body,
                             bullets = historyBullets,
+                            provenance = response.provenance,
                         )
                     }
                     android.util.Log.d("Coach", "free answer ok hash=$freeHash")
-                    settle(exchangeId, FreeAnswerUiState.Ready(CoachBubbles.split(response.body), reference))
+                    settle(
+                        exchangeId,
+                        FreeAnswerUiState.Ready(
+                            texts = CoachBubbles.split(response.body),
+                            reference = reference,
+                            provenance = response.provenance,
+                        ),
+                    )
                 }
 
                 is CoachValidationResult.Invalid -> {
@@ -1332,3 +1346,16 @@ internal object FreeAnswerCopy {
     fun dayRestHowTo(day: String): String =
         "$day é descanso — sem treino. Descanso é treino: sem rodar pra compensar. Dorme bem que conta."
 }
+
+/**
+ * Stable local hash for deterministic free answers, kept outside the ViewModel
+ * class so LargeClass stays below the detekt threshold.
+ */
+private fun coachFreeLocalHash(scope: String, parsed: FreeInputParse, today: LocalDate): String = listOf(
+    "coach-free-v1",
+    "local",
+    scope,
+    today.toString(),
+    parsed.intent.name,
+    "contract-${CoachSystemPrompts.VERSION}",
+).joinToString("|")

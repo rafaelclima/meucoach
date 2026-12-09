@@ -148,6 +148,9 @@ internal fun CoachRunAnalysisCard(
         )
 
         NarrativeBlock(state.narrative, onRetry)
+        CoachProvenanceBadge(
+            (state.narrative as? CoachRunAnalysisNarrative.Ready)?.provenance,
+        )
         sections.forEach { section -> SectionBlock(section) }
 
         McDivider(modifier = Modifier.padding(vertical = 4.dp))
