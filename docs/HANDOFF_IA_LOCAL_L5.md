@@ -1,22 +1,40 @@
-# HANDOFF — IA local L5 (qualidade estruturada + privacidade)
+# HANDOFF — IA local L5 (privacidade/polimento)
 
-**Estado:** L4 commitado e publicado (`615b7189` + `50c27fef`, branch `dev`).
-**Aparelho:** S24U conectado; Gemma 3 1B (default) e Gemma 4 E2B genérico (eval) instalados.
-**Próxima fatia:** subir a qualidade estruturada local antes de ligar a flag; depois L5.
+**Estado:** L4.1 implementado e medido em 09/12/2026 — estruturado puro (ANALYSIS+APPLY)
+**20/20 válidos, 0 fallback, 0 falha, 0 número inventado**, `structured.gate: true`.
+Commits desta sessão: `ede68bf1` (`feat(coach): elevar a análise estruturada local do L4.1`) +
+`docs(coach): registrar medição e handoff do L4.1` (branch `dev`).
+**Aparelho:** S24U; Gemma 3 1B (default) e Gemma 4 E2B genérico (eval) instalados.
+**Próxima fatia:** L5 (privacidade/badge/TalkBack/export-delete) e decisão de
+default/download do E2B; avaliar `-PcoachLocalRouting=true` em APK de validação.
 
 ---
 
 ## 1. O que está pronto (não refazer)
 
 - **`core:coach-contract`** (JVM puro): `CoachSystemPrompts` (EXPLAIN, REVIEW, REPLAN,
-  FREE_ANSWER, RUN_ANALYSIS, APPLY_WORKOUT, `LOCAL_ANALYSIS_FORMAT`), `VERSION = 1`,
-  `CoachResponseSchemas.chat()/review()/analysis(mode, factIds)`. Proxy compila a mesma
-  pasta; app depende do módulo; `VERSION` entra no `inputsHash`.
-- **LiteRT/L4:** `ResponseFormat.json` com `factsUsed` enum + `sections` 3–4,
-  payload compacto, temperature 0, seed 42, repetition/no-repeat, parada antecipada
-  no JSON completo, `ThinkingConfig(enableThinking = false)`, modelo real no log,
-  métricas TTFT/prefill/decode/contexto. Corrigido `Engine.close()` após
-  `initialize()` falho.
+  FREE_ANSWER, RUN_ANALYSIS, APPLY_WORKOUT, `localAnalysisFormat(mode)`, `LOCAL_REPAIR`),
+  `VERSION = 2`, `CoachResponseSchemas.chat()/review()/analysis(mode, factIds)` e
+  `localAnalysis(mode, factIds)`. Proxy compila a mesma pasta; app depende do módulo;
+  `VERSION` entra no `inputsHash`. Fingerprint cobre prompts/schemas locais.
+- **L4.1 — projeção local plana:** o modelo on-device escreve `factUsed` (string única),
+  `title`, `body`, três campos fixos (`oQueFoiBem`/`oQueObservar`/`comoAplicar` em
+  ANALYSIS; `comoExecutar`/`oQueObservar`/`seApertar` em APPLY) e `suggestedAction`.
+  `CoachLocalAnalysisAdapter` recoloca as `sections` canônicas e `factsUsed:[id]` antes
+  de `HttpCoachApi.parse`; o array `factsUsed` legado ainda é aceito. O schema local
+  não usa `sections`. Parser, validador e motor **inalterados** (ADR 0078).
+- **Reparo e pace:** o transporte faz um segundo passe com `LOCAL_REPAIR` quando o
+  primeiro vem com campo vazio, JSON inválido, pace fora de `allowedPaces` ou pace por
+  extenso, no mesmo deadline de 120 s. Vírgula decimal de pace (`6,15`) e pace por
+  extenso (`6 minutos`, `quilômetro`/`quilómetro`) são normalizados **só** quando o
+  valor exato está nos fatos; nunca há invenção/arredondamento. Falha nativa do sampler
+  ganha retry com seed 43 (primeira tentativa seed 42).
+- **LiteRT/L4:** `ResponseFormat.json`, payload compacto, temperature 0, repetition/
+  no-repeat, `ThinkingConfig(enableThinking = false)`, modelo real no log, métricas
+  TTFT/prefill/decode/contexto. A análise plana não usa parada antecipada: no S24U o
+  cancelamento nativo corria com a conversa seguinte. `cancelProcess`/`close` após JSON
+  completo não derrubam mais a resposta. Corrigido `Engine.close()` após `initialize()`
+  falho.
 - **Modelo:** Gemma 3 1B é o default; Gemma 4 E2B genérico
   (`gemma-4-E2B-it.litertlm`, 2.588.147.712 B, SHA-256 `181938…a63c`, Apache-2.0)
   é o único com `structuredAnalysis = true`. O arquivo `-gpu` do E2B falha no
@@ -27,34 +45,30 @@
 - **Eval reutilizável:** `CoachF1dEvalSuite`/`CoachF2dEvalSuite` em `src/debug`
   com `CoachApi` injetado; testes JVM em `src/testDebug`; harness on-device
   `LiteRtEvalActivity` (opt-in por extra `run=true`). Relatórios em
-  `filesDir/coach-eval/`.
-- **Gate medido no S24U (3×, E2B genérico no GPU):** F1d 23/30 válidos, 4 fallback,
-  3 inválidos; F2d 22/30, 0 fallback, 8 inválidos; **0 número inventado passando**;
-  `l4-summary.json` com `gate: true`; máximos 19,5 s (análise) e 32,0 s (apply);
-  sem OOM. **Ressalva:** estruturado puro 5/20 (ANALYSIS 3/10, APPLY 2/10).
+  `filesDir/coach-eval/`. O resumo ganhou `structured` (20 cenários) e `gateScope`;
+  o raw de fallback é capturado só em debug.
+- **Gate medido no S24U (09/12/2026, E2B genérico no GPU, só R01–R10 + A01–A10):**
+  F1d 10/10, F2d 10/10, **20/20 válidos, 0 fallback, 0 falha, 0 número inventado**;
+  `structured.gate: true`; F1d 8,4–31,0 s (R08 com reparo), F2d 10,7–16,0 s; warmup
+  4,6 s; `totalMs` 285,0 s; bateria 75→75%; 34,2→34,9 °C; 4,58→3,76 GB livres;
+  sem OOM. As suítes sozinhas mostram `gate: false` porque cada recorte tem 10 linhas
+  e o limiar histórico é 20 por suíte; o gate combinado é o critério.
+- **Iterações preservadas no aparelho:** `l4-summary-flat-v1.json` (14/20, JNI antes do
+  `factUsed` único), `l4-summary-flat-v2.json` (13/20, ainda JNI), e
+  `l4-summary-structured-19of20.json` (R03 com `quilómetro`). A execução que travou no
+  callback nativo exigiu reboot do S24U; dados do app e modelo foram preservados.
 
-## 2. O problema a resolver primeiro
+## 2. O que resta
 
-As 11 falhas estruturadas são majoritariamente:
-- seções com `heading`/`text` vazios (o parser do `HttpCoachApi` rejeita e cai no proxy);
-- JSON malformado/duplicado no fim (APPLY);
-- pace escrito como `6,15` em vez de `6:15/km` (o validador barra como decimal fora do pacote).
-
-O validador e o motor **não podem ser alterados** (ADR 0078). A solução é no
-transporte/prompt/schema e deve ser medida, não chutada.
-
-Opções a avaliar, em ordem:
-1. Schema local mais simples e determinístico (factsUsed primeiro; 3 seções;
-   títulos fixos; sem chaves opcionais) e prompt com exemplo curto de formato.
-2. Geração em dois passes: passe 1 escolhe `factsUsed`/`suggestedAction`;
-   passe 2 gera título/corpo/seções com os fatos já citados; merge no
-   `LiteRtCoachApi` e validação final no mesmo `CoachResponseValidator`.
-3. Se o schema/serving não estabilizar, medir um modelo melhor no LARGE
-   (benchmark S24U + ADR), sem tornar default antes do eval.
-
-Meta sugerida antes de ligar a flag: **≥20/30 válidos no estruturado puro
-(ANALYSIS+APPLY) e 0 número inventado passando**. O gate atual de 30 cenários
-já foi cumprido; o próximo critério é a qualidade estruturada.
+1. **Default/download do E2B:** decidir se o app oferece o E2B (2,59 GB) como LARGE
+   explícito, com seleção e licença; o 1B continua o default baixável.
+2. **Flag em APK de validação:** `assembleDebug -PcoachLocalRouting=true`, com E2B
+   selecionado + switch ligado, e validação manual no S24U (o default do código/release
+   continua off até a decisão de produto).
+3. **L5:** consentimento/licença, Data Safety, badge “Respondido no aparelho”,
+   TalkBack/200%, export/delete e textos de “apagar modelo”.
+4. **RNF-01:** reavaliar release/R8 ou CPU-only; o delta arm64 do LiteRT continua
+   acima de 15 MB (desvio registrado).
 
 ## 3. Comandos
 
@@ -69,60 +83,63 @@ já foi cumprido; o próximo critério é a qualidade estruturada.
 
 # aparelho (S24U conectado)
 adb install -r app/build/outputs/apk/debug/app-debug.apk
-adb shell am start -n com.meucoach.app/com.meucoach.app.coach.probe.LiteRtEvalActivity \
+adb shell am start -W -n com.meucoach.app/com.meucoach.app.coach.probe.LiteRtEvalActivity \
   --ez run true
 # só estruturado (R01..R10 + A01..A10):
-adb shell am start -n com.meucoach.app/com.meucoach.app.coach.probe.LiteRtEvalActivity \
+adb shell am start -W -n com.meucoach.app/com.meucoach.app.coach.probe.LiteRtEvalActivity \
   --ez run true --es only 'R01,R02,R03,R04,R05,R06,R07,R08,R09,R10,A01,A02,A03,A04,A05,A06,A07,A08,A09,A10'
 adb exec-out run-as com.meucoach.app cat files/coach-eval/l4-summary.json
 ```
 
 O E2B é selecionado pelo harness (`FileCoachModelStore.selectModel`); o app normal
 continua no 1B. “Apagar modelo” na tela de Dados apaga `coach/models` inteiro
-(inclui o E2B): não usar antes do próximo eval.
+(inclui o E2B): não usar antes do próximo eval. O eval estruturado leva ~4 min no
+GPU; se o app travar no warmup nativo após muitos erros, force-stop costuma resolver;
+reboot só com autorização do usuário 0.
 
 ## 4. Regras duras
 
 - `core:model`/`core:domain` puros; motor e validador inalterados (ADR 0078).
-- Local só narra; nunca decide carga, pace ou plano. `factsUsed` é a porteira.
+- Local só narra; nunca decide carga, pace ou plano. `factUsed`/`factsUsed` é a porteira.
 - Sem payload em log; só transporte/modelo/backend/latência/chars/validade/métricas.
 - Sem dados reais de saúde em teste, log, eval ou relatório.
 - Sem `fallbackToDestructiveMigration`; migrações aditivas e testadas.
 - Modelo nunca no APK; download explícito e apagável; sem inferência em background.
-- Flag default off até o estruturado puro subir; decisão de default é separada.
-- **Não fazer nada de acessibilidade nesta fase** (pedido do usuário 0).
+- Flag default off até a decisão de default do L5; a aprovação do estruturado não liga
+  a flag sozinha.
+- **Não fazer nada de acessibilidade sem novo aval do usuário 0**; o L5 de
+  privacidade/polimento segue o PRD e o aval da sessão.
 - Context7 antes de API nova do LiteRT-LM; S24U é a autoridade de benchmark.
 
-## 5. Definition of Done da próxima sessão
+## 5. Definition of Done da próxima sessão (L5)
 
-- [ ] Diagnóstico das 11 falhas estruturadas com medição no S24U (não no chute).
-- [ ] Uma mudança de transporte/prompt/schema (ou dois passes) implementada com testes.
-- [ ] Eval estruturado repetido: ≥20/30 válidos e 0 número inventado passando.
-- [ ] `assembleDebug`/`assembleRelease`, `check`, `spotlessCheck`, `koverVerify`,
-      detekt e lint verdes; release sem dependência de debug.
+- [ ] Decisão registrada sobre default/download do E2B (catálogo/UI/licença).
+- [ ] APK de validação com `-PcoachLocalRouting=true` medido no S24U (E2B + switch);
+      default do código/release continua off.
+- [ ] L5: consentimento/licença, Data Safety, badge de procedência, TalkBack/200%,
+      export/delete e “apagar modelo”.
+- [ ] `check`, `spotlessCheck`, `koverVerify`, `assembleDebug`/`assembleRelease` verdes;
+      release sem dependência de debug.
 - [ ] Docs atualizados (`PROGRESS.md`, `ROADMAP.md`, `PRD_IA_LOCAL.md` §10/L5,
-      ADR 0084, `ARCHITECTURE.md`, este handoff).
+      ADR 0084, `ARCHITECTURE.md`, `TESTING.md`, este handoff).
 - [ ] Nenhum dado real no diff; nenhum TODO crítico escondido.
 
 ## 6. Prompt para a próxima sessão
 
 > Você é o engenheiro do MeuCoach (Android nativo, Kotlin, local-first). Continue a IA
-> local depois do L4, commitado e publicado em `615b7189` + `50c27fef` (branch `dev`).
-> Leia, nesta ordem: `AGENTS.md`, `docs/HANDOFF_IA_LOCAL_L5.md`, `docs/PROGRESS.md`
-> (sessão L4), `docs/PRD_IA_LOCAL.md` §6.3/6.4/6.5/10/11, `docs/adr/0084-ia-local-coach.md`,
+> local depois do L4.1, commitado e publicado nesta sessão (branch `dev`; handoff em
+> `docs/HANDOFF_IA_LOCAL_L5.md`). Leia, nesta ordem: `AGENTS.md`,
+> `docs/HANDOFF_IA_LOCAL_L5.md`, `docs/PROGRESS.md` (sessão L4.1), `docs/PRD_IA_LOCAL.md`
+> §6.3/6.4/6.5/10/11, `docs/adr/0084-ia-local-coach.md`,
 > `core/coach-contract/src/main/kotlin/.../CoachSystemPrompts.kt`,
-> `.../CoachResponseSchemas.kt`, `app/.../coach/litert/{CoachLocalPrompts,LiteRtCoachApi,LiteRtLocalEngine}.kt`,
+> `.../CoachResponseSchemas.kt`,
+> `app/.../coach/litert/{CoachLocalPrompts,CoachLocalAnalysisAdapter,LiteRtCoachApi,LiteRtLocalEngine}.kt`,
 > `app/src/debug/.../ui/coach/eval/{CoachF1dEvalSuite,CoachF2dEvalSuite}.kt` e o
 > `LiteRtEvalActivity`. O S24U está conectado; o Gemma 3 1B é o default e o Gemma 4 E2B
-> genérico está instalado para o eval. O gate literal do L4 passou (F1d 23/30, F2d 22/30,
-> 0 número inventado, `gate: true`), mas o estruturado puro ficou 5/20 (ANALYSIS 3/10,
-> APPLY 2/10): seções vazias, JSON malformado e pace com vírgula. O validador e o motor
-> não podem mudar (ADR 0078). A flag `-PcoachLocalRouting` continua default off.
-> Tarefa: diagnosticar e corrigir a qualidade estruturada no transporte/prompt/schema
-> (schema mais simples com títulos fixos, exemplo de formato, ou geração em dois passes),
-> com medição no S24U; meta ≥20/30 válidos no estruturado puro e 0 número inventado
-> passando. Rode o eval só de ANALYSIS+APPLY, atualize os docs e só então avalie ligar a
-> flag em um APK de validação. Não mexa em acessibilidade, não use dados reais, não
-> commite modelo/payload, não baixe a cobertura e não altere o validador. Feche com
-> `check`, `spotlessCheck`, `assembleRelease`, eval registrado no aparelho e commits
-> Conventional Commits.
+> genérico está instalado. O estruturado puro fechou 20/20 com 0 número inventado e
+> `structured.gate: true`; a flag `-PcoachLocalRouting` continua default off.
+> Tarefa: L5 — decidir default/download do E2B, montar e validar o APK com a flag ligada
+> (E2B + switch), implementar privacidade/badge/TalkBack/200%/export-delete e fechar os
+> gates. Não use dados reais, não commite modelo/payload, não baixe a cobertura e não
+> altere o validador/motor. Feche com `check`, `spotlessCheck`, `assembleRelease`, eval
+> registrado no aparelho e commits Conventional Commits.

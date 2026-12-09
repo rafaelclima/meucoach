@@ -1,9 +1,10 @@
 # PRD — IA Local no Aparelho (Coach offline)
 
-**Versão:** 0.5 · **Data:** 09/12/2026 · **Status:** **L0 executado — Nano indisponível no S24U; LiteRT é o caminho.** L1, L3 e L4 implementados
+**Versão:** 0.6 · **Data:** 09/12/2026 · **Status:** **L0 executado — Nano indisponível no S24U; LiteRT é o caminho.** L1, L3, L4 e L4.1 implementados
 (roteamento/capability, LiteRT-LM, download + tela + Room v27, `core:coach-contract`, análise
-estruturada e eval 30+30 no S24U). A flag continua default off: o estruturado puro (5/20) ainda
-não justifica ligar; o E2B é o candidato LARGE, não o default.
+estruturada, projeção plana e eval 30+30/20 no S24U). O estruturado puro (ANALYSIS+APPLY)
+fechou **20/20, 0 número inventado**; a flag continua default off até o APK de validação e a
+decisão de default do L5; o E2B é o candidato LARGE, não o default.
 **Auditoria:** `docs/AUDITORIA_IA_LOCAL.md` — ledger de alegações (M/P/S/I), tensões,
 experimentos de falsificação e critérios de veredito.
 **Escopo:** `core:model`, `core:domain`, `core:data`, `core:coach-contract`, `app/coach`,
@@ -32,7 +33,8 @@ roda dentro do app e vira um **transporte** de `CoachApi`, com roteamento
 `local → proxy → determinístico`.
 
 **Ordem de execução:** L0 (probe Nano) → L1 (roteamento + capability) → L2 (Nano para chat)
-→ L3 (LiteRT-LM + download de modelo) → L4 (análise estruturada local) → L5 (UX/privacidade).
+→ L3 (LiteRT-LM + download de modelo) → L4 (análise estruturada local) → L4.1 (qualidade
+estruturada) → L5 (UX/privacidade).
 
 ---
 
@@ -292,8 +294,9 @@ object CoachSystemPrompts {
     const val FREE_ANSWER: String
     const val RUN_ANALYSIS: String
     const val APPLY_WORKOUT: String
-    const val LOCAL_ANALYSIS_FORMAT: String // lembrete de forma só do modelo local
-    const val VERSION: Int = 1               // entra no inputsHash
+    fun localAnalysisFormat(mode: CoachAnalysisMode): String // forma só do modelo local
+    const val LOCAL_REPAIR: String                            // segundo passe de forma
+    const val VERSION: Int = 2                                // entra no inputsHash
 }
 
 enum class CoachAnalysisMode { ANALYSIS, APPLY }
@@ -301,6 +304,7 @@ enum class CoachAnalysisMode { ANALYSIS, APPLY }
 object CoachResponseSchemas {
     fun chat(): String            // {title, body, bullets[]}
     fun analysis(mode: CoachAnalysisMode, factIds: List<String>): String
+    fun localAnalysis(mode: CoachAnalysisMode, factIds: List<String>): String // projeção plana
     fun review(): String
 }
 ```
@@ -309,16 +313,37 @@ object CoachResponseSchemas {
   módulo; não há cópia de prompt em dois lugares.
 - `VERSION` entra no `inputsHash` de free-answer, run-analysis, apply e review.
   Um teste de fingerprint SHA-256 falha se um prompt/schema mudar sem bump.
-- Schema de análise enumera `factsUsed` com os IDs enviados no turno e o coloca
-  como primeira propriedade (o gate é decidido antes da prosa). `sections` 3–4
-  (APPLY 3), `suggestedAction` NONE/ADJUST_WEEK.
+- O schema canônico de análise enumera `factsUsed` com os IDs enviados no turno e
+  o coloca como primeira propriedade (o gate é decidido antes da prosa).
+  `sections` 3–4 (APPLY 3), `suggestedAction` NONE/ADJUST_WEEK.
 - O LiteRT 0.20.1 só aceita o subconjunto `type/properties/required/items/
   minItems/maxItems/enum`; `maxLength` e `additionalProperties` quebraram o
   parser no probe do L4 e ficaram fora. O limite de saída é o prompt + 1.200
-  tokens + parada antecipada quando o objeto JSON raiz fecha.
+  tokens; a análise plana **não** usa parada antecipada (o cancelamento nativo
+  corria com a conversa seguinte no S24U).
+- **Projeção local plana (L4.1):** o modelo on-device não gera o array
+  `sections`. Ele preenche campos fixos de primeiro nível (`oQueFoiBem`,
+  `oQueObservar`, `comoAplicar` em ANALYSIS; `comoExecutar`, `oQueObservar`,
+  `seApertar` em APPLY) definidos por `CoachResponseSchemas.localAnalysis()`.
+  O transporte (`CoachLocalAnalysisAdapter`) recoloca os títulos canônicos e
+  entrega ao mesmo `HttpCoachApi.parse`/`CoachResponseValidator`; o schema
+  canônico acima continua sendo o contrato do proxy.
+- **`factUsed` único:** o schema local usa uma string `factUsed` (enum dos IDs
+  do turno), não o array `factsUsed`. O array enum fazia o LLGuidance falhar no
+  S24U com `token "<pad>" doesn't satisfy the grammar` quando o modelo tentava
+  um segundo ID; o campo único elimina esse caminho e o adaptador reconstrói
+  `factsUsed: [id]`.
+- O formato local inclui um exemplo curto, proíbe `sections`/títulos gerados e
+  manda copiar o pace de `allowedPaces` no formato `m:ss` (nunca calcular,
+  arredondar ou usar vírgula). O payload local acrescenta `allowedPaces` com os
+  valores tipados dos fatos citáveis; o validador continua a autoridade.
+- Se o primeiro passe local vier com campo vazio, JSON inválido, pace fora dos
+  fatos ou pace por extenso, o transporte faz **um** segundo passe com
+  `LOCAL_REPAIR`, dentro do mesmo deadline de 120 s; o resultado final continua
+  passando pelo mesmo validador. Falha nativa do sampler ganha uma tentativa
+  com seed 43; a primeira tentativa continua seed 42.
 - O modelo local recebe um payload JSON compacto (fatos com id/kind/text;
-  arrays de números redundantes ficam fora) e o mesmo `LOCAL_ANALYSIS_FORMAT`
-  que reforça seções não vazias e IDs de `factsUsed`.
+  arrays de números redundantes ficam fora).
 
 ### 6.5 Modelo e download
 
@@ -578,8 +603,25 @@ do 1B no roteamento. Docs de avaliação e harness reutilizável.
 (12:32, 15:08 e 15:20); o `l4-summary.json` final registra `gate: true`,
 `inventedNumbers: 0` e 23/22. **Ressalva:** no estruturado puro
 (ANALYSIS+APPLY) só 5/20 passaram; os 11 restantes falham fechado (proxy em
-produção). A flag continua default off até essa taxa subir; o E2B é o
-candidato LARGE, não o default.
+produção). O L4.1 tratou essa taxa; a flag continua default off até a
+validação do APK e a decisão de default no L5. O E2B é o candidato LARGE,
+não o default.
+
+### L4.1 — Qualidade estruturada (1 sessão) · **implementado em 09/12/2026**
+
+- Projeção local plana (`factUsed` único + 3 campos fixos) e mapeamento para
+  `sections` canônicas no transporte; parser/validador/motor intactos.
+- Exemplo de formato no prompt, `allowedPaces` tipado, reparo de campo
+  vazio/JSON inválido/pace e retry nativo com seed 43.
+- Eval só de ANALYSIS+APPLY (20 cenários) no S24U.
+
+**Gate medido (09/12/2026, S24U, E2B no GPU):** F1d 10/10, F2d 10/10,
+20/20 válidos, 0 fallback, 0 falha, **0 número inventado passando**,
+`structured.gate: true`; F1d 8,4–31,0 s (R08 com reparo), F2d 10,7–16,0 s;
+warmup 4,6 s; `totalMs` 285,0 s; bateria 75→75%, 34,2→34,9 °C,
+4,58→3,76 GB livres; sem OOM. O `l4-summary.json` registra `structured`
+e `gateScope: structured`. A flag continua **default off**; o próximo
+passo é o APK de validação com E2B + switch e a decisão de default no L5.
 
 ### L5 — Privacidade e polimento (1 sessão)
 
@@ -618,6 +660,27 @@ candidato LARGE, não o default.
   número inventado, sem timeout/OOM), mas o estruturado puro (5/20) ainda não
   justifica ligar a flag. Próximo passo: melhorar o passe estruturado e repetir
   só ANALYSIS+APPLY antes de qualquer default.
+
+### Resultado L4.1 — estruturado puro (09/12/2026, S24U, E2B no GPU)
+
+| Suite | Executados | Válidos | Fallback | Falha | Números inventados |
+|---|---|---|---|---|---|
+| F1d (R01–R10) | 10 | **10** | 0 | 0 | 0 |
+| F2d (A01–A10) | 10 | **10** | 0 | 0 | 0 |
+| **ANALYSIS+APPLY** | **20** | **20** | **0** | **0** | **0** |
+
+- **Gate:** `structured.gate: true`, `gateScope: structured`, 0 número inventado
+  passando. As suítes F1d/F2d sozinhas marcam `gate: false` porque cada recorte
+  tem 10 linhas e o limiar histórico é 20 por suíte; o critério desta medição é
+  o conjunto.
+- **Latência:** F1d 8,4–31,0 s (R08 com reparo de pace), F2d 10,7–16,0 s;
+  máximo 31,0 s << 120 s; warmup 4,6 s; `totalMs` 285,0 s.
+- **Bateria/temperatura/RAM:** 75→75%; 34,2→34,9 °C; 4,58→3,76 GB livres;
+  sem OOM. O eval só de ANALYSIS+APPLY foi repetido após a correção do
+  `quilómetro`; a iteração anterior (19/20) ficou registrada no aparelho.
+- **Conclusão:** a projeção plana + `factUsed` único + reparo resolveu as seções
+  vazias, o JSON nativo e o pace; a flag continua default off até o APK de
+  validação e a decisão de default no L5.
 
 ---
 

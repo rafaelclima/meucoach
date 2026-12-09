@@ -1,7 +1,7 @@
 # ADR 0084 — IA local no aparelho (Coach offline)
 
-**Status:** Aceito em 09/12/2026; L4 medido em 09/12/2026 (ativação por tier segue após gates L0–L5;
-a flag continua default off).
+**Status:** Aceito em 09/12/2026; L4 medido e L4.1 fechado em 09/12/2026
+(estruturado 20/20, 0 número inventado; a flag continua default off).
 **Data:** 2026-12-09
 **Escopo:** `core:domain/coach`, `core:data/coach`, `core:coach-contract`, `app/coach`, `app/ui/coach`,
 `app/ui/data`, `infra/coach-proxy` (prompts compartilhados) e o harness de eval. Sem schema novo
@@ -39,7 +39,7 @@ não pagar token por usuário, começando pelo **probe do Gemini Nano/AICore no 
 | D7 | **Nunca** empacotar modelo no APK | manter |
 | D8 | Modelo é download explícito (Wi-Fi, checksum, licença, apagar) | manter |
 | D9 | Inferência local **só em foreground**, sob ação do usuário | manter |
-| D10 | Prompts e JSON Schema em `core:coach-contract` (JVM puro) | **implementado no L4** |
+| D10 | Prompts e JSON Schema em `core:coach-contract` (JVM puro) | **implementado no L4; projeção local plana no L4.1** |
 | D11 | `factsUsed` como enum dinâmico dos IDs do turno | **provado com E2B no L4**; o 1B não sustenta o contrato e segue no proxy |
 | D12 | Validador e motor **inalterados** (ADR 0078) | manter |
 | D13 | Cache/auditoria com `transport+model+version` | manter |
@@ -79,10 +79,13 @@ falha local não consome tentativa do proxy; uma inferência por vez; cancela ao
 - Gemma 1–3n exige aceite dos Gemma Terms + Notice; preferir Apache-2.0 quando houver paridade.
 - Duas rotas para manter (uma interface, um validador, um eval).
 - O 1B não sustenta o contrato estruturado (seções vazias/loops); o E2B é o único
-  candidato a ANALYSIS/APPLY local e ainda é limitado (5/20 no L4).
+  candidato a ANALYSIS/APPLY local. No L4 ele ficou em 5/20 no estruturado puro;
+  o L4.1 trocou o array de seções por campos planos e mediu de novo.
+- O formato local plano exige um adaptador de transporte: o modelo escreve
+  campos fixos, não `sections`. O contrato canônico continua no parser e no
+  validador, mas há uma tradução explícita entre os dois.
 
 ### 4.3 Resultado L4 (09/12/2026)
-
 - **Contexto real:** Gemma 3 1B `maxContextTokens = 4096`, análise medida em
   1.031–1.196 tokens de prefill; o 1B gira/repete no schema estruturado.
   Gemma 4 E2B genérico: 4.096 tokens de metadata (dynamic), prefill 768–1.196,
@@ -99,6 +102,38 @@ falha local não consome tentativa do proxy; uma inferência por vez; cancela ao
   o E2B no LARGE; o 1B continua o default baixável e ANALYSIS/APPLY com ele
   seguem no proxy. A flag `-PcoachLocalRouting` continua default off.
 
+### 4.4 Resultado L4.1 — qualidade estruturada
+
+- **Diagnóstico (raw do L4):** 11 das 15 falhas estruturadas eram uma seção
+  vazia/placeholder no array `sections` (o parser rejeita e cai no proxy); as
+  outras 4 eram pace (`6,15` com vírgula decimal ou pace calculado/arredondado
+  fora do pacote). O formato de array de objetos induzia o modelo a preencher
+  três slots com um placeholder vazio.
+- **Correção (transporte/prompt/schema, sem tocar validador/motor):** projeção
+  local plana (`CoachResponseSchemas.localAnalysis`) com `factUsed` único
+  (string, não array), `title`, `body`, três campos fixos e `suggestedAction`;
+  títulos canônicos recolocados por `CoachLocalAnalysisAdapter` antes do parser.
+  O array enum `factsUsed` fazia o LLGuidance falhar no S24U com
+  `token "<pad>" doesn't satisfy the grammar` ao tentar um segundo ID; a string
+  única elimina o caminho. Prompt com exemplo curto, `allowedPaces` tipado no
+  payload e proibição de calcular, arredondar ou escrever pace por extenso.
+  Um segundo passe com `LOCAL_REPAIR` quando o primeiro vem com campo vazio,
+  JSON inválido, pace fora dos fatos ou pace por extenso; retry nativo com seed
+  43 quando o sampler falha. `VERSION` 2.
+- **Medição no S24U (09/12/2026, E2B no GPU):** eval só com os 20 cenários
+  ANALYSIS+APPLY: F1d 10/10 (R01–R10), F2d 10/10 (A01–A10), 0 fallback,
+  0 falha, **0 número inventado passando**, `structured.gate: true`.
+  F1d 8,4–31,0 s (R08 com reparo de pace), F2d 10,7–16,0 s; warmup 4,6 s;
+  `totalMs` 285,0 s; bateria 75→75%, 34,2→34,9 °C, 4,58→3,76 GB livres;
+  sem OOM. Uma execução intermediária travou no callback nativo após
+  `LiteRtLmJniException` e exigiu reboot do S24U (dados/modelo preservados);
+  o eval final rodou limpo. Registro em `filesDir/coach-eval/l4-summary.json`
+  (`structured`), `f1d-results.md` e `f2d-results.md`.
+- **Decisão:** o gate estruturado foi cumprido (20/20, 0 número inventado);
+  a flag `-PcoachLocalRouting` continua **default off** até a validação do
+  APK com a flag e a decisão de default no L5. O E2B segue como candidato
+  LARGE explícito; o 1B continua o default baixável.
+
 ## 5. Rollout (gates)
 
 - **L0 — Probe Nano:** `genai-prompt:1.0.0` só em `debugImplementation`; `checkStatus`,
@@ -114,6 +149,10 @@ falha local não consome tentativa do proxy; uma inferência por vez; cancela ao
   `core:coach-contract` no proxy e no app; eval ≥20/30 válidos (F1d 23/30, F2d 22/30),
   0 número inventado, timeout 120 s com streaming. Ressalva: estruturado puro 5/20;
   a flag segue off e o E2B é o único modelo com `structuredAnalysis`.
+- **L4.1 — Qualidade estruturada · implementado em 09/12/2026:** projeção plana
+  (`factUsed` único + 3 campos fixos), `allowedPaces`, reparo e retry de seed;
+  eval estruturado 20/20, 0 número inventado; parser/validador/motor intactos.
+  Flag default off; decisão de default no L5.
 - **L5 — Privacidade/polimento:** consentimento/licença, Data Safety, TalkBack/200%, export/delete.
 
 Cada fatia: `assembleDebug` + `check` + `spotlessCheck` + `koverVerify` verdes; release sem
@@ -146,6 +185,13 @@ dependência de debug; nenhum dado real no diff; fallback determinístico valida
   arquivo `-gpu` falha no Adreno. **Eval 30+30:** F1d 23/4/3, F2d 22/0/8; 0 número
   inventado; máximos 19,5 s/32,0 s; sem OOM; estruturado puro 5/20. `structuredAnalysis`
   só libera E2B no LARGE; flag default off.
+- **L4.1 (09/12/2026):** `localAnalysis` plano com `factUsed` único (string), três
+  campos fixos e `suggestedAction`; adapter recoloca `sections`/`factsUsed` antes
+  do parser; `LOCAL_REPAIR` + retry nativo com seed 43; `VERSION` 2. O array enum
+  `factsUsed` falhava no LLGuidance (`token "<pad>" doesn't satisfy the grammar`)
+  ao tentar um segundo ID. **Eval estruturado (S24U, E2B no GPU):** 20/20 válidos
+  (F1d 10/10, F2d 10/10), 0 fallback/0 falha, 0 número inventado,
+  `structured.gate: true`; máximos 31,0 s/16,0 s; sem OOM. Flag continua default off.
 - Auditoria: `docs/AUDITORIA_IA_LOCAL.md` — C-01..C-45 com fonte/data de acesso; T1–T10 mitigadas;
   S-claims sem fonte primária removidas da decisão.
 - Fontes primárias (acesso 09/12/2026): ML Kit GenAI + Prompt get-started + Structured Output;

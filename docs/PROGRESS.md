@@ -1,6 +1,59 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 09/12/2026 (L4 implementado: contrato compartilhado, análise estruturada local, E2B medido e eval dos 30 cenários no S24U; flag continua default off)
+**Atualizado:** 09/12/2026 (L4.1: projeção plana, `factUsed` único e eval estruturado 20/20 no S24U, 0 número inventado; flag continua default off)
+
+## Sessão 2026-12-09 — IA local L4.1: qualidade estruturada (projeção plana, `factUsed` único e reparo)
+
+**Objetivo:** subir a taxa do estruturado puro (ANALYSIS+APPLY) do E2B no S24U sem tocar parser, validador ou motor (ADR 0078), com 0 número inventado passando.
+
+### Diagnóstico (raw do L4/L4.1)
+
+- **11 das 15 falhas** do L4 eram uma seção vazia/placeholder no array `sections`; o parser do `HttpCoachApi` rejeita e o turno cai no proxy. O array de objetos induzia o modelo a preencher três slots com um placeholder vazio.
+- **4 fallbacks** eram pace: `6,15` com vírgula decimal e pace calculado/arredondado fora do pacote (`5:56`, `6:09`, `5:05`).
+- No primeiro teste do L4.1, o enum `factsUsed` em **array** ainda fazia o LLGuidance falhar no S24U com `token "<pad>" doesn't satisfy the grammar` quando o modelo tentava um segundo ID. A projeção para uma string única `factUsed` eliminou esse caminho.
+- Duas execuções ficaram em 19/20: a primeira por um `LiteRtLmJniException` (corrigido com `factUsed` único) e a segunda por R03 escrever `quilómetro` (pt-PT), fora do regex inicial.
+
+### Concluído
+
+- **`core:coach-contract`:** `CoachResponseSchemas.localAnalysis(mode, factIds)` plano com `factUsed` único, `title`, `body`, três campos fixos (`oQueFoiBem`/`oQueObservar`/`comoAplicar` em ANALYSIS; `comoExecutar`/`oQueObservar`/`seApertar` em APPLY) e `suggestedAction`; `localAnalysisFields` mapeia os títulos canônicos; `localAnalysisFormat(mode)` com exemplo, `allowedPaces`, regra de pace e safety de APPLY; `LOCAL_REPAIR`; `VERSION = 2` e fingerprint novo.
+- **`CoachLocalAnalysisAdapter`:** recoloca as `sections` canônicas e `factsUsed:[id]` antes de `HttpCoachApi.parse`; aceita o array `factsUsed` legado; normaliza vírgula de pace e pace por extenso (`quilômetro`/`quilómetro`) só quando o valor exato está nos fatos; pede reparo em campo vazio/JSON inválido/pace fora ou por extenso; nunca reescreve o valor.
+- **`LiteRtCoachApi`:** um segundo passe com `LOCAL_REPAIR` no mesmo deadline de 120 s; retry nativo com seed 43 quando o sampler falha; falha de `cancelProcess`/`close` após JSON completo não derruba mais a resposta; log de diagnóstico só com classe/frames (sem payload).
+- **`CoachLocalPrompts`:** schema plano, `allowedPaces` tipado no payload, `stopWhenJsonComplete = false` (o cancelamento nativo corria com a conversa seguinte no S24U).
+- **Eval:** `structured` combinado e `gateScope` no `l4-summary.json`; captura de raw em fallback (debug-only); comando estruturado só com R01–R10 + A01–A10.
+- **Estabilidade:** uma execução intermediária travou no callback nativo depois de repetidos `LiteRtLmJniException`; o `force-stop` não liberou o estado da GPU, então o S24U foi reiniciado (dados do app e modelo preservados). O eval final rodou sem falhas nativas.
+
+### Medição no S24 Ultra (09/12/2026)
+
+| Suíte | Executados | Válidos | Fallback | Falha | Números inventados |
+|---|---|---|---|---|---|
+| F1d (R01–R10) | 10 | **10** | 0 | 0 | 0 |
+| F2d (A01–A10) | 10 | **10** | 0 | 0 | 0 |
+| **ANALYSIS+APPLY** | **20** | **20** | **0** | **0** | **0** |
+
+- **Gate estruturado:** `structured.gate = true`, `gateScope = structured`; as suítes F1d/F2d aparecem com `gate: false` no JSON porque cada recorte tem só 10 linhas e o limiar histórico é 20 por suíte — o gate combinado é o critério desta medição.
+- **Latência:** F1d 8,4–31,0 s (R08 com reparo de pace), F2d 10,7–16,0 s; máximo 31,0 s << 120 s. Warmup 4.588 ms.
+- **Modelo/backend:** Gemma 4 E2B genérico (`gemma4-e2b-it`, 2.588.147.712 B) no GPU; `totalMs` 285.004 (4m45s).
+- **Bateria/temperatura/RAM:** 75→75%; 34,2→34,9 °C; 4,58→3,76 GB livres; sem OOM.
+- **Números inventados passando: 0.** Todo PASS passou pelo `CoachResponseValidator` e pela checagem independente de números.
+- **Registro no aparelho:** `filesDir/coach-eval/l4-summary.json` (com `structured`), `f1d-results.md`, `f2d-results.md`; iterações preservadas em `l4-summary-flat-v1.json`, `l4-summary-flat-v2.json`, `l4-summary-structured-19of20.json` e `l4-summary-20of20-prefinal.json`. O `l4-summary.json` final foi regravado com o APK definitivo (20/20).
+
+### Testes e gates
+
+- Testes novos/ajustados: contrato/fingerprint, `CoachLocalPromptsTest` (`factUsed`/`allowedPaces`), `CoachLocalAnalysisAdapterTest` (campos, pace, `quilómetro`, safety), `LiteRtCoachApiTest` (reparo, seed, timeout, pace) e harness de eval.
+- Gates finais: `check --no-parallel` + `spotlessCheck` + `:app:assembleRelease` verdes (5m08s no total, inclui `:app:koverVerify`/`:app:lint`/`:app:test`); `:app:assembleDebug` verde; release 110.693.160 B sem dependência de debug. APK de validação com `-PcoachLocalRouting=true` gerado à parte; default do código/release continua off.
+- Release sem dependência de debug; harness/eval em `src/debug`; sem modelo, payload ou dados reais no diff.
+
+### Pendente
+
+- **Default/download do E2B:** decidir se o app oferece o E2B (2,59 GB) como LARGE explícito; o 1B continua o default baixável.
+- **Flag:** avaliar `-PcoachLocalRouting=true` em APK de validação com E2B selecionado + switch; o default do código/release continua off.
+- **L5:** consentimento/licença, badge “Respondido no aparelho”, TalkBack/200% e export/delete.
+- **RNF-01:** reavaliar release/R8 ou CPU-only; o delta arm64 do LiteRT continua acima de 15 MB.
+
+### Próximo
+
+1. Usuário 0 valida o APK de validação com a flag ligada e E2B selecionado.
+2. L5: privacidade, badge, TalkBack/200% e export/delete.
 
 ## Sessão 2026-12-09 — IA local L4: análise estruturada, contrato compartilhado e eval
 
@@ -37,7 +90,7 @@
 
 ### Pendente
 
-- **Qualidade estruturada:** 5/20 (ANALYSIS+APPLY) ainda é baixo. Próximo passo medido: passe único mais simples (factsUsed primeiro + 3 seções curtas) ou geração em dois passes; só ligar a flag se o estruturado puro subir e o eval repetir 0 número inventado.
+- ~~**Qualidade estruturada:** 5/20 (ANALYSIS+APPLY) ainda é baixo. Próximo passo medido: passe único mais simples (factsUsed primeiro + 3 seções curtas) ou geração em dois passes; só ligar a flag se o estruturado puro subir e o eval repetir 0 número inventado.~~ — resolvido na sessão L4.1 acima (20/20, 0 número inventado; flag ainda default off).
 - **Default/download:** decidir se o app oferece E2B no LARGE (2,59 GB) com seleção explícita e licença Apache-2.0; hoje o default continua o 1B.
 - L5: privacidade/badge/TalkBack/export-delete e o 200% (fora do escopo desta sessão por pedido do usuário).
 - RNF-01: reavaliar release/R8 ou CPU-only; o delta arm64 do LiteRT continua acima de 15 MB.
