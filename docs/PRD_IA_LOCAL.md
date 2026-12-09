@@ -1,10 +1,11 @@
 # PRD — IA Local no Aparelho (Coach offline)
 
-**Versão:** 0.6 · **Data:** 09/12/2026 · **Status:** **L0 executado — Nano indisponível no S24U; LiteRT é o caminho.** L1, L3, L4 e L4.1 implementados
+**Versão:** 0.7 · **Data:** 09/12/2026 · **Status:** **L0 executado — Nano indisponível no S24U; LiteRT é o caminho.** L1, L3, L4 e L4.1 implementados
 (roteamento/capability, LiteRT-LM, download + tela + Room v27, `core:coach-contract`, análise
 estruturada, projeção plana e eval 30+30/20 no S24U). O estruturado puro (ANALYSIS+APPLY)
-fechou **20/20, 0 número inventado**; a flag continua default off até o APK de validação e a
-decisão de default do L5; o E2B é o candidato LARGE, não o default.
+fechou **20/20, 0 número inventado**. O L5 parcial entregou escolha de modelo, “Dados e
+serviços”, badge de procedência e privacidade; acessibilidade segue adiada por decisão do
+usuário 0. A flag continua default off até o APK de validação e a decisão de default.
 **Auditoria:** `docs/AUDITORIA_IA_LOCAL.md` — ledger de alegações (M/P/S/I), tensões,
 experimentos de falsificação e critérios de veredito.
 **Escopo:** `core:model`, `core:domain`, `core:data`, `core:coach-contract`, `app/coach`,
@@ -350,10 +351,14 @@ object CoachResponseSchemas {
 ```kotlin
 interface CoachModelStore {
     val state: StateFlow<CoachModelState>       // Checking/Downloading/Installed/…
+    fun selectedModel(): CoachModel
+    fun chooseModel(model: CoachModel)
     suspend fun installed(): CoachModelInfo?
+    suspend fun installed(model: CoachModel): CoachModelInfo?
     suspend fun refresh()                       // disco + WorkManager
     suspend fun download(model: CoachModel = CoachModelCatalog.default): Boolean
-    suspend fun delete()
+    suspend fun delete()                        // reset: todos os modelos
+    suspend fun delete(model: CoachModel)       // só o escolhido
     fun cancelDownload()
     fun freeBytes(): Long
 }
@@ -372,7 +377,14 @@ data class CoachModelInfo(
 - Download: WorkManager + `HttpURLConnection` com `Range` (retomável), Wi-Fi por padrão,
   espaço livre ≥ `bytes × 1,5`, verificação SHA-256, progresso notificável.
 - Licença: aceite explícito antes do download; texto da licença acessível depois.
-- `delete()` libera espaço e volta o tier para `NANO`/`OFF`/proxy.
+- `delete(model)` libera o modelo escolhido e preserva o outro, se instalado;
+  `delete()` (reset) remove todos. O tier volta a `NANO`/`OFF`/proxy quando
+  não sobra modelo.
+- **Escolha no L5 (09/12/2026):** a tela Dados e serviços → Coach offline lista
+  **Gemma 3 1B** (584 MB, Termos do Gemma; conversa/explicação/revisão) e
+  **Gemma 4 E2B** (2,59 GB, Apache-2.0; também análise estruturada/APPLY), com
+  tamanho, licença, status de instalação e aviso de que o E2B usa mais espaço,
+  bateria e memória. A seleção é persistida; baixar um modelo não apaga o outro.
 - Nunca incluir pesos no APK; nunca usar `fallbackToDestructiveMigration`.
 
 #### Modelo escolhido no L3 (09/12/2026)
@@ -413,7 +425,9 @@ local. O 1B não sustenta o contrato estruturado (seções vazias/loops no L4).
   `transport TEXT NULL` e `model TEXT NULL` (migração 26→27) para auditoria na UI.
 - Log permitido: `transport`, `model`, `status`, `latencyMs`, `chars`, `valid`.
   **Nunca** payload, texto do atleta, nome, GPS ou timestamps exatos.
-- Badge de procedência no card: “Respondido no aparelho (sem envio nesta resposta — verificado no L3)” / “Respondido na nuvem”.
+- Badge de procedência implementado no L5: `CoachProvenance` (`local`/`proxy` + modelo local)
+  é gravado em `chat_turns.transport/model` e exibido como “No aparelho · <modelo>”/“Na nuvem”;
+  turno legado sem proveniência não mostra selo.
 
 ---
 
@@ -623,11 +637,16 @@ warmup 4,6 s; `totalMs` 285,0 s; bateria 75→75%, 34,2→34,9 °C,
 e `gateScope: structured`. A flag continua **default off**; o próximo
 passo é o APK de validação com E2B + switch e a decisão de default no L5.
 
-### L5 — Privacidade e polimento (1 sessão)
+### L5 — Privacidade e polimento · **parcial em 09/12/2026 (sem acessibilidade)**
 
-- Copy/consentimento do modo local; Data Safety.
-- Badge de procedência nos cards; TalkBack; 200%; goldens.
-- Export/delete e texto de “apagar modelo”.
+- **Entregue:** escolha de modelo (Gemma 3 1B × Gemma 4 E2B) com tamanho,
+  licença, capacidade e status; apagar por modelo; entrada “Dados e serviços”
+  no Perfil; badge real de procedência (`local`/`proxy`) nos cards e no
+  histórico; `docs/PRIVACY.md`; copy de export/delete/reset incluindo o modelo;
+  licença por modelo.
+- **Pendente (acessibilidade, por decisão do usuário 0):** TalkBack/200% e
+  goldens de acessibilidade.
+- **Pendente:** validar a flag em APK com E2B + switch e decidir o default.
 - `PROGRESS.md`, `ROADMAP.md`, `ARCHITECTURE.md`, ADR 0084.
 
 ---

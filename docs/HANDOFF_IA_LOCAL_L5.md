@@ -1,12 +1,14 @@
 # HANDOFF — IA local L5 (privacidade/polimento)
 
-**Estado:** L4.1 implementado e medido em 09/12/2026 — estruturado puro (ANALYSIS+APPLY)
+**Estado:** L4.1 fechado e L5 parcial entregue em 09/12/2026 — estruturado puro
 **20/20 válidos, 0 fallback, 0 falha, 0 número inventado**, `structured.gate: true`.
-Commits desta sessão: `ede68bf1` (`feat(coach): elevar a análise estruturada local do L4.1`) +
-`docs(coach): registrar medição e handoff do L4.1` (branch `dev`).
-**Aparelho:** S24U; Gemma 3 1B (default) e Gemma 4 E2B genérico (eval) instalados.
-**Próxima fatia:** L5 (privacidade/badge/TalkBack/export-delete) e decisão de
-default/download do E2B; avaliar `-PcoachLocalRouting=true` em APK de validação.
+**L5 parcial:** escolha de modelo (1B/E2B), “Dados e serviços”, badge de procedência,
+`docs/PRIVACY.md` e export/delete por modelo. **Acessibilidade adiada por decisão
+do usuário 0.** Commits desta sessão: `ede68bf1` + `2a4cb4d3` (L4.1) e
+`c5a0d88a` (L5 parcial) + o commit de docs desta entrega (branch `dev`).
+**Aparelho:** S24U; Gemma 3 1B (default) e Gemma 4 E2B genérico instalados.
+**Próxima fatia:** validar `-PcoachLocalRouting=true` em APK com E2B + switch,
+decidir o default do E2B e fechar RNF-01; acessibilidade só com novo aval.
 
 ---
 
@@ -29,6 +31,15 @@ default/download do E2B; avaliar `-PcoachLocalRouting=true` em APK de validaçã
   extenso (`6 minutos`, `quilômetro`/`quilómetro`) são normalizados **só** quando o
   valor exato está nos fatos; nunca há invenção/arredondamento. Falha nativa do sampler
   ganha retry com seed 43 (primeira tentativa seed 42).
+- **L5 parcial — escolha e procedência:** a tela “Dados e serviços → Coach offline”
+  lista **Gemma 3 1B** (584 MB, Termos do Gemma; conversa/explicação/revisão) e
+  **Gemma 4 E2B** (2,6 GB, Apache-2.0; análise estruturada/APPLY em aparelhos com
+  10 GB+ de RAM), com tamanho, licença, status e apagar por modelo. O Perfil agora
+  aponta “Dados, clima e Coach offline”/“Gerenciar dados e serviços”. `CoachProvenance`
+  é carimbado pelo `RoutingCoachApi` (`local`/`proxy` + modelo local), propagado pelo
+  validador e gravado em `chat_turns.transport/model`; os cards e o histórico mostram
+  “No aparelho · <modelo>”/“Na nuvem”. `docs/PRIVACY.md` documenta os fluxos e o
+  Data Safety. TalkBack/200% **não** foram tocados (decisão do usuário 0).
 - **LiteRT/L4:** `ResponseFormat.json`, payload compacto, temperature 0, repetition/
   no-repeat, `ThinkingConfig(enableThinking = false)`, modelo real no log, métricas
   TTFT/prefill/decode/contexto. A análise plana não usa parada antecipada: no S24U o
@@ -60,13 +71,14 @@ default/download do E2B; avaliar `-PcoachLocalRouting=true` em APK de validaçã
 
 ## 2. O que resta
 
-1. **Default/download do E2B:** decidir se o app oferece o E2B (2,59 GB) como LARGE
-   explícito, com seleção e licença; o 1B continua o default baixável.
-2. **Flag em APK de validação:** `assembleDebug -PcoachLocalRouting=true`, com E2B
+1. **Flag em APK de validação:** `assembleDebug -PcoachLocalRouting=true`, com E2B
    selecionado + switch ligado, e validação manual no S24U (o default do código/release
    continua off até a decisão de produto).
-3. **L5:** consentimento/licença, Data Safety, badge “Respondido no aparelho”,
-   TalkBack/200%, export/delete e textos de “apagar modelo”.
+2. **Default do E2B:** decidir se o app baixa/recomenda o E2B automaticamente ou mantém
+   o 1B como default e o E2B como escolha explícita na tela (o picker já existe).
+3. **Acessibilidade:** TalkBack/200% e goldens de acessibilidade só com novo aval do
+   usuário 0; o restante do L5 (privacidade, badge, export/delete, escolha de modelo)
+   está entregue.
 4. **RNF-01:** reavaliar release/R8 ou CPU-only; o delta arm64 do LiteRT continua
    acima de 15 MB (desvio registrado).
 
@@ -92,8 +104,8 @@ adb exec-out run-as com.meucoach.app cat files/coach-eval/l4-summary.json
 ```
 
 O E2B é selecionado pelo harness (`FileCoachModelStore.selectModel`); o app normal
-continua no 1B. “Apagar modelo” na tela de Dados apaga `coach/models` inteiro
-(inclui o E2B): não usar antes do próximo eval. O eval estruturado leva ~4 min no
+continua no 1B. “Apagar modelo” remove só o modelo escolhido; “Apagar tudo” remove
+todos os modelos. O harness restaura o default ao final do eval. O eval estruturado leva ~4 min no
 GPU; se o app travar no warmup nativo após muitos erros, force-stop costuma resolver;
 reboot só com autorização do usuário 0.
 
@@ -113,11 +125,14 @@ reboot só com autorização do usuário 0.
 
 ## 5. Definition of Done da próxima sessão (L5)
 
-- [ ] Decisão registrada sobre default/download do E2B (catálogo/UI/licença).
+- [x] L5 parcial: escolha de modelo (1B/E2B), “Dados e serviços”, badge de
+      procedência, `docs/PRIVACY.md` e export/delete por modelo.
+- [ ] Decisão registrada sobre o default do E2B (1B continua o default; E2B é
+      escolha explícita no picker).
 - [ ] APK de validação com `-PcoachLocalRouting=true` medido no S24U (E2B + switch);
       default do código/release continua off.
-- [ ] L5: consentimento/licença, Data Safety, badge de procedência, TalkBack/200%,
-      export/delete e “apagar modelo”.
+- [ ] Acessibilidade (TalkBack/200%) só com novo aval do usuário 0.
+- [ ] RNF-01: release/R8 ou CPU-only; delta arm64 ≤ 15 MB ou desvio reavaliado.
 - [ ] `check`, `spotlessCheck`, `koverVerify`, `assembleDebug`/`assembleRelease` verdes;
       release sem dependência de debug.
 - [ ] Docs atualizados (`PROGRESS.md`, `ROADMAP.md`, `PRD_IA_LOCAL.md` §10/L5,
@@ -127,19 +142,19 @@ reboot só com autorização do usuário 0.
 ## 6. Prompt para a próxima sessão
 
 > Você é o engenheiro do MeuCoach (Android nativo, Kotlin, local-first). Continue a IA
-> local depois do L4.1, commitado e publicado nesta sessão (branch `dev`; handoff em
+> local depois do L4.1 e do L5 parcial (branch `dev`; handoff em
 > `docs/HANDOFF_IA_LOCAL_L5.md`). Leia, nesta ordem: `AGENTS.md`,
-> `docs/HANDOFF_IA_LOCAL_L5.md`, `docs/PROGRESS.md` (sessão L4.1), `docs/PRD_IA_LOCAL.md`
-> §6.3/6.4/6.5/10/11, `docs/adr/0084-ia-local-coach.md`,
-> `core/coach-contract/src/main/kotlin/.../CoachSystemPrompts.kt`,
-> `.../CoachResponseSchemas.kt`,
-> `app/.../coach/litert/{CoachLocalPrompts,CoachLocalAnalysisAdapter,LiteRtCoachApi,LiteRtLocalEngine}.kt`,
-> `app/src/debug/.../ui/coach/eval/{CoachF1dEvalSuite,CoachF2dEvalSuite}.kt` e o
-> `LiteRtEvalActivity`. O S24U está conectado; o Gemma 3 1B é o default e o Gemma 4 E2B
-> genérico está instalado. O estruturado puro fechou 20/20 com 0 número inventado e
-> `structured.gate: true`; a flag `-PcoachLocalRouting` continua default off.
-> Tarefa: L5 — decidir default/download do E2B, montar e validar o APK com a flag ligada
-> (E2B + switch), implementar privacidade/badge/TalkBack/200%/export-delete e fechar os
-> gates. Não use dados reais, não commite modelo/payload, não baixe a cobertura e não
-> altere o validador/motor. Feche com `check`, `spotlessCheck`, `assembleRelease`, eval
-> registrado no aparelho e commits Conventional Commits.
+> `docs/HANDOFF_IA_LOCAL_L5.md`, `docs/PROGRESS.md` (sessões L4.1/L5 parcial),
+> `docs/PRD_IA_LOCAL.md` §6.3/6.4/6.5/10/11, `docs/adr/0084-ia-local-coach.md`,
+> `app/.../ui/data/coach/{CoachOfflineScreen,CoachOfflineViewModel}.kt`,
+> `app/.../coach/{CoachModelCatalog,FileCoachModelStore}.kt`,
+> `app/.../ui/coach/CoachProvenanceBadge.kt`, `docs/PRIVACY.md` e o harness
+> `LiteRtEvalActivity`. O S24U está conectado; o app foi instalado com token. O
+> estruturado puro fechou 20/20 com 0 número inventado e `structured.gate: true`; a
+> escolha 1B/E2B, o badge de procedência e o L5 de privacidade/export-delete estão
+> entregues; a flag `-PcoachLocalRouting` continua default off.
+> Tarefa: validar o APK com a flag ligada (E2B + switch) e decidir o default do E2B;
+> fechar RNF-01. **Não trate acessibilidade** (TalkBack/200%) sem novo aval do usuário 0.
+> Não refaça o picker/badge; não use dados reais, não commite modelo/payload, não baixe
+> a cobertura e não altere o validador/motor. Feche com `check`, `spotlessCheck`,
+> `assembleRelease`, eval/validação registrada no aparelho e commits Conventional Commits.

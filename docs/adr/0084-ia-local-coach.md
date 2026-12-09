@@ -1,7 +1,7 @@
 # ADR 0084 — IA local no aparelho (Coach offline)
 
-**Status:** Aceito em 09/12/2026; L4 medido e L4.1 fechado em 09/12/2026
-(estruturado 20/20, 0 número inventado; a flag continua default off).
+**Status:** Aceito em 09/12/2026; L4 medido, L4.1 fechado e L5 parcial entregue
+(estruturado 20/20, 0 número inventado; acessibilidade adiada; a flag continua default off).
 **Data:** 2026-12-09
 **Escopo:** `core:domain/coach`, `core:data/coach`, `core:coach-contract`, `app/coach`, `app/ui/coach`,
 `app/ui/data`, `infra/coach-proxy` (prompts compartilhados) e o harness de eval. Sem schema novo
@@ -42,9 +42,9 @@ não pagar token por usuário, começando pelo **probe do Gemini Nano/AICore no 
 | D10 | Prompts e JSON Schema em `core:coach-contract` (JVM puro) | **implementado no L4; projeção local plana no L4.1** |
 | D11 | `factsUsed` como enum dinâmico dos IDs do turno | **provado com E2B no L4**; o 1B não sustenta o contrato e segue no proxy |
 | D12 | Validador e motor **inalterados** (ADR 0078) | manter |
-| D13 | Cache/auditoria com `transport+model+version` | manter |
+| D13 | Cache/auditoria com `transport+model+version` | **implementado no L5 parcial** (`transport`/`model` gravados e selo na UI) |
 | D14 | Sem IA local para `REPLAN_SUGGEST` | manter |
-| D15 | Badge "Respondido no aparelho (sem envio nesta resposta — verificado no L3)" | ajustar (condição; badge no L5) |
+| D15 | Badge "Respondido no aparelho (sem envio nesta resposta — verificado no L3)" | **implementado no L5 parcial** (No aparelho/Na nuvem); acessibilidade adiada |
 
 Regras de roteamento (§6.3 do PRD v0.2): `NANO` faz análise só se `countTokens ≤ limit`;
 `RUN_ANALYSIS`/`APPLY` no Nano só se couber; `REVIEW`/`REPLAN_SUGGEST` seguem no proxy;
@@ -153,7 +153,10 @@ falha local não consome tentativa do proxy; uma inferência por vez; cancela ao
   (`factUsed` único + 3 campos fixos), `allowedPaces`, reparo e retry de seed;
   eval estruturado 20/20, 0 número inventado; parser/validador/motor intactos.
   Flag default off; decisão de default no L5.
-- **L5 — Privacidade/polimento:** consentimento/licença, Data Safety, TalkBack/200%, export/delete.
+- **L5 — Privacidade/polimento · parcial em 09/12/2026:** escolha entre Gemma 3 1B e
+  Gemma 4 E2B, “Dados e serviços”, badge de procedência (`local`/`proxy`) nos cards e
+  histórico, `docs/PRIVACY.md`, export/delete por modelo. **Acessibilidade
+  (TalkBack/200%) adiada por decisão do usuário 0.**
 
 Cada fatia: `assembleDebug` + `check` + `spotlessCheck` + `koverVerify` verdes; release sem
 dependência de debug; nenhum dado real no diff; fallback determinístico validado no aparelho.
@@ -192,6 +195,12 @@ dependência de debug; nenhum dado real no diff; fallback determinístico valida
   ao tentar um segundo ID. **Eval estruturado (S24U, E2B no GPU):** 20/20 válidos
   (F1d 10/10, F2d 10/10), 0 fallback/0 falha, 0 número inventado,
   `structured.gate: true`; máximos 31,0 s/16,0 s; sem OOM. Flag continua default off.
+- **L5 parcial (09/12/2026):** escolha de modelo (1B × E2B) com tamanho/licença/
+  capacidade, apagar por modelo; Perfil → “Dados e serviços”; `CoachProvenance`
+  carimbado pelo `RoutingCoachApi`, propagado pelo validador e gravado em
+  `chat_turns.transport/model`; selo “No aparelho · <modelo>”/“Na nuvem” nos
+  cards e no histórico; `docs/PRIVACY.md` e copy de export/delete/reset.
+  Acessibilidade adiada por decisão do usuário 0.
 - Auditoria: `docs/AUDITORIA_IA_LOCAL.md` — C-01..C-45 com fonte/data de acesso; T1–T10 mitigadas;
   S-claims sem fonte primária removidas da decisão.
 - Fontes primárias (acesso 09/12/2026): ML Kit GenAI + Prompt get-started + Structured Output;

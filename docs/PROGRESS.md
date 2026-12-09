@@ -1,6 +1,6 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 09/12/2026 (L4.1: projeção plana, `factUsed` único e eval estruturado 20/20 no S24U, 0 número inventado; flag continua default off)
+**Atualizado:** 09/12/2026 (L4.1: estruturado 20/20 no S24U; L5 parcial: escolha 1B/E2B, “Dados e serviços”, badge de procedência e privacidade/export-delete; flag continua default off)
 
 ## Sessão 2026-12-09 — IA local L4.1: qualidade estruturada (projeção plana, `factUsed` único e reparo)
 
@@ -54,6 +54,33 @@
 
 1. Usuário 0 valida o APK de validação com a flag ligada e E2B selecionado.
 2. L5: privacidade, badge, TalkBack/200% e export/delete.
+
+## Sessão 2026-12-09 — IA local L5 parcial: escolha de modelo, “Dados e serviços” e procedência
+
+**Objetivo:** entregar o L5 sem acessibilidade — escolha explícita do modelo offline, revisão da entrada de dados no Perfil, badge real de procedência e privacidade/export-delete.
+
+### Concluído
+
+- **Escolha de modelo:** a tela **Dados e serviços → Coach offline (beta)** lista **Gemma 3 1B** (584 MB, Termos do Gemma; conversa/explicação/revisão) e **Gemma 4 E2B** (2,6 GB, Apache-2.0; análise estruturada/APPLY em aparelhos com 10 GB+ de RAM), com tamanho, licença, status de instalação e aviso de custo. A seleção é persistida; trocar de modelo não baixa nem apaga o outro; o download bloqueia a troca até terminar.
+- **Apagar por modelo:** `CoachModelStore.delete(model)` remove só o modelo escolhido e preserva o outro; o reset (`delete()`) remove todos. A tela mantém a seleção e mostra o estado “não instalado” com opção de baixar de novo.
+- **Entrada no Perfil:** “Seus dados, sob seu controle / Exportar ou apagar dados” virou **“Dados, clima e Coach offline / Gerenciar dados e serviços”**; a tela de dados ganhou o título **“Dados e serviços”** e explica que ali ficam clima, modelo offline e backup.
+- **Procedência real:** `CoachProvenance` é carimbado pelo `RoutingCoachApi` (`local`/`proxy`, com o id do modelo local), propagado pelo `CoachResponseValidator`, gravado em `chat_turns.transport/model` por `CoachMemoryRepository` e exibido como selo “No aparelho · <modelo>”/“Na nuvem” nos cards de explicação/revisão/análise/apply, nas bolhas e no histórico. Turno legado sem proveniência não mostra selo.
+- **Privacidade/export-delete:** `docs/PRIVACY.md` documenta o que fica no aparelho, o que sai (proxy, Open-Meteo, download), o modelo e o Data Safety; o card de exportação diz que o modelo não entra no backup; “Apagar tudo” inclui o modelo; o texto de apagar modelo explica que o outro instalado continua.
+- **Testes/goldens:** `CoachOfflineViewModelTest`/`CoachOfflineScreenTest` (picker, licença por modelo, bloqueio durante download, apagar por modelo), `FileCoachModelStoreTest` (seleção, `installed(model)`, `delete(model)`), `RoutingCoachApiTest`/`CoachMemoryRepositoryTest`/`CoachProvenanceBadgeTest` (carimbo, round-trip, selo) e `ProfileScreenTest`. Goldens de `coach-offline-*`, `data-management-*` e `profile-health-*` regravados; sem alteração de acessibilidade.
+- **Gates:** `:app:testDebugUnitTest` (2m33s), `:app:detekt`, `spotlessCheck`, `:app:verifyRoborazziDebug` focado (Coach offline/Perfil/Dados) verdes; `check --no-parallel` + `:app:assembleRelease` verdes (5m40s no total); release 110.742.312 B.
+
+### Pendente
+
+- **Flag/validação:** construir o APK com `-PcoachLocalRouting=true`, selecionar E2B + switch e validar no S24U; a flag continua default off.
+- **Default do E2B:** decidir se o app baixa/recomenda o E2B automaticamente; hoje o 1B é o default e o E2B é escolha explícita.
+- **Acessibilidade:** TalkBack/200% e goldens de acessibilidade adiados por decisão do usuário 0.
+- **RNF-01:** reavaliar release/R8 ou CPU-only; delta arm64 do LiteRT > 15 MB.
+
+### Próximo
+
+1. Validar a flag com E2B + switch no S24U e registrar o resultado.
+2. Fechar RNF-01 ou registrar a decisão de manter o desvio.
+3. Acessibilidade só com novo aval do usuário 0.
 
 ## Sessão 2026-12-09 — IA local L4: análise estruturada, contrato compartilhado e eval
 
