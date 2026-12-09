@@ -92,7 +92,7 @@ abstract class MeuCoachDatabase : RoomDatabase() {
     abstract fun weatherSnapshotDao(): WeatherSnapshotDao
 
     companion object {
-        const val VERSION = 26
+        const val VERSION = 27
         const val NAME = "meucoach.db"
 
         /**
@@ -874,6 +874,18 @@ abstract class MeuCoachDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Version 27 adds provenance to the Coach memory (ADR 0084 D13).
+         * Both columns are nullable and additive: legacy turns keep `NULL`
+         * and the migration never invents a transport or model.
+         */
+        val MIGRATION_26_27 = object : Migration(26, 27) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `chat_turns` ADD COLUMN `transport` TEXT")
+                db.execSQL("ALTER TABLE `chat_turns` ADD COLUMN `model` TEXT")
+            }
+        }
+
         fun create(context: Context): MeuCoachDatabase = Room
             .databaseBuilder(context, MeuCoachDatabase::class.java, NAME)
             .addMigrations(
@@ -902,6 +914,7 @@ abstract class MeuCoachDatabase : RoomDatabase() {
                 MIGRATION_23_24,
                 MIGRATION_24_25,
                 MIGRATION_25_26,
+                MIGRATION_26_27,
             )
             .build()
     }

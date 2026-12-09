@@ -152,7 +152,7 @@ class DataManagementScreenTest {
             onEditProfile = { editProfile = true },
         )
 
-        compose.onNodeWithTag("data-management-list").performScrollToNode(hasText("Clima local (Open-Meteo)"))
+        compose.onNodeWithTag("data-management-list").performScrollToNode(hasTestTag("data-weather-city-cta"))
         compose.onNodeWithTag("data-weather-toggle").assertIsNotEnabled()
         compose.onNodeWithTag("data-weather-city-cta").performClick()
 
@@ -174,12 +174,28 @@ class DataManagementScreenTest {
         )
 
         compose.onNodeWithTag("data-management-list")
-            .performScrollToNode(hasText("Dados do tempo por Open-Meteo.com (CC BY 4.0)"))
+            .performScrollToNode(hasTestTag("data-weather-license"))
         compose.onNodeWithText("Dados do tempo por Open-Meteo.com (CC BY 4.0)").assertIsDisplayed()
         compose.onNodeWithTag("data-weather-license").assertIsDisplayed()
+        compose.onNodeWithTag("data-management-list").performScrollToNode(hasTestTag("data-weather-guide"))
         compose.onNodeWithTag("data-weather-guide").performClick()
 
         assertThat(openGuide).isTrue()
+    }
+
+    @Test
+    fun `opens the offline coach settings from data`() {
+        var opened = false
+        setContent(
+            state = DataManagementUiState(),
+            onExport = {},
+            onDeleteAll = {},
+            onOpenCoachOffline = { opened = true },
+        )
+
+        compose.onNodeWithTag("data-coach-offline").performClick()
+
+        assertThat(opened).isTrue()
     }
 
     @Test
@@ -197,6 +213,7 @@ class DataManagementScreenTest {
         onToggleWeather: (Boolean) -> Unit = {},
         onEditProfile: () -> Unit = {},
         onOpenGuide: () -> Unit = {},
+        onOpenCoachOffline: () -> Unit = {},
     ) {
         compose.setContent {
             McTheme(darkTheme = true) {
@@ -211,6 +228,7 @@ class DataManagementScreenTest {
                     onToggleWeather = onToggleWeather,
                     onEditProfile = onEditProfile,
                     onOpenGuide = onOpenGuide,
+                    onOpenCoachOffline = onOpenCoachOffline,
                 )
             }
         }

@@ -9,6 +9,12 @@ import androidx.work.WorkManager
 import androidx.work.Worker
 import androidx.work.WorkerParameters
 import androidx.work.testing.WorkManagerTestInitHelper
+import com.meucoach.app.coach.CoachDownloadProgress
+import com.meucoach.app.coach.CoachDownloadScheduler
+import com.meucoach.app.coach.CoachLocalRuntime
+import com.meucoach.app.coach.CoachLocalSettings
+import com.meucoach.app.coach.CoachModel
+import com.meucoach.app.coach.FileCoachModelStore
 import com.meucoach.app.firstrun.FirstRunMetricsStore
 import com.meucoach.app.firstrun.FirstRunTipStore
 import com.meucoach.app.health.HealthSyncCoordinator
@@ -109,6 +115,17 @@ class DataResetCoordinatorTest {
     private lateinit var healthSync: HealthSyncCoordinator
     private lateinit var weatherOptIn: WeatherOptInStore
     private lateinit var treadmillHeatOverride: TreadmillHeatOverrideStore
+    private lateinit var coachModelStore: FileCoachModelStore
+    private lateinit var coachLocalSettings: CoachLocalSettings
+    private val coachLocalRuntime = object : CoachLocalRuntime {
+        var closed = false
+
+        override suspend fun warmUp() = Unit
+
+        override fun close() {
+            closed = true
+        }
+    }
     private lateinit var coordinator: DataResetCoordinator
     private val clock = Clock.fixed(Instant.parse("2026-11-06T12:00:00Z"), ZoneOffset.UTC)
 
@@ -159,6 +176,8 @@ class DataResetCoordinatorTest {
                 context,
                 "reset-level-${System.nanoTime()}",
             )
+        coachModelStore = FileCoachModelStore(context, NoopDownloadScheduler)
+        coachLocalSettings = CoachLocalSettings(context).apply { reset() }
         userData = UserDataRepository(database, healthStore, clock)
         val source = FakeSource()
         healthSync = HealthSyncCoordinator(
@@ -203,6 +222,9 @@ class DataResetCoordinatorTest {
             storyNotifier = StoryNotifier(context),
             weatherOptIn = weatherOptIn,
             treadmillHeatOverride = treadmillHeatOverride,
+            coachModelStore = coachModelStore,
+            coachLocalRuntime = coachLocalRuntime,
+            coachLocalSettings = coachLocalSettings,
         )
         clearStores()
     }
@@ -216,6 +238,7 @@ class DataResetCoordinatorTest {
     @Test
     fun `reset rotates the epoch and clears database, files and preferences`(): Unit = runBlocking {
         seedEverything()
+        File(context.filesDir, FileCoachModelStore.MODEL_ROOT).mkdirs()
         treadmillHeatOverride.setTreadmill(LocalDate.of(2026, 11, 5), true)
         val oldEpoch = epochStore.current()
 
@@ -231,6 +254,8 @@ class DataResetCoordinatorTest {
         assertThat(File(context.filesDir, "imports").exists()).isFalse()
         assertThat(File(context.filesDir, "profile").exists()).isFalse()
         assertThat(File(context.cacheDir, "stories").exists()).isFalse()
+        assertThat(File(context.filesDir, FileCoachModelStore.MODEL_ROOT).exists()).isFalse()
+        assertThat(coachLocalRuntime.closed).isTrue()
         assertThat(tutorial.isIntroDone()).isFalse()
         assertThat(firstRunTips.isShown("first-import")).isFalse()
         assertThat(importedRunPrompts.pending.value).isEmpty()
@@ -328,6 +353,9 @@ class DataResetCoordinatorTest {
             storyNotifier = StoryNotifier(context),
             weatherOptIn = weatherOptIn,
             treadmillHeatOverride = treadmillHeatOverride,
+            coachModelStore = coachModelStore,
+            coachLocalRuntime = coachLocalRuntime,
+            coachLocalSettings = coachLocalSettings,
         )
 
         val result = failing.reset()
@@ -465,4 +493,12 @@ class DataResetCoordinatorTest {
 
 private class ResetTestWorker(appContext: Context, params: WorkerParameters) : Worker(appContext, params) {
     override fun doWork(): Result = Result.success()
+}
+
+private object NoopDownloadScheduler : CoachDownloadScheduler {
+    override fun enqueue(model: CoachModel) = Unit
+
+    override suspend fun activeDownload(model: CoachModel): CoachDownloadProgress? = null
+
+    override fun cancel() = Unit
 }

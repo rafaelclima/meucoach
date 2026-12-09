@@ -40,7 +40,7 @@ class MeuCoachDatabaseMigrationTest {
         )
 
     @Test
-    fun `migration from 1 to 26 adds soft delete, alternates, profile and check-ins without losing data`() {
+    fun `migration from 1 to 27 adds soft delete, alternates, profile and check-ins without losing data`() {
         runBlocking {
             helper
                 .createDatabase(databaseName, 1)
@@ -79,6 +79,7 @@ class MeuCoachDatabaseMigrationTest {
                         MeuCoachDatabase.MIGRATION_23_24,
                         MeuCoachDatabase.MIGRATION_24_25,
                         MeuCoachDatabase.MIGRATION_25_26,
+                        MeuCoachDatabase.MIGRATION_26_27,
                     )
                     .allowMainThreadQueries()
                     .build()
@@ -88,7 +89,7 @@ class MeuCoachDatabaseMigrationTest {
                 assertThat(activity).isNotNull()
                 assertThat(activity?.deletedAt).isNull()
                 assertThat(activity?.distanceM).isEqualTo(5_000.0)
-                assertThat(migrated.openHelper.writableDatabase.version).isEqualTo(26)
+                assertThat(migrated.openHelper.writableDatabase.version).isEqualTo(27)
                 assertThat(migrated.profileDao().get()).isNull()
 
                 assertThat(migrated.activityDao().softDelete("legacy", 99L)).isEqualTo(1)
@@ -104,7 +105,7 @@ class MeuCoachDatabaseMigrationTest {
     }
 
     @Test
-    fun `migration from 2 to 26 creates alternates, profile and check-ins without losing data`() {
+    fun `migration from 2 to 27 creates alternates, profile and check-ins without losing data`() {
         runBlocking {
             helper
                 .createDatabase(databaseName, 2)
@@ -142,6 +143,7 @@ class MeuCoachDatabaseMigrationTest {
                         MeuCoachDatabase.MIGRATION_23_24,
                         MeuCoachDatabase.MIGRATION_24_25,
                         MeuCoachDatabase.MIGRATION_25_26,
+                        MeuCoachDatabase.MIGRATION_26_27,
                     )
                     .allowMainThreadQueries()
                     .build()
@@ -150,7 +152,7 @@ class MeuCoachDatabaseMigrationTest {
                 val activity = migrated.activityDao().findById("legacy")
                 assertThat(activity).isNotNull()
                 assertThat(activity?.deletedAt).isNull()
-                assertThat(migrated.openHelper.writableDatabase.version).isEqualTo(26)
+                assertThat(migrated.openHelper.writableDatabase.version).isEqualTo(27)
                 assertThat(migrated.activityAlternateDao().getForActivity("legacy")).isEmpty()
 
                 migrated.activityAlternateDao().insert(alternate())
@@ -164,7 +166,7 @@ class MeuCoachDatabaseMigrationTest {
     }
 
     @Test
-    fun `migration from 3 to 26 creates the profile and check-in tables`() {
+    fun `migration from 3 to 27 creates the profile and check-in tables`() {
         runBlocking {
             helper.createDatabase(databaseName, 3).close()
 
@@ -196,12 +198,13 @@ class MeuCoachDatabaseMigrationTest {
                         MeuCoachDatabase.MIGRATION_23_24,
                         MeuCoachDatabase.MIGRATION_24_25,
                         MeuCoachDatabase.MIGRATION_25_26,
+                        MeuCoachDatabase.MIGRATION_26_27,
                     )
                     .allowMainThreadQueries()
                     .build()
 
             try {
-                assertThat(migrated.openHelper.writableDatabase.version).isEqualTo(26)
+                assertThat(migrated.openHelper.writableDatabase.version).isEqualTo(27)
                 assertThat(migrated.profileDao().get()).isNull()
                 assertThat(migrated.dailyCheckInDao().get("2026-10-30")).isNull()
                 migrated.profileDao().upsert(profile())
@@ -214,7 +217,7 @@ class MeuCoachDatabaseMigrationTest {
     }
 
     @Test
-    fun `migration from 4 to 26 creates the check-in and metrics tables`() {
+    fun `migration from 4 to 27 creates the check-in and metrics tables`() {
         runBlocking {
             helper.createDatabase(databaseName, 4).close()
 
@@ -245,12 +248,13 @@ class MeuCoachDatabaseMigrationTest {
                         MeuCoachDatabase.MIGRATION_23_24,
                         MeuCoachDatabase.MIGRATION_24_25,
                         MeuCoachDatabase.MIGRATION_25_26,
+                        MeuCoachDatabase.MIGRATION_26_27,
                     )
                     .allowMainThreadQueries()
                     .build()
 
             try {
-                assertThat(migrated.openHelper.writableDatabase.version).isEqualTo(26)
+                assertThat(migrated.openHelper.writableDatabase.version).isEqualTo(27)
                 assertThat(migrated.dailyCheckInDao().get("2026-10-30")).isNull()
                 assertThat(migrated.dailyMetricsDao().get("2026-10-30")).isNull()
                 migrated.dailyCheckInDao().upsert(checkIn())
@@ -265,7 +269,7 @@ class MeuCoachDatabaseMigrationTest {
     }
 
     @Test
-    fun `migration from 5 to 26 creates the metrics and plan tables`() {
+    fun `migration from 5 to 27 creates the metrics and plan tables`() {
         runBlocking {
             helper.createDatabase(databaseName, 5).close()
 
@@ -295,12 +299,13 @@ class MeuCoachDatabaseMigrationTest {
                         MeuCoachDatabase.MIGRATION_23_24,
                         MeuCoachDatabase.MIGRATION_24_25,
                         MeuCoachDatabase.MIGRATION_25_26,
+                        MeuCoachDatabase.MIGRATION_26_27,
                     )
                     .allowMainThreadQueries()
                     .build()
 
             try {
-                assertThat(migrated.openHelper.writableDatabase.version).isEqualTo(26)
+                assertThat(migrated.openHelper.writableDatabase.version).isEqualTo(27)
                 assertThat(migrated.dailyMetricsDao().get("2026-10-30")).isNull()
                 migrated.dailyMetricsDao().upsert(metrics())
                 assertThat(migrated.dailyMetricsDao().get("2026-10-30")?.restingHeartRate).isEqualTo(58.0)
@@ -312,7 +317,7 @@ class MeuCoachDatabaseMigrationTest {
     }
 
     @Test
-    fun `migration from 6 to 26 creates the plan and status tables`() {
+    fun `migration from 6 to 27 creates the plan and status tables`() {
         runBlocking {
             helper.createDatabase(databaseName, 6).close()
 
@@ -341,12 +346,13 @@ class MeuCoachDatabaseMigrationTest {
                         MeuCoachDatabase.MIGRATION_23_24,
                         MeuCoachDatabase.MIGRATION_24_25,
                         MeuCoachDatabase.MIGRATION_25_26,
+                        MeuCoachDatabase.MIGRATION_26_27,
                     )
                     .allowMainThreadQueries()
                     .build()
 
             try {
-                assertThat(migrated.openHelper.writableDatabase.version).isEqualTo(26)
+                assertThat(migrated.openHelper.writableDatabase.version).isEqualTo(27)
                 assertThat(migrated.trainingPlanDao().getPlan("2026-11-02")).isNull()
                 assertThat(migrated.trainingPlanDao().getSessions("2026-11-02")).isEmpty()
             } finally {
@@ -357,7 +363,7 @@ class MeuCoachDatabaseMigrationTest {
     }
 
     @Test
-    fun `migration from 7 to 26 adds session status and heat columns`() {
+    fun `migration from 7 to 27 adds session status and heat columns`() {
         runBlocking {
             helper.createDatabase(databaseName, 7).close()
 
@@ -385,12 +391,13 @@ class MeuCoachDatabaseMigrationTest {
                         MeuCoachDatabase.MIGRATION_23_24,
                         MeuCoachDatabase.MIGRATION_24_25,
                         MeuCoachDatabase.MIGRATION_25_26,
+                        MeuCoachDatabase.MIGRATION_26_27,
                     )
                     .allowMainThreadQueries()
                     .build()
 
             try {
-                assertThat(migrated.openHelper.writableDatabase.version).isEqualTo(26)
+                assertThat(migrated.openHelper.writableDatabase.version).isEqualTo(27)
                 assertThat(migrated.trainingPlanDao().getSessions("2026-11-02")).isEmpty()
                 migrated.openHelper.writableDatabase.execSQL(
                     "INSERT INTO weekly_plans (weekStart, createdAt, createdOn, confidence, rationale, " +
@@ -413,7 +420,7 @@ class MeuCoachDatabaseMigrationTest {
     }
 
     @Test
-    fun `migration from 8 to 26 adds heat and treadmill columns with safe defaults`() {
+    fun `migration from 8 to 27 adds heat and treadmill columns with safe defaults`() {
         runBlocking {
             helper
                 .createDatabase(databaseName, 8)
@@ -458,12 +465,13 @@ class MeuCoachDatabaseMigrationTest {
                         MeuCoachDatabase.MIGRATION_23_24,
                         MeuCoachDatabase.MIGRATION_24_25,
                         MeuCoachDatabase.MIGRATION_25_26,
+                        MeuCoachDatabase.MIGRATION_26_27,
                     )
                     .allowMainThreadQueries()
                     .build()
 
             try {
-                assertThat(migrated.openHelper.writableDatabase.version).isEqualTo(26)
+                assertThat(migrated.openHelper.writableDatabase.version).isEqualTo(27)
                 assertThat(migrated.dailyCheckInDao().get("2026-10-30")?.heatLevel)
                     .isEqualTo(com.meucoach.core.model.HeatLevel.NONE)
                 assertThat(migrated.profileDao().get()?.treadmillAccess).isFalse()
@@ -475,7 +483,7 @@ class MeuCoachDatabaseMigrationTest {
     }
 
     @Test
-    fun `migration from 10 to 26 adds prescriptions and preserves plan status`() {
+    fun `migration from 10 to 27 adds prescriptions and preserves plan status`() {
         runBlocking {
             helper
                 .createDatabase(databaseName, 10)
@@ -515,12 +523,13 @@ class MeuCoachDatabaseMigrationTest {
                         MeuCoachDatabase.MIGRATION_23_24,
                         MeuCoachDatabase.MIGRATION_24_25,
                         MeuCoachDatabase.MIGRATION_25_26,
+                        MeuCoachDatabase.MIGRATION_26_27,
                     )
                     .allowMainThreadQueries()
                     .build()
 
             try {
-                assertThat(migrated.openHelper.writableDatabase.version).isEqualTo(26)
+                assertThat(migrated.openHelper.writableDatabase.version).isEqualTo(27)
                 val plan = migrated.trainingPlanDao().getPlan("2026-11-02")
                 assertThat(plan).isNotNull()
                 assertThat(plan?.createdOn).isEqualTo("2026-11-02")
@@ -582,12 +591,13 @@ class MeuCoachDatabaseMigrationTest {
                         MeuCoachDatabase.MIGRATION_23_24,
                         MeuCoachDatabase.MIGRATION_24_25,
                         MeuCoachDatabase.MIGRATION_25_26,
+                        MeuCoachDatabase.MIGRATION_26_27,
                     )
                     .allowMainThreadQueries()
                     .build()
 
             try {
-                assertThat(migrated.openHelper.writableDatabase.version).isEqualTo(26)
+                assertThat(migrated.openHelper.writableDatabase.version).isEqualTo(27)
                 val sessions = migrated.trainingPlanDao().getSessions("2026-11-02")
                 val done = sessions.first { it.date == "2026-11-02" }
                 assertThat(done.status.name).isEqualTo("DONE")
@@ -608,7 +618,7 @@ class MeuCoachDatabaseMigrationTest {
     }
 
     @Test
-    fun `migration from 12 to 26 adds version and profile metadata without rewriting plans`() {
+    fun `migration from 12 to 27 adds version and profile metadata without rewriting plans`() {
         runBlocking {
             helper
                 .createDatabase(databaseName, 12)
@@ -654,12 +664,13 @@ class MeuCoachDatabaseMigrationTest {
                         MeuCoachDatabase.MIGRATION_23_24,
                         MeuCoachDatabase.MIGRATION_24_25,
                         MeuCoachDatabase.MIGRATION_25_26,
+                        MeuCoachDatabase.MIGRATION_26_27,
                     )
                     .allowMainThreadQueries()
                     .build()
 
             try {
-                assertThat(migrated.openHelper.writableDatabase.version).isEqualTo(26)
+                assertThat(migrated.openHelper.writableDatabase.version).isEqualTo(27)
                 val plan = migrated.trainingPlanDao().getPlan("2026-11-02")
                 assertThat(plan).isNotNull()
                 assertThat(plan?.version).isEqualTo(1)
@@ -698,7 +709,7 @@ class MeuCoachDatabaseMigrationTest {
     }
 
     @Test
-    fun `migration from 13 to 26 preserves plans and revisions with unknown profile metadata`() {
+    fun `migration from 13 to 27 preserves plans and revisions with unknown profile metadata`() {
         runBlocking {
             helper
                 .createDatabase(databaseName, 13)
@@ -748,12 +759,13 @@ class MeuCoachDatabaseMigrationTest {
                         MeuCoachDatabase.MIGRATION_23_24,
                         MeuCoachDatabase.MIGRATION_24_25,
                         MeuCoachDatabase.MIGRATION_25_26,
+                        MeuCoachDatabase.MIGRATION_26_27,
                     )
                     .allowMainThreadQueries()
                     .build()
 
             try {
-                assertThat(migrated.openHelper.writableDatabase.version).isEqualTo(26)
+                assertThat(migrated.openHelper.writableDatabase.version).isEqualTo(27)
                 val plan = migrated.trainingPlanDao().getPlan("2026-11-02")
                 assertThat(plan?.version).isEqualTo(2)
                 assertThat(plan?.inputsHash).isEqualTo("inputs-2")
@@ -783,7 +795,7 @@ class MeuCoachDatabaseMigrationTest {
     }
 
     @Test
-    fun `migration from 14 to 26 creates an empty race events table without touching legacy data`() {
+    fun `migration from 14 to 27 creates an empty race events table without touching legacy data`() {
         runBlocking {
             helper
                 .createDatabase(databaseName, 14)
@@ -829,12 +841,13 @@ class MeuCoachDatabaseMigrationTest {
                         MeuCoachDatabase.MIGRATION_23_24,
                         MeuCoachDatabase.MIGRATION_24_25,
                         MeuCoachDatabase.MIGRATION_25_26,
+                        MeuCoachDatabase.MIGRATION_26_27,
                     )
                     .allowMainThreadQueries()
                     .build()
 
             try {
-                assertThat(migrated.openHelper.writableDatabase.version).isEqualTo(26)
+                assertThat(migrated.openHelper.writableDatabase.version).isEqualTo(27)
                 assertThat(migrated.activityDao().findById("legacy")).isNotNull
                 assertThat(migrated.raceEventDao().getAll()).isEmpty()
                 assertThat(migrated.raceEventDao().findPlanned()).isNull()
@@ -846,7 +859,7 @@ class MeuCoachDatabaseMigrationTest {
     }
 
     @Test
-    fun `migration from 15 to 26 adds completion source and calibration provenance without rewriting history`() {
+    fun `migration from 15 to 27 adds completion source and calibration provenance without rewriting history`() {
         runBlocking {
             helper
                 .createDatabase(databaseName, 15)
@@ -892,12 +905,13 @@ class MeuCoachDatabaseMigrationTest {
                         MeuCoachDatabase.MIGRATION_23_24,
                         MeuCoachDatabase.MIGRATION_24_25,
                         MeuCoachDatabase.MIGRATION_25_26,
+                        MeuCoachDatabase.MIGRATION_26_27,
                     )
                     .allowMainThreadQueries()
                     .build()
 
             try {
-                assertThat(migrated.openHelper.writableDatabase.version).isEqualTo(26)
+                assertThat(migrated.openHelper.writableDatabase.version).isEqualTo(27)
                 val events = migrated.raceEventDao().getAll()
                 assertThat(events.map { it.id }).containsExactly("race-completed", "race-planned")
                 assertThat(events).allMatch { it.completionSource == null }
@@ -910,7 +924,7 @@ class MeuCoachDatabaseMigrationTest {
     }
 
     @Test
-    fun `migration from 16 to 26 adds calibration provenance as null for legacy profiles`() {
+    fun `migration from 16 to 27 adds calibration provenance as null for legacy profiles`() {
         runBlocking {
             helper
                 .createDatabase(databaseName, 16)
@@ -949,12 +963,13 @@ class MeuCoachDatabaseMigrationTest {
                         MeuCoachDatabase.MIGRATION_23_24,
                         MeuCoachDatabase.MIGRATION_24_25,
                         MeuCoachDatabase.MIGRATION_25_26,
+                        MeuCoachDatabase.MIGRATION_26_27,
                     )
                     .allowMainThreadQueries()
                     .build()
 
             try {
-                assertThat(migrated.openHelper.writableDatabase.version).isEqualTo(26)
+                assertThat(migrated.openHelper.writableDatabase.version).isEqualTo(27)
                 val profile = migrated.profileDao().get()
                 assertThat(profile?.vdot).isEqualTo(27.09)
                 assertThat(profile?.vdotSource).isNull()
@@ -970,7 +985,7 @@ class MeuCoachDatabaseMigrationTest {
     }
 
     @Test
-    fun `migration from 17 to 26 adds quality columns with safe defaults without losing data`() {
+    fun `migration from 17 to 27 adds quality columns with safe defaults without losing data`() {
         runBlocking {
             helper
                 .createDatabase(databaseName, 17)
@@ -1022,12 +1037,13 @@ class MeuCoachDatabaseMigrationTest {
                         MeuCoachDatabase.MIGRATION_23_24,
                         MeuCoachDatabase.MIGRATION_24_25,
                         MeuCoachDatabase.MIGRATION_25_26,
+                        MeuCoachDatabase.MIGRATION_26_27,
                     )
                     .allowMainThreadQueries()
                     .build()
 
             try {
-                assertThat(migrated.openHelper.writableDatabase.version).isEqualTo(26)
+                assertThat(migrated.openHelper.writableDatabase.version).isEqualTo(27)
 
                 val plan = migrated.trainingPlanDao().getPlan("2026-11-02")
                 assertThat(plan).isNotNull()
@@ -1079,7 +1095,7 @@ class MeuCoachDatabaseMigrationTest {
     }
 
     @Test
-    fun `migration from 18 to 26 creates the single coach table and preserves the existing plan`() {
+    fun `migration from 18 to 27 creates the single coach table and preserves the existing plan`() {
         runBlocking {
             helper
                 .createDatabase(databaseName, 18)
@@ -1114,12 +1130,13 @@ class MeuCoachDatabaseMigrationTest {
                         MeuCoachDatabase.MIGRATION_23_24,
                         MeuCoachDatabase.MIGRATION_24_25,
                         MeuCoachDatabase.MIGRATION_25_26,
+                        MeuCoachDatabase.MIGRATION_26_27,
                     )
                     .allowMainThreadQueries()
                     .build()
 
             try {
-                assertThat(migrated.openHelper.writableDatabase.version).isEqualTo(26)
+                assertThat(migrated.openHelper.writableDatabase.version).isEqualTo(27)
 
                 val plan = migrated.trainingPlanDao().getPlan("2026-11-02")
                 assertThat(plan?.weeklyMinutes).isEqualTo(40)
@@ -1143,7 +1160,7 @@ class MeuCoachDatabaseMigrationTest {
     }
 
     @Test
-    fun `migration from 19 to 26 backfills inputsHash and drops the v19 tables`() {
+    fun `migration from 19 to 27 backfills inputsHash and drops the v19 tables`() {
         runBlocking {
             helper
                 .createDatabase(databaseName, 19)
@@ -1177,12 +1194,13 @@ class MeuCoachDatabaseMigrationTest {
                         MeuCoachDatabase.MIGRATION_23_24,
                         MeuCoachDatabase.MIGRATION_24_25,
                         MeuCoachDatabase.MIGRATION_25_26,
+                        MeuCoachDatabase.MIGRATION_26_27,
                     )
                     .allowMainThreadQueries()
                     .build()
 
             try {
-                assertThat(migrated.openHelper.writableDatabase.version).isEqualTo(26)
+                assertThat(migrated.openHelper.writableDatabase.version).isEqualTo(27)
 
                 val turns = migrated.chatTurnDao().getAll()
                 assertThat(turns.map { it.id }).containsExactly("summary-2026-11-09", "message-m1")
@@ -1209,7 +1227,7 @@ class MeuCoachDatabaseMigrationTest {
     }
 
     @Test
-    fun `migration from 21 to 26 keeps turns and allows null origin`() {
+    fun `migration from 21 to 27 keeps turns and allows null origin`() {
         runBlocking {
             helper
                 .createDatabase(databaseName, 21)
@@ -1241,12 +1259,13 @@ class MeuCoachDatabaseMigrationTest {
                         MeuCoachDatabase.MIGRATION_23_24,
                         MeuCoachDatabase.MIGRATION_24_25,
                         MeuCoachDatabase.MIGRATION_25_26,
+                        MeuCoachDatabase.MIGRATION_26_27,
                     )
                     .allowMainThreadQueries()
                     .build()
 
             try {
-                assertThat(migrated.openHelper.writableDatabase.version).isEqualTo(26)
+                assertThat(migrated.openHelper.writableDatabase.version).isEqualTo(27)
 
                 val turns = migrated.chatTurnDao().getAll()
                 assertThat(turns.map { it.id }).containsExactly("summary-2026-11-09", "message-m1")
@@ -1286,7 +1305,7 @@ class MeuCoachDatabaseMigrationTest {
     }
 
     @Test
-    fun `migration from 23 to 26 creates an empty weather cache`() {
+    fun `migration from 23 to 27 creates an empty weather cache`() {
         runBlocking {
             helper.createDatabase(databaseName, 23).close()
 
@@ -1298,12 +1317,13 @@ class MeuCoachDatabaseMigrationTest {
                         MeuCoachDatabase.MIGRATION_23_24,
                         MeuCoachDatabase.MIGRATION_24_25,
                         MeuCoachDatabase.MIGRATION_25_26,
+                        MeuCoachDatabase.MIGRATION_26_27,
                     )
                     .allowMainThreadQueries()
                     .build()
 
             try {
-                assertThat(migrated.openHelper.writableDatabase.version).isEqualTo(26)
+                assertThat(migrated.openHelper.writableDatabase.version).isEqualTo(27)
                 assertThat(migrated.weatherSnapshotDao().getAll()).isEmpty()
 
                 val snapshot = WeatherSnapshotEntity(
@@ -1337,7 +1357,7 @@ class MeuCoachDatabaseMigrationTest {
     }
 
     @Test
-    fun `migration from 24 to 26 adds nullable heat provenance without rewriting rows`() {
+    fun `migration from 24 to 27 adds nullable heat provenance without rewriting rows`() {
         runBlocking {
             helper
                 .createDatabase(databaseName, 24)
@@ -1364,12 +1384,16 @@ class MeuCoachDatabaseMigrationTest {
             val migrated =
                 Room
                     .databaseBuilder(context, MeuCoachDatabase::class.java, databaseName)
-                    .addMigrations(MeuCoachDatabase.MIGRATION_24_25, MeuCoachDatabase.MIGRATION_25_26)
+                    .addMigrations(
+                        MeuCoachDatabase.MIGRATION_24_25,
+                        MeuCoachDatabase.MIGRATION_25_26,
+                        MeuCoachDatabase.MIGRATION_26_27,
+                    )
                     .allowMainThreadQueries()
                     .build()
 
             try {
-                assertThat(migrated.openHelper.writableDatabase.version).isEqualTo(26)
+                assertThat(migrated.openHelper.writableDatabase.version).isEqualTo(27)
                 val legacy = migrated.dailyPrescriptionDao().latest("2026-11-04")
                 assertThat(legacy).isNotNull()
                 assertThat(legacy?.heatSource).isNull()
@@ -1403,7 +1427,7 @@ class MeuCoachDatabaseMigrationTest {
     }
 
     @Test
-    fun `migration from 25 to 26 adds nullable day preferences without rewriting rows`() {
+    fun `migration from 25 to 27 adds nullable day preferences without rewriting rows`() {
         runBlocking {
             helper
                 .createDatabase(databaseName, 25)
@@ -1431,12 +1455,15 @@ class MeuCoachDatabaseMigrationTest {
             val migrated =
                 Room
                     .databaseBuilder(context, MeuCoachDatabase::class.java, databaseName)
-                    .addMigrations(MeuCoachDatabase.MIGRATION_25_26)
+                    .addMigrations(
+                        MeuCoachDatabase.MIGRATION_25_26,
+                        MeuCoachDatabase.MIGRATION_26_27,
+                    )
                     .allowMainThreadQueries()
                     .build()
 
             try {
-                assertThat(migrated.openHelper.writableDatabase.version).isEqualTo(26)
+                assertThat(migrated.openHelper.writableDatabase.version).isEqualTo(27)
                 val profile = migrated.profileDao().get()
                 assertThat(profile).isNotNull()
                 assertThat(profile?.id).isEqualTo("athlete-1")
@@ -1451,6 +1478,67 @@ class MeuCoachDatabaseMigrationTest {
                 )
                 assertThat(migrated.profileDao().get()?.dayPreferencesJson)
                     .isEqualTo("{\"longRunDay\":\"SATURDAY\",\"qualityDays\":[\"TUESDAY\"]}")
+            } finally {
+                migrated.close()
+                context.deleteDatabase(databaseName)
+            }
+        }
+    }
+
+    @Test
+    fun `migration from 26 to 27 adds nullable provenance without rewriting turns`() {
+        runBlocking {
+            helper
+                .createDatabase(databaseName, 26)
+                .apply {
+                    execSQL(
+                        """
+                        INSERT INTO chat_turns (
+                            id, role, title, body, bulletsJson, origin, weekStart,
+                            createdAt, expiresAt, inputsHash
+                        ) VALUES (
+                            'message-legacy', 'COACH', 'Semana', 'Rodagem leve.', '[]',
+                            'EXPLAIN', NULL, 1000, 2000, 'hash-legacy'
+                        )
+                        """.trimIndent(),
+                    )
+                    close()
+                }
+
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val migrated =
+                Room
+                    .databaseBuilder(context, MeuCoachDatabase::class.java, databaseName)
+                    .addMigrations(MeuCoachDatabase.MIGRATION_26_27)
+                    .allowMainThreadQueries()
+                    .build()
+
+            try {
+                assertThat(migrated.openHelper.writableDatabase.version).isEqualTo(27)
+                val legacy = migrated.chatTurnDao().getAll().single()
+                assertThat(legacy.body).isEqualTo("Rodagem leve.")
+                assertThat(legacy.transport).isNull()
+                assertThat(legacy.model).isNull()
+
+                migrated.chatTurnDao().insert(
+                    ChatTurnEntity(
+                        id = "message-local",
+                        role = "COACH",
+                        title = "Semana",
+                        body = "No aparelho.",
+                        bulletsJson = "[]",
+                        origin = "EXPLAIN",
+                        weekStart = null,
+                        createdAt = 3000,
+                        expiresAt = 4000,
+                        inputsHash = "hash-local",
+                        transport = "local",
+                        model = "gemma3-1b-it-int4",
+                    ),
+                )
+                val local = migrated.chatTurnDao().getAll().first { it.id == "message-local" }
+                assertThat(local.transport).isEqualTo("local")
+                assertThat(local.model).isEqualTo("gemma3-1b-it-int4")
             } finally {
                 migrated.close()
                 context.deleteDatabase(databaseName)

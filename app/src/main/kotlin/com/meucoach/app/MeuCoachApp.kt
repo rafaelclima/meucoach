@@ -51,6 +51,7 @@ import com.meucoach.app.ui.calibration.CalibrationScreen
 import com.meucoach.app.ui.checkin.CheckInScreen
 import com.meucoach.app.ui.coach.CoachRoute
 import com.meucoach.app.ui.data.DataManagementScreen
+import com.meucoach.app.ui.data.coach.CoachOfflineScreen
 import com.meucoach.app.ui.importer.ImportedRunPromptHost
 import com.meucoach.app.ui.metrics.HealthScreen
 import com.meucoach.app.ui.onboarding.OnboardingScreen
@@ -93,6 +94,7 @@ private const val CALIBRATION_ROUTE = "profile/calibration?activityId={activityI
 private const val CALIBRATION_BASE_ROUTE = "profile/calibration"
 private const val CALIBRATION_ACTIVITY_ARG = "activityId"
 private const val DATA_MANAGEMENT_ROUTE = "profile/data"
+private const val COACH_OFFLINE_ROUTE = "profile/data/coach"
 private const val GUIDE_ROUTE = "profile/guide"
 private const val CHECK_IN_ROUTE = "check-in"
 private const val TUTORIAL_ROUTE = "tutorial"
@@ -169,6 +171,7 @@ private fun MainContent() {
         currentRoute != PROFILE_EDIT_DAYS_ROUTE &&
         currentRoute != CALIBRATION_ROUTE &&
         currentRoute != DATA_MANAGEMENT_ROUTE &&
+        currentRoute != COACH_OFFLINE_ROUTE &&
         currentRoute != CHECK_IN_ROUTE &&
         currentRoute != TUTORIAL_ROUTE &&
         currentRoute != AppDestination.Profile.route &&
@@ -299,7 +302,11 @@ private fun MainContent() {
                         onBack = { navController.popBackStack() },
                         onEditProfile = { navController.navigate(PROFILE_EDIT_ROUTE) },
                         onOpenGuide = { navController.navigate(GUIDE_ROUTE) },
+                        onOpenCoachOffline = { navController.navigate(COACH_OFFLINE_ROUTE) },
                     )
+                }
+                composable(COACH_OFFLINE_ROUTE) {
+                    CoachOfflineScreen(onBack = { navController.popBackStack() })
                 }
                 composable(GUIDE_ROUTE) {
                     GuideScreen(

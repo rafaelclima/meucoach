@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- L0 — probe do Gemini Nano. Debug only, fora do release e sem entrada no launcher.
+        Abrir via: adb shell am start -n com.meucoach.app/com.meucoach.app.coach.probe.NanoProbeActivity -->
+    <application>
+        <activity
+            android:name="com.meucoach.app.coach.probe.NanoProbeActivity"
+            android:exported="true" />
+        <!-- L3 — probe do LiteRT-LM (debug only, sem entrada no launcher).
+             Abrir via: adb shell am start -n com.meucoach.app/com.meucoach.app.coach.probe.LiteRtProbeActivity -->
+        <activity
+            android:name="com.meucoach.app.coach.probe.LiteRtProbeActivity"
+            android:exported="true" />
+    </application>
+
+</manifest>

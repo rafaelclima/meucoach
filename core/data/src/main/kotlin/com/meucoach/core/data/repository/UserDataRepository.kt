@@ -208,6 +208,8 @@ private fun ChatTurnEntity.toJson(): JSONObject = JSONObject().apply {
     putNullable("origin", origin)
     putNullable("weekStart", weekStart)
     putNullable("inputsHash", inputsHash)
+    putNullable("transport", transport)
+    putNullable("model", model)
     put("createdAt", Instant.ofEpochMilli(createdAt).toString())
     put("expiresAt", Instant.ofEpochMilli(expiresAt).toString())
 }

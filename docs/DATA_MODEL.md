@@ -1,6 +1,6 @@
 # DATA_MODEL.md — MeuCoach
 
-**Versão:** 2.5 · **Data:** 08/12/2026 · ADR 0082 fechado (Opção A A1–A5): `dayPreferencesJson` nullable em `athlete_profile` (schema v26, legado `NULL` = app escolhe), sanitização para a disponibilidade no `ProfileMapper`, formato/round-trip tolerante e export com `dayPreferences`. Mantém a proveniência do calor (schema v25, ADR 0080), o forecast/opt-in do clima e a distinção entre persistido e derivado.
+**Versão:** 2.6 · **Data:** 09/12/2026 · L3/ADR 0084: `transport`/`model` nullable em `chat_turns` (schema v27; legado `NULL` = proveniência desconhecida), export aditivo; a migração 26→27 é aditiva e testada. Mantém `dayPreferencesJson` (v26, ADR 0082), a proveniência do calor (v25, ADR 0080), o forecast/opt-in do clima e a distinção entre persistido e derivado.
 
 ## 1. Convenções
 
@@ -356,9 +356,11 @@ Tabela única, sem FK com treino e sem relação com o motor:
 (`EXPLAIN`/`REVIEW`/`SUMMARY`; `NULL` em `YOU`, que não participa do dedupe),
 `weekStart` (só em `SUMMARY`), `createdAt`, `expiresAt` (TTL por origem calculado
 na escrita), `inputsHash` (contexto do motor; `NULL` só em linha legada sem par
-na v19 e sempre em `YOU`). Índice `createdAt`, índice `expiresAt` e índices únicos
-`(origin, weekStart)` — um resumo por semana — e `(origin, inputsHash)` — o
-mesmo contexto não duplica a conversa (`NULL` nunca conflita).
+na v19 e sempre em `YOU`), `transport` e `model` (proveniência da resposta local;
+`NULL` em linha remota/legada — schema v27, ADR 0084 D13). Índice `createdAt`,
+índice `expiresAt` e índices únicos `(origin, weekStart)` — um resumo por semana —
+e `(origin, inputsHash)` — o mesmo contexto não duplica a conversa (`NULL` nunca
+conflita).
 
 Regras: só texto aprovado pelo `CoachResponseValidator` é gravado (`YOU` leva o
 texto sanitizado do parser, sem cruzar o proxy); revogar o
@@ -440,7 +442,7 @@ Regras: ler apenas o intervalo desde `lastSync`; deduplicar por `metadata.id`/`d
 ## 7. Migrações
 
 - Room com `exportSchema = true`, schemas em `core/data/schemas/`.
-- Estado atual: banco **v26**; migrações 1→2 até 25→26 testadas em Robolectric.
+- Estado atual: banco **v27**; migrações 1→2 até 26→27 testadas em Robolectric.
 - `7→8` grava status/motivo da sessão; `8→9` adiciona calor no check-in e acesso a esteira; `9→10` adiciona nome e avatar do perfil.
 - `10→11` cria `daily_prescriptions` e adiciona `createdOn`/`targetsJson`.
 - `11→12` cria `session_executions`, adiciona as colunas de evidência/vínculo/encerramento e faz backfill explícito: `DONE → LEGACY_UNVERIFIED`; `SKIPPED → CLOSED/USER_SKIPPED`. Status, `completedAt`, planos e sessões são preservados.
@@ -458,6 +460,7 @@ Regras: ler apenas o intervalo desde `lastSync`; deduplicar por `metadata.id`/`d
 - `23→24` (ADR 0079) cria `weather_snapshots` vazia com os índices único `(locationKey, validAtEpochSec)` e `fetchedAtEpochSec`; nenhum dado histórico é inventado e nenhuma tabela existente é reescrita.
 - `24→25` (ADR 0080) adiciona `heatSource`, `heatValidAtEpochSec`, `heatFetchedAtEpochSec`, `heatTemperatureC` e `heatDewPointC` nullable a `daily_prescriptions`; nenhuma linha é reescrita e o legado fica sem proveniência.
 - `25→26` (ADR 0082/A1) adiciona `dayPreferencesJson` nullable a `athlete_profile`; o legado permanece `NULL` (app escolhe) e o `ProfileMapper` sanitiza a preferência para os dias presentes em `weeklyAvailability`. Formato: `{"longRunDay":"SATURDAY","qualityDays":["TUESDAY","THURSDAY"]}`; encode retorna `NULL` quando vazio e decode é tolerante (null/JSON inválido/dia desconhecido → vazio).
+- `26→27` (ADR 0084/L3) adiciona `transport` e `model` nullable a `chat_turns`; nenhuma linha é reescrita e o legado permanece `NULL` (proveniência desconhecida). O export inclui os dois campos; turnos remotos e `YOU` também ficam `NULL`.
 - Migrações explícitas testadas com `MigrationTestHelper` em Robolectric; os schemas são assets de teste.
 - Nunca `fallbackToDestructiveMigration` em produção.
 - Ao mudar o modelo de samples, versionar o `encoding` do blob e manter leitura da versão anterior por pelo menos uma release.
@@ -480,6 +483,6 @@ O usuário pode exportar hoje:
 
 Planejado (não implementado): arquivos originais FIT/TCX/GPX, CSV de métricas diárias e ZIP com `manifest.json` (versão do schema, data, contagens, hashes).
 
-Estado atual: `UserDataRepository.exportJson()` exporta perfil, check-ins, métricas diárias, planos/sessões (com evidência, encerramento e versão), revisões append-only do plano, prescrições diárias, execuções, atividades, laps, contagem de samples, jobs de importação, eventos de prova, mensagens/resumos do Coach e o objeto local `firstRun`. O perfil exporta `dayPreferences` (objeto decodificado ou `null` quando vazio). A lixeira fica fora por padrão e só entra com `includeTrash = true`; execuções ligadas a atividades na lixeira também ficam fora. Export ZIP, arquivos originais e séries completas ficam para a Fase 1.
+Estado atual: `UserDataRepository.exportJson()` exporta perfil, check-ins, métricas diárias, planos/sessões (com evidência, encerramento e versão), revisões append-only do plano, prescrições diárias, execuções, atividades, laps, contagem de samples, jobs de importação, eventos de prova, mensagens/resumos do Coach (com `transport`/`model` quando conhecidos) e o objeto local `firstRun`. O perfil exporta `dayPreferences` (objeto decodificado ou `null` quando vazio). A lixeira fica fora por padrão e só entra com `includeTrash = true`; execuções ligadas a atividades na lixeira também ficam fora. Export ZIP, arquivos originais e séries completas ficam para a Fase 1.
 
 Excluir tudo remove banco (incluindo `coach_*`), arquivos, blobs, staging, cache, avatar e preferências de dados; a época de dados é o único metadado preservado, sem recibo de exclusão (`ADR 0025`).

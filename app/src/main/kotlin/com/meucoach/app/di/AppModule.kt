@@ -1,13 +1,22 @@
 package com.meucoach.app.di
 
 import com.meucoach.app.BuildConfig
+import com.meucoach.app.coach.CoachDeviceProbe
+import com.meucoach.app.coach.CoachLocalSettings
+import com.meucoach.app.coach.CoachModelStore
+import com.meucoach.app.coach.DeviceCoachCapabilitySource
+import com.meucoach.app.coach.L2PendingNanoStatusProvider
+import com.meucoach.app.coach.litert.LiteRtCoachApi
 import com.meucoach.app.data.DataResetCoordinator
 import com.meucoach.app.data.DataResetter
 import com.meucoach.app.time.ProfileTimeProvider
 import com.meucoach.app.time.TimeProvider
 import com.meucoach.core.data.coach.CoachApi
+import com.meucoach.core.data.coach.CoachCapabilitySource
+import com.meucoach.core.data.coach.CoachNanoStatusProvider
 import com.meucoach.core.data.coach.DisabledCoachApi
 import com.meucoach.core.data.coach.HttpCoachApi
+import com.meucoach.core.data.coach.RoutingCoachApi
 import com.meucoach.core.data.repository.ProfileRepository
 import dagger.Module
 import dagger.Provides
@@ -51,12 +60,37 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun provideCoachApi(): CoachApi {
+    fun provideCoachNanoStatus(): CoachNanoStatusProvider = L2PendingNanoStatusProvider()
+
+    @Provides
+    @Singleton
+    fun provideCoachCapabilitySource(
+        nanoStatus: CoachNanoStatusProvider,
+        modelStore: CoachModelStore,
+        localSettings: CoachLocalSettings,
+        deviceProbe: CoachDeviceProbe,
+    ): CoachCapabilitySource = DeviceCoachCapabilitySource(
+        nanoStatus = nanoStatus,
+        modelStore = modelStore,
+        localSettings = localSettings,
+        deviceProbe = deviceProbe,
+    )
+
+    @Provides
+    @Singleton
+    fun provideCoachApi(capabilitySource: CoachCapabilitySource, local: LiteRtCoachApi): CoachApi {
         val url = BuildConfig.COACH_PROXY_URL
         val token = BuildConfig.COACH_PROXY_TOKEN
-        if (url.isBlank() || token.isBlank()) {
-            return DisabledCoachApi()
+        val remote = if (url.isBlank() || token.isBlank()) {
+            DisabledCoachApi()
+        } else {
+            HttpCoachApi(baseUrl = url, token = token)
         }
-        return HttpCoachApi(baseUrl = url, token = token)
+        // L3: roteamento local → proxy atrás de flag. Desligada = comportamento
+        // atual; ligada, o local só responde com modelo instalado e switch on.
+        if (!BuildConfig.COACH_LOCAL_ROUTING) {
+            return remote
+        }
+        return RoutingCoachApi(capabilitySource, local, remote)
     }
 }

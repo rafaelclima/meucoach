@@ -1,6 +1,71 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 09/12/2026 (PRD de IA local + protocolo de auditoria documentados; nenhuma implementação)
+**Atualizado:** 09/12/2026 (L3 implementado e gate medido no S24U: LiteRT-LM GPU, download verificado, tela offline, Room v27, fallback e gates completos verdes)
+
+## Sessão 2026-12-09 — IA local L3: LiteRT-LM + download + Room v27
+
+**Objetivo:** entregar o L3 do PRD_IA_LOCAL/ADR 0084 — runtime local, download verificável, tela “Coach offline (beta)”, migração aditiva e roteamento ligado ao LiteRT.
+
+### Concluído
+
+- **Runtime:** `litertlm-android 0.20.1` (Apache-2.0, ~10,9 MB de `.so` arm64) + `libvndksupport.so`/`libOpenCL.so` opcionais no manifesto. `LiteRtLocalEngine` inicializa GPU com fallback CPU, recria o engine só quando o caminho muda, serializa uma conversa por vez e faz streaming pelo `Flow<Message>` da API; `LiteRtCoachApi` pede o mesmo JSON do proxy com `ResponseFormat.json`, usa o mesmo `HttpCoachApi.parse`/validador, aplica timeout 30 s (chat) / 120 s (análise), converte qualquer falha de driver em `IOException` e loga só transporte/modelo/backend/latência/chars.
+- **Download:** catálogo com o `.litertlm` int4 oficial do Gemma 3 1B (584.417.280 bytes; SHA-256 `1325ae…98be`; Gemma Terms) e espelho byte-idêntico; `FileCoachModelStore` em `filesDir/coach/models/<id>/` com sidecar escrito só após verificação; `CoachModelDownloadWorker` foreground (Wi-Fi por padrão, `Range` retomável, SHA-256, espaço ≥ bytes×1,5, retry exponencial, progresso notificável); `delete()` remove o modelo e a tela oferece confirmação.
+- **UI:** rota Dados → “Coach offline (beta)” com estados `Loading/NotInstalled/Downloading/Verifying/Installed/InsufficientSpace/Failed/Unsupported`, aceite de licença antes do download, progresso, cancelar, switch “Usar o Coach offline”, apagar e copy de bateria/privacidade; tags/testes de acessibilidade e goldens `coach-offline-dark` + `coach-offline-installed-light`.
+- **Room v27:** `transport`/`model` nullable em `chat_turns` (`MIGRATION_26_27` aditiva, sem reescrever linhas), schema `27.json`, export aditivo e teste `26→27` (legado `NULL`, linha nova local round-trip). Cadeias 1→27 do `MeuCoachDatabaseMigrationTest` atualizadas.
+- **Roteamento:** `AppModule` passa o `LiteRtCoachApi` ao `RoutingCoachApi` (antes `DisabledCoachApi`); `DeviceCoachCapabilitySource` consulta `CoachModelStore` + switch + probe do aparelho. A flag `-PcoachLocalRouting` continua default off (anti-escopo: ligar por padrão antes do eval). `CoachTierPolicy` conta o modelo instalado no orçamento de storage para o tier não cair logo após o download.
+- **Reset:** “Apagar tudo” cancela o download, fecha o runtime, apaga o modelo e a preferência local.
+- **Testes:** downloader com servidor HTTP local (Range, servidor que ignora Range, fallback de URL, SHA inválido, espaço), store/sidecar (arquivo esparso de 584 MB), prompt/parse do `LiteRtCoachApi`, ViewModel e tela offline, entrada em Dados, reset e migração. Gates finais: `check --no-parallel`, `spotlessCheck`, `:app:detekt`, `:core:data:detekt`, `:app:koverVerify`, `:app:lint`, `:app:assembleDebug`/`assembleRelease` e `verifyRoborazziDebug` focado (DataManagement + Coach offline) verdes. O flake conhecido `TodayViewModelPersistTest.upgrades a stale stored week` falhou 1× no primeiro `check` sob carga e passou isolado e no `check` final, como já documentado.
+
+### Gate do L3 medido no S24 Ultra (09/12/2026)
+
+| Medida | Resultado |
+|---|---|
+| Aparelho | SM-S928B (Galaxy S24 Ultra), SDK 37, arm64-v8a |
+| Modelo | Gemma 3 1B int4 `.litertlm`, 584.417.280 bytes, SHA-256 `1325ae…98be` |
+| Download | real, Wi-Fi, progresso ao vivo (5% / 29,2 MB no teste), sidecar só após SHA-256; apagar removeu `files/coach/models` e voltou a “Baixar modelo” |
+| Warmup | 6.850 ms, 7.024 ms e 7.318 ms (três execuções) |
+| Explicação | 3.872 ms, 4.047 ms e 6.148 ms; 331–363 chars; válida em 2/3 (a 3ª citou “20 min” fora do pacote e o `CoachResponseValidator` barrou → fallback determinístico, como desenhado) |
+| Chat | 3.323 ms, 5.207 ms e 5.301 ms; 293–530 chars; válido em 3/3 |
+| Backend | GPU (sem fallback CPU nesta máquina) |
+| Memória | 4,66 GB livres antes; 2,69–3,10 GB depois; sem OOM |
+| Bateria/temperatura | 99% → 99%; 28,3–29,5 °C |
+| Fallback | sem modelo: `RoutingCoachApi` lançou `IOException` (local + remoto desligado) → UI determinística; probe registrou `fallbackException: IOException` |
+| APK (debug) | baseline 123.589.740 B → 161.964.294 B (+38,4 MB); delta nativo arm64 20,4 MB (`liblitertlm_jni` 10,86 + `libLiteRt` 5,94 + GPU 3,42 + JNI 0,22) |
+| RNF-01 | **desvio registrado:** 20,4 MB por ABI arm64 > 15 MB. O runtime oficial exige `libLiteRt.so` e o acelerador GPU; as libs LiteRT de x86_64 foram excluídas (RNF-02) para não inflar o APK universal. Reavaliar em release/R8 ou se o L4 aceitar CPU-only. |
+
+O gate de latência (Gemma 3 1B < 20 s) foi cumprido nas três execuções, inclusive somando warmup + primeira resposta (~10,7–13,2 s). O chat foi válido em 3/3; a explicação foi válida em 2/3 e a terceira foi barrada pelo validador por citar uma duração não planejada, caindo no fallback determinístico — o comportamento seguro esperado. Nenhum dado real de saúde foi usado: o probe é sintético e debug-only (`LiteRtProbeActivity`, fora do release). Ao final, o mesmo arquivo verificado foi restaurado no aparelho para deixar o modo offline pronto para uso.
+
+### Pendente
+
+- L4 (eval de análise local ≥20/30, 0 número inventado) e L5 (privacidade/badge/TalkBack).
+- Reavaliar o desvio de APK/RNF-01 no release/R8 ou com CPU-only no L4.
+
+### Próximo
+
+1. L4: eval dos 30 cenários com o `CoachApi` local e `ResponseFormat` com `factsUsed`; decidir se a análise local fica no LARGE ou exige um modelo de contexto maior.
+2. L5: consentimento/licença, badge “Respondido no aparelho”, TalkBack/200% e export/delete do modelo.
+
+## Sessão 2026-12-09 — IA local: auditoria, L0 (probe Nano) e L1 (roteamento)
+
+**Objetivo:** fechar a auditoria, medir o Nano no aparelho e entregar o roteamento local → proxy.
+
+### Concluído
+
+- **Auditoria independente do PRD (veredito: aprovado com ressalvas):** 45 alegações com fonte primária + data de acesso (09/12/2026); T1–T10 mitigadas; Room corrigido v22→v26; MediaPipe "em modo manutenção"; benchmarks S25/S26 marcados como estimativa; S5-nano/Guará/LFM/77,3%/Qwen3.5/Adreno-HTP fora da decisão; piso LARGE 12→10 GB (o S24U mede ~11,35 GB úteis).
+- **PRD v0.3 + ADR 0084 aceito** (`docs/adr/0084-ia-local-coach.md`): D1–D15 com ajustes (D3/D11/D15); LiteRT-LM como caminho local.
+- **L0 no S24U conectado (M1–M11 reproduzidos 09/12): `checkStatus == UNAVAILABLE`.** Nano cai neste aparelho; L2 pulado. `nano-probe.json` no aparelho; Anexo A do PRD preenchido. Sem rede necessária a partir daqui.
+- **L1 (roteamento + capability):** `CoachRuntimeTier`/`CoachDeviceCapability`/`CoachTierPolicy` (puro, `core:data`), `RoutingCoachApi` (OFF→remoto, REPLAN sempre remoto, REVIEW/ANALYSIS/APPLY só no LARGE, fallback local→remoto, ambos falham→`IOException`), `DeviceCoachCapabilitySource` (RAM/storage/ABI via sistema; Nano L2-pendente; engine ausente→OFF), flag `-PcoachLocalRouting` (default off = comportamento atual), 14 testes novos, `check` + `spotlessCheck` verdes.
+- **Flaky sob carga (não bloqueia):** `TodayViewModelPersistTest.upgrades a stale stored week` falhou 1× no `check` paralelo (timeout de 30 s coletando StateFlow) e passou isolado com e sem as mudanças + suíte `:app:testDebugUnitTest` verde. Sem relação com o Coach (DI do Coach não toca o Hoje).
+
+### Pendente
+
+- ~~L3 (LiteRT-LM + download de modelo + migração aditiva 26→27)~~ — concluído na sessão L3 acima (09/12/2026).
+- L4 (análise estruturada local), L5 (UX/privacidade).
+
+### Próximo
+
+1. L4: eval dos 30 cenários com o `CoachApi` local.
+2. L5: privacidade, badge e polimento.
 
 ## Sessão 2026-12-09 — Pesquisa: IA local no aparelho (PRD + auditoria)
 

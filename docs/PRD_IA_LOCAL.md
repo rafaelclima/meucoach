@@ -1,7 +1,7 @@
 # PRD — IA Local no Aparelho (Coach offline)
 
-**Versão:** 0.1 · **Data:** 08/12/2026 · **Status:** **proposta em auditoria** — sem ADR e sem
-implementação. Nenhuma dependência foi adicionada e nenhum código de produção foi tocado.
+**Versão:** 0.4 · **Data:** 09/12/2026 · **Status:** **L0 executado — Nano indisponível no S24U; LiteRT é o caminho.** L1 e L3 implementados
+(roteamento/capability, LiteRT-LM, download + tela + Room v27); eval do L4 e ligar por padrão continuam pendentes.
 **Auditoria:** `docs/AUDITORIA_IA_LOCAL.md` — ledger de alegações (M/P/S/I), tensões,
 experimentos de falsificação e critérios de veredito. **A decisão de arquitetura só é tomada
 depois da auditoria.**
@@ -100,45 +100,46 @@ Features        com.google.android.feature.AICORE_QC
 | Runtime | Status | Kotlin/Android | Prós | Contras | Veredito |
 |---|---|---|---|---|---|
 | **ML Kit GenAI (Gemini Nano)** | GA (core) + experimental (structured output, function calling) | `com.google.mlkit:genai-prompt` | 0 GB, NPU do sistema, `@Generable`/`@Guide`, streaming, `seed` | Lista fechada, contexto ~4k, cota por app, só foreground, bootloader destravado não suporta | **Probe L0** |
-| **LiteRT-LM** | Estável, Maven 0.16+ | `com.google.ai.edge.litertlm:litertlm-android` | Benchmark oficial S24 Ultra, GPU/NPU, `ResponseFormat.json/regex`, tool use, Apache-2.0 | < 1.0, modelo 1–3 GB, NPU depende de driver | **Principal** |
-| **llama.cpp** | Maduro, produção | `examples/llama.android` (JNI) | Qualquer GGUF, MIT, ecossistema de apps | NDK/JNI, GPU Adreno irregular, Q4_K_M não suportado no HTP | Condicional |
+| **LiteRT-LM** | Estável, Maven ≥0.15.0 (recurso `ResponseFormat` desde 0.15.0; exigir ≥0.15 no L3) | `com.google.ai.edge.litertlm:litertlm-android` | Benchmark oficial S24 Ultra, GPU/NPU, `ResponseFormat.json/regex`, tool use, Apache-2.0 | < 1.0, modelo 1–3 GB, NPU depende de driver | **Principal** |
+| **llama.cpp** | Maduro, produção | `examples/llama.android` (JNI) | Qualquer GGUF, MIT, ecossistema de apps | NDK/JNI, GPU Adreno irregular (relatos secundários; validar no L3) | Condicional |
 | **ExecuTorch** | Estável | demo oficial Llama | QNN/Vulkan/XNNPACK, 1B quantizado ~45–50 tok/s | conversão por modelo, ecossistema menor | Não agora |
 | **ONNX Runtime GenAI** | Estável | sim | QNN EP, um binário iOS/Android | conversão pesada | Não agora |
 | **MLC LLM** | Maduro | SDK Android | Vulkan/OpenCL, cross-platform | compile por modelo | Não agora |
 | **MNN** | Produção (Alibaba) | Java API | cobertura ampla | fora do radar do projeto | Não agora |
-| **MediaPipe LLM Inference** | **Deprecado** (Android/iOS) | `tasks-genai` | — | sem correções/modelos novos | **Proibido** |
+| **MediaPipe LLM Inference** | **Em modo manutenção** (Android/iOS) | `tasks-genai` | — | sem features novas; migrar para LiteRT-LM | **Proibido** |
 | **Qualcomm Genie/QNN** | OEM | binários fechados | NPU máxima | Snapdragon-only, toolchain fechado | Research |
 
 ### 3.2 Modelos candidatos
 
-Benchmarks oficiais do LiteRT-LM no **S24 Ultra** (prefill/decode, tokens/s):
+Benchmarks oficiais do LiteRT-LM por aparelho (prefill/decode, tokens/s). Linhas sem marcação de aparelho são S24 Ultra; linhas marcadas são estimativa para S24 Ultra até benchmark no L3:
 
 | Modelo | Tamanho | Prefill GPU | Decode GPU | Decode CPU | Licença | pt-BR | Papel |
 |---|---|---|---|---|---|---|---|
 | **Gemma 3 1B** | 1,0 GB | 1.191 | 24 | 33 | Gemma Terms | bom p/ curto | **Tier 2 (primeiro)** |
-| **Gemma 3n E2B** | 2,97 GB | 816 | 16 | 16 | Gemma Terms | 77,3% Open PT Leaderboard | **Tier 3** |
+| **Gemma 3n E2B** | 2,97 GB | 816 | 16 | 16 | Gemma Terms | a avaliar no eval | **Tier 3 (se medido no L3)** |
 | **Qwen2.5-1.5B** | 1,6 GB | 1.668* | 31* | 34* | Apache-2.0 | bom | Alternativa Apache |
 | Qwen2.5-0.5B | 0,52 GB | — | — | 30 | Apache-2.0 | fraco | classificação |
-| **Gemma 4 E2B** | 2,58 GB | 3.808** | 52** | 47** | **Apache-2.0** | provável | Melhor se rodar no S24U |
+| **Gemma 4 E2B** | 2,58 GB | 3.808** | 52** | 47** | **Apache-2.0** | provável | Só se benchmark S24U no L3 confirmar |
 | Gemma 3n E4B | 4,23 GB | 548 | 9 | 9 | Gemma Terms | melhor | **Fora** (RAM/latência) |
 | Phi-4-mini | 3,91 GB | 314 | 10 | 7 | MIT | ok | Fora |
-| FunctionGemma 270M | 0,29 GB | — | 154 | — | Gemma Terms | não-fala | tool/roteamento |
-| **Tucano 2 1.7B** | ~1,1 GB GGUF | — | — | ~15–25 | **Apache-2.0** | **nativo pt-BR** | Só llama.cpp |
-| LFM3-1.7B-BR | ~1,1 GB GGUF | — | — | ~30 | LFM license | fine-tune BR | Experimental |
+| FunctionGemma 270M | 0,29 GB | —* | 154* | — | Gemma Terms | não-fala | tool/roteamento |
+| **Tucano 2 1.7B** | ~1,1 GB GGUF | — | — | ~15–25 (S) | Apache-2.0 (a confirmar artefato) | **nativo pt-BR** | Só llama.cpp, e somente se GGUF quantizado + licença verificados (hoje não verificados) |
 
-\* S25 Ultra. \*\* S26 Ultra — **exige benchmark no S24 Ultra**.
+\* S25 Ultra — estimativa para S24U. \*\* S26 Ultra — exige benchmark no S24 Ultra.
+LFM3-1.7B-BR, S5-nano e Guará 0.8B: não verificáveis em fonte primária — fora da decisão até model card/HF.
 
 ### 3.3 Conta de latência (decide o desenho)
 
 Cenário `RUN_ANALYSIS`: ~1.500 tokens de entrada + ~400 de saída (3 seções × 450 chars).
+Faixa, não número único: se 2.500 tokens in ou 2,0 chars/token, +30–60%. Linhas S25/S26 são estimativa.
 
 | Modelo | Prefill | Decode | Total | Cabe em 25 s? |
 |---|---|---|---|---|
-| Gemma 3 1B (GPU) | 1,3 s | 16,7 s | ~18 s | sim, apertado |
-| Qwen2.5-1.5B (GPU) | 0,9 s | 12,9 s | ~14 s | sim |
-| Gemma 3n E2B (GPU) | 1,8 s | 25 s | ~27 s | não (precisa 60 s) |
-| Gemma 3n E2B (CPU) | 13,5 s | 25 s | ~39 s | não |
-| Gemma 4 E2B (estimado S24U) | ~0,5 s | ~10 s | ~11 s | sim |
+| Gemma 3 1B (GPU, S24U) | 1,3 s | 16,7 s | ~18 s | sim, apertado |
+| Qwen2.5-1.5B (GPU, S25U*) | 0,9 s | 12,9 s | ~14 s | sim (confirmar no S24U) |
+| Gemma 3n E2B (GPU, S24U) | 1,8 s | 25 s | ~27 s | não (precisa 60 s) |
+| Gemma 3n E2B (CPU, S24U) | 13,5 s | 25 s | ~39 s | não |
+| Gemma 4 E2B (S26U**) | ~0,5 s | ~10 s | ~11 s | só se benchmark S24U confirmar |
 
 Somam-se ~10 s de carga do engine na primeira chamada → `warmup()` obrigatório.
 
@@ -152,12 +153,10 @@ Somam-se ~10 s de carga do engine na primeira chamada → `warmup()` obrigatóri
 
 ### 3.5 Armadilhas conhecidas
 
-- MediaPipe `tasks-genai` está deprecado; migrar para LiteRT-LM.
+- MediaPipe `tasks-genai` está em modo manutenção; migrar para LiteRT-LM.
 - NPU de terceiros quebra por driver/firmware; GPU é o backend estável de release.
-- llama.cpp no Adreno pode ser **mais lento** que CPU em alguns aparelhos (OpenCL sem
-  subgroup broadcast); Q4_K_M não roda no HTP.
-- `Gemma 1–3n` usa **Gemma Terms** (comercial ok, exige passar os termos); `Gemma 4`,
-  Qwen e Tucano 2 são **Apache-2.0**.
+- llama.cpp no Adreno: relatos secundários de GPU mais lenta que CPU e de Q4_K_M sem HTP — não verificados; validar no L3.
+- `Gemma 1–3n` usa **Gemma Terms** (comercial ok, exige passar os termos e Notice); `Gemma 4` é **Apache-2.0** (HF litert-community); Qwen2.5-1.5B é **Apache-2.0**; Qwen3/Qwen3.5, Tucano 2 (artefato/licença) e LFM3 não verificados — fora da decisão.
 - AICore bloqueia uso em background e impõe cota por app; bootloader destravado não suporta.
 
 ---
@@ -248,8 +247,8 @@ interface CoachCapabilitySource {
 Regras (ordem de avaliação):
 
 1. Usuário desligou IA local / sem consentimento de recurso → `OFF`.
-2. `nanoStatus == AVAILABLE` → `NANO` (independente de RAM).
-3. `arm64` + `totalRam >= 12 GB` + `freeStorage >= 4 GB` → `LARGE_MODEL`.
+2. `nanoStatus == AVAILABLE` → `NANO` (independente de RAM; análise só se `countTokens(system+fatos) <= limit`, senão roteia proxy).
+3. `arm64` + `totalRam >= 10 GB` + `freeStorage >= 4 GB` → `LARGE_MODEL` (piso 10 GB porque o S24U medido reporta ~11,35 GB úteis; 12 GB excluiria o flagship).
 4. `arm64` + `totalRam >= 6 GB` + `freeStorage >= 2 GB` → `SMALL_MODEL`.
 5. Caso contrário → `OFF`.
 6. `isLowRamDevice == true` → sempre `OFF`.
@@ -308,14 +307,17 @@ object CoachResponseSchemas {
 
 ```kotlin
 interface CoachModelStore {
+    val state: StateFlow<CoachModelState>       // Checking/Downloading/Installed/…
     suspend fun installed(): CoachModelInfo?
-    suspend fun download(model: CoachModel): Flow<DownloadStatus>
+    suspend fun refresh()                       // disco + WorkManager
+    suspend fun download(model: CoachModel = CoachModelCatalog.default): Boolean
     suspend fun delete()
+    fun cancelDownload()
     fun freeBytes(): Long
 }
 
 data class CoachModelInfo(
-    val id: String,          // ex.: gemma3-1b-it
+    val id: String,          // ex.: gemma3-1b-it-int4
     val version: String,
     val sha256: String,
     val bytes: Long,
@@ -331,15 +333,31 @@ data class CoachModelInfo(
 - `delete()` libera espaço e volta o tier para `NANO`/`OFF`/proxy.
 - Nunca incluir pesos no APK; nunca usar `fallbackToDestructiveMigration`.
 
+#### Modelo escolhido no L3 (09/12/2026)
+
+O primeiro modelo do catálogo é o `.litertlm` int4 oficial do Gemma 3 1B
+(`gemma3-1b-it-int4.litertlm`, 584.417.280 bytes, SHA-256
+`1325ae366d31950f137c9c357b9fa89448b176d76998180c08ceaca78bba98be`, Gemma Terms),
+não o `.task` do MediaPipe. A URL primária é o repositório oficial
+`litert-community/Gemma3-1B-IT` no commit `42d538a…`; como ele exige login/aceite, o
+catálogo lista em seguida um espelho público byte-idêntico. O download aceita os dois e
+só instala após conferir tamanho + SHA-256; a licença é aceita antes do botão de
+download e o arquivo fica em `filesDir/coach/models/<id>/`, fora do backup.
+
+O runtime `litertlm-android 0.20.1` (Apache-2.0) adiciona ~10,9 MB de `.so` arm64
+(menos comprimido no APK) e pede `libvndksupport.so`/`libOpenCL.so` opcionais no
+manifesto para o backend GPU. O `LiteRtLocalEngine` tenta GPU e cai para CPU; a
+inferência é serializada e a falha vira `IOException` para o fallback do roteamento.
+
 ### 6.6 Timeouts, cache e auditoria
 
 - Chaves de cache passam a prefixar o transporte:
   `local:<modelId>@<version>|<kind>|<inputsHash>` e `nano:<baseModel>|<kind>|<inputsHash>`.
-- `chat_turns` (Room v22): avaliar em L3 a adição **aditiva** de
-  `transport TEXT NULL` e `model TEXT NULL` (migração 22→23) para auditoria na UI.
+- `chat_turns` (Room v26): avaliar em L3 a adição **aditiva** de
+  `transport TEXT NULL` e `model TEXT NULL` (migração 26→27) para auditoria na UI.
 - Log permitido: `transport`, `model`, `status`, `latencyMs`, `chars`, `valid`.
   **Nunca** payload, texto do atleta, nome, GPS ou timestamps exatos.
-- Badge de procedência no card: “Respondido no aparelho” / “Respondido na nuvem”.
+- Badge de procedência no card: “Respondido no aparelho (sem envio nesta resposta — verificado no L3)” / “Respondido na nuvem”.
 
 ---
 
@@ -368,7 +386,7 @@ data class CoachModelInfo(
 | ID | Requisito |
 |---|---|
 | RNF-01 | APK base sem pesos de modelo; delta de runtime ≤ 15 MB por ABI |
-| RNF-02 | `arm64-v8a` apenas para o runtime local (`abiFilters`) |
+| RNF-02 | Runtime local só `arm64-v8a` (app hoje tem `abiFilters [arm64-v8a, x86_64]`; sem mudar o filtro do app nesta fase) |
 | RNF-03 | Chat local p95 < 8 s no S24 Ultra; análise p95 < 60 s |
 | RNF-04 | Sem OOM em 8 GB (tier SMALL) e 12 GB (tier LARGE) |
 | RNF-05 | ≤ 3% de bateria por análise; sem throttling em 3 execuções seguidas |
@@ -407,7 +425,7 @@ Aviso: usa mais bateria e pode esquentar durante a resposta.
 
 ### 9.3 Copy (pt-BR, voz do produto)
 
-- “Respondido no aparelho” / “Respondido na nuvem”.
+- “Respondido no aparelho (sem envio nesta resposta — verificado no L3)” / “Respondido na nuvem”.
 - “Baixar modelo (1,0 GB) — precisa de Wi-Fi e ~2 GB livres.”
 - “Apagar modelo (libera 1,0 GB) — o Coach volta a usar a nuvem.”
 - “Seu aparelho não comporta o Coach offline; ele continua funcionando na nuvem.”
@@ -442,6 +460,7 @@ Medições obrigatórias:
    `CoachResponseValidator`, contar válidas.
 7. 3 execuções seguidas: bateria (`BatteryManager`) e aquecimento.
 8. Rodar com Wi-Fi desligado e tela ligada.
+9. RAM em 3 momentos (boot, pós-uso, pós-carga) com faixa `MemAvailable`.
 
 Go/no-go:
 
@@ -476,13 +495,30 @@ produção, schema, motor ou ciência.
 - Eval dos 30 cenários de chat; badge de procedência.
 - Gate: p95 < 8 s; ≥ 25/30 válidos; 0 número inventado.
 
-### L3 — LiteRT-LM + download (2 sessões)
+### L3 — LiteRT-LM + download (2 sessões) · **implementado em 09/12/2026**
 
-- `litertlm-android` + `uses-native-library` no manifesto.
+- `litertlm-android` (≥0.15.0) + `uses-native-library` no manifesto.
 - `LiteRtCoachApi` (Engine/Conversation, GPU com fallback CPU, `Flow` de streaming).
 - `CoachModelStore`/download (WorkManager, Range, SHA-256, espaço, Wi-Fi).
 - Tela “Coach offline (beta)” com estados e apagar.
 - Gate: Gemma 3 1B < 20 s; sem OOM; APK delta aceitável; delete funciona.
+
+**Entregue:** `litertlm-android 0.20.1`; `LiteRtLocalEngine`/`LiteRtCoachApi`
+(GPU→CPU, `ResponseFormat.json`, mutex, timeout chat 30 s/análise 120 s, mesma
+validação/fallback); `CoachModelStore` + `CoachModelDownloadWorker` (Wi-Fi,
+foreground, `Range` retomável, `filesDir`, SHA-256, espaço ≥ bytes×1,5, apagar);
+tela em Dados → Coach offline (estados, licença, switch, apagar); migração aditiva
+26→27 (`transport`/`model` em `chat_turns`) com teste; `RoutingCoachApi` ligado ao
+LiteRT quando `-PcoachLocalRouting=true`. Gate medido no S24U registrado em
+`PROGRESS.md`; a flag continua default off até o eval do L4.
+
+**Gate medido (09/12/2026, S24U):** warmup 6,9–7,3 s; explicação 3,9–6,1 s (válida em 2/3;
+a terceira foi barrada pelo validador por uma duração não planejada e caiu no fallback);
+chat 3,3–5,3 s, válido em 3/3; GPU, sem OOM (2,7–3,1 GB livres depois); download real
+com progresso ao vivo, SHA-256 e delete; fallback determinístico confirmado sem
+modelo. **Desvio de RNF:** o delta arm64 é 20,4 MB (não ≤15 MB) porque o runtime
+oficial exige `libLiteRt.so` + acelerador GPU; as libs LiteRT de x86_64 foram
+excluídas (RNF-02). Reavaliar em release/R8 ou CPU-only no L4.
 
 ### L4 — Análise estruturada local (1–2 sessões)
 
@@ -553,6 +589,9 @@ produção, schema, motor ou ciência.
 - Empacotar modelo no APK.
 - Usar MediaPipe LLM Inference.
 - Ligar local por padrão antes do eval.
+- Habilitar Nano sem `checkStatus()==AVAILABLE` no L0.
+- Fixar Tier LARGE sem benchmark S24U no L3.
+- Ligar local por padrão antes do eval.
 - Rodar inferência local em background/análise automática.
 - Adicionar llama.cpp **e** LiteRT-LM “por garantia”.
 - Deixar a IA local decidir carga, pace, plano ou treino.
@@ -583,7 +622,7 @@ produção, schema, motor ou ciência.
 - ML Kit GenAI — https://developers.google.com/ml-kit/genai
 - ML Kit Prompt API — https://developers.google.com/ml-kit/genai/prompt/android/get-started
 - ML Kit Structured Output — https://developers.google.com/ml-kit/genai/prompt/android/structured-output
-- MediaPipe LLM (deprecado) — https://ai.google.dev/edge/mediapipe/solutions/genai/llm_inference
+- MediaPipe LLM (em modo manutenção) — https://ai.google.dev/edge/mediapipe/solutions/genai/llm_inference
 - Google AI Edge Gallery — https://github.com/google-ai-edge/gallery
 - llama.cpp Android — https://github.com/ggml-org/llama.cpp/blob/master/docs/android.md
 - ExecuTorch LlamaDemo — https://github.com/meta-pytorch/executorch-examples/tree/main/llm/android/LlamaDemo
@@ -596,18 +635,19 @@ produção, schema, motor ou ciência.
 ## 17. Anexo A — Checklist do L0 (para preencher na sessão)
 
 ```
-[ ] checkStatus: ................  (AVAILABLE / DOWNLOADABLE / UNAVAILABLE)
-[ ] baseModelName: ...............
-[ ] tokenLimit: ..................
-[ ] features: ....................  (STRUCTURED_OUTPUT? ...)
-[ ] warmupMs: ....................
-[ ] countTokens(system+fatos): ...
-[ ] chat: TTFT ..... ms · total ..... ms · ..... tok/s
-[ ] chat pt-BR: [ ] ok  [ ] ruim  (observações)
-[ ] análise: válidas .../3 · inválidos ... · números fora dos fatos ...
-[ ] 3 runs: bateria ...% → ...% · aquecimento [ ] sim [ ] não
-[ ] Wi-Fi desligado: [ ] ok
-Decisão: [ ] Nano aprovado  [ ] Nano só chat  [ ] Nano indisponível → LiteRT
+[x] checkStatus: UNAVAILABLE  (09/12/2026, SM-S928B, AICore 26.11.12.4, Wi-Fi ligado)
+[ ] baseModelName: ...............  (não alcançado — gate parou no checkStatus)
+[ ] tokenLimit: ..................  (não alcançado)
+[ ] features: ....................  (não alcançado)
+[ ] warmupMs: ....................  (não alcançado)
+[ ] countTokens(system+fatos): ...  (não alcançado)
+[ ] RAM 3 amostras: 3.561.604 kB (run único; faixa 3,37–3,56 GB em 08–09/12)
+[ ] chat: n/a — Nano indisponível
+[ ] chat pt-BR: n/a
+[ ] análise: 0/3 — Nano indisponível
+[ ] 3 runs: n/a (run único: bateria 98%, 29,0°C)
+[ ] Wi-Fi desligado: n/a (rodou COM Wi-Fi; UNAVAILABLE com rede descarta config defasada)
+Decisão: [ ] Nano aprovado  [ ] Nano só chat  [x] Nano indisponível → LiteRT
 ```
 
 ## 18. Decisões em aberto (não bloqueiam L0)
@@ -622,21 +662,31 @@ Decisão: [ ] Nano aprovado  [ ] Nano só chat  [ ] Nano indisponível → LiteR
 
 ## 19. Trilha de evidências e limites deste documento
 
+**Versão:** 0.2 · **Data:** 09/12/2026 · correções da auditoria independente aplicadas
+(C-01..C-45, T1–T10, D1–D15; veredito: aprovado com ressalvas).
+
 Este documento é **pesquisa para auditoria**, não decisão. Para permitir que outro modelo
 confronte os achados:
 
 - Toda alegação tem um ID (`C-xx`) e um nível de evidência em `docs/AUDITORIA_IA_LOCAL.md`.
 - Números medidos no aparelho são reproduzíveis pelos comandos do Anexo B daquele documento.
-- Números de benchmark de modelo vêm de tabela oficial, mas **de outro aparelho** quando
-  indicado (`*` S25 Ultra, `**` S26 Ultra) — extrapolação para o S24 Ultra é **I**.
-- Modelos e versões citados (`Gemma 4 E2B`, `Qwen2.5-1.5B`, `LFM3-1.7B-BR`, `Tucano 2`,
-  `S5-nano`, `Guará 0.8B`) têm confiança diferentes; os marcados como **S** não sustentam a
-  decisão e podem simplesmente não existir no formato assumido.
+  Em 09/12/2026 o aparelho não estava conectado (`adb devices` vazio); M1–M5 seguem como
+  snapshot de 08/12 até o L0.
+- Números de benchmark de modelo vêm de tabela oficial, com aparelho explícito (`*` S25 Ultra,
+  `**` S26 Ultra) — extrapolação para o S24 Ultra é **estimativa (PARCIAL)** até o L3.
+- `ResponseFormat` Kotlin existe desde **0.15.0** (exigir ≥0.15 no L3); MediaPipe LLM está em
+  **modo manutenção** (não "deprecado").
+- Shortlist verificada: Gemma 3 1B (Gemma Terms), Qwen2.5-1.5B (Apache-2.0),
+  Gemma 4 E2B (Apache-2.0, só se benchmark S24U confirmar). Qwen3/Qwen3.5, LFM3-1.7B-BR,
+  `S5-nano`, `Guará 0.8B`, 77,3% leaderboard e relatos Adreno/Q4_K_M são **não verificáveis**
+  e estão fora da decisão. Tucano 2 só condicional (GGUF + licença a verificar).
+- Room atual é **v26** (migração L3: 26→27), não v22.
 - A existência de `com.google.android.feature.AICORE_QC_SM8650` **não prova** que a API
   `genai-prompt` funciona no S24 Ultra: a tabela oficial do ML Kit lista S25/S26. Essa é a
   tensão número 1 da auditoria.
-- A conta de latência (§3.3) é **I**, derivada de prefill/decode oficiais com premissas
-  explícitas (≈1.500 tokens de entrada, ≈400 de saída, ≈1,6 chars/token em pt-BR).
+- A conta de latência (§3.3) é **faixa (I)**, derivada de prefill/decode oficiais com premissas
+  explícitas (≈1.500 tokens de entrada, ≈400 de saída, ≈1,6 chars/token em pt-BR; +30–60%
+  se 2.500 in ou 2,0 chars/token).
 - Nada aqui altera motor, ciência, schema ou o contrato do Coach.
 
 ## 20. Registro de pesquisa (08/12/2026)

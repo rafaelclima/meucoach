@@ -41,6 +41,14 @@ android {
             (project.findProperty("instagramAppId") as String?)?.let { "\"$it\"" } ?: "\"\"",
         )
 
+        // L1 (ADR 0084): roteamento local → proxy atrás de flag; desligado = proxy
+        // direto (comportamento atual). Ligar com -PcoachLocalRouting=true.
+        buildConfigField(
+            "boolean",
+            "COACH_LOCAL_ROUTING",
+            ((project.findProperty("coachLocalRouting") as String?)?.toBoolean() == true).toString(),
+        )
+
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
             useSupportLibrary = true
@@ -74,6 +82,18 @@ android {
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        }
+        jniLibs {
+            // RNF-02 (ADR 0084): the local runtime is arm64-only. The app keeps
+            // the x86_64 ABI for the other native libs, but shipping the LiteRT
+            // JNI to an emulator only bloats the universal APK.
+            excludes +=
+                listOf(
+                    "lib/x86_64/liblitertlm_jni.so",
+                    "lib/x86_64/liblitert_jni.so",
+                    "lib/x86_64/libLiteRt.so",
+                    "lib/x86_64/libLiteRtClGlAccelerator.so",
+                )
         }
     }
 
@@ -123,6 +143,8 @@ dependencies {
     implementation(libs.androidx.work.runtime)
     implementation(libs.maplibre)
     implementation(libs.androidx.exifinterface)
+    // L3 (ADR 0084): runtime local aprovado no ADR. Pesos nunca entram no APK.
+    implementation(libs.litertlm.android)
     ksp(libs.hilt.compiler)
     ksp(libs.androidx.hilt.compiler)
 
@@ -138,6 +160,11 @@ dependencies {
     testImplementation(libs.roborazzi.compose)
     testImplementation(libs.androidx.work.testing)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
+    // L0 — probe do Gemini Nano (debug only, fora do release). Schema + compiler
+    // exigidos pela Structured Output API (@Generable/@Guide, KSP >= 2.3.6).
+    debugImplementation("com.google.mlkit:genai-prompt:1.0.0")
+    debugImplementation("com.google.mlkit:genai-schema:1.0.0")
+    kspDebug("com.google.mlkit:genai-schema-compiler:1.0.0")
 }
 
 // Gate: line coverage never regresses below the value measured when the gate was

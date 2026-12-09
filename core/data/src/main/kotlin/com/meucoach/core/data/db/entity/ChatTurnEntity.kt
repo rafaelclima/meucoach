@@ -48,4 +48,15 @@ data class ChatTurnEntity(
      * always set it so reopening the same context never duplicates the turn.
      */
     val inputsHash: String? = null,
+    /**
+     * Transport that produced the validated turn (`local`/`proxy`). `null` on
+     * legacy rows and on turns written before L3 (ADR 0084 D13): the
+     * migration never invents provenance.
+     */
+    val transport: String? = null,
+    /**
+     * Model identifier that produced a local turn (e.g. `gemma3-1b-it-int4`).
+     * `null` for remote or legacy rows; the audit UI only shows it when known.
+     */
+    val model: String? = null,
 )

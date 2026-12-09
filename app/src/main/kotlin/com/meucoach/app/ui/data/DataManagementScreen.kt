@@ -59,6 +59,7 @@ fun DataManagementScreen(
     onBack: () -> Unit,
     onEditProfile: () -> Unit,
     onOpenGuide: () -> Unit,
+    onOpenCoachOffline: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: DataManagementViewModel = hiltViewModel(),
 ) {
@@ -78,6 +79,7 @@ fun DataManagementScreen(
         onToggleWeather = viewModel::setWeatherEnabled,
         onEditProfile = onEditProfile,
         onOpenGuide = onOpenGuide,
+        onOpenCoachOffline = onOpenCoachOffline,
         onBack = onBack,
         modifier = modifier,
     )
@@ -96,6 +98,7 @@ internal fun DataManagementContent(
     onToggleWeather: (Boolean) -> Unit = {},
     onEditProfile: () -> Unit = {},
     onOpenGuide: () -> Unit = {},
+    onOpenCoachOffline: () -> Unit = {},
 ) {
     val colors = McTheme.colors
     val uriHandler = LocalUriHandler.current
@@ -146,6 +149,37 @@ internal fun DataManagementContent(
                             style = MaterialTheme.typography.bodyMedium,
                             color = colors.textSecondary,
                         )
+                    }
+                }
+                item {
+                    McCard(
+                        variant = McCardVariant.INSET,
+                        onClick = onOpenCoachOffline,
+                        modifier = Modifier.testTag("data-coach-offline"),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Coach offline (beta)",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = colors.textPrimary,
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = "Baixe o modelo e responda no aparelho, sem enviar seus treinos.",
+                                    style = McTextStyles.caption,
+                                    color = colors.textSecondary,
+                                )
+                            }
+                            Text(
+                                text = "Abrir",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = colors.accentText,
+                            )
+                        }
                     }
                 }
                 item {

@@ -39,6 +39,15 @@
         android:theme="@style/Theme.MeuCoach"
         android:usesCleartextTraffic="false">
 
+        <!-- LiteRT-LM GPU/OpenCL backend (L3, ADR 0084). Optional so a device
+             without the vendor libraries still installs and falls back to CPU. -->
+        <uses-native-library
+            android:name="libvndksupport.so"
+            android:required="false" />
+        <uses-native-library
+            android:name="libOpenCL.so"
+            android:required="false" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true"

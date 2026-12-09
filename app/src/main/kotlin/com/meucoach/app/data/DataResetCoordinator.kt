@@ -2,6 +2,10 @@ package com.meucoach.app.data
 
 import android.content.Context
 import androidx.work.WorkManager
+import com.meucoach.app.coach.CoachLocalRuntime
+import com.meucoach.app.coach.CoachLocalSettings
+import com.meucoach.app.coach.CoachModelDownloadWorker
+import com.meucoach.app.coach.CoachModelStore
 import com.meucoach.app.coach.CoachNewRunStore
 import com.meucoach.app.firstrun.FirstRunMetricsStore
 import com.meucoach.app.firstrun.FirstRunTipStore
@@ -91,6 +95,9 @@ class DataResetCoordinator @Inject constructor(
     private val storyNotifier: StoryNotifier,
     private val weatherOptIn: WeatherOptInStore,
     private val treadmillHeatOverride: TreadmillHeatOverrideStore,
+    private val coachModelStore: CoachModelStore,
+    private val coachLocalRuntime: CoachLocalRuntime,
+    private val coachLocalSettings: CoachLocalSettings,
 ) : DataResetter {
     override suspend fun reset(): DataResetResult = withContext(Dispatchers.IO) {
         writeMutex.mutex.withLock {
@@ -123,6 +130,11 @@ class DataResetCoordinator @Inject constructor(
             }?.let(failures::add)
             cleanup("clima local") { weatherOptIn.reset() }?.let(failures::add)
             cleanup("override de esteira") { treadmillHeatOverride.reset() }?.let(failures::add)
+            cleanup("modelo do Coach offline") {
+                coachLocalRuntime.close()
+                coachModelStore.delete()
+                coachLocalSettings.reset()
+            }?.let(failures::add)
             cleanup("tutorial") { tutorial.reset() }?.let(failures::add)
             cleanup("métricas de primeiro uso") { firstRunMetrics.reset() }?.let(failures::add)
             cleanup("dicas de primeiro uso") { firstRunTips.reset() }?.let(failures::add)
@@ -153,6 +165,7 @@ class DataResetCoordinator @Inject constructor(
             ReminderWorker.TAG,
             StoryExportWorker.TAG,
             TrashPurgeWorker.TAG,
+            CoachModelDownloadWorker.TAG,
         ).forEach { tag -> runCatching { workManager.cancelAllWorkByTag(tag) } }
     }
 
