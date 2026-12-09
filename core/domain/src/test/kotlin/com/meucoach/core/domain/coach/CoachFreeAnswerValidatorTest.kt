@@ -1,7 +1,14 @@
 package com.meucoach.core.domain.coach
 
+import com.meucoach.core.domain.prescription.BlockKind
+import com.meucoach.core.domain.prescription.PlannedSession
+import com.meucoach.core.domain.prescription.SessionStatus
+import com.meucoach.core.domain.prescription.WorkoutBlock
+import com.meucoach.core.domain.prescription.WorkoutStructure
+import com.meucoach.core.domain.prescription.WorkoutType
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.LocalDate
 
 class CoachFreeAnswerValidatorTest {
     private val minutes = setOf(30, 40)
@@ -316,6 +323,80 @@ class CoachFreeAnswerValidatorTest {
             mode = CoachAnswerMode.CHAT,
         )
         assertTrue(result is CoachValidationResult.Invalid)
+    }
+
+    @Test
+    fun `aceita os numeros da estrutura da sessao`() {
+        val answer = structuredSessionAnswer()
+        val result = CoachResponseValidator.validateFreeAnswer(
+            raw = CoachRawResponse(
+                title = "Amanhã",
+                body = "Aqueça 8 min, depois 6 × 20 s fortes com 1 min de recuperação e 9 min de soltura.",
+            ),
+            allowed = CoachNumberAllowList(
+                minutes = answer.allowedMinutes,
+                percents = answer.allowedPercents,
+                distancesKm = answer.allowedDistancesKm,
+                counts = answer.allowedCounts,
+            ),
+        )
+
+        assertTrue(result is CoachValidationResult.Valid)
+    }
+
+    @Test
+    fun `barra duracao fora da estrutura da sessao`() {
+        val answer = structuredSessionAnswer()
+        val result = CoachResponseValidator.validateFreeAnswer(
+            raw = CoachRawResponse(
+                title = "Amanhã",
+                body = "A estrutura tem 10 min de aquecimento e 9 min de soltura.",
+            ),
+            allowed = CoachNumberAllowList(
+                minutes = answer.allowedMinutes,
+                percents = answer.allowedPercents,
+                distancesKm = answer.allowedDistancesKm,
+                counts = answer.allowedCounts,
+            ),
+        )
+
+        assertTrue(result is CoachValidationResult.Invalid)
+        assertTrue((result as CoachValidationResult.Invalid).reason.contains("duração não planejada"))
+    }
+
+    private fun structuredSessionAnswer(): SessionAnswer {
+        val date = LocalDate.of(2026, 11, 17)
+        val structure = WorkoutStructure(
+            warmupMin = 8,
+            blocks = listOf(
+                WorkoutBlock(
+                    kind = BlockKind.STRIDES,
+                    repetitions = 6,
+                    workSec = 20,
+                    recoverySec = 60,
+                ),
+            ),
+            cooldownMin = 9,
+            totalMin = 25,
+        )
+        val session = PlannedSession(
+            date = date,
+            type = WorkoutType.QUALITY,
+            title = "Estímulo",
+            durationMin = 25,
+            rationale = "Base aeróbica.",
+            ruleIds = listOf("R-PLAN-02"),
+            evidenceIds = listOf("EV-SEILER-2010"),
+            status = SessionStatus.PLANNED,
+            structure = structure,
+        )
+        return CoachSessionAnswer.build(
+            today = date.minusDays(1),
+            target = date,
+            sessions = listOf(session),
+            weeklyMinutes = 25,
+            task = SessionTask.WHAT,
+        )
     }
 
     @Test

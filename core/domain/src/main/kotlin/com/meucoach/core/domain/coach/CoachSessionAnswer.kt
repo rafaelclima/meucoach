@@ -3,6 +3,7 @@ package com.meucoach.core.domain.coach
 import com.meucoach.core.domain.prescription.DailyPrescription
 import com.meucoach.core.domain.prescription.PlannedSession
 import com.meucoach.core.domain.prescription.PrescriptionAdjustment
+import com.meucoach.core.domain.prescription.WorkoutStructure
 import com.meucoach.core.domain.prescription.WorkoutType
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -35,6 +36,8 @@ data class SessionAnswer(
     val hasSession: Boolean,
     val engineContext: String,
     val allowedMinutes: Set<Int>,
+    val allowedPercents: Set<Int>,
+    val allowedCounts: Set<Int>,
     val allowedDistancesKm: Set<Double>,
     /**
      * Deterministic answer shown when the model is unreachable (ADR 0057):
@@ -46,6 +49,15 @@ data class SessionAnswer(
 
 object CoachSessionAnswer {
     private val dayFormat: DateTimeFormatter = DateTimeFormatter.ofPattern("dd/MM")
+    private val minuteRange = Regex(
+        """(\d{1,4})\s*(?:[–-]|a|e)\s*(\d{1,4})\s?min\b""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val percentRange = Regex("""(\d{1,3})\s*(?:[–-]|a|e)\s*(\d{1,3})\s?%""", RegexOption.IGNORE_CASE)
+    private val distanceRange = Regex(
+        """(\d+(?:[.,]\d+)?)\s*(?:[–-]|a|e)\s*(\d+(?:[.,]\d+)?)\s?km\b""",
+        RegexOption.IGNORE_CASE,
+    )
 
     fun weekStart(today: LocalDate): LocalDate = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
 
@@ -75,15 +87,7 @@ object CoachSessionAnswer {
         val hasSession = session != null
         val prescribed = if (isToday) prescription else null
         val isPlannedOnly = !isToday || prescribed == null
-        val allowedMinutes = buildSet {
-            session?.durationMin?.let { add(it) }
-            prescribed?.prescribedDurationMin?.let { add(it) }
-            add(weeklyMinutes)
-        }
-        val allowedDistancesKm = buildSet {
-            session?.targets?.distanceKm?.let { add(it) }
-            prescribed?.targets?.distanceKm?.let { add(it) }
-        }
+        val numbers = planNumbers(session, prescribed, weeklyMinutes)
         val engineContext = engineContext(
             task = task,
             dayLabel = dayLabel,
@@ -105,10 +109,142 @@ object CoachSessionAnswer {
             isRest = isRest,
             hasSession = hasSession,
             engineContext = engineContext,
-            allowedMinutes = allowedMinutes,
-            allowedDistancesKm = allowedDistancesKm,
+            allowedMinutes = numbers.minutes,
+            allowedPercents = numbers.percents,
+            allowedCounts = numbers.counts,
+            allowedDistancesKm = numbers.distancesKm,
             fallback = fallbackCopy(dayLabel, isToday, isTomorrow, session, prescribed, isPlannedOnly, task),
         )
+    }
+
+    private data class SessionNumbers(
+        val minutes: Set<Int> = emptySet(),
+        val percents: Set<Int> = emptySet(),
+        val counts: Set<Int> = emptySet(),
+        val distancesKm: Set<Double> = emptySet(),
+    ) {
+        operator fun plus(other: SessionNumbers): SessionNumbers = SessionNumbers(
+            minutes = minutes + other.minutes,
+            percents = percents + other.percents,
+            counts = counts + other.counts,
+            distancesKm = distancesKm + other.distancesKm,
+        )
+    }
+
+    /**
+     * Numbers the model may echo from this session: the typed plan values plus
+     * every number the engine itself renders in the title/rationale/structure.
+     * Without the structure, an honest answer that repeats "8 min" of warm-up
+     * or "6 × 20 s" is rejected as an unplanned duration (the fallback then
+     * hides the prose). Dates are not scanned: the day line is not a workout
+     * fact and must not authorize a bare 2026/12/09.
+     */
+    private fun planNumbers(
+        session: PlannedSession?,
+        prescribed: DailyPrescription?,
+        weeklyMinutes: Int,
+    ): SessionNumbers {
+        val typedMinutes = buildSet {
+            add(weeklyMinutes)
+            session?.durationMin?.let(::add)
+            prescribed?.plannedDurationMin?.let(::add)
+            prescribed?.prescribedDurationMin?.let(::add)
+        }
+        val typedDistances = buildSet {
+            session?.targets?.distanceKm?.let(::add)
+            prescribed?.targets?.distanceKm?.let(::add)
+        }
+        val engineText = buildString {
+            session?.let {
+                append(it.title).append(' ').append(it.rationale).append(' ')
+                it.structure?.let { structure -> append(structure.steps().joinToString(" ")).append(' ') }
+            }
+            prescribed?.let {
+                append(it.title).append(' ').append(it.rationale).append(' ')
+                it.structure?.let { structure -> append(structure.steps().joinToString(" ")).append(' ') }
+            }
+        }
+        val quoted = numbersIn(engineText)
+        val structure = structureNumbers(session?.structure) + structureNumbers(prescribed?.structure)
+        return SessionNumbers(
+            minutes = typedMinutes + structure.minutes + quoted.minutes,
+            percents = structure.percents + quoted.percents,
+            counts = structure.counts + quoted.counts,
+            distancesKm = typedDistances + structure.distancesKm + quoted.distancesKm,
+        )
+    }
+
+    private fun structureNumbers(structure: WorkoutStructure?): SessionNumbers {
+        if (structure == null) return SessionNumbers()
+        val minutes = mutableSetOf(structure.totalMin, structure.plannedMinutes)
+        (structure.totalMin - structure.plannedMinutes).takeIf { it >= 1 }?.let(minutes::add)
+        if (structure.warmupMin > 0) minutes += structure.warmupMin
+        if (structure.cooldownMin > 0) minutes += structure.cooldownMin
+        val counts = mutableSetOf<Int>()
+        structure.blocks.forEach { block ->
+            block.repetitions?.let(counts::add)
+            block.workSec?.let { addDuration(it, minutes, counts) }
+            block.recoverySec?.let { addDuration(it, minutes, counts) }
+        }
+        return SessionNumbers(minutes = minutes, counts = counts)
+    }
+
+    /** Mirrors the human label: under a minute is seconds, otherwise whole minutes. */
+    private fun addDuration(seconds: Int, minutes: MutableSet<Int>, counts: MutableSet<Int>) {
+        if (seconds < 60) {
+            counts += seconds
+            return
+        }
+        minutes += seconds / 60
+        (seconds % 60).takeIf { it > 0 }?.let(counts::add)
+    }
+
+    private fun numbersIn(text: String): SessionNumbers {
+        val typed = typedRanges(text)
+        return SessionNumbers(
+            minutes = buildSet {
+                CoachNumberPatterns.minutes.findAll(text).forEach { match ->
+                    match.groupValues[1].toIntOrNull()?.let(::add)
+                }
+                minuteRange.findAll(text).forEach { match -> addRange(match, ::add) }
+            },
+            percents = buildSet {
+                CoachNumberPatterns.percent.findAll(text).forEach { match ->
+                    match.groupValues[1].toIntOrNull()?.let(::add)
+                }
+                percentRange.findAll(text).forEach { match -> addRange(match, ::add) }
+            },
+            distancesKm = buildSet {
+                CoachNumberPatterns.distanceKm.findAll(text).forEach { match ->
+                    match.groupValues[1].replace(',', '.').toDoubleOrNull()?.let(::add)
+                }
+                distanceRange.findAll(text).forEach { match ->
+                    match.groupValues[1].replace(',', '.').toDoubleOrNull()?.let(::add)
+                    match.groupValues[2].replace(',', '.').toDoubleOrNull()?.let(::add)
+                }
+            },
+            counts = CoachNumberPatterns.bareNumber.findAll(text)
+                .filterNot { match -> typed.any { span -> match.range.first in span && match.range.last in span } }
+                .mapNotNull { match ->
+                    val value = match.value.replace(',', '.').toDoubleOrNull() ?: return@mapNotNull null
+                    value.toInt().takeIf { value == it.toDouble() }
+                }
+                .toSet(),
+        )
+    }
+
+    private fun addRange(match: MatchResult, add: (Int) -> Unit) {
+        match.groupValues[1].toIntOrNull()?.let(add)
+        match.groupValues[2].toIntOrNull()?.let(add)
+    }
+
+    private fun typedRanges(text: String): List<IntRange> = buildList {
+        CoachNumberPatterns.minutes.findAll(text).forEach { add(it.range) }
+        minuteRange.findAll(text).forEach { add(it.range) }
+        CoachNumberPatterns.percent.findAll(text).forEach { add(it.range) }
+        percentRange.findAll(text).forEach { add(it.range) }
+        CoachNumberPatterns.distanceKm.findAll(text).forEach { add(it.range) }
+        distanceRange.findAll(text).forEach { add(it.range) }
     }
 
     /**

@@ -59,6 +59,7 @@ import com.meucoach.core.domain.coach.CoachRawResponse
 import com.meucoach.core.domain.coach.CoachSection
 import com.meucoach.core.domain.coach.FreeInputIntent
 import com.meucoach.core.domain.feedback.SessionComparisonCalculator
+import com.meucoach.core.domain.prescription.BlockKind
 import com.meucoach.core.domain.prescription.DailyPrescription
 import com.meucoach.core.domain.prescription.PlannedSession
 import com.meucoach.core.domain.prescription.PrescriptionTargets
@@ -66,6 +67,8 @@ import com.meucoach.core.domain.prescription.SessionStatus
 import com.meucoach.core.domain.prescription.TargetKind
 import com.meucoach.core.domain.prescription.WeeklyPlan
 import com.meucoach.core.domain.prescription.WeeklyPlanGenerator
+import com.meucoach.core.domain.prescription.WorkoutBlock
+import com.meucoach.core.domain.prescription.WorkoutStructure
 import com.meucoach.core.domain.prescription.WorkoutType
 import com.meucoach.core.domain.replan.PlanReplanner
 import com.meucoach.core.domain.review.WeeklyAdherence
@@ -1478,6 +1481,9 @@ class CoachViewModelTest {
         sessionDate: LocalDate,
         status: SessionStatus = SessionStatus.PLANNED,
         targets: PrescriptionTargets = PrescriptionTargets(primary = TargetKind.RPE),
+        rationale: String = "Base aeróbica",
+        durationMin: Int = 40,
+        structure: WorkoutStructure? = null,
     ) = WeeklyPlan(
         weekStart = weekStart,
         sessions = listOf(
@@ -1485,12 +1491,13 @@ class CoachViewModelTest {
                 date = sessionDate,
                 type = WorkoutType.EASY,
                 title = "Rodagem",
-                durationMin = 40,
-                rationale = "Base aeróbica",
+                durationMin = durationMin,
+                rationale = rationale,
                 ruleIds = listOf("R-PLAN-02"),
                 evidenceIds = listOf("EV-SEILER-2010"),
                 targets = targets,
                 status = status,
+                structure = structure,
             ),
         ),
         weeklyMinutes = 40,
@@ -1558,6 +1565,65 @@ class CoachViewModelTest {
         assertThat(api.lastFreeAnswerPrompt?.intent).isEqualTo(FreeInputIntent.ASK_SESSION)
         assertThat(api.lastFreeAnswerPrompt?.engineContext).contains("Rodagem")
         assertThat(api.lastFreeAnswerPrompt?.allowedMinutes).contains(40)
+    }
+
+    @Test
+    fun `perguntas equivalentes do proximo treino aceitam a estrutura sem cair no fallback`(): Unit = runBlocking {
+        consent.grant()
+        val today = LocalDate.of(2026, 11, 4)
+        val tomorrow = LocalDate.of(2026, 11, 5)
+        val structure = WorkoutStructure(
+            warmupMin = 8,
+            blocks = listOf(
+                WorkoutBlock(
+                    kind = BlockKind.STRIDES,
+                    repetitions = 6,
+                    workSec = 20,
+                    recoverySec = 60,
+                ),
+            ),
+            cooldownMin = 9,
+            totalMin = 25,
+        )
+        plans.value = CoachPlanContext(
+            sessionWeek(
+                weekStart = LocalDate.of(2026, 11, 2),
+                sessionDate = tomorrow,
+                durationMin = 25,
+                structure = structure,
+            ),
+            "hash-structure",
+        )
+        next.value = sessionNextContext(tomorrow, today = today)
+        val aiCopy = CoachRawResponse(
+            title = "Amanhã",
+            body = "Estrutura do dia: 8 min de aquecimento, 6 × 20 s fortes, " +
+                "1 min de recuperação e 9 min de soltura.",
+        )
+        val api = FakeCoachApi(CoachRawResponse(title = "T", body = "Ok.")).apply {
+            freeAnswerResponse = aiCopy
+        }
+        val vm = viewModel(api, FakeTimeProvider(Instant.parse("2026-11-04T12:00:00Z"), ZoneOffset.UTC))
+
+        vm.sendFreeText("qual o plano para o próximo treino?")
+        val first = awaitFreeAnswer(vm)
+        assertThat(first).isInstanceOf(FreeAnswerUiState.Ready::class.java)
+        assertThat((first as FreeAnswerUiState.Ready).texts.joinToString(" ")).contains("Estrutura do dia")
+        assertThat(api.lastFreeAnswerPrompt?.allowedMinutes).contains(8, 1, 9, 25)
+        assertThat(api.lastFreeAnswerPrompt?.allowedCounts).contains(6, 20)
+
+        vm.sendFreeText("qual o plano para o treino de amanhã?")
+        val second = awaitFreeAnswer(vm)
+        assertThat(second).isInstanceOf(FreeAnswerUiState.Ready::class.java)
+        assertThat((second as FreeAnswerUiState.Ready).texts.joinToString(" ")).contains("Estrutura do dia")
+
+        assertThat(api.freeAnswerCalls).isEqualTo(2)
+        assertThat(
+            memory.observeTurns().first()
+                .filterIsInstance<ChatTurn.Coach>()
+                .mapNotNull { it.inputsHash }
+                .none { it.contains("|fallback|") },
+        ).isTrue()
     }
 
     @Test

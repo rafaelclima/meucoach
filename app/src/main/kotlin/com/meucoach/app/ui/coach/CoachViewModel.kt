@@ -41,7 +41,6 @@ import com.meucoach.core.domain.coach.FreeInputParser
 import com.meucoach.core.domain.coach.SessionTask
 import com.meucoach.core.domain.prescription.SessionStatus
 import com.meucoach.core.domain.prescription.WeeklyPlan
-import com.meucoach.core.domain.prescription.WorkoutType
 import com.meucoach.core.domain.readiness.ReadinessFlag
 import com.meucoach.core.domain.review.WeeklyReview
 import com.meucoach.core.model.AthleteProfile
@@ -1115,8 +1114,8 @@ private suspend fun answerSessionContent(
             exchangeId = exchangeId,
             contextHash = "${planContext.inputsHash}|$target",
             allowedMinutes = answer.allowedMinutes,
-            allowedPercents = emptySet(),
-            allowedCounts = sessionCounts(plan),
+            allowedPercents = answer.allowedPercents,
+            allowedCounts = answer.allowedCounts,
             allowedDistancesKm = answer.allowedDistancesKm,
             forbiddenCodes = (plan.ruleIds + plan.evidenceIds + session.ruleIds + session.evidenceIds).toSet(),
             engineContext = answer.engineContext,
@@ -1257,20 +1256,6 @@ private fun dayLabel(today: LocalDate, target: LocalDate): String = when (target
     today.plusDays(1) -> "Amanhã"
     else -> "Esse dia"
 }
-
-private fun planCounts(plan: WeeklyPlan): Set<Int> = buildSet {
-    add(DAYS_IN_WEEK)
-    add(plan.sessions.size)
-    add(plan.qualityCount)
-    add(plan.sessions.count { it.type == WorkoutType.EASY })
-    add(plan.sessions.count { it.type == WorkoutType.LONG })
-    add(plan.sessions.count { it.type == WorkoutType.QUALITY })
-    add(plan.sessions.count { it.type == WorkoutType.REST })
-    add(plan.sessions.count { it.status == SessionStatus.DONE })
-    add(plan.sessions.count { it.status == SessionStatus.CLOSED })
-}
-
-private fun sessionCounts(plan: WeeklyPlan): Set<Int> = planCounts(plan)
 
 private fun progressCounts(summary: CoachProgressSummary): Set<Int> = buildSet {
     add(DAYS_IN_WEEK)

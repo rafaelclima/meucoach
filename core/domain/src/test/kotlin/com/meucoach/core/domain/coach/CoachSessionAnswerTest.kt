@@ -1,11 +1,14 @@
 package com.meucoach.core.domain.coach
 
+import com.meucoach.core.domain.prescription.BlockKind
 import com.meucoach.core.domain.prescription.DailyPrescription
 import com.meucoach.core.domain.prescription.PlannedSession
 import com.meucoach.core.domain.prescription.PrescriptionAdjustment
 import com.meucoach.core.domain.prescription.PrescriptionTargets
 import com.meucoach.core.domain.prescription.SessionStatus
 import com.meucoach.core.domain.prescription.TargetKind
+import com.meucoach.core.domain.prescription.WorkoutBlock
+import com.meucoach.core.domain.prescription.WorkoutStructure
 import com.meucoach.core.domain.prescription.WorkoutType
 import com.meucoach.core.model.DataConfidence
 import org.junit.Assert.assertEquals
@@ -271,6 +274,63 @@ class CoachSessionAnswerTest {
 
         assertTrue(answer.fallback.contains("5 × 3 min"))
         assertTrue(answer.fallback.contains("Aquecimento 10 min"))
+    }
+
+    @Test
+    fun `estrutura da sessao entra nas duracoes e contagens permitidas`() {
+        val structure = WorkoutStructure(
+            warmupMin = 8,
+            blocks = listOf(
+                WorkoutBlock(
+                    kind = BlockKind.STRIDES,
+                    repetitions = 6,
+                    workSec = 20,
+                    recoverySec = 60,
+                ),
+            ),
+            cooldownMin = 9,
+            totalMin = 25,
+        )
+        val session = easySession(tuesday).copy(
+            type = WorkoutType.QUALITY,
+            title = "Estímulo",
+            durationMin = 25,
+            rationale = "Base aeróbica.",
+            structure = structure,
+        )
+        val answer = CoachSessionAnswer.build(
+            today = monday,
+            target = tuesday,
+            sessions = listOf(session),
+            weeklyMinutes = 25,
+            task = SessionTask.WHAT,
+        )
+
+        assertTrue(answer.allowedMinutes.containsAll(setOf(8, 1, 9, 25)))
+        assertTrue(answer.allowedCounts.containsAll(setOf(6, 20)))
+        assertFalse(answer.allowedCounts.contains(8))
+    }
+
+    @Test
+    fun `razoes sem estrutura continuam citaveis`() {
+        val session = easySession(tuesday).copy(
+            type = WorkoutType.QUALITY,
+            title = "Intervalado",
+            durationMin = 40,
+            rationale = "Aquecimento 10 min. Faça 5 × 3 min em ritmo forte. Volta à calma. " +
+                "Entre 45 e 60 min, mirando 25–30% do volume.",
+        )
+        val answer = CoachSessionAnswer.build(
+            today = monday,
+            target = tuesday,
+            sessions = listOf(session),
+            weeklyMinutes = 120,
+            task = SessionTask.WHAT,
+        )
+
+        assertTrue(answer.allowedMinutes.containsAll(setOf(10, 3, 45, 60)))
+        assertTrue(answer.allowedCounts.contains(5))
+        assertTrue(answer.allowedPercents.containsAll(setOf(25, 30)))
     }
 
     @Test
