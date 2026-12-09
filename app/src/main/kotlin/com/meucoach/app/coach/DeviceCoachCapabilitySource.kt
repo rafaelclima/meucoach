@@ -28,6 +28,7 @@ class DeviceCoachCapabilitySource @Inject constructor(
         val budget = deviceProbe.evaluate()
         val nano = runCatching { nanoStatus.status() }.getOrNull()
         val installed = runCatching { modelStore.installed() }.getOrNull()
+        val model = installed?.id?.let(CoachModelCatalog::byId)
         CoachTierPolicy.evaluate(
             CoachTierInputs(
                 userEnabled = localSettings.isEnabled(),
@@ -39,6 +40,7 @@ class DeviceCoachCapabilitySource @Inject constructor(
                 localInstalled = installed != null,
                 modelId = installed?.id,
                 modelBytes = installed?.bytes,
+                structuredAnalysis = model?.structuredAnalysis == true,
             ),
         )
     }

@@ -1,9 +1,10 @@
 # ADR 0084 — IA local no aparelho (Coach offline)
 
-**Status:** Aceito em 09/12/2026 (decisão arquitetural; ativação por tier só após gates L0–L5).
+**Status:** Aceito em 09/12/2026; L4 medido em 09/12/2026 (ativação por tier segue após gates L0–L5;
+a flag continua default off).
 **Data:** 2026-12-09
-**Escopo:** `core:domain/coach`, `core:data/coach`, `app/coach`, `app/ui/coach`, `app/ui/data`,
-`infra/coach-proxy` (somente leitura de prompts) e módulo novo `core:coach-contract`. Sem schema novo
+**Escopo:** `core:domain/coach`, `core:data/coach`, `core:coach-contract`, `app/coach`, `app/ui/coach`,
+`app/ui/data`, `infra/coach-proxy` (prompts compartilhados) e o harness de eval. Sem schema novo
 nesta decisão (migração 26→27 só no L3, aditiva e testada).
 **Relacionados:** ADR 0002 (local-first), ADR 0004 (motor determinístico), ADR 0051 (proxy stateless),
 ADR 0073 (DeepSeek/upstream), ADR 0078 (leitura ampliada + `factsUsed`), ADR 0081 (aplicar treino),
@@ -38,12 +39,12 @@ não pagar token por usuário, começando pelo **probe do Gemini Nano/AICore no 
 | D7 | **Nunca** empacotar modelo no APK | manter |
 | D8 | Modelo é download explícito (Wi-Fi, checksum, licença, apagar) | manter |
 | D9 | Inferência local **só em foreground**, sob ação do usuário | manter |
-| D10 | Prompts e JSON Schema em `core:coach-contract` (JVM puro) | manter |
-| D11 | `factsUsed` como enum dinâmico dos IDs do turno | manter com ressalva (provar `ResponseFormat` no L4; fallback no validador) |
+| D10 | Prompts e JSON Schema em `core:coach-contract` (JVM puro) | **implementado no L4** |
+| D11 | `factsUsed` como enum dinâmico dos IDs do turno | **provado com E2B no L4**; o 1B não sustenta o contrato e segue no proxy |
 | D12 | Validador e motor **inalterados** (ADR 0078) | manter |
 | D13 | Cache/auditoria com `transport+model+version` | manter |
 | D14 | Sem IA local para `REPLAN_SUGGEST` | manter |
-| D15 | Badge "Respondido no aparelho (sem envio nesta resposta — verificado no L3)" | ajustar (condição) |
+| D15 | Badge "Respondido no aparelho (sem envio nesta resposta — verificado no L3)" | ajustar (condição; badge no L5) |
 
 Regras de roteamento (§6.3 do PRD v0.2): `NANO` faz análise só se `countTokens ≤ limit`;
 `RUN_ANALYSIS`/`APPLY` no Nano só se couber; `REVIEW`/`REPLAN_SUGGEST` seguem no proxy;
@@ -77,8 +78,25 @@ falha local não consome tentativa do proxy; uma inferência por vez; cancela ao
 - Download 1–3 GB, bateria/thermal, contexto Nano ~4k e cota por app limitam o uso.
 - Gemma 1–3n exige aceite dos Gemma Terms + Notice; preferir Apache-2.0 quando houver paridade.
 - Duas rotas para manter (uma interface, um validador, um eval).
-- Em 09/12/2026 o aparelho não estava conectado (`adb devices` vazio): M1–M5 seguem como
-  snapshot de 08/12 até o L0.
+- O 1B não sustenta o contrato estruturado (seções vazias/loops); o E2B é o único
+  candidato a ANALYSIS/APPLY local e ainda é limitado (5/20 no L4).
+
+### 4.3 Resultado L4 (09/12/2026)
+
+- **Contexto real:** Gemma 3 1B `maxContextTokens = 4096`, análise medida em
+  1.031–1.196 tokens de prefill; o 1B gira/repete no schema estruturado.
+  Gemma 4 E2B genérico: 4.096 tokens de metadata (dynamic), prefill 768–1.196,
+  decode 59–348, contexto 843–1.517. O arquivo `-gpu` do E2B falha no GPU do
+  S24U (`Cannot convert non-bitmap LogitMask to Bitmap`); o genérico funciona
+  com `ResponseFormat.json`, a 16,7–33,9 tok/s e 10–19 s por análise.
+- **Eval 30+30 (S24U, E2B no GPU):** F1d 23 válidos / 4 fallback / 3 inválidos;
+  F2d 22 / 0 / 8; **0 número inventado passando**; máximos 19,5 s (análise) e
+  32,0 s (apply) < 120 s; 5,33→3,94 GB livres, 98→96% de bateria, 33,2→38,0 °C,
+  sem OOM. Estruturado puro: ANALYSIS 3/10 + APPLY 2/10.
+- **Decisão:** o gate literal de 30 cenários foi cumprido, mas a qualidade
+  estruturada ainda não justifica ligar a flag. `structuredAnalysis` só libera
+  o E2B no LARGE; o 1B continua o default baixável e ANALYSIS/APPLY com ele
+  seguem no proxy. A flag `-PcoachLocalRouting` continua default off.
 
 ## 5. Rollout (gates)
 
@@ -91,8 +109,10 @@ falha local não consome tentativa do proxy; uma inferência por vez; cancela ao
   (≥25/30 válidos).
 - **L3 — LiteRT-LM + download:** `litertlm-android ≥0.15.0`, `Engine/Conversation/Flow`, GPU→CPU,
   `CoachModelStore` (WorkManager, Range, SHA-256), migração aditiva 26→27, teste sem rede.
-- **L4 — Análise local:** `ResponseFormat.json` + `factsUsed` enum; `core:coach-contract` no proxy
-  e no app; eval ≥20/30 válidos, 0 número inventado, timeout 120 s com streaming.
+- **L4 — Análise local · implementado em 09/12/2026:** `ResponseFormat.json` + `factsUsed` enum;
+  `core:coach-contract` no proxy e no app; eval ≥20/30 válidos (F1d 23/30, F2d 22/30),
+  0 número inventado, timeout 120 s com streaming. Ressalva: estruturado puro 5/20;
+  a flag segue off e o E2B é o único modelo com `structuredAnalysis`.
 - **L5 — Privacidade/polimento:** consentimento/licença, Data Safety, TalkBack/200%, export/delete.
 
 Cada fatia: `assembleDebug` + `check` + `spotlessCheck` + `koverVerify` verdes; release sem
@@ -100,7 +120,7 @@ dependência de debug; nenhum dado real no diff; fallback determinístico valida
 
 ## 6. Registro
 
-- PRD: `docs/PRD_IA_LOCAL.md` v0.4 (L3 implementado; Anexo A preenchido em 09/12/2026).
+- PRD: `docs/PRD_IA_LOCAL.md` v0.5 (L4 implementado; Anexo A preenchido em 09/12/2026).
 - **Resultado L0 (09/12/2026, SM-S928B, AICore 26.11.12.4, Wi-Fi ligado): `checkStatus == UNAVAILABLE`.**
   T1 resolvida por medição: a flag `AICORE_QC_SM8650` não libera a `genai-prompt` no S24U.
   Caminho Nano cai neste aparelho; L2 (Nano para chat) **pulado**; LiteRT-LM é o caminho local
@@ -115,10 +135,22 @@ dependência de debug; nenhum dado real no diff; fallback determinístico valida
   GPU; sem OOM; download real com progresso/SHA/delete; fallback determinístico sem
   modelo. Delta arm64 20,4 MB (desvio de RNF-01 registrado; RNF-02 exclui LiteRT de x86_64).
   A flag continua default off até o eval do L4.
+- **L4 (09/12/2026):** `core:coach-contract` (prompts/schemas/VERSION, fingerprint);
+  proxy compila a mesma pasta; app injeta o contrato em `CoachLocalPrompts` e
+  inclui `VERSION` no `inputsHash`; schema local com `factsUsed` primeiro/enum,
+  `sections` 3–4, `suggestedAction`; payload compacto, temperature 0, seed 42,
+  repetition/no-repeat, parada antecipada e `ThinkingConfig` desligado; modelo
+  real no log; correção do `close()` após `initialize()` falho. **Contexto medido:**
+  1B 4.096 tokens; E2B genérico 4.096 (dynamic), GPU, 2.588.147.712 B (Apache-2.0);
+  arquivo `-gpu` falha no Adreno. **Eval 30+30:** F1d 23/4/3, F2d 22/0/8; 0 número
+  inventado; máximos 19,5 s/32,0 s; sem OOM; estruturado puro 5/20. `structuredAnalysis`
+  só libera E2B no LARGE; flag default off.
 - Auditoria: `docs/AUDITORIA_IA_LOCAL.md` — C-01..C-45 com fonte/data de acesso; T1–T10 mitigadas;
   S-claims sem fonte primária removidas da decisão.
 - Fontes primárias (acesso 09/12/2026): ML Kit GenAI + Prompt get-started + Structured Output;
-  LiteRT-LM Android + overview (benchmarks S24U/S25U/S26U) + releases; `gallery`, `PocketPal`,
-  `llama.cpp android.md` (Arm AI Chat); Gemma Terms + HF `gemma-4-E2B` (Apache-2.0);
-  HF `Qwen2.5-1.5B` (Apache-2.0) + blog Tucano 2; código (`AppModule`, `CoachApi`,
-  `CoachResponseValidator`, `MeuCoachDatabase` v26, `Main.kt` proxy).
+  LiteRT-LM Android + overview (benchmarks S24U/S25U/S26U) + releases 0.20.1; `gallery`,
+  `PocketPal`, `llama.cpp android.md` (Arm AI Chat); Gemma Terms + HF
+  `litert-community/gemma-4-E2B-it-litert-lm` commit `2e12bfd…` (Apache-2.0) e
+  `litert-community/Gemma3-1B-IT`; HF `Qwen2.5-1.5B` (Apache-2.0) + blog Tucano 2;
+  código (`AppModule`, `CoachApi`, `CoachResponseValidator`, `MeuCoachDatabase` v27,
+  `Main.kt` proxy, `LiteRtLocalEngine`/`LiteRtCoachApi` 0.20.1).

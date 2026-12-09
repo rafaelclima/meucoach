@@ -1,6 +1,6 @@
 # ARCHITECTURE.md — MeuCoach
 
-**Versão:** 1.18 · **Data:** 09/12/2026 · **Reconciliação:** ADR 0084/L3 — IA local no aparelho: `CoachRuntimeTier`, `RoutingCoachApi` (`local → proxy → determinístico`), LiteRT-LM com fallback GPU→CPU, `CoachModelStore` com download retomável/checksum e Room v27 (`transport`/`model` em `chat_turns`). A reconciliação anterior (ADR 0078) — Coach com leitura ampliada e fala livre — e as anteriores (ADR 0072/0071/0070) seguem vigentes.
+**Versão:** 1.19 · **Data:** 09/12/2026 · **Reconciliação:** ADR 0084/L4 — IA local no aparelho: `core:coach-contract` (prompts/schemas/VERSION) compartilhado pelo proxy e pelo app, `RoutingCoachApi` (`local → proxy → determinístico`) com `structuredAnalysis` no LARGE, LiteRT-LM com fallback GPU→CPU, `CoachModelStore` com download retomável/checksum, Room v27 (`transport`/`model` em `chat_turns`) e harness de eval on-device. A reconciliação anterior (ADR 0078) — Coach com leitura ampliada e fala livre — e as anteriores (ADR 0072/0071/0070) seguem vigentes.
 
 ## 1. Restrições e forças
 
@@ -66,7 +66,8 @@ flowchart LR
 |---|---|---|---|
 | `:app` | Android app | Entry point, navegação, DI, tema raiz, ViewModels, casos de uso e telas | todos |
 | `:core:model` | Kotlin JVM | Tipos e unidades (pace, distância, FC, atividade, zona, execução) | nada |
-| `:core:domain` | Kotlin JVM | Parsers, zonas, carga, prontidão, prescrição, plano, evidência, regras | `:core:model` |
+| `:core:domain` | Kotlin JVM | Parsers, zonas, carga, prontidão, prescrição, plano, evidência, regras | `:core:model`, `:core:coach-contract` |
+| `:core:coach-contract` | Kotlin JVM | Prompts canônicos e JSON Schemas do Coach, `VERSION` e fingerprint | nada |
 | `:core:data` | Android library | Room, repositórios, import, Health Connect, WorkManager, época de dados | `:core:model`, `:core:domain` |
 | `:core:designsystem` | Android library | Tokens, tema, componentes, gráficos | Compose |
 
@@ -180,7 +181,7 @@ Hoje (um card) ──► CompleteSession ──► SessionExecution + completion
 
 **Leitura ampliada (ADR 0078):** o Coach passa a montar `CoachFactPack`s somente leitura (atividade completa, plano, prescrição, execução, prontidão, progresso, prova, guia e regras) e o modelo pede o que precisa; o app executa a consulta no Room e nunca expõe SQL. A resposta declara `factsUsed`; o validador só libera números desses pacotes e permite pace/FC verificados (alvo × executado). O card determinístico é a fonte da verdade e a narrativa da IA é a leitura; falha de IA cai no card. A F1 é a análise da última corrida; o transporte de perguntas abertas é dois passes JSON (F4), com tool calling adiado para depois do eval. Sem schema, motor ou ciência na F1.
 
-**IA local (ADR 0084, L1/L3):** o transporte é uma propriedade de `CoachApi`, não um `UpstreamProvider` do proxy. `DeviceCoachCapabilitySource` combina RAM/ABI/storage lidos do sistema com `CoachModelStore.installed()` e o switch do usuário; `CoachTierPolicy` devolve `OFF`/`NANO`/`SMALL_MODEL`/`LARGE_MODEL`. `RoutingCoachApi` roteia `local → proxy → determinístico` (REPLAN sempre remoto; REVIEW/ANALYSIS/APPLY só no LARGE) e converte falha local em `IOException` para o fallback. `LiteRtCoachApi` pede o mesmo JSON do proxy via decoding restrito (`ResponseFormat.json`) e usa o mesmo `CoachResponseValidator`; `LiteRtLocalEngine` inicializa GPU com fallback CPU e serializa uma inferência por vez. O modelo é download explícito (`CoachModelStore` + `WorkManager`, `Range`, SHA-256, Wi-Fi, `filesDir`, apagável), nunca asset do APK. A flag `-PcoachLocalRouting` continua default off até o eval do L4; com ela ligada, o local só responde com modelo instalado e switch ligado. Logs permitidos: transporte, modelo, backend, latência e tamanho — nunca prompt ou texto.
+**IA local (ADR 0084, L1/L3/L4):** o transporte é uma propriedade de `CoachApi`, não um `UpstreamProvider` do proxy. `DeviceCoachCapabilitySource` combina RAM/ABI/storage lidos do sistema com `CoachModelStore.installed()` e o switch do usuário; `CoachTierPolicy` devolve `OFF`/`NANO`/`SMALL_MODEL`/`LARGE_MODEL` e `structuredAnalysis` (só o modelo que passou o eval L4). `RoutingCoachApi` roteia `local → proxy → determinístico` (REPLAN sempre remoto; REVIEW no LARGE; ANALYSIS/APPLY no LARGE **e** com `structuredAnalysis`, hoje só E2B) e converte falha local em `IOException` para o fallback. `LiteRtCoachApi` pede o mesmo JSON do proxy via decoding restrito (`ResponseFormat.json`) e usa o mesmo `CoachResponseValidator`; `LiteRtLocalEngine` inicializa GPU com fallback CPU, desliga thinking, para quando o objeto JSON raiz fecha e serializa uma inferência por vez. Os prompts/schemas vêm de `core:coach-contract` (o proxy standalone compila a mesma pasta) e `VERSION` entra no `inputsHash`. O modelo é download explícito (`CoachModelStore` + `WorkManager`, `Range`, SHA-256, Wi-Fi, `filesDir`, apagável), nunca asset do APK. A flag `-PcoachLocalRouting` continua default off até o eval do L4; com ela ligada, o local só responde com modelo instalado e switch ligado. O harness de eval (`src/debug`, `LiteRtEvalActivity`) injeta o `CoachApi` local nos mesmos 30 cenários dos testes JVM; logs permitidos: transporte, modelo, backend, latência, chars, validade e métricas — nunca prompt ou texto.
 
 **Visão de ciclo (ADR 0072):** `CycleOverviewCalculator` é puro e roda na leitura. Ele resolve a fase de cada semana com `MacroPlanResolver.resolve(race, weekStart)`, copia minutos/dias fortes apenas do plano atual e da prévia persistida e usa `MesoCycle.resolve` somente para responder uma descarga condicional. Não gera `WeeklyPlan`, não cria `DailyPrescription`, não grava e não alimenta adesão/volume/mesociclo/carga. `MacroPlan` expõe `preparationStart`/`horizonWeeks` de forma aditiva. O `TodayViewModel` calcula no mesmo combine do plano e da prévia; o `ProfileViewModel` usa o mesmo calculator. A UI é um `ModalBottomSheet` aberto pelo `PlanWeekCard` e pelo `RaceEventCard`, sem aba nova.
 
@@ -336,7 +337,7 @@ Hoje (um card) ──► CompleteSession ──► SessionExecution + completion
 - Monorepo Gradle, version catalog, wrapper 9.8.2.
 - JDK 17 (AGP exige mínimo 17; Gradle 9.8 suporta até 27).
 - `compileSdk 37`, `targetSdk 36`, `minSdk 31` (Android 12+).
-- Convenções: Spotless (ktlint) e Detekt bloqueante nos 5 módulos (T-02, desde 13/11/2026; dívida pré-existente no baseline por módulo, REF-01 aberto).
+- Convenções: Spotless (ktlint) e Detekt bloqueante nos 6 módulos (T-02, desde 13/11/2026; dívida pré-existente no baseline por módulo, REF-01 aberto).
 - Kover aplicado a `core:domain` (linhas/branches/instruções) e gate próprio de branches do parser FIT (`verifyParserBranchCoverage`, ≥ 90%).
 - CI: `./gradlew check :app:assembleDebug :app:verifyRoborazziDebug` + parser golden tests; lint sem erros.
 - Testes de UI/screenshot rodam em JVM com Robolectric/Roborazzi; não há `androidTest` nem emulador no CI hoje.

@@ -238,6 +238,7 @@ internal class CoachRunAnalysisFlow(
 internal const val RUN_ANALYSIS_QUESTION = "Analise minha última corrida."
 
 /** Cache/dedupe identity of the run-analysis prompt (ADR 0078 §6.1). */
-private const val RUN_ANALYSIS_PROMPT_VERSION = "run-analysis-v1"
+private val RUN_ANALYSIS_PROMPT_VERSION =
+    "run-analysis-v1|contract-${com.meucoach.core.coach.contract.CoachSystemPrompts.VERSION}"
 private const val NO_PRESCRIPTION = "no-prescription"
 private const val NO_ENGINE_VERSION = "no-engine"

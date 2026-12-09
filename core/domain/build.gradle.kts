@@ -16,6 +16,7 @@ sourceSets {
 
 dependencies {
     implementation(project(":core:model"))
+    implementation(project(":core:coach-contract"))
 
     testImplementation(libs.junit)
     testImplementation(libs.assertj)

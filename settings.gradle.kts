@@ -19,5 +19,6 @@ rootProject.name = "MeuCoach"
 include(":app")
 include(":core:model")
 include(":core:domain")
+include(":core:coach-contract")
 include(":core:data")
 include(":core:designsystem")

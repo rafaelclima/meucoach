@@ -1,6 +1,8 @@
-package com.meucoach.app.ui.coach
+package com.meucoach.app.ui.coach.eval
 
-import com.meucoach.core.data.coach.HttpCoachApi
+import com.meucoach.app.coach.CoachLocalRuntime
+import com.meucoach.app.ui.coach.FreeAnswerCopy
+import com.meucoach.core.data.coach.CoachApi
 import com.meucoach.core.domain.briefing.SessionBriefing
 import com.meucoach.core.domain.briefing.SessionBriefingEngine
 import com.meucoach.core.domain.coach.CoachAnswerMode
@@ -29,14 +31,12 @@ import com.meucoach.core.domain.prescription.WorkoutStructure
 import com.meucoach.core.domain.prescription.WorkoutType
 import com.meucoach.core.model.DataConfidence
 import com.meucoach.core.model.Pace
-import kotlinx.coroutines.runBlocking
 import org.assertj.core.api.Assertions.assertThat
-import org.junit.Assume.assumeTrue
-import org.junit.Test
 import java.io.File
 import java.io.IOException
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.util.Locale
 import kotlin.math.abs
 
 /**
@@ -57,53 +57,53 @@ import kotlin.math.abs
  * Without `COACH_EVAL_TOKEN`/`COACH_EVAL_TOKEN_FILE` the test is skipped, so the
  * normal gates stay offline and free of real data.
  */
-class CoachF2dEvalTest {
+class CoachF2dEvalSuite(private val modelLabel: String = "proxy de produção") {
     private val today = LocalDate.of(2026, 12, 6)
     private val todayDow = DayOfWeek.SUNDAY
     private val rows = mutableListOf<String>()
     private val failures = mutableListOf<String>()
     private val fallbacks = mutableListOf<String>()
+    private val metrics = mutableListOf<String>()
+    private var reportDir: File? = null
+    private var activeApi: CoachApi? = null
 
-    @Test
-    fun `runs the 30 scenario eval`(): Unit = runBlocking {
-        val token = evalToken()
-        assumeTrue(
-            "Set COACH_EVAL_TOKEN or COACH_EVAL_TOKEN_FILE to run the live Coach eval",
-            token != null,
-        )
-        val api = HttpCoachApi(
-            baseUrl = System.getenv("COACH_EVAL_URL")
-                ?.takeIf { it.isNotBlank() }
-                ?: "https://meucoach-api.hojeafestaenossa.site",
-            token = token.orEmpty(),
-            freeAnswerTimeoutMs = 25_000,
-        )
-
-        val only = System.getenv("COACH_EVAL_ONLY")
-            ?.split(',')
-            ?.map { it.trim() }
-            ?.filter { it.isNotEmpty() }
-            ?.toSet()
+    suspend fun run(
+        api: CoachApi,
+        reportFile: File,
+        only: Set<String>? = null,
+        onProgress: (String) -> Unit = {},
+    ): CoachEvalSummary {
+        reportDir = reportFile.parentFile
+        activeApi = api
         applyScenarios()
             .filter { only == null || it.id in only }
-            .forEach { scenario -> evalApply(api, scenario) }
+            .forEach { scenario ->
+                onProgress("F2d ${scenario.id} ${scenario.title}")
+                evalApply(api, scenario)
+            }
         chatScenarios()
             .filter { only == null || it.id in only }
-            .forEach { scenario -> evalChat(api, scenario) }
+            .forEach { scenario ->
+                onProgress("F2d ${scenario.id} ${scenario.title}")
+                evalChat(api, scenario)
+            }
 
         val report = buildReport()
-        val reportFile = File("build/coach-eval/f2d-results.md")
         reportFile.parentFile?.mkdirs()
         reportFile.writeText(report)
-        assertThat(fallbacks.size)
-            .describedAs("Fallbacks seguros demais:\n" + fallbacks.joinToString("\n"))
-            .isLessThanOrEqualTo(MAX_FALLBACKS)
-        assertThat(failures)
-            .describedAs("F2d eval failures:\n" + failures.joinToString("\n"))
-            .isEmpty()
+        reportDir = null
+        activeApi = null
+        return CoachEvalSummary(
+            id = "F2d",
+            rows = rows.toList(),
+            fallbacks = fallbacks.toList(),
+            failures = failures.toList(),
+            metrics = metrics.toList(),
+            report = report,
+        )
     }
 
-    private suspend fun evalApply(api: HttpCoachApi, scenario: ApplyScenario) {
+    private suspend fun evalApply(api: CoachApi, scenario: ApplyScenario) {
         runScenario(scenario.id, scenario.title, "APPLY") {
             val briefing = requireNotNull(
                 SessionBriefingEngine().brief(scenario.prescription, SessionStatus.PLANNED),
@@ -119,6 +119,7 @@ class CoachF2dEvalTest {
             assertNoPersonalLeak(pack)
             scenario.packCheck(briefing, pack)
             val raw = callApply(api, scenario, pack)
+            recordMetrics(api, scenario.id)
             val validated = CoachResponseValidator.validateWithFacts(
                 raw,
                 listOf(pack),
@@ -146,7 +147,7 @@ class CoachF2dEvalTest {
         }
     }
 
-    private suspend fun evalChat(api: HttpCoachApi, scenario: ChatScenario) {
+    private suspend fun evalChat(api: CoachApi, scenario: ChatScenario) {
         runScenario(scenario.id, scenario.title, "CHAT/${scenario.route}") {
             val parsed = FreeInputParser.parse(scenario.question, todayDow)
             assertThat(parsed.intent).isEqualTo(scenario.intent)
@@ -162,6 +163,7 @@ class CoachF2dEvalTest {
 
                 Route.PROXY -> {
                     val raw = callChat(api, scenario, parsed.sanitized)
+                    recordMetrics(api, scenario.id)
                     val expected = CoachFactNumbers.fromText(scenario.engineContext)
                     val validated = CoachResponseValidator.validateFreeAnswer(
                         raw = raw,
@@ -188,7 +190,7 @@ class CoachF2dEvalTest {
         }
     }
 
-    private suspend fun callApply(api: HttpCoachApi, scenario: ApplyScenario, pack: CoachFactPack): CoachRawResponse =
+    private suspend fun callApply(api: CoachApi, scenario: ApplyScenario, pack: CoachFactPack): CoachRawResponse =
         retryOnce {
             api.freeAnswer(
                 CoachFreeAnswerPrompt(
@@ -208,7 +210,7 @@ class CoachF2dEvalTest {
             )
         }
 
-    private suspend fun callChat(api: HttpCoachApi, scenario: ChatScenario, question: String): CoachRawResponse {
+    private suspend fun callChat(api: CoachApi, scenario: ChatScenario, question: String): CoachRawResponse {
         val numbers = CoachFactNumbers.fromText(scenario.engineContext)
         return retryOnce {
             api.freeAnswer(
@@ -247,6 +249,7 @@ class CoachF2dEvalTest {
             val elapsed = (System.nanoTime() - started) / 1_000_000
             rows += "| $id | $title | $route | PASS | ${elapsed}ms | $detail |"
         } catch (e: IOException) {
+            captureRaw(id)
             fail(id, title, route, "rede: ${e.message}")
         } catch (e: RejectedNarrative) {
             val elapsed = (System.nanoTime() - started) / 1_000_000
@@ -256,6 +259,22 @@ class CoachF2dEvalTest {
         } catch (e: Throwable) {
             fail(id, title, route, e.message ?: e::class.java.simpleName)
         }
+    }
+
+    /** Debug-only: keep a synthetic malformed completion for diagnosis. */
+    private fun captureRaw(id: String) {
+        val local = activeApi as? com.meucoach.app.coach.litert.LiteRtCoachApi ?: return
+        val raw = local.debugLastRawResponse ?: return
+        val directory = reportDir ?: return
+        runCatching { File(directory, "raw-$id.txt").writeText(raw) }
+    }
+
+    /** One row per model call; local-copy turns carry no metrics. */
+    private fun recordMetrics(api: CoachApi, id: String) {
+        val metrics = (api as? CoachLocalRuntime)?.lastMetrics ?: return
+        this.metrics += "| $id | ${metrics.timeToFirstTokenMs} | ${metrics.prefillTokens} | " +
+            "${metrics.decodeTokens} | ${"%.1f".format(Locale.US, metrics.decodeTokensPerSecond)} | " +
+            "${metrics.contextTokens}/${metrics.maxContextTokens} |"
     }
 
     private fun fail(id: String, title: String, route: String, detail: String) {
@@ -338,7 +357,7 @@ class CoachF2dEvalTest {
     private fun buildReport(): String = buildString {
         appendLine("# Coach F2d eval — resultados")
         appendLine()
-        appendLine("**Data:** 06/12/2026 · **Cenários:** 30 sintéticos · **Modelo:** proxy de produção")
+        appendLine("**Data:** 06/12/2026 · **Cenários:** 30 sintéticos · **Modelo:** $modelLabel")
         appendLine("**Checagem:** parser, briefing, pacote APPLY, validador e números citados.")
         appendLine()
         appendLine("| ID | Cenário | Rota | Status | Latência | Detalhe |")
@@ -361,13 +380,14 @@ class CoachF2dEvalTest {
             appendLine("Falhas:")
             failures.forEach { appendLine("- $it") }
         }
-    }
-
-    private fun evalToken(): String? {
-        val direct = System.getenv("COACH_EVAL_TOKEN")?.trim()?.takeIf { it.isNotEmpty() }
-        if (direct != null) return direct
-        val file = System.getenv("COACH_EVAL_TOKEN_FILE")?.takeIf { it.isNotBlank() } ?: return null
-        return File(file).takeIf { it.isFile }?.readText()?.trim()?.takeIf { it.isNotEmpty() }
+        if (metrics.isNotEmpty()) {
+            appendLine()
+            appendLine("## Métricas locais")
+            appendLine()
+            appendLine("| ID | TTFT ms | prefill tokens | decode tokens | decode tok/s | contexto |")
+            appendLine("|----|---------|----------------|---------------|--------------|----------|")
+            metrics.forEach { appendLine(it) }
+        }
     }
 
     private fun applyScenarios(): List<ApplyScenario> = listOf(

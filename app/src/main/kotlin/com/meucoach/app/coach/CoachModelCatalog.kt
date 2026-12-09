@@ -36,6 +36,8 @@ data class CoachModel(
     val urls: List<String>,
     val license: CoachModelLicense,
     val minRamBytes: Long,
+    /** Model passed the L4 structured-analysis eval (ANALYSIS/APPLY local). */
+    val structuredAnalysis: Boolean = false,
 ) {
     /** Free space the app requires before starting a download (bytes × 1.5). */
     val requiredFreeBytes: Long get() = bytes + bytes / 2
@@ -73,7 +75,30 @@ object CoachModelCatalog {
         minRamBytes = 6_000_000_000L,
     )
 
+    /**
+     * LARGE-tier candidate measured in L4 (ADR 0084). Apache-2.0, 4k context
+     * on the device, generic build, 2.59 GB. The `-gpu` build of the same repo
+     * fails constrained decoding on the S24U Adreno. It is not the default
+     * until the structured eval improves; only it can attempt ANALYSIS/APPLY
+     * locally.
+     */
+    val Gemma4_E2B = CoachModel(
+        id = "gemma4-e2b-it",
+        displayName = "Gemma 4 E2B",
+        version = "2e12bfd869b2962984f97a1f2a26807316d534cc",
+        fileName = "gemma-4-E2B-it.litertlm",
+        bytes = 2_588_147_712L,
+        sha256 = "181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c",
+        urls = listOf(
+            "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/" +
+                "2e12bfd869b2962984f97a1f2a26807316d534cc/gemma-4-E2B-it.litertlm?download=true",
+        ),
+        license = CoachModelLicense.APACHE_2_0,
+        minRamBytes = 6_000_000_000L,
+        structuredAnalysis = true,
+    )
+
     val default: CoachModel = Gemma3_1B
 
-    fun byId(id: String): CoachModel? = listOf(Gemma3_1B).firstOrNull { it.id == id }
+    fun byId(id: String): CoachModel? = listOf(Gemma3_1B, Gemma4_E2B).firstOrNull { it.id == id }
 }

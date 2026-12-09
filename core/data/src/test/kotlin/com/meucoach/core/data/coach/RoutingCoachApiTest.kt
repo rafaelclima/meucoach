@@ -19,7 +19,10 @@ import java.io.IOException
 
 class RoutingCoachApiTest {
 
-    private fun capability(tier: CoachRuntimeTier): CoachCapabilitySource = object : CoachCapabilitySource {
+    private fun capability(
+        tier: CoachRuntimeTier,
+        structuredAnalysis: Boolean = tier == CoachRuntimeTier.LARGE_MODEL,
+    ): CoachCapabilitySource = object : CoachCapabilitySource {
         override suspend fun evaluate() = CoachDeviceCapability(
             tier = tier,
             totalRamBytes = 11_350_576_000L,
@@ -29,6 +32,7 @@ class RoutingCoachApiTest {
             nanoStatus = null,
             modelId = null,
             modelBytes = null,
+            structuredAnalysis = structuredAnalysis,
         )
     }
 
@@ -117,6 +121,19 @@ class RoutingCoachApiTest {
         val routed = api(CoachRuntimeTier.LARGE_MODEL, local, remote)
         assertThat(routed.freeAnswer(freePrompt(CoachAnswerMode.ANALYSIS)).body).isEqualTo("local")
         assertThat(routed.review(reviewPrompt()).body).isEqualTo("local")
+    }
+
+    @Test
+    fun `large com modelo sem analise estruturada mantem a analise no remoto`(): Unit = runBlocking {
+        val local = FakeCoachApi(response = CoachRawResponse(title = "L", body = "local"))
+        val remote = FakeCoachApi(response = CoachRawResponse(title = "R", body = "remoto"))
+        val routed = RoutingCoachApi(
+            capability(CoachRuntimeTier.LARGE_MODEL, structuredAnalysis = false),
+            local,
+            remote,
+        )
+        assertThat(routed.freeAnswer(freePrompt(CoachAnswerMode.ANALYSIS)).body).isEqualTo("remoto")
+        assertThat(routed.freeAnswer(freePrompt(CoachAnswerMode.CHAT)).body).isEqualTo("local")
     }
 
     @Test

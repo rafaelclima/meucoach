@@ -21,6 +21,15 @@ dependencies {
     implementation("ch.qos.logback:logback-classic:1.5.18")
 }
 
+sourceSets {
+    main {
+        // ADR 0084 D10: the proxy and the app share the canonical prompts and
+        // schemas from core:coach-contract. This build is standalone (infra/),
+        // so it compiles the same source directory instead of duplicating text.
+        kotlin.srcDir(rootProject.file("../../core/coach-contract/src/main/kotlin"))
+    }
+}
+
 application {
     mainClass.set("com.meucoach.proxy.MainKt")
 }

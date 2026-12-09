@@ -37,7 +37,7 @@ class LiteRtCoachApiTest {
         assertThat(response.body).isEqualTo("Mantenha o ritmo fácil.")
         assertThat(response.bullets).containsExactly("Hidrate")
         assertThat(engine.lastRequest?.jsonSchema).contains("\"title\"")
-        assertThat(engine.lastRequest?.systemInstruction).contains("Nunca prescreva treino novo")
+        assertThat(engine.lastRequest?.systemInstruction).contains("Nunca invente pace")
     }
 
     @Test
@@ -62,9 +62,28 @@ class LiteRtCoachApiTest {
 
         assertThat(response.sections).hasSize(3)
         assertThat(response.factsUsed).containsExactly("pack-1")
-        assertThat(engine.lastRequest?.jsonSchema).contains("\"pack-1\"")
+        assertThat(engine.lastRequest?.jsonSchema).contains("\"pack-1\"", "\"sections\"", "\"factsUsed\"")
+        assertThat(engine.lastRequest?.systemInstruction)
+            .contains("factsUsed", "FORMATO LOCAL OBRIGATÓRIO")
         assertThat(engine.lastRequest?.maxOutputTokens)
             .isEqualTo(CoachLocalPrompts.ANALYSIS_MAX_OUTPUT_TOKENS)
+    }
+
+    @Test
+    fun `apply uses the apply prompt and its three headings`(): Unit = runBlocking {
+        val engine = FakeEngine("""{"title":"Como fazer","body":"Ok."}""")
+        LiteRtCoachApi(engine).freeAnswer(freePrompt(CoachAnswerMode.APPLY))
+
+        assertThat(engine.lastRequest?.systemInstruction)
+            .contains("briefing", "ALVO", "Como executar", "FORMATO LOCAL OBRIGATÓRIO")
+    }
+
+    @Test
+    fun `root json completion detector ignores braces inside strings`() {
+        assertThat(jsonRootComplete("""{"title":"a } b","body":"ok"}""")).isTrue()
+        assertThat(jsonRootComplete("""{"title":"a } b","body":"ok"""")).isFalse()
+        assertThat(jsonRootComplete("""```json{"title":"x","body":"y"}```""")).isTrue()
+        assertThat(jsonRootComplete("""{"title":"escaped \" }","body":"y"}""")).isTrue()
     }
 
     @Test

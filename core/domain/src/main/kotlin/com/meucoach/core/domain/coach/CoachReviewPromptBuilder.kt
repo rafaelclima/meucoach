@@ -1,5 +1,6 @@
 package com.meucoach.core.domain.coach
 
+import com.meucoach.core.coach.contract.CoachSystemPrompts
 import com.meucoach.core.domain.review.WeeklyReview
 import com.meucoach.core.domain.review.WeeklyReviewCalculator
 
@@ -49,7 +50,7 @@ data class CoachReviewPrompt(
 
 object CoachReviewPromptBuilder {
     /** Versioned prefix so a newer prompt schema never reuses an old cache key. */
-    const val SCHEMA = "coach-review-v1"
+    val SCHEMA = "coach-review-v1|contract-${CoachSystemPrompts.VERSION}"
 
     fun build(review: WeeklyReview, locale: String = "pt-BR"): CoachReviewPrompt {
         val adherence = review.adherence?.let {

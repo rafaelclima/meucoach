@@ -119,6 +119,7 @@ tasks.withType<Test>().configureEach {
 dependencies {
     implementation(project(":core:model"))
     implementation(project(":core:domain"))
+    implementation(project(":core:coach-contract"))
     implementation(project(":core:data"))
     implementation(project(":core:designsystem"))
 
@@ -160,6 +161,9 @@ dependencies {
     testImplementation(libs.roborazzi.compose)
     testImplementation(libs.androidx.work.testing)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
+    // Debug-only eval harness (synthetic scenarios, never in release); the
+    // same suites run on the host and on the device with the local CoachApi.
+    debugImplementation(libs.assertj)
     // L0 — probe do Gemini Nano (debug only, fora do release). Schema + compiler
     // exigidos pela Structured Output API (@Generable/@Guide, KSP >= 2.3.6).
     debugImplementation("com.google.mlkit:genai-prompt:1.0.0")
@@ -171,6 +175,17 @@ dependencies {
 // introduced (78.44% on 13/11/2026). Raise it as coverage improves; never lower it.
 kover {
     reports {
+        filters {
+            excludes {
+                // Debug-only harnesses (on-device probes and the synthetic eval
+                // suites) never ship in release and cannot run as JVM unit
+                // tests; coverage of production code stays gated at 78%.
+                classes(
+                    "com.meucoach.app.coach.probe.*",
+                    "com.meucoach.app.ui.coach.eval.*",
+                )
+            }
+        }
         verify {
             rule {
                 minBound(78)

@@ -1,12 +1,13 @@
 # PRD — IA Local no Aparelho (Coach offline)
 
-**Versão:** 0.4 · **Data:** 09/12/2026 · **Status:** **L0 executado — Nano indisponível no S24U; LiteRT é o caminho.** L1 e L3 implementados
-(roteamento/capability, LiteRT-LM, download + tela + Room v27); eval do L4 e ligar por padrão continuam pendentes.
+**Versão:** 0.5 · **Data:** 09/12/2026 · **Status:** **L0 executado — Nano indisponível no S24U; LiteRT é o caminho.** L1, L3 e L4 implementados
+(roteamento/capability, LiteRT-LM, download + tela + Room v27, `core:coach-contract`, análise
+estruturada e eval 30+30 no S24U). A flag continua default off: o estruturado puro (5/20) ainda
+não justifica ligar; o E2B é o candidato LARGE, não o default.
 **Auditoria:** `docs/AUDITORIA_IA_LOCAL.md` — ledger de alegações (M/P/S/I), tensões,
-experimentos de falsificação e critérios de veredito. **A decisão de arquitetura só é tomada
-depois da auditoria.**
-**Escopo:** `core:domain/coach`, `core:data/coach`, `app/coach`, `app/ui/coach`, `app/ui/data`,
-`infra/coach-proxy` (somente leitura de prompts) e um módulo novo de contrato/prompt.
+experimentos de falsificação e critérios de veredito.
+**Escopo:** `core:model`, `core:domain`, `core:data`, `core:coach-contract`, `app/coach`,
+`app/ui/coach`, `app/ui/data`, `infra/coach-proxy` (prompts compartilhados) e o harness de eval.
 **Relacionados:** ADR 0002 (local-first), ADR 0004 (motor determinístico),
 ADR 0051 (proxy stateless), ADR 0073 (DeepSeek), ADR 0078 (leitura ampliada + `factsUsed`),
 ADR 0081 (aplicar treino), `docs/PRD_IA_COACH.md`, `docs/HANDOFF_IA_COACH.md`.
@@ -269,16 +270,19 @@ Regras (ordem de avaliação):
 Regras transversais:
 
 - Timeout local: chat 30 s; análise 120 s; Nano chat 15 s; Nano análise 60 s.
+- **ANALYSIS/APPLY no LARGE exigem `structuredAnalysis`** (modelo que passou o
+  eval L4, hoje Gemma 4 E2B). Com o Gemma 3 1B instalado, os dois seguem no
+  proxy; REVIEW continua no LARGE e REPLAN nunca é local.
 - Uma inferência por vez (mutex); chamadas concorrentes → `BUSY` → espera/fallback.
 - Cancelar ao sair da tela (`viewModelScope` + `Engine.close()`/`Conversation.close()`).
 - Falha local **não** consome tentativa do proxy; próxima ação tenta o próximo transporte.
 
-### 6.4 Contrato de prompts e schema (módulo novo)
+### 6.4 Contrato de prompts e schema (implementado no L4)
 
-Problema: os prompts vivem só em `infra/coach-proxy/src/main/kotlin/.../Main.kt`.
+Problema: os prompts viviam só em `infra/coach-proxy/src/main/kotlin/.../Main.kt`.
 Rodar local exige o mesmo texto no app.
 
-Proposta: módulo JVM puro **`core:coach-contract`** (sem Android, sem Room, sem rede):
+Implementado: módulo JVM puro **`core:coach-contract`** (sem Android, sem Room, sem rede):
 
 ```kotlin
 object CoachSystemPrompts {
@@ -288,20 +292,33 @@ object CoachSystemPrompts {
     const val FREE_ANSWER: String
     const val RUN_ANALYSIS: String
     const val APPLY_WORKOUT: String
-    const val VERSION: Int   // entra no inputsHash
+    const val LOCAL_ANALYSIS_FORMAT: String // lembrete de forma só do modelo local
+    const val VERSION: Int = 1               // entra no inputsHash
 }
+
+enum class CoachAnalysisMode { ANALYSIS, APPLY }
 
 object CoachResponseSchemas {
     fun chat(): String            // {title, body, bullets[]}
-    fun analysis(mode: CoachAnswerMode, factIds: List<String>): String
+    fun analysis(mode: CoachAnalysisMode, factIds: List<String>): String
     fun review(): String
 }
 ```
 
-- Proxy passa a depender do módulo (sem mudar comportamento).
-- App usa o mesmo `VERSION` no `inputsHash` para invalidar cache quando o prompt muda.
-- Teste de contrato: hash do prompt por `kind` + `VERSION` estável; mudança exige bump.
-- Schema de análise enumera `factsUsed` com os IDs enviados no turno.
+- O proxy standalone compila a mesma pasta (`kotlin.srcDir`) e o app depende do
+  módulo; não há cópia de prompt em dois lugares.
+- `VERSION` entra no `inputsHash` de free-answer, run-analysis, apply e review.
+  Um teste de fingerprint SHA-256 falha se um prompt/schema mudar sem bump.
+- Schema de análise enumera `factsUsed` com os IDs enviados no turno e o coloca
+  como primeira propriedade (o gate é decidido antes da prosa). `sections` 3–4
+  (APPLY 3), `suggestedAction` NONE/ADJUST_WEEK.
+- O LiteRT 0.20.1 só aceita o subconjunto `type/properties/required/items/
+  minItems/maxItems/enum`; `maxLength` e `additionalProperties` quebraram o
+  parser no probe do L4 e ficaram fora. O limite de saída é o prompt + 1.200
+  tokens + parada antecipada quando o objeto JSON raiz fecha.
+- O modelo local recebe um payload JSON compacto (fatos com id/kind/text;
+  arrays de números redundantes ficam fora) e o mesmo `LOCAL_ANALYSIS_FORMAT`
+  que reforça seções não vazias e IDs de `factsUsed`.
 
 ### 6.5 Modelo e download
 
@@ -348,6 +365,20 @@ O runtime `litertlm-android 0.20.1` (Apache-2.0) adiciona ~10,9 MB de `.so` arm6
 (menos comprimido no APK) e pede `libvndksupport.so`/`libOpenCL.so` opcionais no
 manifesto para o backend GPU. O `LiteRtLocalEngine` tenta GPU e cai para CPU; a
 inferência é serializada e a falha vira `IOException` para o fallback do roteamento.
+
+#### Candidato LARGE medido no L4 (09/12/2026)
+
+O **Gemma 4 E2B genérico** (`gemma-4-E2B-it.litertlm`, 2.588.147.712 bytes,
+SHA-256 `181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c`,
+Apache-2.0, repositório `litert-community/gemma-4-E2B-it-litert-lm`, commit
+`2e12bfd…`) roda no GPU do S24U com `ResponseFormat.json`: leitura de contexto
+4.096 tokens, prefill 768–1.196, decode 59–348, TTFT 0,5–2,0 s e 16,7–33,9
+tok/s. O arquivo `-gpu` (2.340.870.772 B, SHA `d3cfec…`) falha no GPU desta
+máquina com `Cannot convert non-bitmap LogitMask to Bitmap`; o genérico é o
+arquivo que funciona. O E2B entra no catálogo como candidato de análise
+(`structuredAnalysis = true`), mas **não** é o default: o Gemma 3 1B continua o
+download padrão (menor/mais rápido) e só o E2B pode tentar ANALYSIS/APPLY
+local. O 1B não sustenta o contrato estruturado (seções vazias/loops no L4).
 
 ### 6.6 Timeouts, cache e auditoria
 
@@ -520,13 +551,34 @@ modelo. **Desvio de RNF:** o delta arm64 é 20,4 MB (não ≤15 MB) porque o run
 oficial exige `libLiteRt.so` + acelerador GPU; as libs LiteRT de x86_64 foram
 excluídas (RNF-02). Reavaliar em release/R8 ou CPU-only no L4.
 
-### L4 — Análise estruturada local (1–2 sessões)
+### L4 — Análise estruturada local (1–2 sessões) · **implementado em 09/12/2026**
 
-- `ResponseFormat.json` + schema com `factsUsed` enum.
-- Prompts compartilhados (`core:coach-contract`) no proxy e no app.
-- `RUN_ANALYSIS`/`APPLY` nos tiers LARGE (e Nano se couber).
-- `CoachLocalEvalTest` (30 cenários) injetando o `CoachApi` local.
+- `ResponseFormat.json` + schema com `factsUsed` enum e `sections` 3–4;
+  `factsUsed` é a primeira propriedade.
+- Prompts compartilhados (`core:coach-contract`) no proxy e no app, com
+  `VERSION` no `inputsHash` e fingerprint de contrato.
+- `RUN_ANALYSIS`/`APPLY` no LARGE, condicionados a `structuredAnalysis`
+  (E2B); o 1B segue no proxy.
+- Eval dos 30 cenários com `CoachApi` injetado: `CoachF1dEvalSuite`/
+  `CoachF2dEvalSuite` em `src/debug`, testes JVM em `src/testDebug` e
+  `LiteRtEvalActivity` on-device (opt-in por extra `run=true`).
 - Gate: ≥ 20/30 válidos; 0 número inventado; timeout 120 s com streaming.
+
+**Entregue:** contrato sem dependências, proxy compilando a mesma pasta,
+schema local com `factsUsed`/`sections`/`suggestedAction`, payload compacto,
+temperature 0/seed 42, repetition penalty, parada antecipada no JSON completo,
+`ThinkingConfig(enableThinking = false)`, modelo real no log e correção do
+`Engine.close()` após `initialize()` falho. `structuredAnalysis` separa o E2B
+do 1B no roteamento. Docs de avaliação e harness reutilizável.
+
+**Gate medido (09/12/2026, S24U, E2B genérico no GPU):** F1d 23/30 válidos
+(4 fallbacks do validador, 3 JSON inválido); F2d 22/30 válidos (0 fallback,
+8 JSON inválido); **0 número inventado passando**; máximos de 19,5 s
+(análise) e 32,0 s (apply), abaixo dos 120 s; 5,33→3,94 GB livres, 98→96% de
+bateria, 33,2→38,0 °C, sem OOM. **Ressalva:** no estruturado puro
+(ANALYSIS+APPLY) só 5/20 passaram; os 11 restantes falham fechado (proxy em
+produção). A flag continua default off até essa taxa subir; o E2B é o
+candidato LARGE, não o default.
 
 ### L5 — Privacidade e polimento (1 sessão)
 
@@ -547,6 +599,24 @@ excluídas (RNF-02). Reavaliar em release/R8 ou CPU-only no L4.
 - Determinismo do eval: `temperature = 0`, `seed` fixo quando a API permitir.
 - Critério de produto: local pode ser **pior em prosa**, mas não pode ser **menos seguro**
   (nenhum número inventado pode passar).
+
+### Resultado L4 (09/12/2026, S24U, E2B genérico no GPU)
+
+| Suite | Executados | Válidos | Fallback | Inválidos | Estruturado puro |
+|---|---|---|---|---|---|
+| F1d | 30 | 23 | 4 | 3 | ANALYSIS 3/10 |
+| F2d | 30 | 22 | 0 | 8 | APPLY 2/10 |
+
+- Referência remota das mesmas suítes (DeepSeek, medições anteriores): F1d 29
+  válidos + 1 fallback; F2d 30/30. O eval L4 **não** repetiu o proxy; a coluna
+  compara a qualidade, não a infraestrutura.
+- Nano: indisponível no S24U (L0), sem linha.
+- Gemma 3 1B: não sustenta o contrato estruturado (seções vazias/loops); não é
+  candidato a ANALYSIS/APPLY local.
+- Conclusão: o gate literal de 30 cenários foi cumprido (23/30 e 22/30, 0
+  número inventado, sem timeout/OOM), mas o estruturado puro (5/20) ainda não
+  justifica ligar a flag. Próximo passo: melhorar o passe estruturado e repetir
+  só ANALYSIS+APPLY antes de qualquer default.
 
 ---
 
@@ -680,7 +750,7 @@ confronte os achados:
   Gemma 4 E2B (Apache-2.0, só se benchmark S24U confirmar). Qwen3/Qwen3.5, LFM3-1.7B-BR,
   `S5-nano`, `Guará 0.8B`, 77,3% leaderboard e relatos Adreno/Q4_K_M são **não verificáveis**
   e estão fora da decisão. Tucano 2 só condicional (GGUF + licença a verificar).
-- Room atual é **v26** (migração L3: 26→27), não v22.
+- Room atual é **v27** (migração L3: 26→27, aditiva), não v22.
 - A existência de `com.google.android.feature.AICORE_QC_SM8650` **não prova** que a API
   `genai-prompt` funciona no S24 Ultra: a tabela oficial do ML Kit lista S25/S26. Essa é a
   tensão número 1 da auditoria.

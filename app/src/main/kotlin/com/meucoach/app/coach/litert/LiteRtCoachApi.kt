@@ -26,7 +26,8 @@ import java.io.IOException
  * [IOException] and `RoutingCoachApi` falls back to the proxy instead of
  * racing two conversations on one engine.
  *
- * Logs only transport/model/latency/chars — never prompt or generated text.
+ * Logs only transport/model/backend/latency/chars/metrics/validity — never
+ * prompt or generated text.
  */
 class LiteRtCoachApi(
     private val engine: LocalCoachEngine,
@@ -36,8 +37,18 @@ class LiteRtCoachApi(
     CoachLocalRuntime {
     private val inference = Mutex()
 
+    override val lastMetrics: LocalCoachMetrics?
+        get() = engine.lastMetrics
+
+    /**
+     * Raw text of the last generation, for the debug-only eval to capture a
+     * malformed response. Never logged or persisted by production code.
+     */
+    internal var debugLastRawResponse: String? = null
+        private set
+
     override suspend fun explain(prompt: CoachPrompt, kind: CoachKind): CoachRawResponse =
-        generate(CoachLocalPrompts.explain(prompt), chatTimeoutMs, CoachAnswerMode.CHAT.name)
+        generate(CoachLocalPrompts.explain(prompt, kind), chatTimeoutMs, CoachAnswerMode.CHAT.name)
 
     override suspend fun review(prompt: CoachReviewPrompt): CoachRawResponse =
         generate(CoachLocalPrompts.review(prompt), chatTimeoutMs, CoachAnswerMode.CHAT.name)
@@ -59,6 +70,7 @@ class LiteRtCoachApi(
     private suspend fun generate(request: LocalCoachRequest, timeoutMs: Long, mode: String): CoachRawResponse {
         if (!inference.tryLock()) failure("coach local busy")
         try {
+            debugLastRawResponse = null
             val started = SystemClock.elapsedRealtime()
             val text = try {
                 withTimeout(timeoutMs) {
@@ -67,19 +79,30 @@ class LiteRtCoachApi(
                     builder.toString()
                 }
             } catch (timeout: TimeoutCancellationException) {
+                Log.w(TAG, "transport=local mode=$mode error=timeout timeoutMs=$timeoutMs")
                 failure("coach local timeout", timeout)
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (error: Throwable) {
                 // Native/driver failures are not IOExceptions by themselves,
                 // but the routing contract needs them to fall back to proxy.
+                // Log only the class: never prompt or generated text.
+                Log.w(TAG, "transport=local mode=$mode error=${error.javaClass.simpleName}")
                 failure("coach local runtime failure", error)
             }
+            debugLastRawResponse = text
             val response = parse(text)
+            val metrics = engine.lastMetrics
+            val metricsLog = metrics?.let {
+                " ttftMs=${it.timeToFirstTokenMs} prefillTokens=${it.prefillTokens} " +
+                    "decodeTokens=${it.decodeTokens} decodeTokPerSec=${it.decodeTokensPerSecond.toInt()} " +
+                    "contextTokens=${it.contextTokens}/${it.maxContextTokens}"
+            }.orEmpty()
             Log.i(
                 TAG,
-                "transport=local model=${MODEL_ID} mode=$mode backend=${engine.backend} " +
-                    "latencyMs=${SystemClock.elapsedRealtime() - started} chars=${text.length}",
+                "transport=local model=${engine.modelId} mode=$mode backend=${engine.backend} " +
+                    "latencyMs=${SystemClock.elapsedRealtime() - started} chars=${text.length}" +
+                    metricsLog,
             )
             return response
         } finally {
@@ -93,6 +116,15 @@ class LiteRtCoachApi(
         val text = raw.trim()
         val candidate = jsonCandidate(text)
         val parsed = parseCandidate(text) ?: candidate?.let(::parseCandidate)
+        if (parsed == null) {
+            // Structure only: no prompt or generated text in the log.
+            Log.w(
+                TAG,
+                "invalid response chars=${text.length} starts=${text.firstOrNull()} ends=${text.lastOrNull()} " +
+                    "sections=${text.contains("\"sections\"")} facts=${text.contains("\"factsUsed\"")} " +
+                    "title=${text.contains("\"title\"")} body=${text.contains("\"body\"")}",
+            )
+        }
         return parsed ?: throw IOException("coach local invalid response")
     }
 
@@ -107,6 +139,5 @@ class LiteRtCoachApi(
 
     private companion object {
         const val TAG = "MeuCoachLocalCoach"
-        const val MODEL_ID = "gemma3-1b-it-int4"
     }
 }

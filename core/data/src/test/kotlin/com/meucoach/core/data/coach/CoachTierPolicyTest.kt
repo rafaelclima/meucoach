@@ -14,6 +14,7 @@ class CoachTierPolicyTest {
         nano: CoachNanoStatus? = null,
         localInstalled: Boolean = true,
         modelBytes: Long? = null,
+        structuredAnalysis: Boolean = false,
     ) = CoachTierInputs(
         userEnabled = userEnabled,
         totalRamBytes = totalRamBytes,
@@ -24,11 +25,26 @@ class CoachTierPolicyTest {
         localInstalled = localInstalled,
         modelId = null,
         modelBytes = modelBytes,
+        structuredAnalysis = structuredAnalysis,
     )
 
     @Test
     fun `s24 ultra medido cai no LARGE com piso de 10 GB`() {
         assertThat(CoachTierPolicy.evaluate(inputs()).tier).isEqualTo(CoachRuntimeTier.LARGE_MODEL)
+    }
+
+    @Test
+    fun `analise estruturada so vale no tier LARGE`() {
+        assertThat(
+            CoachTierPolicy.evaluate(inputs(structuredAnalysis = true)).structuredAnalysis,
+        ).isTrue()
+        assertThat(
+            CoachTierPolicy.evaluate(
+                inputs(totalRamBytes = 7_000_000_000L, structuredAnalysis = true),
+            ).structuredAnalysis,
+        ).isFalse()
+        assertThat(CoachTierPolicy.evaluate(inputs(structuredAnalysis = false)).structuredAnalysis)
+            .isFalse()
     }
 
     @Test

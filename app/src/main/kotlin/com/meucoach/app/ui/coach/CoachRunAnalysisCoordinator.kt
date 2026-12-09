@@ -4,6 +4,7 @@ import com.meucoach.app.coach.CoachLastRunData
 import com.meucoach.app.coach.CoachLastRunSource
 import com.meucoach.app.coach.CoachNewRunStore
 import com.meucoach.app.time.TimeProvider
+import com.meucoach.core.coach.contract.CoachSystemPrompts
 import com.meucoach.core.data.coach.CoachApi
 import com.meucoach.core.data.coach.CoachMemoryRepository
 import com.meucoach.core.domain.coach.CoachResponse
@@ -261,5 +262,6 @@ internal class CoachRunAnalysisCoordinator(
         "STATIC",
         timeProvider.currentDate(),
         FreeInputIntent.ANALYZE_LAST_RUN.name,
+        "contract-${CoachSystemPrompts.VERSION}",
     ).joinToString("|")
 }

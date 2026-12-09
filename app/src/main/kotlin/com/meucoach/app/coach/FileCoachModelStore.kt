@@ -33,12 +33,23 @@ class FileCoachModelStore @Inject constructor(
     private val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     override suspend fun installed(): CoachModelInfo? = withContext(Dispatchers.IO) {
-        readInstalled(CoachModelCatalog.default)
+        readInstalled(activeModel())
     }
+
+    /**
+     * Selects the installed model without changing the routed default. Used by
+     * the L4 debug eval to measure the LARGE candidate on the same store.
+     */
+    fun selectModel(model: CoachModel?) {
+        prefs.edit().putString(KEY_MODEL_ID, model?.id).apply()
+    }
+
+    private fun activeModel(): CoachModel =
+        prefs.getString(KEY_MODEL_ID, null)?.let(CoachModelCatalog::byId) ?: CoachModelCatalog.default
 
     override suspend fun refresh() {
         withContext(Dispatchers.IO) {
-            val model = CoachModelCatalog.default
+            val model = activeModel()
             val info = readInstalled(model)
             if (info != null) {
                 _state.value = CoachModelState.Installed(info)
@@ -69,7 +80,7 @@ class FileCoachModelStore @Inject constructor(
             )
             return false
         }
-        prefs.edit().remove(KEY_FAILURE).apply()
+        prefs.edit().remove(KEY_FAILURE).putString(KEY_MODEL_ID, model.id).apply()
         _state.value = CoachModelState.Downloading(downloadedBytes = 0L, totalBytes = model.bytes)
         scheduler.enqueue(model)
         return true
@@ -79,7 +90,7 @@ class FileCoachModelStore @Inject constructor(
         scheduler.cancel()
         withContext(Dispatchers.IO) {
             File(appContext.filesDir, MODEL_ROOT).deleteRecursively()
-            prefs.edit().remove(KEY_FAILURE).apply()
+            prefs.edit().remove(KEY_FAILURE).remove(KEY_MODEL_ID).apply()
             _state.value = CoachModelState.NotInstalled
         }
     }
@@ -187,6 +198,7 @@ class FileCoachModelStore @Inject constructor(
         const val SIDECAR = "model.json"
         const val PREFS_NAME = "meucoach_coach_model"
         private const val KEY_FAILURE = "downloadFailure"
+        private const val KEY_MODEL_ID = "selectedModelId"
         private const val SPACE_MESSAGE = "Espaço insuficiente para baixar o modelo."
         private const val INSTALL_MESSAGE = "Não foi possível instalar o modelo."
 

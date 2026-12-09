@@ -1,0 +1,23 @@
+# The proxy Docker context is the repo root (it compiles core:coach-contract).
+# Keep the context small and never send health data, secrets or local SDK paths.
+.git
+.gradle
+.kotlin
+**/build
+**/.gradle
+**/.kotlin
+local.properties
+.env
+.env.*
+*.jks
+*.keystore
+*.litertlm
+fixtures
+app
+core/data
+core/domain
+core/model
+core/designsystem
+docs
+design
+gradle

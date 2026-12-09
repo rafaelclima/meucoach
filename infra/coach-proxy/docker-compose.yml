@@ -1,6 +1,9 @@
 services:
   coach-proxy:
-    build: .
+    # Root context: the proxy compiles core/coach-contract from the repo.
+    build:
+      context: ../..
+      dockerfile: infra/coach-proxy/Dockerfile
     restart: unless-stopped
     ports:
       - "8080:8080"

@@ -1,6 +1,52 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 09/12/2026 (L3 implementado e gate medido no S24U: LiteRT-LM GPU, download verificado, tela offline, Room v27, fallback e gates completos verdes)
+**Atualizado:** 09/12/2026 (L4 implementado: contrato compartilhado, análise estruturada local, E2B medido e eval dos 30 cenários no S24U; flag continua default off)
+
+## Sessão 2026-12-09 — IA local L4: análise estruturada, contrato compartilhado e eval
+
+**Objetivo:** entregar o L4 do PRD_IA_LOCAL/ADR 0084 — `core:coach-contract` (prompts/schemas/VERSION), `ResponseFormat.json` com `sections`/`factsUsed` no LiteRT, eval dos 30 cenários com o `CoachApi` local e decisão medida de modelo/contexto.
+
+### Concluído
+
+- **`core:coach-contract` (Kotlin/JVM puro, sem dependências):** `CoachSystemPrompts` (EXPLAIN, REVIEW, REPLAN, FREE_ANSWER, RUN_ANALYSIS, APPLY_WORKOUT + `LOCAL_ANALYSIS_FORMAT`), `VERSION = 1` e `CoachResponseSchemas.chat()/review()/analysis(mode, factIds)`. O proxy compila a mesma pasta via `kotlin.srcDir("../../core/coach-contract/src/main/kotlin")`; o app depende do módulo. `VERSION` entra no `inputsHash` de free-answer, run-analysis, apply e review. Teste de fingerprint SHA-256 falha se um prompt/schema mudar sem bump. O Docker do proxy passou a usar o contexto da raiz (`.dockerignore` exclui dados de saúde, segredos e builds) e foi buildado localmente com sucesso.
+- **Schema local:** `factsUsed` é a primeira propriedade e enumera só os IDs do turno; `sections` 3–4 (APPLY 3), `suggestedAction` NONE/ADJUST_WEEK. Só o subconjunto que o LiteRT 0.20.1 realmente aceita (`type`, `properties`, `required`, `items`, `minItems`, `maxItems`, `enum`); `maxLength`/`additionalProperties` quebraram o parser no probe e ficaram fora. O limite de saída é o prompt + `maxOutputTokens` 1.200 + parada antecipada quando o objeto JSON raiz fecha.
+- **Transporte:** `CoachLocalPrompts` usa os prompts canônicos, payload JSON compacto (fatos com id/kind/text; sem arrays de números redundantes), temperature 0, seed 42, repetition penalty 1,1/no-repeat 6 e `ThinkingConfig(enableThinking = false)` (o default do LiteRT 0.20.1 é thinking ligado). `LiteRtCoachApi` loga modelo real, backend, latência, chars, TTFT, prefill/decode e contexto — nunca payload. Corrigido bug do L3 em que `Engine.close()` depois de `initialize()` falho mascarava o erro real (`Engine is not initialized`).
+- **Medição de contexto (S24U):** o Gemma 3 1B tem `maxContextTokens = 4096`; análise real medida em 1.031–1.196 tokens de prefill. O 1B gira/repete no contrato estruturado (probe) e não é candidato a ANALYSIS/APPLY. O **Gemma 4 E2B genérico** (2.588.147.712 B, SHA-256 `181938…a63c`, Apache-2.0) roda no GPU com `ResponseFormat.json`: prefill 768–1.196, decode 59–348, contexto 843–1.517/4.096, TTFT 0,5–2,0 s, decode 16,7–33,9 tok/s; ainda assim, só 5/20 nos cenários ANALYSIS/APPLY. O arquivo `-gpu` do E2B falha no GPU desta máquina com `Cannot convert non-bitmap LogitMask to Bitmap`; o genérico é o que funciona. Nenhum OOM.
+- **Roteamento:** `CoachDeviceCapability.structuredAnalysis` só é verdadeiro quando o modelo instalado passou o eval (E2B). ANALYSIS/APPLY locais exigem LARGE + `structuredAnalysis`; com o 1B (default) seguem no proxy. REVIEW continua no LARGE; REPLAN sempre remoto. A flag `-PcoachLocalRouting` continua default off.
+- **Eval reutilizável:** `CoachF1dEvalSuite`/`CoachF2dEvalSuite` saíram de `src/test` para `src/debug` e recebem `CoachApi` por injeção; os testes JVM (`src/testDebug`) injetam `HttpCoachApi` e o harness on-device (`LiteRtEvalActivity`, opt-in por extra `run=true`) injeta `LiteRtCoachApi`. Relatórios e métricas em `filesDir/coach-eval/`; captura de resposta crua só em debug/eval, nunca em log. Kover exclui os pacotes debug-only (`coach.probe`, `ui.coach.eval`), que não vão ao release.
+
+### Gate do L4 medido no S24 Ultra (09/12/2026)
+
+| Suite | Executados | Válidos | Fallback (validador) | Inválidos (parse/nativo) | Gate ≥20/30 |
+|---|---|---|---|---|---|
+| F1d (10 análise + 20 chat) | 30 | **23** | 4 | 3 | cumprido |
+| F2d (10 apply + 20 chat) | 30 | **22** | 0 | 8 | cumprido |
+
+- **Números inventados passando: 0.** Todo PASS passou pelo `CoachResponseValidator` e pela checagem independente de números do eval; narrativas com pace/duração fora do pacote foram barradas (R02, R06, R08, R09) e os parse failures não publicaram texto.
+- **Estruturado puro:** ANALYSIS 3/10 válidos; APPLY 2/10 válidos. Os 11 restantes falham fechado (4 rejeições do validador + 7 JSON inválido/empty sections); em produção o `IOException` cai no proxy, mas a qualidade local ainda não justifica ligar a flag. **Decisão: manter default off e tratar o E2B como candidato LARGE, não como padrão.**
+- **Latência:** máximos observados 19,5 s (análise) e 32,0 s (apply), muito abaixo do timeout de 120 s; chat 3,3–7,0 s. Sem timeout no eval.
+- **Memória/bateria/temperatura:** 5,33 GB livres antes → 3,94 GB depois; 98% → 96%; 33,2 °C → 38,0 °C; sem OOM.
+- **Modelo:** E2B genérico no GPU; 1B continua o default baixável (menor/mais rápido) e o E2B é o único que pode tentar análise estruturada local.
+- **Registro no aparelho:** `filesDir/coach-eval/f1d-results.md`, `f2d-results.md` e `l4-summary.json` (sintéticos, sem dados reais).
+
+### Testes e gates
+
+- `check --no-parallel`, `spotlessCheck`, `detekt`, `koverVerify`, `:app:assembleDebug`, `:app:assembleRelease` e `:app:testDebugUnitTest` verdes. O flake conhecido `TodayViewModelPersistTest` não apareceu no `check` final.
+- Release sem dependência de debug: `assertj`, probes e suites de eval são `debug`/`debugImplementation`; `assembleRelease` não os inclui. APK debug 155 MB (harness de eval), release 106 MB; o delta nativo do LiteRT (RNF-01) não mudou.
+- Modelo nunca no APK: E2B e 1B são downloads explícitos/arquivos apagáveis; o eval usou sideload verificado por SHA-256 no `filesDir`.
+
+### Pendente
+
+- **Qualidade estruturada:** 5/20 (ANALYSIS+APPLY) ainda é baixo. Próximo passo medido: passe único mais simples (factsUsed primeiro + 3 seções curtas) ou geração em dois passes; só ligar a flag se o estruturado puro subir e o eval repetir 0 número inventado.
+- **Default/download:** decidir se o app oferece E2B no LARGE (2,59 GB) com seleção explícita e licença Apache-2.0; hoje o default continua o 1B.
+- L5: privacidade/badge/TalkBack/export-delete e o 200% (fora do escopo desta sessão por pedido do usuário).
+- RNF-01: reavaliar release/R8 ou CPU-only; o delta arm64 do LiteRT continua acima de 15 MB.
+
+### Próximo
+
+1. Repetir o eval estruturado com o harness atual (E2B, 20 cenários ANALYSIS+APPLY) e registrar a taxa antes de qualquer mudança de default.
+2. Se o estruturado puro ficar ≥20/30, ligar a flag em um APK de validação e rodar o gate de privacidade do L5.
+3. Manter o 1B como default baixável e o E2B como opção LARGE explícita.
 
 ## Sessão 2026-12-09 — IA local L3: LiteRT-LM + download + Room v27
 
@@ -37,12 +83,13 @@ O gate de latência (Gemma 3 1B < 20 s) foi cumprido nas três execuções, incl
 
 ### Pendente
 
-- L4 (eval de análise local ≥20/30, 0 número inventado) e L5 (privacidade/badge/TalkBack).
-- Reavaliar o desvio de APK/RNF-01 no release/R8 ou com CPU-only no L4.
+- ~~L4 (eval de análise local ≥20/30, 0 número inventado)~~ — concluído na sessão L4 acima (09/12/2026), com a ressalva do estruturado puro 5/20.
+- L5 (privacidade/badge/TalkBack/export-delete) e decisão de default/download do E2B.
+- Reavaliar o desvio de APK/RNF-01 no release/R8 ou com CPU-only.
 
 ### Próximo
 
-1. L4: eval dos 30 cenários com o `CoachApi` local e `ResponseFormat` com `factsUsed`; decidir se a análise local fica no LARGE ou exige um modelo de contexto maior.
+1. Repetir o eval estruturado (ANALYSIS+APPLY) com o E2B e melhorar a taxa antes de ligar a flag.
 2. L5: consentimento/licença, badge “Respondido no aparelho”, TalkBack/200% e export/delete do modelo.
 
 ## Sessão 2026-12-09 — IA local: auditoria, L0 (probe Nano) e L1 (roteamento)

@@ -13,6 +13,7 @@ import com.meucoach.app.replan.ReplanControllerFactory
 import com.meucoach.app.time.TimeProvider
 import com.meucoach.app.ui.replan.LessTimeChange
 import com.meucoach.app.ui.replan.ReplanUiState
+import com.meucoach.core.coach.contract.CoachSystemPrompts
 import com.meucoach.core.data.coach.CoachApi
 import com.meucoach.core.data.coach.CoachKind
 import com.meucoach.core.data.coach.CoachMemoryRepository
@@ -704,7 +705,14 @@ class CoachViewModel @Inject constructor(
 
     private fun localHash(scope: String, parsed: FreeInputParse): String {
         val today = timeProvider.currentDate()
-        return listOf("coach-free-v1", "local", scope, today.toString(), parsed.intent.name).joinToString("|")
+        return listOf(
+            "coach-free-v1",
+            "local",
+            scope,
+            today.toString(),
+            parsed.intent.name,
+            "contract-${CoachSystemPrompts.VERSION}",
+        ).joinToString("|")
     }
 
     /**
@@ -799,7 +807,7 @@ class CoachViewModel @Inject constructor(
         val exchangeId = request.exchangeId
         val freeHash =
             "coach-free-v1|${request.contextHash}|${parsed.intent}|${parsed.slots.dayOfWeek}|" +
-                "${parsed.slots.minutes}|${parsed.sanitized.hashCode()}"
+                "${parsed.slots.minutes}|${parsed.sanitized.hashCode()}|contract-${CoachSystemPrompts.VERSION}"
         val allowedMinutes = request.allowedMinutes
         val allowedPercents = request.allowedPercents
         val allowedCounts = request.allowedCounts

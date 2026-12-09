@@ -36,7 +36,8 @@ class RoutingCoachApi(
         mode: CoachAnswerMode,
         call: suspend (CoachApi) -> CoachRawResponse,
     ): CoachRawResponse {
-        val tier = capabilitySource.evaluate().tier
+        val capability = capabilitySource.evaluate()
+        val tier = capability.tier
         val useLocal = when {
             tier == CoachRuntimeTier.OFF -> false
 
@@ -45,7 +46,7 @@ class RoutingCoachApi(
             kind == CoachKind.REVIEW -> tier == CoachRuntimeTier.LARGE_MODEL
 
             kind == CoachKind.FREE_ANSWER && mode != CoachAnswerMode.CHAT ->
-                tier == CoachRuntimeTier.LARGE_MODEL
+                tier == CoachRuntimeTier.LARGE_MODEL && capability.structuredAnalysis
 
             else -> true
         }

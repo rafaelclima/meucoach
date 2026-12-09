@@ -262,4 +262,5 @@ internal const val APPLY_SOURCE_ERROR = "Não consegui carregar o treino de hoje
 internal const val APPLY_NO_TODAY = "Não encontrei uma prescrição para hoje. Veja o treino no Hoje."
 
 /** Cache/dedupe identity of the apply prompt (ADR 0081 §5.2). */
-private const val APPLY_WORKOUT_PROMPT_VERSION = "apply-workout-v1"
+private val APPLY_WORKOUT_PROMPT_VERSION =
+    "apply-workout-v1|contract-${com.meucoach.core.coach.contract.CoachSystemPrompts.VERSION}"

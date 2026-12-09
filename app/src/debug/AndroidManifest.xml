@@ -12,6 +12,17 @@
         <activity
             android:name="com.meucoach.app.coach.probe.LiteRtProbeActivity"
             android:exported="true" />
+        <!-- L4 — probe do contexto real e do custo de tokens (debug only).
+             Abrir via: adb shell am start -n com.meucoach.app/com.meucoach.app.coach.probe.LiteRtContextProbeActivity -->
+        <activity
+            android:name="com.meucoach.app.coach.probe.LiteRtContextProbeActivity"
+            android:exported="true" />
+        <!-- L4 — eval on-device dos 30 cenários com o CoachApi local (debug only).
+             Abrir via adb shell am start com o extra booleano run=true. -->
+        <activity
+            android:name="com.meucoach.app.coach.probe.LiteRtEvalActivity"
+            android:exported="true"
+            android:screenOrientation="portrait" />
     </application>
 
 </manifest>

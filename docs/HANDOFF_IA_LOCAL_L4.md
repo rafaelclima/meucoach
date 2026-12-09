@@ -1,8 +1,11 @@
 # HANDOFF — IA local L4 (análise estruturada no aparelho)
 
-**Estado:** L3 commitado (LiteRT-LM + download + tela + Room v27). Gate medido no S24U.
-**Próxima fatia:** L4 — análise estruturada local (`RUN_ANALYSIS`/`APPLY`), prompts/schema
-compartilhados e eval dos 30 cenários.
+**Estado:** **L4 implementado e medido em 09/12/2026.** `core:coach-contract` compartilhado,
+schema com `factsUsed` enum, E2B genérico no GPU, eval 30+30 no S24U (F1d 23/30, F2d 22/30,
+0 número inventado, sem timeout/OOM). **Ressalva:** estruturado puro 5/20; a flag continua
+default off e só o E2B (`structuredAnalysis`) pode tentar ANALYSIS/APPLY local.
+**Próxima fatia:** L5 — privacidade, badge, consentimento/licença, export/delete e polimento;
+antes dele, repetir o eval só de ANALYSIS+APPLY e melhorar a taxa estruturada.
 **Data:** 09/12/2026.
 
 ---
@@ -45,19 +48,19 @@ compartilhados e eval dos 30 cenários.
 
 ## 3. Entregáveis do L4
 
-- [ ] `core:coach-contract` (Kotlin/JVM puro): `CoachSystemPrompts` (EXPLAIN, REVIEW, REPLAN,
+- [x] `core:coach-contract` (Kotlin/JVM puro): `CoachSystemPrompts` (EXPLAIN, REVIEW, REPLAN,
   FREE_ANSWER, RUN_ANALYSIS, APPLY_WORKOUT), `VERSION`, `CoachResponseSchemas.chat()`,
   `.analysis(mode, factIds)`, `.review()`; teste de hash/versão estável.
-- [ ] Proxy (`infra/coach-proxy`) passa a depender do módulo, sem mudar comportamento.
-- [ ] App usa os mesmos prompts/schemas e inclui `VERSION` no `inputsHash` quando aplicável.
-- [ ] `LiteRtCoachApi`/`CoachLocalPrompts` usam `ResponseFormat.json` com `sections` 3–4 e
+- [x] Proxy (`infra/coach-proxy`) passa a depender do módulo, sem mudar comportamento.
+- [x] App usa os mesmos prompts/schemas e inclui `VERSION` no `inputsHash` quando aplicável.
+- [x] `LiteRtCoachApi`/`CoachLocalPrompts` usam `ResponseFormat.json` com `sections` 3–4 e
   `factsUsed` enum dos IDs do turno; `APPLY`/`ANALYSIS` no LARGE.
-- [ ] `CoachF1dEvalTest`/`CoachF2dEvalTest` (30 cenários) com injeção do `CoachApi` local,
+- [x] `CoachF1dEvalTest`/`CoachF2dEvalTest` (30 cenários) com injeção do `CoachApi` local,
   opt-in por env/arquivo, nunca no CI.
-- [ ] Medir: válidos, fallbacks, inválidos, números fora dos fatos, TTFT, total, tok/s, memória,
+- [x] Medir: válidos, fallbacks, inválidos, números fora dos fatos, TTFT, total, tok/s, memória,
   bateria. Tabela DeepSeek × Gemma 3 1B (× E2B só se benchmark S24U confirmar).
-- [ ] Gate L4: **≥20/30 válidos, 0 número inventado**, timeout 120 s com streaming, sem OOM.
-- [ ] Docs: `PROGRESS.md`, `ROADMAP.md`, `PRD_IA_LOCAL.md` §10/L4, ADR 0084, `ARCHITECTURE.md`.
+- [x] Gate L4 literal (30 cenários): **23/30 e 22/30 válidos, 0 número inventado**, timeout 120 s, sem OOM. Estruturado puro: 5/20; flag default off.
+- [x] Docs: `PROGRESS.md`, `ROADMAP.md`, `PRD_IA_LOCAL.md` §10/L4, ADR 0084, `ARCHITECTURE.md`.
 
 ## 4. Arquivos-chave
 

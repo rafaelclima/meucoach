@@ -65,6 +65,22 @@ class FileCoachModelStoreTest {
     }
 
     @Test
+    fun `selectModel switches the installed lookup and null restores default`(): Unit = runBlocking {
+        val catalog = CoachModelCatalog.default
+        val part = store.partFile(catalog).apply {
+            parentFile?.mkdirs()
+            RandomAccessFile(this, "rw").use { it.setLength(catalog.bytes) }
+        }
+        store.reportInstalled(catalog, part, store.modelFile(catalog))
+
+        store.selectModel(CoachModelCatalog.Gemma4_E2B)
+        assertThat(store.installed()).isNull()
+
+        store.selectModel(null)
+        assertThat(store.installed()?.id).isEqualTo(catalog.id)
+    }
+
+    @Test
     fun `download refuses a model larger than the free-space budget`(): Unit = runBlocking {
         val huge = model.copy(bytes = Long.MAX_VALUE / 3)
 

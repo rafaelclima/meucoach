@@ -36,6 +36,12 @@ data class CoachDeviceCapability(
     val nanoStatus: CoachNanoStatus?,
     val modelId: String?,
     val modelBytes: Long?,
+    /**
+     * True only when the installed model passed the L4 structured-analysis
+     * eval (Gemma 4 E2B). A LARGE device with the 1B model keeps ANALYSIS and
+     * APPLY on the proxy instead of accepting a weak local narrative.
+     */
+    val structuredAnalysis: Boolean = false,
 )
 
 interface CoachCapabilitySource {
@@ -53,6 +59,7 @@ data class CoachTierInputs(
     val localInstalled: Boolean,
     val modelId: String?,
     val modelBytes: Long?,
+    val structuredAnalysis: Boolean = false,
 )
 
 /** Regras de tier por ordem de avaliação (PRD_IA_LOCAL §6.2, piso LARGE em 10 GB). */
@@ -97,6 +104,7 @@ object CoachTierPolicy {
             nanoStatus = inputs.nano,
             modelId = inputs.modelId,
             modelBytes = inputs.modelBytes,
+            structuredAnalysis = inputs.structuredAnalysis && tier == CoachRuntimeTier.LARGE_MODEL,
         )
     }
 }
