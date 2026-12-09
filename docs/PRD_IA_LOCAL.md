@@ -1,0 +1,672 @@
+# PRD — IA Local no Aparelho (Coach offline)
+
+**Versão:** 0.1 · **Data:** 08/12/2026 · **Status:** **proposta em auditoria** — sem ADR e sem
+implementação. Nenhuma dependência foi adicionada e nenhum código de produção foi tocado.
+**Auditoria:** `docs/AUDITORIA_IA_LOCAL.md` — ledger de alegações (M/P/S/I), tensões,
+experimentos de falsificação e critérios de veredito. **A decisão de arquitetura só é tomada
+depois da auditoria.**
+**Escopo:** `core:domain/coach`, `core:data/coach`, `app/coach`, `app/ui/coach`, `app/ui/data`,
+`infra/coach-proxy` (somente leitura de prompts) e um módulo novo de contrato/prompt.
+**Relacionados:** ADR 0002 (local-first), ADR 0004 (motor determinístico),
+ADR 0051 (proxy stateless), ADR 0073 (DeepSeek), ADR 0078 (leitura ampliada + `factsUsed`),
+ADR 0081 (aplicar treino), `docs/PRD_IA_COACH.md`, `docs/HANDOFF_IA_COACH.md`.
+**Decisão do usuário 0 (08/12/2026):** alvo é **qualquer Android moderno**; o objetivo é
+oferecer IA local para não pagar token por usuário (e testar se é utilizável), começando
+pelo **probe do Gemini Nano/AICore no S24 Ultra**.
+
+---
+
+## 0. TL;DR
+
+Existem três caminhos de IA local, e eles não são intercambiáveis:
+
+| Caminho | O que é | Download | Portabilidade | Papel no produto |
+|---|---|---|---|---|
+| **A. ML Kit GenAI / Gemini Nano** | Modelo do sistema via AICore | **0 GB** | baixa (lista de aparelhos) | **Tier 1 grátis**, se o probe aprovar |
+| **B. LiteRT-LM + `.litertlm`** | Runtime oficial do Google, Kotlin/Maven | 1–3 GB | alta | **Tier 2/3 portátil** (caminho principal) |
+| **C. llama.cpp + GGUF** | Runtime MIT, qualquer GGUF | 0,5–2 GB | máxima | Condicional: só para modelo pt-BR nativo |
+
+**Correção arquitetural:** IA local **não entra** na lista `UpstreamProvider` do proxy. Ela
+roda dentro do app e vira um **transporte** de `CoachApi`, com roteamento
+`local → proxy → determinístico`.
+
+**Ordem de execução:** L0 (probe Nano) → L1 (roteamento + capability) → L2 (Nano para chat)
+→ L3 (LiteRT-LM + download de modelo) → L4 (análise estruturada local) → L5 (UX/privacidade).
+
+---
+
+## 1. Contexto e problema
+
+### 1.1 Por que agora
+
+1. **Custo por usuário.** Hoje toda resposta do Coach passa pelo proxy e consome cota
+   DeepSeek/Go. Para um app de usuário único isso é aceitável; para distribuição, não.
+2. **O token do proxy não escala.** `COACH_PROXY_TOKEN` vai no APK via `BuildConfig`. Quem
+   descompilar o APK extrai o token e queima a cota. Local elimina esse vetor para quem tem
+   aparelho compatível.
+3. **Privacidade real.** No modo local, dados de treino e saúde não saem do aparelho — o que
+   simplifica Data Safety, consentimento e narrativa de produto.
+4. **Offline.** Corrida sem sinal (comum em provas e parques) deixa de ser um caso degradado.
+5. **Maturidade do ecossistema.** LiteRT-LM tem API Kotlin estável, benchmark oficial no
+   S24 Ultra e decoding restrito por JSON Schema; MediaPipe LLM Inference foi deprecado.
+   O mercado já shippa apps assim (Google AI Edge Gallery, Arm AI Chat, PocketPal).
+
+### 1.2 Restrições que não mudam
+
+- O motor continua a autoridade: a IA lê fatos read-only e narra; nunca decide carga, pace,
+  plano ou treino (ADR 0078).
+- Dado ausente é `null`; nunca vira zero.
+- Resposta inválida ou falha → fallback determinístico; a aba nunca quebra.
+- Sem analytics, sem log de payload, sem dado real no repositório.
+- Nenhuma migração destrutiva.
+
+---
+
+## 2. Evidências medidas (08/12/2026)
+
+```
+Aparelho        SM-S928B (Galaxy S24 Ultra)
+SoC             Snapdragon 8 Gen 3 (SM8650)
+Android         17 / SDK 37
+RAM             11,35 GB total · ~3,3 GB disponível no momento da medição
+ABI             arm64-v8a
+GPU             Adreno (Vulkan/OpenCL; libOpenCL.so presente)
+NPU/DSP         libSNPE/libQnn presentes
+AICore          com.google.android.aicore 26.11.12.4 (build QC, atualizado 08/12)
+Features        com.google.android.feature.AICORE_QC
+                com.google.android.feature.AICORE_QC_SM8650
+```
+
+**Leituras:**
+
+1. A flag `AICORE_QC_SM8650` indica suporte de plataforma a AICore no SoC, apesar de a
+   tabela pública do ML Kit listar apenas S25/S26. **Só um probe em runtime decide.**
+2. Com ~3,3 GB livres, modelos de 4B estão fora (Gemma 3n E4B 4,2 GB, Phi-4-mini 3,9 GB) e
+   2,9 GB fica no limite. **Começar em ~1 GB é o caminho seguro.**
+3. `compileSdk 37` do projeto já coincide com o aparelho; sem atrito de versão.
+
+---
+
+## 3. Pesquisa consolidada
+
+> Nota: o ecossistema muda mês a mês. As versões e números abaixo foram coletados em
+> 08/12/2026 e estão classificados em `docs/AUDITORIA_IA_LOCAL.md` por nível de evidência:
+> **M** = medido neste aparelho, **P** = documentação primária do fornecedor, **S** =
+> fonte secundária (blog/agregador) que **exige reconfirmação**, **I** = inferência/estimativa.
+> Nenhum número **S** sustenta decisão sozinho.
+
+### 3.1 Runtimes
+
+| Runtime | Status | Kotlin/Android | Prós | Contras | Veredito |
+|---|---|---|---|---|---|
+| **ML Kit GenAI (Gemini Nano)** | GA (core) + experimental (structured output, function calling) | `com.google.mlkit:genai-prompt` | 0 GB, NPU do sistema, `@Generable`/`@Guide`, streaming, `seed` | Lista fechada, contexto ~4k, cota por app, só foreground, bootloader destravado não suporta | **Probe L0** |
+| **LiteRT-LM** | Estável, Maven 0.16+ | `com.google.ai.edge.litertlm:litertlm-android` | Benchmark oficial S24 Ultra, GPU/NPU, `ResponseFormat.json/regex`, tool use, Apache-2.0 | < 1.0, modelo 1–3 GB, NPU depende de driver | **Principal** |
+| **llama.cpp** | Maduro, produção | `examples/llama.android` (JNI) | Qualquer GGUF, MIT, ecossistema de apps | NDK/JNI, GPU Adreno irregular, Q4_K_M não suportado no HTP | Condicional |
+| **ExecuTorch** | Estável | demo oficial Llama | QNN/Vulkan/XNNPACK, 1B quantizado ~45–50 tok/s | conversão por modelo, ecossistema menor | Não agora |
+| **ONNX Runtime GenAI** | Estável | sim | QNN EP, um binário iOS/Android | conversão pesada | Não agora |
+| **MLC LLM** | Maduro | SDK Android | Vulkan/OpenCL, cross-platform | compile por modelo | Não agora |
+| **MNN** | Produção (Alibaba) | Java API | cobertura ampla | fora do radar do projeto | Não agora |
+| **MediaPipe LLM Inference** | **Deprecado** (Android/iOS) | `tasks-genai` | — | sem correções/modelos novos | **Proibido** |
+| **Qualcomm Genie/QNN** | OEM | binários fechados | NPU máxima | Snapdragon-only, toolchain fechado | Research |
+
+### 3.2 Modelos candidatos
+
+Benchmarks oficiais do LiteRT-LM no **S24 Ultra** (prefill/decode, tokens/s):
+
+| Modelo | Tamanho | Prefill GPU | Decode GPU | Decode CPU | Licença | pt-BR | Papel |
+|---|---|---|---|---|---|---|---|
+| **Gemma 3 1B** | 1,0 GB | 1.191 | 24 | 33 | Gemma Terms | bom p/ curto | **Tier 2 (primeiro)** |
+| **Gemma 3n E2B** | 2,97 GB | 816 | 16 | 16 | Gemma Terms | 77,3% Open PT Leaderboard | **Tier 3** |
+| **Qwen2.5-1.5B** | 1,6 GB | 1.668* | 31* | 34* | Apache-2.0 | bom | Alternativa Apache |
+| Qwen2.5-0.5B | 0,52 GB | — | — | 30 | Apache-2.0 | fraco | classificação |
+| **Gemma 4 E2B** | 2,58 GB | 3.808** | 52** | 47** | **Apache-2.0** | provável | Melhor se rodar no S24U |
+| Gemma 3n E4B | 4,23 GB | 548 | 9 | 9 | Gemma Terms | melhor | **Fora** (RAM/latência) |
+| Phi-4-mini | 3,91 GB | 314 | 10 | 7 | MIT | ok | Fora |
+| FunctionGemma 270M | 0,29 GB | — | 154 | — | Gemma Terms | não-fala | tool/roteamento |
+| **Tucano 2 1.7B** | ~1,1 GB GGUF | — | — | ~15–25 | **Apache-2.0** | **nativo pt-BR** | Só llama.cpp |
+| LFM3-1.7B-BR | ~1,1 GB GGUF | — | — | ~30 | LFM license | fine-tune BR | Experimental |
+
+\* S25 Ultra. \*\* S26 Ultra — **exige benchmark no S24 Ultra**.
+
+### 3.3 Conta de latência (decide o desenho)
+
+Cenário `RUN_ANALYSIS`: ~1.500 tokens de entrada + ~400 de saída (3 seções × 450 chars).
+
+| Modelo | Prefill | Decode | Total | Cabe em 25 s? |
+|---|---|---|---|---|
+| Gemma 3 1B (GPU) | 1,3 s | 16,7 s | ~18 s | sim, apertado |
+| Qwen2.5-1.5B (GPU) | 0,9 s | 12,9 s | ~14 s | sim |
+| Gemma 3n E2B (GPU) | 1,8 s | 25 s | ~27 s | não (precisa 60 s) |
+| Gemma 3n E2B (CPU) | 13,5 s | 25 s | ~39 s | não |
+| Gemma 4 E2B (estimado S24U) | ~0,5 s | ~10 s | ~11 s | sim |
+
+Somam-se ~10 s de carga do engine na primeira chamada → `warmup()` obrigatório.
+
+### 3.4 Mercado (o que já roda em produção)
+
+- **Google AI Edge Gallery** — LiteRT-LM, download de modelo, benchmark, chat offline.
+- **Arm AI Chat** (Play Store) — llama.cpp com system prompt e métricas.
+- **PocketPal AI** (MIT, ~8k stars) — llama.cpp + GGUF do Hugging Face + benchmark.
+- **AnythingLLM Mobile**, **ChatterUI**, **MLC Chat**, **Termux + llama.cpp**.
+- **AICore/Gemini Nano** — Gboard, Recorder, Messages; API de terceiros GA desde 2025.
+
+### 3.5 Armadilhas conhecidas
+
+- MediaPipe `tasks-genai` está deprecado; migrar para LiteRT-LM.
+- NPU de terceiros quebra por driver/firmware; GPU é o backend estável de release.
+- llama.cpp no Adreno pode ser **mais lento** que CPU em alguns aparelhos (OpenCL sem
+  subgroup broadcast); Q4_K_M não roda no HTP.
+- `Gemma 1–3n` usa **Gemma Terms** (comercial ok, exige passar os termos); `Gemma 4`,
+  Qwen e Tucano 2 são **Apache-2.0**.
+- AICore bloqueia uso em background e impõe cota por app; bootloader destravado não suporta.
+
+---
+
+## 4. Decisões travadas
+
+| # | Decisão | Justificativa |
+|---|---|---|
+| D1 | Local é **transporte de `CoachApi`**, não `UpstreamProvider` | O modelo roda no app; o proxy é remoto por definição |
+| D2 | Roteamento `local → proxy → determinístico` | Preserva a rede de segurança e a portabilidade |
+| D3 | **Tiers por aparelho** (T0–T3) | Requisito “qualquer Android moderno” |
+| D4 | **L0 = probe Nano primeiro** | Decide com dado do aparelho antes de qualquer dependência |
+| D5 | LiteRT-LM é o caminho portátil | Kotlin/Maven, benchmark S24U, Apache-2.0, decoding restrito |
+| D6 | llama.cpp só se pt-BR nativo for bloqueio (L4) | Custo de NDK/JNI e GPU irregular |
+| D7 | **Nunca** empacotar modelo no APK | Tamanho, Play, atualização independente |
+| D8 | Modelo é download explícito (Wi-Fi, checksum, apagar) | 1–3 GB e licença |
+| D9 | Inferência local **só em foreground**, sob ação do usuário | Bateria, cota, cota do AICore |
+| D10 | Prompts e JSON Schema em módulo compartilhado | Evita drift entre proxy e app |
+| D11 | `factsUsed` como **enum dinâmico** dos IDs do turno | Impede pacote inexistente por construção |
+| D12 | Validador e motor **inalterados** | A linha vermelha do ADR 0078 continua |
+| D13 | Cache/auditoria inclui `transport+model+version` | Evita reutilizar resposta de outro modelo |
+| D14 | Sem IA local para `REPLAN_SUGGEST` | Sugestão de slots é semântica de motor |
+| D15 | Mostrar procedência (“Respondido no aparelho”) | Transparência de custo/privacidade |
+
+---
+
+## 5. Objetivos e não objetivos
+
+### Objetivos
+
+1. Oferecer Coach funcional **sem token de LLM** em aparelhos compatíveis.
+2. Manter paridade de contrato: mesma saída validada, mesmo fallback, mesma autoridade.
+3. Medir qualidade e latência com o eval existente antes de ligar por padrão.
+4. Permitir apagar o modelo e voltar ao modo remoto/determinístico a qualquer momento.
+5. Não aumentar o APK base com pesos de modelo.
+
+### Não objetivos (nesta fase)
+
+- Treinar ou fine-tunar modelo.
+- Substituir o proxy para todos os casos.
+- Embeddings/busca semântica local (fica para L5 opcional).
+- IA local em background, análise automática ou widget.
+- Autenticação/multi-usuário do proxy (decisão de distribuição separada).
+- Qualquer decisão de treino, carga, pace ou plano pelo modelo.
+
+---
+
+## 6. Arquitetura alvo
+
+### 6.1 Diagrama
+
+```
+CoachViewModel
+   │
+   ├─ CoachOpenFlow / CoachRunAnalysisFlow / CoachApplyWorkoutFlow  (inalterados)
+   │
+   ▼
+RoutingCoachApi  ──►  CoachDeviceCapability  (tier, status, storage, bateria)
+   │
+   ├─ MlKitCoachApi      (Tier 1 · Gemini Nano · 0 GB)
+   ├─ LiteRtCoachApi     (Tier 2/3 · .litertlm baixado)
+   ├─ HttpCoachApi       (proxy atual · DeepSeek/Go/OpenRouter)
+   └─ DisabledCoachApi   (fallback determinístico)
+```
+
+### 6.2 Camada de capability
+
+```kotlin
+enum class CoachRuntimeTier { OFF, NANO, SMALL_MODEL, LARGE_MODEL }
+
+data class CoachDeviceCapability(
+    val tier: CoachRuntimeTier,
+    val totalRamBytes: Long,
+    val freeStorageBytes: Long,
+    val isArm64: Boolean,
+    val isLowRamDevice: Boolean,
+    val nanoStatus: NanoStatus?,        // null quando ML Kit não está no build
+    val nanoTokenLimit: Int?,
+    val modelId: String?,
+    val modelBytes: Long?,
+)
+
+interface CoachCapabilitySource {
+    suspend fun evaluate(): CoachDeviceCapability
+}
+```
+
+Regras (ordem de avaliação):
+
+1. Usuário desligou IA local / sem consentimento de recurso → `OFF`.
+2. `nanoStatus == AVAILABLE` → `NANO` (independente de RAM).
+3. `arm64` + `totalRam >= 12 GB` + `freeStorage >= 4 GB` → `LARGE_MODEL`.
+4. `arm64` + `totalRam >= 6 GB` + `freeStorage >= 2 GB` → `SMALL_MODEL`.
+5. Caso contrário → `OFF`.
+6. `isLowRamDevice == true` → sempre `OFF`.
+
+### 6.3 Política de roteamento por tarefa
+
+| Kind / modo | NANO | LARGE | SMALL | Fallback |
+|---|---|---|---|---|
+| `SMALL_TALK` / `ACK` | parser local (sem modelo) | idem | idem | copy local |
+| `EXPLAIN` | nano | local | local | proxy → determinístico |
+| `FREE_ANSWER` (`CHAT`) | nano | local | local | proxy → determinístico |
+| `SELECT_FACTS` (F4 passe 1) | nano | local | local | proxy |
+| `RUN_ANALYSIS` | nano se `countTokens <= limit` | local | proxy | determinístico |
+| `APPLY` | nano se couber | local | proxy | determinístico |
+| `REVIEW` | proxy | local | proxy | determinístico |
+| `REPLAN_SUGGEST` | proxy | proxy | proxy | determinístico |
+
+Regras transversais:
+
+- Timeout local: chat 30 s; análise 120 s; Nano chat 15 s; Nano análise 60 s.
+- Uma inferência por vez (mutex); chamadas concorrentes → `BUSY` → espera/fallback.
+- Cancelar ao sair da tela (`viewModelScope` + `Engine.close()`/`Conversation.close()`).
+- Falha local **não** consome tentativa do proxy; próxima ação tenta o próximo transporte.
+
+### 6.4 Contrato de prompts e schema (módulo novo)
+
+Problema: os prompts vivem só em `infra/coach-proxy/src/main/kotlin/.../Main.kt`.
+Rodar local exige o mesmo texto no app.
+
+Proposta: módulo JVM puro **`core:coach-contract`** (sem Android, sem Room, sem rede):
+
+```kotlin
+object CoachSystemPrompts {
+    const val EXPLAIN: String
+    const val REVIEW: String
+    const val REPLAN: String
+    const val FREE_ANSWER: String
+    const val RUN_ANALYSIS: String
+    const val APPLY_WORKOUT: String
+    const val VERSION: Int   // entra no inputsHash
+}
+
+object CoachResponseSchemas {
+    fun chat(): String            // {title, body, bullets[]}
+    fun analysis(mode: CoachAnswerMode, factIds: List<String>): String
+    fun review(): String
+}
+```
+
+- Proxy passa a depender do módulo (sem mudar comportamento).
+- App usa o mesmo `VERSION` no `inputsHash` para invalidar cache quando o prompt muda.
+- Teste de contrato: hash do prompt por `kind` + `VERSION` estável; mudança exige bump.
+- Schema de análise enumera `factsUsed` com os IDs enviados no turno.
+
+### 6.5 Modelo e download
+
+```kotlin
+interface CoachModelStore {
+    suspend fun installed(): CoachModelInfo?
+    suspend fun download(model: CoachModel): Flow<DownloadStatus>
+    suspend fun delete()
+    fun freeBytes(): Long
+}
+
+data class CoachModelInfo(
+    val id: String,          // ex.: gemma3-1b-it
+    val version: String,
+    val sha256: String,
+    val bytes: Long,
+    val path: String,
+    val license: CoachModelLicense,
+)
+```
+
+- Diretório: `filesDir/coach/models/<id>/`.
+- Download: WorkManager + `HttpURLConnection` com `Range` (retomável), Wi-Fi por padrão,
+  espaço livre ≥ `bytes × 1,5`, verificação SHA-256, progresso notificável.
+- Licença: aceite explícito antes do download; texto da licença acessível depois.
+- `delete()` libera espaço e volta o tier para `NANO`/`OFF`/proxy.
+- Nunca incluir pesos no APK; nunca usar `fallbackToDestructiveMigration`.
+
+### 6.6 Timeouts, cache e auditoria
+
+- Chaves de cache passam a prefixar o transporte:
+  `local:<modelId>@<version>|<kind>|<inputsHash>` e `nano:<baseModel>|<kind>|<inputsHash>`.
+- `chat_turns` (Room v22): avaliar em L3 a adição **aditiva** de
+  `transport TEXT NULL` e `model TEXT NULL` (migração 22→23) para auditoria na UI.
+- Log permitido: `transport`, `model`, `status`, `latencyMs`, `chars`, `valid`.
+  **Nunca** payload, texto do atleta, nome, GPS ou timestamps exatos.
+- Badge de procedência no card: “Respondido no aparelho” / “Respondido na nuvem”.
+
+---
+
+## 7. Requisitos funcionais
+
+| ID | Requisito |
+|---|---|
+| RF-01 | Detectar tier do aparelho na abertura da aba Coach sem bloquear o primeiro paint |
+| RF-02 | Usar Nano quando `AVAILABLE`; oferecer download quando `DOWNLOADABLE` |
+| RF-03 | Baixar modelo com progresso, retomada, checksum e Wi-Fi |
+| RF-04 | Apagar modelo e liberar espaço, voltando ao tier anterior |
+| RF-05 | Rotear cada kind/modo conforme §6.3 |
+| RF-06 | Manter fallback determinístico em qualquer falha local |
+| RF-07 | Validar resposta local com o mesmo `CoachResponseValidator` |
+| RF-08 | Mostrar procedência da resposta |
+| RF-09 | Exibir estados loading/empty/error/offline no modo local |
+| RF-10 | Serializar inferências e cancelar ao sair da tela |
+| RF-11 | Proibir inferência local em background |
+| RF-12 | Informar custo/benefício antes do download (tamanho, RAM, bateria) |
+| RF-13 | Permitir desligar IA local sem perder o Coach remoto/determinístico |
+| RF-14 | Incluir o modelo em “apagar dados” (espaço) e no texto de privacidade |
+| RF-15 | Registrar transporte/modelo no log sem payload |
+
+## 8. Requisitos não funcionais
+
+| ID | Requisito |
+|---|---|
+| RNF-01 | APK base sem pesos de modelo; delta de runtime ≤ 15 MB por ABI |
+| RNF-02 | `arm64-v8a` apenas para o runtime local (`abiFilters`) |
+| RNF-03 | Chat local p95 < 8 s no S24 Ultra; análise p95 < 60 s |
+| RNF-04 | Sem OOM em 8 GB (tier SMALL) e 12 GB (tier LARGE) |
+| RNF-05 | ≤ 3% de bateria por análise; sem throttling em 3 execuções seguidas |
+| RNF-06 | Nenhuma regressão nos gates (`check`, `koverVerify`, `spotlessCheck`, `lint`) |
+| RNF-07 | Cobertura `core:domain` ≥ 85% mantida |
+| RNF-08 | Nenhum dado real no CI; eval local só manual no aparelho |
+| RNF-09 | Sem `fallbackToDestructiveMigration`; migração aditiva e testada |
+| RNF-10 | Tempo de primeira inferência comunicado (“preparando o Coach local”) |
+
+---
+
+## 9. UX
+
+### 9.1 Entrada de configuração
+
+Em **Dados → Coach** (ou seção “Coach offline (beta)”):
+
+```
+Coach offline (beta)
+Roda no seu aparelho, sem enviar seus treinos.
+[status]  Gemini Nano disponível · 0 GB          → ativar
+[status]  Baixar modelo Gemma 3 1B · 1,0 GB      → baixar (Wi-Fi)
+[status]  Modelo instalado · 1,0 GB              → apagar
+Aviso: usa mais bateria e pode esquentar durante a resposta.
+```
+
+### 9.2 Estados
+
+- `Off` — sem IA local; comportamento atual.
+- `Probing` — verificando aparelho.
+- `Downloadable` / `Downloading(progress)` / `Installed`.
+- `WarmingUp` — carregando engine.
+- `Ready` — responde local.
+- `Unavailable(reason)` — RAM/espaço/status; explica e oferece remoto.
+- `Error(message)` — retry.
+
+### 9.3 Copy (pt-BR, voz do produto)
+
+- “Respondido no aparelho” / “Respondido na nuvem”.
+- “Baixar modelo (1,0 GB) — precisa de Wi-Fi e ~2 GB livres.”
+- “Apagar modelo (libera 1,0 GB) — o Coach volta a usar a nuvem.”
+- “Seu aparelho não comporta o Coach offline; ele continua funcionando na nuvem.”
+
+### 9.4 Acessibilidade
+
+Alvos de 48 dp, TalkBack nos estados e no progresso, dark/light, fonte 200% sem corte.
+
+---
+
+## 10. Fatias de implementação
+
+### L0 — Probe Nano (1 sessão) · **próxima**
+
+**Objetivo:** decidir com dados se o Gemini Nano é utilizável no S24 Ultra.
+
+Entregáveis:
+
+- `debugImplementation("com.google.mlkit:genai-prompt:1.0.0")` (fora do release).
+- `app/src/debug/kotlin/com/meucoach/app/coach/probe/NanoProbeActivity.kt`.
+- Logs `adb logcat -s NanoProbe` + `filesDir/nano-probe.json`.
+- Tabela de resultados preenchida em `docs/` (Anexo A) + recomendação.
+
+Medições obrigatórias:
+
+1. `checkStatus()`.
+2. `getBaseModelName()`, `getTokenLimit()`, `getAvailableFeatures()`.
+3. `warmup()` cronometrado.
+4. `countTokens()` do `SYSTEM_RUN_ANALYSIS` + um `facts` real sanitizado.
+5. Prompt chat pt-BR: TTFT, total, tok/s, texto.
+6. Prompt análise estruturada `@Generable`: 3 execuções, validar com
+   `CoachResponseValidator`, contar válidas.
+7. 3 execuções seguidas: bateria (`BatteryManager`) e aquecimento.
+8. Rodar com Wi-Fi desligado e tela ligada.
+
+Go/no-go:
+
+| Métrica | Aprova | Reprova |
+|---|---|---|
+| `checkStatus` | `AVAILABLE`/`DOWNLOADABLE` | `UNAVAILABLE` |
+| `getTokenLimit` | ≥ 2.048 | < 1.500 |
+| pt-BR | compreensível, sem inglês | mistura/truncamento |
+| Chat p95 | < 8 s | > 15 s |
+| Análise | ≥ 2/3 válidas | ≤ 1/3 |
+| Estabilidade | 3 runs sem `BUSY` | erro recorrente |
+| Bateria | ≤ 3% em 3 runs | aquecimento agressivo |
+
+Critérios de aceite: `assembleDebug` verde; release sem a dependência; nenhuma alteração de
+produção, schema, motor ou ciência.
+
+### L1 — Roteamento e capability (1 sessão)
+
+- `CoachRuntimeTier`, `CoachDeviceCapability`, `CoachCapabilitySource`.
+- `RoutingCoachApi(local, remote)` com a política §6.3.
+- Injeção Hilt; default continua `HttpCoachApi` (feature flag).
+- Testes: local ok; local falha → remoto; ambos falham → `IOException`;
+  sem local → remoto; tier por RAM/espaço/status.
+- Gate: `check`, `koverVerify`, proxy intocado.
+
+### L2 — Nano para chat (1 sessão)
+
+- `MlKitCoachApi` para `EXPLAIN` e `FREE_ANSWER` (CHAT).
+- `checkStatus`/`download` na UI; `warmup` antes da primeira chamada.
+- Tratamento de `BUSY`, `PER_APP_BATTERY_USE_QUOTA_EXCEEDED`,
+  `BACKGROUND_USE_BLOCKED`.
+- Eval dos 30 cenários de chat; badge de procedência.
+- Gate: p95 < 8 s; ≥ 25/30 válidos; 0 número inventado.
+
+### L3 — LiteRT-LM + download (2 sessões)
+
+- `litertlm-android` + `uses-native-library` no manifesto.
+- `LiteRtCoachApi` (Engine/Conversation, GPU com fallback CPU, `Flow` de streaming).
+- `CoachModelStore`/download (WorkManager, Range, SHA-256, espaço, Wi-Fi).
+- Tela “Coach offline (beta)” com estados e apagar.
+- Gate: Gemma 3 1B < 20 s; sem OOM; APK delta aceitável; delete funciona.
+
+### L4 — Análise estruturada local (1–2 sessões)
+
+- `ResponseFormat.json` + schema com `factsUsed` enum.
+- Prompts compartilhados (`core:coach-contract`) no proxy e no app.
+- `RUN_ANALYSIS`/`APPLY` nos tiers LARGE (e Nano se couber).
+- `CoachLocalEvalTest` (30 cenários) injetando o `CoachApi` local.
+- Gate: ≥ 20/30 válidos; 0 número inventado; timeout 120 s com streaming.
+
+### L5 — Privacidade e polimento (1 sessão)
+
+- Copy/consentimento do modo local; Data Safety.
+- Badge de procedência nos cards; TalkBack; 200%; goldens.
+- Export/delete e texto de “apagar modelo”.
+- `PROGRESS.md`, `ROADMAP.md`, `ARCHITECTURE.md`, ADR 0084.
+
+---
+
+## 11. Plano de avaliação
+
+- Reutilizar `CoachF1dEvalTest` (30 cenários) e `CoachF2dEvalTest` (aplicação) com injeção de
+  `CoachApi` local; opt-in por env/arquivo, nunca no CI.
+- Métricas por execução: válidos, fallbacks, inválidos, números fora dos fatos, TTFT, total,
+  tok/s, memória, bateria.
+- Tabela comparativa obrigatória: **DeepSeek (proxy) × Nano × Gemma 3 1B × Gemma 3n E2B**.
+- Determinismo do eval: `temperature = 0`, `seed` fixo quando a API permitir.
+- Critério de produto: local pode ser **pior em prosa**, mas não pode ser **menos seguro**
+  (nenhum número inventado pode passar).
+
+---
+
+## 12. Privacidade e LGPD
+
+- Modo local **não envia dados** para fora; o consentimento v4 continua valendo para o modo
+  remoto.
+- O modelo é dado baixável, não dado do atleta: fica em `filesDir`, fora do backup, e é
+  apagável em Dados.
+- Rotular procedência evita a falsa impressão de que a resposta veio da nuvem (ou vice-versa).
+- Nenhum log de payload; apenas transporte/modelo/latência.
+- Texto validado continua sendo o único persistido (`chat_turns`), com TTL atual.
+- Distribuição futura: decidir entre **BYOK** e proxy autenticado para aparelhos sem IA local
+  (ADR separado). O token compartilhado no APK não deve ir para loja.
+
+---
+
+## 13. Riscos e mitigação
+
+| Risco | Gravidade | Mitigação |
+|---|---|---|
+| Qualidade pt-BR abaixo do DeepSeek | Alta | Local como tier; eval antes de ligar; proxy para análise |
+| Nano indisponível ou sem pt-BR no S24 | Alta | L0 decide; LiteRT como plano B |
+| Contexto 4k do Nano | Média | `countTokens`, pacote reduzido, recusa → proxy |
+| Cota por app / background bloqueado | Média | Serializar; só foreground; tratar `BUSY`/quota |
+| RAM (~3,3 GB livres) e OOM | Alta | Tier SMALL 1 GB; checar RAM; nunca 4B |
+| Bateria/thermal | Média | Ação explícita, bateria > 20%, cancelar, sem auto-análise |
+| Download 1–3 GB | Média | Wi-Fi, progresso, retomada, checksum, apagar |
+| Licença (Gemma Terms) | Média | Preferir Apache-2.0; se Gemma, passar termos e política |
+| Drift de prompt proxy/app | Média | Módulo `core:coach-contract` + teste de hash |
+| Duas rotas para manter | Média | Uma interface, um validador, um eval |
+| Modelo atualiza e muda saída | Baixa | `model+version` no cache e na auditoria |
+| NPU instável por driver | Média | GPU como default; NPU atrás de flag |
+
+---
+
+## 14. Anti-escopo
+
+- Colocar “local” como `UpstreamProvider` do proxy.
+- Empacotar modelo no APK.
+- Usar MediaPipe LLM Inference.
+- Ligar local por padrão antes do eval.
+- Rodar inferência local em background/análise automática.
+- Adicionar llama.cpp **e** LiteRT-LM “por garantia”.
+- Deixar a IA local decidir carga, pace, plano ou treino.
+- Treinar/fine-tunar modelo nesta fase.
+- Adicionar embeddings/busca semântica antes de L5.
+- Commitar pesos, token, `.env`, `local.properties` ou dado de saúde.
+
+---
+
+## 15. Definition of Done (por fatia)
+
+- [ ] Compila (`assembleDebug`) e release sem a dependência de debug.
+- [ ] Testes novos e existentes verdes; `koverVerify` quando aplicável.
+- [ ] `spotlessCheck`, `detekt` e `lint` sem erros.
+- [ ] Eval da fatia executado e registrado.
+- [ ] Docs atualizados (`PROGRESS.md`, `ROADMAP.md`, `ARCHITECTURE.md` e ADR 0084).
+- [ ] Nenhum dado real no diff; nenhum payload em log.
+- [ ] Nenhuma regra de treino, ciência ou schema existente alterada sem ADR.
+- [ ] Fallback determinístico validado no aparelho.
+
+---
+
+## 16. Referências
+
+- LiteRT-LM Android — https://developers.google.com/edge/litert-lm/android
+- LiteRT-LM overview/benchmarks — https://developers.google.com/edge/litert-lm/overview
+- LiteRT-LM repo — https://github.com/google-ai-edge/LiteRT-LM
+- ML Kit GenAI — https://developers.google.com/ml-kit/genai
+- ML Kit Prompt API — https://developers.google.com/ml-kit/genai/prompt/android/get-started
+- ML Kit Structured Output — https://developers.google.com/ml-kit/genai/prompt/android/structured-output
+- MediaPipe LLM (deprecado) — https://ai.google.dev/edge/mediapipe/solutions/genai/llm_inference
+- Google AI Edge Gallery — https://github.com/google-ai-edge/gallery
+- llama.cpp Android — https://github.com/ggml-org/llama.cpp/blob/master/docs/android.md
+- ExecuTorch LlamaDemo — https://github.com/meta-pytorch/executorch-examples/tree/main/llm/android/LlamaDemo
+- PocketPal AI — https://github.com/a-ghorbani/pocketpal-ai
+- Tucano 2 — https://huggingface.co/blog/Polygl0t/tucano2
+- Gemma Terms — https://ai.google.dev/gemma/terms
+
+---
+
+## 17. Anexo A — Checklist do L0 (para preencher na sessão)
+
+```
+[ ] checkStatus: ................  (AVAILABLE / DOWNLOADABLE / UNAVAILABLE)
+[ ] baseModelName: ...............
+[ ] tokenLimit: ..................
+[ ] features: ....................  (STRUCTURED_OUTPUT? ...)
+[ ] warmupMs: ....................
+[ ] countTokens(system+fatos): ...
+[ ] chat: TTFT ..... ms · total ..... ms · ..... tok/s
+[ ] chat pt-BR: [ ] ok  [ ] ruim  (observações)
+[ ] análise: válidas .../3 · inválidos ... · números fora dos fatos ...
+[ ] 3 runs: bateria ...% → ...% · aquecimento [ ] sim [ ] não
+[ ] Wi-Fi desligado: [ ] ok
+Decisão: [ ] Nano aprovado  [ ] Nano só chat  [ ] Nano indisponível → LiteRT
+```
+
+## 18. Decisões em aberto (não bloqueiam L0)
+
+1. Distribuição pública: BYOK, proxy autenticado ou híbrido?
+2. O modo local exige um novo consentimento (v5) ou apenas aceite de licença/storage?
+3. Tamanho máximo de modelo oferecido ao usuário (1 GB, 3 GB ou escolha)?
+4. Seletor de modelo na UI ou modelo fixo por tier?
+5. Local entra no `inputsHash` global ou apenas no cache do Coach?
+
+---
+
+## 19. Trilha de evidências e limites deste documento
+
+Este documento é **pesquisa para auditoria**, não decisão. Para permitir que outro modelo
+confronte os achados:
+
+- Toda alegação tem um ID (`C-xx`) e um nível de evidência em `docs/AUDITORIA_IA_LOCAL.md`.
+- Números medidos no aparelho são reproduzíveis pelos comandos do Anexo B daquele documento.
+- Números de benchmark de modelo vêm de tabela oficial, mas **de outro aparelho** quando
+  indicado (`*` S25 Ultra, `**` S26 Ultra) — extrapolação para o S24 Ultra é **I**.
+- Modelos e versões citados (`Gemma 4 E2B`, `Qwen2.5-1.5B`, `LFM3-1.7B-BR`, `Tucano 2`,
+  `S5-nano`, `Guará 0.8B`) têm confiança diferentes; os marcados como **S** não sustentam a
+  decisão e podem simplesmente não existir no formato assumido.
+- A existência de `com.google.android.feature.AICORE_QC_SM8650` **não prova** que a API
+  `genai-prompt` funciona no S24 Ultra: a tabela oficial do ML Kit lista S25/S26. Essa é a
+  tensão número 1 da auditoria.
+- A conta de latência (§3.3) é **I**, derivada de prefill/decode oficiais com premissas
+  explícitas (≈1.500 tokens de entrada, ≈400 de saída, ≈1,6 chars/token em pt-BR).
+- Nada aqui altera motor, ciência, schema ou o contrato do Coach.
+
+## 20. Registro de pesquisa (08/12/2026)
+
+Consultas feitas e fontes efetivamente abertas (para o auditor refazer o caminho):
+
+| Tema | Fonte aberta | Nível |
+|---|---|---|
+| LiteRT-LM Android/Kotlin | `developers.google.com/edge/litert-lm/android` | P |
+| Benchmarks por aparelho | `developers.google.com/edge/litert-lm/overview` | P |
+| LiteRT-LM repo/versões | `github.com/google-ai-edge/LiteRT-LM` | P |
+| ML Kit GenAI (aparelhos, cota, contexto) | `developers.google.com/ml-kit/genai` | P |
+| Prompt API (status, download, warmup) | `developers.google.com/ml-kit/genai/prompt/android/get-started` | P |
+| Structured output (`@Generable`) | `developers.google.com/ml-kit/genai/prompt/android/structured-output` | P |
+| Deprecação do MediaPipe LLM | `ai.google.dev/edge/mediapipe/solutions/genai/llm_inference` | P |
+| llama.cpp Android | `github.com/ggml-org/llama.cpp/blob/master/docs/android.md` | P |
+| ExecuTorch LlamaDemo | `github.com/meta-pytorch/executorch-examples` | P |
+| Gallery / PocketPal / Arm AI Chat | Play Store + repositórios | P/S |
+| Tucano 2 | `huggingface.co/blog/Polygl0t/tucano2` + arXiv 2603.03543 | P/S |
+| Licenças Gemma | `ai.google.dev/gemma/terms` + agregadores | P/S |
+| Benchmarks de terceiros (llama.cpp/Adreno, tok/s) | blogs, discussions, leaderboards | **S** |
+| Gemini Nano no S24 / Android 17 `android.ai.inference` | blogs e agregadores | **S** |
+| Estado do aparelho | `adb` (ver Anexo B da auditoria) | **M** |
+
+## 21. Próximo passo
+
+1. **Auditoria documental** (`docs/AUDITORIA_IA_LOCAL.md`): veredito por alegação, lista de
+   correções e bloqueadores.
+2. Se a auditoria aprovar: **ADR 0084** com as decisões D1–D15 revisadas.
+3. Só então **L0** (probe no aparelho) e as fatias seguintes.
+
+Enquanto a auditoria não fechar, este PRD não autoriza dependência nova, módulo novo, migração
+ou mudança de contrato.

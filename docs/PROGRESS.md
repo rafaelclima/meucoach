@@ -1,6 +1,29 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 08/12/2026 (UX-DIAS-03/04 validadas no S24; árvore pronta para push)
+**Atualizado:** 09/12/2026 (PRD de IA local + protocolo de auditoria documentados; nenhuma implementação)
+
+## Sessão 2026-12-09 — Pesquisa: IA local no aparelho (PRD + auditoria)
+
+**Objetivo:** registrar a pesquisa de IA local no aparelho e deixá-la auditável por outro modelo antes de qualquer ADR ou código.
+
+### Concluído
+
+- **`docs/PRD_IA_LOCAL.md` (v0.1):** pesquisa de 9 runtimes, 10 modelos com benchmarks oficiais do LiteRT-LM, licenças, apps de mercado, conta de latência, decisões D1–D15, arquitetura alvo (tiers T0–T3, `RoutingCoachApi`, `core:coach-contract`, model store), requisitos RF/RNF, fatias L0–L5 e anti-escopo. Status: **proposta em auditoria**, sem ADR e sem implementação.
+- **`docs/AUDITORIA_IA_LOCAL.md` (v0.1):** protocolo com níveis de evidência (M/P/S/I), ledger de 45 alegações (C-01..C-45), tensões T1–T10, experimentos de falsificação E-1..E-8, critérios de aceite, formato de saída e prompt da sessão de auditoria.
+- **Evidências medidas no S24 Ultra (08/12):** SM-S928B, SM8650, Android 17/SDK 37, 11,35 GB RAM (~3,3 GB disponíveis), AICore 26.11.12.4 com `AICORE_QC_SM8650`, OpenCL/SNPE presentes, `cmd ai` ausente. Comandos reproduzíveis no Anexo B da auditoria.
+- **Decisões do usuário 0:** alvo “qualquer Android moderno”; objetivo é oferecer IA local sem custo de token por usuário e testar usabilidade; começar pelo probe do Gemini Nano.
+- **Nenhuma** dependência, módulo, schema, migração, motor ou ciência foi alterado. Nenhum dado real no diff.
+
+### Pendente
+
+- Auditoria independente do PRD (relatório com veredito por alegação).
+- Só depois: ADR 0084, probe L0 no aparelho e fatias L1–L5.
+
+### Próximo
+
+1. Rodar a sessão de auditoria com o prompt do §14 de `docs/AUDITORIA_IA_LOCAL.md`.
+2. Aplicar as correções aprovadas e criar o ADR 0084.
+3. Executar o L0 (probe `checkStatus`/`getTokenLimit`/pt-BR).
 
 ## Sessão 2026-12-08 — UX-DIAS-04: “Mudar o padrão” com deep link para o perfil
 
