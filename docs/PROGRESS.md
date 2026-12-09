@@ -1,6 +1,6 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 08/12/2026 (UX-DIAS-04: “Mudar o padrão” abre o editor de perfil no passo de dias; gates verdes)
+**Atualizado:** 08/12/2026 (UX-DIAS-03/04 validadas no S24; árvore pronta para push)
 
 ## Sessão 2026-12-08 — UX-DIAS-04: “Mudar o padrão” com deep link para o perfil
 
@@ -14,16 +14,15 @@
 - **Testes:** `WeekDayPreferenceSheetTest` (ação dispara o callback e aparece no sheet), `TodayScreenTest` (fecha o sheet e encaminha), `OnboardingViewModelTest` (`goToStep` após o load) e `OnboardingScreenTest` (título “Objetivo e dias” em edição); `ContentVocabularyUiTest` com “Mudar o padrão”.
 - **Goldens:** 4 do sheet regravados (dark, light, desabilitado e 200%); conferidos. Nenhum golden de onboarding mudou (a captura usa o fluxo não-editando).
 - **Gates:** `:app:testDebugUnitTest`, `spotlessCheck`, `koverVerify`, `:app:assembleDebug` e `check --no-parallel` verdes. `:app:verifyRoborazziDebug` vermelho apenas nos 4 narrow-200 preexistentes (`TodayLoadChart` ×2, `TodayLoad` ×2) e com 1 flake isolado (`StoryStudioScreenshotTest > artStudioTabPhoto9x16Dark`, verde ao reaplicar).
+- **Validação no aparelho:** concluída pelo usuário 0 no S24 em 08/12 (Fatias 3 e 4 instaladas): “Mudar o padrão” abre o editor em “Objetivo e dias”, com o rodapé fixo, o check e o 200% conferidos.
 
 ### Pendente
 
-- Instalação no S24 da Fatia 3 + 4 (a Fatia 2 foi validada; a assinatura agora deve ser a desta máquina).
 - Decisão de produto sobre “Ver sugestão” × “Ver prévia” (recomendação: manter o vocabulário atual).
 
 ### Próximo
 
-1. Validar no aparelho o link e o passo “Objetivo e dias”.
-2. Fechar o review do sheet (decisão de copy) ou voltar ao roadmap de produto.
+1. Fechar o review do sheet (decisão de copy) ou voltar ao roadmap de produto.
 
 ## Sessão 2026-12-08 — UX-DIAS-03: hierarquia, check, erro e prévia em delta
 
@@ -43,12 +42,11 @@
 ### Pendente
 
 - Nenhum item da fatia. O erro de conflito segue como estado defensivo: a UI impede a combinação inválida (golden de erro removido na Fatia 2).
-- Instalação no aparelho da Fatia 3 (o S24 está com a Fatia 2 validada; a assinatura da outra máquina segue pendente de `--export-key`/`--import-key`).
+- Validação no aparelho coberta pela sessão seguinte (UX-DIAS-04), já concluída.
 
 ### Próximo
 
-1. Instalar e conferir no S24 (200% já coberto pelo golden).
-2. Itens de produto fora do sheet: link para o perfil e rótulo “Ver prévia” (decisão de copy).
+1. Link para o perfil e decisão de rótulo (ver UX-DIAS-04).
 
 ## Sessão 2026-12-08 — UX-DIAS-02: prevenção do confronto longão × forte e chips com tempo livre
 
