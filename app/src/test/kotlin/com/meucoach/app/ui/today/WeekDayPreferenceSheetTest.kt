@@ -252,9 +252,9 @@ class WeekDayPreferenceSheetTest {
 
         compose.onNodeWithText("Dias desta semana").assertIsDisplayed()
         compose.onNodeWithText(
-            "Vale só para esta semana. Para mudar o padrão, edite seus dias no perfil. " +
-                "Só aparecem os dias da sua disponibilidade.",
+            "Vale só para esta semana. Só aparecem os dias da sua disponibilidade.",
         ).assertIsDisplayed()
+        compose.onNodeWithTag("week-day-pref-default").assertIsDisplayed()
         compose.onNodeWithTag("week-day-pref-sheet").assertIsDisplayed()
         compose.onNodeWithTag("day-pref-long-SATURDAY").performScrollTo().assertIsDisplayed()
         compose.onNodeWithTag("week-day-pref-preview").performScrollTo().assertIsDisplayed()
@@ -407,6 +407,28 @@ class WeekDayPreferenceSheetTest {
 
         compose.onNodeWithTag("day-pref-long-SATURDAY").assertTextContains("Sáb · 90 min livres")
         compose.onNodeWithTag("day-pref-long-SUNDAY").assertTextContains("Dom · 60 min livres")
+    }
+
+    @Test
+    fun `the default action leaves the sheet`() {
+        var changed = false
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                WeekDayPreferenceSheet(
+                    plan = weekPlan(),
+                    availabilityMinutes = availability,
+                    today = today,
+                    initialPreferences = currentWeekPreferences(weekPlan()),
+                    onDismiss = {},
+                    onSubmit = {},
+                    onChangeDefault = { changed = true },
+                )
+            }
+        }
+
+        compose.onNodeWithTag("week-day-pref-default").performClick()
+
+        assertThat(changed).isTrue()
     }
 
     @Test

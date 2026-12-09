@@ -134,6 +134,28 @@ class TodayScreenTest {
     }
 
     @Test
+    fun `changing the default closes the sheet and opens the profile editor`() {
+        var opened = false
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                TodayScreen(
+                    onDemoAction = {},
+                    state = demoTodayUiState(today).copy(plan = planWithFuture()),
+                    availabilityMinutes = availability,
+                    onOpenProfileDayPreferences = { opened = true },
+                )
+            }
+        }
+
+        compose.onNodeWithTag("today-list").performScrollToNode(hasText("Ajustar dias"))
+        compose.onNodeWithTag("plan-adjust-days").performClick()
+        compose.onNodeWithTag("week-day-pref-default").performClick()
+
+        assertThat(opened).isTrue()
+        compose.onNodeWithTag("week-day-pref-sheet").assertDoesNotExist()
+    }
+
+    @Test
     fun `the plan explanation offers the week adjustment`() {
         compose.setContent {
             McTheme(darkTheme = true) {

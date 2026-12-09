@@ -90,6 +90,13 @@ class OnboardingScreenTest {
     }
 
     @Test
+    fun `editing names the goal step after the days too`() {
+        setContent(state = step(1).copy(existingProfile = existingProfile(), form = form()))
+
+        compose.onNodeWithText("Objetivo e dias").assertIsDisplayed()
+    }
+
+    @Test
     fun `shows goal and availability on the second step`() {
         setContent(state = step(1).copy(form = form(goalType = GoalType.FIVE_K)))
 

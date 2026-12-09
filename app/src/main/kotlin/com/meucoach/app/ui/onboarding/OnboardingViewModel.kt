@@ -119,6 +119,16 @@ class OnboardingViewModel @Inject constructor(
         update { it.copy(avatarPath = "") }
     }
 
+    /** Jumps to a step after the profile loads (profile-edit deep link). */
+    fun goToStep(step: Int) {
+        val state = _uiState.value
+        if (state.isLoading) return
+        val target = step.coerceIn(0, LAST_STEP)
+        if (state.step != target) {
+            _uiState.value = state.copy(step = target, errors = emptyMap())
+        }
+    }
+
     fun next() {
         val state = _uiState.value
         if (state.step >= LAST_STEP) return

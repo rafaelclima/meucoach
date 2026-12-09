@@ -88,6 +88,7 @@ internal val destinations = listOf(
 
 private const val ACTIVITY_DETAIL_ROUTE = "activity/{activityId}"
 private const val PROFILE_EDIT_ROUTE = "profile/edit"
+private const val PROFILE_EDIT_DAYS_ROUTE = "profile/edit/days"
 private const val CALIBRATION_ROUTE = "profile/calibration?activityId={activityId}"
 private const val CALIBRATION_BASE_ROUTE = "profile/calibration"
 private const val CALIBRATION_ACTIVITY_ARG = "activityId"
@@ -165,6 +166,7 @@ private fun MainContent() {
     val imeVisible = WindowInsets.isImeVisible
     val showBottomBar = currentRoute != ACTIVITY_DETAIL_ROUTE &&
         currentRoute != PROFILE_EDIT_ROUTE &&
+        currentRoute != PROFILE_EDIT_DAYS_ROUTE &&
         currentRoute != CALIBRATION_ROUTE &&
         currentRoute != DATA_MANAGEMENT_ROUTE &&
         currentRoute != CHECK_IN_ROUTE &&
@@ -231,6 +233,9 @@ private fun MainContent() {
                         },
                         onHealthClick = {
                             navController.navigateToTab(AppDestination.Health.route)
+                        },
+                        onOpenProfileDayPreferences = {
+                            navController.navigate(PROFILE_EDIT_DAYS_ROUTE)
                         },
                     )
                 }
@@ -322,6 +327,13 @@ private fun MainContent() {
                     OnboardingScreen(
                         onDone = { navController.popBackStack() },
                         onCancel = { navController.popBackStack() },
+                    )
+                }
+                composable(PROFILE_EDIT_DAYS_ROUTE) {
+                    OnboardingScreen(
+                        onDone = { navController.popBackStack() },
+                        onCancel = { navController.popBackStack() },
+                        initialStep = 1,
                     )
                 }
                 composable(

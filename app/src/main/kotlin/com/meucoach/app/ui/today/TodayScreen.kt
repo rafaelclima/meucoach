@@ -136,6 +136,7 @@ fun TodayScreen(
     replan: ReplanUiState = ReplanUiState(),
     onReplanRequest: () -> Unit = {},
     onDayPreferences: (SessionDayPreferences) -> Unit = {},
+    onOpenProfileDayPreferences: () -> Unit = {},
     availabilityMinutes: Map<DayOfWeek, Int> = emptyMap(),
     onReplanAccept: () -> Unit = {},
     onReplanDecline: () -> Unit = {},
@@ -422,6 +423,10 @@ fun TodayScreen(
                 onSubmit = { prefs ->
                     dayPrefOpen = false
                     onDayPreferences(prefs)
+                },
+                onChangeDefault = {
+                    dayPrefOpen = false
+                    onOpenProfileDayPreferences()
                 },
             )
         } else {

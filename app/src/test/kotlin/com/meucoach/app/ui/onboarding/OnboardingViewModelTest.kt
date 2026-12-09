@@ -107,6 +107,16 @@ class OnboardingViewModelTest {
     }
 
     @Test
+    fun `go to step jumps after the profile loads`(): Unit = runBlocking {
+        val viewModel = viewModel()
+        viewModel.uiState.first { !it.isLoading }
+
+        viewModel.goToStep(1)
+
+        assertThat(viewModel.uiState.value.step).isEqualTo(1)
+    }
+
+    @Test
     fun `fresh profile save starts the checklist`(): Unit = runBlocking {
         val viewModel = viewModel()
         withTimeout(5_000) { viewModel.uiState.first { !it.isLoading } }

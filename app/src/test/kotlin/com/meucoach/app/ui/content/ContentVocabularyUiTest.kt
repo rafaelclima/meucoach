@@ -273,8 +273,7 @@ class ContentVocabularyUiTest {
             ),
             CheckedText(
                 "$DAY_PREFERENCE_COPY [weekSubtitle]",
-                "Vale só para esta semana. Para mudar o padrão, edite seus dias no perfil. " +
-                    "Só aparecem os dias da sua disponibilidade.",
+                "Vale só para esta semana. Só aparecem os dias da sua disponibilidade.",
             ),
             CheckedText(
                 "$DAY_PREFERENCE_COPY [weekLongPreview]",
@@ -283,6 +282,10 @@ class ContentVocabularyUiTest {
             CheckedText(
                 "$DAY_PREFERENCE_COPY [weekQualityPreview]",
                 "Treino forte: terça-feira e quinta-feira (sem mudança)",
+            ),
+            CheckedText(
+                "$DAY_PREFERENCE_COPY [default]",
+                "Mudar o padrão",
             ),
             CheckedText(
                 "$DAY_PREFERENCE_COPY [weekLegend]",

@@ -250,6 +250,7 @@ fun WeekDayPreferenceSheet(
     initialPreferences: SessionDayPreferences,
     onDismiss: () -> Unit,
     onSubmit: (SessionDayPreferences) -> Unit,
+    onChangeDefault: () -> Unit = {},
 ) {
     val colors = McTheme.colors
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -301,10 +302,18 @@ fun WeekDayPreferenceSheet(
                     modifier = Modifier.semantics { heading() },
                 )
                 Text(
-                    text = "Vale só para esta semana. Para mudar o padrão, edite seus dias no perfil. " +
-                        "Só aparecem os dias da sua disponibilidade.",
+                    text = "Vale só para esta semana. Só aparecem os dias da sua disponibilidade.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.textSecondary,
+                )
+                McTextButton(
+                    text = "Mudar o padrão",
+                    onClick = onChangeDefault,
+                    trailingArrow = true,
+                    contentColor = colors.textSecondary,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("week-day-pref-default"),
                 )
                 Text(
                     text = "Os minutos indicam o tempo livre no dia; a sessão pode ser mais curta.",

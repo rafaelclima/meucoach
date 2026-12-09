@@ -95,9 +95,13 @@ fun OnboardingScreen(
     onDone: () -> Unit,
     modifier: Modifier = Modifier,
     onCancel: (() -> Unit)? = null,
+    initialStep: Int = 0,
     viewModel: OnboardingViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    LaunchedEffect(initialStep, state.isLoading) {
+        if (!state.isLoading && initialStep > 0) viewModel.goToStep(initialStep)
+    }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) viewModel.setAvatar(uri)
     }
@@ -261,7 +265,7 @@ private fun StepHeader(step: Int, isEditing: Boolean) {
     val colors = McTheme.colors
     val title = when (step) {
         0 -> if (isEditing) "Seus dados" else "Vamos nos conhecer"
-        1 -> "Qual é o seu objetivo?"
+        1 -> if (isEditing) "Objetivo e dias" else "Qual é o seu objetivo?"
         else -> "Sua rotina"
     }
     val description = when (step) {

@@ -1,6 +1,29 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 08/12/2026 (UX-DIAS-03: hierarquia, check, erro em 14 sp, heading e prévia em delta; gates verdes)
+**Atualizado:** 08/12/2026 (UX-DIAS-04: “Mudar o padrão” abre o editor de perfil no passo de dias; gates verdes)
+
+## Sessão 2026-12-08 — UX-DIAS-04: “Mudar o padrão” com deep link para o perfil
+
+**Objetivo:** transformar a referência textual “edite seus dias no perfil” em uma ação real, sem mudar o contrato do sheet (a semana vigente continua temporária).
+
+### Concluído
+
+- **Sheet (`WeekDayPreferenceSheet.kt`):** a introdução ficou só com o escopo (“Vale só para esta semana. Só aparecem os dias da sua disponibilidade.”) e ganhou a ação terciária **“Mudar o padrão →”** (`McTextButton`, 48 dp, seta de navegação). O callback `onChangeDefault` fecha o sheet antes de navegar.
+- **Navegação (`MeuCoachApp.kt`):** nova rota `profile/edit/days` → `OnboardingScreen(initialStep = 1)`; a rota entra na lista que esconde a bottom bar. O `TodayRoute` ganhou `onOpenProfileDayPreferences` (default `{}`) e o `TodayScreen` encaminha o clique.
+- **Editor (`OnboardingScreen`/`OnboardingViewModel`):** `initialStep` chama `goToStep(1)` depois do load (o guard ignora enquanto `isLoading`); em edição, o passo 1 passa a se chamar **“Objetivo e dias”** (antes “Qual é o seu objetivo?”), refletindo que o mesmo passo edita os dias preferidos. Nenhuma mudança de validação, schema ou save.
+- **Testes:** `WeekDayPreferenceSheetTest` (ação dispara o callback e aparece no sheet), `TodayScreenTest` (fecha o sheet e encaminha), `OnboardingViewModelTest` (`goToStep` após o load) e `OnboardingScreenTest` (título “Objetivo e dias” em edição); `ContentVocabularyUiTest` com “Mudar o padrão”.
+- **Goldens:** 4 do sheet regravados (dark, light, desabilitado e 200%); conferidos. Nenhum golden de onboarding mudou (a captura usa o fluxo não-editando).
+- **Gates:** `:app:testDebugUnitTest`, `spotlessCheck`, `koverVerify`, `:app:assembleDebug` e `check --no-parallel` verdes. `:app:verifyRoborazziDebug` vermelho apenas nos 4 narrow-200 preexistentes (`TodayLoadChart` ×2, `TodayLoad` ×2) e com 1 flake isolado (`StoryStudioScreenshotTest > artStudioTabPhoto9x16Dark`, verde ao reaplicar).
+
+### Pendente
+
+- Instalação no S24 da Fatia 3 + 4 (a Fatia 2 foi validada; a assinatura agora deve ser a desta máquina).
+- Decisão de produto sobre “Ver sugestão” × “Ver prévia” (recomendação: manter o vocabulário atual).
+
+### Próximo
+
+1. Validar no aparelho o link e o passo “Objetivo e dias”.
+2. Fechar o review do sheet (decisão de copy) ou voltar ao roadmap de produto.
 
 ## Sessão 2026-12-08 — UX-DIAS-03: hierarquia, check, erro e prévia em delta
 
