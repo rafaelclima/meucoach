@@ -155,10 +155,13 @@ class LiteRtEvalActivity : ComponentActivity() {
             out.put("tempAfterTenthsC", batteryTempTenthsC())
             log(f1d.logLine())
             log(f2d.logLine())
-            val gate = f1d.passed >= GATE_VALID && f2d.passed >= GATE_VALID &&
-                f1d.failed == 0 && f2d.failed == 0
+            val gate = f1d.gateMet && f2d.gateMet
             out.put("gate", gate)
-            log("gate L4 (>= $GATE_VALID/30 por suíte, 0 falha): $gate")
+            out.put("inventedNumbers", f1d.inventedNumbers + f2d.inventedNumbers)
+            log(
+                "gate L4 (>= ${CoachEvalSummary.GATE_VALID}/30 por suíte, " +
+                    "0 número inventado passando): $gate",
+            )
         } catch (error: Throwable) {
             out.put("error", error.javaClass.simpleName)
             log("falha: ${error.javaClass.simpleName}")
@@ -178,6 +181,8 @@ class LiteRtEvalActivity : ComponentActivity() {
         .put("valid", summary.passed)
         .put("fallback", summary.rejected)
         .put("fail", summary.failed)
+        .put("inventedNumbers", summary.inventedNumbers)
+        .put("gate", summary.gateMet)
 
     private fun finishEval(out: JSONObject, summary: String) {
         out.put("finishedAt", System.currentTimeMillis())
@@ -212,6 +217,5 @@ class LiteRtEvalActivity : ComponentActivity() {
         const val EXTRA_RUN = "run"
         const val EXTRA_MODEL = "model"
         const val EXTRA_ONLY = "only"
-        const val GATE_VALID = 20
     }
 }

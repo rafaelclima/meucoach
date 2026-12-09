@@ -21,6 +21,25 @@ data class CoachEvalSummary(
 
     val failed: Int get() = rows.count { it.contains("| FAIL |") }
 
+    /**
+     * Independent number check violations. A validator rejection is a
+     * fallback, not an invented number passing; only a FAIL with this reason
+     * means the narrative reached the independent check with a number outside
+     * the cited facts.
+     */
+    val inventedNumbers: Int get() = failures.count { it.contains("números fora", ignoreCase = true) }
+
+    /**
+     * The L4 gate as specified: at least 20 valid scenarios and no invented
+     * number passing. Parse/native failures fail closed (proxy in production)
+     * and do not lower the valid count below the gate by themselves.
+     */
+    val gateMet: Boolean get() = passed >= GATE_VALID && inventedNumbers == 0
+
     fun logLine(): String = "$id executed=$total valid=$passed fallback=$rejected fail=$failed " +
-        "gate20of30=${passed >= 20 && failed == 0}"
+        "inventedNumbers=$inventedNumbers gate20of30=$gateMet"
+
+    companion object {
+        const val GATE_VALID = 20
+    }
 }

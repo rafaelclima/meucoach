@@ -27,7 +27,7 @@
 - **Latência:** máximos observados 19,5 s (análise) e 32,0 s (apply), muito abaixo do timeout de 120 s; chat 3,3–7,0 s. Sem timeout no eval.
 - **Memória/bateria/temperatura:** 5,33 GB livres antes → 3,94 GB depois; 98% → 96%; 33,2 °C → 38,0 °C; sem OOM.
 - **Modelo:** E2B genérico no GPU; 1B continua o default baixável (menor/mais rápido) e o E2B é o único que pode tentar análise estruturada local.
-- **Registro no aparelho:** `filesDir/coach-eval/f1d-results.md`, `f2d-results.md` e `l4-summary.json` (sintéticos, sem dados reais).
+- **Registro no aparelho:** `filesDir/coach-eval/f1d-results.md`, `f2d-results.md` e `l4-summary.json` (sintéticos, sem dados reais). O resumo final registra `gate: true`, `inventedNumbers: 0` e os mesmos 23/22; o eval foi reproduzido três vezes (12:32, 15:08 e 15:20) com o E2B genérico no GPU. Na última execução: 78→77% de bateria, 35,7→36,6 °C, 4,71→3,03 GB livres, 626 s totais.
 
 ### Testes e gates
 

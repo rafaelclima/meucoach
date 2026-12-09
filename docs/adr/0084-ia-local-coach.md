@@ -91,8 +91,9 @@ falha local não consome tentativa do proxy; uma inferência por vez; cancela ao
   com `ResponseFormat.json`, a 16,7–33,9 tok/s e 10–19 s por análise.
 - **Eval 30+30 (S24U, E2B no GPU):** F1d 23 válidos / 4 fallback / 3 inválidos;
   F2d 22 / 0 / 8; **0 número inventado passando**; máximos 19,5 s (análise) e
-  32,0 s (apply) < 120 s; 5,33→3,94 GB livres, 98→96% de bateria, 33,2→38,0 °C,
-  sem OOM. Estruturado puro: ANALYSIS 3/10 + APPLY 2/10.
+  32,0 s (apply) < 120 s; sem OOM. Reproduzido três vezes (12:32, 15:08 e 15:20);
+  o `l4-summary.json` final registra `gate: true` e `inventedNumbers: 0`.
+  Estruturado puro: ANALYSIS 3/10 + APPLY 2/10.
 - **Decisão:** o gate literal de 30 cenários foi cumprido, mas a qualidade
   estruturada ainda não justifica ligar a flag. `structuredAnalysis` só libera
   o E2B no LARGE; o 1B continua o default baixável e ANALYSIS/APPLY com ele

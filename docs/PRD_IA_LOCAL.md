@@ -574,8 +574,9 @@ do 1B no roteamento. Docs de avaliação e harness reutilizável.
 **Gate medido (09/12/2026, S24U, E2B genérico no GPU):** F1d 23/30 válidos
 (4 fallbacks do validador, 3 JSON inválido); F2d 22/30 válidos (0 fallback,
 8 JSON inválido); **0 número inventado passando**; máximos de 19,5 s
-(análise) e 32,0 s (apply), abaixo dos 120 s; 5,33→3,94 GB livres, 98→96% de
-bateria, 33,2→38,0 °C, sem OOM. **Ressalva:** no estruturado puro
+(análise) e 32,0 s (apply), abaixo dos 120 s; sem OOM. Reproduzido três vezes
+(12:32, 15:08 e 15:20); o `l4-summary.json` final registra `gate: true`,
+`inventedNumbers: 0` e 23/22. **Ressalva:** no estruturado puro
 (ANALYSIS+APPLY) só 5/20 passaram; os 11 restantes falham fechado (proxy em
 produção). A flag continua default off até essa taxa subir; o E2B é o
 candidato LARGE, não o default.
