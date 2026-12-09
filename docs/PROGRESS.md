@@ -1,6 +1,28 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 09/12/2026 (L4.1: estruturado 20/20 no S24U; L5 parcial: escolha 1B/E2B, “Dados e serviços”, badge de procedência e privacidade/export-delete; flag continua default off)
+**Atualizado:** 09/12/2026 (correção pós-L5: allow-list do `ASK_SESSION` passa a refletir a estrutura/rationale da sessão; L4.1 20/20 e L5 parcial preservados; flag continua default off)
+
+## Sessão 2026-12-09 (pós-L5) — allow-list do `ASK_SESSION` fiel à estrutura da sessão
+
+**Objetivo:** corrigir o falso positivo em que a prosa da IA repetia um número que o próprio motor mostrava na sessão e o validador o tratava como “duração não planejada”.
+
+### Diagnóstico medido no S24U (09/12/2026)
+
+- App L5 com token, `COACH_LOCAL_ROUTING=false`, Gemma 3 1B; sem crash/ANR e eval L4.1 intacto (20/20, 0 número inventado).
+- “qual o plano para o próximo treino?” e “qual o plano para o treino de amanhã?” exibiram o **mesmo fallback determinístico**, com `chat_turns` `YOU`/`COACH` e prefixo `coach-free-v1|fallback|...`; `transport`/`model` nulos e `inputsHash` diferentes (não era cache/dedupe).
+- Logs `Coach`: `free answer rejected: Resposta contém duração não planejada: 1 min` e `... 8 min`. O fallback do motor imprimia “8 min” de aquecimento, “1 min” de recuperação, “9 min” de soltura e “6 × 20 s” de estímulo.
+- **Causa:** `CoachSessionAnswer.allowedMinutes` só tinha a duração da sessão (25), a prescrição (quando era hoje) e o total semanal. A estrutura real (`WorkoutStructure`/`WorkoutBlock`) e os números do rationale não entravam na allow-list; o modelo repetia o plano e o validador rejeitava a resposta honesta.
+
+### Concluído
+
+- **Domínio:** `SessionAnswer` ganhou `allowedPercents`/`allowedCounts`; `CoachSessionAnswer.planNumbers` deriva minutos, contagens, percentuais e distâncias dos valores tipados da sessão/prescrição, de `WorkoutStructure` (aquecimento, blocos, repetições, recuperação, soltura, total/restante) e do texto de título/rationale/estrutura que o motor renderiza. Datas não entram na varredura; nada fora do plano é liberado.
+- **Fluxo `ASK_SESSION`:** `CoachViewModel` passa `answer.allowedMinutes/percents/counts/distances` ao validador (antes as contagens vinham só de `planCounts`, sem a estrutura). `CoachResponseValidator` e o motor/prescrição **não** foram alterados.
+- **Testes:** `CoachSessionAnswerTest` cobre estrutura (8/1/9 min; 6 × 20 s) e rationale legado sem estrutura; `CoachFreeAnswerValidatorTest` aceita os números da estrutura e continua barrando uma duração fora dela; `CoachViewModelTest` responde às duas perguntas equivalentes com a prosa da IA (sem hash `|fallback|`).
+- **Gates:** `:core:domain:test` e `:app:testDebugUnitTest` verdes (testes novos incluídos); `check --no-parallel` (spotless, detekt, lint e Kover) e `spotlessCheck` verdes; `:app:assembleRelease` verde.
+
+### Pendente
+
+- Repetir as duas perguntas no S24U com o APK novo e conferir no logcat que não há `free answer rejected` para 1/8/9 min e que `chat_turns.transport/model` vêm preenchidos quando a IA é aceita. Nesta sessão o aparelho não apareceu em `adb devices`; a validação de host e os testes de regressão estão verdes.
 
 ## Sessão 2026-12-09 — IA local L4.1: qualidade estruturada (projeção plana, `factUsed` único e reparo)
 

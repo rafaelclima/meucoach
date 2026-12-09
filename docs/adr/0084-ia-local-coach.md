@@ -201,6 +201,12 @@ dependência de debug; nenhum dado real no diff; fallback determinístico valida
   `chat_turns.transport/model`; selo “No aparelho · <modelo>”/“Na nuvem” nos
   cards e no histórico; `docs/PRIVACY.md` e copy de export/delete/reset.
   Acessibilidade adiada por decisão do usuário 0.
+- **Correção pós-L5 (09/12/2026):** `CoachSessionAnswer` passou a derivar a
+  allow-list do `ASK_SESSION` dos valores tipados e da `WorkoutStructure`
+  (aquecimento, blocos, recuperação, soltura) e dos números que o motor
+  renderiza no rationale, fechando o falso positivo “duração não planejada”
+  em 1/8/9 min. `CoachResponseValidator`, motor e prescrição intactos
+  (D12); a resposta da IA continua rejeitada se citar número fora da sessão.
 - Auditoria: `docs/AUDITORIA_IA_LOCAL.md` — C-01..C-45 com fonte/data de acesso; T1–T10 mitigadas;
   S-claims sem fonte primária removidas da decisão.
 - Fontes primárias (acesso 09/12/2026): ML Kit GenAI + Prompt get-started + Structured Output;

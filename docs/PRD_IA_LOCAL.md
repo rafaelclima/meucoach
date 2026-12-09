@@ -644,6 +644,12 @@ passo é o APK de validação com E2B + switch e a decisão de default no L5.
   no Perfil; badge real de procedência (`local`/`proxy`) nos cards e no
   histórico; `docs/PRIVACY.md`; copy de export/delete/reset incluindo o modelo;
   licença por modelo.
+- **Correção pós-L5 (09/12/2026):** a allow-list do `ASK_SESSION` passou a
+  incluir a estrutura real da sessão (`WorkoutStructure`/`WorkoutBlock`) e os
+  números que o motor renderiza no título/rationale (aquecimento, repetições,
+  recuperação, soltura, total semanal). O validador e o motor não foram
+  alterados; uma resposta que repete “8 min”/“1 min”/“6 × 20 s” do plano deixa
+  de cair no fallback, e um número fora da estrutura continua barrado.
 - **Pendente (acessibilidade, por decisão do usuário 0):** TalkBack/200% e
   goldens de acessibilidade.
 - **Pendente:** validar a flag em APK com E2B + switch e decidir o default.
