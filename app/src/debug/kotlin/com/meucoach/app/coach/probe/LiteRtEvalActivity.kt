@@ -135,6 +135,7 @@ class LiteRtEvalActivity : ComponentActivity() {
                 ?.map { it.trim() }
                 ?.filter { it.isNotEmpty() }
                 ?.toSet()
+            out.put("only", org.json.JSONArray(only?.sorted().orEmpty()))
             val f1d = CoachF1dEvalSuite(modelLabel).run(
                 api = api,
                 reportFile = File(evalDir, "f1d-results.md"),
@@ -149,18 +150,33 @@ class LiteRtEvalActivity : ComponentActivity() {
             )
             out.put("f1d", summaryJson(f1d))
             out.put("f2d", summaryJson(f2d))
+            val structured = structuredJson(f1d, f2d)
+            out.put("structured", structured)
             out.put("totalMs", SystemClock.elapsedRealtime() - started)
             out.put("memAvailableAfter", availableMemBytes())
             out.put("batteryAfter", battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY))
             out.put("tempAfterTenthsC", batteryTempTenthsC())
             log(f1d.logLine())
             log(f2d.logLine())
-            val gate = f1d.gateMet && f2d.gateMet
+            val structuredGate = structured.optBoolean("gate")
+            log(
+                "structured executed=${structured.optInt("executed")} " +
+                    "valid=${structured.optInt("valid")} gate=$structuredGate",
+            )
+            val structuredOnly = only != null && only.isNotEmpty() &&
+                only.all { it.startsWith("R") || it.startsWith("A") }
+            val gate = if (structuredOnly) structuredGate else f1d.gateMet && f2d.gateMet
             out.put("gate", gate)
+            out.put("gateScope", if (structuredOnly) "structured" else "full")
             out.put("inventedNumbers", f1d.inventedNumbers + f2d.inventedNumbers)
             log(
-                "gate L4 (>= ${CoachEvalSummary.GATE_VALID}/30 por suíte, " +
-                    "0 número inventado passando): $gate",
+                if (structuredOnly) {
+                    "gate estruturado (>= ${CoachEvalSummary.GATE_VALID} válidos em ANALYSIS+APPLY, " +
+                        "0 número inventado passando): $gate"
+                } else {
+                    "gate L4 (>= ${CoachEvalSummary.GATE_VALID}/30 por suíte, " +
+                        "0 número inventado passando): $gate"
+                },
             )
         } catch (error: Throwable) {
             out.put("error", error.javaClass.simpleName)
@@ -183,6 +199,24 @@ class LiteRtEvalActivity : ComponentActivity() {
         .put("fail", summary.failed)
         .put("inventedNumbers", summary.inventedNumbers)
         .put("gate", summary.gateMet)
+
+    /**
+     * Combined ANALYSIS+APPLY view. The full L4 gate is 20 valid rows across
+     * both 30-scenario suites; the structured-only run has 20 rows total, so
+     * its own gate is reported here instead of reusing a per-suite threshold.
+     */
+    private fun structuredJson(f1d: CoachEvalSummary, f2d: CoachEvalSummary): JSONObject {
+        val rows = f1d.rows.filter { it.startsWith("| R") } + f2d.rows.filter { it.startsWith("| A") }
+        val valid = rows.count { it.contains("| PASS |") }
+        val invented = rows.count { it.contains("números fora", ignoreCase = true) }
+        return JSONObject()
+            .put("executed", rows.size)
+            .put("valid", valid)
+            .put("fallback", rows.count { it.contains("| FALLBACK |") })
+            .put("fail", rows.count { it.contains("| FAIL |") })
+            .put("inventedNumbers", invented)
+            .put("gate", valid >= CoachEvalSummary.GATE_VALID && invented == 0)
+    }
 
     private fun finishEval(out: JSONObject, summary: String) {
         out.put("finishedAt", System.currentTimeMillis())

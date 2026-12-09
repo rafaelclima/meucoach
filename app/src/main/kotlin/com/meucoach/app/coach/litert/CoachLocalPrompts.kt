@@ -11,6 +11,7 @@ import com.meucoach.core.domain.coach.CoachPrompt
 import com.meucoach.core.domain.coach.CoachReviewPrompt
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.Locale
 
 /**
  * Local transport payload built from the shared `core:coach-contract`
@@ -49,12 +50,17 @@ object CoachLocalPrompts {
 
     fun freeAnswer(prompt: CoachFreeAnswerPrompt): LocalCoachRequest {
         val isChat = prompt.mode == CoachAnswerMode.CHAT
+        val analysisMode = if (prompt.mode == CoachAnswerMode.APPLY) {
+            CoachAnalysisMode.APPLY
+        } else {
+            CoachAnalysisMode.ANALYSIS
+        }
         val system = if (isChat) {
             CoachSystemPrompts.FREE_ANSWER
         } else if (prompt.mode == CoachAnswerMode.APPLY) {
-            CoachSystemPrompts.APPLY_WORKOUT + "\n\n" + CoachSystemPrompts.LOCAL_ANALYSIS_FORMAT
+            CoachSystemPrompts.APPLY_WORKOUT + "\n\n" + CoachSystemPrompts.localAnalysisFormat(analysisMode)
         } else {
-            CoachSystemPrompts.RUN_ANALYSIS + "\n\n" + CoachSystemPrompts.LOCAL_ANALYSIS_FORMAT
+            CoachSystemPrompts.RUN_ANALYSIS + "\n\n" + CoachSystemPrompts.localAnalysisFormat(analysisMode)
         }
         return LocalCoachRequest(
             systemInstruction = system,
@@ -62,12 +68,8 @@ object CoachLocalPrompts {
             jsonSchema = if (isChat) {
                 CoachResponseSchemas.chat()
             } else {
-                CoachResponseSchemas.analysis(
-                    mode = if (prompt.mode == CoachAnswerMode.APPLY) {
-                        CoachAnalysisMode.APPLY
-                    } else {
-                        CoachAnalysisMode.ANALYSIS
-                    },
+                CoachResponseSchemas.localAnalysis(
+                    mode = analysisMode,
                     factIds = prompt.facts.map { it.id },
                 )
             },
@@ -75,7 +77,11 @@ object CoachLocalPrompts {
             repetitionPenalty = if (isChat) null else 1.1f,
             noRepeatNgramSize = if (isChat) null else 6,
             temperature = 0.0,
-            stopWhenJsonComplete = !isChat,
+            // The L4 early stop cancelled the decoder after the root object;
+            // on the S24U that occasionally surfaced as a native callback
+            // error on the next conversation. Constrained decoding already
+            // ends at the schema boundary, so let it finish naturally.
+            stopWhenJsonComplete = false,
         )
     }
 
@@ -139,6 +145,12 @@ object CoachLocalPrompts {
                 },
             )
         }
+        if (prompt.mode != CoachAnswerMode.CHAT) {
+            val paces = prompt.facts.flatMap { it.numbers.paces }.distinct().sorted()
+            if (paces.isNotEmpty()) {
+                payload.put("allowedPaces", JSONArray(paces.map(::formatPace)))
+            }
+        }
         if (prompt.recentTurns.isNotEmpty()) {
             payload.put(
                 "recentTurns",
@@ -172,6 +184,14 @@ object CoachLocalPrompts {
         .put("id", id)
         .put("kind", kind.name)
         .put("text", text)
+
+    /**
+     * The model copies a pace far more reliably than it computes or rounds one;
+     * the whitelist is built from the same typed facts the validator uses, so
+     * it cannot introduce a value the fact gate would reject.
+     */
+    private fun formatPace(secondsPerKm: Int): String =
+        String.format(Locale.US, "%d:%02d", secondsPerKm / 60, secondsPerKm % 60)
 
     private fun adherenceJson(adherence: com.meucoach.core.domain.coach.CoachReviewAdherence): JSONObject = JSONObject()
         .put("planned", adherence.planned)

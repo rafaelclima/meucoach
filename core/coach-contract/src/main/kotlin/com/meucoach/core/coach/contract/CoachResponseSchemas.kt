@@ -7,6 +7,13 @@ enum class CoachAnalysisMode {
 }
 
 /**
+ * One flat prose field of the local constrained-decoding schema. The local
+ * engine writes [key]; the transport maps it to the canonical [heading] before
+ * the shared parser/validator run (ADR 0084 D10/D11).
+ */
+data class CoachLocalAnalysisField(val key: String, val heading: String)
+
+/**
  * JSON Schemas shared by the proxy contract and the LiteRT-LM constrained
  * decoding (ADR 0084 D10/D11). They are dependency-free: the module builds the
  * JSON strings itself so the app does not ship a JSON library and the proxy
@@ -26,11 +33,12 @@ object CoachResponseSchemas {
     fun review(): String = chatSchema
 
     /**
-     * 3–4 sections plus mandatory `factsUsed`. `factsUsed` is the first
-     * property on purpose: the fact gate is decided before the prose, so a
-     * truncated completion can never look valid without citing a pack. The
-     * enum is built from the fact IDs sent in this turn; constrained decoding
-     * cannot cite an ID outside the packs.
+     * Canonical 3–4 sections plus mandatory `factsUsed`, kept for the shared
+     * wire contract. `factsUsed` is the first property on purpose: the fact
+     * gate is decided before the prose, so a truncated completion can never
+     * look valid without citing a pack. The enum is built from the fact IDs
+     * sent in this turn; constrained decoding cannot cite an ID outside the
+     * packs.
      */
     fun analysis(mode: CoachAnalysisMode, factIds: List<String>): String {
         val ids = factIds.map { it.trim() }.distinct()
@@ -54,6 +62,50 @@ object CoachResponseSchemas {
             append(""""suggestedAction":{"type":"string","enum":["NONE","ADJUST_WEEK"]}},""")
             append(""""required":["factsUsed","title","body","sections","suggestedAction"]}""")
         }
+    }
+
+    /**
+     * Flat local projection of [analysis]. The E2B fills fixed top-level prose
+     * keys instead of an array of section objects: the L4 raw captures showed
+     * the array shape producing empty placeholder sections. Headings are not
+     * generated, so the model cannot drift into blank or bolded titles; the
+     * transport restores the canonical `sections` before parsing.
+     */
+    fun localAnalysis(mode: CoachAnalysisMode, factIds: List<String>): String {
+        val ids = factIds.map { it.trim() }.distinct()
+        require(ids.isNotEmpty()) { "local analysis schema needs at least one fact id" }
+        require(ids.none { it.isEmpty() }) { "local analysis fact ids must not be blank" }
+        val fields = localAnalysisFields(mode)
+        return buildString {
+            append("""{"type":"object","properties":{""")
+            append(""""factUsed":{"type":"string","enum":[""")
+            append(ids.joinToString(",") { quote(it) })
+            append("""]},""")
+            append(""""title":{"type":"string"},""")
+            append(""""body":{"type":"string"},""")
+            fields.forEach { field ->
+                append(""""${field.key}":{"type":"string"},""")
+            }
+            append(""""suggestedAction":{"type":"string","enum":["NONE","ADJUST_WEEK"]}},""")
+            append(""""required":["factUsed","title","body",""")
+            append(fields.joinToString(",") { quote(it.key) })
+            append(""","suggestedAction"]}""")
+        }
+    }
+
+    /** Local prose keys and the canonical heading each one becomes. */
+    fun localAnalysisFields(mode: CoachAnalysisMode): List<CoachLocalAnalysisField> = when (mode) {
+        CoachAnalysisMode.ANALYSIS -> listOf(
+            CoachLocalAnalysisField("oQueFoiBem", "O que foi bem"),
+            CoachLocalAnalysisField("oQueObservar", "O que observar"),
+            CoachLocalAnalysisField("comoAplicar", "Como aplicar"),
+        )
+
+        CoachAnalysisMode.APPLY -> listOf(
+            CoachLocalAnalysisField("comoExecutar", "Como executar"),
+            CoachLocalAnalysisField("oQueObservar", "O que observar"),
+            CoachLocalAnalysisField("seApertar", "Se apertar"),
+        )
     }
 
     private val chatSchema: String = buildString {

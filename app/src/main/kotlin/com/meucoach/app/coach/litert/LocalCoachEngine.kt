@@ -15,9 +15,15 @@ data class LocalCoachRequest(
     /** Greedy by default for reproducible local evaluation. */
     val temperature: Double = 0.0,
     /**
-     * Stop as soon as the root JSON object closes. Structured analysis used to
-     * run to the token cap emitting trailing whitespace after a complete
-     * object; the validator decides whether the stopped object is usable.
+     * Sampling seed. The first attempt stays at 42 for reproducibility; the
+     * transport bumps it only when a native failure forces a retry.
+     */
+    val seed: Int = 42,
+    /**
+     * Optional early stop for consumers that need it. The local flat analysis
+     * path leaves it false: on the S24U the early cancel raced with the next
+     * native conversation, and constrained decoding already ends at the schema
+     * boundary.
      */
     val stopWhenJsonComplete: Boolean = false,
 )

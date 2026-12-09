@@ -252,6 +252,7 @@ class CoachF2dEvalSuite(private val modelLabel: String = "proxy de produção") 
             captureRaw(id)
             fail(id, title, route, "rede: ${e.message}")
         } catch (e: RejectedNarrative) {
+            captureRaw(id)
             val elapsed = (System.nanoTime() - started) / 1_000_000
             fallbacks += "$id $title: ${e.reason}"
             rows += "| $id | $title | $route | FALLBACK | ${elapsed}ms | " +

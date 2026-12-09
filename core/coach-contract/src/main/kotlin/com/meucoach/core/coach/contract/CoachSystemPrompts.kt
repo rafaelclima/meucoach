@@ -11,21 +11,53 @@ package com.meucoach.core.coach.contract
  */
 object CoachSystemPrompts {
     /** Contract version; enters the `inputsHash` of local turns. */
-    const val VERSION: Int = 1
+    const val VERSION: Int = 2
 
     /**
-     * Local-only format reminder. The canonical prompt is long and the 1B
-     * model drifts into extra keys or repeated prose; this appendix keeps the
-     * constrained decoding on the exact shape without changing the guardrails
-     * or the proxy behavior.
+     * Local-only format reminder. The canonical prompt is long and the model
+     * drifts into empty placeholder sections; this appendix replaces the
+     * canonical `sections` array with flat, fixed fields so the transport can
+     * rebuild the exact headings after decoding. The guardrails above are
+     * unchanged; only the local shape differs.
      */
-    const val LOCAL_ANALYSIS_FORMAT =
-        "FORMATO LOCAL OBRIGATÓRIO: responda somente um objeto JSON. Use exatamente as chaves " +
-            "title, body, sections e factsUsed; suggestedAction é opcional. Não crie outras chaves " +
-            "dentro de sections nem no objeto. Use exatamente 3 seções, cada heading e text não " +
-            "vazios e cada text com no máximo 2 frases curtas. Use os títulos pedidos no prompt. " +
-            "factsUsed deve conter somente IDs que aparecem em facts; nunca escreva números dentro " +
-            "de factsUsed."
+    fun localAnalysisFormat(mode: CoachAnalysisMode): String {
+        val fields = CoachResponseSchemas.localAnalysisFields(mode)
+        val keys = fields.joinToString(", ") { "\"${it.key}\"" }
+        val titles = fields.joinToString("; ") { "\"${it.heading}\" = ${it.key}" }
+        val example = fields.joinToString(",") { "\"${it.key}\":\"texto curto\"" }
+        val safety = if (mode == CoachAnalysisMode.APPLY) {
+            "Em seApertar, escreva apenas a orientação de segurança, sem nomear sintomas, dores " +
+                "nem partes do corpo: \"Reduza o esforço ou interrompa e procure avaliação " +
+                "profissional.\" "
+        } else {
+            ""
+        }
+        return "FORMATO LOCAL OBRIGATÓRIO (sobrepõe o formato JSON citado acima): responda somente " +
+            "um objeto JSON com exatamente as chaves factUsed, title, body, $keys e suggestedAction. " +
+            "Não use a chave sections nem a chave factsUsed; o app monta os títulos fixos: $titles. " +
+            "Todos os campos de texto são obrigatórios, não podem ser vazios e cada seção leva 1–2 " +
+            "frases em texto corrido, sem markdown. $safety" +
+            "factUsed deve conter exatamente um ID que aparece em facts; não use array, não repita " +
+            "IDs e nunca escreva números dentro de factUsed. " +
+            "Para pace, copie exatamente um valor de allowedPaces no formato m:ss; " +
+            "nunca calcule, arredonde, use vírgula ou escreva o pace por extenso " +
+            "(\"minutos e segundos\"). " +
+            "Exemplo de forma (não copie os textos): " +
+            "{\"factUsed\":\"id\",\"title\":\"título curto\",\"body\":\"resumo\"," +
+            "$example,\"suggestedAction\":\"NONE\"}."
+    }
+
+    /**
+     * Local-only repair instruction, appended only when the first constrained
+     * completion had a blank field, malformed JSON, an unverified pace or a
+     * spelled pace. It is a format retry, not a new contract: the validator
+     * still decides whether the merged response is usable.
+     */
+    const val LOCAL_REPAIR =
+        "CORREÇÃO OBRIGATÓRIA: a tentativa anterior veio com campo vazio, JSON inválido ou " +
+            "pace fora de allowedPaces. Gere novamente o objeto inteiro, com todos os campos de " +
+            "texto preenchidos, sem string vazia e copiando o pace exatamente de allowedPaces. " +
+            "Não omita nenhuma chave."
 
     const val EXPLAIN =
         "Você é o Coach do Rafael, treinador de corrida, falando no WhatsApp com ele, " +

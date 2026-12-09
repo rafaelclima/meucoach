@@ -83,7 +83,7 @@ class LiteRtLocalEngine @Inject constructor(
                 topK = 40,
                 topP = 0.95,
                 temperature = request.temperature,
-                seed = 42,
+                seed = request.seed,
             ),
             maxOutputToken = request.maxOutputTokens,
             // Thinking defaults to ON in LiteRT 0.20.1; the Coach answers are
@@ -117,15 +117,23 @@ class LiteRtLocalEngine @Inject constructor(
                     }
                 }
             } catch (_: JsonRootComplete) {
-                conversation.cancelProcess()
+                // The root object already closed; stop the decoder without
+                // letting a native cancel failure discard the complete JSON.
+                runCatching { conversation.cancelProcess() }.onFailure {
+                    Log.w(TAG, "cancel after complete json failed (${it.javaClass.simpleName})")
+                }
             }
         } finally {
-            // Metrics are diagnostic: a benchmark/token-count failure must not
-            // turn a valid generation into a transport failure.
+            // Metrics/close are diagnostic. A benchmark or close failure after
+            // an early stop must not turn a usable completion into a transport
+            // failure (the flat local schema triggers the early stop more
+            // often than the L4 array shape).
             runCatching {
                 conversation.getBenchmarkInfo().toMetrics(conversation.getTokenCount())
             }.onSuccess { lastMetrics = it }
-            conversation.close()
+            runCatching { conversation.close() }.onFailure {
+                Log.w(TAG, "conversation close failed (${it.javaClass.simpleName})")
+            }
         }
     }.flowOn(Dispatchers.IO)
 

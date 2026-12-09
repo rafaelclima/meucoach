@@ -1,5 +1,6 @@
 package com.meucoach.app.coach.litert
 
+import com.meucoach.core.coach.contract.CoachAnalysisMode
 import com.meucoach.core.coach.contract.CoachResponseSchemas
 import com.meucoach.core.coach.contract.CoachSystemPrompts
 import com.meucoach.core.data.coach.CoachKind
@@ -75,17 +76,21 @@ class CoachLocalPromptsTest {
     }
 
     @Test
-    fun `analysis uses the analysis prompt schema enum and fact gate`() {
+    fun `analysis uses the analysis prompt, flat schema and fact gate`() {
         val request = CoachLocalPrompts.freeAnswer(freePrompt(CoachAnswerMode.ANALYSIS))
         val payload = JSONObject(request.userPrompt)
         val fact = payload.getJSONArray("facts").getJSONObject(0)
 
-        assertThat(request.systemInstruction)
-            .contains(CoachSystemPrompts.RUN_ANALYSIS, CoachSystemPrompts.LOCAL_ANALYSIS_FORMAT)
-        assertThat(request.jsonSchema).contains("\"pack-1\"", "\"factsUsed\"")
+        assertThat(request.systemInstruction).contains(
+            CoachSystemPrompts.RUN_ANALYSIS,
+            CoachSystemPrompts.localAnalysisFormat(CoachAnalysisMode.ANALYSIS),
+        )
+        assertThat(request.jsonSchema)
+            .contains("\"pack-1\"", "\"factUsed\"", "\"oQueFoiBem\"", "\"comoAplicar\"")
+            .doesNotContain("\"sections\"", "\"factsUsed\"")
         assertThat(request.maxOutputTokens).isEqualTo(CoachLocalPrompts.ANALYSIS_MAX_OUTPUT_TOKENS)
         assertThat(request.repetitionPenalty).isEqualTo(1.1f)
-        assertThat(request.stopWhenJsonComplete).isTrue()
+        assertThat(request.stopWhenJsonComplete).isFalse()
         assertThat(payload.getString("mode")).isEqualTo("ANALYSIS")
         assertThat(fact.getString("id")).isEqualTo("pack-1")
         assertThat(fact.getString("text")).contains("30 min")
@@ -93,12 +98,28 @@ class CoachLocalPromptsTest {
     }
 
     @Test
-    fun `apply uses the apply prompt and caps three sections`() {
+    fun `analysis sends the allowed paces formatted as m ss`() {
+        val base = freePrompt(CoachAnswerMode.ANALYSIS)
+        val fact = base.facts.single().copy(
+            numbers = base.facts.single().numbers.copy(paces = setOf(375, 360)),
+        )
+        val payload = JSONObject(CoachLocalPrompts.freeAnswer(base.copy(facts = listOf(fact))).userPrompt)
+
+        val allowed = payload.getJSONArray("allowedPaces")
+        assertThat(List(allowed.length()) { allowed.getString(it) }).containsExactly("6:00", "6:15")
+    }
+
+    @Test
+    fun `apply uses the apply prompt and its flat three fields`() {
         val request = CoachLocalPrompts.freeAnswer(freePrompt(CoachAnswerMode.APPLY))
 
-        assertThat(request.systemInstruction)
-            .contains(CoachSystemPrompts.APPLY_WORKOUT, CoachSystemPrompts.LOCAL_ANALYSIS_FORMAT)
-        assertThat(request.jsonSchema).contains("\"sections\"", "\"maxItems\":3")
+        assertThat(request.systemInstruction).contains(
+            CoachSystemPrompts.APPLY_WORKOUT,
+            CoachSystemPrompts.localAnalysisFormat(CoachAnalysisMode.APPLY),
+        )
+        assertThat(request.jsonSchema)
+            .contains("\"comoExecutar\"", "\"oQueObservar\"", "\"seApertar\"")
+            .doesNotContain("\"sections\"")
     }
 
     @Test

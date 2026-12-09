@@ -9,7 +9,7 @@ import java.security.MessageDigest
 class CoachContractTest {
     @Test
     fun `version is stable`() {
-        assertThat(CoachSystemPrompts.VERSION).isEqualTo(1)
+        assertThat(CoachSystemPrompts.VERSION).isEqualTo(2)
     }
 
     /**
@@ -108,6 +108,80 @@ class CoachContractTest {
         }
     }
 
+    @Test
+    fun `local analysis schema is flat and carries the turn fact enum`() {
+        val schema = JSONObject(
+            CoachResponseSchemas.localAnalysis(
+                CoachAnalysisMode.ANALYSIS,
+                listOf("pack-a", "pack-b"),
+            ),
+        )
+        val properties = schema.getJSONObject("properties")
+        val required = schema.getJSONArray("required").toList()
+
+        assertThat(properties.has("sections")).isFalse()
+        assertThat(properties.has("factsUsed")).isFalse()
+        assertThat(required).containsExactly(
+            "factUsed",
+            "title",
+            "body",
+            "oQueFoiBem",
+            "oQueObservar",
+            "comoAplicar",
+            "suggestedAction",
+        )
+        assertThat(properties.getJSONObject("factUsed").getJSONArray("enum").toList())
+            .containsExactly("pack-a", "pack-b")
+        assertThat(properties.getJSONObject("suggestedAction").getJSONArray("enum").toList())
+            .containsExactly("NONE", "ADJUST_WEEK")
+    }
+
+    @Test
+    fun `local apply schema uses the apply headings`() {
+        val schema = JSONObject(
+            CoachResponseSchemas.localAnalysis(CoachAnalysisMode.APPLY, listOf("prescription:1")),
+        )
+        val required = schema.getJSONArray("required").toList()
+
+        assertThat(required).containsExactly(
+            "factUsed",
+            "title",
+            "body",
+            "comoExecutar",
+            "oQueObservar",
+            "seApertar",
+            "suggestedAction",
+        )
+        assertThat(CoachResponseSchemas.localAnalysisFields(CoachAnalysisMode.APPLY).map { it.heading })
+            .containsExactly("Como executar", "O que observar", "Se apertar")
+    }
+
+    @Test
+    fun `local format names every field and forbids the canonical sections key`() {
+        listOf(CoachAnalysisMode.ANALYSIS, CoachAnalysisMode.APPLY).forEach { mode ->
+            val format = CoachSystemPrompts.localAnalysisFormat(mode)
+            CoachResponseSchemas.localAnalysisFields(mode).forEach { field ->
+                assertThat(format).contains("\"${field.key}\"", "\"${field.heading}\"")
+            }
+            assertThat(format).contains(
+                "factUsed",
+                "Não use a chave sections nem a chave factsUsed",
+                "allowedPaces",
+                "m:ss",
+            )
+        }
+    }
+
+    @Test
+    fun `local analysis schema requires a fact id`() {
+        assertThatIllegalArgumentException().isThrownBy {
+            CoachResponseSchemas.localAnalysis(CoachAnalysisMode.ANALYSIS, emptyList())
+        }
+        assertThatIllegalArgumentException().isThrownBy {
+            CoachResponseSchemas.localAnalysis(CoachAnalysisMode.ANALYSIS, listOf("  "))
+        }
+    }
+
     private fun fingerprint(): String {
         val material = buildString {
             appendLine("version=${CoachSystemPrompts.VERSION}")
@@ -118,7 +192,9 @@ class CoachContractTest {
                 appendLine("free=$FREE_ANSWER")
                 appendLine("run=$RUN_ANALYSIS")
                 appendLine("apply=$APPLY_WORKOUT")
-                appendLine("localFormat=$LOCAL_ANALYSIS_FORMAT")
+                appendLine("localFormatAnalysis=${localAnalysisFormat(CoachAnalysisMode.ANALYSIS)}")
+                appendLine("localFormatApply=${localAnalysisFormat(CoachAnalysisMode.APPLY)}")
+                appendLine("localRepair=$LOCAL_REPAIR")
             }
             appendLine("chat=${CoachResponseSchemas.chat()}")
             appendLine("reviewSchema=${CoachResponseSchemas.review()}")
@@ -126,6 +202,12 @@ class CoachContractTest {
                 "analysis=${CoachResponseSchemas.analysis(CoachAnalysisMode.ANALYSIS, listOf("pack-a"))}",
             )
             appendLine("apply=${CoachResponseSchemas.analysis(CoachAnalysisMode.APPLY, listOf("pack-a"))}")
+            appendLine(
+                "localAnalysis=${CoachResponseSchemas.localAnalysis(CoachAnalysisMode.ANALYSIS, listOf("pack-a"))}",
+            )
+            appendLine(
+                "localApply=${CoachResponseSchemas.localAnalysis(CoachAnalysisMode.APPLY, listOf("pack-a"))}",
+            )
         }
         return MessageDigest.getInstance("SHA-256")
             .digest(material.toByteArray(Charsets.UTF_8))
@@ -134,6 +216,6 @@ class CoachContractTest {
 
     private companion object {
         const val EXPECTED_FINGERPRINT =
-            "93f9de3146f9aebcc2336dfa0cdad9698e1133c1e4f5395ce41851cc7e6728ba"
+            "b6d74a8e11fecf96c92e5d8ca6bbad343cb8ebffef472e026642d761648ba7d2"
     }
 }
