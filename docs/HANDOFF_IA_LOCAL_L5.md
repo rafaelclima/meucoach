@@ -162,19 +162,34 @@ reboot só com autorização do usuário 0.
 ## 6. Prompt para a próxima sessão
 
 > Você é o engenheiro do MeuCoach (Android nativo, Kotlin, local-first). Continue a IA
-> local depois do L4.1, do L5 parcial e da correção pós-L5 da allow-list do
-> `ASK_SESSION` (branch `dev`; handoff em `docs/HANDOFF_IA_LOCAL_L5.md`). Leia, nesta ordem: `AGENTS.md`,
-> `docs/HANDOFF_IA_LOCAL_L5.md`, `docs/PROGRESS.md` (sessões L4.1/L5 parcial),
-> `docs/PRD_IA_LOCAL.md` §6.3/6.4/6.5/10/11, `docs/adr/0084-ia-local-coach.md`,
+> local depois do L4.1, do L5 parcial e da correção pós-L5 (branch `dev`; handoff em
+> `docs/HANDOFF_IA_LOCAL_L5.md`). Leia, nesta ordem: `AGENTS.md`,
+> `docs/HANDOFF_IA_LOCAL_L5.md`, `docs/PROGRESS.md` (sessões L4.1, L5 parcial e
+> pós-L5 de 10/12/2026), `docs/PRD_IA_LOCAL.md` §6.3/6.4/6.5/10/11,
+> `docs/adr/0084-ia-local-coach.md` e `docs/adr/0078-coach-read-only-data-and-open-voice.md`,
 > `app/.../ui/data/coach/{CoachOfflineScreen,CoachOfflineViewModel}.kt`,
 > `app/.../coach/{CoachModelCatalog,FileCoachModelStore}.kt`,
 > `app/.../ui/coach/CoachProvenanceBadge.kt`, `docs/PRIVACY.md` e o harness
-> `LiteRtEvalActivity`. O S24U está conectado; o app foi instalado com token. O
-> estruturado puro fechou 20/20 com 0 número inventado e `structured.gate: true`; a
-> escolha 1B/E2B, o badge de procedência e o L5 de privacidade/export-delete estão
-> entregues; a flag `-PcoachLocalRouting` continua default off.
-> Tarefa: validar o APK com a flag ligada (E2B + switch) e decidir o default do E2B;
-> fechar RNF-01. **Não trate acessibilidade** (TalkBack/200%) sem novo aval do usuário 0.
-> Não refaça o picker/badge; não use dados reais, não commite modelo/payload, não baixe
-> a cobertura e não altere o validador/motor. Feche com `check`, `spotlessCheck`,
-> `assembleRelease`, eval/validação registrada no aparelho e commits Conventional Commits.
+> `LiteRtEvalActivity`.
+>
+> Estado: o estruturado puro fechou 20/20 com 0 número inventado e
+> `structured.gate: true`; a escolha 1B/E2B, o badge de procedência e o L5 de
+> privacidade/export-delete estão entregues. A allow-list do `ASK_SESSION` foi
+> corrigida e validada no S24U em 10/12/2026: “próximo treino” e “treino de hoje”
+> aceitaram 8/1/9 min e “6 × 20 s”, com `transport=proxy` e
+> `model=deepseek-flash`, sem `free answer rejected`; o validador e o motor não
+> mudaram. A flag `-PcoachLocalRouting` continua default off e o app está
+> instalado no S24U com token.
+>
+> Tarefa: construir `:app:assembleDebug -PcoachLocalRouting=true`, selecionar
+> E2B + switch no aparelho e validar o roteamento local (ANALYSIS/APPLY e a
+> procedência “No aparelho · <modelo>”); registrar a decisão sobre o default do
+> E2B (1B continua o default; E2B é escolha explícita no picker) e fechar
+> RNF-01 (release/R8 ou CPU-only, delta arm64 ≤ 15 MB ou desvio reavaliado).
+> **Não trate acessibilidade** (TalkBack/200%) sem novo aval do usuário 0.
+> Não refaça o picker, o badge, o eval estruturado nem a allow-list; não use
+> dados reais, não commite modelo/payload, não baixe a cobertura e não altere o
+> validador/motor. Feche com `check --no-parallel`, `spotlessCheck`,
+> `koverVerify`, `assembleDebug`/`assembleRelease`, eval/validação registrada no
+> aparelho e commits Conventional Commits. Atualize `PROGRESS.md`, `ROADMAP.md`,
+> `PRD_IA_LOCAL.md`, ADR 0084 e este handoff.
