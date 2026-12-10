@@ -117,6 +117,7 @@ internal fun CoachRunAnalysisCard(
     val analysis = state.analysis
     var showAllSplits by rememberSaveable(state.inputsHash) { mutableStateOf(false) }
     var dataUsedExpanded by rememberSaveable(state.inputsHash) { mutableStateOf(false) }
+    var detailsExpanded by rememberSaveable(state.inputsHash) { mutableStateOf(false) }
     val sections = (state.narrative as? CoachRunAnalysisNarrative.Ready)
         ?.sections
         ?.takeIf { it.isNotEmpty() }
@@ -151,7 +152,18 @@ internal fun CoachRunAnalysisCard(
         CoachProvenanceBadge(
             (state.narrative as? CoachRunAnalysisNarrative.Ready)?.provenance,
         )
-        sections.forEach { section -> SectionBlock(section) }
+        TextButton(
+            onClick = { detailsExpanded = !detailsExpanded },
+            modifier = Modifier.testTag("coach-run-analysis-details-toggle"),
+        ) {
+            Text(
+                text = if (detailsExpanded) "Mostrar menos" else "Ver detalhes",
+                color = McTheme.colors.textSecondary,
+            )
+        }
+        if (detailsExpanded) {
+            sections.forEach { section -> SectionBlock(section) }
+        }
 
         McDivider(modifier = Modifier.padding(vertical = 4.dp))
         Text(

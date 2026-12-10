@@ -53,6 +53,10 @@ class CoachRunAnalysisCardTest {
         compose.onNodeWithTag("coach-run-analysis-card").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Análise da corrida").assertIsDisplayed()
         compose.onAllNodesWithText("5,0 km").onFirst().assertIsDisplayed()
+        compose.onNodeWithText("O que foi bem").assertDoesNotExist()
+        compose.onNodeWithText("O que observar").assertDoesNotExist()
+        compose.onNodeWithText("Como aplicar").assertDoesNotExist()
+        compose.onNodeWithTag("coach-run-analysis-details-toggle").performScrollTo().performClick()
         compose.onNodeWithText("O que foi bem").assertExists()
         compose.onNodeWithText("O que observar").assertExists()
         compose.onNodeWithText("Como aplicar").assertExists()
@@ -96,6 +100,7 @@ class CoachRunAnalysisCardTest {
 
         compose.onNodeWithTag("coach-run-analysis-card").assertIsDisplayed()
         compose.onNodeWithTag("coach-run-narrative-loading").assertIsDisplayed()
+        compose.onNodeWithTag("coach-run-analysis-details-toggle").performScrollTo().performClick()
         compose.onNodeWithText("O que foi bem").assertExists()
         compose.onNodeWithText("Ritmo constante", substring = true).assertExists()
     }
@@ -111,6 +116,7 @@ class CoachRunAnalysisCardTest {
         )
 
         compose.onNodeWithTag("coach-run-narrative-fallback").assertIsDisplayed()
+        compose.onNodeWithTag("coach-run-analysis-details-toggle").performScrollTo().performClick()
         compose.onNodeWithText("Ritmo constante", substring = true).assertExists()
         compose.onNodeWithTag("coach-run-retry").performScrollTo().performClick()
 

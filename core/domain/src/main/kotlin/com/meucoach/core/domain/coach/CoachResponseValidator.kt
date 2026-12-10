@@ -50,6 +50,14 @@ object CoachResponseValidator {
     const val MAX_FACTS_USED = 6
 
     /**
+     * Chat bible (PRD_COACH_CHAT §4.2): at most three short messages, one idea
+     * per bubble. The title is the first message; the body can add two. Long
+     * content belongs to an attachment, never to the prose.
+     */
+    const val MAX_CHAT_BUBBLES = CoachChatBubbles.MAX_BUBBLES
+    const val MAX_CHAT_BUBBLE_CHARS = CoachChatBubbles.MAX_BUBBLE_CHARS
+
+    /**
      * Tokens that only exist as metrics. The word boundary keeps "atl" out of
      * "atleta"/"atletas" and "ctl" out of "controle" (P-10), while still
      * rejecting the standalone acronyms.
@@ -304,7 +312,21 @@ object CoachResponseValidator {
                 proseCharCount(raw) > MAX_ANALYSIS_CHARS
             }
         }
-        return "Resposta longa demais para o chat".takeIf { proseCharCount(raw) > MAX_TOTAL_CHARS }
+        return chatBubbleReason(raw)
+            ?: "Resposta longa demais para o chat".takeIf { proseCharCount(raw) > MAX_TOTAL_CHARS }
+    }
+
+    private fun chatBubbleReason(raw: CoachRawResponse): String? {
+        val bubbles = CoachChatBubbles.bubbles(raw.title, raw.body)
+        return when {
+            bubbles.size > MAX_CHAT_BUBBLES ->
+                "Resposta excede $MAX_CHAT_BUBBLES mensagens no chat"
+
+            bubbles.any { it.length > MAX_CHAT_BUBBLE_CHARS } ->
+                "Mensagem longa demais para o chat"
+
+            else -> null
+        }
     }
 
     private fun actionReason(action: String?): String? =

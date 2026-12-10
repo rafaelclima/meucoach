@@ -1,6 +1,6 @@
 # PRD — Coach como Conversa (chat com treinador)
 
-**Versão:** 0.5 · **Data:** 04/12/2026 · **Status:** v4 + Fase 2 + Fase 3 code implementadas (travas sob demanda, chips ≤3 com sheets, Flash mantido com prompt do turno 1 apertado); DeepSeek upstream live no proxy (redeploy pendente); eval parcial 3/30 + validação no aparelho pendentes; **ADR 0078 (leitura ampliada; F1a de domínio implementada)**.
+**Versão:** 0.6 · **Data:** 10/12/2026 · **Status:** v4 + Fase 2 + Fase 3 code implementadas (travas sob demanda, chips ≤3 com sheets, Flash mantido com prompt do turno 1 apertado); DeepSeek upstream live no proxy (redeploy pendente); eval parcial 3/30 + validação no aparelho pendentes; **ADR 0078 (leitura ampliada; F1a de domínio implementada)**; **P1/P2 de UI/conteúdo (10/12/2026): feed curto + “Conversa completa”, apply inline/compacto, chips ociosos, validador de 3 bolhas/160 e prompts de WhatsApp em `VERSION 3` (proxy aguarda redeploy).**
 **Base:** `docs/PRD_IA_COACH.md` (contrato IA) + `docs/PRD_EVOLUCAO_COACH.md` (F1–F4) + `docs/VISAO_PRODUTO_IA_COACH_CORRIDA.md` (visão original) + código
 **Fonte verdade:** código + `docs/SPORTS_SCIENCE.md`. Este PRD não muda ciência, motor ou schema. Ele muda **a cara da aba Coach**.
 **Objetivo:** sair de "dashboard que repete o app" para **"conversa no WhatsApp com meu treinador"** — o feeling planejado desde o início.
@@ -165,6 +165,7 @@ Regra: se precisa de unidade para entender, é anexo. Se dá para decidir sem ab
 ### 6.2 Timeline
 
 - `LazyColumn` reversa ou normal com auto-scroll para o novo? **Normal, top-down, com âncora na abertura do dia** (WhatsApp abre no fim; aqui abre no "hoje" e histórico sobe). Nova mensagem do coach anima entrada (`motion/base` 220ms, respeita reduced motion).
+- **Feed curto (P1, 10/12/2026):** a timeline principal mostra a abertura do dia, o plano e as 2 últimas exchanges; “Ver conversa completa (N)” abre o sheet com todos os turnos de hoje e dos dias anteriores, agrupados por dia. Pergunta e resposta ficam adjacentes; órfãos históricos não ocupam o feed curto, mas continuam no sheet.
 - Bolha coach: `surface/elevated`, raio 20dp (cantos desiguais estilo chat), texto `body/md`, hora `label/sm tertiary` dentro da bolha. Bolha sua: `accent/lime` com texto `inverse`, alinhada à direita, máx. 80% largura.
 - "Digitando…" (`coach-typing`): 3 pontos animados quando `Loading`. Substitui os 4 skeletons atuais.
 - Data divider: "Hoje", "Ontem", "12/11" — agrupa turnos, evita repetir hora em tudo.
@@ -172,7 +173,7 @@ Regra: se precisa de unidade para entender, é anexo. Se dá para decidir sem ab
 
 ### 6.3 Quick-replies (sua voz, sem digitar ainda)
 
-Chips horizontais acima do composer, sempre visíveis:
+Chips horizontais acima do composer, visíveis quando o campo está vazio e o Coach está ocioso; ao digitar, durante uma resposta em voo ou enquanto o apply/análise carrega, eles saem de cena e o composer fica com a altura da conversa. Os três atalhos atuais (`Por quê?`, `Ajustar`, `Olhar pra trás`) continuam disponíveis no estado ocioso:
 
 `Explica minha semana` · `Como foi semana passada?` · `Perdi um treino` · `Só tenho 30 min` · `Ajustar a semana`
 
@@ -266,7 +267,7 @@ title/body strings, nunca objeto.
 
 ### 8.2 Validador
 
-- Mantém `allowedMinutes/allowedPercents/forbiddenTokens/forbiddenCodes`. Adiciona limite de tamanho (bolha ≤ 280 chars após split; se passar, `Invalid` → fallback fala curta determinística).
+- Mantém `allowedMinutes/allowedPercents/forbiddenTokens/forbiddenCodes`. Adiciona o limite de chat do §4.2: no máximo 3 mensagens por resposta (o `title` é a primeira) e 160 caracteres por mensagem; acima disso, `Invalid` → fallback determinístico curto. `APPLY`/`ANALYSIS` mantêm o contrato de 3–4 seções e 600 caracteres por seção, com as seções como anexo expansível na UI.
 - `reason` técnico **nunca vai para UI**. `CoachFallbackLabels` vira fala do coach (tabela §4.3). Mata o vazamento `atl` ⊂ "atleta" na superfície (o fix real do token continua necessário no domínio).
 
 ---

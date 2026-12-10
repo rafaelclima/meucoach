@@ -9,7 +9,7 @@ import java.security.MessageDigest
 class CoachContractTest {
     @Test
     fun `version is stable`() {
-        assertThat(CoachSystemPrompts.VERSION).isEqualTo(2)
+        assertThat(CoachSystemPrompts.VERSION).isEqualTo(3)
     }
 
     /**
@@ -32,6 +32,11 @@ class CoachContractTest {
         assertThat(CoachSystemPrompts.RUN_ANALYSIS).contains("factsUsed", "não prescreva")
         assertThat(CoachSystemPrompts.APPLY_WORKOUT).contains("factsUsed", "ALVO", "EXECUTADO")
         assertThat(CoachSystemPrompts.FREE_ANSWER).contains("nunca invente", "jargão de planilha")
+        listOf(CoachSystemPrompts.EXPLAIN, CoachSystemPrompts.REVIEW, CoachSystemPrompts.FREE_ANSWER)
+            .forEach { prompt ->
+                assertThat(prompt).contains("2 ou 3 mensagens", "160", "uma ideia por mensagem")
+                assertThat(prompt).contains("pergunta ou ação")
+            }
     }
 
     @Test
@@ -216,6 +221,6 @@ class CoachContractTest {
 
     private companion object {
         const val EXPECTED_FINGERPRINT =
-            "b6d74a8e11fecf96c92e5d8ca6bbad343cb8ebffef472e026642d761648ba7d2"
+            "9bdb6aaea3caeb0fc519edf3fd57852176bdeb60f77f19f00ece5653e52195a1"
     }
 }

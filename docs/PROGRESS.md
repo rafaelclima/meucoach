@@ -1,6 +1,58 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 10/12/2026 (P0 de UI do Coach: header fixo com transporte, selo discreto, respostas longas colapsadas e retry do órfão; L5.1 mantém o roteamento local por padrão)
+**Atualizado:** 10/12/2026 (P1 e P2 de UI/conteúdo do Coach: feed curto com “Conversa completa”, apply inline e compacto, chips ociosos, validador de 3 bolhas/160 caracteres e prompts de WhatsApp; roteamento local segue default on)
+
+## Sessão 2026-12-10 (P2 de conteúdo do Coach) — voz curta na origem
+
+**Objetivo:** impedir que o chat volte a receber parede de texto, mantendo o detalhe disponível e sem tocar em motor, ciência, schema ou números.
+
+### Concluído
+
+- **Limite no domínio:** novo `CoachChatBubbles` (puro) separa `title` + `body` em mensagens e fixa `MAX_BUBBLES = 3` e `MAX_BUBBLE_CHARS = 160`; o splitter de apresentação (`CoachBubbles`) passou a delegar para a mesma regra, então validador e UI não divergem.
+- **Validador:** `CoachResponseValidator` rejeita `CHAT` com 4+ mensagens ou bolha acima de 160 (título incluído); `APPLY`/`ANALYSIS` mantêm o contrato de 3–4 seções, `factsUsed` e o limite de 600 caracteres por seção. O fallback determinístico curto continua no lugar da prosa inválida.
+- **Prompts:** `SYSTEM_EXPLAIN`, `SYSTEM_REVIEW` e `SYSTEM_FREE_ANSWER` foram reescritos para voz de WhatsApp (2–3 mensagens, uma ideia por bolha, ≤160, fechamento em pergunta/ação, sem “o motor/o resumo”, sem overline); `VERSION` subiu para 3 e o fingerprint do contrato foi atualizado. O proxy compila a mesma pasta, mas a produção só muda após redeploy manual.
+- **UI:** a análise da corrida agora abre com o resumo/executado e deixa as seções atrás de “Ver detalhes”; o card de aplicar já abria compacto e passa a mostrar o corpo da narrativa (a resposta útil), mantendo alvos/estrutura/seções sob demanda. A resposta livre validada passa a incluir o `title` na timeline, igual ao turno persistido.
+- **Testes:** `CoachChatBubblesTest`; `CoachResponseValidatorTest` com 4ª bolha, bolha >160 e 3 mensagens válidas; `CoachContractTest` (VERSION 3, fingerprint e voz dos três prompts); `CoachRunAnalysisCardTest` (seções sob demanda); suíte de coaches e testes do proxy verdes.
+- **Gates:** `check`, `spotlessCheck` e `:app:assembleDebug` verdes; `./gradlew -p infra/coach-proxy test` verde.
+- **Validação no S24U:** um APPLY local gravou `contract-3|local|gemma4-e2b-it` e abriu com o corpo da narrativa visível, alvos/estrutura em “Ver detalhes” e sem parede de texto.
+
+### Pendente
+
+- **Redeploy do proxy:** o prompt novo está no repositório, mas a produção continua com o prompt anterior até um deploy com aval do usuário 0.
+- **Goldens:** `coach-run-analysis-*` mudou com as seções recolhidas; `verifyRoborazzi`/regravação seguem pendentes de novo aval (não foram tocados nesta sessão).
+- **Acessibilidade:** TalkBack/200% continuam adiados.
+
+### Próximo
+
+1. Com aval, redeployar o proxy e regravar os goldens de análise.
+2. Rodar uma resposta de chat local/proxy nova e conferir 2–3 bolhas curtas no aparelho.
+
+## Sessão 2026-12-10 (P1 de UI do Coach) — feed curto e uma verdade só
+
+**Objetivo:** fazer o feed parecer conversa: plano em um só lugar, “como aplicar” adjacente à pergunta, histórico curto com acesso ao completo e chips sem ocupar espaço fixo.
+
+### Concluído
+
+- **Feed curto:** `CoachFeedWindow.feedTail` mantém as 2 últimas exchanges (par pergunta+resposta, sem cortar a resposta da pergunta) e descarta órfãos históricos do feed; o último órfão continua com “Tentar de novo”. `feedExchanges` fixa a exchange do apply dentro da janela, então o card não salta para o fim quando o atleta continua conversando. O botão “Ver conversa completa (N)” abre o sheet existente.
+- **Histórico completo:** o sheet “Conversa completa” agora inclui hoje e os dias anteriores, agrupado por dia, com “Hoje” no grupo atual; nenhum turno é apagado. A opção em “Olhar pra trás” foi renomeada para “Conversa completa”.
+- **Apply inline:** `CoachApplyWorkoutUiState.Loading` carrega o `exchangeId`; `FreeExchangeRow` renderiza o anexo dentro da exchange que fez a pergunta (`CoachAttachment` sob a bolha), e o fallback antigo só aparece se o estado não tiver exchange. O card de aplicar abre compacto: corpo da narrativa visível; resumo, alvos, estrutura, seções, motivo, referência e “dados usados” atrás de “Ver detalhes”.
+- **Sem duplicata:** o hash do apply continua ocultando o `ChatTurn.Coach` persistido enquanto o card está na tela; após reabrir, o turno persistido aparece na ordem certa. O CTA repetido não grava outra pergunta: `requestApplyWorkout` usa `dedupeQuestion`/`hasPersistedQuestion` e mantém uma única pergunta por dia (a resposta com hash estável é substituída no lugar).
+- **Chips:** só aparecem com o campo vazio e a conversa ociosa — somem ao digitar, durante uma resposta em voo, typing de explicação/revisão/evolução e enquanto apply/análise carregam. O composer continua sendo a ação primária.
+- **Ordem e horário:** pergunta e resposta ficam adjacentes; turnos persistidos e exchanges mostram horário `HH:mm` discreto (`labelSmall`/`textTertiary`), com o divisor “Hoje”.
+- **Testes:** `CoachScreenTest` cobre feed curto/“Ver conversa completa”, apply adjacente, reabertura sem segundo plano, chips, tema claro e as funções puras `feedTail`/`feedExchanges` (inclusive órfãos); `CoachViewModelTest` cobre CTA repetido sem segunda pergunta e sem segundo card persistido; testes de apply/histórico atualizados. `check`, `spotlessCheck`, `:app:assembleDebug` e `:app:testDebugUnitTest` dos coaches verdes.
+- **Validação no S24U:** header fixo “No aparelho · Gemma 4 E2B”; plano único com CTA; “Ver conversa completa (35)” abrindo o sheet com “Hoje” e dias anteriores; apply inline sob a pergunta, corpo visível, “Ver detalhes” e selo local; `chat_turns` com `contract-3|local|gemma4-e2b-it`.
+- **Observação de dados:** a base do aparelho ainda tem perguntas de apply duplicadas criadas antes do dedupe; elas permanecem somente na conversa completa (nada é apagado). Novas repetições do CTA não criam outra pergunta.
+
+### Pendente
+
+- **Goldens/200%:** o card de análise mudou no P2 e os goldens `coach-run-analysis-*` precisam de regravação/verify com aval; TalkBack/200% seguem adiados.
+- **P2:** concluído nesta mesma sessão (ver entrada acima).
+- **Acessibilidade:** sem novo aval do usuário 0.
+
+### Próximo
+
+1. P2 concluído; com aval, redeploy do proxy e goldens.
+2. Reavaliar acessibilidade (TalkBack/200%) só com novo aval.
 
 ## Sessão 2026-12-10 (P0 UI do Coach) — header, procedência e texto progressivo
 
@@ -19,14 +71,13 @@
 
 ### Pendente
 
-- **P1:** consolidar plano × “como aplicar” no feed (a resposta do apply ainda aparece depois das exchanges), histórico com 2–3 turnos e chips sem ocupar espaço fixo.
-- **P2:** limite de 3 bolhas/160 caracteres no validador/prompt para o conteúdo não voltar a virar parede de texto.
+- **P1/P2:** concluídos nas entradas acima (feed curto, apply inline, histórico completo e validador/prompts de 3 bolhas).
 - **Acessibilidade:** TalkBack/200% e goldens seguem adiados por decisão do usuário 0.
 
 ### Próximo
 
-1. Implementar P1 (uma verdade só, histórico curto, chips).
-2. Implementar P2 (validador/prompt) e então reavaliar acessibilidade com novo aval.
+1. Com aval, redeploy do proxy e regravação dos goldens de análise.
+2. Reavaliar acessibilidade com novo aval.
 
 ## Sessão 2026-12-10 (L5.1) — roteamento local por padrão
 

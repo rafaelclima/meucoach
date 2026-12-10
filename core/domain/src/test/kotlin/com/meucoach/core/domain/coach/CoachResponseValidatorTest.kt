@@ -228,10 +228,58 @@ class CoachResponseValidatorTest {
     }
 
     @Test
-    fun `aceita narrativa longa dentro do teto do chat`() {
-        val body = "Você manteve os 30 min leves com boa consistência. ".repeat(20).trim()
+    fun `aceita ate tres mensagens curtas no chat`() {
         val result = CoachResponseValidator.validate(
-            CoachRawResponse(title = "Semana", body = body),
+            CoachRawResponse(
+                title = "Semana consistente",
+                body = "Você manteve os 30 min leves e terminou inteiro. Bora repetir?",
+            ),
+            allowed(minutes = setOf(30)),
+        )
+
+        assertTrue(result is CoachValidationResult.Valid)
+    }
+
+    @Test
+    fun `barra quarta mensagem no chat`() {
+        val sentence = "Esta frase tem tamanho suficiente para ocupar uma bolha inteira sem juntar com a próxima."
+        val result = CoachResponseValidator.validate(
+            CoachRawResponse(
+                title = "Semana",
+                body = "$sentence $sentence $sentence",
+            ),
+            allowed(minutes = setOf(30)),
+        )
+
+        assertTrue(result is CoachValidationResult.Invalid)
+        assertTrue(
+            (result as CoachValidationResult.Invalid).reason.contains("3 mensagens"),
+        )
+    }
+
+    @Test
+    fun `barra bolha acima de 160 caracteres no chat`() {
+        val result = CoachResponseValidator.validate(
+            CoachRawResponse(
+                title = "a".repeat(CoachResponseValidator.MAX_CHAT_BUBBLE_CHARS + 1),
+                body = "Bora?",
+            ),
+            allowed(minutes = setOf(30)),
+        )
+
+        assertTrue(result is CoachValidationResult.Invalid)
+        assertTrue(
+            (result as CoachValidationResult.Invalid).reason.contains("Mensagem longa"),
+        )
+    }
+
+    @Test
+    fun `chat gate accepts a body that still fits in two bubbles`() {
+        val result = CoachResponseValidator.validate(
+            CoachRawResponse(
+                title = "Plano de hoje",
+                body = "Os 30 min leves estão mantidos. Se der, mantenha o esforço fácil. Bora?",
+            ),
             allowed(minutes = setOf(30)),
         )
 
