@@ -1,6 +1,7 @@
 package com.meucoach.app.ui.data.coach
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -95,6 +96,23 @@ class CoachOfflineScreenTest {
     }
 
     @Test
+    fun `build without local routing explains the cloud mode and disables the switch`() {
+        setContent(
+            state = baseState(
+                modelState = CoachModelState.Installed(installedInfo()),
+                localRoutingBuildEnabled = false,
+            ),
+        )
+
+        compose.onNodeWithText("Este build está configurado para usar a nuvem", substring = true)
+            .assertIsDisplayed()
+        compose.onNodeWithTag("coach-offline-list")
+            .performScrollToNode(hasTestTag("coach-offline-enable"))
+        compose.onNodeWithText("Desligado neste build: o Coach usa a nuvem.").assertIsDisplayed()
+        compose.onNodeWithTag("coach-offline-enable").assertIsNotEnabled()
+    }
+
+    @Test
     fun `model picker selects E2B`() {
         var selected: CoachModel? = null
         setContent(
@@ -137,11 +155,13 @@ class CoachOfflineScreenTest {
             isLowRamDevice = false,
         ),
         showLicense: Boolean = false,
+        localRoutingBuildEnabled: Boolean = true,
     ) = CoachOfflineUiState(
         loading = false,
         device = device,
         modelState = modelState,
         showLicense = showLicense,
+        localRoutingBuildEnabled = localRoutingBuildEnabled,
     )
 
     private fun installedInfo() = CoachModelInfo(

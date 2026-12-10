@@ -141,10 +141,17 @@ internal fun CoachOfflineContent(
                             modifier = Modifier.semantics { heading() },
                         )
                         Text(
-                            text = "Roda no seu aparelho, sem enviar seus treinos. " +
-                                "É uma versão beta: usa mais bateria e pode esquentar durante a resposta.",
+                            text = if (state.localRoutingBuildEnabled) {
+                                "Roda no seu aparelho, sem enviar seus treinos. " +
+                                    "É uma versão beta: usa mais bateria e pode esquentar durante a resposta."
+                            } else {
+                                "Este build está configurado para usar a nuvem. Você pode baixar " +
+                                    "e gerenciar o modelo, mas ele só será usado em um build com o " +
+                                    "roteamento local ligado."
+                            },
                             style = MaterialTheme.typography.bodyMedium,
                             color = colors.textSecondary,
+                            modifier = Modifier.testTag("coach-offline-build-mode"),
                         )
                     }
                 }
@@ -618,6 +625,7 @@ private fun InstalledStatus(
     onToggleEnabled: (Boolean) -> Unit,
 ) {
     val colors = McTheme.colors
+    val routingBuildEnabled = state.localRoutingBuildEnabled
     Text(
         text = "Modelo instalado · ${formatModelSize(installedBytes)}",
         style = McTextStyles.caption,
@@ -625,7 +633,11 @@ private fun InstalledStatus(
     )
     Spacer(modifier = Modifier.height(8.dp))
     Text(
-        text = "O Coach pode responder no aparelho, sem enviar seus treinos.",
+        text = if (routingBuildEnabled) {
+            "O Coach pode responder no aparelho, sem enviar seus treinos."
+        } else {
+            "Este build usa a nuvem; o modelo fica instalado, mas não é usado agora."
+        },
         style = McTextStyles.caption,
         color = colors.textSecondary,
     )
@@ -643,21 +655,28 @@ private fun InstalledStatus(
                 color = colors.textPrimary,
             )
             Text(
-                text = if (state.enabled) {
-                    "Ligado: o Coach tenta o aparelho primeiro."
-                } else {
-                    "Desligado: o Coach usa a nuvem."
+                text = when {
+                    !routingBuildEnabled -> "Desligado neste build: o Coach usa a nuvem."
+                    state.enabled -> "Ligado: o Coach tenta o aparelho primeiro."
+                    else -> "Desligado: o Coach usa a nuvem."
                 },
                 style = McTextStyles.caption,
                 color = colors.textTertiary,
             )
         }
         Switch(
-            checked = state.enabled,
+            checked = state.enabled && routingBuildEnabled,
             onCheckedChange = onToggleEnabled,
+            enabled = routingBuildEnabled,
             modifier = Modifier
                 .testTag("coach-offline-enable")
-                .semantics { contentDescription = "Usar o Coach offline" },
+                .semantics {
+                    contentDescription = if (routingBuildEnabled) {
+                        "Usar o Coach offline"
+                    } else {
+                        "Coach offline desligado neste build"
+                    }
+                },
         )
     }
     Spacer(modifier = Modifier.height(12.dp))

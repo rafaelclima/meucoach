@@ -86,8 +86,9 @@ object AppModule {
         } else {
             HttpCoachApi(baseUrl = url, token = token)
         }
-        // L3: roteamento local → proxy atrás de flag. Desligada = comportamento
-        // atual; ligada, o local só responde com modelo instalado e switch on.
+        // L5.1: o padrão é local → proxy → determinístico. A decisão real é do
+        // runtime (modelo instalado + switch on); `-PcoachLocalRouting=false` é
+        // o kill switch de build e entrega o proxy direto.
         if (!BuildConfig.COACH_LOCAL_ROUTING) {
             return remote
         }

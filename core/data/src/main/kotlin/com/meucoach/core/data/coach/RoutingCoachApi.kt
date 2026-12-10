@@ -23,6 +23,9 @@ class RoutingCoachApi(
     private val remote: CoachApi,
 ) : CoachApi {
 
+    /** True when the proxy is configured; the header uses it when local is unavailable. */
+    val remoteAvailable: Boolean get() = remote !is DisabledCoachApi
+
     override suspend fun explain(prompt: CoachPrompt, kind: CoachKind): CoachRawResponse =
         route(kind, CoachAnswerMode.CHAT) { api -> api.explain(prompt, kind) }
 

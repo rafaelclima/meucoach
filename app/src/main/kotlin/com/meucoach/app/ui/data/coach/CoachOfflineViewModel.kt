@@ -2,6 +2,7 @@ package com.meucoach.app.ui.data.coach
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.meucoach.app.BuildConfig
 import com.meucoach.app.coach.CoachDeviceBudget
 import com.meucoach.app.coach.CoachDeviceBudgetSource
 import com.meucoach.app.coach.CoachLocalRuntime
@@ -26,6 +27,8 @@ data class CoachOfflineUiState(
     val device: CoachDeviceBudget? = null,
     val modelState: CoachModelState = CoachModelState.Checking,
     val enabled: Boolean = true,
+    /** False when the build was compiled with `-PcoachLocalRouting=false`. */
+    val localRoutingBuildEnabled: Boolean = true,
     val licenseAccepted: Boolean = false,
     val showLicense: Boolean = false,
     val message: String? = null,
@@ -61,7 +64,9 @@ class CoachOfflineViewModel @Inject constructor(
     private val settings: CoachLocalSettings,
     private val localRuntime: CoachLocalRuntime,
 ) : ViewModel() {
-    private val _uiState = MutableStateFlow(CoachOfflineUiState())
+    private val _uiState = MutableStateFlow(
+        CoachOfflineUiState(localRoutingBuildEnabled = BuildConfig.COACH_LOCAL_ROUTING),
+    )
     val uiState: StateFlow<CoachOfflineUiState> = _uiState.asStateFlow()
 
     init {

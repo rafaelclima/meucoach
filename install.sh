@@ -18,6 +18,7 @@ cd "$ROOT_DIR"
 
 PKG="com.meucoach.app"
 COACH_PROXY_URL="${COACH_PROXY_URL:-https://meucoach-api.hojeafestaenossa.site}"
+COACH_LOCAL_ROUTING="${COACH_LOCAL_ROUTING:-true}"
 INSTAGRAM_APP_ID="${INSTAGRAM_APP_ID:-}"
 APK="$ROOT_DIR/app/build/outputs/apk/debug/app-debug.apk"
 
@@ -36,8 +37,9 @@ Uso: ./install.sh [opções]
 
 Compila o APK debug e instala no aparelho conectado via adb.
 Pergunta o token do Coach a cada execução:
-  - cole o token e pressione Enter para instalar com IA;
-  - pressione Enter vazio para instalar sem IA (fallback determinístico).
+  - cole o token e pressione Enter para instalar com fallback de nuvem;
+  - pressione Enter vazio para instalar sem fallback de nuvem (o Coach local,
+    se houver modelo instalado, continua respondendo).
 
 Para preservar os dados entre as duas máquinas, use o mesmo debug keystore
 (`--export-key` na máquina que fez a última instalação e `--import-key` na outra).
@@ -58,6 +60,7 @@ Variáveis opcionais:
   ADB              caminho do adb
   ANDROID_SERIAL   serial do aparelho quando há mais de um conectado
   COACH_PROXY_URL  URL do proxy (padrão: produção)
+  COACH_LOCAL_ROUTING  true (padrão) tenta o aparelho primeiro; false força a nuvem
   INSTAGRAM_APP_ID Facebook App ID opcional para o botão direto "Instagram Story"
                    (sem ele, o botão fica oculto e o Compartilhar genérico continua)
   BACKUP_FILE      arquivo de backup padrão no fluxo de instalação
@@ -478,17 +481,31 @@ if [[ "$MODE" == "restore" ]]; then
 fi
 
 # Fluxo de instalação
-printf 'Cole o token do Coach (Enter vazio = instalar sem IA): '
+case "$COACH_LOCAL_ROUTING" in
+    true|false) ;;
+    *)
+        echo "COACH_LOCAL_ROUTING deve ser true ou false." >&2
+        exit 1
+        ;;
+esac
+
+printf 'Cole o token do Coach (Enter vazio = sem fallback de nuvem): '
 IFS= read -rsp '' COACH_PROXY_TOKEN
 printf '\n'
 
 if [[ -n "$COACH_PROXY_TOKEN" ]]; then
     export ORG_GRADLE_PROJECT_coachProxyUrl="$COACH_PROXY_URL"
     export ORG_GRADLE_PROJECT_coachProxyToken="$COACH_PROXY_TOKEN"
-    echo "Coach: IA habilitada via $COACH_PROXY_URL"
+    echo "Coach: fallback de nuvem habilitado via $COACH_PROXY_URL"
 else
     unset ORG_GRADLE_PROJECT_coachProxyUrl ORG_GRADLE_PROJECT_coachProxyToken
-    echo "Coach: sem token; a aba usará o fallback determinístico."
+    echo "Coach: sem token; fallback de nuvem desligado (o modelo local continua)."
+fi
+
+if [[ "$COACH_LOCAL_ROUTING" == "true" ]]; then
+    echo "Coach: roteamento local ligado (modelo instalado + switch)."
+else
+    echo "Coach: roteamento local desligado; responde pela nuvem ou pelo determinístico."
 fi
 
 if [[ -n "$INSTAGRAM_APP_ID" ]]; then
@@ -503,7 +520,7 @@ resolve_jdk || exit 1
 echo "JDK: $JDK_DESC"
 
 echo "Compilando APK debug..."
-run_gradle :app:assembleDebug
+run_gradle :app:assembleDebug -PcoachLocalRouting="$COACH_LOCAL_ROUTING"
 
 if [[ ! -f "$APK" ]]; then
     echo "APK não encontrado em $APK" >&2

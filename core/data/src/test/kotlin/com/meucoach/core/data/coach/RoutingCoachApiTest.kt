@@ -125,6 +125,20 @@ class RoutingCoachApiTest {
     }
 
     @Test
+    fun `remote availability follows the configured proxy`() {
+        val local = FakeCoachApi(response = CoachRawResponse(title = "L", body = "local"))
+        val withoutProxy = RoutingCoachApi(capability(CoachRuntimeTier.OFF), local, DisabledCoachApi())
+        val withProxy = RoutingCoachApi(
+            capability(CoachRuntimeTier.OFF),
+            local,
+            FakeCoachApi(response = CoachRawResponse(title = "R", body = "remoto")),
+        )
+
+        assertThat(withoutProxy.remoteAvailable).isFalse()
+        assertThat(withProxy.remoteAvailable).isTrue()
+    }
+
+    @Test
     fun `stamps local provenance with the installed model`(): Unit = runBlocking {
         val local = FakeCoachApi(
             response = CoachRawResponse(title = "L", body = "local"),

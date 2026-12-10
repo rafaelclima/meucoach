@@ -41,12 +41,14 @@ android {
             (project.findProperty("instagramAppId") as String?)?.let { "\"$it\"" } ?: "\"\"",
         )
 
-        // L1 (ADR 0084): roteamento local → proxy atrás de flag; desligado = proxy
-        // direto (comportamento atual). Ligar com -PcoachLocalRouting=true.
+        // L1/L5.1 (ADR 0084): o padrão é tentar o aparelho primeiro quando há
+        // modelo instalado e o switch do usuário está ligado. O tier real é
+        // decidido em runtime; `-PcoachLocalRouting=false` é o kill switch de
+        // build e força o proxy direto.
         buildConfigField(
             "boolean",
             "COACH_LOCAL_ROUTING",
-            ((project.findProperty("coachLocalRouting") as String?)?.toBoolean() == true).toString(),
+            ((project.findProperty("coachLocalRouting") as String?)?.toBoolean() ?: true).toString(),
         )
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
