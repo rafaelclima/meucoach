@@ -18,7 +18,7 @@
 
 ### Pendente
 
-- **Redeploy do proxy:** o prompt novo está no repositório, mas a produção continua com o prompt anterior até um deploy com aval do usuário 0.
+- **Proxy:** o push para `dev` publica o proxy automaticamente; o push de 10/12/2026 foi feito e `/health` respondeu `ok upstreams=deepseek,go,openrouter`. Falta confirmar uma resposta nova do proxy no app.
 - **Goldens:** `coach-run-analysis-*` mudou com as seções recolhidas; `verifyRoborazzi`/regravação seguem pendentes de novo aval (não foram tocados nesta sessão).
 - **Acessibilidade:** TalkBack/200% continuam adiados.
 
