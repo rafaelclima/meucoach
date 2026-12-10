@@ -165,7 +165,7 @@ internal fun CoachLookBackSheet(
             }
             if (historyAvailable) {
                 McSecondaryButton(
-                    text = "Conversas anteriores",
+                    text = "Conversa completa",
                     onClick = onPickHistory,
                     modifier = Modifier
                         .fillMaxWidth()

@@ -52,9 +52,9 @@ private val SUMMARY_DATE: DateTimeFormatter =
  * stored with opt-in. There is no edit path and no rule/number here: the engine
  * remains the authority for load, pace and planning.
  *
- * Fase 2a: grouped by day in the profile zone ("Conversas anteriores").
- * Today's thread lives in the main feed, so the sheet shows previous days;
- * the copy never promises model memory.
+ * Fase 2a: grouped by day in the profile zone. Today also appears here now
+ * that the main feed keeps only a short window; the full thread is never
+ * deleted. The copy never promises model memory.
  */
 @Composable
 internal fun CoachHistoryCard(
@@ -72,14 +72,14 @@ internal fun CoachHistoryCard(
 
     McCard(modifier = modifier.testTag("coach-history-card")) {
         Text(
-            text = "Conversas anteriores",
+            text = "Conversa completa",
             style = McTextStyles.overline,
             color = colors.textTertiary,
             modifier = Modifier.semantics { heading() },
         )
         Text(
-            text = "Só neste aparelho. A conversa de hoje está na tela; aqui ficam os dias " +
-                "anteriores. O Coach não promete lembrar de tudo.",
+            text = "Só neste aparelho. Hoje e os dias anteriores ficam aqui. " +
+                "O Coach não promete lembrar de tudo.",
             style = MaterialTheme.typography.bodyMedium,
             color = colors.textSecondary,
         )
@@ -141,7 +141,6 @@ internal fun CoachHistoryCard(
 
             is CoachHistoryState.Ready -> {
                 val groups = com.meucoach.core.domain.coach.ChatTurns.groupByDay(state.turns, zoneId)
-                    .filterNot { today != null && it.date == today }
                 if (groups.isEmpty()) {
                     Text(
                         text = "Nada guardado ainda. As explicações e revisões antigas aparecem aqui.",
@@ -155,7 +154,7 @@ internal fun CoachHistoryCard(
                         if (!firstGroup) McDivider(modifier = Modifier.padding(vertical = 8.dp))
                         firstGroup = false
                         Text(
-                            text = HISTORY_DATE.format(group.date),
+                            text = if (group.date == today) "Hoje" else HISTORY_DATE.format(group.date),
                             style = McTextStyles.caption,
                             color = colors.textTertiary,
                             modifier = Modifier.testTag("coach-history-day-${group.date}"),

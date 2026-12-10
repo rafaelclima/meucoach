@@ -16,7 +16,8 @@ import com.meucoach.core.domain.coach.CoachSection
 sealed interface CoachApplyWorkoutUiState {
     data object Hidden : CoachApplyWorkoutUiState
 
-    data object Loading : CoachApplyWorkoutUiState
+    /** `exchangeId` lets the card render under the question that asked for it. */
+    data class Loading(val exchangeId: String? = null) : CoachApplyWorkoutUiState
 
     data class Ready(
         val briefing: SessionBriefing,

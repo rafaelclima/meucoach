@@ -44,8 +44,12 @@ import com.meucoach.core.designsystem.theme.McTheme
 import com.meucoach.core.domain.coach.ChatTurn
 import com.meucoach.core.domain.review.WeeklyReview
 import kotlinx.coroutines.launch
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import kotlin.math.roundToInt
 
 @Composable
@@ -195,7 +199,7 @@ fun CoachScreen(
     exchanges: List<FreeExchange> = emptyList(),
     todayTurns: List<ChatTurn> = emptyList(),
     today: LocalDate? = null,
-    zoneId: java.time.ZoneId = java.time.ZoneId.systemDefault(),
+    zoneId: ZoneId = ZoneId.systemDefault(),
     runAnalysis: CoachRunAnalysisUiState = CoachRunAnalysisUiState.Hidden,
     runOffer: CoachRunAnalysisOffer? = null,
     autoAnalyzeRuns: Boolean = true,
@@ -323,22 +327,62 @@ fun CoachScreen(
                     (applyWorkout as? CoachApplyWorkoutUiState.Ready)?.inputsHash,
                 )
                 val persistedThread = filterPersistedThread(todayTurns, inFlightQuestions, hiddenHashes)
+                val visibleThread = feedTail(persistedThread)
+                val applyExchangeId = applyWorkout.exchangeIdOrNull()
+                val visibleExchanges = feedExchanges(exchanges, applyExchangeId)
+                val historyTurns = (history as? CoachHistoryState.Ready)?.turns.orEmpty()
+                val fullHistoryCount = historyTurns.size
+                val showFullHistory = historyAvailable &&
+                    (persistedThread.size > visibleThread.size || fullHistoryCount > visibleThread.size)
+                val applyInline = applyExchangeId != null &&
+                    visibleExchanges.any { it.id == applyExchangeId }
+
+                if (showFullHistory) {
+                    TextButton(
+                        onClick = { historyOpen = true },
+                        modifier = Modifier.testTag("coach-full-history"),
+                    ) {
+                        Text(
+                            text = if (fullHistoryCount > 0) {
+                                "Ver conversa completa ($fullHistoryCount)"
+                            } else {
+                                "Ver conversa completa"
+                            },
+                            color = McTheme.colors.accentText,
+                        )
+                    }
+                }
+
                 // Only the latest persisted question can be retried. Historical
                 // orphans stay as archive, not as a column of repeated buttons.
-                val orphanRetryId = (todayTurns.lastOrNull() as? ChatTurn.You)
+                val orphanRetryId = (visibleThread.lastOrNull() as? ChatTurn.You)
                     ?.takeIf { it.body !in inFlightQuestions }
                     ?.id
-                persistedThread.forEach { turn ->
+                visibleThread.forEach { turn ->
                     TodayTurnRow(
                         turn = turn,
+                        zoneId = zoneId,
                         isOrphan = turn.id == orphanRetryId,
                         onRetryOrphan = onRetryPersistedTurn,
                     )
                 }
-                exchanges.forEach { exchange ->
+                visibleExchanges.forEach { exchange ->
                     FreeExchangeRow(
                         exchange = exchange,
                         onRetryFreeAnswer = onRetryFreeAnswer,
+                        time = coachTime(exchange.createdAt, zoneId),
+                        attachment = if (exchange.id == applyExchangeId) {
+                            {
+                                CoachApplyWorkoutAttachment(
+                                    state = applyWorkout,
+                                    onToday = onNextToday,
+                                    onAnalyzeLastRun = onAnalyzeLastRun,
+                                    onRetry = onRetryApplyWorkout,
+                                )
+                            }
+                        } else {
+                            null
+                        },
                     )
                 }
                 if (!runAnalysis.isAutomaticCard()) {
@@ -350,12 +394,17 @@ fun CoachScreen(
                         onRetry = onRetryRunAnalysis,
                     )
                 }
-                CoachApplyWorkoutAttachment(
-                    state = applyWorkout,
-                    onToday = onNextToday,
-                    onAnalyzeLastRun = onAnalyzeLastRun,
-                    onRetry = onRetryApplyWorkout,
-                )
+                // Normal path: the apply card already sits under its question.
+                // The fallback keeps a legacy/edge state visible instead of
+                // dropping the deterministic briefing.
+                if (!applyInline && applyWorkout !is CoachApplyWorkoutUiState.Hidden) {
+                    CoachApplyWorkoutAttachment(
+                        state = applyWorkout,
+                        onToday = onNextToday,
+                        onAnalyzeLastRun = onAnalyzeLastRun,
+                        onRetry = onRetryApplyWorkout,
+                    )
+                }
                 if (shouldShowGuards(next, guards)) {
                     CoachGuardsCard(state = guards, onRetry = onGuardsRetry)
                 }
@@ -479,17 +528,24 @@ fun CoachScreen(
                     (showReview && reviewState is CoachReviewState.Loading) ||
                     (showProgress && progress is CoachProgressUiState.Loading)
                 if (typing) CoachTyping()
-                CoachQuickReplies(
-                    onExplain = {
-                        onEchoQuestion("Pode explicar minha semana?")
-                        onExplain()
-                        scrollTo(explainY)
-                    },
-                    onAdjust = { adjustOpen = true },
-                    onLookBack = { lookBackOpen = true },
-                    aiAvailable = consented && aiAvailable,
-                    lookBackAvailable = reviewAvailable || progressAvailable || historyAvailable,
-                )
+                val assistantBusy = applyWorkout is CoachApplyWorkoutUiState.Loading ||
+                    runAnalysis is CoachRunAnalysisUiState.Loading
+                // Chips only take space while the field is empty and the
+                // conversation is idle. The composer stays the primary action.
+                val idle = draft.isBlank() && !busy && !typing && !assistantBusy
+                if (idle) {
+                    CoachQuickReplies(
+                        onExplain = {
+                            onEchoQuestion("Pode explicar minha semana?")
+                            onExplain()
+                            scrollTo(explainY)
+                        },
+                        onAdjust = { adjustOpen = true },
+                        onLookBack = { lookBackOpen = true },
+                        aiAvailable = consented && aiAvailable,
+                        lookBackAvailable = reviewAvailable || progressAvailable || historyAvailable,
+                    )
+                }
                 if (consented) {
                     CoachComposer(
                         value = draft,
@@ -753,6 +809,7 @@ internal fun filterPersistedThread(
 internal fun TodayTurnRow(
     turn: ChatTurn,
     modifier: Modifier = Modifier,
+    zoneId: ZoneId = ZoneId.systemDefault(),
     isOrphan: Boolean = false,
     onRetryOrphan: (ChatTurn.You) -> Unit = {},
 ) {
@@ -765,6 +822,7 @@ internal fun TodayTurnRow(
                 UserBubble(
                     text = turn.body,
                     testTag = "coach-today-you",
+                    time = coachTime(turn.createdAt, zoneId),
                 )
                 if (isOrphan) {
                     Row(
@@ -800,6 +858,7 @@ internal fun TodayTurnRow(
                 testTag = "coach-today-answer",
                 provenance = turn.provenance,
                 modifier = modifier,
+                time = coachTime(turn.createdAt, zoneId),
                 attachment = if (reference.isNotEmpty()) {
                     { CoachReferenceCard(lines = reference) }
                 } else {
@@ -816,6 +875,18 @@ private fun CoachRunAnalysisUiState.isAutomaticCard(): Boolean = when (this) {
     is CoachRunAnalysisUiState.Error -> automatic
     CoachRunAnalysisUiState.Hidden -> false
 }
+
+private fun CoachApplyWorkoutUiState.exchangeIdOrNull(): String? = when (this) {
+    is CoachApplyWorkoutUiState.Loading -> exchangeId
+    is CoachApplyWorkoutUiState.Ready -> exchangeId
+    is CoachApplyWorkoutUiState.Error -> exchangeId
+    CoachApplyWorkoutUiState.Hidden -> null
+}
+
+private val COACH_TIME_FORMAT: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("HH:mm", Locale.forLanguageTag("pt-BR"))
+
+private fun coachTime(instant: Instant?, zoneId: ZoneId): String? = instant?.atZone(zoneId)?.format(COACH_TIME_FORMAT)
 
 private fun openingText(next: CoachNextUiState, hour: Int): String = when (next) {
     CoachNextUiState.Empty -> "Fechamos a semana. Descansa que segunda eu trago a próxima."

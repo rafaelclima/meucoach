@@ -9,8 +9,11 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.filterToOne
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onChildren
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -32,6 +35,7 @@ import com.meucoach.app.ui.replan.ReplanSuggestionUi
 import com.meucoach.app.ui.replan.ReplanUiState
 import com.meucoach.app.ui.replan.ReplanVersionChangeUi
 import com.meucoach.core.designsystem.theme.McTheme
+import com.meucoach.core.domain.briefing.SessionBriefing
 import com.meucoach.core.domain.coach.CoachGuard
 import com.meucoach.core.domain.coach.CoachGuardKind
 import com.meucoach.core.domain.coach.CoachNextSubject
@@ -1869,6 +1873,232 @@ class CoachScreenTest {
         assertThat(filtered.map { it.id }).containsExactly("you-old")
     }
 
+    @Test
+    fun `feed curto mostra os ultimos turnos e abre a conversa completa`() {
+        val now = java.time.Instant.parse("2026-12-01T12:00:00Z")
+        val turns = (1..4).flatMap { index ->
+            listOf(
+                com.meucoach.core.domain.coach.ChatTurn.You(
+                    "you-$index",
+                    "pergunta $index",
+                    now.plusSeconds(index * 60L),
+                ),
+                com.meucoach.core.domain.coach.ChatTurn.Coach(
+                    "answer-$index",
+                    title = "resposta $index",
+                    body = "corpo $index",
+                    bullets = emptyList(),
+                    createdAt = now.plusSeconds(index * 60L + 30),
+                    origin = com.meucoach.core.domain.coach.ChatTurn.Origin.ANSWER,
+                ),
+            )
+        }
+        setContent(
+            next = CoachNextUiState.Empty,
+            todayTurns = turns,
+            history = CoachHistoryState.Ready(turns),
+        )
+
+        compose.onNodeWithTag("coach-full-history").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("coach-full-history")
+            .assertTextContains("Ver conversa completa (8)", substring = true)
+        compose.onNodeWithText("pergunta 1").assertDoesNotExist()
+        compose.onNodeWithText("pergunta 4").performScrollTo().assertIsDisplayed()
+
+        compose.onNodeWithTag("coach-full-history").performScrollTo().performClick()
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.waitForIdle()
+        compose.onNodeWithTag("coach-history-sheet").assertIsDisplayed()
+        compose.onNodeWithTag("coach-history-you-you-1").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun `apply fica logo abaixo da pergunta que o pediu`() {
+        setContent(
+            exchanges = listOf(
+                FreeExchange("apply-1", "Como aplico o treino de hoje?", FreeAnswerUiState.Attached),
+            ),
+            applyWorkout = applyState(),
+        )
+
+        compose.onNodeWithTag("coach-exchange-apply-1").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("coach-exchange-apply-1")
+            .onChildren()
+            .filterToOne(hasTestTag("coach-apply-card"))
+            .assertExists()
+        compose.onAllNodesWithTag("coach-apply-card").assertCountEquals(1)
+    }
+
+    @Test
+    fun `apply persistido reaparece no lugar e sem segundo plano`() {
+        val now = java.time.Instant.parse("2026-12-01T12:00:00Z")
+        setContent(
+            next = CoachNextUiState.Empty,
+            todayTurns = listOf(
+                com.meucoach.core.domain.coach.ChatTurn.You(
+                    "you-apply",
+                    "Como aplico o treino de hoje?",
+                    now,
+                ),
+                com.meucoach.core.domain.coach.ChatTurn.Coach(
+                    "answer-apply",
+                    title = "Como aplicar",
+                    body = "Comece solto e feche inteiro. Bora?",
+                    bullets = emptyList(),
+                    createdAt = now.plusSeconds(30),
+                    origin = com.meucoach.core.domain.coach.ChatTurn.Origin.ANSWER,
+                    inputsHash = "apply|2026-12-02|rx-1",
+                ),
+            ),
+        )
+
+        compose.onNodeWithText("Como aplico o treino de hoje?").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Como aplicar", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onAllNodesWithTag("coach-apply-card").assertCountEquals(0)
+    }
+
+    @Test
+    fun `chips so ocupam espaco com o campo vazio e ocioso`() {
+        setContent()
+
+        compose.onNodeWithTag("coach-quick-replies").assertExists()
+        compose.onNodeWithTag("coach-composer-input").performTextInput("oi")
+        compose.onNodeWithTag("coach-quick-replies").assertDoesNotExist()
+        compose.onNodeWithTag("coach-composer-input").performTextClearance()
+        compose.onNodeWithTag("coach-quick-replies").assertExists()
+    }
+
+    @Test
+    fun `chips somem enquanto uma resposta carrega`() {
+        setContent(
+            exchanges = listOf(
+                FreeExchange("e1", "o que tem hoje?", FreeAnswerUiState.Loading),
+            ),
+        )
+
+        compose.onNodeWithTag("coach-quick-replies").assertDoesNotExist()
+    }
+
+    @Test
+    fun `feed curto e horario aparecem no tema claro`() {
+        val now = java.time.Instant.parse("2026-12-01T12:00:00Z")
+        setContent(
+            next = CoachNextUiState.Empty,
+            dark = false,
+            zoneId = java.time.ZoneId.of("UTC"),
+            todayTurns = listOf(
+                com.meucoach.core.domain.coach.ChatTurn.You("you-1", "o que tem hoje?", now),
+                com.meucoach.core.domain.coach.ChatTurn.Coach(
+                    "answer-1",
+                    title = "Fácil",
+                    body = "Só rodagem leve. Bora?",
+                    bullets = emptyList(),
+                    createdAt = now.plusSeconds(60),
+                    origin = com.meucoach.core.domain.coach.ChatTurn.Origin.ANSWER,
+                ),
+            ),
+        )
+
+        compose.onNodeWithText("12:00").assertExists()
+        compose.onNodeWithText("12:01").assertExists()
+        compose.onNodeWithTag("coach-timeline").assertIsDisplayed()
+    }
+
+    @Test
+    fun `feed tail nunca corta a pergunta da resposta`() {
+        val now = java.time.Instant.parse("2026-12-01T12:00:00Z")
+        val first = com.meucoach.core.domain.coach.ChatTurn.You("you-1", "primeira", now)
+        val firstAnswer = com.meucoach.core.domain.coach.ChatTurn.Coach(
+            "answer-1",
+            title = "uma",
+            body = "um",
+            bullets = emptyList(),
+            createdAt = now.plusSeconds(1),
+            origin = com.meucoach.core.domain.coach.ChatTurn.Origin.ANSWER,
+        )
+        val second = com.meucoach.core.domain.coach.ChatTurn.You("you-2", "segunda", now.plusSeconds(2))
+        val secondAnswer = com.meucoach.core.domain.coach.ChatTurn.Coach(
+            "answer-2",
+            title = "duas",
+            body = "dois",
+            bullets = emptyList(),
+            createdAt = now.plusSeconds(3),
+            origin = com.meucoach.core.domain.coach.ChatTurn.Origin.ANSWER,
+        )
+
+        val tail = feedTail(listOf(first, firstAnswer, second, secondAnswer), maxExchanges = 1)
+
+        assertThat(tail).containsExactly(second, secondAnswer)
+    }
+
+    @Test
+    fun `feed exchanges pin the apply card inside the short window`() {
+        val exchanges = (1..4).map { index ->
+            FreeExchange("e$index", "pergunta $index", FreeAnswerUiState.Idle)
+        }
+
+        val visible = feedExchanges(exchanges, pinnedId = "e1")
+
+        assertThat(visible.map { it.id }).containsExactly("e1", "e4")
+    }
+
+    @Test
+    fun `feed tail drops historical orphans but keeps the last one`() {
+        val now = java.time.Instant.parse("2026-12-01T12:00:00Z")
+        val oldOrphan = com.meucoach.core.domain.coach.ChatTurn.You("old", "sem resposta", now)
+        val question = com.meucoach.core.domain.coach.ChatTurn.You("you-2", "segunda", now.plusSeconds(2))
+        val answer = com.meucoach.core.domain.coach.ChatTurn.Coach(
+            "answer-2",
+            title = "duas",
+            body = "dois",
+            bullets = emptyList(),
+            createdAt = now.plusSeconds(3),
+            origin = com.meucoach.core.domain.coach.ChatTurn.Origin.ANSWER,
+        )
+        val lastOrphan = com.meucoach.core.domain.coach.ChatTurn.You("last", "ultima", now.plusSeconds(4))
+
+        val withoutOld = feedTail(listOf(oldOrphan, question, answer), maxExchanges = 3)
+        val withLast = feedTail(listOf(oldOrphan, question, answer, lastOrphan), maxExchanges = 3)
+
+        assertThat(withoutOld).containsExactly(question, answer)
+        assertThat(withLast).containsExactly(question, answer, lastOrphan)
+    }
+
+    private fun applyState(): CoachApplyWorkoutUiState.Ready {
+        val briefing = SessionBriefing(
+            date = LocalDate.of(2026, 12, 2),
+            title = "Rodagem",
+            workoutType = WorkoutType.EASY,
+            durationMin = 40,
+            targets = PrescriptionTargets(primary = TargetKind.RPE, rpe = 4),
+            rationale = "Base aeróbica para sustentar a semana.",
+            confidence = DataConfidence.MEDIUM,
+            ruleIds = listOf("R-PLAN-02"),
+            evidenceIds = listOf("EV-SEILER-2010"),
+            howToRun = "Mantenha o esforço fácil e conversável.",
+            ifHard = "Reduza e feche leve.",
+        )
+        return CoachApplyWorkoutUiState.Ready(
+            briefing = briefing,
+            reference = null,
+            facts = emptyList(),
+            narrative = CoachApplyWorkoutNarrative.Ready(
+                title = "Rode leve hoje",
+                body = "Comece solto e feche inteiro.",
+                sections = listOf(
+                    CoachSection("Como executar", "Comece solto."),
+                    CoachSection("O que observar", "Esforço fácil."),
+                    CoachSection("Se apertar", "Reduza."),
+                ),
+                factsUsed = emptyList(),
+                suggestedAction = "NONE",
+            ),
+            inputsHash = "apply|2026-12-02|rx-1",
+            question = "Como aplico o treino de hoje?",
+            exchangeId = "apply-1",
+        )
+    }
+
     private fun setContent(
         explanation: CoachExplanationState = CoachExplanationState.Unavailable,
         next: CoachNextUiState = CoachNextUiState.Hidden,
@@ -1882,6 +2112,8 @@ class CoachScreenTest {
         exchanges: List<FreeExchange> = emptyList(),
         todayTurns: List<com.meucoach.core.domain.coach.ChatTurn> = emptyList(),
         headerStatus: CoachHeaderStatus? = null,
+        dark: Boolean = true,
+        zoneId: java.time.ZoneId = java.time.ZoneId.systemDefault(),
         onSendFreeText: (String) -> Unit = {},
         onEchoQuestion: (String) -> Unit = {},
         onRetryFreeAnswer: (String) -> Unit = {},
@@ -1890,6 +2122,9 @@ class CoachScreenTest {
         runAnalysis: CoachRunAnalysisUiState = CoachRunAnalysisUiState.Hidden,
         runOffer: CoachRunAnalysisOffer? = null,
         autoAnalyzeRuns: Boolean = true,
+        applyWorkout: CoachApplyWorkoutUiState = CoachApplyWorkoutUiState.Hidden,
+        onApplyWorkout: () -> Unit = {},
+        onRetryApplyWorkout: () -> Unit = {},
         onAnalyzeRun: () -> Unit = {},
         onRetryRunAnalysis: () -> Unit = {},
         onOpenRun: (String) -> Unit = {},
@@ -1905,7 +2140,7 @@ class CoachScreenTest {
         onExplain: () -> Unit = {},
     ) {
         compose.setContent {
-            McTheme(darkTheme = true) {
+            McTheme(darkTheme = dark) {
                 CoachScreen(
                     consented = consented,
                     showConsent = false,
@@ -1929,6 +2164,7 @@ class CoachScreenTest {
                     replan = replan,
                     exchanges = exchanges,
                     todayTurns = todayTurns,
+                    zoneId = zoneId,
                     onSendFreeText = onSendFreeText,
                     onEchoQuestion = onEchoQuestion,
                     onRetryFreeAnswer = onRetryFreeAnswer,
@@ -1937,6 +2173,9 @@ class CoachScreenTest {
                     runAnalysis = runAnalysis,
                     runOffer = runOffer,
                     autoAnalyzeRuns = autoAnalyzeRuns,
+                    applyWorkout = applyWorkout,
+                    onApplyWorkout = onApplyWorkout,
+                    onRetryApplyWorkout = onRetryApplyWorkout,
                     onAnalyzeRun = onAnalyzeRun,
                     onRetryRunAnalysis = onRetryRunAnalysis,
                     onOpenRun = onOpenRun,

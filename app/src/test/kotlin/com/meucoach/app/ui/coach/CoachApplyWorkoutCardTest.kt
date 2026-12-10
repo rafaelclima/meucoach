@@ -53,8 +53,13 @@ class CoachApplyWorkoutCardTest {
 
         compose.onNodeWithTag("coach-apply-card").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Como aplicar hoje").assertIsDisplayed()
-        compose.onNodeWithText("Rodagem · 40 min").assertIsDisplayed()
+        compose.onNodeWithText("Comece solto e feche inteiro.").assertIsDisplayed()
+        compose.onNodeWithText("Rodagem · 40 min").assertDoesNotExist()
+        compose.onNodeWithTag("coach-apply-summary").assertDoesNotExist()
+        compose.onNodeWithTag("coach-apply-targets").assertDoesNotExist()
+        compose.onNodeWithTag("coach-apply-steps").assertDoesNotExist()
         compose.onNodeWithTag("coach-apply-details-toggle").performScrollTo().performClick()
+        compose.onNodeWithText("Rodagem · 40 min").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Como executar").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("O que observar").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Se apertar").performScrollTo().assertIsDisplayed()
@@ -141,7 +146,10 @@ class CoachApplyWorkoutCardTest {
         compose.onNodeWithTag("coach-apply-steps").assertDoesNotExist()
         compose.onNodeWithTag("coach-apply-reference").assertDoesNotExist()
         compose.onNodeWithTag("coach-apply-no-reference").assertDoesNotExist()
-        compose.onNodeWithText("Descanso", substring = true).assertIsDisplayed()
+        compose.onNodeWithTag("coach-apply-details-toggle").performScrollTo().performClick()
+        compose.onNodeWithText("Descanso", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("coach-apply-targets").assertDoesNotExist()
+        compose.onNodeWithTag("coach-apply-steps").assertDoesNotExist()
     }
 
     @Test

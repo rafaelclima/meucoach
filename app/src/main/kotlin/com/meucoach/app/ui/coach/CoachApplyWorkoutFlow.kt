@@ -251,13 +251,13 @@ internal const val APPLY_WORKOUT_INSTRUCTION =
         "Não crie treino, bloco, alvo ou aquecimento novo."
 
 internal const val APPLY_NO_CONSENT =
-    "Os alvos e a estrutura abaixo são do seu treino de hoje. Ative a IA para a explicação completa."
+    "Ative a IA para a explicação completa. Os alvos e a estrutura estão nos detalhes."
 
 internal const val APPLY_OFFLINE =
-    "Sem conexão agora. Os alvos e a estrutura abaixo são do seu treino de hoje."
+    "Sem conexão agora. Os alvos e a estrutura estão nos detalhes."
 
 internal const val APPLY_REJECTED =
-    "Não consegui validar a explicação. Os alvos e a estrutura abaixo são do seu treino de hoje."
+    "Não consegui validar a explicação. Os alvos e a estrutura estão nos detalhes."
 
 internal const val APPLY_SOURCE_ERROR = "Não consegui carregar o treino de hoje. Tente de novo."
 

@@ -1736,6 +1736,63 @@ class CoachViewModelTest {
     }
 
     @Test
+    fun `apply nao persiste um segundo card alem da resposta validada`(): Unit = runBlocking {
+        consent.grant()
+        plans.value = CoachPlanContext(sessionWeek(LocalDate.of(2026, 11, 2), LocalDate.of(2026, 11, 4)), "hash-s")
+        next.value = sessionNextContext(LocalDate.of(2026, 11, 4), todayPrescription = todayPrescription())
+        val prescription = todayPrescription()
+        val briefing = requireNotNull(SessionBriefingEngine().brief(prescription, SessionStatus.PLANNED))
+        todayWorkout.value = CoachTodayWorkoutData(
+            today = LocalDate.of(2026, 11, 4),
+            prescription = prescription,
+            briefing = briefing,
+            reference = null,
+            sessionStatus = SessionStatus.PLANNED,
+        )
+        val packId = com.meucoach.core.domain.coach.CoachApplyWorkoutPackBuilder.build(briefing).id
+        val api = FakeCoachApi(
+            CoachRawResponse(
+                title = "Como aplicar",
+                body = "Hoje é rodagem: comece soltinho.",
+                sections = listOf(
+                    CoachSection("Como executar", "Comece soltinho."),
+                    CoachSection("O que observar", "Mantenha o esforço fácil."),
+                    CoachSection("Se apertar", "Reduza e feche leve."),
+                ),
+                factsUsed = listOf(packId),
+            ),
+        )
+        val vm = viewModel(api)
+        vm.requestApplyWorkout()
+        val first = awaitApplyWorkout(vm)
+        assertThat(first.narrative).isInstanceOf(CoachApplyWorkoutNarrative.Ready::class.java)
+
+        vm.requestApplyWorkout()
+        withTimeout(2_000) {
+            while (
+                vm.exchanges.value.size < 2 ||
+                vm.exchanges.value.last().answer !is FreeAnswerUiState.Attached
+            ) {
+                delay(1)
+            }
+        }
+
+        val turns = memory.observeTurns().first()
+        val you = turns.filterIsInstance<ChatTurn.You>().single()
+        val answers = turns.filterIsInstance<ChatTurn.Coach>()
+            .filter { it.origin == ChatTurn.Origin.ANSWER }
+        assertThat(answers).hasSize(1)
+        assertThat(answers.single().inputsHash).isEqualTo(first.inputsHash)
+        val visibleToday = com.meucoach.core.domain.coach.ChatTurns.todayTurns(
+            turns,
+            timeProvider.currentDate(),
+            timeProvider.zoneId.value,
+        )
+        val visible = filterPersistedThread(visibleToday, setOf(you.body), setOf(first.inputsHash))
+        assertThat(visible).isEmpty()
+    }
+
+    @Test
     fun `rest day answers locally without a model call`(): Unit = runBlocking {
         consent.grant()
         plans.value = CoachPlanContext(sessionWeek(LocalDate.of(2026, 11, 2), LocalDate.of(2026, 11, 5)), "hash-s")

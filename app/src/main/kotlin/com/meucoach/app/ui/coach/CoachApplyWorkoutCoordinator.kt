@@ -57,7 +57,7 @@ internal class CoachApplyWorkoutCoordinator(
     )
 
     suspend fun analyze(parsed: FreeInputParse, exchangeId: String) {
-        _state.value = CoachApplyWorkoutUiState.Loading
+        _state.value = CoachApplyWorkoutUiState.Loading(exchangeId)
         mutex.withLock { flow.analyze(parsed, exchangeId) }
     }
 

@@ -72,7 +72,7 @@ class CoachApplyWorkoutScreenTest {
 
     @Test
     fun `card do apply aparece na thread sem duplicar a resposta persistida`() {
-        val state = applyReady()
+        val state = applyReady().copy(exchangeId = "e1")
         val duplicate = ChatTurn.Coach(
             id = "answer-apply",
             title = "Resposta antiga duplicada",
@@ -90,6 +90,7 @@ class CoachApplyWorkoutScreenTest {
             todayTurns = listOf(duplicate),
         )
 
+        compose.onNodeWithTag("coach-exchange-e1").performScrollTo().assertIsDisplayed()
         compose.onAllNodesWithTag("coach-apply-card").assertCountEquals(1)
         compose.onNodeWithText("Resposta antiga duplicada").assertDoesNotExist()
     }

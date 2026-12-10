@@ -218,7 +218,13 @@ sealed interface FreeAnswerUiState {
  * order; the legacy single-answer mirror (`freeAnswer`) stays until the
  * screen migrates. `answer == Idle` means question only (no reply follows).
  */
-data class FreeExchange(val id: String, val question: String, val answer: FreeAnswerUiState)
+data class FreeExchange(
+    val id: String,
+    val question: String,
+    val answer: FreeAnswerUiState,
+    /** Send time for the quiet chat timestamp; null on legacy/in-flight test data. */
+    val createdAt: java.time.Instant? = null,
+)
 
 @Suppress("LongParameterList", "LargeClass") // Chat/narrative/analysis/apply/replan; split later.
 @HiltViewModel
@@ -536,7 +542,7 @@ class CoachViewModel @Inject constructor(
     fun retryRunAnalysis() = runAnalysisCoordinator.retry()
 
     /** Proactive CTA “Como aplicar” on the next-today card: same flow as the typed question. */
-    fun requestApplyWorkout() = sendFreeText(APPLY_WORKOUT_QUESTION)
+    fun requestApplyWorkout() = sendFreeText(APPLY_WORKOUT_QUESTION, dedupeQuestion = true)
 
     /** Retry of the apply narrative; the deterministic briefing stays on screen. */
     fun retryApplyWorkout() = applyWorkoutCoordinator.retry(null)
@@ -569,21 +575,40 @@ class CoachViewModel @Inject constructor(
      * is loading, new sends are ignored so answers can never overwrite each
      * other (ADR 0057 item 2).
      */
-    fun sendFreeText(text: String, recordQuestion: Boolean = true) {
+    fun sendFreeText(text: String, recordQuestion: Boolean = true, dedupeQuestion: Boolean = false) {
         if (!_consented.value) return
         if (_exchanges.value.any { it.answer is FreeAnswerUiState.Loading }) return
         val parsed = FreeInputParser.parse(text, timeProvider.currentDate().dayOfWeek)
         val exchangeId = UUID.randomUUID().toString()
         _exchanges.value =
-            (_exchanges.value + FreeExchange(exchangeId, parsed.sanitized, FreeAnswerUiState.Loading))
+            (
+                _exchanges.value +
+                    FreeExchange(
+                        id = exchangeId,
+                        question = parsed.sanitized,
+                        answer = FreeAnswerUiState.Loading,
+                        createdAt = timeProvider.now(),
+                    )
+                )
                 .takeLast(MAX_EXCHANGES)
         _freeAnswer.value = FreeAnswerUiState.Loading
         viewModelScope.launch {
-            if (recordQuestion) {
+            if (recordQuestion && (!dedupeQuestion || !hasPersistedQuestion(parsed.sanitized))) {
                 recordSafely { memory.recordYouTurn(parsed.sanitized) }
             }
             route(parsed, exchangeId)
         }
+    }
+
+    /**
+     * The proactive apply CTA can be tapped again in the same day. Its answer
+     * hash is stable, so recording a second identical question would leave the
+     * previous one orphaned when the answer is replaced. Keep one question.
+     */
+    private suspend fun hasPersistedQuestion(question: String): Boolean {
+        val turns = runCatching { memory.observeTurns().first() }.getOrDefault(emptyList())
+        return ChatTurns.todayTurns(turns, timeProvider.currentDate(), timeProvider.zoneId.value)
+            .any { it is ChatTurn.You && it.body == question }
     }
 
     /**
@@ -616,7 +641,15 @@ class CoachViewModel @Inject constructor(
         if (clean.isEmpty()) return
         if (_exchanges.value.lastOrNull()?.question == clean) return
         _exchanges.value =
-            (_exchanges.value + FreeExchange(UUID.randomUUID().toString(), clean, FreeAnswerUiState.Idle))
+            (
+                _exchanges.value +
+                    FreeExchange(
+                        id = UUID.randomUUID().toString(),
+                        question = clean,
+                        answer = FreeAnswerUiState.Idle,
+                        createdAt = timeProvider.now(),
+                    )
+                )
                 .takeLast(MAX_EXCHANGES)
     }
 
@@ -907,7 +940,7 @@ class CoachViewModel @Inject constructor(
                     settle(
                         exchangeId,
                         FreeAnswerUiState.Ready(
-                            texts = CoachBubbles.split(response.body),
+                            texts = listOf(response.title) + CoachBubbles.split(response.body),
                             reference = reference,
                             provenance = response.provenance,
                         ),

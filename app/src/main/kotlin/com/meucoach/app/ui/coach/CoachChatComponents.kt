@@ -188,6 +188,7 @@ internal fun CoachBubbleSequence(
     modifier: Modifier = Modifier,
     showAvatar: Boolean = false,
     provenance: CoachProvenance? = null,
+    time: String? = null,
 ) {
     Column(
         modifier = modifier,
@@ -200,8 +201,23 @@ internal fun CoachBubbleSequence(
                 showAvatar = showAvatar,
             )
         }
+        CoachMessageTime(time)
         CoachProvenanceBadge(provenance)
     }
+}
+
+/** Quiet per-message timestamp; the date divider still carries the day. */
+@Composable
+private fun CoachMessageTime(time: String?) {
+    if (time == null) return
+    Text(
+        text = time,
+        style = MaterialTheme.typography.labelSmall,
+        color = McTheme.colors.textTertiary,
+        modifier = Modifier
+            .padding(start = 2.dp)
+            .testTag("coach-message-time"),
+    )
 }
 
 private const val MAX_VISIBLE_BUBBLES = 3
@@ -219,6 +235,7 @@ internal fun CoachCollapsibleAnswer(
     provenance: CoachProvenance?,
     modifier: Modifier = Modifier,
     maxVisible: Int = MAX_VISIBLE_BUBBLES,
+    time: String? = null,
     attachment: (@Composable () -> Unit)? = null,
 ) {
     var expanded by rememberSaveable(stateKey) { mutableStateOf(false) }
@@ -232,6 +249,7 @@ internal fun CoachCollapsibleAnswer(
             texts = visible,
             testTag = testTag,
             provenance = null,
+            time = time,
         )
         if (hasHidden) {
             TextButton(
@@ -294,7 +312,12 @@ internal fun CoachAttachment(
 }
 
 @Composable
-internal fun UserBubble(text: String, modifier: Modifier = Modifier, testTag: String = "coach-user-bubble") {
+internal fun UserBubble(
+    text: String,
+    modifier: Modifier = Modifier,
+    testTag: String = "coach-user-bubble",
+    time: String? = null,
+) {
     val colors = McTheme.colors
     Row(
         modifier = modifier
@@ -302,17 +325,20 @@ internal fun UserBubble(text: String, modifier: Modifier = Modifier, testTag: St
             .padding(start = 48.dp),
         horizontalArrangement = Arrangement.End,
     ) {
-        Surface(
-            modifier = Modifier.testTag(testTag),
-            shape = MaterialTheme.shapes.medium,
-            color = colors.accent,
-        ) {
-            Text(
-                text = text,
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.onAccent,
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-            )
+        Column(horizontalAlignment = Alignment.End) {
+            Surface(
+                modifier = Modifier.testTag(testTag),
+                shape = MaterialTheme.shapes.medium,
+                color = colors.accent,
+            ) {
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.onAccent,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                )
+            }
+            CoachMessageTime(time)
         }
     }
 }
@@ -326,14 +352,17 @@ internal fun FreeExchangeRow(
     exchange: FreeExchange,
     onRetryFreeAnswer: (String) -> Unit,
     modifier: Modifier = Modifier,
+    time: String? = null,
+    attachment: (@Composable () -> Unit)? = null,
 ) {
     Column(
-        modifier = modifier,
+        modifier = modifier.testTag("coach-exchange-${exchange.id}"),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         UserBubble(
             text = exchange.question,
             testTag = "coach-user-message",
+            time = time,
         )
         when (val answer = exchange.answer) {
             is FreeAnswerUiState.Loading -> CoachTyping(
@@ -346,6 +375,7 @@ internal fun FreeExchangeRow(
                     texts = answer.texts,
                     testTag = "coach-free-answer",
                     provenance = answer.provenance,
+                    time = time,
                     attachment = if (answer.reference.isNotEmpty()) {
                         { CoachReferenceCard(lines = answer.reference) }
                     } else {
@@ -367,7 +397,7 @@ internal fun FreeExchangeRow(
                 }
             }
 
-            FreeAnswerUiState.Attached -> Unit
+            FreeAnswerUiState.Attached -> attachment?.invoke()
 
             FreeAnswerUiState.Idle -> Unit
         }

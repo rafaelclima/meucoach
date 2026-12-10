@@ -40,7 +40,7 @@ class CoachHistoryTest {
         openHistory()
 
         compose.onNodeWithTag("coach-history-card").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Conversas anteriores").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Conversa completa").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Resumo da semana de 02/11").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Semana 1").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("3 de 4 sessões.", substring = true).performScrollTo().assertIsDisplayed()

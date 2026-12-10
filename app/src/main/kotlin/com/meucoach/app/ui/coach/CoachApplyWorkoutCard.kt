@@ -46,7 +46,7 @@ internal fun CoachApplyWorkoutAttachment(
     when (state) {
         CoachApplyWorkoutUiState.Hidden -> Unit
 
-        CoachApplyWorkoutUiState.Loading -> {
+        is CoachApplyWorkoutUiState.Loading -> {
             CoachAttachment(
                 testTag = "coach-apply-loading",
                 modifier = modifier,
@@ -128,71 +128,11 @@ internal fun CoachApplyWorkoutCard(
             color = McTheme.colors.textTertiary,
             modifier = Modifier.testTag("coach-apply-date"),
         )
-        Text(
-            text = CoachApplyWorkoutLabels.summaryLine(briefing),
-            style = MaterialTheme.typography.bodyMedium,
-            color = McTheme.colors.textSecondary,
-            modifier = Modifier.testTag("coach-apply-summary"),
-        )
 
         CoachProvenanceBadge(
             (state.narrative as? CoachApplyWorkoutNarrative.Ready)?.provenance,
         )
-        NarrativeBlock(state.narrative, onRetry, showBody = detailsExpanded)
-
-        if (!briefing.isRest && !briefing.targets.isEmpty) {
-            Text(
-                text = "ALVOS",
-                style = McTextStyles.overline,
-                color = McTheme.colors.textTertiary,
-                modifier = Modifier.padding(top = 4.dp),
-            )
-            Column(
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-                modifier = Modifier.testTag("coach-apply-targets"),
-            ) {
-                CoachApplyWorkoutLabels.targetRows(briefing.targets).forEach { (label, value) ->
-                    MetricRow(label = label, value = value)
-                }
-            }
-            Text(
-                text = CoachApplyWorkoutLabels.primaryNote(briefing.targets),
-                style = MaterialTheme.typography.bodySmall,
-                color = McTheme.colors.textTertiary,
-            )
-            Text(
-                text = "Números copiados da prescrição de hoje.",
-                style = MaterialTheme.typography.bodySmall,
-                color = McTheme.colors.textTertiary,
-            )
-        }
-
-        if (briefing.steps.isNotEmpty()) {
-            Text(
-                text = "ESTRUTURA",
-                style = McTextStyles.overline,
-                color = McTheme.colors.textTertiary,
-                modifier = Modifier.padding(top = 4.dp),
-            )
-            Column(
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-                modifier = Modifier.testTag("coach-apply-steps"),
-            ) {
-                briefing.steps.forEachIndexed { index, step ->
-                    Text(
-                        text = "${index + 1}. $step",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = McTheme.colors.textPrimary,
-                        modifier = Modifier.testTag("coach-apply-step-$index"),
-                    )
-                }
-            }
-            Text(
-                text = "Execute nesta ordem, sem tempo extra.",
-                style = MaterialTheme.typography.bodySmall,
-                color = McTheme.colors.textTertiary,
-            )
-        }
+        NarrativeBlock(state.narrative, onRetry)
 
         TextButton(
             onClick = { detailsExpanded = !detailsExpanded },
@@ -205,6 +145,67 @@ internal fun CoachApplyWorkoutCard(
         }
 
         if (detailsExpanded) {
+            Text(
+                text = CoachApplyWorkoutLabels.summaryLine(briefing),
+                style = MaterialTheme.typography.bodyMedium,
+                color = McTheme.colors.textSecondary,
+                modifier = Modifier.testTag("coach-apply-summary"),
+            )
+
+            if (!briefing.isRest && !briefing.targets.isEmpty) {
+                Text(
+                    text = "ALVOS",
+                    style = McTextStyles.overline,
+                    color = McTheme.colors.textTertiary,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    modifier = Modifier.testTag("coach-apply-targets"),
+                ) {
+                    CoachApplyWorkoutLabels.targetRows(briefing.targets).forEach { (label, value) ->
+                        MetricRow(label = label, value = value)
+                    }
+                }
+                Text(
+                    text = CoachApplyWorkoutLabels.primaryNote(briefing.targets),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = McTheme.colors.textTertiary,
+                )
+                Text(
+                    text = "Números copiados da prescrição de hoje.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = McTheme.colors.textTertiary,
+                )
+            }
+
+            if (briefing.steps.isNotEmpty()) {
+                Text(
+                    text = "ESTRUTURA",
+                    style = McTextStyles.overline,
+                    color = McTheme.colors.textTertiary,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    modifier = Modifier.testTag("coach-apply-steps"),
+                ) {
+                    briefing.steps.forEachIndexed { index, step ->
+                        Text(
+                            text = "${index + 1}. $step",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = McTheme.colors.textPrimary,
+                            modifier = Modifier.testTag("coach-apply-step-$index"),
+                        )
+                    }
+                }
+                Text(
+                    text = "Execute nesta ordem, sem tempo extra.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = McTheme.colors.textTertiary,
+                )
+            }
+
             sections.forEach { section -> SectionBlock(section) }
 
             Text(
@@ -282,7 +283,7 @@ internal fun CoachApplyWorkoutCard(
 }
 
 @Composable
-private fun NarrativeBlock(narrative: CoachApplyWorkoutNarrative, onRetry: () -> Unit, showBody: Boolean) {
+private fun NarrativeBlock(narrative: CoachApplyWorkoutNarrative, onRetry: () -> Unit) {
     when (narrative) {
         CoachApplyWorkoutNarrative.Loading -> {
             Row(
@@ -308,18 +309,15 @@ private fun NarrativeBlock(narrative: CoachApplyWorkoutNarrative, onRetry: () ->
                 verticalArrangement = Arrangement.spacedBy(4.dp),
                 modifier = Modifier.testTag("coach-apply-narrative"),
             ) {
+                // The card already has its own heading ("Como aplicar hoje");
+                // the model's title would repeat a report-style line. Show the
+                // body as the actual answer and leave targets/structure under
+                // "Ver detalhes".
                 Text(
-                    text = narrative.title,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = McTheme.colors.textPrimary,
+                    text = narrative.body.ifBlank { narrative.title },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = McTheme.colors.textSecondary,
                 )
-                if (showBody) {
-                    Text(
-                        text = narrative.body,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = McTheme.colors.textSecondary,
-                    )
-                }
             }
         }
 
