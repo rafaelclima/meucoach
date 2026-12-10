@@ -7,6 +7,7 @@ import com.meucoach.core.domain.coach.CoachFactPack
 import com.meucoach.core.domain.coach.CoachFactSensitivity
 import com.meucoach.core.domain.coach.CoachFreeAnswerPrompt
 import com.meucoach.core.domain.coach.CoachPrompt
+import com.meucoach.core.domain.coach.CoachProvenance
 import com.meucoach.core.domain.coach.CoachReviewAdherence
 import com.meucoach.core.domain.coach.CoachReviewPrompt
 import com.meucoach.core.domain.coach.CoachReviewVolume
@@ -61,7 +62,7 @@ class CoachApiTest {
         val escaped = inner.replace("\\", "\\\\").replace("\"", "\\\"")
         val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress(0), 0)
         server.createContext("/api/v1/coach/explain") { exchange ->
-            val res = """{"choices":[{"message":{"content":"$escaped"}}]}""".toByteArray()
+            val res = """{"model":"deepseek-chat","choices":[{"message":{"content":"$escaped"}}]}""".toByteArray()
             exchange.sendResponseHeaders(200, res.size.toLong())
             exchange.responseBody.use { it.write(res) }
         }
@@ -74,6 +75,8 @@ class CoachApiTest {
             val out = runBlocking { api.explain(prompt()) }
 
             assertThat(out.title).isEqualTo("Foco")
+            assertThat(out.provenance)
+                .isEqualTo(CoachProvenance(CoachProvenance.TRANSPORT_PROXY, "deepseek-chat"))
         } finally {
             server.stop(0)
         }

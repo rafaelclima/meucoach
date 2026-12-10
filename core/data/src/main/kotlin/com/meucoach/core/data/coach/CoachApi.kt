@@ -3,6 +3,7 @@ package com.meucoach.core.data.coach
 import com.meucoach.core.domain.coach.CoachFactPack
 import com.meucoach.core.domain.coach.CoachFreeAnswerPrompt
 import com.meucoach.core.domain.coach.CoachPrompt
+import com.meucoach.core.domain.coach.CoachProvenance
 import com.meucoach.core.domain.coach.CoachRawResponse
 import com.meucoach.core.domain.coach.CoachReviewAdherence
 import com.meucoach.core.domain.coach.CoachReviewIntensity
@@ -131,7 +132,11 @@ class HttpCoachApi(
                 // never read it on error and never put it in the exception/log.
                 if (code !in 200..299) throw IOException("coach upstream $code")
                 val body = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-                parse(body)
+                // Direct remote use (routing flag off) still needs provenance:
+                // the badge and chat_turns must say "Na nuvem", never blank.
+                // The upstream model name travels in the envelope; it is audit
+                // metadata, never payload.
+                parse(body).copy(provenance = proxyProvenance(body))
             } finally {
                 connection.disconnect()
             }
@@ -265,6 +270,18 @@ class HttpCoachApi(
     private fun CoachReviewIntensity.toJson(): JSONObject = JSONObject()
         .put("easyPercent", easyPercent)
         .put("sessions", sessions)
+
+    /**
+     * Cloud provenance for a direct remote answer. The model name comes from
+     * the provider envelope when present; a proxy that omits it still records
+     * `proxy` instead of leaving `chat_turns.transport` blank.
+     */
+    private fun proxyProvenance(body: String): CoachProvenance = CoachProvenance(
+        transport = CoachProvenance.TRANSPORT_PROXY,
+        model = runCatching {
+            JSONObject(body).optString("model").trim().takeIf { it.isNotEmpty() }
+        }.getOrNull(),
+    )
 
     companion object {
         /**
