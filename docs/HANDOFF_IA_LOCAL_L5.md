@@ -1,17 +1,18 @@
 # HANDOFF — IA local L5 (privacidade/polimento)
 
-**Estado:** L4.1 fechado e L5 parcial entregue em 09/12/2026 — estruturado puro
-**20/20 válidos, 0 fallback, 0 falha, 0 número inventado**, `structured.gate: true`.
-**L5 parcial:** escolha de modelo (1B/E2B), “Dados e serviços”, badge de procedência,
-`docs/PRIVACY.md` e export/delete por modelo. **Acessibilidade adiada por decisão
-do usuário 0.** Commits desta sessão: `ede68bf1` + `2a4cb4d3` (L4.1) e
-`c5a0d88a` (L5 parcial) + o commit de docs desta entrega (branch `dev`).
-**Pós-L5 (10/12/2026):** allow-list do `ASK_SESSION` corrigida para refletir a
-estrutura/rationale que o motor mostra; validador e motor intactos. Validada no
-S24U: 8/1/9 min e 6 × 20 s aceitos, `transport=proxy`, `model=deepseek-flash`.
+**Estado:** L4.1 fechado (20/20, 0 número inventado) e **L5 fechado em
+10/12/2026 sem acessibilidade**. APK com `-PcoachLocalRouting=true` validado no
+S24U com Gemma 4 E2B genérico + switch: APPLY 15,6 s, ANALYSIS 9,8 s e
+FREE_ANSWER 5,5 s no GPU, selo “No aparelho · Gemma 4 E2B” e
+`chat_turns.transport=local/model=gemma4-e2b-it`; FREE_ANSWER sem rede em 10,1 s.
+O 1B continua o default e o E2B é escolha explícita. RNF-01 reavaliado (runtime
+arm64 20,43 MB; CPU-only 17,01 MB; R8 reduziu o APK mas crashou no JNI do LiteRT
+e foi revertido). **Acessibilidade adiada por decisão do usuário 0.** A flag
+continua default off. Commits de referência: `ede68bf1`/`2a4cb4d3` (L4.1),
+`c5a0d88a` (L5 parcial), `92ca74d6` (pós-L5) + os desta sessão (branch `dev`).
 **Aparelho:** S24U; Gemma 3 1B (default) e Gemma 4 E2B genérico instalados.
-**Próxima fatia:** validar `-PcoachLocalRouting=true` em APK com E2B + switch,
-decidir o default do E2B e fechar RNF-01; acessibilidade só com novo aval.
+**Próxima fatia:** só acessibilidade (TalkBack/200% e goldens) e, se o produto
+decidir, ligar o roteamento local por padrão; nada disso sem novo aval.
 
 ---
 
@@ -43,6 +44,16 @@ decidir o default do E2B e fechar RNF-01; acessibilidade só com novo aval.
   validador e gravado em `chat_turns.transport/model`; os cards e o histórico mostram
   “No aparelho · <modelo>”/“Na nuvem”. `docs/PRIVACY.md` documenta os fluxos e o
   Data Safety. TalkBack/200% **não** foram tocados (decisão do usuário 0).
+- **L5 final — roteamento local medido (10/12/2026):** APK debug com
+  `-PcoachLocalRouting=true` e token, instalado por cima do app (dados/modelos
+  preservados); E2B genérico + switch. APPLY 15,6 s, ANALYSIS 9,8 s e
+  FREE_ANSWER 5,5 s no GPU, com `transport=local`, `model=gemma4-e2b-it` e selo
+  “No aparelho · Gemma 4 E2B”; nenhum fallback para o proxy. FREE_ANSWER com
+  Wi-Fi/dados off respondeu em 10,1 s. Bateria 100→100% (USB), 26,8→29,5 °C,
+  `MemAvailable` 3,39→3,13 GB, sem OOM. O 1B continua default; o E2B é escolha
+  explícita (`CoachModelCatalogTest`). RNF-01: runtime arm64 20,43 MB;
+  CPU-only 17,01 MB; R8 reduziu o APK total mas crashou no JNI do LiteRT
+  (`nativeCreateConversation`, `mid == null`) e foi revertido.
 - **Pós-L5 — allow-list do `ASK_SESSION`:** `CoachSessionAnswer` agora deriva
   `allowedMinutes`/`allowedPercents`/`allowedCounts`/`allowedDistancesKm` dos
   valores tipados da sessão/prescrição, de `WorkoutStructure` (aquecimento,
@@ -87,16 +98,14 @@ decidir o default do E2B e fechar RNF-01; acessibilidade só com novo aval.
 
 ## 2. O que resta
 
-1. **Flag em APK de validação:** `assembleDebug -PcoachLocalRouting=true`, com E2B
-   selecionado + switch ligado, e validação manual no S24U (o default do código/release
-   continua off até a decisão de produto).
-2. **Default do E2B:** decidir se o app baixa/recomenda o E2B automaticamente ou mantém
-   o 1B como default e o E2B como escolha explícita na tela (o picker já existe).
-3. **Acessibilidade:** TalkBack/200% e goldens de acessibilidade só com novo aval do
-   usuário 0; o restante do L5 (privacidade, badge, export/delete, escolha de modelo)
-   está entregue.
-4. **RNF-01:** reavaliar release/R8 ou CPU-only; o delta arm64 do LiteRT continua
-   acima de 15 MB (desvio registrado).
+1. **Acessibilidade:** TalkBack/200% e goldens de acessibilidade só com novo aval do
+   usuário 0. O restante do L5 (privacidade, badge, export/delete, escolha de modelo,
+   roteamento local com E2B) está entregue e medido.
+2. **Default da flag:** o código/release continua com `-PcoachLocalRouting` off; ligar
+   por padrão é decisão de produto posterior e exige repetir o gate de privacidade/UX.
+3. **RNF-01 (monitorar):** o desvio foi reavaliado e mantido: runtime arm64 20,43 MB,
+   CPU-only 17,01 MB; R8 reduz o APK total mas exige keep rules e validação no aparelho.
+   Reavaliar apenas com R8 validado, dynamic feature ou runtime menor.
 
 ## 3. Comandos
 
@@ -111,6 +120,8 @@ decidir o default do E2B e fechar RNF-01; acessibilidade só com novo aval.
 
 # aparelho (S24U conectado)
 adb install -r app/build/outputs/apk/debug/app-debug.apk
+# app normal (validação L5): Dados → Coach offline → Gemma 4 E2B + switch;
+# conferir o selo “No aparelho · Gemma 4 E2B” e chat_turns.transport/model.
 adb shell am start -W -n com.meucoach.app/com.meucoach.app.coach.probe.LiteRtEvalActivity \
   --ez run true
 # só estruturado (R01..R10 + A01..A10):
@@ -133,10 +144,12 @@ reboot só com autorização do usuário 0.
 - Sem dados reais de saúde em teste, log, eval ou relatório.
 - Sem `fallbackToDestructiveMigration`; migrações aditivas e testadas.
 - Modelo nunca no APK; download explícito e apagável; sem inferência em background.
-- Flag default off até a decisão de default do L5; a aprovação do estruturado não liga
-  a flag sozinha.
+- Flag continua default off após a validação do L5; o APK de validação foi gerado com
+  `-PcoachLocalRouting=true`, mas ligar por padrão é decisão de produto posterior.
 - **Não fazer nada de acessibilidade sem novo aval do usuário 0**; o L5 de
   privacidade/polimento segue o PRD e o aval da sessão.
+- RNF-01: desvio reavaliado e mantido; não comprimir libs nativas nem ligar R8 sem
+  keep rules e validação no aparelho.
 - Context7 antes de API nova do LiteRT-LM; S24U é a autoridade de benchmark.
 
 ## 5. Definition of Done da próxima sessão (L5)
@@ -147,49 +160,46 @@ reboot só com autorização do usuário 0.
       domínio; validador e motor intactos; testes de domínio, validador e fluxo).
 - [x] Repetir as duas perguntas do `ASK_SESSION` no S24U com o APK novo:
       8/1/9 min e 6 × 20 s aceitos, `transport=proxy`, `model=deepseek-flash`.
-- [ ] Decisão registrada sobre o default do E2B (1B continua o default; E2B é
-      escolha explícita no picker).
-- [ ] APK de validação com `-PcoachLocalRouting=true` medido no S24U (E2B + switch);
+- [x] Decisão registrada sobre o default do E2B (1B continua o default; E2B é
+      escolha explícita no picker; `CoachModelCatalogTest` fixa).
+- [x] APK de validação com `-PcoachLocalRouting=true` medido no S24U (E2B + switch);
       default do código/release continua off.
 - [ ] Acessibilidade (TalkBack/200%) só com novo aval do usuário 0.
-- [ ] RNF-01: release/R8 ou CPU-only; delta arm64 ≤ 15 MB ou desvio reavaliado.
-- [ ] `check`, `spotlessCheck`, `koverVerify`, `assembleDebug`/`assembleRelease` verdes;
+- [x] RNF-01: release/R8 e CPU-only avaliados; delta arm64 20,43 MB (CPU-only 17,01 MB),
+      desvio reavaliado e mantido; R8 revertido após crash no JNI do LiteRT.
+- [x] `check`, `spotlessCheck`, `koverVerify`, `assembleDebug`/`assembleRelease` verdes;
       release sem dependência de debug.
-- [ ] Docs atualizados (`PROGRESS.md`, `ROADMAP.md`, `PRD_IA_LOCAL.md` §10/L5,
+- [x] Docs atualizados (`PROGRESS.md`, `ROADMAP.md`, `PRD_IA_LOCAL.md` §10/L5,
       ADR 0084, `ARCHITECTURE.md`, `TESTING.md`, este handoff).
-- [ ] Nenhum dado real no diff; nenhum TODO crítico escondido.
+- [x] Nenhum dado real no diff; nenhum TODO crítico escondido.
 
 ## 6. Prompt para a próxima sessão
 
 > Você é o engenheiro do MeuCoach (Android nativo, Kotlin, local-first). Continue a IA
-> local depois do L4.1, do L5 parcial e da correção pós-L5 (branch `dev`; handoff em
-> `docs/HANDOFF_IA_LOCAL_L5.md`). Leia, nesta ordem: `AGENTS.md`,
-> `docs/HANDOFF_IA_LOCAL_L5.md`, `docs/PROGRESS.md` (sessões L4.1, L5 parcial e
-> pós-L5 de 10/12/2026), `docs/PRD_IA_LOCAL.md` §6.3/6.4/6.5/10/11,
+> local depois do L5 final (branch `dev`; handoff em `docs/HANDOFF_IA_LOCAL_L5.md`).
+> Leia, nesta ordem: `AGENTS.md`, `docs/HANDOFF_IA_LOCAL_L5.md`, `docs/PROGRESS.md`
+> (sessão L5 final de 10/12/2026), `docs/PRD_IA_LOCAL.md` §6.3/6.4/6.5/8/10/11,
 > `docs/adr/0084-ia-local-coach.md` e `docs/adr/0078-coach-read-only-data-and-open-voice.md`,
 > `app/.../ui/data/coach/{CoachOfflineScreen,CoachOfflineViewModel}.kt`,
 > `app/.../coach/{CoachModelCatalog,FileCoachModelStore}.kt`,
 > `app/.../ui/coach/CoachProvenanceBadge.kt`, `docs/PRIVACY.md` e o harness
 > `LiteRtEvalActivity`.
 >
-> Estado: o estruturado puro fechou 20/20 com 0 número inventado e
-> `structured.gate: true`; a escolha 1B/E2B, o badge de procedência e o L5 de
-> privacidade/export-delete estão entregues. A allow-list do `ASK_SESSION` foi
-> corrigida e validada no S24U em 10/12/2026: “próximo treino” e “treino de hoje”
-> aceitaram 8/1/9 min e “6 × 20 s”, com `transport=proxy` e
-> `model=deepseek-flash`, sem `free answer rejected`; o validador e o motor não
-> mudaram. A flag `-PcoachLocalRouting` continua default off e o app está
-> instalado no S24U com token.
+> Estado: L4.1 fechou 20/20 com 0 número inventado; o L5 final validou no S24U o
+> APK com `-PcoachLocalRouting=true` e Gemma 4 E2B genérico + switch (APPLY 15,6 s,
+> ANALYSIS 9,8 s, FREE_ANSWER 5,5 s no GPU; selo “No aparelho · Gemma 4 E2B”;
+> `chat_turns.transport=local/model=gemma4-e2b-it`; FREE_ANSWER sem rede em 10,1 s).
+> O 1B continua o default e o E2B é escolha explícita; RNF-01 foi reavaliado
+> (runtime arm64 20,43 MB; CPU-only 17,01 MB; R8 crashou no JNI e foi revertido).
+> A flag continua default off. **Não trate acessibilidade (TalkBack/200%) sem novo
+> aval do usuário 0.**
 >
-> Tarefa: construir `:app:assembleDebug -PcoachLocalRouting=true`, selecionar
-> E2B + switch no aparelho e validar o roteamento local (ANALYSIS/APPLY e a
-> procedência “No aparelho · <modelo>”); registrar a decisão sobre o default do
-> E2B (1B continua o default; E2B é escolha explícita no picker) e fechar
-> RNF-01 (release/R8 ou CPU-only, delta arm64 ≤ 15 MB ou desvio reavaliado).
-> **Não trate acessibilidade** (TalkBack/200%) sem novo aval do usuário 0.
-> Não refaça o picker, o badge, o eval estruturado nem a allow-list; não use
-> dados reais, não commite modelo/payload, não baixe a cobertura e não altere o
-> validador/motor. Feche com `check --no-parallel`, `spotlessCheck`,
-> `koverVerify`, `assembleDebug`/`assembleRelease`, eval/validação registrada no
-> aparelho e commits Conventional Commits. Atualize `PROGRESS.md`, `ROADMAP.md`,
-> `PRD_IA_LOCAL.md`, ADR 0084 e este handoff.
+> Tarefa: só acessibilidade quando o usuário 0 autorizar (TalkBack/200% e goldens da
+> tela Coach offline, dos estados de download e do selo) ou, se o produto decidir,
+> ligar o roteamento local por padrão e repetir o gate de privacidade/UX. Não refaça
+> picker, badge, eval estruturado nem a allow-list; não use dados reais, não commite
+> modelo/payload, não baixe a cobertura e não altere o validador/motor. Feche com
+> `check --no-parallel`, `spotlessCheck`, `koverVerify`,
+> `assembleDebug`/`assembleRelease`, validação registrada no aparelho e commits
+> Conventional Commits. Atualize `PROGRESS.md`, `ROADMAP.md`, `PRD_IA_LOCAL.md`,
+> ADR 0084 e este handoff.

@@ -1,7 +1,8 @@
 # ADR 0084 — IA local no aparelho (Coach offline)
 
-**Status:** Aceito em 09/12/2026; L4 medido, L4.1 fechado e L5 parcial entregue
-(estruturado 20/20, 0 número inventado; acessibilidade adiada; a flag continua default off).
+**Status:** Aceito em 09/12/2026; L4/L4.1 fechados e L5 fechado em 10/12/2026
+sem acessibilidade (estruturado 20/20, roteamento local com E2B medido, default
+do E2B decidido, RNF-01 reavaliado; a flag continua default off).
 **Data:** 2026-12-09
 **Escopo:** `core:domain/coach`, `core:data/coach`, `core:coach-contract`, `app/coach`, `app/ui/coach`,
 `app/ui/data`, `infra/coach-proxy` (prompts compartilhados) e o harness de eval. Sem schema novo
@@ -42,9 +43,9 @@ não pagar token por usuário, começando pelo **probe do Gemini Nano/AICore no 
 | D10 | Prompts e JSON Schema em `core:coach-contract` (JVM puro) | **implementado no L4; projeção local plana no L4.1** |
 | D11 | `factsUsed` como enum dinâmico dos IDs do turno | **provado com E2B no L4**; o 1B não sustenta o contrato e segue no proxy |
 | D12 | Validador e motor **inalterados** (ADR 0078) | manter |
-| D13 | Cache/auditoria com `transport+model+version` | **implementado no L5 parcial** (`transport`/`model` gravados e selo na UI) |
+| D13 | Cache/auditoria com `transport+model+version` | **implementado e validado no L5** (`transport`/`model` gravados e selo na UI) |
 | D14 | Sem IA local para `REPLAN_SUGGEST` | manter |
-| D15 | Badge "Respondido no aparelho (sem envio nesta resposta — verificado no L3)" | **implementado no L5 parcial** (No aparelho/Na nuvem); acessibilidade adiada |
+| D15 | Badge "Respondido no aparelho (sem envio nesta resposta — verificado no L3)" | **implementado e validado no L5** (No aparelho/Na nuvem); acessibilidade adiada |
 
 Regras de roteamento (§6.3 do PRD v0.2): `NANO` faz análise só se `countTokens ≤ limit`;
 `RUN_ANALYSIS`/`APPLY` no Nano só se couber; `REVIEW`/`REPLAN_SUGGEST` seguem no proxy;
@@ -134,6 +135,35 @@ falha local não consome tentativa do proxy; uma inferência por vez; cancela ao
   APK com a flag e a decisão de default no L5. O E2B segue como candidato
   LARGE explícito; o 1B continua o default baixável.
 
+### 4.5 Resultado L5 — roteamento local com E2B (10/12/2026)
+
+- **APK de validação:** `:app:assembleDebug -PcoachLocalRouting=true` com token,
+  instalado por cima do app (dados e modelos preservados). Gemma 4 E2B genérico
+  (2.588.147.712 B) selecionado no picker + switch ligado; o 1B segue instalado.
+- **Medição no S24U (GPU):** APPLY 15,6 s, ANALYSIS 9,8 s e FREE_ANSWER (CHAT)
+  5,5 s; `transport=local`, `model=gemma4-e2b-it` e selo “No aparelho · Gemma 4
+  E2B” nos três; nenhum fallback para o proxy. `chat_turns` gravou
+  `transport=local`/`model=gemma4-e2b-it`.
+- **Sem rede:** com Wi-Fi/dados desligados (`ping` sem rota), um FREE_ANSWER
+  local respondeu em 10,1 s com o mesmo selo.
+- **Recursos:** bateria 100→100% (USB), 26,8→29,5 °C, `MemAvailable`
+  3,39→3,13 GB, PSS 2,62 GB; sem OOM.
+- **Default:** o 1B continua o download padrão; o E2B é escolha explícita no
+  picker. `CoachModelCatalogTest` fixa a decisão. A flag continua default off.
+
+### 4.6 RNF-01 — reavaliação
+
+- **Delta nativo arm64:** 20.429.992 B (19,48 MiB): `liblitertlm_jni` 10,86 MB
+  + `libLiteRt` 5,94 MB + acelerador GPU 3,42 MB + `liblitert_jni` 0,22 MB.
+- **CPU-only:** sem `libLiteRtClGlAccelerator.so`, o runtime cai para
+  17.014.584 B; ainda acima de 15 MB e com latência pior. Não adotado.
+- **R8:** o trial com `isMinifyEnabled=true`/`isShrinkResources=true` gerou um
+  APK de 52.054.642 B (vs 110.742.312 B), mas o release crashou no JNI do
+  LiteRT (`nativeCreateConversation`, `mid == null`); revertido. Habilitar R8
+  exige keep rules e nova validação no aparelho.
+- **Decisão:** manter o runtime oficial/GPU e o desvio de RNF-01 registrado;
+  reavaliar com R8 validado, dynamic feature ou runtime menor.
+
 ## 5. Rollout (gates)
 
 - **L0 — Probe Nano:** `genai-prompt:1.0.0` só em `debugImplementation`; `checkStatus`,
@@ -153,10 +183,14 @@ falha local não consome tentativa do proxy; uma inferência por vez; cancela ao
   (`factUsed` único + 3 campos fixos), `allowedPaces`, reparo e retry de seed;
   eval estruturado 20/20, 0 número inventado; parser/validador/motor intactos.
   Flag default off; decisão de default no L5.
-- **L5 — Privacidade/polimento · parcial em 09/12/2026:** escolha entre Gemma 3 1B e
-  Gemma 4 E2B, “Dados e serviços”, badge de procedência (`local`/`proxy`) nos cards e
-  histórico, `docs/PRIVACY.md`, export/delete por modelo. **Acessibilidade
-  (TalkBack/200%) adiada por decisão do usuário 0.**
+- **L5 — Privacidade/polimento · fechado em 10/12/2026 (sem acessibilidade):**
+  escolha entre Gemma 3 1B e Gemma 4 E2B, “Dados e serviços”, badge de
+  procedência (`local`/`proxy`) nos cards e histórico, `docs/PRIVACY.md`,
+  export/delete por modelo. APK com `-PcoachLocalRouting=true` validado no
+  S24U com E2B + switch: APPLY/ANALYSIS/FREE_ANSWER locais (15,6/9,8/5,5 s),
+  selo e `chat_turns` locais, FREE_ANSWER sem rede. O 1B continua o default e
+  o E2B é escolha explícita. RNF-01 reavaliado (R8/CPU-only não fecham o delta
+  nativo). **Acessibilidade (TalkBack/200%) adiada por decisão do usuário 0.**
 
 Cada fatia: `assembleDebug` + `check` + `spotlessCheck` + `koverVerify` verdes; release sem
 dependência de debug; nenhum dado real no diff; fallback determinístico validado no aparelho.
@@ -213,6 +247,16 @@ dependência de debug; nenhum dado real no diff; fallback determinístico valida
   aceitaram 8/1/9 min e 6 × 20 s, com `transport=proxy`,
   `model=deepseek-flash`, zero `free answer rejected`; “treino de amanhã”
   caiu no copy local de descanso (sexta sem sessão), não em fallback.
+- **L5 final (10/12/2026):** APK com `-PcoachLocalRouting=true` e token,
+  instalado por cima do app; E2B genérico + switch. APPLY 15,6 s, ANALYSIS
+  9,8 s e FREE_ANSWER 5,5 s no GPU; `transport=local`, `model=gemma4-e2b-it`
+  e selo “No aparelho · Gemma 4 E2B” nos três, sem fallback para o proxy.
+  FREE_ANSWER com Wi-Fi/dados off e `ping` sem rota respondeu em 10,1 s.
+  Bateria 100→100% (USB), 26,8→29,5 °C, `MemAvailable` 3,39→3,13 GB, sem OOM.
+  Default mantido no 1B; E2B explícito no picker (`CoachModelCatalogTest`).
+  RNF-01 reavaliado: runtime arm64 20.429.992 B; CPU-only 17.014.584 B; R8
+  reduziu o APK total mas crashou no JNI do LiteRT e foi revertido. A flag
+  continua default off; acessibilidade segue adiada.
 - Auditoria: `docs/AUDITORIA_IA_LOCAL.md` — C-01..C-45 com fonte/data de acesso; T1–T10 mitigadas;
   S-claims sem fonte primária removidas da decisão.
 - Fontes primárias (acesso 09/12/2026): ML Kit GenAI + Prompt get-started + Structured Output;

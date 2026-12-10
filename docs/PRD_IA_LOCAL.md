@@ -275,7 +275,9 @@ Regras transversais:
 - Timeout local: chat 30 s; análise 120 s; Nano chat 15 s; Nano análise 60 s.
 - **ANALYSIS/APPLY no LARGE exigem `structuredAnalysis`** (modelo que passou o
   eval L4, hoje Gemma 4 E2B). Com o Gemma 3 1B instalado, os dois seguem no
-  proxy; REVIEW continua no LARGE e REPLAN nunca é local.
+  proxy; REVIEW continua no LARGE e REPLAN nunca é local. No APK de validação
+  de 10/12/2026 (E2B + switch), APPLY, ANALYSIS e FREE_ANSWER responderam com
+  `transport=local`; ver §11.
 - Uma inferência por vez (mutex); chamadas concorrentes → `BUSY` → espera/fallback.
 - Cancelar ao sair da tela (`viewModelScope` + `Engine.close()`/`Conversation.close()`).
 - Falha local **não** consome tentativa do proxy; próxima ação tenta o próximo transporte.
@@ -385,6 +387,10 @@ data class CoachModelInfo(
   **Gemma 4 E2B** (2,59 GB, Apache-2.0; também análise estruturada/APPLY), com
   tamanho, licença, status de instalação e aviso de que o E2B usa mais espaço,
   bateria e memória. A seleção é persistida; baixar um modelo não apaga o outro.
+- **Default do E2B (10/12/2026):** o Gemma 3 1B continua o download padrão; o
+  E2B é uma escolha explícita no picker, não um download automático. A medição
+  com a flag ligada (APPLY 15,6 s, ANALYSIS 9,8 s, FREE_ANSWER 5,5 s, 2,59 GB)
+  não justificou inverter o default. `CoachModelCatalogTest` fixa a decisão.
 - Nunca incluir pesos no APK; nunca usar `fallbackToDestructiveMigration`.
 
 #### Modelo escolhido no L3 (09/12/2026)
@@ -465,6 +471,17 @@ local. O 1B não sustenta o contrato estruturado (seções vazias/loops no L4).
 | RNF-08 | Nenhum dado real no CI; eval local só manual no aparelho |
 | RNF-09 | Sem `fallbackToDestructiveMigration`; migração aditiva e testada |
 | RNF-10 | Tempo de primeira inferência comunicado (“preparando o Coach local”) |
+
+- **RNF-01 reavaliado (10/12/2026):** o runtime LiteRT arm64 soma
+  **20.429.992 B** (19,48 MiB) no APK. Sem o acelerador GPU (CPU-only) ainda
+  são **17.014.584 B**, acima de 15 MB e mais lento. O trial com R8 +
+  `shrinkResources` reduziu o APK total de 110,7 MB para 52,1 MB, mas o
+  release crashou no JNI do LiteRT (`nativeCreateConversation`,
+  `mid == null`) e foi revertido; habilitar R8 exige keep rules e nova
+  validação no aparelho. Desvio mantido: o runtime oficial exige
+  `libLiteRt.so` + acelerador GPU, o modelo é download separado e o APK é
+  distribuído fora da Play. Reavaliar com keep rules/R8 validado, dynamic
+  feature ou runtime menor.
 
 ---
 
@@ -637,7 +654,7 @@ warmup 4,6 s; `totalMs` 285,0 s; bateria 75→75%, 34,2→34,9 °C,
 e `gateScope: structured`. A flag continua **default off**; o próximo
 passo é o APK de validação com E2B + switch e a decisão de default no L5.
 
-### L5 — Privacidade e polimento · **parcial em 09/12/2026 (sem acessibilidade)**
+### L5 — Privacidade e polimento · **fechado em 10/12/2026 (sem acessibilidade)**
 
 - **Entregue:** escolha de modelo (Gemma 3 1B × Gemma 4 E2B) com tamanho,
   licença, capacidade e status; apagar por modelo; entrada “Dados e serviços”
@@ -654,9 +671,19 @@ passo é o APK de validação com E2B + switch e a decisão de default no L5.
   upstream, cobrindo o caminho direto com a flag de roteamento off. Medido no
   S24U em 10/12/2026: as perguntas equivalentes do dia aceitaram 8/1/9 min e
   6 × 20 s, com `transport=proxy` e `model=deepseek-flash`.
+- **Validação final (10/12/2026):** APK com `-PcoachLocalRouting=true`, Gemma 4
+  E2B genérico + switch no S24U: APPLY 15,6 s, ANALYSIS 9,8 s e FREE_ANSWER
+  5,5 s no GPU, com selo “No aparelho · Gemma 4 E2B” e
+  `chat_turns.transport=local/model=gemma4-e2b-it`; sem fallback para o proxy.
+  Com Wi-Fi/dados desligados, um FREE_ANSWER local respondeu em 10,1 s, sem
+  rede. Bateria 100→100% (USB), temperatura 26,8→29,5 °C, `MemAvailable`
+  3,39→3,13 GB e sem OOM.
+- **Default:** o Gemma 3 1B continua o download padrão; o E2B é escolha
+  explícita no picker. `CoachModelCatalogTest` fixa a decisão.
+- **RNF-01:** R8/CPU-only avaliados (ver §8); o delta nativo arm64 continua
+  acima de 15 MB, então o desvio foi reavaliado e mantido.
 - **Pendente (acessibilidade, por decisão do usuário 0):** TalkBack/200% e
-  goldens de acessibilidade.
-- **Pendente:** validar a flag em APK com E2B + switch e decidir o default.
+  goldens de acessibilidade; só com novo aval.
 - `PROGRESS.md`, `ROADMAP.md`, `ARCHITECTURE.md`, ADR 0084.
 
 ---
@@ -710,6 +737,23 @@ passo é o APK de validação com E2B + switch e a decisão de default no L5.
 - **Conclusão:** a projeção plana + `factUsed` único + reparo resolveu as seções
   vazias, o JSON nativo e o pace; a flag continua default off até o APK de
   validação e a decisão de default no L5.
+
+### Resultado L5 — roteamento local com E2B (10/12/2026, S24U)
+
+| Fluxo | Transporte/modelo | Latência | Prova |
+|---|---|---|---|
+| APPLY | local / gemma4-e2b-it | 15,6 s | selo “No aparelho · Gemma 4 E2B”; `chat_turns.transport=local` |
+| ANALYSIS | local / gemma4-e2b-it | 9,8 s | idem |
+| FREE_ANSWER (CHAT) | local / gemma4-e2b-it | 5,5 s | idem |
+| FREE_ANSWER sem rede | local / gemma4-e2b-it | 10,1 s | Wi-Fi/dados off; `ping` sem rota |
+
+- **Modelo/backend:** Gemma 4 E2B genérico no GPU; TTFT 0,8–2,8 s; decode
+  28–33 tok/s; contexto 1.486–1.786/4.096; nenhum fallback para o proxy.
+- **Bateria/temperatura/RAM:** 100→100% (USB); 26,8→29,5 °C;
+  `MemAvailable` 3,39→3,13 GB; PSS 2,62 GB; sem OOM.
+- **Conclusão:** o roteamento local está validado no aparelho para
+  ANALYSIS/APPLY e FREE_ANSWER; a flag continua **default off** no
+  código/release, e o 1B continua o default baixável.
 
 ---
 
@@ -876,10 +920,11 @@ Consultas feitas e fontes efetivamente abertas (para o auditor refazer o caminho
 
 ## 21. Próximo passo
 
-1. **Auditoria documental** (`docs/AUDITORIA_IA_LOCAL.md`): veredito por alegação, lista de
-   correções e bloqueadores.
-2. Se a auditoria aprovar: **ADR 0084** com as decisões D1–D15 revisadas.
-3. Só então **L0** (probe no aparelho) e as fatias seguintes.
+1. **L5 fechado em 10/12/2026** (sem acessibilidade): roteamento local com E2B
+   validado no S24U, default do E2B decidido (1B) e RNF-01 reavaliado.
+2. **Acessibilidade:** TalkBack/200% e goldens só com novo aval do usuário 0.
+3. **Default da flag:** o código/release continua com `-PcoachLocalRouting` off;
+   ligar por padrão é decisão de produto posterior.
 
-Enquanto a auditoria não fechar, este PRD não autoriza dependência nova, módulo novo, migração
-ou mudança de contrato.
+O PRD não autoriza dependência nova, módulo novo, migração ou mudança de
+contrato sem ADR.

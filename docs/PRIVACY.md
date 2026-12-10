@@ -32,6 +32,10 @@ O Coach local **não envia a resposta** para lugar nenhum. O selo “No aparelho
 aparece só depois que a resposta passou pelo mesmo validador e pela procedência
 real (`local`/`proxy`) registrada em `chat_turns`.
 
+**Validado em 10/12/2026:** com Wi-Fi e dados desligados (`ping` sem rota), o
+Gemma 4 E2B respondeu a uma pergunta livre no aparelho em 10,1 s, com o selo
+“No aparelho · Gemma 4 E2B”; a resposta não passou pela rede.
+
 ## 3. Modelo local e escolha do usuário
 
 - O modelo é um download explícito, com licença e SHA-256; nunca vai no APK.

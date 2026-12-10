@@ -1,6 +1,42 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 10/12/2026 (correção pós-L5: allow-list do `ASK_SESSION` fiel à estrutura/rationale e procedência no proxy direto; validada no S24U; L4.1 20/20 e L5 parcial preservados; flag continua default off)
+**Atualizado:** 10/12/2026 (L5 final: roteamento local com E2B medido no S24U, default do E2B decidido e RNF-01 reavaliado; acessibilidade segue adiada e a flag continua default off)
+
+## Sessão 2026-12-10 (L5 final) — roteamento local com E2B, default do modelo e RNF-01
+
+**Objetivo:** validar o APK com `-PcoachLocalRouting=true` no S24U (E2B genérico + switch), conferir selo/procedência, decidir o default do E2B e fechar o RNF-01.
+
+### Concluído
+
+- **APK de validação:** `:app:assembleDebug -PcoachLocalRouting=true` com token, instalado por cima do app existente (dados e modelos preservados). Gemma 4 E2B genérico (`gemma4-e2b-it`, 2.588.147.712 B) selecionado no picker e switch “Usar o Coach offline” ligado; o 1B continua instalado e é o default do código/release.
+- **Roteamento local (S24U, GPU, E2B):** APPLY 15,6 s, ANALYSIS 9,8 s e FREE_ANSWER (CHAT) 5,5 s; `transport=local`, `model=gemma4-e2b-it` e selo “No aparelho · Gemma 4 E2B” nos três cards. Nenhum dos três caiu no proxy; `chat_turns` gravou `transport=local`/`model=gemma4-e2b-it`.
+- **Sem rede:** com Wi-Fi e dados desligados (`ping` sem rota), um FREE_ANSWER local respondeu em 10,1 s com o mesmo selo; o caminho local não depende de rede.
+- **Métricas:** bateria 100%→100% (aparelho em USB), temperatura 26,8→29,5 °C, `MemAvailable` 3,39→3,13 GB, PSS do app 2,62 GB; sem OOM e sem kill do processo do MeuCoach. A única linha de `lowmemorykiller` no logcat foi de outro PID.
+- **Default do E2B:** mantido o Gemma 3 1B como download padrão; o E2B é escolha explícita no picker (2,6 GB, mais bateria/memória) e o único com `structuredAnalysis`. `CoachModelCatalogTest` fixa o default e a ordem do catálogo; a medição não justificou inverter.
+- **RNF-01:** runtime LiteRT arm64 mede 20.429.992 B (19,48 MiB); sem o acelerador GPU (CPU-only) ainda são 17.014.584 B, acima de 15 MB e mais lento. O trial com R8 + `shrinkResources` reduziu o APK total de 110,7 MB para 52,1 MB, mas o release crashou no JNI do LiteRT (`nativeCreateConversation`, `mid == null`) e foi revertido; R8 exige keep rules e nova validação. Desvio mantido com justificativa.
+- **Gates:** `check --no-parallel`, `spotlessCheck`, `koverVerify`, `:app:assembleDebug` e `:app:assembleRelease` verdes; release final de 110.742.312 B (R8 off), sem dependência de debug.
+
+### Validação no S24U (10/12/2026)
+
+| Fluxo | Transporte/modelo | Latência | Prova |
+|---|---|---|---|
+| APPLY | local / gemma4-e2b-it | 15,6 s | selo “No aparelho · Gemma 4 E2B”; `chat_turns.transport=local` |
+| ANALYSIS | local / gemma4-e2b-it | 9,8 s | idem |
+| FREE_ANSWER (CHAT) | local / gemma4-e2b-it | 5,5 s | idem |
+| FREE_ANSWER sem rede | local / gemma4-e2b-it | 10,1 s | Wi-Fi/dados off; `ping` sem rota |
+
+- Modelo/backend: Gemma 4 E2B genérico no GPU; TTFT 0,8–2,8 s; decode 28–33 tok/s; contexto 1.486–1.786/4.096.
+- Bateria/temperatura/RAM: 100→100% (USB); 26,8→29,5 °C; `MemAvailable` 3,39→3,13 GB; sem OOM.
+
+### Pendente
+
+- **Acessibilidade:** TalkBack/200% e goldens só com novo aval do usuário 0.
+- **Default da flag:** o código/release continua com `-PcoachLocalRouting` off; ligar por padrão é decisão de produto posterior.
+
+### Próximo
+
+1. Acessibilidade só com novo aval do usuário 0.
+2. Se o produto quiser ligar o roteamento local por padrão, repetir o gate de privacidade/UX com a flag on.
 
 ## Sessão 2026-12-10 (pós-L5) — allow-list do `ASK_SESSION` fiel à estrutura da sessão
 
