@@ -76,11 +76,12 @@ object CoachModelCatalog {
     )
 
     /**
-     * LARGE-tier candidate measured in L4 (ADR 0084). Apache-2.0, 4k context
-     * on the device, generic build, 2.59 GB. The `-gpu` build of the same repo
-     * fails constrained decoding on the S24U Adreno. It is not the default
-     * until the structured eval improves; only it can attempt ANALYSIS/APPLY
-     * locally.
+     * LARGE-tier candidate measured in L4/L5 (ADR 0084). Apache-2.0, 4k
+     * context on the device, generic build, 2.59 GB. The `-gpu` build of the
+     * same repo fails constrained decoding on the S24U Adreno. The L5
+     * measurement (10/12/2026) kept the 1B as the default download; this model
+     * is an explicit choice in the picker and the only one that can attempt
+     * ANALYSIS/APPLY locally.
      */
     val Gemma4_E2B = CoachModel(
         id = "gemma4-e2b-it",

@@ -15,4 +15,14 @@ class CoachModelCatalogTest {
         assertThat(CoachModelCatalog.byId(e2b.id)).isSameAs(e2b)
         assertThat(CoachModelCatalog.default.structuredAnalysis).isFalse()
     }
+
+    @Test
+    fun `gemma 3 1b stays the default download after the l5 measurement`() {
+        assertThat(CoachModelCatalog.default).isSameAs(CoachModelCatalog.Gemma3_1B)
+        assertThat(CoachModelCatalog.default.id).isEqualTo("gemma3-1b-it-int4")
+        assertThat(CoachModelCatalog.all).containsExactly(
+            CoachModelCatalog.Gemma3_1B,
+            CoachModelCatalog.Gemma4_E2B,
+        )
+    }
 }
