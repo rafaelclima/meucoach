@@ -6,11 +6,11 @@
 `docs/PRIVACY.md` e export/delete por modelo. **Acessibilidade adiada por decisão
 do usuário 0.** Commits desta sessão: `ede68bf1` + `2a4cb4d3` (L4.1) e
 `c5a0d88a` (L5 parcial) + o commit de docs desta entrega (branch `dev`).
-**Pós-L5 (09/12/2026):** allow-list do `ASK_SESSION` corrigida para refletir a
-estrutura/rationale que o motor mostra; validador e motor intactos.
+**Pós-L5 (10/12/2026):** allow-list do `ASK_SESSION` corrigida para refletir a
+estrutura/rationale que o motor mostra; validador e motor intactos. Validada no
+S24U: 8/1/9 min e 6 × 20 s aceitos, `transport=proxy`, `model=deepseek-flash`.
 **Aparelho:** S24U; Gemma 3 1B (default) e Gemma 4 E2B genérico instalados.
-**Próxima fatia:** repetir no S24U as duas perguntas do `ASK_SESSION` com o APK
-novo; depois validar `-PcoachLocalRouting=true` em APK com E2B + switch,
+**Próxima fatia:** validar `-PcoachLocalRouting=true` em APK com E2B + switch,
 decidir o default do E2B e fechar RNF-01; acessibilidade só com novo aval.
 
 ---
@@ -52,6 +52,10 @@ decidir o default do E2B e fechar RNF-01; acessibilidade só com novo aval.
   motor/prescrição não mudaram. Regressão coberta em `CoachSessionAnswerTest`,
   `CoachFreeAnswerValidatorTest` e `CoachViewModelTest` (duas perguntas
   equivalentes, sem hash `|fallback|`).
+  Com a flag de roteamento off, o `AppModule` usa `HttpCoachApi` direto (sem
+  `RoutingCoachApi`); ele agora carimba `proxy` e lê o `model` do envelope
+  upstream, para `chat_turns.transport/model` não ficarem vazios no caminho
+  remoto. O badge e o desenho do L5 não mudaram.
 - **LiteRT/L4:** `ResponseFormat.json`, payload compacto, temperature 0, repetition/
   no-repeat, `ThinkingConfig(enableThinking = false)`, modelo real no log, métricas
   TTFT/prefill/decode/contexto. A análise plana não usa parada antecipada: no S24U o
@@ -83,10 +87,6 @@ decidir o default do E2B e fechar RNF-01; acessibilidade só com novo aval.
 
 ## 2. O que resta
 
-0. **Revalidar o `ASK_SESSION` no S24U:** com o APK desta correção, repetir
-   “qual o plano para o próximo treino?” e “qual o plano para o treino de
-   amanhã?”; conferir `adb logcat -s Coach` sem `free answer rejected` para
-   1/8/9 min e `chat_turns.transport/model` preenchidos nos turnos aceitos.
 1. **Flag em APK de validação:** `assembleDebug -PcoachLocalRouting=true`, com E2B
    selecionado + switch ligado, e validação manual no S24U (o default do código/release
    continua off até a decisão de produto).
@@ -145,8 +145,8 @@ reboot só com autorização do usuário 0.
       procedência, `docs/PRIVACY.md` e export/delete por modelo.
 - [x] Correção pós-L5 da allow-list do `ASK_SESSION` (estrutura/rationale no
       domínio; validador e motor intactos; testes de domínio, validador e fluxo).
-- [ ] Repetir as duas perguntas do `ASK_SESSION` no S24U com o APK novo e
-      conferir logcat/`chat_turns` (item 0 da seção 2).
+- [x] Repetir as duas perguntas do `ASK_SESSION` no S24U com o APK novo:
+      8/1/9 min e 6 × 20 s aceitos, `transport=proxy`, `model=deepseek-flash`.
 - [ ] Decisão registrada sobre o default do E2B (1B continua o default; E2B é
       escolha explícita no picker).
 - [ ] APK de validação com `-PcoachLocalRouting=true` medido no S24U (E2B + switch);

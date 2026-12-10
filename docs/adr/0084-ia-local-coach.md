@@ -207,6 +207,12 @@ dependência de debug; nenhum dado real no diff; fallback determinístico valida
   renderiza no rationale, fechando o falso positivo “duração não planejada”
   em 1/8/9 min. `CoachResponseValidator`, motor e prescrição intactos
   (D12); a resposta da IA continua rejeitada se citar número fora da sessão.
+  No caminho remoto direto (flag off), `HttpCoachApi` passou a carimbar
+  `proxy` + `model` do envelope upstream; o selo do L5 não foi redesenhado.
+  **Medição no S24U (10/12/2026):** “próximo treino” e “treino de hoje”
+  aceitaram 8/1/9 min e 6 × 20 s, com `transport=proxy`,
+  `model=deepseek-flash`, zero `free answer rejected`; “treino de amanhã”
+  caiu no copy local de descanso (sexta sem sessão), não em fallback.
 - Auditoria: `docs/AUDITORIA_IA_LOCAL.md` — C-01..C-45 com fonte/data de acesso; T1–T10 mitigadas;
   S-claims sem fonte primária removidas da decisão.
 - Fontes primárias (acesso 09/12/2026): ML Kit GenAI + Prompt get-started + Structured Output;

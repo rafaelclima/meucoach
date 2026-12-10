@@ -649,7 +649,11 @@ passo é o APK de validação com E2B + switch e a decisão de default no L5.
   números que o motor renderiza no título/rationale (aquecimento, repetições,
   recuperação, soltura, total semanal). O validador e o motor não foram
   alterados; uma resposta que repete “8 min”/“1 min”/“6 × 20 s” do plano deixa
-  de cair no fallback, e um número fora da estrutura continua barrado.
+  de cair no fallback, e um número fora da estrutura continua barrado. O
+  `HttpCoachApi` também passou a carimbar `proxy` + `model` do envelope
+  upstream, cobrindo o caminho direto com a flag de roteamento off. Medido no
+  S24U em 10/12/2026: as perguntas equivalentes do dia aceitaram 8/1/9 min e
+  6 × 20 s, com `transport=proxy` e `model=deepseek-flash`.
 - **Pendente (acessibilidade, por decisão do usuário 0):** TalkBack/200% e
   goldens de acessibilidade.
 - **Pendente:** validar a flag em APK com E2B + switch e decidir o default.

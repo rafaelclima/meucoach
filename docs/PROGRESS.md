@@ -1,8 +1,8 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 09/12/2026 (correção pós-L5: allow-list do `ASK_SESSION` passa a refletir a estrutura/rationale da sessão; L4.1 20/20 e L5 parcial preservados; flag continua default off)
+**Atualizado:** 10/12/2026 (correção pós-L5: allow-list do `ASK_SESSION` fiel à estrutura/rationale e procedência no proxy direto; validada no S24U; L4.1 20/20 e L5 parcial preservados; flag continua default off)
 
-## Sessão 2026-12-09 (pós-L5) — allow-list do `ASK_SESSION` fiel à estrutura da sessão
+## Sessão 2026-12-10 (pós-L5) — allow-list do `ASK_SESSION` fiel à estrutura da sessão
 
 **Objetivo:** corrigir o falso positivo em que a prosa da IA repetia um número que o próprio motor mostrava na sessão e o validador o tratava como “duração não planejada”.
 
@@ -17,12 +17,20 @@
 
 - **Domínio:** `SessionAnswer` ganhou `allowedPercents`/`allowedCounts`; `CoachSessionAnswer.planNumbers` deriva minutos, contagens, percentuais e distâncias dos valores tipados da sessão/prescrição, de `WorkoutStructure` (aquecimento, blocos, repetições, recuperação, soltura, total/restante) e do texto de título/rationale/estrutura que o motor renderiza. Datas não entram na varredura; nada fora do plano é liberado.
 - **Fluxo `ASK_SESSION`:** `CoachViewModel` passa `answer.allowedMinutes/percents/counts/distances` ao validador (antes as contagens vinham só de `planCounts`, sem a estrutura). `CoachResponseValidator` e o motor/prescrição **não** foram alterados.
-- **Testes:** `CoachSessionAnswerTest` cobre estrutura (8/1/9 min; 6 × 20 s) e rationale legado sem estrutura; `CoachFreeAnswerValidatorTest` aceita os números da estrutura e continua barrando uma duração fora dela; `CoachViewModelTest` responde às duas perguntas equivalentes com a prosa da IA (sem hash `|fallback|`).
+- **Procedência no proxy direto:** com `COACH_LOCAL_ROUTING=false` o `AppModule` entrega `HttpCoachApi` sem `RoutingCoachApi`, e os turnos aceitos ficavam com `transport`/`model` nulos. `HttpCoachApi` agora carimba `proxy` e lê o `model` do envelope upstream (metadado de auditoria, nunca payload); o selo “Na nuvem” e `chat_turns` passam a ter procedência também com a flag off.
+- **Testes:** `CoachSessionAnswerTest` cobre estrutura (8/1/9 min; 6 × 20 s) e rationale legado sem estrutura; `CoachFreeAnswerValidatorTest` aceita os números da estrutura e continua barrando uma duração fora dela; `CoachViewModelTest` responde às duas perguntas equivalentes com a prosa da IA (sem hash `|fallback|`); `CoachApiTest` cobre `proxy` + `model` no caminho HTTP direto.
 - **Gates:** `:core:domain:test` e `:app:testDebugUnitTest` verdes (testes novos incluídos); `check --no-parallel` (spotless, detekt, lint e Kover) e `spotlessCheck` verdes; `:app:assembleRelease` verde.
+
+### Validação no S24U (10/12/2026)
+
+- APK reinstalado com token, `COACH_LOCAL_ROUTING=false`, Gemma 3 1B; o Coach respondeu pelo proxy DeepSeek Flash (`deepseek-flash`).
+- Perguntas equivalentes no mesmo dia: “qual o plano para o próximo treino?” e “qual o plano para o treino de hoje?” (as duas miravam a sessão de quinta). Ambas foram aceitas; a prosa citou “aquece 8 min”, “6 × 20 s”, “1 min” e “9 min” sem `free answer rejected` no logcat.
+- `chat_turns` dos dois `COACH` aceitos: `transport=proxy`, `model=deepseek-flash`, hash `coach-free-v1|5e6a...|2026-12-10|ASK_SESSION|...` e selo “Na nuvem” na UI. Nenhum hash `|fallback|`.
+- “qual o plano para o treino de amanhã?” caiu no copy local de descanso (`...|local|SESSION|...`), sem chamada ao modelo, porque a sexta é descanso no plano vigente — não é fallback por duração. O par equivalente foi o de hoje.
 
 ### Pendente
 
-- Repetir as duas perguntas no S24U com o APK novo e conferir no logcat que não há `free answer rejected` para 1/8/9 min e que `chat_turns.transport/model` vêm preenchidos quando a IA é aceita. Nesta sessão o aparelho não apareceu em `adb devices`; a validação de host e os testes de regressão estão verdes.
+- Nada desta fatia; a próxima sessão segue com a flag `-PcoachLocalRouting=true` + E2B e o RNF-01.
 
 ## Sessão 2026-12-09 — IA local L4.1: qualidade estruturada (projeção plana, `factUsed` único e reparo)
 
