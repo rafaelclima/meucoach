@@ -31,6 +31,7 @@ import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.meucoach.app.ui.replan.LessTimeChange
 import com.meucoach.app.ui.replan.ReplanChangesSheet
@@ -57,6 +58,7 @@ fun CoachRoute(
     onOnboardingCalibration: () -> Unit = {},
     onOnboardingImport: () -> Unit = {},
     onActivityClick: (String) -> Unit = {},
+    onSettingsClick: () -> Unit = {},
 ) {
     val consented by viewModel.consented.collectAsStateWithLifecycle()
     val dismissed by viewModel.dismissed.collectAsStateWithLifecycle()
@@ -76,9 +78,15 @@ fun CoachRoute(
     val runOffer by viewModel.runOffer.collectAsStateWithLifecycle()
     val autoAnalyzeRuns by viewModel.autoAnalyzeRuns.collectAsStateWithLifecycle()
     val applyWorkout by viewModel.applyWorkout.collectAsStateWithLifecycle()
+    val headerStatus by viewModel.headerStatus.collectAsStateWithLifecycle()
+    LifecycleResumeEffect(Unit) {
+        viewModel.refreshHeaderStatus()
+        onPauseOrDispose { }
+    }
     CoachScreen(
         consented = consented,
         aiAvailable = viewModel.aiAvailable,
+        headerStatus = headerStatus,
         showConsent = !consented && !dismissed,
         explanation = explanation,
         review = review,
@@ -138,6 +146,8 @@ fun CoachRoute(
         onRetryRunAnalysis = { viewModel.retryRunAnalysis() },
         onOpenRun = onActivityClick,
         onAutoAnalyzeChange = { viewModel.setAutoAnalyzeRuns(it) },
+        onSettingsClick = onSettingsClick,
+        onRetryPersistedTurn = { viewModel.retryPersistedQuestion(it) },
     )
 }
 
@@ -146,6 +156,7 @@ fun CoachRoute(
 fun CoachScreen(
     consented: Boolean,
     aiAvailable: Boolean = true,
+    headerStatus: CoachHeaderStatus? = null,
     showConsent: Boolean,
     explanation: CoachExplanationState,
     onGrant: () -> Unit,
@@ -154,6 +165,7 @@ fun CoachScreen(
     onRetry: () -> Unit,
     onExplain: () -> Unit = {},
     onReview: () -> Unit = {},
+    onSettingsClick: () -> Unit = {},
     review: WeeklyReview? = null,
     reviewState: CoachReviewState = CoachReviewState.Unavailable,
     history: CoachHistoryState = CoachHistoryState.Hidden,
@@ -179,6 +191,7 @@ fun CoachScreen(
     onSendFreeText: (String) -> Unit = {},
     onEchoQuestion: (String) -> Unit = {},
     onRetryFreeAnswer: (String) -> Unit = {},
+    onRetryPersistedTurn: (ChatTurn.You) -> Unit = {},
     exchanges: List<FreeExchange> = emptyList(),
     todayTurns: List<ChatTurn> = emptyList(),
     today: LocalDate? = null,
@@ -239,7 +252,11 @@ fun CoachScreen(
     }
     val onboarding = next is CoachNextUiState.Onboarding
     val hour = remember { LocalTime.now().hour }
-    val status = if (consented && aiAvailable) "IA ligada" else "plano no aparelho"
+    val status = headerStatus?.label ?: if (consented && aiAvailable) {
+        "IA ligada"
+    } else {
+        "plano no aparelho"
+    }
     val reviewAvailable = consented && review != null
     val historyAvailable = consented && history != CoachHistoryState.Hidden
     val progressAvailable = progress != CoachProgressUiState.Hidden
@@ -251,15 +268,20 @@ fun CoachScreen(
             .statusBarsPadding()
             .testTag("coach-timeline"),
     ) {
+        CoachChatHeader(
+            status = status,
+            onInfoClick = { infoOpen = true },
+            onSettingsClick = onSettingsClick,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+        )
         Column(
             modifier = Modifier
                 .weight(1f)
                 .verticalScroll(feedScroll)
-                .padding(horizontal = 20.dp, vertical = 12.dp)
+                .padding(horizontal = 20.dp, vertical = 4.dp)
                 .testTag("coach-feed"),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            CoachChatHeader(status = status, onInfoClick = { infoOpen = true })
             CoachDateDivider(text = "Hoje")
             CoachBubbleSequence(
                 texts = CoachBubbles.split(openingText(next, hour)),
@@ -301,8 +323,17 @@ fun CoachScreen(
                     (applyWorkout as? CoachApplyWorkoutUiState.Ready)?.inputsHash,
                 )
                 val persistedThread = filterPersistedThread(todayTurns, inFlightQuestions, hiddenHashes)
+                // Only the latest persisted question can be retried. Historical
+                // orphans stay as archive, not as a column of repeated buttons.
+                val orphanRetryId = (todayTurns.lastOrNull() as? ChatTurn.You)
+                    ?.takeIf { it.body !in inFlightQuestions }
+                    ?.id
                 persistedThread.forEach { turn ->
-                    TodayTurnRow(turn = turn)
+                    TodayTurnRow(
+                        turn = turn,
+                        isOrphan = turn.id == orphanRetryId,
+                        onRetryOrphan = onRetryPersistedTurn,
+                    )
                 }
                 exchanges.forEach { exchange ->
                     FreeExchangeRow(
@@ -719,13 +750,37 @@ internal fun filterPersistedThread(
 }
 
 @Composable
-internal fun TodayTurnRow(turn: ChatTurn, modifier: Modifier = Modifier) {
+internal fun TodayTurnRow(
+    turn: ChatTurn,
+    modifier: Modifier = Modifier,
+    isOrphan: Boolean = false,
+    onRetryOrphan: (ChatTurn.You) -> Unit = {},
+) {
     when (turn) {
-        is ChatTurn.You -> UserBubble(
-            text = turn.body,
-            modifier = modifier,
-            testTag = "coach-today-you",
-        )
+        is ChatTurn.You -> {
+            Column(
+                modifier = modifier,
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                UserBubble(
+                    text = turn.body,
+                    testTag = "coach-today-you",
+                )
+                if (isOrphan) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        TextButton(
+                            onClick = { onRetryOrphan(turn) },
+                            modifier = Modifier.testTag("coach-orphan-retry"),
+                        ) {
+                            Text(text = "Tentar de novo", color = McTheme.colors.accentText)
+                        }
+                    }
+                }
+            }
+        }
 
         is ChatTurn.Coach -> {
             val texts = if (turn.body.isBlank() || turn.body == turn.title) {
@@ -733,25 +788,24 @@ internal fun TodayTurnRow(turn: ChatTurn, modifier: Modifier = Modifier) {
             } else {
                 listOf(turn.title) + CoachBubbles.split(turn.body)
             }
-            androidx.compose.foundation.layout.Column(
-                modifier = modifier,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                CoachBubbleSequence(
-                    texts = texts,
-                    testTag = "coach-today-answer",
-                    provenance = turn.provenance,
-                )
-                val reference = turn.bullets.filter { bullet ->
-                    bullet.startsWith("Ritmo:") ||
-                        bullet.startsWith("FC:") ||
-                        bullet.startsWith("Esforço:") ||
-                        bullet.startsWith("Zona ")
-                }
-                if (reference.isNotEmpty()) {
-                    CoachReferenceCard(lines = reference)
-                }
+            val reference = turn.bullets.filter { bullet ->
+                bullet.startsWith("Ritmo:") ||
+                    bullet.startsWith("FC:") ||
+                    bullet.startsWith("Esforço:") ||
+                    bullet.startsWith("Zona ")
             }
+            CoachCollapsibleAnswer(
+                stateKey = turn.id,
+                texts = texts,
+                testTag = "coach-today-answer",
+                provenance = turn.provenance,
+                modifier = modifier,
+                attachment = if (reference.isNotEmpty()) {
+                    { CoachReferenceCard(lines = reference) }
+                } else {
+                    null
+                },
+            )
         }
     }
 }

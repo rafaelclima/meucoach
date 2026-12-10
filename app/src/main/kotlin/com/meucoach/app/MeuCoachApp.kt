@@ -176,7 +176,9 @@ private fun MainContent() {
         currentRoute != TUTORIAL_ROUTE &&
         currentRoute != AppDestination.Profile.route &&
         !imeVisible
-    val showGear = showBottomBar && currentRoute != AppDestination.Today.route
+    val showGear = showBottomBar &&
+        currentRoute != AppDestination.Today.route &&
+        currentRoute != AppDestination.Coach.route
     val context = LocalContext.current
     val showDemoMessage: (String) -> Unit = { message ->
         Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
@@ -280,6 +282,9 @@ private fun MainContent() {
                         },
                         onActivityClick = { activityId ->
                             navController.navigate(activityDetailRoute(activityId))
+                        },
+                        onSettingsClick = {
+                            navController.navigate(AppDestination.Profile.route)
                         },
                     )
                 }

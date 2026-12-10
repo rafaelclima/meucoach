@@ -1237,6 +1237,65 @@ class CoachScreenTest {
     }
 
     @Test
+    fun `header mostra o transporte local com o modelo`() {
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                CoachScreen(
+                    consented = true,
+                    showConsent = false,
+                    headerStatus = CoachHeaderStatus(CoachTransport.LOCAL, "Gemma 4 E2B"),
+                    explanation = CoachExplanationState.Unavailable,
+                    onGrant = {},
+                    onDismiss = {},
+                    onRevoke = {},
+                    onRetry = {},
+                )
+            }
+        }
+
+        compose.onNodeWithText("No aparelho · Gemma 4 E2B").assertIsDisplayed()
+    }
+
+    @Test
+    fun `engrenagem do header abre o perfil`() {
+        var settings = 0
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                CoachScreen(
+                    consented = true,
+                    showConsent = false,
+                    explanation = CoachExplanationState.Unavailable,
+                    onGrant = {},
+                    onDismiss = {},
+                    onRevoke = {},
+                    onRetry = {},
+                    onSettingsClick = { settings++ },
+                )
+            }
+        }
+
+        compose.onNodeWithTag("coach-chat-settings").performClick()
+
+        assertThat(settings).isEqualTo(1)
+    }
+
+    @Test
+    fun `pergunta persistida sem resposta oferece tentar de novo`() {
+        val now = java.time.Instant.parse("2026-12-10T12:00:00Z")
+        var retried: com.meucoach.core.domain.coach.ChatTurn.You? = null
+        setContent(
+            todayTurns = listOf(
+                com.meucoach.core.domain.coach.ChatTurn.You("orphan-1", "o que é cadência?", now),
+            ),
+            onRetryPersistedTurn = { retried = it },
+        )
+
+        compose.onNodeWithTag("coach-orphan-retry").performScrollTo().performClick()
+
+        assertThat(retried?.id).isEqualTo("orphan-1")
+    }
+
+    @Test
     fun `sem api e sem consentimento nao convida para ligar`() {
         compose.setContent {
             McTheme(darkTheme = true) {
@@ -1822,9 +1881,12 @@ class CoachScreenTest {
         consented: Boolean = true,
         exchanges: List<FreeExchange> = emptyList(),
         todayTurns: List<com.meucoach.core.domain.coach.ChatTurn> = emptyList(),
+        headerStatus: CoachHeaderStatus? = null,
         onSendFreeText: (String) -> Unit = {},
         onEchoQuestion: (String) -> Unit = {},
         onRetryFreeAnswer: (String) -> Unit = {},
+        onRetryPersistedTurn: (com.meucoach.core.domain.coach.ChatTurn.You) -> Unit = {},
+        onSettingsClick: () -> Unit = {},
         runAnalysis: CoachRunAnalysisUiState = CoachRunAnalysisUiState.Hidden,
         runOffer: CoachRunAnalysisOffer? = null,
         autoAnalyzeRuns: Boolean = true,
@@ -1847,6 +1909,7 @@ class CoachScreenTest {
                 CoachScreen(
                     consented = consented,
                     showConsent = false,
+                    headerStatus = headerStatus,
                     explanation = explanation,
                     onGrant = {},
                     onDismiss = {},
@@ -1869,6 +1932,8 @@ class CoachScreenTest {
                     onSendFreeText = onSendFreeText,
                     onEchoQuestion = onEchoQuestion,
                     onRetryFreeAnswer = onRetryFreeAnswer,
+                    onRetryPersistedTurn = onRetryPersistedTurn,
+                    onSettingsClick = onSettingsClick,
                     runAnalysis = runAnalysis,
                     runOffer = runOffer,
                     autoAnalyzeRuns = autoAnalyzeRuns,

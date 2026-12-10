@@ -20,6 +20,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -31,6 +32,10 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -55,13 +60,17 @@ import com.meucoach.core.domain.coach.CoachSessionReference
  * sources/cards.
  */
 @Composable
-internal fun CoachChatHeader(status: String, onInfoClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun CoachChatHeader(
+    status: String,
+    onInfoClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    onSettingsClick: () -> Unit = {},
+) {
     val colors = McTheme.colors
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .testTag("coach-chat-header")
-            .semantics(mergeDescendants = true) {},
+            .testTag("coach-chat-header"),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -91,18 +100,31 @@ internal fun CoachChatHeader(status: String, onInfoClick: () -> Unit, modifier: 
                 color = colors.textSecondary,
             )
         }
-        IconButton(
-            onClick = onInfoClick,
-            modifier = Modifier
-                .padding(end = 44.dp)
-                .testTag("coach-chat-info")
-                .semantics { contentDescription = "Como funciona o Coach" },
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.Info,
-                contentDescription = null,
-                tint = colors.textSecondary,
-            )
+        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            IconButton(
+                onClick = onInfoClick,
+                modifier = Modifier
+                    .testTag("coach-chat-info")
+                    .semantics { contentDescription = "Como funciona o Coach" },
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Info,
+                    contentDescription = null,
+                    tint = colors.textSecondary,
+                )
+            }
+            IconButton(
+                onClick = onSettingsClick,
+                modifier = Modifier
+                    .testTag("coach-chat-settings")
+                    .semantics { contentDescription = "Abrir perfil" },
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Settings,
+                    contentDescription = null,
+                    tint = colors.textSecondary,
+                )
+            }
         }
     }
 }
@@ -177,6 +199,53 @@ internal fun CoachBubbleSequence(
                 testTag = testTag,
                 showAvatar = showAvatar,
             )
+        }
+        CoachProvenanceBadge(provenance)
+    }
+}
+
+private const val MAX_VISIBLE_BUBBLES = 3
+
+/**
+ * One coach answer with progressive disclosure: at most [maxVisible] bubbles
+ * stay on screen, the rest (and the optional deterministic attachment) hide
+ * behind "Ver detalhes". The provenance footer always stays visible.
+ */
+@Composable
+internal fun CoachCollapsibleAnswer(
+    stateKey: String,
+    texts: List<String>,
+    testTag: String,
+    provenance: CoachProvenance?,
+    modifier: Modifier = Modifier,
+    maxVisible: Int = MAX_VISIBLE_BUBBLES,
+    attachment: (@Composable () -> Unit)? = null,
+) {
+    var expanded by rememberSaveable(stateKey) { mutableStateOf(false) }
+    val hasHidden = texts.size > maxVisible
+    val visible = if (expanded || !hasHidden) texts else texts.take(maxVisible)
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        CoachBubbleSequence(
+            texts = visible,
+            testTag = testTag,
+            provenance = null,
+        )
+        if (hasHidden) {
+            TextButton(
+                onClick = { expanded = !expanded },
+                modifier = Modifier.testTag("$testTag-details"),
+            ) {
+                Text(
+                    text = if (expanded) "Mostrar menos" else "Ver detalhes",
+                    color = McTheme.colors.textSecondary,
+                )
+            }
+        }
+        if (expanded || !hasHidden) {
+            attachment?.invoke()
         }
         CoachProvenanceBadge(provenance)
     }
@@ -272,14 +341,17 @@ internal fun FreeExchangeRow(
             )
 
             is FreeAnswerUiState.Ready -> {
-                CoachBubbleSequence(
+                CoachCollapsibleAnswer(
+                    stateKey = exchange.id,
                     texts = answer.texts,
                     testTag = "coach-free-answer",
                     provenance = answer.provenance,
+                    attachment = if (answer.reference.isNotEmpty()) {
+                        { CoachReferenceCard(lines = answer.reference) }
+                    } else {
+                        null
+                    },
                 )
-                if (answer.reference.isNotEmpty()) {
-                    CoachReferenceCard(lines = answer.reference)
-                }
             }
 
             is FreeAnswerUiState.Fallback -> {

@@ -2,7 +2,9 @@
 
 **Status:** Aceito em 09/12/2026; L4/L4.1 fechados e L5 fechado em 10/12/2026
 sem acessibilidade (estruturado 20/20, roteamento local com E2B medido, default
-do E2B decidido, RNF-01 reavaliado; a flag continua default off).
+do E2B decidido, RNF-01 reavaliado). **L5.1 (10/12/2026):** roteamento local
+por padrão — modelo instalado + switch → aparelho; sem modelo → proxy/determinístico;
+`-PcoachLocalRouting=false` é kill switch.
 **Data:** 2026-12-09
 **Escopo:** `core:domain/coach`, `core:data/coach`, `core:coach-contract`, `app/coach`, `app/ui/coach`,
 `app/ui/data`, `infra/coach-proxy` (prompts compartilhados) e o harness de eval. Sem schema novo
@@ -149,7 +151,8 @@ falha local não consome tentativa do proxy; uma inferência por vez; cancela ao
 - **Recursos:** bateria 100→100% (USB), 26,8→29,5 °C, `MemAvailable`
   3,39→3,13 GB, PSS 2,62 GB; sem OOM.
 - **Default:** o 1B continua o download padrão; o E2B é escolha explícita no
-  picker. `CoachModelCatalogTest` fixa a decisão. A flag continua default off.
+  picker. `CoachModelCatalogTest` fixa a decisão. À época, a flag ainda era
+  default off; a L5.1 a tornou default on (ver 4.7).
 
 ### 4.6 RNF-01 — reavaliação
 
@@ -163,6 +166,22 @@ falha local não consome tentativa do proxy; uma inferência por vez; cancela ao
   exige keep rules e nova validação no aparelho.
 - **Decisão:** manter o runtime oficial/GPU e o desvio de RNF-01 registrado;
   reavaliar com R8 validado, dynamic feature ou runtime menor.
+
+### 4.7 Decisão de produto — roteamento local por padrão (10/12/2026)
+
+- **Regra:** modelo instalado + switch ligado → tenta o aparelho primeiro;
+  sem modelo → proxy/determinístico. O token continua opcional e só habilita
+  o fallback de nuvem.
+- **Build:** `COACH_LOCAL_ROUTING` default `true`; `-PcoachLocalRouting=false`
+  é o kill switch de emergência. `install.sh` passa `-PcoachLocalRouting` com
+  default `true`, aceita `COACH_LOCAL_ROUTING=false` e valida o valor.
+- **Runtime:** `AppModule` cria o `RoutingCoachApi` no default; o
+  `CoachTierPolicy`/`DeviceCoachCapabilitySource` decide `OFF` (sem modelo,
+  sem switch ou aparelho incompatível) e o roteamento cai no proxy.
+  `REPLAN_SUGGEST` continua sempre remoto; ANALYSIS/APPLY locais continuam
+  exigindo LARGE + `structuredAnalysis` (E2B).
+- **Validação:** `:app:assembleDebug` verde; `RoutingCoachApiTest` e
+  `CoachTierPolicyTest` verdes; APK debug com a flag `true` instalado no S24U.
 
 ## 5. Rollout (gates)
 

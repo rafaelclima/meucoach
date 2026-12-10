@@ -5,7 +5,9 @@
 estruturada, projeção plana e eval 30+30/20 no S24U). O estruturado puro (ANALYSIS+APPLY)
 fechou **20/20, 0 número inventado**. O L5 parcial entregou escolha de modelo, “Dados e
 serviços”, badge de procedência e privacidade; acessibilidade segue adiada por decisão do
-usuário 0. A flag continua default off até o APK de validação e a decisão de default.
+usuário 0. **L5.1 (10/12/2026):** a flag virou default on — modelo instalado +
+switch → local primeiro; sem modelo → proxy/determinístico. `-PcoachLocalRouting=false`
+fica como kill switch e o token continua opcional para o fallback de nuvem.
 **Auditoria:** `docs/AUDITORIA_IA_LOCAL.md` — ledger de alegações (M/P/S/I), tensões,
 experimentos de falsificação e critérios de veredito.
 **Escopo:** `core:model`, `core:domain`, `core:data`, `core:coach-contract`, `app/coach`,
@@ -923,8 +925,10 @@ Consultas feitas e fontes efetivamente abertas (para o auditor refazer o caminho
 1. **L5 fechado em 10/12/2026** (sem acessibilidade): roteamento local com E2B
    validado no S24U, default do E2B decidido (1B) e RNF-01 reavaliado.
 2. **Acessibilidade:** TalkBack/200% e goldens só com novo aval do usuário 0.
-3. **Default da flag:** o código/release continua com `-PcoachLocalRouting` off;
-   ligar por padrão é decisão de produto posterior.
+3. **Default da flag (decidido em 10/12/2026):** `-PcoachLocalRouting` passa a
+   default on; modelo instalado + switch → local primeiro, sem modelo →
+   proxy/determinístico. `-PcoachLocalRouting=false` é o kill switch e o token
+   continua opcional para o fallback de nuvem.
 
 O PRD não autoriza dependência nova, módulo novo, migração ou mudança de
 contrato sem ADR.

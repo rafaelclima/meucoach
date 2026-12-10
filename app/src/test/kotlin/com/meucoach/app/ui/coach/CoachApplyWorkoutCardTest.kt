@@ -54,9 +54,10 @@ class CoachApplyWorkoutCardTest {
         compose.onNodeWithTag("coach-apply-card").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Como aplicar hoje").assertIsDisplayed()
         compose.onNodeWithText("Rodagem · 40 min").assertIsDisplayed()
-        compose.onNodeWithText("Como executar").assertIsDisplayed()
-        compose.onNodeWithText("O que observar").assertIsDisplayed()
-        compose.onNodeWithText("Se apertar").assertIsDisplayed()
+        compose.onNodeWithTag("coach-apply-details-toggle").performScrollTo().performClick()
+        compose.onNodeWithText("Como executar").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("O que observar").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Se apertar").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("ALVOS").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("ESTRUTURA").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Aqueça 10 min em ritmo leve.", substring = true).assertIsDisplayed()
@@ -93,7 +94,8 @@ class CoachApplyWorkoutCardTest {
 
         compose.onNodeWithTag("coach-apply-card").assertIsDisplayed()
         compose.onNodeWithTag("coach-apply-narrative-loading").assertIsDisplayed()
-        compose.onNodeWithText("Como executar").assertIsDisplayed()
+        compose.onNodeWithTag("coach-apply-details-toggle").performScrollTo().performClick()
+        compose.onNodeWithText("Como executar").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("esforço fácil", substring = true).assertIsDisplayed()
     }
 
@@ -108,7 +110,8 @@ class CoachApplyWorkoutCardTest {
         )
 
         compose.onNodeWithTag("coach-apply-narrative-fallback").assertIsDisplayed()
-        compose.onNodeWithText("esforço fácil", substring = true).assertIsDisplayed()
+        compose.onNodeWithTag("coach-apply-details-toggle").performScrollTo().performClick()
+        compose.onNodeWithText("esforço fácil", substring = true).performScrollTo().assertIsDisplayed()
         compose.onNodeWithTag("coach-apply-retry").performScrollTo().performClick()
 
         assertThat(retries).isEqualTo(1)
@@ -145,6 +148,7 @@ class CoachApplyWorkoutCardTest {
     fun `sem referencia declara a ausencia`() {
         setContent(state = readyState().copy(reference = null))
 
+        compose.onNodeWithTag("coach-apply-details-toggle").performScrollTo().performClick()
         compose.onNodeWithTag("coach-apply-no-reference").performScrollTo().assertIsDisplayed()
         compose.onNodeWithTag("coach-apply-reference").assertDoesNotExist()
     }

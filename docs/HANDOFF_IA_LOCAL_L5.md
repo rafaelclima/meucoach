@@ -7,12 +7,14 @@ FREE_ANSWER 5,5 s no GPU, selo “No aparelho · Gemma 4 E2B” e
 `chat_turns.transport=local/model=gemma4-e2b-it`; FREE_ANSWER sem rede em 10,1 s.
 O 1B continua o default e o E2B é escolha explícita. RNF-01 reavaliado (runtime
 arm64 20,43 MB; CPU-only 17,01 MB; R8 reduziu o APK mas crashou no JNI do LiteRT
-e foi revertido). **Acessibilidade adiada por decisão do usuário 0.** A flag
-continua default off. Commits de referência: `ede68bf1`/`2a4cb4d3` (L4.1),
+e foi revertido). **Acessibilidade adiada por decisão do usuário 0.** Na L5.1
+(10/12/2026) a flag virou **default on**: modelo instalado + switch → local
+primeiro; sem modelo → proxy/determinístico; `-PcoachLocalRouting=false` é kill
+switch. Commits de referência: `ede68bf1`/`2a4cb4d3` (L4.1),
 `c5a0d88a` (L5 parcial), `92ca74d6` (pós-L5) + os desta sessão (branch `dev`).
 **Aparelho:** S24U; Gemma 3 1B (default) e Gemma 4 E2B genérico instalados.
-**Próxima fatia:** só acessibilidade (TalkBack/200% e goldens) e, se o produto
-decidir, ligar o roteamento local por padrão; nada disso sem novo aval.
+**Próxima fatia:** acessibilidade (TalkBack/200% e goldens), que exige novo aval;
+o roteamento local por padrão foi decidido e implementado na L5.1.
 
 ---
 
@@ -79,7 +81,7 @@ decidir, ligar o roteamento local por padrão; nada disso sem novo aval.
   Adreno com `Cannot convert non-bitmap LogitMask to Bitmap`; use o genérico.
 - **Roteamento:** ANALYSIS/APPLY locais exigem LARGE + `structuredAnalysis`;
   com 1B vão para o proxy. REVIEW no LARGE; REPLAN sempre remoto.
-  Flag `-PcoachLocalRouting` continua **default off**.
+  Flag `-PcoachLocalRouting` **default on** desde a L5.1; `false` é kill switch.
 - **Eval reutilizável:** `CoachF1dEvalSuite`/`CoachF2dEvalSuite` em `src/debug`
   com `CoachApi` injetado; testes JVM em `src/testDebug`; harness on-device
   `LiteRtEvalActivity` (opt-in por extra `run=true`). Relatórios em
@@ -101,8 +103,9 @@ decidir, ligar o roteamento local por padrão; nada disso sem novo aval.
 1. **Acessibilidade:** TalkBack/200% e goldens de acessibilidade só com novo aval do
    usuário 0. O restante do L5 (privacidade, badge, export/delete, escolha de modelo,
    roteamento local com E2B) está entregue e medido.
-2. **Default da flag:** o código/release continua com `-PcoachLocalRouting` off; ligar
-   por padrão é decisão de produto posterior e exige repetir o gate de privacidade/UX.
+2. **Default da flag (resolvido na L5.1):** `-PcoachLocalRouting` default on;
+   modelo instalado + switch → local primeiro, sem modelo → proxy/determinístico.
+   `false` é kill switch e o token continua opcional para o fallback de nuvem.
 3. **RNF-01 (monitorar):** o desvio foi reavaliado e mantido: runtime arm64 20,43 MB,
    CPU-only 17,01 MB; R8 reduz o APK total mas exige keep rules e validação no aparelho.
    Reavaliar apenas com R8 validado, dynamic feature ou runtime menor.
@@ -144,8 +147,8 @@ reboot só com autorização do usuário 0.
 - Sem dados reais de saúde em teste, log, eval ou relatório.
 - Sem `fallbackToDestructiveMigration`; migrações aditivas e testadas.
 - Modelo nunca no APK; download explícito e apagável; sem inferência em background.
-- Flag continua default off após a validação do L5; o APK de validação foi gerado com
-  `-PcoachLocalRouting=true`, mas ligar por padrão é decisão de produto posterior.
+- Flag default on desde a L5.1 (modelo + switch → local); `-PcoachLocalRouting=false`
+  é o kill switch e o token continua opcional para o fallback de nuvem.
 - **Não fazer nada de acessibilidade sem novo aval do usuário 0**; o L5 de
   privacidade/polimento segue o PRD e o aval da sessão.
 - RNF-01: desvio reavaliado e mantido; não comprimir libs nativas nem ligar R8 sem
@@ -163,7 +166,8 @@ reboot só com autorização do usuário 0.
 - [x] Decisão registrada sobre o default do E2B (1B continua o default; E2B é
       escolha explícita no picker; `CoachModelCatalogTest` fixa).
 - [x] APK de validação com `-PcoachLocalRouting=true` medido no S24U (E2B + switch);
-      default do código/release continua off.
+      a L5.1 (10/12/2026) tornou o default on (modelo + switch → local;
+      `-PcoachLocalRouting=false` é kill switch).
 - [ ] Acessibilidade (TalkBack/200%) só com novo aval do usuário 0.
 - [x] RNF-01: release/R8 e CPU-only avaliados; delta arm64 20,43 MB (CPU-only 17,01 MB),
       desvio reavaliado e mantido; R8 revertido após crash no JNI do LiteRT.
@@ -191,14 +195,14 @@ reboot só com autorização do usuário 0.
 > `chat_turns.transport=local/model=gemma4-e2b-it`; FREE_ANSWER sem rede em 10,1 s).
 > O 1B continua o default e o E2B é escolha explícita; RNF-01 foi reavaliado
 > (runtime arm64 20,43 MB; CPU-only 17,01 MB; R8 crashou no JNI e foi revertido).
-> A flag continua default off. **Não trate acessibilidade (TalkBack/200%) sem novo
-> aval do usuário 0.**
+> A flag é default on desde a L5.1 (modelo + switch → local; `false` é kill
+> switch). **Não trate acessibilidade (TalkBack/200%) sem novo aval do usuário 0.**
 >
 > Tarefa: só acessibilidade quando o usuário 0 autorizar (TalkBack/200% e goldens da
-> tela Coach offline, dos estados de download e do selo) ou, se o produto decidir,
-> ligar o roteamento local por padrão e repetir o gate de privacidade/UX. Não refaça
-> picker, badge, eval estruturado nem a allow-list; não use dados reais, não commite
-> modelo/payload, não baixe a cobertura e não altere o validador/motor. Feche com
+> tela Coach offline, dos estados de download e do selo). O roteamento local por
+> padrão já foi decidido e implementado na L5.1. Não refaça picker, badge, eval
+> estruturado nem a allow-list; não use dados reais, não commite modelo/payload,
+> não baixe a cobertura e não altere o validador/motor. Feche com
 > `check --no-parallel`, `spotlessCheck`, `koverVerify`,
 > `assembleDebug`/`assembleRelease`, validação registrada no aparelho e commits
 > Conventional Commits. Atualize `PROGRESS.md`, `ROADMAP.md`, `PRD_IA_LOCAL.md`,

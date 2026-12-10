@@ -105,6 +105,7 @@ internal fun CoachApplyWorkoutCard(
 ) {
     val briefing = state.briefing
     var dataUsedExpanded by rememberSaveable(state.inputsHash) { mutableStateOf(false) }
+    var detailsExpanded by rememberSaveable(state.inputsHash) { mutableStateOf(false) }
     val sections = (state.narrative as? CoachApplyWorkoutNarrative.Ready)
         ?.sections
         ?.takeIf { it.isNotEmpty() }
@@ -134,11 +135,10 @@ internal fun CoachApplyWorkoutCard(
             modifier = Modifier.testTag("coach-apply-summary"),
         )
 
-        NarrativeBlock(state.narrative, onRetry)
         CoachProvenanceBadge(
             (state.narrative as? CoachApplyWorkoutNarrative.Ready)?.provenance,
         )
-        sections.forEach { section -> SectionBlock(section) }
+        NarrativeBlock(state.narrative, onRetry, showBody = detailsExpanded)
 
         if (!briefing.isRest && !briefing.targets.isEmpty) {
             Text(
@@ -194,60 +194,74 @@ internal fun CoachApplyWorkoutCard(
             )
         }
 
-        Text(
-            text = "MOTIVO DO DIA",
-            style = McTextStyles.overline,
-            color = McTheme.colors.textTertiary,
-            modifier = Modifier.padding(top = 4.dp),
-        )
-        Text(
-            text = briefing.rationale,
-            style = MaterialTheme.typography.bodyMedium,
-            color = McTheme.colors.textSecondary,
-            modifier = Modifier.testTag("coach-apply-rationale"),
-        )
-        Text(
-            text = CoachApplyWorkoutLabels.confidenceLine(briefing.confidence),
-            style = MaterialTheme.typography.bodySmall,
-            color = McTheme.colors.textTertiary,
-            modifier = Modifier.testTag("coach-apply-confidence"),
-        )
-
-        if (!briefing.isRest) {
-            val reference = state.reference
+        TextButton(
+            onClick = { detailsExpanded = !detailsExpanded },
+            modifier = Modifier.testTag("coach-apply-details-toggle"),
+        ) {
             Text(
-                text = "REFERÊNCIA",
+                text = if (detailsExpanded) "Mostrar menos" else "Ver detalhes",
+                color = McTheme.colors.textSecondary,
+            )
+        }
+
+        if (detailsExpanded) {
+            sections.forEach { section -> SectionBlock(section) }
+
+            Text(
+                text = "MOTIVO DO DIA",
                 style = McTextStyles.overline,
                 color = McTheme.colors.textTertiary,
                 modifier = Modifier.padding(top = 4.dp),
             )
-            if (reference != null) {
-                Text(
-                    text = CoachApplyWorkoutLabels.referenceLine(reference),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = McTheme.colors.textSecondary,
-                    modifier = Modifier.testTag("coach-apply-reference"),
-                )
-                Text(
-                    text = "Última corrida do mesmo tipo: executado, não é alvo.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = McTheme.colors.textTertiary,
-                )
-            } else {
-                Text(
-                    text = "Sem referência recente do mesmo tipo.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = McTheme.colors.textSecondary,
-                    modifier = Modifier.testTag("coach-apply-no-reference"),
-                )
-            }
-        }
+            Text(
+                text = briefing.rationale,
+                style = MaterialTheme.typography.bodyMedium,
+                color = McTheme.colors.textSecondary,
+                modifier = Modifier.testTag("coach-apply-rationale"),
+            )
+            Text(
+                text = CoachApplyWorkoutLabels.confidenceLine(briefing.confidence),
+                style = MaterialTheme.typography.bodySmall,
+                color = McTheme.colors.textTertiary,
+                modifier = Modifier.testTag("coach-apply-confidence"),
+            )
 
-        DataUsedBlock(
-            facts = usedFacts,
-            expanded = dataUsedExpanded,
-            onToggle = { dataUsedExpanded = !dataUsedExpanded },
-        )
+            if (!briefing.isRest) {
+                val reference = state.reference
+                Text(
+                    text = "REFERÊNCIA",
+                    style = McTextStyles.overline,
+                    color = McTheme.colors.textTertiary,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+                if (reference != null) {
+                    Text(
+                        text = CoachApplyWorkoutLabels.referenceLine(reference),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = McTheme.colors.textSecondary,
+                        modifier = Modifier.testTag("coach-apply-reference"),
+                    )
+                    Text(
+                        text = "Última corrida do mesmo tipo: executado, não é alvo.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = McTheme.colors.textTertiary,
+                    )
+                } else {
+                    Text(
+                        text = "Sem referência recente do mesmo tipo.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = McTheme.colors.textSecondary,
+                        modifier = Modifier.testTag("coach-apply-no-reference"),
+                    )
+                }
+            }
+
+            DataUsedBlock(
+                facts = usedFacts,
+                expanded = dataUsedExpanded,
+                onToggle = { dataUsedExpanded = !dataUsedExpanded },
+            )
+        }
 
         McDivider(modifier = Modifier.padding(vertical = 4.dp))
         McSecondaryButton(
@@ -268,7 +282,7 @@ internal fun CoachApplyWorkoutCard(
 }
 
 @Composable
-private fun NarrativeBlock(narrative: CoachApplyWorkoutNarrative, onRetry: () -> Unit) {
+private fun NarrativeBlock(narrative: CoachApplyWorkoutNarrative, onRetry: () -> Unit, showBody: Boolean) {
     when (narrative) {
         CoachApplyWorkoutNarrative.Loading -> {
             Row(
@@ -299,11 +313,13 @@ private fun NarrativeBlock(narrative: CoachApplyWorkoutNarrative, onRetry: () ->
                     style = MaterialTheme.typography.titleSmall,
                     color = McTheme.colors.textPrimary,
                 )
-                Text(
-                    text = narrative.body,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = McTheme.colors.textSecondary,
-                )
+                if (showBody) {
+                    Text(
+                        text = narrative.body,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = McTheme.colors.textSecondary,
+                    )
+                }
             }
         }
 

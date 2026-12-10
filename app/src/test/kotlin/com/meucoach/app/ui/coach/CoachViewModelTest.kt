@@ -36,7 +36,10 @@ import com.meucoach.app.replan.ReplanSuggestionStore
 import com.meucoach.app.time.FakeTimeProvider
 import com.meucoach.app.time.TimeProvider
 import com.meucoach.app.ui.replan.LessTimeChange
+import com.meucoach.core.data.coach.CoachCapabilitySource
+import com.meucoach.core.data.coach.CoachDeviceCapability
 import com.meucoach.core.data.coach.CoachMemoryRepository
+import com.meucoach.core.data.coach.CoachRuntimeTier
 import com.meucoach.core.data.coach.DisabledCoachApi
 import com.meucoach.core.data.coach.FakeCoachApi
 import com.meucoach.core.data.db.MeuCoachDatabase
@@ -251,6 +254,16 @@ class CoachViewModelTest {
     private fun viewModel(
         api: com.meucoach.core.data.coach.CoachApi,
         viewTimeProvider: TimeProvider = timeProvider,
+        capability: CoachDeviceCapability = CoachDeviceCapability(
+            tier = CoachRuntimeTier.OFF,
+            totalRamBytes = 11_350_000_000L,
+            freeStorageBytes = 53_000_000_000L,
+            isArm64 = true,
+            isLowRamDevice = false,
+            nanoStatus = null,
+            modelId = null,
+            modelBytes = null,
+        ),
     ): CoachViewModel {
         val appScope = CoroutineScope(dispatcher)
         appScopes += appScope
@@ -283,6 +296,9 @@ class CoachViewModelTest {
                 },
             ),
             api = api,
+            capabilitySource = object : CoachCapabilitySource {
+                override suspend fun evaluate() = capability
+            },
             memory = memory,
             timeProvider = viewTimeProvider,
             appScope = appScope,
@@ -2561,6 +2577,48 @@ class CoachViewModelTest {
         assertThat(awaitRunAnalysis(vm).narrative).isInstanceOf(CoachRunAnalysisNarrative.Ready::class.java)
         val recent = api.lastFreeAnswerPrompt?.recentTurns.orEmpty().map { it.text }.joinToString(" ")
         assertThat(recent).contains("por que hoje é fácil?", "Porque o sono foi curto.")
+    }
+
+    @Test
+    fun `header status usa o modelo local quando a capability esta pronta`(): Unit = runBlocking {
+        val vm = viewModel(
+            api = FakeCoachApi(response = CoachRawResponse(title = "t", body = "b")),
+            capability = CoachDeviceCapability(
+                tier = CoachRuntimeTier.LARGE_MODEL,
+                totalRamBytes = 11_350_576_000L,
+                freeStorageBytes = 53_000_000_000L,
+                isArm64 = true,
+                isLowRamDevice = false,
+                nanoStatus = null,
+                modelId = "gemma4-e2b-it",
+                modelBytes = 2_588_147_712L,
+                structuredAnalysis = true,
+            ),
+        )
+
+        val status = withTimeout(2_000) { vm.headerStatus.first { !it.loading } }
+
+        assertThat(status.transport).isEqualTo(CoachTransport.LOCAL)
+        assertThat(status.modelName).isEqualTo("Gemma 4 E2B")
+    }
+
+    @Test
+    fun `header status cai para a nuvem sem modelo local`(): Unit = runBlocking {
+        val vm = viewModel(api = FakeCoachApi(response = CoachRawResponse(title = "t", body = "b")))
+
+        val status = withTimeout(2_000) { vm.headerStatus.first { !it.loading } }
+
+        assertThat(status.transport).isEqualTo(CoachTransport.CLOUD)
+        assertThat(status.modelName).isNull()
+    }
+
+    @Test
+    fun `header status fica no plano quando nao ha ia`(): Unit = runBlocking {
+        val vm = viewModel(api = DisabledCoachApi())
+
+        val status = withTimeout(2_000) { vm.headerStatus.first { !it.loading } }
+
+        assertThat(status.transport).isEqualTo(CoachTransport.PLAN_ONLY)
     }
 
     @Test

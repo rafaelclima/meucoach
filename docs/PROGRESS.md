@@ -1,6 +1,56 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 10/12/2026 (L5 final: roteamento local com E2B medido no S24U, default do E2B decidido e RNF-01 reavaliado; acessibilidade segue adiada e a flag continua default off)
+**Atualizado:** 10/12/2026 (P0 de UI do Coach: header fixo com transporte, selo discreto, respostas longas colapsadas e retry do órfão; L5.1 mantém o roteamento local por padrão)
+
+## Sessão 2026-12-10 (P0 UI do Coach) — header, procedência e texto progressivo
+
+**Objetivo:** reduzir a sensação de desorganização da aba Coach sem tocar no motor, na ciência ou nos números.
+
+### Concluído
+
+- **Header fixo:** avatar/nome/status, info e engrenagem moram no header; a engrenagem global sai da rota Coach (`MeuCoachApp.kt`). O status vem do `CoachHeaderStatus` e mostra “No aparelho · <modelo>”, “Na nuvem” ou “Plano no aparelho”, recalculado no resume.
+- **Procedência discreta:** `CoachProvenanceBadge` virou rodapé `labelSmall`/`textTertiary`, sem pill e sem lima.
+- **Texto progressivo:** `CoachCollapsibleAnswer` mostra no máximo 3 bolhas e esconde o resto (e a referência, quando há conteúdo oculto) atrás de “Ver detalhes”. Aplicado às respostas persistidas e às exchanges.
+- **Como aplicar:** narrativa longa, seções, motivo, confiança, referência e “dados usados” ficam atrás de “Ver detalhes”; alvos, estrutura e ações continuam visíveis. O card deixa de abrir com 3,5 telas de prosa.
+- **Turno órfão:** só a última pergunta persistida sem resposta ganha “Tentar de novo”; o retry apaga o turno órfão antes de reenviar (`retryPersistedQuestion`), sem duplicar a pergunta.
+- **Testes:** `CoachHeaderStatusTest`, `CoachCollapsibleAnswerTest`, header/engrenagem/órfão em `CoachScreenTest`, status no `CoachViewModelTest` e card de aplicar atualizado; `:app:testDebugUnitTest` dos coaches e `:core:data:testDebugUnitTest` (roteamento) verdes. `check` e `spotlessCheck` verdes.
+- **APK:** `:app:assembleDebug` reconstruído e reinstalado no S24U com `COACH_LOCAL_ROUTING=true`.
+- **Validação no S24U:** header fixo com “No aparelho · Gemma 4 E2B”, sem engrenagem flutuante; respostas longas com “Ver detalhes”; selo de procedência discreto; `Tentar de novo` só na última pergunta sem resposta.
+
+### Pendente
+
+- **P1:** consolidar plano × “como aplicar” no feed (a resposta do apply ainda aparece depois das exchanges), histórico com 2–3 turnos e chips sem ocupar espaço fixo.
+- **P2:** limite de 3 bolhas/160 caracteres no validador/prompt para o conteúdo não voltar a virar parede de texto.
+- **Acessibilidade:** TalkBack/200% e goldens seguem adiados por decisão do usuário 0.
+
+### Próximo
+
+1. Implementar P1 (uma verdade só, histórico curto, chips).
+2. Implementar P2 (validador/prompt) e então reavaliar acessibilidade com novo aval.
+
+## Sessão 2026-12-10 (L5.1) — roteamento local por padrão
+
+**Objetivo:** tornar explícita a regra de produto: com modelo instalado e switch ligado, o Coach tenta o aparelho primeiro; sem modelo, segue para o proxy/determinístico. O token continua opcional e só habilita o fallback de nuvem.
+
+### Concluído
+
+- **Build:** `COACH_LOCAL_ROUTING` passa a default `true` em `app/build.gradle.kts`; `-PcoachLocalRouting=false` fica como kill switch de build. O `AppModule` mantém o caminho de emergência, mas o default agora cria o `RoutingCoachApi`.
+- **Instalação:** `install.sh` passa `-PcoachLocalRouting` com default `true`, valida `COACH_LOCAL_ROUTING` (`true`/`false`) e permite desligar com `COACH_LOCAL_ROUTING=false ./install.sh`. O prompt de token agora explica que vazio = sem fallback de nuvem; o modelo local continua.
+- **Runtime:** a decisão continua no `CoachTierPolicy`/`DeviceCoachCapabilitySource` — sem modelo, sem switch ou aparelho incompatível = `OFF` → proxy/determinístico; com modelo e switch = local. `REPLAN_SUGGEST` continua sempre remoto e ANALYSIS/APPLY locais continuam exigindo LARGE + `structuredAnalysis` (E2B).
+- **APK:** debug com a flag `true` instalado por cima do app (dados e modelos preservados); `BuildConfig.COACH_LOCAL_ROUTING=true` confirmado no dex. O modelo E2B segue instalado e selecionado.
+- **Coach offline:** a tela agora lê `localRoutingBuildEnabled` do `BuildConfig`. Com o kill switch `-PcoachLocalRouting=false`, o intro explica que o build usa a nuvem, o switch “Usar o Coach offline” fica desabilitado e o texto não promete resposta local; o modelo instalado continua gerenciável.
+- **Testes:** `RoutingCoachApiTest` e `CoachTierPolicyTest` verdes (a regra OFF→remoto e modelo+switch→local já era coberta); `CoachOfflineScreenTest` cobre o estado de build sem roteamento local e o switch desabilitado; `:app:assembleDebug` verde.
+- **Validação no S24U (10/12/2026):** uma resposta de APPLY no build default on gravou `chat_turns` com `transport=local` e `model=gemma4-e2b-it` às 15:05; o modelo E2B segue selecionado e o switch ligado.
+- **Documentação:** ADR 0084 (§4.7), ARCHITECTURE, DECISIONS, PRD_IA_LOCAL, HANDOFF L5 e ROADMAP atualizados para o novo default.
+
+### Pendente
+
+- A UI do Coach ainda não mostra o transporte no header e mantém a hierarquia de texto atual; isso fica na fatia P0 de UI.
+
+### Próximo
+
+1. Fatia P0 de UI: header/engrenagem, status de transporte, selo discreto, respostas longas colapsadas e retry de turno órfão.
+2. Depois, P1/P2: consolidar plano × “como aplicar”, histórico curto e limites de bolha/prompt.
 
 ## Sessão 2026-12-10 (L5 final) — roteamento local com E2B, default do modelo e RNF-01
 
@@ -31,12 +81,12 @@
 ### Pendente
 
 - **Acessibilidade:** TalkBack/200% e goldens só com novo aval do usuário 0.
-- **Default da flag:** o código/release continua com `-PcoachLocalRouting` off; ligar por padrão é decisão de produto posterior.
+- ~~**Default da flag:** o código/release continua com `-PcoachLocalRouting` off; ligar por padrão é decisão de produto posterior.~~ — resolvido na L5.1 (default on; `-PcoachLocalRouting=false` é kill switch).
 
 ### Próximo
 
 1. Acessibilidade só com novo aval do usuário 0.
-2. Se o produto quiser ligar o roteamento local por padrão, repetir o gate de privacidade/UX com a flag on.
+2. ~~Se o produto quiser ligar o roteamento local por padrão, repetir o gate de privacidade/UX com a flag on.~~ — decidido e implementado na L5.1.
 
 ## Sessão 2026-12-10 (pós-L5) — allow-list do `ASK_SESSION` fiel à estrutura da sessão
 

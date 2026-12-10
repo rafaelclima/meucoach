@@ -2,7 +2,9 @@ package com.meucoach.app.ui.coach
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.meucoach.app.BuildConfig
 import com.meucoach.app.coach.CoachGuardsContext
+import com.meucoach.app.coach.CoachModelCatalog
 import com.meucoach.app.coach.CoachNextContext
 import com.meucoach.app.coach.CoachPreferences
 import com.meucoach.app.coach.CoachProgressContext
@@ -15,9 +17,12 @@ import com.meucoach.app.ui.replan.LessTimeChange
 import com.meucoach.app.ui.replan.ReplanUiState
 import com.meucoach.core.coach.contract.CoachSystemPrompts
 import com.meucoach.core.data.coach.CoachApi
+import com.meucoach.core.data.coach.CoachCapabilitySource
 import com.meucoach.core.data.coach.CoachKind
 import com.meucoach.core.data.coach.CoachMemoryRepository
+import com.meucoach.core.data.coach.CoachRuntimeTier
 import com.meucoach.core.data.coach.DisabledCoachApi
+import com.meucoach.core.data.coach.RoutingCoachApi
 import com.meucoach.core.domain.coach.ChatTurn
 import com.meucoach.core.domain.coach.ChatTurns
 import com.meucoach.core.domain.coach.CoachFreeAnswerPrompt
@@ -215,11 +220,13 @@ sealed interface FreeAnswerUiState {
  */
 data class FreeExchange(val id: String, val question: String, val answer: FreeAnswerUiState)
 
+@Suppress("LongParameterList", "LargeClass") // Chat/narrative/analysis/apply/replan; split later.
 @HiltViewModel
 class CoachViewModel @Inject constructor(
     private val coachPrefs: CoachPreferences,
     private val sources: CoachSources,
     private val api: CoachApi,
+    private val capabilitySource: CoachCapabilitySource,
     private val memory: CoachMemoryRepository,
     private val timeProvider: TimeProvider,
     @ApplicationScope private val appScope: CoroutineScope,
@@ -230,6 +237,9 @@ class CoachViewModel @Inject constructor(
 
     /** True only when the build has a Coach API configured; consent alone is not enough. */
     val aiAvailable: Boolean = api !is DisabledCoachApi
+
+    private val _headerStatus = MutableStateFlow(CoachHeaderStatus(loading = true))
+    val headerStatus: StateFlow<CoachHeaderStatus> = _headerStatus
 
     private val _dismissed = MutableStateFlow(false)
     val dismissed: StateFlow<Boolean> = _dismissed
@@ -345,6 +355,7 @@ class CoachViewModel @Inject constructor(
     private val historyRetryTick = MutableStateFlow(0)
 
     init {
+        refreshHeaderStatus()
         viewModelScope.launch {
             runCatching { memory.pruneExpired() }
                 .onFailure { android.util.Log.d("Coach", "memory prune failed: ${it.message}") }
@@ -572,6 +583,30 @@ class CoachViewModel @Inject constructor(
                 recordSafely { memory.recordYouTurn(parsed.sanitized) }
             }
             route(parsed, exchangeId)
+        }
+    }
+
+    /**
+     * Recomputes the default route for the header. The per-answer provenance
+     * still carries the exact transport; this label is the expected next turn.
+     */
+    fun refreshHeaderStatus() {
+        viewModelScope.launch {
+            _headerStatus.value = resolveCoachHeaderStatus(api, capabilitySource)
+        }
+    }
+
+    /**
+     * Retries a persisted question that never got an answer. The orphan row is
+     * removed before the question is sent again, so the archive does not keep
+     * two copies of the same question.
+     */
+    fun retryPersistedQuestion(turn: ChatTurn.You) {
+        if (!_consented.value) return
+        viewModelScope.launch {
+            runCatching { memory.deleteTurn(turn.id) }
+                .onFailure { android.util.Log.d("Coach", "orphan delete failed: ${it.message}") }
+            sendFreeText(turn.body)
         }
     }
 
@@ -1330,6 +1365,32 @@ internal object FreeAnswerCopy {
 
     fun dayRestHowTo(day: String): String =
         "$day é descanso — sem treino. Descanso é treino: sem rodar pra compensar. Dorme bem que conta."
+}
+
+/**
+ * Default route for the header, kept outside the ViewModel class so LargeClass
+ * stays below the detekt threshold. The per-answer footer still carries the
+ * exact transport.
+ */
+private suspend fun resolveCoachHeaderStatus(
+    api: CoachApi,
+    capabilitySource: CoachCapabilitySource,
+): CoachHeaderStatus {
+    val capability = runCatching { capabilitySource.evaluate() }.getOrNull()
+    val localAvailable = BuildConfig.COACH_LOCAL_ROUTING &&
+        capability != null &&
+        capability.tier != CoachRuntimeTier.OFF
+    val remoteAvailable = when (val coachApi = api) {
+        is DisabledCoachApi -> false
+        is RoutingCoachApi -> coachApi.remoteAvailable
+        else -> true
+    }
+    val modelName = capability?.modelId?.let(CoachModelCatalog::byId)?.displayName
+    return when {
+        localAvailable -> CoachHeaderStatus(CoachTransport.LOCAL, modelName)
+        remoteAvailable -> CoachHeaderStatus(CoachTransport.CLOUD)
+        else -> CoachHeaderStatus(CoachTransport.PLAN_ONLY)
+    }
 }
 
 /**
