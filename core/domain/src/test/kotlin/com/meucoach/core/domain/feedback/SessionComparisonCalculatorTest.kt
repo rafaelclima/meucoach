@@ -9,10 +9,12 @@ import com.meucoach.core.domain.prescription.PrescriptionTargets
 import com.meucoach.core.domain.prescription.SessionStatus
 import com.meucoach.core.domain.prescription.TargetKind
 import com.meucoach.core.domain.prescription.WorkoutType
+import com.meucoach.core.model.ActivityModality
 import com.meucoach.core.model.ActivitySource
 import com.meucoach.core.model.ActivitySummary
 import com.meucoach.core.model.DataConfidence
 import com.meucoach.core.model.Distance
+import com.meucoach.core.model.ModalitySource
 import com.meucoach.core.model.Pace
 import com.meucoach.core.model.Sport
 import org.assertj.core.api.Assertions.assertThat
@@ -265,6 +267,84 @@ class SessionComparisonCalculatorTest {
         slow = Pace.fromSecondsPerKm(390),
     )
 
+    @Test
+    fun `treadmill run under an RPE-led prescription is not judged by pace`() {
+        // Inclined belt work at RPE 8 runs slower than the outdoor reference
+        // pace; the effort verdicts carry the reading instead (R-MOD-01).
+        val comparison = compare(
+            plan = plan(targets = rpePrimaryTargets()),
+            activity = activity(
+                durationSec = 2_925,
+                distanceM = 6_500.0,
+                heartRate = 165,
+                sport = Sport.TREADMILL,
+                modality = ActivityModality.TREADMILL,
+            ),
+            rpe = 8,
+        )
+
+        assertThat(comparison.paceVerdict).isNull()
+        assertThat(comparison.rpeVerdict).isEqualTo(ComparisonVerdict.WITHIN)
+        assertThat(comparison.hasComparableTarget).isTrue()
+    }
+
+    @Test
+    fun `treadmill run under a pace-led prescription is still judged by pace`() {
+        val comparison = compare(
+            plan = plan(targets = pacePrimaryTargets()),
+            activity = activity(
+                durationSec = 2_925,
+                distanceM = 6_500.0,
+                heartRate = 165,
+                sport = Sport.TREADMILL,
+                modality = ActivityModality.TREADMILL,
+            ),
+            rpe = 9,
+        )
+
+        assertThat(comparison.paceVerdict).isEqualTo(ComparisonVerdict.BELOW)
+    }
+
+    @Test
+    fun `outdoor and unknown-modality runs keep the pace verdict under RPE-led plans`() {
+        val outdoor = compare(
+            plan = plan(targets = rpePrimaryTargets()),
+            activity = activity(
+                durationSec = 2_925,
+                distanceM = 6_500.0,
+                heartRate = 165,
+                modality = ActivityModality.OUTDOOR,
+            ),
+            rpe = 8,
+        )
+        assertThat(outdoor.paceVerdict).isEqualTo(ComparisonVerdict.BELOW)
+
+        val unknown = compare(
+            plan = plan(targets = rpePrimaryTargets()),
+            activity = activity(durationSec = 2_925, distanceM = 6_500.0, heartRate = 165),
+            rpe = 8,
+        )
+        assertThat(unknown.paceVerdict).isEqualTo(ComparisonVerdict.BELOW)
+    }
+
+    private fun rpePrimaryTargets() = PrescriptionTargets(
+        pace = paceTarget(),
+        heartRate = HeartRateTarget(140, 175),
+        zone = "Esforço",
+        distanceKm = 6.5,
+        rpe = 8,
+        primary = TargetKind.RPE,
+    )
+
+    private fun pacePrimaryTargets() = PrescriptionTargets(
+        pace = paceTarget(),
+        heartRate = HeartRateTarget(140, 175),
+        zone = "T",
+        distanceKm = 6.5,
+        rpe = 8,
+        primary = TargetKind.PACE,
+    )
+
     private fun activity(
         durationSec: Int = 2_400,
         distanceM: Double = 7_000.0,
@@ -272,15 +352,19 @@ class SessionComparisonCalculatorTest {
         averagePace: Pace? = Pace.fromSecondsPerKm(
             if (distanceM > 0.0) (durationSec / (distanceM / 1_000.0)).roundToInt() else 0,
         ),
+        sport: Sport = Sport.RUNNING,
+        modality: ActivityModality = ActivityModality.UNKNOWN,
     ) = ActivitySummary(
         id = "activity-1",
         source = ActivitySource.FIT,
-        sport = Sport.RUNNING,
+        sport = sport,
         startTime = Instant.parse("2026-11-10T10:00:00Z"),
         durationSec = durationSec,
         distance = Distance(distanceM),
         averageHeartRate = heartRate,
         averagePace = averagePace,
+        modality = modality,
+        modalitySource = if (modality == ActivityModality.UNKNOWN) null else ModalitySource.PARSER,
     )
 
     private fun prescription(type: WorkoutType = WorkoutType.EASY) = DailyPrescription(

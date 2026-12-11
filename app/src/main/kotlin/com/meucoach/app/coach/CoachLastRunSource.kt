@@ -76,6 +76,7 @@ data class CoachLastRunData(
         readiness = readiness,
         checkIn = checkIn,
         nextSession = nextSession,
+        modality = summary.modality,
     )
 }
 

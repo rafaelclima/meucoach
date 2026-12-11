@@ -1,6 +1,7 @@
 package com.meucoach.core.domain.insights
 
 import com.meucoach.core.model.ActivityLap
+import com.meucoach.core.model.ActivityModality
 import com.meucoach.core.model.DataConfidence
 import java.util.Locale
 import kotlin.math.abs
@@ -41,10 +42,14 @@ object ActivityInsightRules {
  * Deterministic post-run observations based only on recorded laps.
  *
  * Missing lap data produces no insight; the calculator never fills a gap with
- * a neutral claim.
+ * a neutral claim. On the treadmill the warning copy drops the outdoor heat
+ * hypothesis (ADR 0085): belt-speed changes and fatigue explain the drift.
  */
 class ActivityInsightsCalculator {
-    fun calculate(laps: List<ActivityLap>): List<ActivityInsight> {
+    fun calculate(
+        laps: List<ActivityLap>,
+        modality: ActivityModality = ActivityModality.UNKNOWN,
+    ): List<ActivityInsight> {
         val ordered = laps.sortedBy { it.index }
         if (ordered.size < 2) return emptyList()
 
@@ -53,7 +58,7 @@ class ActivityInsightsCalculator {
         val second = ordered.drop(midpoint).aggregate() ?: return emptyList()
 
         val paceChangePercent = (second.paceSecPerKm - first.paceSecPerKm) / first.paceSecPerKm * 100.0
-        val insights = mutableListOf(pacingInsight(paceChangePercent))
+        val insights = mutableListOf(pacingInsight(paceChangePercent, modality))
 
         val firstHeartRate = first.averageHeartRate
         val secondHeartRate = second.averageHeartRate
@@ -70,14 +75,26 @@ class ActivityInsightsCalculator {
                     confidence = DataConfidence.LOW,
                     tone = ActivityInsightTone.WARNING,
                     message = "A FC subiu ${formatPercent(heartRateChange)} com ritmo estável. " +
-                        "Calor, desidratação ou fadiga podem explicar; não é diagnóstico.",
+                        driftCause(modality),
                 )
             }
         }
         return insights
     }
 
-    private fun pacingInsight(paceChangePercent: Double): ActivityInsight = when {
+    private fun fadeCause(modality: ActivityModality): String = if (modality == ActivityModality.TREADMILL) {
+        "Pode ser fadiga, largada forte ou troca de velocidade do cinto."
+    } else {
+        "Pode ser fadiga, calor ou largada forte."
+    }
+
+    private fun driftCause(modality: ActivityModality): String = if (modality == ActivityModality.TREADMILL) {
+        "Fadiga pode explicar; não é diagnóstico."
+    } else {
+        "Calor, desidratação ou fadiga podem explicar; não é diagnóstico."
+    }
+
+    private fun pacingInsight(paceChangePercent: Double, modality: ActivityModality): ActivityInsight = when {
         paceChangePercent <= NEGATIVE_SPLIT_PERCENT -> ActivityInsight(
             ruleId = ActivityInsightRules.PACING,
             evidenceIds = PACING_EVIDENCE,
@@ -102,7 +119,7 @@ class ActivityInsightsCalculator {
             confidence = DataConfidence.MEDIUM,
             tone = ActivityInsightTone.WARNING,
             message = "O ritmo caiu ${formatPercent(paceChangePercent)} na segunda metade. " +
-                "Pode ser fadiga, calor ou largada forte.",
+                fadeCause(modality),
         )
     }
 

@@ -5,6 +5,7 @@ import com.meucoach.core.domain.prescription.PlannedSession
 import com.meucoach.core.domain.prescription.PrescriptionTargets
 import com.meucoach.core.domain.prescription.TargetKind
 import com.meucoach.core.domain.prescription.WorkoutType
+import com.meucoach.core.model.ActivityModality
 import com.meucoach.core.model.ActivitySummary
 import com.meucoach.core.model.DataConfidence
 import com.meucoach.core.model.Pace
@@ -181,7 +182,20 @@ object SessionComparisonCalculator {
 
         val durationVerdict = durationPercent?.let { verdictFor(it, DURATION_TOLERANCE_PERCENT) }
         val distanceVerdict = distancePercent?.let { verdictFor(it, DISTANCE_TOLERANCE_PERCENT) }
-        val paceVerdict = paceVerdict(actualPace, linkedPlan.targets)
+        // Belt pace under an effort-led prescription (ADR 0085, R-MOD-01): the
+        // plan asked for effort, and inclined belt work runs slower than the
+        // outdoor pace reference. Judging that pace would punish the effort
+        // the plan asked for, so the pace verdict stays absent and the RPE/HR
+        // verdicts carry the reading. Pace-led prescriptions keep judging
+        // belt pace, which is exactly the speed regime they prescribed.
+        val paceVerdict = if (
+            activity.modality == ActivityModality.TREADMILL &&
+            linkedPlan.targets.primary == TargetKind.RPE
+        ) {
+            null
+        } else {
+            paceVerdict(actualPace, linkedPlan.targets)
+        }
         val heartRateVerdict = heartRateVerdict(activity.averageHeartRate, linkedPlan.targets)
         val rpeVerdict = rpeVerdict(rpe, linkedPlan.targets.rpe)
 

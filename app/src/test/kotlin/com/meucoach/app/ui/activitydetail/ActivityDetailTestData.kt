@@ -28,7 +28,10 @@ internal object ActivityDetailTestData {
         return ActivityDetailUiState(
             isLoading = false,
             activity = activity,
-            insights = ActivityInsightsCalculator().calculate(activity.imported.laps),
+            insights = ActivityInsightsCalculator().calculate(
+                activity.imported.laps,
+                activity.imported.modality,
+            ),
             hrZones = HrZoneDistributionCalculator.calculate(activity.imported.samples, LTHR),
             lthr = LTHR,
             comparison = comparison,

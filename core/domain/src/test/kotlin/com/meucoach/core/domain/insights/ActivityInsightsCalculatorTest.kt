@@ -1,6 +1,7 @@
 package com.meucoach.core.domain.insights
 
 import com.meucoach.core.model.ActivityLap
+import com.meucoach.core.model.ActivityModality
 import com.meucoach.core.model.DataConfidence
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.Test
@@ -88,6 +89,54 @@ class ActivityInsightsCalculatorTest {
         )
 
         assertThat(insights.map { it.ruleId }).containsExactly(ActivityInsightRules.PACING)
+    }
+
+    @Test
+    fun `treadmill fade blames belt changes instead of heat`() {
+        val insight = calculator.calculate(
+            listOf(
+                lap(index = 0, durationSec = 360, distanceM = 1_000.0),
+                lap(index = 1, durationSec = 400, distanceM = 1_000.0),
+            ),
+            ActivityModality.TREADMILL,
+        ).single()
+
+        assertThat(insight.message).contains("troca de velocidade do cinto")
+        assertThat(insight.message).doesNotContain("calor")
+    }
+
+    @Test
+    fun `treadmill heart rate drift does not cite heat`() {
+        val insights = calculator.calculate(
+            listOf(
+                lap(index = 0, durationSec = 360, distanceM = 1_000.0, heartRate = 150),
+                lap(index = 1, durationSec = 360, distanceM = 1_000.0, heartRate = 160),
+            ),
+            ActivityModality.TREADMILL,
+        )
+
+        val drift = insights.single { it.ruleId == ActivityInsightRules.HEART_RATE_DRIFT }
+        assertThat(drift.message).contains("Fadiga pode explicar")
+        assertThat(drift.message).doesNotContain("Calor", "desidratação")
+    }
+
+    @Test
+    fun `outdoor copy keeps the heat hypothesis`() {
+        val fade = calculator.calculate(
+            listOf(
+                lap(index = 0, durationSec = 360, distanceM = 1_000.0),
+                lap(index = 1, durationSec = 400, distanceM = 1_000.0),
+            ),
+        ).single()
+        assertThat(fade.message).contains("calor")
+
+        val drift = calculator.calculate(
+            listOf(
+                lap(index = 0, durationSec = 360, distanceM = 1_000.0, heartRate = 150),
+                lap(index = 1, durationSec = 360, distanceM = 1_000.0, heartRate = 160),
+            ),
+        ).single { it.ruleId == ActivityInsightRules.HEART_RATE_DRIFT }
+        assertThat(drift.message).contains("Calor")
     }
 
     @Test

@@ -7,6 +7,7 @@ import com.meucoach.core.domain.insights.ActivityInsightsCalculator
 import com.meucoach.core.domain.prescription.PlannedSession
 import com.meucoach.core.domain.readiness.ReadinessResult
 import com.meucoach.core.model.ActivityLap
+import com.meucoach.core.model.ActivityModality
 import com.meucoach.core.model.ActivitySample
 import com.meucoach.core.model.DailyCheckIn
 import com.meucoach.core.model.Pace
@@ -53,6 +54,8 @@ data class CoachRunInput(
     val readiness: ReadinessResult? = null,
     val checkIn: DailyCheckIn? = null,
     val nextSession: PlannedSession? = null,
+    /** Where the run happened (ADR 0085); UNKNOWN when unstated. Shapes insight copy only. */
+    val modality: ActivityModality = ActivityModality.UNKNOWN,
 ) {
     init {
         require(activityId.isNotBlank()) { "Activity id must not be blank" }
@@ -144,7 +147,10 @@ object CoachRunAnalysisCalculator {
         val bestPace = (completePaces.ifEmpty { splitResult.splits.mapNotNull { it.pace } })
             .minByOrNull { it.secondsPerKm }
         val halves = halves(splitResult.splits)
-        val insights = ActivityInsightsCalculator().calculate(splitResult.splits.map { it.toLap() })
+        val insights = ActivityInsightsCalculator().calculate(
+            laps = splitResult.splits.map { it.toLap() },
+            modality = input.modality,
+        )
         val missing = buildSet {
             addAll(splitResult.missing)
             if (input.distanceM <= 0.0) add(CoachMissingFact.DISTANCE)
