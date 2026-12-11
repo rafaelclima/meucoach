@@ -41,7 +41,14 @@ object ExplanationCatalog {
         "R-PLAN-05" to RuleExplanation("R-PLAN-05", "Redução de volume antes da prova"),
         "R-PLAN-06" to RuleExplanation("R-PLAN-06", "80% do tempo em ritmo fácil"),
         "R-PLAN-07" to RuleExplanation("R-PLAN-07", "Calor pede ajuste conservador"),
-        "R-PLAN-08" to RuleExplanation("R-PLAN-08", "Esteira vale como opção no calor"),
+        "R-PLAN-08" to RuleExplanation(
+            "R-PLAN-08",
+            "Esteira vale no calor e no treino forte, com um regime por vez",
+        ),
+        "R-MOD-01" to RuleExplanation(
+            "R-MOD-01",
+            "Dose conta igual; ritmo da rua e da esteira não se misturam",
+        ),
         "R-CAL-02" to RuleExplanation("R-CAL-02", "Sem calibração, prescrever pelo esforço percebido"),
         "R-CAL-01" to RuleExplanation(
             "R-CAL-01",
@@ -86,7 +93,7 @@ object ExplanationCatalog {
         "R-PRESC-04" to RuleExplanation("R-PRESC-04", "Iniciante não recebe treino forte no dia"),
         "R-RACE-01" to RuleExplanation(
             "R-RACE-01",
-            "Prova concluída por corrida compatível, com correção",
+            "Prova na rua conclui sozinha; na esteira, só com confirmação",
         ),
         "R-RACE-02" to RuleExplanation(
             "R-RACE-02",
@@ -233,6 +240,26 @@ object ExplanationCatalog {
             "EV-WATSON-2015",
             "Sono recomendado",
             "Watson et al., Sleep 2015",
+        ),
+        "EV-JONES-1996" to EvidenceExplanation(
+            "EV-JONES-1996",
+            "Regra do 1% na esteira e custo da corrida na rua",
+            "Jones & Doust, Journal of Sports Sciences, 1996",
+        ),
+        "EV-MILLER-2019" to EvidenceExplanation(
+            "EV-MILLER-2019",
+            "Esteira × rua: respostas submáximas comparáveis, com ressalvas",
+            "Miller et al., Sports Med, 2019",
+        ),
+        "EV-SHAHIDI-2026" to EvidenceExplanation(
+            "EV-SHAHIDI-2026",
+            "Rua mais cara que a esteira a 1% perto do limiar ventilatório",
+            "Shahidi et al., PLoS ONE, 2026",
+        ),
+        "EV-VANHOOREN-2020" to EvidenceExplanation(
+            "EV-VANHOOREN-2020",
+            "Biomecânica de esteira motorizada comparável à da rua",
+            "Van Hooren et al., Sports Med, 2020",
         ),
     )
 

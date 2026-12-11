@@ -30,6 +30,7 @@ class ExplanationCatalogTest {
             "R-PLAN-06",
             "R-PLAN-07",
             "R-PLAN-08",
+            "R-MOD-01",
             "R-CAL-02",
             "R-SAFE-01",
             "R-PLAN-01",
@@ -86,6 +87,10 @@ class ExplanationCatalogTest {
             "EV-PFITZINGER-2008",
             "EV-ABBISS-2008",
             "EV-FOSTER-2001",
+            "EV-JONES-1996",
+            "EV-MILLER-2019",
+            "EV-SHAHIDI-2026",
+            "EV-VANHOOREN-2020",
         )
 
         ids.forEach { id ->
