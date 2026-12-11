@@ -25,6 +25,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.DirectionsRun
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -61,6 +62,7 @@ import com.meucoach.app.ui.activities.paceLabel
 import com.meucoach.app.ui.activities.sourcesLabel
 import com.meucoach.app.ui.activities.sportLabel
 import com.meucoach.app.ui.common.ModalitySelector
+import com.meucoach.app.ui.common.consequenceLabel
 import com.meucoach.app.ui.common.modalityProvenanceLabel
 import com.meucoach.core.data.repository.StoredActivity
 import com.meucoach.core.designsystem.component.McCard
@@ -663,12 +665,21 @@ private fun ModalityCard(
         mutableStateOf(imported.modality)
     }
     var inclineText by remember(activity.id, imported.inclinePercent) {
-        mutableStateOf(imported.inclinePercent?.toString().orEmpty())
+        mutableStateOf(imported.inclinePercent?.toString()?.replace('.', ',').orEmpty())
     }
+    var justSaved by remember(activity.id) { mutableStateOf(false) }
     val parsedIncline = inclineText.replace(',', '.').toDoubleOrNull()
     val inclineInvalid = selected == com.meucoach.core.model.ActivityModality.TREADMILL &&
         inclineText.isNotBlank() &&
         (parsedIncline == null || parsedIncline !in 0.0..30.0)
+    val saveEnabled = !inclineInvalid &&
+        (
+            selected != imported.modality ||
+                (
+                    selected == com.meucoach.core.model.ActivityModality.TREADMILL &&
+                        parsedIncline?.takeIf { it in 0.0..30.0 } != imported.inclinePercent
+                    )
+            )
     McCard(modifier = Modifier.testTag("activity-modality-card")) {
         Text(
             text = "Onde foi este treino?",
@@ -684,8 +695,17 @@ private fun ModalityCard(
         Spacer(modifier = Modifier.height(10.dp))
         ModalitySelector(
             selected = selected,
-            onSelect = { selected = it },
+            onSelect = { modality ->
+                selected = modality
+                justSaved = false
+            },
             modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = selected.consequenceLabel(),
+            style = McTextStyles.caption,
+            color = colors.textTertiary,
         )
         if (selected == com.meucoach.core.model.ActivityModality.TREADMILL) {
             Spacer(modifier = Modifier.height(10.dp))
@@ -693,17 +713,23 @@ private fun ModalityCard(
                 value = inclineText,
                 onValueChange = { value ->
                     inclineText = value.filter { it.isDigit() || it == ',' || it == '.' }
+                    justSaved = false
                 },
-                label = { Text(text = "Inclinação média (%) — opcional") },
+                label = { Text(text = "Inclinação média — opcional") },
+                suffix = { Text(text = "%") },
                 singleLine = true,
                 isError = inclineInvalid,
                 keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
                     keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal,
                 ),
                 supportingText = {
-                    if (inclineInvalid) {
-                        Text(text = "Use um valor entre 0 e 30.")
-                    }
+                    Text(
+                        text = if (inclineInvalid) {
+                            "Use um valor entre 0 e 30."
+                        } else {
+                            "Opcional: a inclinação média, se você souber."
+                        },
+                    )
                 },
                 modifier = Modifier
                     .fillMaxWidth()
@@ -722,20 +748,44 @@ private fun ModalityCard(
                         null
                     },
                 )
+                justSaved = true
             },
             trailingArrow = false,
-            enabled = !inclineInvalid &&
-                (
-                    selected != imported.modality ||
-                        (
-                            selected == com.meucoach.core.model.ActivityModality.TREADMILL &&
-                                parsedIncline?.takeIf { it in 0.0..30.0 } != imported.inclinePercent
-                            )
-                    ),
+            enabled = saveEnabled,
             modifier = Modifier
                 .heightIn(min = 48.dp)
                 .testTag("activity-modality-save"),
         )
+        when {
+            justSaved -> {
+                Spacer(modifier = Modifier.height(4.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Check,
+                        contentDescription = null,
+                        tint = colors.success,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = "Salvo.",
+                        style = McTextStyles.caption,
+                        color = colors.success,
+                    )
+                }
+            }
+
+            !saveEnabled && !inclineInvalid -> {
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "Nada mudou para salvar.",
+                    style = McTextStyles.caption,
+                    color = colors.textTertiary,
+                )
+            }
+        }
     }
 }
 

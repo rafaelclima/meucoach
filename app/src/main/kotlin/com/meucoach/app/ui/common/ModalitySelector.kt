@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Icon
@@ -31,9 +32,22 @@ import com.meucoach.core.model.ModalitySource
 
 /** pt-BR label for where a workout happened (ADR 0085). */
 fun ActivityModality.label(): String = when (this) {
-    ActivityModality.OUTDOOR -> "Na rua"
-    ActivityModality.TREADMILL -> "Na esteira"
+    ActivityModality.OUTDOOR -> "Rua"
+    ActivityModality.TREADMILL -> "Esteira"
     ActivityModality.UNKNOWN -> "Não sei"
+}
+
+/** What declaring this modality changes (ADR 0085 §2.7: say where it matters). */
+fun ActivityModality.consequenceLabel(): String = when (this) {
+    ActivityModality.OUTDOOR ->
+        "O ritmo da rua calibra e disputa os recordes de rua."
+
+    ActivityModality.TREADMILL ->
+        "O ritmo da esteira não calibra o pace de rua nem disputa os recordes de rua. " +
+            "Volume e carga contam igual."
+
+    ActivityModality.UNKNOWN ->
+        "Sem declarar, este treino não calibra pace nem entra nos recordes de ritmo."
 }
 
 /** Who stated the modality, in user-facing words. */
@@ -91,6 +105,7 @@ fun ModalitySelector(
                             imageVector = Icons.Filled.Check,
                             contentDescription = null,
                             tint = colors.onAccent,
+                            modifier = Modifier.size(18.dp),
                         )
                     }
                     Text(

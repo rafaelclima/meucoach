@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -76,6 +77,9 @@ class ActivityDetailScreenTest {
         val list = compose.onNodeWithTag("activity-detail-list")
         list.performScrollToNode(hasText("Ritmo × FC × tempo"))
         compose.onNodeWithText("Ritmo × FC × tempo").assertIsDisplayed()
+        list.performScrollToNode(
+            hasContentDescription("Gráfico de ritmo e frequência cardíaca ao longo do tempo"),
+        )
         compose.onNodeWithContentDescription("Gráfico de ritmo e frequência cardíaca ao longo do tempo")
             .assertIsDisplayed()
 
@@ -110,11 +114,38 @@ class ActivityDetailScreenTest {
         val list = compose.onNodeWithTag("activity-detail-list")
         list.performScrollToNode(hasText("Onde foi este treino?"))
         compose.onNodeWithTag("modality-treadmill").performClick()
+        compose.onNodeWithText(
+            "O ritmo da esteira não calibra o pace de rua nem disputa os recordes de rua. " +
+                "Volume e carga contam igual.",
+        ).assertIsDisplayed()
         compose.onNodeWithTag("activity-modality-incline").performTextInput("1,5")
         compose.onNodeWithTag("activity-modality-save").performClick()
 
         assertThat(savedModality).isEqualTo(com.meucoach.core.model.ActivityModality.TREADMILL)
         assertThat(savedIncline).isEqualTo(1.5)
+        compose.onNodeWithText("Salvo.").assertIsDisplayed()
+    }
+
+    @Test
+    fun `explains a disabled save when nothing changed`() {
+        setContent {
+            ActivityDetailContent(
+                state = ActivityDetailTestData.state(),
+                onBack = {},
+                onModalityChange = { _, _ -> },
+            )
+        }
+
+        val list = compose.onNodeWithTag("activity-detail-list")
+        list.performScrollToNode(hasText("Onde foi este treino?"))
+        compose.onNodeWithText(
+            "Sem declarar, este treino não calibra pace nem entra nos recordes de ritmo.",
+        ).assertIsDisplayed()
+        compose.onNodeWithTag("modality-treadmill").performClick()
+        compose.onNodeWithTag("modality-unknown").performClick()
+
+        compose.onNodeWithText("Nada mudou para salvar.").assertIsDisplayed()
+        compose.onNodeWithTag("activity-modality-save").assertIsNotEnabled()
     }
 
     @Test
@@ -478,7 +509,7 @@ class ActivityDetailScreenTest {
         }
 
         val list = compose.onNodeWithTag("activity-detail-list")
-        list.performScrollToIndex(3)
+        list.performScrollToNode(hasText("PLANEJADO × EXECUTADO"))
         compose.onNodeWithTag("activity-comparison-large-text", useUnmergedTree = true).assertExists()
     }
 
