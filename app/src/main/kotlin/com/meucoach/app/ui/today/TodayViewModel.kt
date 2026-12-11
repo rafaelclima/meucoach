@@ -159,6 +159,9 @@ class TodayViewModel @Inject constructor(
     private val matcher = SessionMatcher()
     private val completionMessage = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
 
+    /** Offers declined in this session; durable refusals live in the race store. */
+    private val declinedRaceOffers = kotlinx.coroutines.flow.MutableStateFlow<Set<String>>(emptySet())
+
     private val planHistory = timeProvider.today
         .map { it.weekStart() }
         .distinctUntilChanged()
@@ -495,6 +498,13 @@ class TodayViewModel @Inject constructor(
         val weekPrescriptions = effectivePlan
             ?.let { prescriptionRepository.getLatestForWeek(it.weekStart) }
             .orEmpty()
+        val raceOffer = raceOfferForToday(
+            decision = decision,
+            context = context,
+            zone = zone,
+            raceLinkedActivityIds = resolved.events.mapNotNull { it.activityId }.toSet(),
+            declinedActivityIds = undoRaceAutoCompletion.declinedActivityIds() + declinedRaceOffers.value,
+        )
         todayState(
             checkIn = context.checkIn,
             metrics = context.metrics,
@@ -515,6 +525,7 @@ class TodayViewModel @Inject constructor(
             activitySuggestions = suggestions,
             todayExecution = todayExecution,
             completionMessage = null,
+            raceOffer = raceOffer,
         ).copy(
             weekPrescriptions = weekPrescriptions,
             qualityRestored = qualityRestored,
@@ -548,8 +559,13 @@ class TodayViewModel @Inject constructor(
         dayState,
         completionMessage,
         weatherState,
-    ) { state, message, weather ->
-        state.copy(completionMessage = message, weather = weather.ui)
+        declinedRaceOffers,
+    ) { state, message, weather, declinedOffers ->
+        state.copy(
+            completionMessage = message,
+            weather = weather.ui,
+            raceOffer = state.raceOffer?.takeUnless { it.activityId in declinedOffers },
+        )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
@@ -724,6 +740,13 @@ class TodayViewModel @Inject constructor(
 
     fun noShowRaceEvent() = resolveRaceEvent(cancel = false)
 
+    /** Declines a confirmation offer durably, so the run is never offered again (ADR 0085). */
+    fun declineRaceOffer(activityId: String) {
+        undoRaceAutoCompletion.decline(activityId)
+        declinedRaceOffers.value = declinedRaceOffers.value + activityId
+        completionMessage.value = "Entendido. Ela não será oferecida de novo como a prova."
+    }
+
     /** Reverts only an inferred completion and records the refusal (ADR 0032/D3). */
     fun undoAutoCompletedRace(eventId: String) {
         viewModelScope.launch {
@@ -856,6 +879,7 @@ fun TodayRoute(
             )
         },
         onCompleteRace = viewModel::completeRaceEvent,
+        onDeclineRaceOffer = viewModel::declineRaceOffer,
         onCancelRace = viewModel::cancelRaceEvent,
         onNoShowRace = viewModel::noShowRaceEvent,
         onUndoAutoRaceCompletion = viewModel::undoAutoCompletedRace,
@@ -892,6 +916,7 @@ internal fun todayState(
     activitySuggestions: List<ActivitySuggestionUi> = emptyList(),
     todayExecution: TodayExecutionUi? = null,
     completionMessage: String? = null,
+    raceOffer: RaceConfirmationOfferUi? = null,
     recovery: RecoveryWindow? = null,
     isSyncingData: Boolean = false,
 ): TodayUiState {
@@ -981,6 +1006,7 @@ internal fun todayState(
         raceProjection = raceProjection,
         racePrediction = racePrediction,
         raceActivityAvailable = raceActivityAvailable,
+        raceOffer = raceOffer,
         eventDates = eventDates,
         explanation = explanation,
         readinessExplanation = readinessExplanation,

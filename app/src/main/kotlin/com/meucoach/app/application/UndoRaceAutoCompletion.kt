@@ -16,6 +16,14 @@ class UndoRaceAutoCompletion @Inject constructor(
     private val raceEvents: RaceEventRepository,
     private val declines: RaceAutoCompletionStore,
 ) {
+    /** Activities the user already refused, by undo or by declining an offer. */
+    fun declinedActivityIds(): Set<String> = declines.declinedActivityIds()
+
+    /**
+     * Records the refusal of a confirmation offer (ADR 0085, R-RACE-01) in the
+     * same durable store undo uses, so the run is never offered again.
+     */
+    fun decline(activityId: String) = declines.decline(activityId)
     suspend operator fun invoke(eventId: String): RaceEventOutcome {
         val event = raceEvents.getById(eventId)
             ?: return RaceEventOutcome.Rejected("Prova não encontrada.")

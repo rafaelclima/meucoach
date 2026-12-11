@@ -14,9 +14,11 @@ import com.meucoach.core.data.repository.RaceEventRepository
 import com.meucoach.core.data.repository.SaveActivityResult
 import com.meucoach.core.data.repository.SessionExecutionRepository
 import com.meucoach.core.domain.race.RaceAutoCompletionRejection
+import com.meucoach.core.model.ActivityModality
 import com.meucoach.core.model.ActivitySource
 import com.meucoach.core.model.ExecutionSource
 import com.meucoach.core.model.ImportedActivity
+import com.meucoach.core.model.ModalitySource
 import com.meucoach.core.model.Pace
 import com.meucoach.core.model.RaceCompletionSource
 import com.meucoach.core.model.RaceDistance
@@ -206,11 +208,41 @@ class AutoCompleteRaceFromActivityTest {
     }
 
     @Test
-    fun `a treadmill run is accepted`(): Unit = runBlocking {
-        createRace()
+    fun `a treadmill run is offered instead of completing the race`(): Unit = runBlocking {
+        val event = createRace()
         val activityId = saveRun(raceDate, meters = 10_000.0, sport = Sport.TREADMILL)
 
-        assertThat(autoComplete.evaluate(activityId)).isInstanceOf(RaceAutoCompletionResult.Completed::class.java)
+        val result = autoComplete.evaluate(activityId)
+
+        assertThat(result).isEqualTo(
+            RaceAutoCompletionResult.Offered(event.id, activityId, ActivityModality.TREADMILL),
+        )
+        assertThat(raceEvents.getById(event.id)?.status).isEqualTo(RaceStatus.PLANNED)
+        assertThat(declines.declinedActivityIds()).isEmpty()
+    }
+
+    @Test
+    fun `a run without declared modality is offered instead of completing`(): Unit = runBlocking {
+        val event = createRace()
+        val activityId = saveRun(raceDate, meters = 10_000.0, modality = ActivityModality.UNKNOWN)
+
+        assertThat(autoComplete.evaluate(activityId)).isEqualTo(
+            RaceAutoCompletionResult.Offered(event.id, activityId, ActivityModality.UNKNOWN),
+        )
+        assertThat(raceEvents.getById(event.id)?.status).isEqualTo(RaceStatus.PLANNED)
+    }
+
+    @Test
+    fun `declining the offer blocks the same run from being offered again`(): Unit = runBlocking {
+        createRace()
+        val activityId = saveRun(raceDate, meters = 10_000.0, sport = Sport.TREADMILL)
+        autoComplete.evaluate(activityId)
+
+        undo.decline(activityId)
+
+        assertThat(autoComplete.evaluate(activityId)).isEqualTo(
+            RaceAutoCompletionResult.Skipped(RaceAutoCompletionRejection.PREVIOUSLY_DECLINED),
+        )
     }
 
     @Test
@@ -247,8 +279,18 @@ class AutoCompleteRaceFromActivityTest {
     private suspend fun createRace(): RaceEvent =
         (raceEvents.create(NewRaceEvent(RaceDistance.TEN_K, raceDate)) as RaceEventOutcome.Saved).event
 
-    private suspend fun saveRun(date: LocalDate, meters: Double, sport: Sport = Sport.RUNNING): String {
+    private suspend fun saveRun(
+        date: LocalDate,
+        meters: Double,
+        sport: Sport = Sport.RUNNING,
+        modality: ActivityModality? = null,
+    ): String {
         runSequence += 1
+        val effectiveModality = modality ?: if (sport == Sport.TREADMILL) {
+            ActivityModality.TREADMILL
+        } else {
+            ActivityModality.OUTDOOR
+        }
         val saved = activities.saveImportedActivity(
             ImportedActivity(
                 source = ActivitySource.FIT,
@@ -257,6 +299,12 @@ class AutoCompleteRaceFromActivityTest {
                 durationSec = 3_000,
                 distanceM = meters,
                 averagePace = Pace.fromSecondsPerKm(300),
+                modality = effectiveModality,
+                modalitySource = if (effectiveModality == ActivityModality.UNKNOWN) {
+                    null
+                } else {
+                    ModalitySource.PARSER
+                },
             ),
         )
         return (saved as SaveActivityResult.Saved).id

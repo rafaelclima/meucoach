@@ -33,6 +33,7 @@ import com.meucoach.core.data.repository.DailyPrescriptionRepository
 import com.meucoach.core.data.repository.NewRaceEvent
 import com.meucoach.core.data.repository.ProfileRepository
 import com.meucoach.core.data.repository.RaceEventRepository
+import com.meucoach.core.data.repository.SaveActivityResult
 import com.meucoach.core.data.repository.SessionExecutionRepository
 import com.meucoach.core.data.repository.TrainingPlanRepository
 import com.meucoach.core.data.weather.WeatherApi
@@ -40,10 +41,12 @@ import com.meucoach.core.data.weather.WeatherFetchResult
 import com.meucoach.core.data.weather.WeatherRepository
 import com.meucoach.core.data.weather.WeatherRequest
 import com.meucoach.core.domain.prescription.HeatSource
+import com.meucoach.core.model.ActivityModality
 import com.meucoach.core.model.ActivitySource
 import com.meucoach.core.model.AthleteProfile
 import com.meucoach.core.model.DailyCheckIn
 import com.meucoach.core.model.ImportedActivity
+import com.meucoach.core.model.ModalitySource
 import com.meucoach.core.model.Pace
 import com.meucoach.core.model.RaceDistance
 import com.meucoach.core.model.Sex
@@ -805,6 +808,49 @@ class TodayViewModelPersistTest {
         assertThat(state.todayExecution).isNull()
         assertThat(state.activitySuggestions).isEmpty()
         assertThat(prescriptions.getLatest(today)).isNull()
+    }
+
+    @Test
+    fun `offers a treadmill race candidate and hides it after decline`(): Unit = runBlocking {
+        val zone = ZoneId.of("America/Sao_Paulo")
+        val timeProvider = FakeTimeProvider(
+            instant = Instant.parse("2026-11-02T12:00:00Z"),
+            zone = zone,
+        )
+        val today = timeProvider.currentDate()
+        profiles.saveProfile(profile(today))
+        checkIns.save(
+            DailyCheckIn(today, sleepQuality = 4, fatigue = 2, soreness = 1, stress = 2),
+        )
+        raceEvents.create(NewRaceEvent(RaceDistance.TEN_K, today))
+        val saved = activities.saveImportedActivity(
+            ImportedActivity(
+                source = ActivitySource.FIT,
+                sport = Sport.TREADMILL,
+                startTime = today.atTime(7, 0).atZone(zone).toInstant(),
+                durationSec = 3_000,
+                distanceM = 10_000.0,
+                modality = ActivityModality.TREADMILL,
+                modalitySource = ModalitySource.PARSER,
+            ),
+        ) as SaveActivityResult.Saved
+
+        val viewModel = createViewModel(timeProvider)
+        val state = withTimeout(10_000) {
+            viewModel.uiState.first { it.raceOffer != null }
+        }
+
+        assertThat(state.raceOffer?.activityId).isEqualTo(saved.id)
+        assertThat(state.raceOffer?.modality).isEqualTo(ActivityModality.TREADMILL)
+        assertThat(raceEvents.getPlanned()).isNotNull
+
+        viewModel.declineRaceOffer(saved.id)
+
+        val after = withTimeout(10_000) {
+            viewModel.uiState.first { it.raceOffer == null && it.completionMessage != null }
+        }
+        assertThat(after.completionMessage).contains("não será oferecida de novo")
+        assertThat(raceEvents.getPlanned()).isNotNull
     }
 
     @Test

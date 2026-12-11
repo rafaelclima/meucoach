@@ -2,6 +2,7 @@ package com.meucoach.app.ui.today
 
 import com.meucoach.core.domain.load.LoadDataState
 import com.meucoach.core.domain.load.LoadMetric
+import com.meucoach.core.model.ActivityModality
 import com.meucoach.core.model.DataConfidence
 import com.meucoach.core.model.ReadinessLevel
 import java.time.LocalDate
@@ -42,6 +43,12 @@ data class RecentActivityUi(
     val pace: String,
     val zone: String,
 )
+
+/**
+ * A treadmill or UNKNOWN-modality run that matches today's planned race and
+ * may only complete it after an explicit acceptance (ADR 0085, R-RACE-01).
+ */
+data class RaceConfirmationOfferUi(val activityId: String, val modality: ActivityModality)
 
 /** An imported run that may correspond to today's planned session. */
 data class ActivitySuggestionUi(
@@ -128,6 +135,8 @@ data class TodayUiState(
     val racePrediction: com.meucoach.core.domain.race.RacePredictionResult? = null,
     /** False when the linked run is in the trash or was purged; the link is suspended. */
     val raceActivityAvailable: Boolean = false,
+    /** Treadmill/UNKNOWN candidate offered for today's race; never auto-completed (ADR 0085). */
+    val raceOffer: RaceConfirmationOfferUi? = null,
     /** Every event date in the visible week, including resolved history. */
     val eventDates: Set<LocalDate> = emptySet(),
     val explanation: TodayExplanationUi? = null,

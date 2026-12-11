@@ -212,10 +212,49 @@ class StagedImportProcessorTest {
         writeBytes(bytes)
     }
 
-    private fun raceGpx(): ByteArray = buildString {
+    @Test
+    fun `a matching import without declared modality does not auto-complete the planned race`() {
+        runBlocking {
+            val zone = ZoneId.of("America/Sao_Paulo")
+            val clock = Clock.fixed(Instant.parse("2026-11-08T15:00:00Z"), ZoneOffset.UTC)
+            val timeProvider = FakeTimeProvider(
+                instant = LocalDate.of(2026, 11, 8).atTime(12, 0).atZone(zone).toInstant(),
+                zone = zone,
+            )
+            val raceEvents = RaceEventRepository(database, clock)
+            val event = raceEvents.create(
+                NewRaceEvent(RaceDistance.FIVE_K, LocalDate.of(2026, 11, 8)),
+            ) as RaceEventOutcome.Saved
+            val processor = StagedImportProcessor(
+                staging = staging,
+                importService = ImportService(database, repository),
+                autoCompleteRaceFromActivity = AutoCompleteRaceFromActivity(
+                    raceEvents = raceEvents,
+                    activities = repository,
+                    executions = SessionExecutionRepository(database, clock),
+                    declines = RaceAutoCompletionStore(
+                        context,
+                        "processor-race-unknown-${System.nanoTime()}",
+                    ),
+                    timeProvider = timeProvider,
+                ),
+            )
+            val staged = staging.stage(Uri.fromFile(sourceFile("prova-unknown.gpx", raceGpx(type = "running"))))
+
+            val result = processor.process(staged.relativePath, staged.displayName, staged.mime)
+
+            assertThat(result).isInstanceOf(ImportResult.Imported::class.java)
+            val stillPlanned = raceEvents.getById(event.event.id)!!
+            assertThat(stillPlanned.status).isEqualTo(RaceStatus.PLANNED)
+            assertThat(stillPlanned.activityId).isNull()
+            assertThat(repository.listActivitySummaries()).hasSize(1)
+        }
+    }
+
+    private fun raceGpx(type: String = "street"): ByteArray = buildString {
         append("""<?xml version="1.0" encoding="UTF-8"?>""")
         append("""<gpx version="1.1" creator="meucoach.test" xmlns="http://www.topografix.com/GPX/1/1">""")
-        append("<trk><type>running</type><trkseg>")
+        append("<trk><type>$type</type><trkseg>")
         for (index in 0..5) {
             val longitude = -35.21 + index * 0.009
             val minute = 10 + index

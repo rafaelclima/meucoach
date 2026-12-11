@@ -1,5 +1,6 @@
 package com.meucoach.core.domain.race
 
+import com.meucoach.core.model.ActivityModality
 import com.meucoach.core.model.ActivitySummary
 import com.meucoach.core.model.RaceEvent
 import com.meucoach.core.model.RaceStatus
@@ -24,7 +25,16 @@ data class RaceAutoCompletionInput(
 )
 
 sealed interface RaceAutoCompletionDecision {
+    /** Single outdoor candidate: the race may be completed automatically. */
     data class Eligible(val eventId: String, val activityId: String) : RaceAutoCompletionDecision
+
+    /**
+     * Single treadmill or UNKNOWN-modality candidate (ADR 0085, R-RACE-01):
+     * never auto-completes; the app offers it and only an explicit user
+     * acceptance completes the race, recorded as USER.
+     */
+    data class RequiresConfirmation(val eventId: String, val activityId: String, val modality: ActivityModality) :
+        RaceAutoCompletionDecision
 
     data class Rejected(val reason: RaceAutoCompletionRejection) : RaceAutoCompletionDecision
 }
@@ -46,7 +56,9 @@ enum class RaceAutoCompletionRejection {
  * Conservative rule for inferring a completed race from an imported run (ADR 0032).
  *
  * Same local date, running/treadmill, unlinked, a planned event, a distance
- * between 90% and 110% of the race and exactly one eligible candidate. Anything
+ * between 90% and 110% of the race and exactly one eligible candidate. An
+ * OUTDOOR candidate completes automatically; a treadmill or UNKNOWN-modality
+ * candidate only ever becomes an explicit offer (ADR 0085, R-RACE-01). Anything
  * else is skipped; the explicit completion dialog remains available.
  */
 object RaceAutoCompletionRule {
@@ -100,7 +112,15 @@ object RaceAutoCompletionRule {
             return RaceAutoCompletionDecision.Rejected(RaceAutoCompletionRejection.MULTIPLE_CANDIDATES)
         }
 
-        return RaceAutoCompletionDecision.Eligible(eventId = event.id, activityId = activity.id)
+        return if (activity.modality == ActivityModality.OUTDOOR) {
+            RaceAutoCompletionDecision.Eligible(eventId = event.id, activityId = activity.id)
+        } else {
+            RaceAutoCompletionDecision.RequiresConfirmation(
+                eventId = event.id,
+                activityId = activity.id,
+                modality = activity.modality,
+            )
+        }
     }
 
     private val ActivitySummary.isRunning: Boolean

@@ -1,8 +1,10 @@
 package com.meucoach.core.domain.race
 
+import com.meucoach.core.model.ActivityModality
 import com.meucoach.core.model.ActivitySource
 import com.meucoach.core.model.ActivitySummary
 import com.meucoach.core.model.Distance
+import com.meucoach.core.model.ModalitySource
 import com.meucoach.core.model.RaceDistance
 import com.meucoach.core.model.RaceEvent
 import com.meucoach.core.model.RaceStatus
@@ -60,11 +62,49 @@ class RaceAutoCompletionRuleTest {
     }
 
     @Test
-    fun `treadmill is a valid race activity`() {
-        val activity = activity("run-1", sport = Sport.TREADMILL)
+    fun `treadmill candidate requires confirmation instead of auto-completing`() {
+        val activity = activity("run-1", sport = Sport.TREADMILL, modality = ActivityModality.TREADMILL)
 
         assertThat(evaluate(activity = activity, activities = listOf(activity)))
-            .isEqualTo(RaceAutoCompletionDecision.Eligible("race-1", "run-1"))
+            .isEqualTo(
+                RaceAutoCompletionDecision.RequiresConfirmation(
+                    eventId = "race-1",
+                    activityId = "run-1",
+                    modality = ActivityModality.TREADMILL,
+                ),
+            )
+    }
+
+    @Test
+    fun `unknown modality candidate requires confirmation`() {
+        val activity = activity("run-1", modality = ActivityModality.UNKNOWN)
+
+        assertThat(evaluate(activity = activity, activities = listOf(activity)))
+            .isEqualTo(
+                RaceAutoCompletionDecision.RequiresConfirmation(
+                    eventId = "race-1",
+                    activityId = "run-1",
+                    modality = ActivityModality.UNKNOWN,
+                ),
+            )
+    }
+
+    @Test
+    fun `treadmill and outdoor candidates together are not chosen automatically`() {
+        val treadmill = activity("run-1", sport = Sport.TREADMILL, modality = ActivityModality.TREADMILL)
+        val outdoor = activity("run-2")
+
+        assertThat(evaluate(activity = treadmill, activities = listOf(treadmill, outdoor)))
+            .isEqualTo(rejected(RaceAutoCompletionRejection.MULTIPLE_CANDIDATES))
+    }
+
+    @Test
+    fun `a declined treadmill candidate is rejected as before`() {
+        val activity = activity("run-1", sport = Sport.TREADMILL, modality = ActivityModality.TREADMILL)
+
+        assertThat(
+            evaluate(activity = activity, activities = listOf(activity), declined = setOf(activity.id)),
+        ).isEqualTo(rejected(RaceAutoCompletionRejection.PREVIOUSLY_DECLINED))
     }
 
     @Test
@@ -232,6 +272,7 @@ class RaceAutoCompletionRuleTest {
         sport: Sport = Sport.RUNNING,
         meters: Double = 10_000.0,
         start: Instant? = null,
+        modality: ActivityModality = ActivityModality.OUTDOOR,
     ) = ActivitySummary(
         id = id,
         source = ActivitySource.FIT,
@@ -239,5 +280,7 @@ class RaceAutoCompletionRuleTest {
         startTime = start ?: date.atTime(7, 0).atZone(zone).toInstant(),
         durationSec = 3_000,
         distance = Distance(meters),
+        modality = modality,
+        modalitySource = if (modality == ActivityModality.UNKNOWN) null else ModalitySource.PARSER,
     )
 }

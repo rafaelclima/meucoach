@@ -37,6 +37,7 @@ import com.meucoach.core.designsystem.theme.McTextStyles
 import com.meucoach.core.designsystem.theme.McTheme
 import com.meucoach.core.domain.race.RacePredictionResult
 import com.meucoach.core.domain.race.RaceTargetProjection
+import com.meucoach.core.model.ActivityModality
 import com.meucoach.core.model.RaceCompletionSource
 import com.meucoach.core.model.RaceEvent
 import com.meucoach.core.model.RaceStatus
@@ -56,6 +57,8 @@ internal fun RaceDayCard(
     suggestions: List<ActivitySuggestionUi>,
     completionMessage: String?,
     onComplete: (String?) -> Unit,
+    confirmationOffer: RaceConfirmationOfferUi? = null,
+    onDeclineConfirmationOffer: (String) -> Unit = {},
     onCancel: () -> Unit,
     onNoShow: () -> Unit,
     onUndoAutoCompletion: (String) -> Unit,
@@ -136,6 +139,39 @@ internal fun RaceDayCard(
             style = MaterialTheme.typography.bodyMedium,
             color = colors.textSecondary,
         )
+        confirmationOffer?.let { offer ->
+            val offerText = when (offer.modality) {
+                ActivityModality.TREADMILL ->
+                    "A corrida importada de hoje foi na esteira. Concluir a prova com ela?"
+
+                ActivityModality.UNKNOWN ->
+                    "Não sabemos onde a corrida importada de hoje aconteceu. Concluir a prova com ela?"
+
+                ActivityModality.OUTDOOR -> null
+            }
+            if (offerText != null) {
+                Spacer(modifier = Modifier.height(12.dp))
+                Text(
+                    text = offerText,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.textSecondary,
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    McPrimaryButton(
+                        text = "Concluir com ela",
+                        onClick = { onComplete(offer.activityId) },
+                        modifier = Modifier.weight(1f).testTag("race-offer-complete"),
+                    )
+                    McSecondaryButton(
+                        text = "Não foi a prova",
+                        onClick = { onDeclineConfirmationOffer(offer.activityId) },
+                        horizontalPadding = 10.dp,
+                        modifier = Modifier.weight(1f).testTag("race-offer-decline"),
+                    )
+                }
+            }
+        }
         if (event.status == RaceStatus.PLANNED) {
             Spacer(modifier = Modifier.height(16.dp))
             McPrimaryButton(

@@ -21,6 +21,7 @@ import com.meucoach.core.domain.race.RaceReference
 import com.meucoach.core.domain.race.RaceTargetProjector
 import com.meucoach.core.domain.race.RaceTimePredictor
 import com.meucoach.core.domain.today.TodayDecision
+import com.meucoach.core.model.ActivityModality
 import com.meucoach.core.model.DataConfidence
 import com.meucoach.core.model.RaceCompletionSource
 import com.meucoach.core.model.RaceDistance
@@ -147,6 +148,60 @@ class TodayRaceTest {
         list.performScrollToNode(hasTestTag("race-no-show"))
         compose.onNodeWithTag("race-no-show").performClick()
         assertThat(noShow).isTrue()
+    }
+
+    @Test
+    fun `offers the treadmill candidate with explicit copy and actions`() {
+        var completed: String? = "not-called"
+        var declined: String? = "not-called"
+        val event = raceEvent(today)
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                TodayScreen(
+                    onDemoAction = {},
+                    state = competitionState(event).copy(
+                        raceOffer = RaceConfirmationOfferUi("run-1", ActivityModality.TREADMILL),
+                    ),
+                    onCompleteRace = { activityId -> completed = activityId },
+                    onDeclineRaceOffer = { declined = it },
+                )
+            }
+        }
+
+        val list = compose.onNodeWithTag("today-list")
+        list.performScrollToNode(hasText("foi na esteira", substring = true))
+        compose.onNodeWithText(
+            "A corrida importada de hoje foi na esteira. Concluir a prova com ela?",
+        ).assertIsDisplayed()
+
+        list.performScrollToNode(hasTestTag("race-offer-decline"))
+        compose.onNodeWithTag("race-offer-decline").performClick()
+        assertThat(declined).isEqualTo("run-1")
+
+        list.performScrollToNode(hasTestTag("race-offer-complete"))
+        compose.onNodeWithTag("race-offer-complete").performClick()
+        assertThat(completed).isEqualTo("run-1")
+    }
+
+    @Test
+    fun `offers the unknown-modality candidate with explicit copy`() {
+        val event = raceEvent(today)
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                TodayScreen(
+                    onDemoAction = {},
+                    state = competitionState(event).copy(
+                        raceOffer = RaceConfirmationOfferUi("run-1", ActivityModality.UNKNOWN),
+                    ),
+                )
+            }
+        }
+
+        compose.onNodeWithTag("today-list")
+            .performScrollToNode(hasText("Não sabemos onde", substring = true))
+        compose.onNodeWithText(
+            "Não sabemos onde a corrida importada de hoje aconteceu. Concluir a prova com ela?",
+        ).assertIsDisplayed()
     }
 
     @Test

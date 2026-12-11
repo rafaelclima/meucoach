@@ -8,9 +8,71 @@ import com.meucoach.core.domain.prescription.DailyPrescription
 import com.meucoach.core.domain.prescription.SessionMatcher
 import com.meucoach.core.domain.prescription.SessionStatus
 import com.meucoach.core.domain.prescription.WeeklyPlan
+import com.meucoach.core.domain.race.RaceAutoCompletionDecision
+import com.meucoach.core.domain.race.RaceAutoCompletionInput
+import com.meucoach.core.domain.race.RaceAutoCompletionRule
+import com.meucoach.core.domain.today.TodayDecision
+import com.meucoach.core.model.ActivitySummary
 import com.meucoach.core.model.CompletionEvidence
+import com.meucoach.core.model.RaceEvent
 import com.meucoach.core.model.Sport
+import java.time.LocalDate
 import java.time.ZoneId
+
+/** The confirmation offer for a competition day, or null on any other day. */
+internal fun raceOfferForToday(
+    decision: TodayDecision?,
+    context: TodayContext,
+    zone: ZoneId,
+    raceLinkedActivityIds: Set<String>,
+    declinedActivityIds: Set<String>,
+): RaceConfirmationOfferUi? {
+    val event = (decision as? TodayDecision.Competition)?.event ?: return null
+    return raceConfirmationOffer(
+        event = event,
+        activities = context.activities,
+        today = context.today,
+        zone = zone,
+        sessionLinkedActivityIds = context.linkedActivityIds,
+        raceLinkedActivityIds = raceLinkedActivityIds,
+        declinedActivityIds = declinedActivityIds,
+    )
+}
+
+/**
+ * The treadmill/UNKNOWN candidate that may only complete today's race after
+ * an explicit acceptance (ADR 0085, R-RACE-01). The pure domain rule owns the
+ * decision; this only adapts the day's activities to its input.
+ */
+internal fun raceConfirmationOffer(
+    event: RaceEvent,
+    activities: List<ActivitySummary>,
+    today: LocalDate,
+    zone: ZoneId,
+    sessionLinkedActivityIds: Set<String>,
+    raceLinkedActivityIds: Set<String>,
+    declinedActivityIds: Set<String>,
+): RaceConfirmationOfferUi? {
+    val activitiesOnDate = activities.filter {
+        it.startTime.atZone(zone).toLocalDate() == today
+    }
+    return activitiesOnDate.firstNotNullOfOrNull { activity ->
+        val offerDecision = RaceAutoCompletionRule.evaluate(
+            RaceAutoCompletionInput(
+                event = event,
+                activityId = activity.id,
+                activitiesOnDate = activitiesOnDate,
+                zoneId = zone,
+                sessionLinkedActivityIds = sessionLinkedActivityIds,
+                raceLinkedActivityIds = raceLinkedActivityIds,
+                declinedActivityIds = declinedActivityIds,
+            ),
+        )
+        (offerDecision as? RaceAutoCompletionDecision.RequiresConfirmation)?.let { offer ->
+            RaceConfirmationOfferUi(activityId = offer.activityId, modality = offer.modality)
+        }
+    }
+}
 
 /**
  * Imported runs that may complete today's session. Kept outside
