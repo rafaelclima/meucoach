@@ -1,7 +1,13 @@
 # SPORTS_SCIENCE.md — MeuCoach
 
-**Versão:** 1.26 · **Data:** 11/12/2026 · **Modelo:** `engine 1.0.0` · **Evidências:** `evidence 1.1.0`
+**Versão:** 1.29 · **Data:** 11/12/2026 · **Modelo:** `engine 1.0.0` · **Evidências:** `evidence 1.1.0`
 > Revisão 1.26 (11/12/2026, ADR 0085 aceito, implementação F1–F4 pendente): §6.2 deixa de prometer inclinação capturada (hoje o código usa pace bruto também na esteira e não registra inclinação — divergência T1 da auditoria de esteira). Decidido: modalidade com proveniência, `R-MOD-01` (dose conta igual, pace não mistura, sem fator de conversão), calibração só outdoor e prova em esteira só com confirmação; catálogo §13/§14 atualizado nas fatias de implementação.
+
+> Revisão 1.27 (11/12/2026, ADR 0085 F4.1 — só catálogo): §13 ganha `EV-JONES-1996`, `EV-MILLER-2019`, `EV-SHAHIDI-2026` e `EV-VANHOOREN-2020`; §14 ganha `R-MOD-01` (`LIMITED`: dose conta igual, pace não mistura, sem fator de conversão) e emendas a `R-CAL-02` (só esforços `OUTDOOR` calibram), `R-RACE-01` (esteira/`UNKNOWN` só com confirmação) e `R-PLAN-08` (um regime por vez). O comportamento entra nas fatias seguintes (F4.2 calibração, F4.4 prova, F4.5 dica por kind), que também alinham a prosa de §4.3/§8.9; nenhum código de domínio muda nesta revisão além das entradas do `ExplanationCatalog`.
+
+> Revisão 1.28 (11/12/2026, ADR 0085 F4.2 implementada): §4.2/§4.3 alinhados a `R-CAL-02` — Tier B e o pré-preenchimento por corrida importada só aceitam esforços com modalidade `OUTDOOR` (esteira e `UNKNOWN` fora do pace de limiar e da LTHR estimada; a tela informa quantos ficaram fora por modalidade). LTHR informada manualmente no perfil permanece. Sem bump de motor: a calibração não tem versão de engine própria.
+
+> Revisão 1.29 (11/12/2026, ADR 0085 F4.5 implementada): §8.9 alinhado a `R-PLAN-08` — a dica de esteira da qualidade usa um regime por vez por `QualityKind` (velocidade de cinto da zona do bloco a 1% declarado, ou RPE 8 com inclinação de 5–10% sem km/h; subidas nomeiam a inclinação; intervalado/fartlek/strides ganham a copy de troca de velocidade; micro-dose de taper sem dica de velocidade). Motor `weekly-plan-v14` (planos v13 são atualizados pela abertura).
 
 > Revisão 1.2 (15/11/2026, Ciclo 2 fatia 3, ADR 0041 implementado): mesociclo por histórico real — `MesoPhase {BASE, BUILD, PEAK, TAPER, RECOVERY}` + descarga derivada de 3 semanas de carga demonstrada em `recentWeeks` (§8.1/§8.3, `R-PLAN-04 v2` implementado); taper/recuperação prevalecem, semana de prova nunca é descarga, `PEAK` com volume estável. Código em `daily-prescription-v5`/`weekly-plan-v6`; sem migração.
 > Revisão 1.3 (15/11/2026, Ciclo 2 fatia 4a, ADR 0042 parcial-domínio): graduação de nível no domínio — `LevelGraduationEngine` puro e determinístico (`R-LVL-01/02` implementados, confiança máxima `MEDIUM`, downgrade nunca automático, golden `G-LVL-01`); card de aceite no app pendente (fatia 4b). Sem migração.
@@ -77,7 +83,7 @@ Cada regra declara `strength` (`STRONG`, `MODERATE`, `LIMITED`) e as evidências
 | Tier | Condição | Método | Confiança |
 |---|---|---|---|
 | **A** | Prova ou TT ≤ 8 semanas | VDOT pela performance; LTHR pela FC média do esforço de 30 min | Alta |
-| **B** | ≥ 3 treinos com FC + pace, sem prova recente | Pace de limiar pelo melhor esforço sustentado de 20–35 min com FC; VDOT derivado (a 88%); LTHR só na janela 25–35 min | Média; confirmação com teste de 30 min |
+| **B** | ≥ 3 treinos **na rua** (`OUTDOOR`) com FC + pace, sem prova recente | Pace de limiar pelo melhor esforço sustentado de 20–35 min com FC; VDOT derivado (a 88%); LTHR só na janela 25–35 min | Média; confirmação com teste de 30 min |
 | **C** | Iniciante ou < 3 treinos | 2 semanas de base + teste de 30 min guiado | Baixa → Alta após teste |
 
 **TT de 30 min (protocolo):** 10 min de aquecimento fácil + 30 min em esforço forte e constante (não sprint) + 10 min de desaquecimento. LTHR = FC média do esforço (ou dos últimos 20 min). Pace de limiar = pace médio do esforço (ou dos últimos 20 min). Não fazer se doente, lesionado ou com sono < 6 h.
@@ -95,7 +101,10 @@ Cada regra declara `strength` (`STRONG`, `MODERATE`, `LIMITED`) e as evidências
   conservadora). O VDOT é derivado assumindo o esforço como limiar
   (`VDOT = VO2(v) / 0,88`), com os limites 10–90. A LTHR vem da FC média desse
   esforço **apenas** na janela 25–35 min; fora dela não há LTHR. Confiança
-  média e confirmação explícita no salvamento. A regressão pace×FC com
+  média e confirmação explícita no salvamento. Só esforços com modalidade
+  `OUTDOOR` contam (`R-MOD-01`/`R-CAL-02`, ADR 0085 F4.2): esteira e
+  `UNKNOWN` não estimam pace de limiar nem LTHR na v1, e a tela de calibração
+  informa quantos esforços ficaram fora por modalidade. A regressão pace×FC com
   remoção de outliers fica para uma evolução com seleção de treinos por tipo.
 - LTHR = FC média de um esforço de 25–35 min (TT de 30 min ou prova curta); fora
   dessa janela não há LTHR estimada.
@@ -103,7 +112,8 @@ Cada regra declara `strength` (`STRONG`, `MODERATE`, `LIMITED`) e as evidências
   repouso e sem passar da FC máxima observada). É o caminho honesto para quem já
   fez o teste e não quer depender de uma prova importada.
 - Uma corrida importada só pode **pré-preencher** o formulário de calibração
-  quando: tem até 8 semanas, dura 25–35 min, tem ≥ 1 km, FC média presente,
+  quando: tem modalidade `OUTDOOR` declarada (do arquivo ou corrigida pelo
+  usuário), tem até 8 semanas, dura 25–35 min, tem ≥ 1 km, FC média presente,
   ≥ 10 amostras de FC cobrindo ≥ 60% dos samples, variação p10–p90 ≤ 30 bpm e
   nenhuma pausa > 2 min.
   Mesmo assim o app exige confirmação explícita de que foi um esforço máximo e
@@ -458,7 +468,7 @@ segunda→domingo:
 - O autorreporte usa o extremo conservador da faixa (**+3%**) e reduz a confiança em um nível. É uma **estimativa**, não uma lei (`R-PLAN-07`, `EV-ELY-2007`).
 - **P2-07/ADR 0079 (P2-07a implementada; P2-07b B1–B4):** clima é contexto, não carga. Com opt-in, a previsão na janela do treino pode pré-preencher o autorreporte (P2-07a): só `HOT`, só com cache ≤ 6 h e só sem check-in salvo; a legenda nomeia a hora e a fonte, e o valor salvo/override do usuário vence. No motor (P2-07b), o `HeatSignal` resolve a precedência — autorreporte salvo vence, forecast `HOT` só entra sem check-in — e aplica o mesmo `R-PLAN-07`; `daily-prescription-v10` e hash só pela classe (`NONE`/`HOT`). A proveniência aplicada (fonte, hora, temperatura e ponto de orvalho) fica na prescrição; o override “vou correr na esteira” suprime só o ajuste outdoor da previsão, porque o clima da cidade não representa a esteira. Open-Meteo, cidade em centroide, sem GPS; sem WBGT calculado no v1. `EV-MANTZIOS-2022` reforça a direção/magnitude, mas a regra segue `LIMITED`.
 - Preferir início da manhã; esteira é válida para qualidade no calor (`R-PLAN-08`).
-- Com acesso a esteira, a qualidade prescreve velocidade pela zona T quando há pace de limiar calibrado; a inclinação fica em RPE 8/10 para não inventar intensidade (`R-PLAN-08`, `EV-DANIELS-2014`).
+- Com acesso a esteira, a qualidade prescreve **um regime por vez** (`R-PLAN-08`, ADR 0085): com pace de limiar calibrado, velocidade de cinto da zona do bloco a inclinação declarada de 1% (zona T no contínuo, zona I no intervalado, ritmo da previsão no pace de prova); sem calibração — e nos blocos guiados por esforço (fartlek, subidas, strides) — RPE 8 com inclinação de 5–10%, sem km/h inventado. As subidas na esteira nomeiam a inclinação. Intervalado, fartlek e strides ganham a instrução de antecipar a troca de velocidade do cinto na recuperação; a micro-dose de strides do taper (≤25 min) fica em RPE, sem dica de velocidade (`R-PLAN-08`, `EV-DANIELS-2014`, `EV-JONES-1996`, `EV-MILLER-2019`, `EV-SHAHIDI-2026`, `EV-VANHOOREN-2020`).
 - Hidratação e sinais de calor: orientação geral, não prescrição médica.
 
 ### 8.10 Prova
@@ -660,6 +670,10 @@ A UI mostra um resumo no card e o detalhe em "Por que este treino?". O bottom sh
 | `EV-ACSM-2007` | Sawka, M. N. et al. ACSM position stand: Exercise and fluid replacement. *Med Sci Sports Exerc* 39(2):377–390, 2007. doi:10.1249/00005768-200702000-00016 | A | Individualização da hidratação; risco de hiperhidratação (ADR 0029) |
 | `EV-NATA-2017` | McDermott, B. P. et al. NATA position statement: Fluid Replacement for the Physically Active. *J Athl Train* 52(9):877–895, 2017. doi:10.4085/1062-6050-52.9.02 | A | Hidratação individualizada (SOR A); não ganhar massa durante o exercício (ADR 0029) |
 | `EV-THOMAS-2016` | Thomas, D. T., Erdman, K. A., Burke, L. M. Nutrition and Athletic Performance. *Med Sci Sports Exerc* 48(3):543–568, 2016. doi:10.1249/MSS.0000000000000852 | A | Sustenta apenas a recusa de prescrição alimentar; nenhuma dica deriva dela (ADR 0029) |
+| `EV-JONES-1996` | Jones, A. M., Doust, J. H. A 1% treadmill grade most accurately reflects the energetic cost of outdoor running. *J Sports Sci* 14(4):321–327, 1996. PMID 8887211 | C | Origem da "regra do 1%": 9 homens treinados a 10,5–18,0 km/h; na borda lenta, 0% já bastava. Sustenta só a recusa de tratar 1% como identidade (`R-MOD-01`, `R-PLAN-08`) |
+| `EV-MILLER-2019` | Miller, J. R. et al. Systematic review/meta-analysis: treadmill versus overground running. *Sports Med* 49:763–782, 2019. PMID 30847825 | A | 34 estudos, n=468: VO₂ submáximo comparável com ressalvas por velocidade; não sustenta fator único de conversão (`R-MOD-01`, `R-PLAN-08`) |
+| `EV-SHAHIDI-2026` | Shahidi, S. H. et al. Overground running incurs a higher energetic cost than treadmill running at a 1% grade. *PLoS ONE* 21(8):e0355988, 2026. PMID 42607059 | C | n=12 treinados, pista de 400 m × esteira a 1% (8–15 km/h): rua mais cara mesmo a 1%, divergência crescendo perto do VT2 (`R-MOD-01`, `R-PLAN-08`) |
+| `EV-VANHOOREN-2020` | Van Hooren, B. et al. Is motorized treadmill running biomechanically comparable to overground running? *Sports Med* 50:785–813, 2020. PMCID PMC7069922 | B | Revisão de 33 estudos (n=494): biomecânica largamente comparável; diferenças sagitais com GRADE baixo/muito baixo. Sustenta dose equivalente, não equivalência de pace (`R-MOD-01`) |
 
 `EV-MANTZIOS-2022` e `EV-ACSM-2023` entram no catálogo para a P2-07 (ADR 0079). O motor só passa a citar `EV-MANTZIOS-2022` na P2-07b; a P2-07a não muda `evidenceIds` nem `ExplanationCatalog`.
 
@@ -668,7 +682,7 @@ A UI mostra um resumo no card e o detalhe em "Por que este treino?". O bottom sh
 | ID | Regra | Evidências | Força |
 |---|---|---|---|
 | `R-CAL-01` | Prova/TT ≤ 8 semanas define VDOT e LTHR (Tier A) | DANIELS, FRIEL | STRONG |
-| `R-CAL-02` | Sem prova, ≥ 3 treinos com FC+pace permitem Tier B; senão Tier C. Tier B estima pace de limiar pelo melhor esforço sustentado de 20–35 min (VDOT derivado a 88%; LTHR só na janela 25–35 min), com confiança média e confirmação explícita | DANIELS, FRIEL | LIMITED |
+| `R-CAL-02` | Sem prova, ≥ 3 treinos com FC+pace permitem Tier B; senão Tier C. Tier B estima pace de limiar pelo melhor esforço sustentado de 20–35 min (VDOT derivado a 88%; LTHR só na janela 25–35 min), com confiança média e confirmação explícita. Só esforços com modalidade **OUTDOOR** contam: esteira e `UNKNOWN` ficam fora da calibração de pace de rua e da LTHR estimada na v1 (`R-MOD-01`); a tela informa quantos esforços foram excluídos por modalidade. LTHR informado manualmente no perfil permanece | DANIELS, FRIEL; ADR 0085 (`R-MOD-01`) | LIMITED |
 | `R-CAL-03` | Nunca estimar FC máxima por 220−idade | FRIEL, BUCHHEIT | STRONG |
 | `R-ZONE-01 v2` | Zonas de FC por LTHR; paces por VDOT; no fácil/longo, FC/RPE é principal e pace é referência; na qualidade, pace do bloco é principal e FC é guarda-corpo | FRIEL, DANIELS | STRONG |
 | `R-ZONE-02` | Distribuição medida em 3 zonas; alvo ~80/20 por tempo | SEILER | MODERATE |
@@ -692,7 +706,8 @@ A UI mostra um resumo no card e o detalhe em "Por que este treino?". O bottom sh
 | `R-PLAN-05 v2` | Taper 2 semanas (5k–meia) / 3 (maratona), volume −45–55% sobre a média das 3 semanas completas pré-taper, com fallback nomeado para a maior semana forte recente e sem percentual inventado sem histórico; intensidade mantida em micro-dose ≤25 min; no iniciante, 1 strides `EASY` ≤25 min, sem `QUALITY`, ou omissão honesta se a agenda não couber; qualidade fora do corte encurtada com piso 25 min | BOSQUET, MUJIKA; ADR 0066/0069 | STRONG (baseline/fallback e strides do iniciante: LIMITED — convenção de produto) |
 | `R-PLAN-06` | 80% do tempo em Z1–Z2; qualidade doseada | SEILER | MODERATE |
 | `R-PLAN-07` | Ajuste por calor +3–8%, subordinado a FC/RPE; na P2-07a a previsão só pré-preenche o autorreporte; na P2-07b B1–B6 o `HeatSignal` entra com fonte/proveniência, `daily-prescription-v10`, precedência do autorreporte e override de esteira | ELY (MANTZIOS como reforço na P2-07b) | LIMITED |
-| `R-PLAN-08` | Esteira válida para qualidade no calor; prescrever por velocidade/inclinação | ELY, DANIELS | LIMITED |
+| `R-PLAN-08` | Esteira é modalidade válida para qualidade, inclusive no calor. Um regime por vez: com pace de limiar calibrado, velocidade de cinto da zona do bloco (T no contínuo, I no intervalado, pace da previsão no race-pace) a inclinação declarada de 1%; sem calibração, RPE 8 com inclinação de 5–10%, sem km/h. Nunca misturar os dois regimes; `HILLS` nomeia a inclinação; micro-dose de strides ≤25 min fica em RPE, sem km/h. Sem fator de conversão (`R-MOD-01`) | ELY, DANIELS, JONES, MILLER, SHAHIDI, VANHOOREN | LIMITED |
+| `R-MOD-01` | Dose conta igual; medição de pace não mistura. Volume (minutos/distância), adesão, cobertura de carga e TRIMP por FC somam rua e esteira; pace de esteira não calibra pace de rua, não disputa recorde de pace de rua e não é julgado contra faixa de pace outdoor sem modalidade declarada. Nenhum fator de conversão (nem "1% = rua", nem offset em s/km) é aplicado. Só restringe; nunca libera aumento de carga | JONES, MILLER, SHAHIDI, VANHOOREN; ADR 0085 | LIMITED |
 | `R-PLAN-09` | Mudança de inputs de plano (perfil/fuso/objetivo) gera revisão **sugerida** do futuro, nunca automática; proveniência e checkpoint separados | ADR 0031; ADR 0028 | STRONG como regra de produto/arquitetura |
 | `R-PLAN-10` | Corte conservador de 10 dias (5K/10K) ou 14 dias (meia/maratona) + semana civil sem `QUALITY` longa/`LONG`; dentro do corte vale 1 micro-dose ≤25 min, nunca zero estímulo; sem ativação | ADR 0030; BOSQUET/MUJIKA só como princípio geral de taper | LIMITED — convenção conservadora de produto, não consenso científico |
 | `R-PLAN-11` | Meta de prova sem data não agenda redução de volume: o plano mantém o volume normal e declara a ausência da data na UI, sem inventar uma data | BUG-08; `R-DATA-01` (dado ausente é ausente) | LIMITED — regra de transparência de produto, sem alegação fisiológica |
@@ -702,7 +717,7 @@ A UI mostra um resumo no card e o detalhe em "Por que este treino?". O bottom sh
 | `R-PER-03` | Oportunidade de qualidade é estrutural; o dia confirma com prontidão/carga; a primeira oportunidade não depende da prontidão da segunda | DANIELS, SEILER; ADR 0023/0044 | LIMITED — convenção de produto |
 | `R-COLD-01` | Rampa de entrada: intermediário/avançado com VDOT recente com proveniência (≤56d) mantém 1 qualidade ≤30min sem 8 dias de carga; exige verde + check-in + sono ≥6h, sem recovery/taper/race; iniciante bloqueado; sem progressão; confiança LOW | DANIELS, SEILER; ADR 0053 | LIMITED — convenção de produto |
 | `R-PER-04` | Catálogo de qualidade por fase, nível e distância, com `PEAK` específico da prova (pace da previsão atual, nunca a meta; gap explícito; meta >5% mais rápida é ambiciosa e não vira pace; sem previsão recente, RPE 8) e rotação determinística que não repete o estímulo em semanas seguidas | DANIELS, SEILER, FOSTER, TID-2021 | MODERATE |
-| `R-RACE-01` | Corrida importada na mesma data, `RUNNING`/`TREADMILL`, não vinculada, evento `PLANNED` e distância entre 90% e 110% conclui a prova; múltiplas candidatas exigem escolha e o undo é auditável | ADR 0032; convenção de produto | LIMITED — não é alegação fisiológica |
+| `R-RACE-01` | Corrida importada não vinculada na mesma data, evento `PLANNED` e distância entre 90% e 110%: candidata **outdoor** conclui a prova sozinha (ADR 0032, com undo/recusa); candidata de **esteira ou `UNKNOWN`** nunca auto-conclui — vira oferta explícita e só conclui com aceite do usuário (`completionSource = USER`), registrando a recusa como hoje; múltiplas candidatas exigem escolha | ADR 0032; ADR 0085; convenção de produto | LIMITED — não é alegação fisiológica |
 | `R-RACE-02` | Pace médio, faixa ±3% e passagens por km derivados aritmeticamente de `targetTimeSec`; sem meta, nada é inventado | ADR 0032; aritmética declarada | LIMITED — referência, não prescrição |
 | `R-RACE-03` | Tempo de prova previsto pelo VDOT calibrado (inversão de Daniels), com faixa ±3% (prova/TT) ou ±5% (treinos) e Riegel apenas como checagem 5k–meia; sem VDOT/calibração recente, sem número | DANIELS, RIEGEL; ADR 0036 | LIMITED — referência, nunca promessa |
 | `R-RACE-04` | Após prova concluída, janela por distância (5k 3, 10k 5, meia 10, maratona 16 dias) sem treino forte e sem longão, com sessões fáceis de até 30 min (45 nos dias 6–10 da meia; 60 nos dias 8–16 da maratona); retorno exige check-in sem dor e sem prontidão vermelha; sem progressão na semana seguinte; `CANCELLED`/`NO_SHOW` não iniciam | ADR 0037 revisto Ciclo 2 proposto; heurística de produto derivada de `SPORTS_SCIENCE` §8.10 | LIMITED — convenção conservadora de produto, sem alegação fisiológica |

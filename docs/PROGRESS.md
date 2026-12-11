@@ -1,6 +1,172 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 11/12/2026 (ADR 0085 F1+F2+F3 implementadas: modalidade ponta a ponta com declaração/correção na UI — detalhe, prompt de importação e registro manual; execuções registrando modalidade; F4 pendente)
+**Atualizado:** 11/12/2026 (ADR 0085 F4 completa; emenda de rota GPS implementada — parsers derivam OUTDOOR por evidência de rota e o detalhe cura legados UNKNOWN; build novo aguarda `./install.sh` do usuário para conferência no S24U)
+
+## Sessão 2026-12-11 — Emenda ADR 0085: rota GPS dispensa a pergunta de modalidade
+
+**Objetivo:** corrida com rota GPS real não pergunta “onde foi” — com rota, certamente não foi esteira (decisão do usuário 0, com cura de legado no detalhe).
+
+### Concluído
+
+- **Modelo:** `hasRealRoute(samples, distanceM)` puro — ≥10 pontos válidos (fora `(0,0)`), caixa ≥100 m, caminho haversine ≥500 m e ≥50% da distância. Deriva indoor (caixa e razão pequenas) e ponto constante não passam; testes fixam os três casos + precedência (esteira explícita vence a rota). `deriveModality` ganha `hasRealRoute` na precedência: esteira explícita > outdoor explícito > rota > `UNKNOWN`.
+- **Parsers:** FIT/TCX/GPX derivam com a evidência (versões FIT 1.1.0, TCX/GPX 1.2.0). GPX `running` com rota vira `OUTDOOR/PARSER` e não abre a pergunta no prompt; GPX curto/sem rota segue `UNKNOWN` (prompt pergunta). Testes novos GPX (rota → rua; `treadmill` com rota segue esteira) e TCX (rota → rua).
+- **Legado:** `ActivityRepository.healModalityFromRoute` grava `OUTDOOR/PARSER` uma vez para atividade `UNKNOWN` com rota real; o detalhe cura ao abrir (antes de comparação/plano) e recarrega. Declarações de esteira e correções do usuário nunca são tocadas. Limitação conhecida: reimportar duplicado de um legado nunca aberto ainda pergunta no prompt.
+- **Docs:** emenda registrada no §2.1 e no status do ADR 0085.
+- **Gates:** `:core:model:test`, `:core:domain:test`, `:core:data:testDebugUnitTest` (repository), testes do detalhe no app, detekt dos módulos tocados, `spotlessCheck` e `:app:assembleDebug` verdes.
+
+### Pendente
+
+- `./install.sh` do usuário (com token) e conferência no S24U: importar GPX de rua não pergunta modalidade; abrir atividade antiga UNKNOWN com rota já mostra “Informado pelo arquivo do relógio”/rua curada.
+- UX do card de modalidade (sessão anterior) entra no mesmo build.
+
+### Próximo
+
+1. Usuário instala e confere no aparelho; eu tiro novos prints via adb se ele pedir ajustes.
+
+## Sessão 2026-12-11 — UX do card de modalidade no detalhe (inspeção no aparelho)
+
+**Objetivo:** o usuário abriu o detalhe de uma atividade no S24U (via adb) e apontou falta de tratamento/UI/UX no card “Onde foi este treino?”.
+
+### Diagnóstico no aparelho
+
+- Print no meio da edição (esteira selecionada, inclinação digitada): o botão **Salvar** aparecia desabilitado **sem explicação** (estava certo — nada mudara vs. o valor já salvo — mas nada dizia isso); a inclinação pré-preenchida aparecia com ponto (“0.5”) em vez de vírgula pt-BR; o chip “Na esteira” quebrava em duas linhas espremendo o check; e o card não dizia **o que muda** ao declarar (ADR §2.7 exige transparência do efeito).
+
+### Concluído
+
+- **Seletor:** rótulos curtos “Rua / Esteira / Não sei” e check a 18 dp — nada quebra em duas linhas.
+- **Card:** legenda de consequência por modalidade (`consequenceLabel` em `ui/common`, ao lado do seletor — esteira não calibra nem disputa recordes de rua, volume/carga somam; rua calibra; sem declarar, nada entra); inclinação com sufixo `%`, hint permanente (“Opcional: a inclinação média, se você souber”) e erro quando inválida; prefill em vírgula pt-BR; feedback **“Salvo.”** após salvar e **“Nada mudou para salvar.”** quando o botão está desabilitado sem alteração.
+- **Testes/goldens:** `ActivityDetailScreenTest` ganhou as asserções de consequência/salvo e o caso do salvar desabilitado explicado (dois testes de scroll ajustados para rolar pelo conteúdo, não por índice); goldens `activity-detail-*` regravados e conferidos. `verifyRoborazziDebug` das telas vizinhas, `spotlessCheck`, detekt do app e `:app:assembleDebug` verdes.
+- **Aparelho:** o APK instalado (12:18) é anterior às fatias F4.4–F4.6 e a este tratamento; **não** instalei build sem token por cima (derrubaria o fallback de nuvem do Coach). Falta o `./install.sh` do usuário (com token) para a conferência visual final no S24U.
+
+### Pendente
+
+- Conferência no aparelho após o `./install.sh` do usuário (reabrir o detalhe e conferir o card + inclinação em vírgula).
+- Consistência dos rótulos novos nos outros usos do seletor (prompt de importação e registro manual usam o mesmo componente, já atualizados pelos rótulos; a legenda de consequência hoje só está no detalhe).
+
+### Próximo
+
+1. Usuário roda `./install.sh`; nova inspeção via adb do card de modalidade e, se quiser, das telas de calibração/oferta de prova com dados reais.
+
+## Sessão 2026-12-11 — ADR 0085 F4.6: comparação e insights cientes de modalidade (+ fechamento da F4)
+
+**Objetivo:** execução em esteira inclinada por RPE não é punida como ritmo `BELOW` outdoor; insights de esteira não citam calor como hipótese. Nenhum alvo novo é inventado.
+
+### Concluído
+
+- **Comparação:** no `SessionComparisonCalculator`, corrida com modalidade `TREADMILL` sob prescrição liderada por **RPE** (`targets.primary == RPE`) não recebe veredito de ritmo contra a faixa outdoor — a leitura fica com RPE/FC/duração/distância. Prescrição liderada por pace (regime de velocidade de cinto da F4.5) segue julgando o ritmo normalmente; rua e `UNKNOWN` também (sem modalidade declarada não há como saber que foi cinto — a declaração da F3 ativa a proteção). A modalidade vem do resumo da atividade, sem mudança de assinatura.
+- **Insights:** `ActivityInsightsCalculator.calculate(laps, modality)` — na esteira, a queda de ritmo cita fadiga/largada/troca de velocidade do cinto e a deriva de FC cita só fadiga (sem “calor/desidratação”); rua/`UNKNOWN` mantêm a copy atual. Chamadores ligados: detalhe da atividade (modalidade do arquivo importado) e análise do Coach (`CoachRunInput.modality` novo, default `UNKNOWN`, alimentado de `summary.modality` no `CoachLastRunSource`).
+- **Testes:** comparação (esteira+RPE sem veredito de ritmo com RPE `WITHIN`; esteira+pace julga; rua/`UNKNOWN` julgam) e insights (esteira sem “calor” nas duas cópias; outdoor mantém). RED→GREEN no domínio.
+- **Gates (fechamento da F4):** `./gradlew check spotlessCheck :app:assembleDebug` **verde**. As duas primeiras rodadas combinadas caíram no flake já documentado do `TodayViewModelPersistTest` sob carga (timeout de StateFlow; corrida de `Dispatchers.Main` no reset do Robolectric — vítimas diferentes a cada rodada), verde isolado, na suíte completa do app e no rerun do `check` — sem relação com a fatia (mesmo padrão registrado na F1). Um fixture do `ActivityDetailViewModelTest` (esforço sustentado sem modalidade) foi declarado `OUTDOOR`, como a F4.2 já exigia do detector.
+
+### Pendente
+
+- Nada da F4. **ADR 0085 completo (F1–F4).** Pendências registradas no caminho: `LevelGraduationEngine.validEfforts` conta esforços sem filtrar modalidade (critério de dose da `R-LVL-01`, decisão própria); `UNKNOWN` mantém veredito de ritmo na comparação; caminhos diários de prescrição só citam a esteira no calor (a dica prescritiva é a do plano semanal).
+
+### Próximo
+
+1. Revisão/commit das fatias F4.1–F4.6 quando o usuário pedir; validação no aparelho (calibração mista, oferta de prova em esteira, dica por kind) na próxima instalação.
+
+## Sessão 2026-12-11 — ADR 0085 F4.5: prescrição de qualidade na esteira por kind (corrige T2)
+
+**Objetivo:** a dica de esteira da qualidade prescreve **um** regime por vez, derivado do `QualityKind` do bloco — velocidade de cinto da zona do bloco a 1% declarado, ou RPE 8 com inclinação de 5–10% sem km/h — nunca os dois na mesma frase.
+
+### Concluído
+
+- **Novo `TreadmillQualityHint` (domínio puro):** `CONTINUOUS` → zona T, `INTERVALS` → zona I e `RACE_PACE` → ritmo da previsão (paceTarget do `RacePacePlan`), todos em km/h de cinto a 1%; sem pace de limiar/previsão, e nos kinds guiados por esforço (`FARTLEK`, `HILLS`, `STRIDES_ONLY`), RPE 8 com 5–10% e nenhum km/h. `HILLS` nomeia a inclinação (“subidas na inclinação de 5% a 10%…”). Intervalado, fartlek e strides ganham a copy de rampa (“antecipe a troca de velocidade nos últimos segundos da recuperação”). Quem não tem acesso não recebe dica.
+- **Gerador:** `qualityRationale` recebe kind + `RacePacePlan` e delega ao hint; os caminhos de micro-dose (template `MICRO_DOSE_25`, dias de micro-dose e taper strides no `withQualityCopy`) seguem sem dica — a micro-dose fica em RPE, sem km/h. Emissão de `R-PLAN-08`/`EV-ELY-2007` inalterada.
+- **Motor:** `weekly-plan-v14` (rationale muda; planos v13 sobem pelo `PlanUpgrade` de abertura).
+- **Testes:** `TreadmillQualityHintTest` cobre kind × regime (incl. “nunca os dois regimes” na matriz completa e race-pace com/sem previsão) e o gerador ganha integração de intervalado na esteira (velocidade I + rampa), XOR de regimes nos cenários existentes e micro-dose de taper com acesso sem nenhuma dica. RED→GREEN.
+- **Docs:** `SPORTS_SCIENCE` v1.29 (§8.9 reescrito). Caminhos diários (`DailyPrescriptionEngine`/`WorkoutRecommender`) seguem só com a menção de calor da `R-PLAN-08` — a dica prescritiva é a do plano semanal, como no ADR.
+- **Gates:** `:core:domain:test` completo, testes focados do app (upgrade de abertura, VM do Hoje), `spotlessCheck` e detekt dos dois módulos verdes. No caminho, corrigida a assinatura `: Unit` de um teste novo da F4.4 que o filtro por método não validava. `check` completo + goldens no fechamento da F4.
+
+### Pendente
+
+- **F4.6:** comparação planejado × executado ciente de modalidade (não punir pace de cinto inclinado executado por RPE; nada de alvo novo).
+
+### Próximo
+
+1. F4.6: `SessionComparison`/insights cientes de modalidade, e fechamento da F4 com `./gradlew check spotlessCheck :app:assembleDebug`.
+
+## Sessão 2026-12-11 — ADR 0085 F4.4: prova em esteira só com confirmação (Q4b)
+
+**Objetivo:** candidata de esteira ou `UNKNOWN` à prova nunca conclui sozinha; vira oferta explícita com copy de modalidade, aceite explícito (`completionSource = USER`) ou recusa durável.
+
+### Concluído
+
+- **Domínio:** `RaceAutoCompletionRule` ganha a decisão `RequiresConfirmation(eventId, activityId, modality)` — todas as travas iguais (data, esporte de corrida, vínculos, recusa anterior, banda 90–110%, candidata única contada nas duas modalidades), mas só `OUTDOOR` é `Eligible`; esteira/`UNKNOWN` nunca auto-concluem.
+- **Caso de uso:** `AutoCompleteRaceFromActivity` devolve `Offered` sem escrever nada para esse caso (o `StagedImportProcessor` segue ignorando o resultado no import); `UndoRaceAutoCompletion` expõe a recusa compartilhada (`declinedActivityIds`/`decline`) usada pelo undo e pela oferta.
+- **Hoje:** o VM deriva a oferta pela regra pura sobre o dia (`raceOfferForToday` em `TodaySuggestions`) e o `RaceDayCard` mostra a copy explícita (“foi na esteira” / “não sabemos onde…”) com **Concluir com ela** (fluxo explícito existente, `USER`) e **Não foi a prova** (recusa durável na mesma store do undo; a oferta some na hora e em reimports). O Perfil mantém o diálogo explícito de conclusão, que já é uma confirmação do usuário.
+- **Testes:** regra (esteira/`UNKNOWN` exigem confirmação, mista não escolhe, recusada é rejeitada), caso de uso (oferta sem concluir, recusa bloqueia de novo), importador ponta a ponta (GPX `street` auto-conclui; GPX `running` sem modalidade fica `PLANNED`), VM (oferta aparece no dia e some ao recusar, prova segue planejada) e tela (copy + ações das duas modalidades). RED→GREEN nas três camadas.
+- **Gates:** `:core:domain:test`, testes focados do app (regra/caso de uso/importador/Hoje), `verifyRoborazziDebug` do Hoje, `spotlessCheck` e detekt dos dois módulos verdes. No caminho, o `evaluate` foi refatorado para `when` (ReturnCount) e a assinatura de `todayState` atualizada no baseline; `LargeClass` do `TodayViewModel` foi evitado extraindo o cálculo para `TodaySuggestions`. `check` completo no fechamento da F4.
+
+### Pendente
+
+- **F4.5:** hint por `QualityKind` com um regime + copy de rampa (alinhar §8.9). **F4.6:** comparação ciente de modalidade.
+
+### Próximo
+
+1. F4.5: dica de qualidade na esteira por kind — velocidade de cinto da zona do bloco a 1% declarado **ou** RPE 8 com 5–10%, nunca os dois; `HILLS` nomeia inclinação; copy de rampa; bump `weekly-plan` se o rationale mudar.
+
+## Sessão 2026-12-11 — ADR 0085 F4.3: PRs de ritmo por modalidade
+
+**Objetivo:** o recorde de ritmo não mistura modalidades (`R-MOD-01`): esteira plana não bate a marca de rua, e treino sem modalidade declarada não entra em nenhuma marca de ritmo.
+
+### Concluído
+
+- **Domínio:** `PersonalRecords` renomeia o headline para `outdoorBestPace*` (só modalidade `OUTDOOR`, ≥3 km como antes) e ganha `treadmillBestPace*` próprio; `UNKNOWN` fica fora dos dois. Maior distância e maior duração continuam sobre todas as corridas (dose soma), assim como volume semanal, consistência e total de km — nada disso muda.
+- **UI:** card “Seus melhores trechos” nas Tendências mostra “Melhor ritmo na rua” e, quando existe, “Melhor ritmo na esteira”, com a nota de que rua e esteira têm marcas separadas e treinos sem modalidade não entram nas de ritmo.
+- **Testes:** histórico misto no domínio (rua 340, esteira 300, `UNKNOWN` 320: headline 340 da rua, marca própria 300 da esteira, maior distância 10 km da esteira e volume somado), `UNKNOWN` isolado sem marca de ritmo, e o card exibindo as duas linhas. RED→GREEN nos dois módulos.
+- **Gates:** `:core:domain:test` completo, `TrendsScreenTest`, `verifyRoborazziDebug` das Tendências (sem mudança de imagem: os fixtures não exibem o card), `spotlessCheck` e `:core:domain:detekt` verdes. `check` completo no fechamento da F4.
+
+### Pendente
+
+- **F4.4:** prova de esteira/`UNKNOWN` só com confirmação explícita (`R-RACE-01`). **F4.5:** hint por kind com um regime + copy de rampa (alinhar §8.9). **F4.6:** comparação ciente de modalidade.
+
+### Próximo
+
+1. F4.4: candidata de esteira/`UNKNOWN` vira oferta com `completionSource = USER` ao aceitar, nunca auto-conclusão.
+
+## Sessão 2026-12-11 — ADR 0085 F4.2: calibração só outdoor (Q3c)
+
+**Objetivo:** pace de limiar, VDOT derivado e LTHR estimada do Tier B (e o pré-preenchimento por corrida importada) só de esforços com modalidade `OUTDOOR` declarada; esteira e `UNKNOWN` fora, com a exclusão visível na tela.
+
+### Concluído
+
+- **Domínio:** `CalibrationPerformance` ganha `modality` (default `UNKNOWN` honesto; a performance manual de Tier A é presumidamente outdoor e ignora o campo). `CalibrationCalculator`: o gate de ≥3 e o candidato de Tier B contam/selecionam só `OUTDOOR`; `CalibrationResult` carrega `excludedTreadmillEfforts`/`excludedUnknownEfforts` (recentes com FC) em todos os caminhos sem performance. LTHR estimada só do candidato outdoor; LTHR manual do perfil intacta.
+- **Detector:** `CalibrationCandidateDetector` exige `modality == OUTDOOR` além do sport de corrida — arquivo de esteira e `UNKNOWN` não pré-preenchem; correção do usuário para `OUTDOOR` vence o sport `TREADMILL` do arquivo (teste fixa). Consumidores (calibração e detalhe da atividade) herdam sem mudança.
+- **App/UI:** `toCalibrationEfforts` carrega a modalidade do resumo; o estado deriva `outdoorEfforts` e as duas contagens de excluídos da mesma lista. A tela mostra “N treinos recentes na rua…” + frase de exclusão por modalidade (`modalityExclusionText`, com plural correto), só oferece “Estimar pelos meus treinos” com ≥3 esforços de rua e o caption passa a dizer “só da rua”. O gate da entrada usa a contagem outdoor.
+- **Golden do histórico misto:** domínio (esteira a 280 s/km e `UNKNOWN` a 257 s/km fora; estima 300 s/km/LTHR 174 só da rua, exclusões 1+1) e gate (2 rua + 2 esteira + 1 `UNKNOWN` = Tier C); ViewModel (histórico persistido misto estima só da rua) e tela (exclusões visíveis, botão por modalidade); screenshot novo `calibration-mixed-modality-dark` e os 4 goldens de calibração regravados e conferidos (dark/light).
+- **Docs:** `SPORTS_SCIENCE` v1.28 alinha §4.2/§4.3 (Tier B e pré-preenchimento só `OUTDOOR`). Sem bump de motor: a calibração não tem versão de engine própria.
+- **Gates:** `:core:domain:test` completo, testes de calibração do app (Form/ViewModel/Screen), `verifyRoborazziDebug` da calibração, `spotlessCheck` e `:core:domain:detekt` verdes. `check` completo fica para o fechamento da F4.
+
+### Pendente
+
+- **F4.3:** PRs de pace por modalidade. **F4.4:** prova de esteira/`UNKNOWN` só com confirmação. **F4.5:** hint por kind com um regime + copy de rampa (alinhar §8.9). **F4.6:** comparação ciente de modalidade.
+- **Observação (fora do escopo, registrada):** `LevelGraduationEngine.validEfforts` continua contando esforços de 20–35 min com FC independentemente da modalidade para o critério de dose da `R-LVL-01` (não é calibração de pace); decidir em fatia própria se deve exigir `OUTDOOR`.
+
+### Próximo
+
+1. F4.3: `PersonalRecords` de pace separados por modalidade (outdoor é o headline), volume/consistência somados.
+
+## Sessão 2026-12-11 — ADR 0085 F4.1: catálogo de regras de modalidade (docs + ExplanationCatalog)
+
+**Objetivo:** registrar no catálogo científico a regra de equivalência do ADR 0085 §2.2 e as emendas de §2.3–§2.5, sem mudar comportamento (filtros de calibração/prova/hint são F4.2–F4.5).
+
+### Concluído
+
+- **`SPORTS_SCIENCE.md` v1.27:** §13 ganha `EV-JONES-1996` (C, 9 homens a 10,5–18,0 km/h), `EV-MILLER-2019` (A, 34 estudos/n=468), `EV-SHAHIDI-2026` (C, n=12, pista × esteira a 1%) e `EV-VANHOOREN-2020` (B, 33 estudos/n=494, GRADE baixo/muito baixo nas diferenças sagitais); §14 ganha `R-MOD-01` `LIMITED` (dose conta igual; pace não mistura; sem fator de conversão) e emendas a `R-CAL-02` (só `OUTDOOR` calibra; esteira/`UNKNOWN` fora, com contagem de excluídos na tela), `R-RACE-01` (outdoor auto-conclui; esteira/`UNKNOWN` só com aceite, `completionSource = USER`) e `R-PLAN-08` (um regime por vez, velocidade da zona do bloco a 1% declarado ou RPE 8 com 5–10%, nunca os dois). A nota v1.27 declara que a prosa de §4.3/§8.9 é alinhada nas fatias de implementação.
+- **`ExplanationCatalog.kt`:** entradas de `R-MOD-01` e das 4 evidências; títulos de `R-PLAN-08` (“…no treino forte, com um regime por vez”) e `R-RACE-01` (“…na esteira, só com confirmação”) alinhados. `R-CAL-02` mantém o título atual (cobre também o fallback por RPE do dia). Os títulos evitam “pace”/“qualidade”: o gate F9 (`ContentVocabularyTest`) pegou as duas palavras na primeira versão e o texto foi corrigido (“ritmo”/“treino forte”), sem afrouxar o gate.
+- **Teste:** `ExplanationCatalogTest` passa a listar os 5 IDs novos (RED→GREEN).
+- **Gates:** `:core:domain:test` (1639 testes, incl. gate de vocabulário) e `spotlessApply`/`spotlessCheck` verdes. `check` completo fica para o fechamento da F4.
+
+### Pendente
+
+- **F4.2:** calibração só outdoor (Tier B + detector + prefill) com copy de excluídos e golden histórico misto — e alinhar §4.3.
+- **F4.3–F4.6:** PRs por modalidade, prova de esteira com confirmação, hint por kind com um regime + copy de rampa (alinhar §8.9) e comparação ciente de modalidade.
+
+### Próximo
+
+1. F4.2: filtro de modalidade na calibração com TDD (esteira/`UNKNOWN` fora de Tier B, detector e prefill; LTHR manual intacta).
 
 ## Sessão 2026-12-11 — ADR 0085 F3: declarar e corrigir a modalidade na UI
 

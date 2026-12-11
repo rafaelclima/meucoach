@@ -240,11 +240,14 @@ Hoje (um card) ──► CompleteSession ──► SessionExecution + completion
   evento do dia, usa copy de prova e `meucoach://today`; o Hoje revalida a decisão
   ao abrir. Perfil concentra criar/editar/concluir/cancelar/não compareceu; plano
   marca o dia como evento e oculta sessão legada sobreposta.
-- **Auto-conclusão e referência da meta (ADR 0032, C3-06):**
+- **Auto-conclusão e referência da meta (ADR 0032, C3-06; modalidade ADR 0085):**
   `RaceAutoCompletionRule` é pura (mesma data local, `RUNNING`/`TREADMILL`, não
   vinculada, `PLANNED`, 90–110%, uma única candidata, recusa anterior);
+  candidata `OUTDOOR` completa sozinha e candidata de esteira ou `UNKNOWN`
+  vira apenas oferta (`RequiresConfirmation`), nunca auto-conclusão.
   `AutoCompleteRaceFromActivity` só coleta estado e chama a transação existente com
-  `completionSource = AUTO_IMPORT`. `StagedImportProcessor` executa a regra após
+  `completionSource = AUTO_IMPORT`; aceitar a oferta no Hoje conclui pelo fluxo
+  explícito (`USER`) e recusar grava a mesma recusa do undo. `StagedImportProcessor` executa a regra após
   `Imported`/`Duplicate` e antes do prompt de treino. Room 16 adiciona
   `completionSource` nullable e a migração `15→16` não reescreve o histórico;
   `reopenAutoCompleted` volta a `PLANNED` e o `RaceAutoCompletionStore` grava a
