@@ -571,9 +571,12 @@ class TrendsScreenTest {
                     records = PersonalRecords(
                         longestDistanceKm = 8.4,
                         longestDistanceDate = LocalDate.of(2026, 10, 12),
-                        bestPace = Pace.fromSecondsPerKm(348),
-                        bestPaceDate = LocalDate.of(2026, 10, 8),
-                        bestPaceDistanceKm = 5.0,
+                        outdoorBestPace = Pace.fromSecondsPerKm(348),
+                        outdoorBestPaceDate = LocalDate.of(2026, 10, 8),
+                        outdoorBestPaceDistanceKm = 5.0,
+                        treadmillBestPace = Pace.fromSecondsPerKm(330),
+                        treadmillBestPaceDate = LocalDate.of(2026, 10, 20),
+                        treadmillBestPaceDistanceKm = 6.0,
                         longestDurationSec = 3_640,
                         longestDurationDate = LocalDate.of(2026, 10, 12),
                     ),
@@ -585,9 +588,12 @@ class TrendsScreenTest {
         list.performScrollToNode(hasText("Maior distância"))
         compose.onNodeWithText("Maior distância").assertIsDisplayed()
         compose.onNodeWithText("8,4 km").assertIsDisplayed()
-        list.performScrollToNode(hasText("Melhor ritmo"))
-        compose.onNodeWithText("Melhor ritmo").assertIsDisplayed()
+        list.performScrollToNode(hasText("Melhor ritmo na rua"))
+        compose.onNodeWithText("Melhor ritmo na rua").assertIsDisplayed()
         compose.onNodeWithText("5:48 /km").assertIsDisplayed()
+        list.performScrollToNode(hasText("Melhor ritmo na esteira"))
+        compose.onNodeWithText("Melhor ritmo na esteira").assertIsDisplayed()
+        compose.onNodeWithText("5:30 /km").assertIsDisplayed()
     }
 
     @Test

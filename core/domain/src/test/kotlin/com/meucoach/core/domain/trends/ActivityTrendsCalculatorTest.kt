@@ -1,8 +1,10 @@
 package com.meucoach.core.domain.trends
 
+import com.meucoach.core.model.ActivityModality
 import com.meucoach.core.model.ActivitySource
 import com.meucoach.core.model.ActivitySummary
 import com.meucoach.core.model.Distance
+import com.meucoach.core.model.ModalitySource
 import com.meucoach.core.model.Pace
 import com.meucoach.core.model.Sport
 import org.assertj.core.api.Assertions.assertThat
@@ -80,10 +82,56 @@ class ActivityTrendsCalculatorTest {
 
         assertThat(records.longestDistanceKm).isEqualTo(8.0)
         assertThat(records.longestDistanceDate).isEqualTo(today.minusDays(3))
-        assertThat(records.bestPace).isEqualTo(Pace.fromSecondsPerKm(360))
-        assertThat(records.bestPaceDistanceKm).isEqualTo(5.0)
-        assertThat(records.bestPaceDate).isEqualTo(today.minusDays(4))
+        assertThat(records.outdoorBestPace).isEqualTo(Pace.fromSecondsPerKm(360))
+        assertThat(records.outdoorBestPaceDistanceKm).isEqualTo(5.0)
+        assertThat(records.outdoorBestPaceDate).isEqualTo(today.minusDays(4))
+        assertThat(records.treadmillBestPace).isNull()
         assertThat(records.longestDurationSec).isEqualTo(3_040)
+    }
+
+    @Test
+    fun `separates best pace by modality while distance and volume stay summed`() {
+        val activities = listOf(
+            activity(today.minusDays(1), km = 5.0, pace = 360, hr = 150),
+            activity(today.minusDays(5), km = 4.0, pace = 340, hr = 155),
+            activity(
+                today.minusDays(2),
+                km = 10.0,
+                pace = 300,
+                hr = 160,
+                sport = Sport.TREADMILL,
+                modality = ActivityModality.TREADMILL,
+            ),
+            activity(today.minusDays(4), km = 6.0, pace = 320, hr = 158, modality = ActivityModality.UNKNOWN),
+        )
+
+        val trends = calculator.calculate(activities, today, zone)
+        val records = trends.records
+
+        // Headline de ritmo é só da rua; o 320 sem modalidade não entra em nenhuma.
+        assertThat(records.outdoorBestPace).isEqualTo(Pace.fromSecondsPerKm(340))
+        assertThat(records.outdoorBestPaceDistanceKm).isEqualTo(4.0)
+        assertThat(records.outdoorBestPaceDate).isEqualTo(today.minusDays(5))
+        assertThat(records.treadmillBestPace).isEqualTo(Pace.fromSecondsPerKm(300))
+        assertThat(records.treadmillBestPaceDistanceKm).isEqualTo(10.0)
+        assertThat(records.treadmillBestPaceDate).isEqualTo(today.minusDays(2))
+        // Dose continua somada: a maior distância pode vir da esteira.
+        assertThat(records.longestDistanceKm).isEqualTo(10.0)
+        assertThat(trends.totalKilometers).isEqualTo(25.0)
+        assertThat(trends.consistency.runs).isEqualTo(4)
+    }
+
+    @Test
+    fun `unknown modality sets no pace record`() {
+        val activities = listOf(
+            activity(today.minusDays(1), km = 5.0, pace = 300, hr = 150, modality = ActivityModality.UNKNOWN),
+        )
+
+        val records = calculator.calculate(activities, today, zone).records
+
+        assertThat(records.longestDistanceKm).isEqualTo(5.0)
+        assertThat(records.outdoorBestPace).isNull()
+        assertThat(records.treadmillBestPace).isNull()
     }
 
     @Test
@@ -153,14 +201,23 @@ class ActivityTrendsCalculatorTest {
             .isInstanceOf(IllegalArgumentException::class.java)
     }
 
-    private fun activity(date: LocalDate, km: Double, pace: Int, hr: Int?) = ActivitySummary(
-        id = "activity-$date-$pace-$hr",
+    private fun activity(
+        date: LocalDate,
+        km: Double,
+        pace: Int,
+        hr: Int?,
+        sport: Sport = Sport.RUNNING,
+        modality: ActivityModality = ActivityModality.OUTDOOR,
+    ) = ActivitySummary(
+        id = "activity-$date-$pace-$hr-$sport-$modality",
         source = ActivitySource.FIT,
-        sport = Sport.RUNNING,
+        sport = sport,
         startTime = date.atTime(8, 0).atZone(zone).toInstant(),
         durationSec = (km * pace).toInt(),
         distance = Distance(km * 1_000),
         averageHeartRate = hr,
         averagePace = Pace.fromSecondsPerKm(pace),
+        modality = modality,
+        modalitySource = if (modality == ActivityModality.UNKNOWN) null else ModalitySource.PARSER,
     )
 }

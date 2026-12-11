@@ -1,5 +1,6 @@
 package com.meucoach.core.domain.trends
 
+import com.meucoach.core.model.ActivityModality
 import com.meucoach.core.model.ActivitySummary
 import com.meucoach.core.model.Pace
 import com.meucoach.core.model.Sport
@@ -27,16 +28,25 @@ data class PaceHeartRatePoint(val date: LocalDate, val pace: Pace, val heartRate
 }
 
 /**
- * Descriptive best efforts from imported runs. The best-pace record ignores
+ * Descriptive best efforts from imported runs. The best-pace records ignore
  * efforts shorter than [MIN_RECORD_DISTANCE_KM] to avoid strides and partial
- * imports; it is a summary record, not a race prediction.
+ * imports; they are summary records, not race predictions.
+ *
+ * Pace records are per modality (R-MOD-01, ADR 0085): [outdoorBestPace] is
+ * the headline street record and [treadmillBestPace] never disputes it;
+ * efforts with UNKNOWN modality set neither. Distance and duration records
+ * — like volume and consistency elsewhere in the trends — sum both
+ * modalities, because dose counts equally.
  */
 data class PersonalRecords(
     val longestDistanceKm: Double? = null,
     val longestDistanceDate: LocalDate? = null,
-    val bestPace: Pace? = null,
-    val bestPaceDate: LocalDate? = null,
-    val bestPaceDistanceKm: Double? = null,
+    val outdoorBestPace: Pace? = null,
+    val outdoorBestPaceDate: LocalDate? = null,
+    val outdoorBestPaceDistanceKm: Double? = null,
+    val treadmillBestPace: Pace? = null,
+    val treadmillBestPaceDate: LocalDate? = null,
+    val treadmillBestPaceDistanceKm: Double? = null,
     val longestDurationSec: Int? = null,
     val longestDurationDate: LocalDate? = null,
 ) {
@@ -151,22 +161,28 @@ class ActivityTrendsCalculator {
         val distanceRuns = runs.filter { it.distance.meters > 0.0 }
         val longest = distanceRuns.maxByOrNull { it.distance.meters }
         val longestTime = runs.maxByOrNull { it.durationSec }
-        val bestPace = distanceRuns
-            .filter { it.distance.kilometers >= MIN_RECORD_DISTANCE_KM }
-            .mapNotNull { activity ->
-                (activity.averagePace ?: activity.calculatedPace)?.let { pace -> activity to pace }
-            }
-            .minByOrNull { (_, pace) -> pace.secondsPerKm }
+        val outdoorBestPace = bestPaceOf(distanceRuns.filter { it.modality == ActivityModality.OUTDOOR })
+        val treadmillBestPace = bestPaceOf(distanceRuns.filter { it.modality == ActivityModality.TREADMILL })
         return PersonalRecords(
             longestDistanceKm = longest?.distance?.kilometers,
             longestDistanceDate = longest?.startTime?.atZone(zoneId)?.toLocalDate(),
-            bestPace = bestPace?.second,
-            bestPaceDate = bestPace?.first?.startTime?.atZone(zoneId)?.toLocalDate(),
-            bestPaceDistanceKm = bestPace?.first?.distance?.kilometers,
+            outdoorBestPace = outdoorBestPace?.second,
+            outdoorBestPaceDate = outdoorBestPace?.first?.startTime?.atZone(zoneId)?.toLocalDate(),
+            outdoorBestPaceDistanceKm = outdoorBestPace?.first?.distance?.kilometers,
+            treadmillBestPace = treadmillBestPace?.second,
+            treadmillBestPaceDate = treadmillBestPace?.first?.startTime?.atZone(zoneId)?.toLocalDate(),
+            treadmillBestPaceDistanceKm = treadmillBestPace?.first?.distance?.kilometers,
             longestDurationSec = longestTime?.durationSec,
             longestDurationDate = longestTime?.startTime?.atZone(zoneId)?.toLocalDate(),
         )
     }
+
+    private fun bestPaceOf(distanceRuns: List<ActivitySummary>): Pair<ActivitySummary, Pace>? = distanceRuns
+        .filter { it.distance.kilometers >= MIN_RECORD_DISTANCE_KM }
+        .mapNotNull { activity ->
+            (activity.averagePace ?: activity.calculatedPace)?.let { pace -> activity to pace }
+        }
+        .minByOrNull { (_, pace) -> pace.secondsPerKm }
 
     private companion object {
         const val MIN_RECORD_DISTANCE_KM = 3.0

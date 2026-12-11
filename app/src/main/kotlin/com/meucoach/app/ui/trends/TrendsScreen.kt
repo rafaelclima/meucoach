@@ -782,13 +782,24 @@ private fun PersonalRecordsCard(records: PersonalRecords) {
                 hint = records.longestDistanceDate?.format(DAY_FORMAT),
             )
         }
-        records.bestPace?.let { pace ->
+        records.outdoorBestPace?.let { pace ->
             McDivider(modifier = Modifier.padding(vertical = 8.dp))
             RecordRow(
-                label = "Melhor ritmo",
+                label = "Melhor ritmo na rua",
                 value = "${pace.format()} /km",
-                hint = records.bestPaceDistanceKm?.let { km ->
-                    val date = records.bestPaceDate?.format(DAY_FORMAT)
+                hint = records.outdoorBestPaceDistanceKm?.let { km ->
+                    val date = records.outdoorBestPaceDate?.format(DAY_FORMAT)
+                    listOfNotNull(String.format(PT_BR, "%.1f km", km), date).joinToString(" · ")
+                },
+            )
+        }
+        records.treadmillBestPace?.let { pace ->
+            McDivider(modifier = Modifier.padding(vertical = 8.dp))
+            RecordRow(
+                label = "Melhor ritmo na esteira",
+                value = "${pace.format()} /km",
+                hint = records.treadmillBestPaceDistanceKm?.let { km ->
+                    val date = records.treadmillBestPaceDate?.format(DAY_FORMAT)
                     listOfNotNull(String.format(PT_BR, "%.1f km", km), date).joinToString(" · ")
                 },
             )
@@ -803,7 +814,8 @@ private fun PersonalRecordsCard(records: PersonalRecords) {
         }
         Spacer(modifier = Modifier.height(10.dp))
         Text(
-            text = "O melhor ritmo considera corridas com pelo menos 3 km.",
+            text = "O melhor ritmo considera corridas de pelo menos 3 km. Rua e esteira têm " +
+                "marcas separadas; treinos sem modalidade declarada não entram nas de ritmo.",
             style = McTextStyles.caption,
             color = colors.textTertiary,
         )
