@@ -28,6 +28,7 @@ fun ImportedRunPromptHost(viewModel: ImportedRunPromptViewModel = hiltViewModel(
         onRepairRecord = viewModel::repairRecord,
         onKeepAsFreeRun = viewModel::keepAsFreeRun,
         onConsumeMessage = viewModel::consumeMessage,
+        onSelectModality = viewModel::selectModality,
     )
 }
 
@@ -38,6 +39,7 @@ internal fun ImportedRunPromptDialog(
     onRepairRecord: () -> Unit,
     onKeepAsFreeRun: () -> Unit,
     onConsumeMessage: () -> Unit,
+    onSelectModality: (com.meucoach.core.model.ActivityModality) -> Unit = {},
 ) {
     val prompt = state.prompt
     if (prompt == null) {
@@ -70,6 +72,20 @@ internal fun ImportedRunPromptDialog(
                     style = MaterialTheme.typography.titleSmall,
                     color = colors.textPrimary,
                 )
+                if (prompt.activityModality == com.meucoach.core.model.ActivityModality.UNKNOWN) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = "Onde foi esta corrida?",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.textSecondary,
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    com.meucoach.app.ui.common.ModalitySelector(
+                        selected = state.modalityChoice,
+                        onSelect = onSelectModality,
+                        tagPrefix = "import-modality",
+                    )
+                }
                 Spacer(modifier = Modifier.height(10.dp))
                 if (prompt is ImportedRunPromptUi.Offer) {
                     Text(

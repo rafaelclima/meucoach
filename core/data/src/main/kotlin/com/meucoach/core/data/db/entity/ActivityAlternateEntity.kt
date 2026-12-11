@@ -4,7 +4,9 @@ import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import com.meucoach.core.model.ActivityModality
 import com.meucoach.core.model.ActivitySource
+import com.meucoach.core.model.ModalitySource
 
 /**
  * A second file that describes an activity already stored in [ActivityEntity].
@@ -40,4 +42,7 @@ data class ActivityAlternateEntity(
     val sampleCount: Int,
     val durationSec: Int,
     val distanceM: Double,
+    /** Modality stated by this alternate file (ADR 0085); UNKNOWN when unstated. */
+    val modality: ActivityModality = ActivityModality.UNKNOWN,
+    val modalitySource: ModalitySource? = null,
 )

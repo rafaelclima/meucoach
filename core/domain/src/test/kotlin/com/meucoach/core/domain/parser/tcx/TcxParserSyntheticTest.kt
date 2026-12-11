@@ -1,5 +1,7 @@
 package com.meucoach.core.domain.parser.tcx
 
+import com.meucoach.core.model.ActivityModality
+import com.meucoach.core.model.ModalitySource
 import com.meucoach.core.model.Sport
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -48,6 +50,42 @@ class TcxParserSyntheticTest {
         assertThat(activity.samples.first().speedMps).isEqualTo(3.0)
         assertThat(activity.samples.first().cadenceSpm).isEqualTo(160)
         assertThat(activity.samples.first().heartRate).isEqualTo(140)
+    }
+
+    @Test
+    fun `parses treadmill sport as stated treadmill modality without moving time`() {
+        val xml = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <TrainingCenterDatabase xmlns="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2">
+              <Activities>
+                <Activity Sport="Treadmill">
+                  <Id>2026-02-03T10:00:00Z</Id>
+                  <Lap StartTime="2026-02-03T10:00:00Z">
+                    <TotalTimeSeconds>60</TotalTimeSeconds>
+                    <DistanceMeters>300</DistanceMeters>
+                    <Track>
+                      <Trackpoint>
+                        <Time>2026-02-03T10:00:00Z</Time>
+                        <HeartRateBpm><Value>140</Value></HeartRateBpm>
+                      </Trackpoint>
+                      <Trackpoint>
+                        <Time>2026-02-03T10:01:00Z</Time>
+                        <HeartRateBpm><Value>150</Value></HeartRateBpm>
+                      </Trackpoint>
+                    </Track>
+                  </Lap>
+                </Activity>
+              </Activities>
+            </TrainingCenterDatabase>
+        """.trimIndent()
+
+        val activity = parser.parse(xml.toByteArray())
+
+        assertThat(activity.sport).isEqualTo(Sport.TREADMILL)
+        assertThat(activity.modality).isEqualTo(ActivityModality.TREADMILL)
+        assertThat(activity.modalitySource).isEqualTo(ModalitySource.PARSER)
+        assertThat(activity.movingTimeSec).isNull()
+        assertThat(activity.parserVersion).isEqualTo("1.1.0")
     }
 
     @Test

@@ -438,12 +438,16 @@ class TodayPlanTest {
     fun `completes today's session with manual evidence`() {
         val today = LocalDate.now()
         var completed: Triple<LocalDate, Int, Int>? = null
+        var completedModality: com.meucoach.core.model.ActivityModality? = null
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
                     onDemoAction = {},
                     state = demoTodayUiState(today).copy(plan = planWith(today)),
-                    onCompleteManually = { date, minutes, rpe -> completed = Triple(date, minutes, rpe) },
+                    onCompleteManually = { date, minutes, rpe, modality ->
+                        completed = Triple(date, minutes, rpe)
+                        completedModality = modality
+                    },
                 )
             }
         }
@@ -456,10 +460,12 @@ class TodayPlanTest {
         compose.onNodeWithTag("manual-save").assertIsNotEnabled()
         compose.onNodeWithTag("manual-duration").performScrollTo().performTextInput("40")
         compose.onNodeWithTag("rpe-6").performScrollTo().performClick()
+        compose.onNodeWithTag("manual-modality-treadmill").performScrollTo().performClick()
         compose.onNodeWithTag("manual-save").performScrollTo().assertIsEnabled()
         compose.onNodeWithTag("manual-save").performClick()
 
         assertThat(completed).isEqualTo(Triple(today, 40, 6))
+        assertThat(completedModality).isEqualTo(com.meucoach.core.model.ActivityModality.TREADMILL)
     }
 
     @Test

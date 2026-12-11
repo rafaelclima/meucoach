@@ -679,6 +679,14 @@ sheet "Por que este treino?" declara "Esforço percebido (RPE)" nos dados usados
 "FC ou ritmo para medir a carga objetivamente" nos ausentes e cita `R-LOAD-04`.
 Sem migração.
 
+### N-06 — Esteira: modalidade declarada, inclinação e calibração modal (backlog, aguardando auditoria)
+
+**Status:** registrado em 11/12/2026 a partir de `docs/AUDITORIA_ESTEIRA.md`; auditoria independente concluída no mesmo dia (APROVADO COM RESSALVAS, correções na v0.2) e **ADR 0085 aceito em 11/12/2026** (`docs/adr/0085-treadmill-modality.md`). Implementação F1–F4 pendente; nenhum código antes das fatias.
+
+- A auditoria mapeou: sem campo de inclinação no modelo e sem NGP no motor (doc §6.2 promete), dica de qualidade ambígua (5–10% e 1% na mesma frase), sem declaração/correção de modalidade pós-import, dedup quebrando com sport divergente entre formatos e equivalência esteira≡rua implícita em calibração/PRs/prova.
+- Fatias propostas na auditoria: F0 decisão de ciência (regra de equivalência em `SPORTS_SCIENCE.md`), F1 modelo com proveniência/inclinação, F2 parsers+dedup, F3 UI de declaração/correção, F4 domínio (carga/calibração/comparação/PRs), F5 `ExerciseSession` do Health Connect (junto de N-05/FR-007).
+- Pré-requisitos: ~~veredito da auditoria independente~~ concluído em 11/12/2026 (APROVADO COM RESSALVAS, correções na v0.2). As respostas do usuário 0 a Q1..Q6 já foram registradas em 11/12/2026 (§10 da auditoria): calibração separada por modalidade (Q3c), prova em esteira só com confirmação (Q4b), tradução manual de velocidade de cinto pelo atleta (Q5) e fricção nº 1 = não diferenciar rua × esteira nem saber o efeito disso no motor (Q6).
+
 ### N-05 — Backfill do Health Connect (backlog de integração)
 
 **Status:** registrado em 06/11/2026; fora do ciclo 1.

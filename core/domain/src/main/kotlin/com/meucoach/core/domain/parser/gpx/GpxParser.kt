@@ -9,6 +9,8 @@ import com.meucoach.core.model.ActivitySource
 import com.meucoach.core.model.ImportedActivity
 import com.meucoach.core.model.Pace
 import com.meucoach.core.model.Sport
+import com.meucoach.core.model.deriveModality
+import com.meucoach.core.model.modalitySourceForParser
 import org.w3c.dom.Element
 import java.time.Duration
 import java.time.Instant
@@ -48,6 +50,9 @@ class GpxParser {
         if (duration <= 0) throw GpxParseException("Activity has no positive duration")
 
         val sport = sport(document)
+        // Only an explicit treadmill/outdoor type token states modality;
+        // a bare "running" type (or none) leaves it UNKNOWN (ADR 0085).
+        val modality = deriveModality(sport, typeToken(document)?.lowercase())
         val samples = buildSamples(points, startTime, sport)
         val distance = distanceFromPoints(points).takeIf { it > 0.0 }
             ?: distanceFromSamples(samples)
@@ -65,7 +70,7 @@ class GpxParser {
             startTime = startTime,
             durationSec = duration,
             distanceM = distance,
-            movingTimeSec = duration,
+            // No moving timer distinct from elapsed in GPX: stays null (ADR 0085).
             averageHeartRate = averageHeartRate,
             maxHeartRate = maxHeartRate,
             averagePace = averagePace(duration, distance, samples),
@@ -78,6 +83,8 @@ class GpxParser {
             samples = samples,
             deviceName = deviceName(document),
             parserVersion = PARSER_VERSION,
+            modality = modality,
+            modalitySource = modalitySourceForParser(modality),
         )
     }
 
@@ -174,8 +181,11 @@ class GpxParser {
         document.elements("creator").firstOrNull()?.textContent?.trim()?.takeIf { it.isNotEmpty() }
             ?: document.documentElement.getAttribute("creator").trim().takeIf { it.isNotEmpty() }
 
+    private fun typeToken(document: org.w3c.dom.Document): String? =
+        document.elements("type").firstOrNull()?.textContent?.trim()?.takeIf { it.isNotEmpty() }
+
     private fun sport(document: org.w3c.dom.Document): Sport {
-        val type = document.elements("type").firstOrNull()?.textContent?.trim()?.uppercase()
+        val type = typeToken(document)?.uppercase()
         return when (type) {
             "RUNNING", "RUN" -> Sport.RUNNING
             "TREADMILL" -> Sport.TREADMILL
@@ -189,6 +199,6 @@ class GpxParser {
     private fun List<Int>.averageOrNull(): Int? = takeIf { it.isNotEmpty() }?.average()?.roundToInt()
 
     companion object {
-        const val PARSER_VERSION = "1.0.0"
+        const val PARSER_VERSION = "1.1.0"
     }
 }

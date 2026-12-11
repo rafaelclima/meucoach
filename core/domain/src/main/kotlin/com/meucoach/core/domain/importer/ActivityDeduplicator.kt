@@ -12,6 +12,8 @@ import kotlin.math.roundToInt
  *
  * Matching follows the data-model tolerance: start within one second, duration
  * within two seconds and distance within one percent (at least one meter).
+ * RUNNING and TREADMILL are compatible sports (ADR 0085): a lossy export that
+ * dropped the treadmill marker must still match the canonical treadmill file.
  * When two adapters describe the same run, FIT wins over TCX, which wins over
  * GPX. Within one source the candidate with more samples is kept.
  */
@@ -60,12 +62,20 @@ class ActivityDeduplicator {
     )
 
     private fun sameActivity(first: ImportedActivity, second: ImportedActivity): Boolean {
-        if (first.sport != second.sport) return false
+        if (!sportsCompatible(first.sport, second.sport)) return false
         if (abs(first.startTime.epochSecond - second.startTime.epochSecond) > 1) return false
         if (abs(first.durationSec - second.durationSec) > 2) return false
         val distanceTolerance = max(1.0, max(first.distanceM, second.distanceM) * 0.01)
         return abs(first.distanceM - second.distanceM) <= distanceTolerance
     }
+
+    /**
+     * RUNNING and TREADMILL describe the same run across formats (ADR 0085):
+     * a FIT treadmill file and a GPX that lost its type must still match, or
+     * the same session imports twice and doubles the dose.
+     */
+    private fun sportsCompatible(first: Sport, second: Sport): Boolean = first == second ||
+        (first in RUNNING_FAMILY && second in RUNNING_FAMILY)
 
     private fun sourcePriority(source: ActivitySource): Int = when (source) {
         ActivitySource.FIT -> 5
@@ -80,6 +90,8 @@ class ActivityDeduplicator {
             .thenBy { it.samples.size }
             .thenBy { it.parserVersion }
 }
+
+private val RUNNING_FAMILY = setOf(Sport.RUNNING, Sport.TREADMILL)
 
 data class ActivityDeduplicationKey(
     val startEpochSecond: Long,

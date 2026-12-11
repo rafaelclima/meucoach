@@ -154,6 +154,24 @@ class ActivityDeduplicatorTest {
     }
 
     @Test
+    fun `merges a treadmill fit with a running gpx of the same session`() {
+        val fit = activity(ActivitySource.FIT, sport = Sport.TREADMILL, samples = 10)
+        val gpx = activity(ActivitySource.GPX, sport = Sport.RUNNING, samples = 30)
+
+        assertThat(deduplicator.matches(fit, gpx)).isTrue()
+        assertThat(deduplicator.deduplicate(listOf(gpx, fit))).containsExactly(fit)
+    }
+
+    @Test
+    fun `does not merge walking with running across formats`() {
+        val run = activity(ActivitySource.FIT, sport = Sport.RUNNING, samples = 10)
+        val walk = activity(ActivitySource.GPX, sport = Sport.WALKING, samples = 30)
+
+        assertThat(deduplicator.matches(run, walk)).isFalse()
+        assertThat(deduplicator.deduplicate(listOf(walk, run))).hasSize(2)
+    }
+
+    @Test
     fun `matches activities only inside the tolerance`() {
         val first = activity(ActivitySource.FIT, samples = 1)
         val near = activity(ActivitySource.TCX, start = start.plusSeconds(1), samples = 1)
@@ -170,9 +188,10 @@ class ActivityDeduplicatorTest {
         distanceM: Double = 5_000.0,
         samples: Int,
         parserVersion: String = "1.0.0",
+        sport: Sport = Sport.RUNNING,
     ): ImportedActivity = ImportedActivity(
         source = source,
-        sport = Sport.RUNNING,
+        sport = sport,
         startTime = start,
         durationSec = durationSec,
         distanceM = distanceM,

@@ -297,6 +297,7 @@ private fun SessionExecutionEntity.toJson(): JSONObject = JSONObject().apply {
     putNullable("rpe", rpe)
     put("source", source.name)
     put("createdAt", Instant.ofEpochMilli(createdAt).toString())
+    put("modality", modality.name)
 }
 
 private fun DailyPrescriptionEntity.toJson(): JSONObject = JSONObject().apply {
@@ -346,6 +347,9 @@ private fun ActivityEntity.toJson(
     putNullable("sourceFileSha256", sourceFileSha256)
     put("sport", sport.name)
     putNullable("subSport", subSport)
+    put("modality", modality.name)
+    putNullable("modalitySource", modalitySource?.name)
+    putNullable("inclinePercent", inclinePercent)
     put("startTimeUtc", Instant.ofEpochMilli(startTimeUtc).toString())
     put("zoneId", zoneId)
     put("localDate", localDate)
@@ -387,6 +391,8 @@ private fun ActivityAlternateEntity.toJson(): JSONObject = JSONObject().apply {
     put("sampleCount", sampleCount)
     put("durationSec", durationSec)
     put("distanceM", distanceM)
+    put("modality", modality.name)
+    putNullable("modalitySource", modalitySource?.name)
 }
 
 private fun LapEntity.toJson(): JSONObject = JSONObject().apply {

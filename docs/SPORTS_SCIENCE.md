@@ -1,6 +1,7 @@
 # SPORTS_SCIENCE.md — MeuCoach
 
-**Versão:** 1.25 · **Data:** 08/12/2026 · **Modelo:** `engine 1.0.0` · **Evidências:** `evidence 1.1.0`
+**Versão:** 1.26 · **Data:** 11/12/2026 · **Modelo:** `engine 1.0.0` · **Evidências:** `evidence 1.1.0`
+> Revisão 1.26 (11/12/2026, ADR 0085 aceito, implementação F1–F4 pendente): §6.2 deixa de prometer inclinação capturada (hoje o código usa pace bruto também na esteira e não registra inclinação — divergência T1 da auditoria de esteira). Decidido: modalidade com proveniência, `R-MOD-01` (dose conta igual, pace não mistura, sem fator de conversão), calibração só outdoor e prova em esteira só com confirmação; catálogo §13/§14 atualizado nas fatias de implementação.
 
 > Revisão 1.2 (15/11/2026, Ciclo 2 fatia 3, ADR 0041 implementado): mesociclo por histórico real — `MesoPhase {BASE, BUILD, PEAK, TAPER, RECOVERY}` + descarga derivada de 3 semanas de carga demonstrada em `recentWeeks` (§8.1/§8.3, `R-PLAN-04 v2` implementado); taper/recuperação prevalecem, semana de prova nunca é descarga, `PEAK` com volume estável. Código em `daily-prescription-v5`/`weekly-plan-v6`; sem migração.
 > Revisão 1.3 (15/11/2026, Ciclo 2 fatia 4a, ADR 0042 parcial-domínio): graduação de nível no domínio — `LevelGraduationEngine` puro e determinístico (`R-LVL-01/02` implementados, confiança máxima `MEDIUM`, downgrade nunca automático, golden `G-LVL-01`); card de aceite no app pendente (fatia 4b). Sem migração.
@@ -187,7 +188,7 @@ Ambos são expressos em **pontos de carga** na mesma ordem de grandeza: 100 pont
 
 - Sem elevação confiável: pace bruto.
 - Com elevação: ajuste por grade (grade-adjusted pace) em versão futura; no MVP, marcar confiança média.
-- Treadmill: pace da esteira + inclinação informada; sem GPS.
+- Treadmill: pace da esteira **bruto** hoje — a inclinação informada **ainda não é capturada** (nem modelo nem parsers a registram). A direção está decidida no ADR 0085 (modalidade com proveniência, inclinação só declarada pelo usuário, sem fator de conversão rua×esteira); a implementação é das fatias F1–F4 daquele ADR. Até lá, vale o primeiro bullet (pace bruto) também na esteira, e o pace de esteira **não** calibra pace de rua quando a separação do ADR 0085 entrar (F4).
 
 ### 6.3 ACWR com ressalvas (flag soft + monotonia/strain como permissão)
 

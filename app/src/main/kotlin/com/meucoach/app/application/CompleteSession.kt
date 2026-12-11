@@ -10,6 +10,7 @@ import com.meucoach.core.domain.prescription.DailyPrescription
 import com.meucoach.core.domain.prescription.SessionClosureReason
 import com.meucoach.core.domain.prescription.SessionCompletionDecision
 import com.meucoach.core.domain.prescription.SessionCompletionRules
+import com.meucoach.core.model.ActivityModality
 import com.meucoach.core.model.CompletionEvidence
 import com.meucoach.core.model.ExecutionSource
 import com.meucoach.core.model.SessionExecution
@@ -33,6 +34,8 @@ data class CompleteSessionRequest(
     val rpe: Int? = null,
     val prescription: DailyPrescription? = null,
     val illnessOrInjury: Boolean = false,
+    /** Declared modality for a MANUAL completion (ADR 0085); ignored for ACTIVITY. */
+    val modality: ActivityModality = ActivityModality.UNKNOWN,
     /** Profile timezone used to compare the activity local date. */
     val zoneId: java.time.ZoneId = java.time.ZoneId.systemDefault(),
 )
@@ -138,6 +141,7 @@ class CompleteSession @Inject constructor(
                 durationSec = activity.durationSec,
                 distanceM = activity.distance.meters.takeIf { it > 0.0 },
                 rpe = request.rpe,
+                modality = activity.modality,
             )
         ) {
             is CompletionOutcome.Recorded -> CompleteSessionResult.Completed(
@@ -164,7 +168,9 @@ class CompleteSession @Inject constructor(
         }
         val duration = requireNotNull(request.durationMin)
         val rpe = requireNotNull(request.rpe)
-        return when (val outcome = executions.recordManualExecution(sessionId, duration, rpe)) {
+        return when (
+            val outcome = executions.recordManualExecution(sessionId, duration, rpe, modality = request.modality)
+        ) {
             is CompletionOutcome.Recorded -> CompleteSessionResult.Completed(
                 execution = outcome.execution,
                 warning = listOfNotNull(

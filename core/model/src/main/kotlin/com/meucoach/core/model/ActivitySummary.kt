@@ -59,6 +59,9 @@ data class ActivitySummary(
     val averageCadenceSpm: Int? = null,
     val trainingLoad: Double? = null,
     val sources: List<ActivitySource> = listOf(source),
+    /** Where it happened (ADR 0085); UNKNOWN when unstated. */
+    val modality: ActivityModality = ActivityModality.UNKNOWN,
+    val modalitySource: ModalitySource? = null,
 ) {
     init {
         require(id.isNotBlank()) { "Activity id must not be blank" }
@@ -78,6 +81,9 @@ data class ActivitySummary(
         require(sources.isNotEmpty()) { "At least the canonical source is required" }
         require(source in sources) { "Canonical source must be part of sources" }
         require(sources.size == sources.distinct().size) { "Sources must not repeat" }
+        require(modality == ActivityModality.UNKNOWN || modalitySource != null) {
+            "A known modality must state who declared it"
+        }
     }
 
     val calculatedPace: Pace?

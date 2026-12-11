@@ -3,7 +3,9 @@ package com.meucoach.core.data.db.entity
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import com.meucoach.core.model.ActivityModality
 import com.meucoach.core.model.ActivitySource
+import com.meucoach.core.model.ModalitySource
 import com.meucoach.core.model.Sport
 
 /**
@@ -51,4 +53,9 @@ data class ActivityEntity(
     val parserVersion: String,
     val importedAt: Long,
     val deletedAt: Long? = null,
+    /** Where it happened (ADR 0085); UNKNOWN until stated by parser or user. */
+    val modality: ActivityModality = ActivityModality.UNKNOWN,
+    val modalitySource: ModalitySource? = null,
+    /** Declared average treadmill incline %; null when unknown (never 0). */
+    val inclinePercent: Double? = null,
 )

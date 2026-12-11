@@ -1,6 +1,8 @@
 package com.meucoach.core.domain.parser.fit
 
+import com.meucoach.core.model.ActivityModality
 import com.meucoach.core.model.ActivitySource
+import com.meucoach.core.model.ModalitySource
 import com.meucoach.core.model.Sport
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.Test
@@ -24,6 +26,9 @@ class FitParserRealFixturesTest {
         assertThat(activity.source).isEqualTo(ActivitySource.FIT)
         assertThat(activity.sport).isEqualTo(Sport.TREADMILL)
         assertThat(activity.subSport).isEqualTo("treadmill")
+        assertThat(activity.modality).isEqualTo(ActivityModality.TREADMILL)
+        assertThat(activity.modalitySource).isEqualTo(ModalitySource.PARSER)
+        assertThat(activity.inclinePercent).isNull()
         assertThat(activity.startTime).isEqualTo(Instant.parse("2026-10-22T22:56:19Z"))
         assertThat(activity.durationSec).isEqualTo(1_800)
         assertThat(activity.movingTimeSec).isEqualTo(1_800)

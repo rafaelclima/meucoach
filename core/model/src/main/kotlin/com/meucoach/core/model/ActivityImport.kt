@@ -32,6 +32,12 @@ data class ImportedActivity(
     val samples: List<ActivitySample> = emptyList(),
     val deviceName: String? = null,
     val parserVersion: String = "1.0.0",
+    /** Where it happened (ADR 0085); UNKNOWN when the file does not state it. */
+    val modality: ActivityModality = ActivityModality.UNKNOWN,
+    /** Who stated [modality]; required for a known modality, null when UNKNOWN. */
+    val modalitySource: ModalitySource? = null,
+    /** Declared average treadmill incline in percent; null when unknown (never 0). */
+    val inclinePercent: Double? = null,
 ) {
     init {
         require(durationSec > 0) { "Duration must be positive" }
@@ -67,6 +73,15 @@ data class ImportedActivity(
         }
         require(calories == null || calories >= 0) { "Calories must not be negative" }
         require(parserVersion.isNotBlank()) { "Parser version must not be blank" }
+        require(modality == ActivityModality.UNKNOWN || modalitySource != null) {
+            "A known modality must state who declared it"
+        }
+        require(inclinePercent == null || modality == ActivityModality.TREADMILL) {
+            "Incline only makes sense on a treadmill activity"
+        }
+        require(inclinePercent == null || inclinePercent in 0.0..30.0) {
+            "Incline percent out of range"
+        }
     }
 }
 

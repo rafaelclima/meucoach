@@ -60,6 +60,8 @@ import com.meucoach.app.ui.activities.formatDuration
 import com.meucoach.app.ui.activities.paceLabel
 import com.meucoach.app.ui.activities.sourcesLabel
 import com.meucoach.app.ui.activities.sportLabel
+import com.meucoach.app.ui.common.ModalitySelector
+import com.meucoach.app.ui.common.modalityProvenanceLabel
 import com.meucoach.core.data.repository.StoredActivity
 import com.meucoach.core.designsystem.component.McCard
 import com.meucoach.core.designsystem.component.McCardVariant
@@ -132,6 +134,7 @@ fun ActivityDetailScreen(
         onShareCover = { uri -> shareMedia(context, uri, "image/png", "Compartilhar capa 9:16") },
         onSharePoster = { uri -> shareMedia(context, uri, "image/png", "Compartilhar pôster 4:5") },
         onDelete = viewModel::deleteActivity,
+        onModalityChange = viewModel::updateModality,
         onClearDeleteError = viewModel::clearDeleteError,
         storyActions = StoryStudioActions(
             onOpen = viewModel::openStoryStudio,
@@ -294,6 +297,7 @@ internal fun ActivityDetailContent(
     onShareCover: (Uri) -> Unit = {},
     onSharePoster: (Uri) -> Unit = {},
     onDelete: () -> Unit = {},
+    onModalityChange: (com.meucoach.core.model.ActivityModality, Double?) -> Unit = { _, _ -> },
     onClearDeleteError: () -> Unit = {},
     storyActions: StoryStudioActions = StoryStudioActions(),
 ) {
@@ -336,6 +340,12 @@ internal fun ActivityDetailContent(
                 state.activity != null -> {
                     item { HeroCard(state.activity) }
                     item { MetricsCard(state.activity) }
+                    item {
+                        ModalityCard(
+                            activity = state.activity,
+                            onSave = onModalityChange,
+                        )
+                    }
                     state.comparison?.let { comparison ->
                         item { ActivityComparisonCard(comparison) }
                     }
@@ -639,6 +649,93 @@ private fun MetricsCard(activity: StoredActivity) {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ModalityCard(
+    activity: StoredActivity,
+    onSave: (com.meucoach.core.model.ActivityModality, Double?) -> Unit,
+) {
+    val colors = McTheme.colors
+    val imported = activity.imported
+    var selected by remember(activity.id, imported.modality, imported.modalitySource) {
+        mutableStateOf(imported.modality)
+    }
+    var inclineText by remember(activity.id, imported.inclinePercent) {
+        mutableStateOf(imported.inclinePercent?.toString().orEmpty())
+    }
+    val parsedIncline = inclineText.replace(',', '.').toDoubleOrNull()
+    val inclineInvalid = selected == com.meucoach.core.model.ActivityModality.TREADMILL &&
+        inclineText.isNotBlank() &&
+        (parsedIncline == null || parsedIncline !in 0.0..30.0)
+    McCard(modifier = Modifier.testTag("activity-modality-card")) {
+        Text(
+            text = "Onde foi este treino?",
+            style = MaterialTheme.typography.titleSmall,
+            color = colors.textPrimary,
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = modalityProvenanceLabel(imported.modality, imported.modalitySource),
+            style = McTextStyles.caption,
+            color = colors.textTertiary,
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        ModalitySelector(
+            selected = selected,
+            onSelect = { selected = it },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        if (selected == com.meucoach.core.model.ActivityModality.TREADMILL) {
+            Spacer(modifier = Modifier.height(10.dp))
+            androidx.compose.material3.OutlinedTextField(
+                value = inclineText,
+                onValueChange = { value ->
+                    inclineText = value.filter { it.isDigit() || it == ',' || it == '.' }
+                },
+                label = { Text(text = "Inclinação média (%) — opcional") },
+                singleLine = true,
+                isError = inclineInvalid,
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                    keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal,
+                ),
+                supportingText = {
+                    if (inclineInvalid) {
+                        Text(text = "Use um valor entre 0 e 30.")
+                    }
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("activity-modality-incline"),
+            )
+        }
+        Spacer(modifier = Modifier.height(10.dp))
+        McTextButton(
+            text = "Salvar onde foi",
+            onClick = {
+                onSave(
+                    selected,
+                    if (selected == com.meucoach.core.model.ActivityModality.TREADMILL) {
+                        parsedIncline?.takeIf { it in 0.0..30.0 }
+                    } else {
+                        null
+                    },
+                )
+            },
+            trailingArrow = false,
+            enabled = !inclineInvalid &&
+                (
+                    selected != imported.modality ||
+                        (
+                            selected == com.meucoach.core.model.ActivityModality.TREADMILL &&
+                                parsedIncline?.takeIf { it in 0.0..30.0 } != imported.inclinePercent
+                            )
+                    ),
+            modifier = Modifier
+                .heightIn(min = 48.dp)
+                .testTag("activity-modality-save"),
+        )
     }
 }
 

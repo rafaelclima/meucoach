@@ -3,6 +3,7 @@ package com.meucoach.core.data.db.entity
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import com.meucoach.core.model.ActivityModality
 import com.meucoach.core.model.ExecutionSource
 
 /**
@@ -32,4 +33,6 @@ data class SessionExecutionEntity(
     val rpe: Int?,
     val source: ExecutionSource,
     val createdAt: Long,
+    /** Where the session happened (ADR 0085); UNKNOWN when unstated. */
+    val modality: ActivityModality = ActivityModality.UNKNOWN,
 )

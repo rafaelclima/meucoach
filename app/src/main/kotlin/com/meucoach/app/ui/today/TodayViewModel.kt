@@ -70,6 +70,7 @@ import com.meucoach.core.domain.readiness.toSubjectiveCheckIn
 import com.meucoach.core.domain.replan.DATA_INCOMPLETE_RULE_ID
 import com.meucoach.core.domain.replan.ReplanTrigger
 import com.meucoach.core.domain.today.TodayDecision
+import com.meucoach.core.model.ActivityModality
 import com.meucoach.core.model.ActivitySummary
 import com.meucoach.core.model.AthleteProfile
 import com.meucoach.core.model.CompletionEvidence
@@ -617,7 +618,12 @@ class TodayViewModel @Inject constructor(
         )
     }
 
-    fun completeManually(date: LocalDate, durationMin: Int, rpe: Int) {
+    fun completeManually(
+        date: LocalDate,
+        durationMin: Int,
+        rpe: Int,
+        modality: ActivityModality = ActivityModality.UNKNOWN,
+    ) {
         val state = uiState.value
         complete(
             date = date,
@@ -626,6 +632,7 @@ class TodayViewModel @Inject constructor(
             rpe = rpe,
             prescription = state.prescription,
             illnessOrInjury = state.illnessOrInjury,
+            modality = modality,
         )
     }
 
@@ -657,6 +664,7 @@ class TodayViewModel @Inject constructor(
         rpe: Int? = null,
         prescription: DailyPrescription?,
         illnessOrInjury: Boolean,
+        modality: ActivityModality = ActivityModality.UNKNOWN,
     ) {
         viewModelScope.launch {
             val today = timeProvider.currentDate()
@@ -670,6 +678,7 @@ class TodayViewModel @Inject constructor(
                     rpe = rpe,
                     prescription = prescription,
                     illnessOrInjury = illnessOrInjury,
+                    modality = modality,
                     zoneId = timeProvider.zoneId.value,
                 ),
             )

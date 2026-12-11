@@ -1,5 +1,6 @@
 package com.meucoach.core.domain.parser.tcx
 
+import com.meucoach.core.model.ActivityModality
 import com.meucoach.core.model.ActivitySource
 import com.meucoach.core.model.Sport
 import org.assertj.core.api.Assertions.assertThat
@@ -26,7 +27,11 @@ class TcxParserRealFixturesTest {
         assertThat(activity.startTime).isEqualTo(Instant.parse("2026-10-08T08:21:32Z"))
         assertThat(activity.sourceId).isEqualTo("2026-10-08T08:21:32Z")
         assertThat(activity.durationSec).isEqualTo(2_064)
-        assertThat(activity.movingTimeSec).isEqualTo(2_064)
+        // TCX has no moving timer distinct from elapsed: null, never a copy (ADR 0085).
+        assertThat(activity.movingTimeSec).isNull()
+        // Plain Running in TCX states no sub-sport: modality stays UNKNOWN.
+        assertThat(activity.modality).isEqualTo(ActivityModality.UNKNOWN)
+        assertThat(activity.modalitySource).isNull()
         assertThat(activity.distanceM).isCloseTo(5_016.0, within(0.001))
         assertThat(activity.averageHeartRate).isEqualTo(171)
         assertThat(activity.maxHeartRate).isEqualTo(185)

@@ -1,6 +1,90 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 10/12/2026 (P1 e P2 de UI/conteúdo do Coach: feed curto com “Conversa completa”, apply inline e compacto, chips ociosos, validador de 3 bolhas/160 caracteres e prompts de WhatsApp; roteamento local segue default on)
+**Atualizado:** 11/12/2026 (ADR 0085 F1+F2+F3 implementadas: modalidade ponta a ponta com declaração/correção na UI — detalhe, prompt de importação e registro manual; execuções registrando modalidade; F4 pendente)
+
+## Sessão 2026-12-11 — ADR 0085 F3: declarar e corrigir a modalidade na UI
+
+**Objetivo:** o usuário poder dizer onde cada treino aconteceu — corrigir no detalhe, responder no prompt de importação e declarar no registro manual — com a intenção do override do dia virando registro.
+
+### Concluído
+
+- **Dados:** `ActivityRepository.updateModality` (proveniência `USER`, inclinação só em esteira 0–30%, limpar volta a `UNKNOWN` honesto); execuções (`recordActivity`/`recordManual`/`replaceManualWithActivity`/`repairLegacyWithActivity`) ganham modalidade persistida. `CompleteSession`/`ReplaceManualCompletion`/`RepairLegacyCompletion` repassam a modalidade da atividade; o manual usa a declarada no request.
+- **Componente:** `ModalitySelector` em `ui/common` (Rua/Esteira/Não sei, alvos 48 dp, selecionado por preenchimento + check + semântica radio) + rótulos pt-BR de modalidade/proveniência.
+- **Detalhe:** card "Onde foi este treino?" logo após as métricas, com proveniência visível ("Informado pelo arquivo do relógio." / "Corrigido por você." / `UNKNOWN` acionando a correção), campo opcional de inclinação % ao escolher esteira e salvar via `ActivityDetailViewModel.updateModality`. Goldens `activity-detail-*` regravados e conferidos (dark confere visualmente; narrow-200 verificado).
+- **Prompt de importação:** quando a atividade é `UNKNOWN`, o diálogo pergunta "Onde foi esta corrida?" antes de vincular/reparar; a escolha é persistida (`USER`) **antes** do vínculo, para a execução nascer com a modalidade certa. Teste de ViewModel cobre o fluxo completo.
+- **Manual:** diálogo "fiz sem registro" ganha o seletor (sem inventar distância); o override "vou correr na esteira" do dia pré-seleciona Esteira e o usuário pode mudar — a intenção vira `SessionExecution.modality` ao concluir.
+- **Gates:** testes novos (repositório, ViewModel do prompt, diálogos, detalhe, manual no Today), `check`, `spotlessCheck` e `verifyRoborazziDebug` do detalhe verdes.
+
+### Pendente
+
+- **F4:** domínio — `R-MOD-01` no catálogo, calibração só outdoor com copy de excluídos, PRs por modalidade, prova de esteira com confirmação, hint por kind com um regime + copy de rampa, comparação ciente de modalidade, bump de motor (`weekly-plan`) se o rationale mudar.
+
+### Próximo
+
+1. F4 em fatias: primeiro o catálogo de regras + calibração (maior efeito), depois prova/PRs/hint.
+
+## Sessão 2026-12-11 — ADR 0085 F2: parsers, moving time honesto e dedup tolerante
+
+**Objetivo:** os três parsers derivarem a modalidade declarada pelo arquivo, TCX/GPX pararem de inventar moving time, e a dedup casar a mesma sessão entre formatos mesmo quando um deles perde o marcador de esteira.
+
+### Concluído
+
+- **Parsers:** FIT deriva via `deriveModality(sport, subSport)`; TCX deriva só do sport (`Treadmill` → `TREADMILL/PARSER`, `Running` comum → `UNKNOWN` — sem sub-esporte no formato); GPX usa o token `<type>` (`treadmill` → esteira declarada; `running`/ausente → `UNKNOWN`). Fonte `PARSER` só quando conhecida. Asserts novos nos testes FIT real (esteira), TCX sintético `Sport="Treadmill"` (lacuna apontada pela auditoria) e GPX (esteira + running→UNKNOWN).
+- **Moving time:** TCX/GPX deixam de copiar `duration` em `movingTimeSec` (fica `null`, ADR 0085 §2.6) e sobem `PARSER_VERSION` para `1.1.0`; o teste da fixture TCX real passou a afirmar `null` + modalidade `UNKNOWN`. FIT inalterado (moving timer medido).
+- **Dedup em duas camadas:** `ActivityDeduplicator.sameActivity` aceita `RUNNING≈TREADMILL` (família de corrida; `WALKING` não casa com corrida) e `ActivityRepository.findMatchingActivity` troca `findCandidates(sport)` por janela temporal `findBetween` + casamento semântico — o candidato agora chega ao comparador mesmo com sport divergente. Alternates gravam a modalidade do arquivo perdedor. Testes: dedup pura cross-sport e repositório (FIT esteira + GPX running da mesma sessão = um registro, FIT canônico).
+- **Gates:** `:core:domain:test`, `:core:data:testDebugUnitTest`, `check`, `spotlessCheck` e `assembleDebug` (via check) verdes na primeira rodada completa.
+
+### Pendente
+
+- **F3:** UI de declaração/correção (segmentado no detalhe, pergunta no prompt quando `UNKNOWN`, modalidade no manual, intenção do dia persistida ao concluir).
+- **F4:** domínio (calibração só outdoor com copy, PRs por modalidade, prova de esteira com confirmação, hint por kind + copy de rampa, catálogo `R-MOD-01`).
+
+### Próximo
+
+1. F3: seletor de modalidade no detalhe da atividade (com proveniência visível) sobre a fundação F1/F2.
+
+## Sessão 2026-12-11 — ADR 0085 F1: modelo e persistência de modalidade
+
+**Objetivo:** primeira fatia do ADR 0085 — campo de modalidade com proveniência ponta a ponta (modelo → Room v28 → mappers/export), sem mudar comportamento de parsers/domínio/UI ainda.
+
+### Concluído
+
+- **Modelo (`core:model`):** novos `ActivityModality {OUTDOOR, TREADMILL, UNKNOWN}` e `ModalitySource {PARSER, USER}` + `deriveModality(sport, subSport)` (token explícito de esteira vence; outdoor só com street/track/trail; resto `UNKNOWN`). `ImportedActivity`/`ActivitySummary` ganham `modality`/`modalitySource` (e `inclinePercent` no importado) com invariantes: modalidade conhecida exige fonte; inclinação só em esteira e em 0–30%. `SessionExecution` ganha `modality` (default `UNKNOWN`). Teste novo `ActivityModalityTest` (escrito antes, vermelho→verde).
+- **Persistência (`core:data`, Room v28):** `activities.modality/modalitySource/inclinePercent`, `activity_alternates.modality/modalitySource`, `session_executions.modality`; `MIGRATION_27_28` aditiva com backfill honesto (só afirma o que sport/subSport já gravados declaram; alternates sem backfill por não terem sport). Schema `28.json` gerado. Mappers de atividade/alternate/execução e export JSON incluem os campos. Teste de migração dedicado (4 linhas: esteira, rua, desconhecida, token indoor) + round-trip no `ActivityRepositoryTest`; as 22 cadeias de migração dos testes passaram para v28.
+- **Gates:** `:core:model:test`, `:core:domain:test`, `:core:data:testDebugUnitTest` (migrações + repositório), `:app:assembleDebug`, `spotlessApply`/`spotlessCheck` e `check` verdes. Única falha no caminho: `CoachViewModelTest` sob carga total (StateFlow), verde isolado e no rerun completo da suíte do app — flake já documentado no padrão do projeto, sem relação com a fatia. Baseline do Detekt do `:core:data` regenerado pela mudança de assinatura de `recordAlternate` (+2 parâmetros de modalidade; entrada não relacionada restaurada manualmente).
+- **Docs:** ADR 0085 com status F1, `ARCHITECTURE` (v28 + cadeia), `DATA_MODEL` v2.7 (campos + migração 27→28).
+
+### Pendente
+
+- **F2:** parsers derivarem modalidade (GPX sem tipo → `UNKNOWN`), `movingTimeSec` TCX/GPX `null`, dedup tolerante nas duas camadas.
+- **F3:** UI de declaração/correção; **F4:** domínio (calibração só outdoor, PRs por modalidade, prova com confirmação, hint por kind).
+
+### Próximo
+
+1. F2 com TDD: derivação nos três parsers + dedup nas duas camadas + testes de pausa.
+
+## Sessão 2026-12-11 — Auditoria de treinos em esteira (leitura, declaração e ciência)
+
+**Objetivo:** análise completa de como adicionar esteira ao MeuCoach — leitura dos dados do smartwatch, como informar que foi esteira, relevância disso e diferenciação científica rua × esteira — em formato de auditoria confrontável por outro modelo.
+
+### Concluído
+
+- **`docs/AUDITORIA_ESTEIRA.md` (v0.1):** ledger de 40 alegações (C-01..C-40) com nível M/P/S/I, arquivo:linha, como verificar e o que derrubaria; 8 tensões (T1..T8); síntese científica (§6) com a regra do 1% contestada (Jones & Doust 1996 × Miller 2019 × Shahidi 2026), biomecânica (Van Hooren 2020), calor sem fluxo de ar e mecânica do intervalado (rampa do cinto, FC atrasada, carga por média); plano em fatias F0–F5 **sem implementar**; 6 perguntas abertas ao usuário 0 (Q1..Q6); protocolo e prompt do auditor (§11); comandos reproduzíveis e experimentos E-1..E-6 (Anexo A).
+- **Achados centrais:** a esteira já é esporte distinto importável (FIT real sanitizado prova), mas (a) não existe campo de inclinação no modelo nem NGP no motor — `SPORTS_SCIENCE.md` §6.2 promete o que o código não faz (T1); (b) a dica de qualidade mistura 5–10% por RPE 8 com velocidade-T a 1% na mesma frase (T2); (c) não há como declarar/corrigir a modalidade de um treino já feito — só o parser declara, e GPX sem `<type>` vira rua (C-33/C-14); (d) a dedup exige sport idêntico, então FIT-esteira × GPX-rua da mesma sessão vira duas atividades (T6); (e) equivalência esteira≡rua é o axioma de fato em calibração, PRs e auto-conclusão de prova, sem regra científica declarada (T5).
+- **Verificação:** leitura direta dos pontos estruturais (modelo, `FitParser`, `ActivityDeduplicator`, `treadmillQualityHint`, `LoadActivity`, Tier B, `SessionComparison`, PRs, override de esteira); `./gradlew :core:domain:test` focado (FIT real/sintético, splits, calibração) verde. Health Connect conferido via Context7 (sem tipo "esteira" no HC).
+- **Nenhum código, schema, regra, ADR ou dependência foi alterado**; `fitdecode` não instalado (experimento E-6 fica para o auditor); nenhuma fixture privada aberta.
+
+### Pendente
+
+- ~~Auditoria independente da `AUDITORIA_ESTEIRA.md`~~ — **concluída em 11/12/2026** (`docs/REVISAO_AUDITORIA_ESTEIRA.md`): **APROVADO COM RESSALVAS** (30 CONFIRMADO, 7 PARCIAL, 0 REFUTADO de mecanismo; T1..T8 confirmadas). Correções 1–12 aplicadas na auditoria v0.2 (§9 preenchido): Miller 34 estudos/n=468 (não 53), 3 caminhos corrigidos, C-15 desmembrada (TCX/GPX omitem; só RunSplit superestima), qualificadores em C-23/C-28/C-40, M1 com status real, dedup em duas camadas (DAO+comparador) e `movingTimeSec` fictício de TCX/GPX registrados, velocidades de Jones explicitadas. Divergência parcial registrada: item 11 (E-1 já incluía `app`). Achados novos do revisor incorporados (dedup 2 camadas, movingTime fictício, Tier B sem samples por construção).
+- ~~Respostas do usuário 0 a Q1..Q6~~ — **registradas em 11/12/2026 no §10 da auditoria:** esteira Matrix T600X em academia (contexto multi-esteira Smart Fit/Selfit etc.; relógio em modo esteira, distância final corrigível no relógio mas histórico de velocidade é o do relógio; ar-condicionado, ventiladores comuns; **Zepp sem campo para declarar inclinação** — no app, inclinação só nasceria de declaração no próprio MeuCoach); intervalos com troca de velocidade em movimento, auto-pause desligado, sem lap manual, contínuo; **Q3=(c)** separar — pace de rua só de corrida de rua; **Q4=(b)** prova em esteira só com confirmação; **Q5=(c)** depende do treino (ex.: tiros 20 s RPE 9 com cinto a 12,5 e trote a 7,8, inclinação 0,5 — tradução manual do atleta); **Q6:** a fricção nº 1 é não poder diferenciar rua × esteira nem saber se/o quanto isso muda evolução e treino gerado pelo motor.
+- Só depois: ADR de modalidade/calibração e fatias F1–F5.
+
+### Próximo
+
+1. ~~Auditoria independente~~ — concluída; veredito e correções acima.
+2. ~~Redigir o ADR (F0) e corrigir §6.2~~ — **ADR 0085 criado em 11/12/2026** (`docs/adr/0085-treadmill-modality.md`, aceito; implementação F1–F4 pendente): modalidade canônica com proveniência (`OUTDOOR`/`TREADMILL`/`UNKNOWN` + inclinação só declarada), `R-MOD-01` (dose conta igual, pace não mistura, sem fator de conversão), calibração só outdoor (Q3c), dica de qualidade com um regime por vez e por kind (corrige T2), prova em esteira só com confirmação (Q4b), dedup tolerante nas duas camadas e `movingTimeSec` TCX/GPX `null`. Índice `DECISIONS.md` atualizado; `SPORTS_SCIENCE.md` v1.26 marca §6.2 como implementação pendente (catálogo §13/§14 nas fatias).
+3. Próxima sessão: começar a F1 (modelo/persistência) com TDD.
 
 ## Sessão 2026-12-10 (P2 de conteúdo do Coach) — voz curta na origem
 

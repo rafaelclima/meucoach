@@ -27,6 +27,7 @@ import com.meucoach.core.domain.prescription.PlannedSession
 import com.meucoach.core.domain.prescription.SessionCompletionDecision
 import com.meucoach.core.domain.prescription.SessionCompletionRules
 import com.meucoach.core.domain.prescription.SessionStatus
+import com.meucoach.core.model.ActivityModality
 import com.meucoach.core.model.ActivitySummary
 import com.meucoach.core.model.CompletionEvidence
 import com.meucoach.core.model.Sport
@@ -47,11 +48,13 @@ sealed interface ImportedRunPromptUi {
     val activityId: String
     val activityTitle: String
     val activityDetail: String
+    val activityModality: ActivityModality
 
     data class Offer(
         override val activityId: String,
         override val activityTitle: String,
         override val activityDetail: String,
+        override val activityModality: ActivityModality = ActivityModality.UNKNOWN,
         val sessionTitle: String,
         val sessionDurationMin: Int?,
     ) : ImportedRunPromptUi
@@ -60,6 +63,7 @@ sealed interface ImportedRunPromptUi {
         override val activityId: String,
         override val activityTitle: String,
         override val activityDetail: String,
+        override val activityModality: ActivityModality = ActivityModality.UNKNOWN,
         val evidenceLabel: String,
         /**
          * Evidence that a same-day imported run can correct: an explicit manual
@@ -75,6 +79,8 @@ data class ImportedRunPromptState(
     val prompt: ImportedRunPromptUi? = null,
     val isLinking: Boolean = false,
     val message: String? = null,
+    /** User-declared modality for an UNKNOWN import (ADR 0085). */
+    val modalityChoice: ActivityModality = ActivityModality.UNKNOWN,
 )
 
 /**
@@ -99,14 +105,21 @@ class ImportedRunPromptViewModel @Inject constructor(
     private val prompt = MutableStateFlow<ImportedRunPromptUi?>(null)
     private val linking = MutableStateFlow(false)
     private val message = MutableStateFlow<String?>(null)
+    private val modalityChoice = MutableStateFlow(ActivityModality.UNKNOWN)
 
-    val uiState: StateFlow<ImportedRunPromptState> = combine(prompt, linking, message) { current, isLinking, feedback ->
-        ImportedRunPromptState(prompt = current, isLinking = isLinking, message = feedback)
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
-        initialValue = ImportedRunPromptState(),
-    )
+    val uiState: StateFlow<ImportedRunPromptState> =
+        combine(prompt, linking, message, modalityChoice) { current, isLinking, feedback, choice ->
+            ImportedRunPromptState(
+                prompt = current,
+                isLinking = isLinking,
+                message = feedback,
+                modalityChoice = choice,
+            )
+        }.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+            initialValue = ImportedRunPromptState(),
+        )
 
     init {
         viewModelScope.launch {
@@ -116,11 +129,26 @@ class ImportedRunPromptViewModel @Inject constructor(
         }
     }
 
+    fun selectModality(modality: ActivityModality) {
+        modalityChoice.value = modality
+    }
+
+    /** Persists a user-declared modality for an UNKNOWN import before linking. */
+    private suspend fun persistDeclaredModality(current: ImportedRunPromptUi) {
+        val choice = modalityChoice.value
+        if (current.activityModality == ActivityModality.UNKNOWN &&
+            choice != ActivityModality.UNKNOWN
+        ) {
+            activities.updateModality(current.activityId, choice)
+        }
+    }
+
     fun link() {
         val offer = prompt.value as? ImportedRunPromptUi.Offer ?: return
         if (linking.value) return
         viewModelScope.launch {
             linking.value = true
+            persistDeclaredModality(offer)
             val today = timeProvider.currentDate()
             val result = completeSession(
                 CompleteSessionRequest(
@@ -162,6 +190,7 @@ class ImportedRunPromptViewModel @Inject constructor(
         if (linking.value) return
         viewModelScope.launch {
             linking.value = true
+            persistDeclaredModality(current)
             val today = timeProvider.currentDate()
             val zone = timeProvider.zoneId.value
             when (evidence) {
@@ -239,6 +268,7 @@ class ImportedRunPromptViewModel @Inject constructor(
         }
         if (stale.isNotEmpty()) store.remove(stale)
         prompt.value = resolved
+        modalityChoice.value = ActivityModality.UNKNOWN
     }
 
     private suspend fun candidate(activityId: String, today: LocalDate, zone: ZoneId): ImportedRunPromptUi? {
@@ -263,6 +293,7 @@ class ImportedRunPromptViewModel @Inject constructor(
                 activityId = activity.id,
                 activityTitle = title,
                 activityDetail = detail,
+                activityModality = activity.modality,
                 sessionTitle = session.title,
                 sessionDurationMin = session.durationMin,
             )
@@ -271,6 +302,7 @@ class ImportedRunPromptViewModel @Inject constructor(
                 activityId = activity.id,
                 activityTitle = title,
                 activityDetail = detail,
+                activityModality = activity.modality,
                 evidenceLabel = evidenceLabel(session.completionEvidence),
                 repairEvidence = repairEvidence(session, activityDate, today),
             )

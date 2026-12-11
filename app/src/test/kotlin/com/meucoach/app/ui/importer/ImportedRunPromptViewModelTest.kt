@@ -158,6 +158,26 @@ class ImportedRunPromptViewModelTest {
     }
 
     @Test
+    fun `declaring treadmill in the prompt persists it before linking`(): Unit = runBlocking {
+        plans.saveWeek(plan())
+        val id = saveRun()
+        store.add(id)
+        withTimeout(TIMEOUT_MILLIS) { viewModel.uiState.first { it.prompt is ImportedRunPromptUi.Offer } }
+
+        viewModel.selectModality(com.meucoach.core.model.ActivityModality.TREADMILL)
+        viewModel.link()
+
+        withTimeout(TIMEOUT_MILLIS) {
+            viewModel.uiState.first { it.prompt == null && it.message != null }
+        }
+        val summary = activities.getActivitySummary(id)
+        assertThat(summary?.modality).isEqualTo(com.meucoach.core.model.ActivityModality.TREADMILL)
+        assertThat(summary?.modalitySource).isEqualTo(com.meucoach.core.model.ModalitySource.USER)
+        val execution = executions.getForActivity(id)
+        assertThat(execution?.modality).isEqualTo(com.meucoach.core.model.ActivityModality.TREADMILL)
+    }
+
+    @Test
     fun `replaces an accidental manual record with the imported run`(): Unit = runBlocking {
         plans.saveWeek(plan())
         executions.recordManualExecution(

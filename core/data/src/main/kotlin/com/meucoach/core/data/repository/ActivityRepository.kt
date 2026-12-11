@@ -15,11 +15,13 @@ import com.meucoach.core.data.samples.SampleBlobException
 import com.meucoach.core.domain.importer.ActivityDeduplicator
 import com.meucoach.core.domain.retention.TrashPolicy
 import com.meucoach.core.model.ActivityLap
+import com.meucoach.core.model.ActivityModality
 import com.meucoach.core.model.ActivitySample
 import com.meucoach.core.model.ActivitySource
 import com.meucoach.core.model.ActivitySummary
 import com.meucoach.core.model.Distance
 import com.meucoach.core.model.ImportedActivity
+import com.meucoach.core.model.ModalitySource
 import com.meucoach.core.model.Pace
 import com.meucoach.core.model.Sport
 import kotlinx.coroutines.flow.Flow
@@ -180,12 +182,14 @@ class ActivityRepository(
 
     private suspend fun findMatchingActivity(imported: ImportedActivity): ActivityEntity? {
         val startUtc = imported.startTime.toEpochMilli()
+        // Window query without a sport filter (ADR 0085): the semantic match
+        // in the deduplicator decides compatibility, so RUNNING ≈ TREADMILL
+        // across formats even when the lossy file lost its treadmill marker.
         return database
             .activityDao()
-            .findCandidates(
-                sport = imported.sport,
+            .findBetween(
                 fromUtc = startUtc - DEDUP_START_TOLERANCE_MS,
-                toUtc = startUtc + DEDUP_START_TOLERANCE_MS,
+                toUtc = startUtc + DEDUP_START_TOLERANCE_MS + 1,
             )
             .firstOrNull { candidate ->
                 deduplicator.matches(
@@ -266,6 +270,8 @@ class ActivityRepository(
             sampleCount = blob?.sampleCount ?: 0,
             durationSec = existing.durationSec,
             distanceM = existing.distanceM,
+            modality = existing.modality,
+            modalitySource = existing.modalitySource,
         )
     }
 
@@ -287,6 +293,8 @@ class ActivityRepository(
             sampleCount = imported.samples.size,
             durationSec = imported.durationSec,
             distanceM = imported.distanceM,
+            modality = imported.modality,
+            modalitySource = imported.modalitySource,
         )
     }
 
@@ -301,6 +309,8 @@ class ActivityRepository(
         sampleCount: Int,
         durationSec: Int,
         distanceM: Double,
+        modality: ActivityModality = ActivityModality.UNKNOWN,
+        modalitySource: ModalitySource? = null,
     ) {
         if (sourceFileSha256 != null && database.activityAlternateDao().findBySha256(sourceFileSha256) != null) {
             return
@@ -318,8 +328,41 @@ class ActivityRepository(
                 sampleCount = sampleCount,
                 durationSec = durationSec,
                 distanceM = distanceM,
+                modality = modality,
+                modalitySource = modalitySource,
             ),
         )
+    }
+
+    /**
+     * User correction of where the workout happened (ADR 0085): always stamps
+     * provenance USER for a known modality and clears it (and the incline)
+     * back to honest UNKNOWN. Incline only exists on the treadmill.
+     */
+    suspend fun updateModality(
+        activityId: String,
+        modality: ActivityModality,
+        inclinePercent: Double? = null,
+    ): Boolean {
+        require(inclinePercent == null || modality == ActivityModality.TREADMILL) {
+            "Incline only makes sense on a treadmill activity"
+        }
+        require(inclinePercent == null || inclinePercent in 0.0..30.0) {
+            "Incline percent out of range"
+        }
+        val entity = database.activityDao().findById(activityId) ?: return false
+        database.activityDao().update(
+            entity.copy(
+                modality = modality,
+                modalitySource = if (modality == ActivityModality.UNKNOWN) {
+                    null
+                } else {
+                    ModalitySource.USER
+                },
+                inclinePercent = if (modality == ActivityModality.TREADMILL) inclinePercent else null,
+            ),
+        )
+        return true
     }
 
     suspend fun openActivity(id: String): StoredActivity? = database.withTransaction {
@@ -458,6 +501,9 @@ class ActivityRepository(
             parserVersion = parserVersion,
             importedAt = importedAt.toEpochMilli(),
             deletedAt = null,
+            modality = modality,
+            modalitySource = modalitySource,
+            inclinePercent = inclinePercent,
         )
     }
 
@@ -489,6 +535,8 @@ class ActivityRepository(
         trainingLoad = null,
         // Canonical source first; alternates keep their import order.
         sources = (listOf(source) + alternateSources).distinct(),
+        modality = modality,
+        modalitySource = modalitySource,
     )
 
     private fun ActivityEntity.toImportedActivity(laps: List<ActivityLap>, samples: List<ActivitySample>) =
@@ -516,6 +564,9 @@ class ActivityRepository(
             samples = samples,
             deviceName = deviceName,
             parserVersion = parserVersion,
+            modality = modality,
+            modalitySource = modalitySource,
+            inclinePercent = inclinePercent,
         )
 
     private fun LapEntity.toModel() = ActivityLap(

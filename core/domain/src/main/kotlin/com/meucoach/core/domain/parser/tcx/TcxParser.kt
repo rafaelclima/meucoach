@@ -13,6 +13,8 @@ import com.meucoach.core.model.ActivitySource
 import com.meucoach.core.model.ImportedActivity
 import com.meucoach.core.model.Pace
 import com.meucoach.core.model.Sport
+import com.meucoach.core.model.deriveModality
+import com.meucoach.core.model.modalitySourceForParser
 import org.w3c.dom.Element
 import java.time.Duration
 import java.time.Instant
@@ -44,6 +46,9 @@ class TcxParser {
         val activity = document.elements("Activity").firstOrNull()
             ?: throw TcxParseException("No Activity element")
         val sport = sport(activity.getAttribute("Sport"))
+        // TCX carries no sub-sport: only an explicit treadmill sport is stated
+        // modality evidence; plain Running stays UNKNOWN (ADR 0085).
+        val modality = deriveModality(sport, null)
         val laps = activity.children("Lap")
         val allPoints = activity.elements("Trackpoint")
         val startTime = activity.text("Id")?.toInstantOrNull()
@@ -120,7 +125,7 @@ class TcxParser {
             durationSec = duration,
             distanceM = distance,
             sourceId = activity.text("Id"),
-            movingTimeSec = duration,
+            // No moving timer distinct from elapsed in TCX: stays null (ADR 0085).
             averageHeartRate = averageHeartRate,
             maxHeartRate = maxHeartRate,
             averagePace = averagePace,
@@ -135,6 +140,8 @@ class TcxParser {
             samples = samples,
             deviceName = activity.child("Creator")?.text("Name"),
             parserVersion = PARSER_VERSION,
+            modality = modality,
+            modalitySource = modalitySourceForParser(modality),
         )
     }
 
@@ -272,6 +279,6 @@ class TcxParser {
     }
 
     companion object {
-        const val PARSER_VERSION = "1.0.0"
+        const val PARSER_VERSION = "1.1.0"
     }
 }

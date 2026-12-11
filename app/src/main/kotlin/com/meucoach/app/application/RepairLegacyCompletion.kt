@@ -89,6 +89,7 @@ class RepairLegacyCompletion @Inject constructor(
             startedAt = activity.startTime,
             durationSec = activity.durationSec,
             distanceM = activity.distance.meters.takeIf { it > 0.0 },
+            modality = activity.modality,
         )
     ) {
         is CompletionOutcome.Recorded -> RepairLegacyCompletionResult.Repaired(outcome.execution)

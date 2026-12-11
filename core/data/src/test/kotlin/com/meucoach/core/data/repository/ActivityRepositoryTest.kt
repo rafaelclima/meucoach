@@ -8,9 +8,11 @@ import com.meucoach.core.data.db.entity.ImportJobStatus
 import com.meucoach.core.data.db.testJob
 import com.meucoach.core.data.health.HealthSyncStore
 import com.meucoach.core.model.ActivityLap
+import com.meucoach.core.model.ActivityModality
 import com.meucoach.core.model.ActivitySample
 import com.meucoach.core.model.ActivitySource
 import com.meucoach.core.model.ImportedActivity
+import com.meucoach.core.model.ModalitySource
 import com.meucoach.core.model.Pace
 import com.meucoach.core.model.Sport
 import kotlinx.coroutines.flow.first
@@ -98,6 +100,62 @@ class ActivityRepositoryTest {
     }
 
     @Test
+    fun `round-trips treadmill modality source and incline`() {
+        runBlocking {
+            val imported = importedActivity().copy(
+                sport = Sport.TREADMILL,
+                subSport = "treadmill",
+                modality = ActivityModality.TREADMILL,
+                modalitySource = ModalitySource.USER,
+                inclinePercent = 1.0,
+            )
+
+            val saved = repository.saveImportedActivity(imported, "sha-treadmill")
+            assertThat(saved).isInstanceOf(SaveActivityResult.Saved::class.java)
+
+            val summary = repository.listActivitySummaries().single()
+            assertThat(summary.modality).isEqualTo(ActivityModality.TREADMILL)
+            assertThat(summary.modalitySource).isEqualTo(ModalitySource.USER)
+
+            val stored = repository.openActivity((saved as SaveActivityResult.Saved).id)
+            assertThat(stored?.imported).isEqualTo(imported)
+        }
+    }
+
+    @Test
+    fun `user correction of modality overwrites parser provenance and can be cleared`() {
+        runBlocking {
+            val imported = importedActivity().copy(
+                sport = Sport.TREADMILL,
+                subSport = "treadmill",
+                modality = ActivityModality.TREADMILL,
+                modalitySource = ModalitySource.PARSER,
+            )
+            repository.saveImportedActivity(imported, "sha-modality")
+
+            assertThat(repository.updateModality("activity-1", ActivityModality.OUTDOOR)).isTrue()
+            var stored = repository.openActivity("activity-1")
+            assertThat(stored?.imported?.modality).isEqualTo(ActivityModality.OUTDOOR)
+            assertThat(stored?.imported?.modalitySource).isEqualTo(ModalitySource.USER)
+
+            assertThat(
+                repository.updateModality("activity-1", ActivityModality.TREADMILL, inclinePercent = 1.5),
+            ).isTrue()
+            stored = repository.openActivity("activity-1")
+            assertThat(stored?.imported?.modality).isEqualTo(ActivityModality.TREADMILL)
+            assertThat(stored?.imported?.inclinePercent).isEqualTo(1.5)
+
+            assertThat(repository.updateModality("activity-1", ActivityModality.UNKNOWN)).isTrue()
+            stored = repository.openActivity("activity-1")
+            assertThat(stored?.imported?.modality).isEqualTo(ActivityModality.UNKNOWN)
+            assertThat(stored?.imported?.modalitySource).isNull()
+            assertThat(stored?.imported?.inclinePercent).isNull()
+
+            assertThat(repository.updateModality("missing", ActivityModality.OUTDOOR)).isFalse()
+        }
+    }
+
+    @Test
     fun `reports the last activity import for load freshness`() {
         runBlocking {
             assertThat(repository.lastImportedAt()).isNull()
@@ -125,6 +183,32 @@ class ActivityRepositoryTest {
             assertThat(first).isEqualTo(SaveActivityResult.Saved("activity-1"))
             assertThat(second).isEqualTo(SaveActivityResult.Duplicate("activity-1"))
             assertThat(repository.listActivitySummaries()).hasSize(1)
+        }
+    }
+
+    @Test
+    fun `treadmill fit and running gpx of the same session stay one activity`() {
+        runBlocking {
+            val fit = importedActivity(source = ActivitySource.FIT).copy(
+                sport = Sport.TREADMILL,
+                subSport = "treadmill",
+                modality = ActivityModality.TREADMILL,
+                modalitySource = ModalitySource.PARSER,
+            )
+            val gpx = importedActivity(source = ActivitySource.GPX)
+
+            assertThat(repository.saveImportedActivity(fit, "fit-sha", "imports/run.fit"))
+                .isEqualTo(SaveActivityResult.Saved("activity-1"))
+            assertThat(repository.saveImportedActivity(gpx, "gpx-sha", "imports/run.gpx"))
+                .isEqualTo(SaveActivityResult.Duplicate("activity-1"))
+
+            val summaries = repository.listActivitySummaries()
+            assertThat(summaries).hasSize(1)
+            assertThat(summaries.single().sport).isEqualTo(Sport.TREADMILL)
+            assertThat(summaries.single().modality).isEqualTo(ActivityModality.TREADMILL)
+            assertThat(summaries.single().sources)
+                .containsExactly(ActivitySource.FIT, ActivitySource.GPX)
+            assertThat(repository.openActivity("activity-1")?.alternates).hasSize(1)
         }
     }
 

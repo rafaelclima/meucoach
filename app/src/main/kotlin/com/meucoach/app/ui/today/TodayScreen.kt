@@ -122,7 +122,7 @@ fun TodayScreen(
     checklistState: FirstRunChecklistState = FirstRunChecklistState(isLoading = false, dismissed = true),
     onChecklistDismiss: () -> Unit = {},
     onCompleteWithActivity: (LocalDate, String, Int?) -> Unit = { _, _, _ -> },
-    onCompleteManually: (LocalDate, Int, Int) -> Unit = { _, _, _ -> },
+    onCompleteManually: (LocalDate, Int, Int, com.meucoach.core.model.ActivityModality) -> Unit = { _, _, _, _ -> },
     onReplaceWithActivity: (LocalDate, String) -> Unit = { _, _ -> },
     onSkipSession: (LocalDate, String) -> Unit = { _, _ -> },
     onSwapSession: (LocalDate, LocalDate) -> Unit = { _, _ -> },
@@ -365,8 +365,13 @@ fun TodayScreen(
                 onCompleteWithActivity(today, activityId, rpe)
                 completionOpen = false
             },
-            onManual = { durationMin, rpe ->
-                onCompleteManually(today, durationMin, rpe)
+            initialModality = if (state.treadmillHeatOverride) {
+                com.meucoach.core.model.ActivityModality.TREADMILL
+            } else {
+                com.meucoach.core.model.ActivityModality.UNKNOWN
+            },
+            onManual = { durationMin, rpe, modality ->
+                onCompleteManually(today, durationMin, rpe, modality)
                 completionOpen = false
             },
         )
@@ -2614,7 +2619,9 @@ private fun CompleteSessionDialog(
     prescribedDurationMin: Int?,
     onDismiss: () -> Unit,
     onLinkActivity: (String, Int?) -> Unit,
-    onManual: (Int, Int) -> Unit,
+    onManual: (Int, Int, com.meucoach.core.model.ActivityModality) -> Unit,
+    initialModality: com.meucoach.core.model.ActivityModality =
+        com.meucoach.core.model.ActivityModality.UNKNOWN,
 ) {
     val colors = McTheme.colors
     var selectedActivityId by remember { mutableStateOf<String?>(null) }
@@ -2622,6 +2629,7 @@ private fun CompleteSessionDialog(
         mutableStateOf(prescribedDurationMin?.toString().orEmpty())
     }
     var rpe by remember { mutableStateOf<Int?>(null) }
+    var manualModality by remember { mutableStateOf(initialModality) }
     var linkedRpe by remember { mutableStateOf<Int?>(null) }
     val duration = durationInput.toIntOrNull()
     val manualValid = duration != null && duration > 0 && rpe != null
@@ -2747,6 +2755,19 @@ private fun CompleteSessionDialog(
                     tagPrefix = "rpe",
                 )
                 Text(
+                    text = "Onde foi este treino?",
+                    style = McTextStyles.caption,
+                    color = colors.textSecondary,
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                com.meucoach.app.ui.common.ModalitySelector(
+                    selected = manualModality,
+                    onSelect = { manualModality = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    tagPrefix = "manual-modality",
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
                     text = "Sem registro não entra em volume, carga ou zonas — só conta a adesão.",
                     style = McTextStyles.caption,
                     color = colors.textTertiary,
@@ -2754,7 +2775,11 @@ private fun CompleteSessionDialog(
                 Spacer(modifier = Modifier.height(6.dp))
                 McTextButton(
                     text = "Salvar sem registro",
-                    onClick = { if (manualValid) onManual(requireNotNull(duration), requireNotNull(rpe)) },
+                    onClick = {
+                        if (manualValid) {
+                            onManual(requireNotNull(duration), requireNotNull(rpe), manualModality)
+                        }
+                    },
                     trailingArrow = false,
                     enabled = manualValid,
                     modifier = Modifier.heightIn(min = 48.dp).testTag("manual-save"),

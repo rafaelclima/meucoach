@@ -7,6 +7,7 @@ import com.meucoach.core.data.db.entity.SessionExecutionEntity
 import com.meucoach.core.data.id.UuidV7
 import com.meucoach.core.domain.prescription.SessionClosureReason
 import com.meucoach.core.domain.prescription.SessionStatus
+import com.meucoach.core.model.ActivityModality
 import com.meucoach.core.model.CompletionEvidence
 import com.meucoach.core.model.ExecutionPause
 import com.meucoach.core.model.ExecutionSource
@@ -77,6 +78,8 @@ class SessionExecutionRepository(
          * day's load. Never overrides an objective metric.
          */
         rpe: Int? = null,
+        /** Where it happened (ADR 0085); UNKNOWN when unstated. */
+        modality: ActivityModality = ActivityModality.UNKNOWN,
     ): CompletionOutcome = runCatching {
         database.withTransaction {
             val session = sessions.getSession(plannedSessionId)
@@ -110,6 +113,7 @@ class SessionExecutionRepository(
                 rpe = rpe,
                 source = ExecutionSource.ACTIVITY,
                 createdAt = clock.instant(),
+                modality = modality,
             )
             executions.insert(execution.toEntity())
             val updated = sessions.markDone(
@@ -135,57 +139,63 @@ class SessionExecutionRepository(
             else -> throw error
         }
     }
-    suspend fun recordManualExecution(plannedSessionId: String, durationMin: Int, rpe: Int): CompletionOutcome =
-        runCatching {
-            database.withTransaction {
-                val session = sessions.getSession(plannedSessionId)
-                    ?: return@withTransaction CompletionOutcome.Rejected("Sessão planejada não encontrada.")
-                if (session.status != SessionStatus.PLANNED) {
-                    return@withTransaction CompletionOutcome.AlreadyCompleted(
-                        "Este treino já foi concluído ou encerrado.",
-                    )
-                }
-                if (executions.findBySession(plannedSessionId) != null) {
-                    return@withTransaction CompletionOutcome.AlreadyCompleted(
-                        "Este treino já tem uma execução registrada.",
-                    )
-                }
-                val execution = SessionExecution(
-                    id = idGenerator(),
-                    plannedSessionId = plannedSessionId,
-                    activityId = null,
-                    startedAt = null,
-                    endedAt = null,
-                    durationSec = durationMin * SECONDS_PER_MINUTE,
-                    distanceM = null,
-                    rpe = rpe,
-                    source = ExecutionSource.MANUAL,
-                    createdAt = clock.instant(),
-                )
-                executions.insert(execution.toEntity())
-                val updated = sessions.markDone(
-                    id = plannedSessionId,
-                    evidence = CompletionEvidence.MANUAL.name,
-                    executionId = execution.id,
-                    activityId = null,
-                    completedAt = clock.millis(),
-                )
-                if (updated != 1) throw SessionChangedException()
-                CompletionOutcome.Recorded(execution)
-            }
-        }.getOrElse { error ->
-            when (error) {
-                is SQLiteConstraintException -> CompletionOutcome.AlreadyCompleted(
-                    "Este treino já tem uma execução registrada.",
-                )
-
-                is SessionChangedException -> CompletionOutcome.AlreadyCompleted(
+    suspend fun recordManualExecution(
+        plannedSessionId: String,
+        durationMin: Int,
+        rpe: Int,
+        /** Where it happened (ADR 0085); UNKNOWN when unstated. */
+        modality: ActivityModality = ActivityModality.UNKNOWN,
+    ): CompletionOutcome = runCatching {
+        database.withTransaction {
+            val session = sessions.getSession(plannedSessionId)
+                ?: return@withTransaction CompletionOutcome.Rejected("Sessão planejada não encontrada.")
+            if (session.status != SessionStatus.PLANNED) {
+                return@withTransaction CompletionOutcome.AlreadyCompleted(
                     "Este treino já foi concluído ou encerrado.",
                 )
-
-                else -> throw error
             }
+            if (executions.findBySession(plannedSessionId) != null) {
+                return@withTransaction CompletionOutcome.AlreadyCompleted(
+                    "Este treino já tem uma execução registrada.",
+                )
+            }
+            val execution = SessionExecution(
+                id = idGenerator(),
+                plannedSessionId = plannedSessionId,
+                activityId = null,
+                startedAt = null,
+                endedAt = null,
+                durationSec = durationMin * SECONDS_PER_MINUTE,
+                distanceM = null,
+                rpe = rpe,
+                source = ExecutionSource.MANUAL,
+                createdAt = clock.instant(),
+                modality = modality,
+            )
+            executions.insert(execution.toEntity())
+            val updated = sessions.markDone(
+                id = plannedSessionId,
+                evidence = CompletionEvidence.MANUAL.name,
+                executionId = execution.id,
+                activityId = null,
+                completedAt = clock.millis(),
+            )
+            if (updated != 1) throw SessionChangedException()
+            CompletionOutcome.Recorded(execution)
         }
+    }.getOrElse { error ->
+        when (error) {
+            is SQLiteConstraintException -> CompletionOutcome.AlreadyCompleted(
+                "Este treino já tem uma execução registrada.",
+            )
+
+            is SessionChangedException -> CompletionOutcome.AlreadyCompleted(
+                "Este treino já foi concluído ou encerrado.",
+            )
+
+            else -> throw error
+        }
+    }
 
     /**
      * Replaces an explicit MANUAL completion with the real imported run.
@@ -201,6 +211,8 @@ class SessionExecutionRepository(
         startedAt: Instant,
         durationSec: Int,
         distanceM: Double?,
+        /** Where the replacement run happened (ADR 0085). */
+        modality: ActivityModality = ActivityModality.UNKNOWN,
     ): CompletionOutcome = runCatching {
         database.withTransaction {
             val session = sessions.getSession(plannedSessionId)
@@ -238,6 +250,7 @@ class SessionExecutionRepository(
                 // The manual RPE was tied to the discarded declaration.
                 rpe = null,
                 source = ExecutionSource.ACTIVITY,
+                modality = modality,
             )
             if (executions.update(updatedExecution) != 1) throw SessionChangedException()
             val updated = sessions.replaceManualEvidence(
@@ -278,6 +291,8 @@ class SessionExecutionRepository(
         startedAt: Instant,
         durationSec: Int,
         distanceM: Double?,
+        /** Where the imported run happened (ADR 0085). */
+        modality: ActivityModality = ActivityModality.UNKNOWN,
     ): CompletionOutcome = runCatching {
         database.withTransaction {
             val session = sessions.getSession(plannedSessionId)
@@ -314,6 +329,7 @@ class SessionExecutionRepository(
                 rpe = null,
                 source = ExecutionSource.ACTIVITY,
                 createdAt = clock.instant(),
+                modality = modality,
             )
             executions.insert(execution.toEntity())
             val updated = sessions.repairLegacyEvidence(
@@ -364,6 +380,7 @@ class SessionExecutionRepository(
         rpe = rpe,
         source = source,
         createdAt = createdAt.toEpochMilli(),
+        modality = modality,
     )
 
     private fun SessionExecutionEntity.toModel() = SessionExecution(
@@ -378,6 +395,7 @@ class SessionExecutionRepository(
         rpe = rpe,
         source = source,
         createdAt = Instant.ofEpochMilli(createdAt),
+        modality = modality,
     )
 
     private fun List<ExecutionPause>.toJson(): String = JSONArray().apply {

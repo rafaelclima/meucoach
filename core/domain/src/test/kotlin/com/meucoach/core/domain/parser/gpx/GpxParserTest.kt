@@ -1,6 +1,8 @@
 package com.meucoach.core.domain.parser.gpx
 
+import com.meucoach.core.model.ActivityModality
 import com.meucoach.core.model.ActivitySource
+import com.meucoach.core.model.ModalitySource
 import com.meucoach.core.model.Sport
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -113,6 +115,9 @@ class GpxParserTest {
         val activity = parser.parse(xml.toByteArray())
 
         assertThat(activity.sport).isEqualTo(Sport.TREADMILL)
+        assertThat(activity.modality).isEqualTo(ActivityModality.TREADMILL)
+        assertThat(activity.modalitySource).isEqualTo(ModalitySource.PARSER)
+        assertThat(activity.movingTimeSec).isNull()
         assertThat(activity.durationSec).isEqualTo(60)
         assertThat(activity.distanceM).isZero()
         assertThat(activity.averageCadenceSpm).isEqualTo(170)
@@ -121,6 +126,29 @@ class GpxParserTest {
         assertThat(activity.averageHeartRate).isEqualTo(125)
         assertThat(activity.maxHeartRate).isEqualTo(130)
         assertThat(activity.deviceName).isEqualTo("Test Device")
+    }
+
+    @Test
+    fun `running type without sub-sport leaves modality unknown`() {
+        val xml = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1">
+              <trk>
+                <type>running</type>
+                <trkseg>
+                  <trkpt lat="0.0" lon="0.0"><time>2026-01-05T10:00:00Z</time></trkpt>
+                  <trkpt lat="0.001" lon="0.0"><time>2026-01-05T10:01:00Z</time></trkpt>
+                </trkseg>
+              </trk>
+            </gpx>
+        """.trimIndent()
+
+        val activity = parser.parse(xml.toByteArray())
+
+        assertThat(activity.sport).isEqualTo(Sport.RUNNING)
+        assertThat(activity.modality).isEqualTo(ActivityModality.UNKNOWN)
+        assertThat(activity.modalitySource).isNull()
+        assertThat(activity.movingTimeSec).isNull()
     }
 
     @Test

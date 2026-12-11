@@ -53,6 +53,8 @@ data class SessionExecution(
     val rpe: Int? = null,
     val source: ExecutionSource,
     val createdAt: Instant,
+    /** Where the session actually happened (ADR 0085); UNKNOWN when unstated. */
+    val modality: ActivityModality = ActivityModality.UNKNOWN,
 ) {
     init {
         require(id.isNotBlank()) { "Execution id must not be blank" }

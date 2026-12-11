@@ -69,6 +69,7 @@ import com.meucoach.core.domain.story.StoryPreset
 import com.meucoach.core.domain.story.StoryRecipe
 import com.meucoach.core.domain.story.StoryRouteStroke
 import com.meucoach.core.domain.zones.HrZoneDistributionCalculator
+import com.meucoach.core.model.ActivityModality
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
@@ -875,6 +876,24 @@ class ActivityDetailViewModel @Inject constructor(
             }
 
             else -> Unit
+        }
+    }
+
+    /** User correction of where the workout happened (ADR 0085). */
+    fun updateModality(modality: ActivityModality, inclinePercent: Double? = null) {
+        viewModelScope.launch {
+            val updated = runCatching {
+                repository.updateModality(activityId, modality, inclinePercent)
+            }.getOrElse { error ->
+                if (error is CancellationException) throw error
+                false
+            }
+            if (updated) {
+                val stored = repository.openActivity(activityId)
+                if (stored != null) {
+                    _uiState.update { it.copy(activity = stored) }
+                }
+            }
         }
     }
 

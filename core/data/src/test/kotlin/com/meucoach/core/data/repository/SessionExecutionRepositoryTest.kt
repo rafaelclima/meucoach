@@ -9,6 +9,7 @@ import com.meucoach.core.domain.prescription.SessionClosureReason
 import com.meucoach.core.domain.prescription.SessionStatus
 import com.meucoach.core.domain.prescription.WeeklyPlan
 import com.meucoach.core.domain.prescription.WorkoutType
+import com.meucoach.core.model.ActivityModality
 import com.meucoach.core.model.ActivitySource
 import com.meucoach.core.model.CompletionEvidence
 import com.meucoach.core.model.DataConfidence
@@ -93,6 +94,23 @@ class SessionExecutionRepositoryTest {
         assertThat(session?.completionEvidence).isEqualTo(CompletionEvidence.ACTIVITY)
         assertThat(session?.activityId).isEqualTo("activity-1")
         assertThat(session?.executionId).isEqualTo(execution.id)
+    }
+
+    @Test
+    fun `persists the declared modality of manual and activity executions`(): Unit = runBlocking {
+        plans.saveWeek(plan())
+        activities.saveImportedActivity(activity())
+
+        val manual = executions.recordManualExecution(
+            plannedSessionId = "2026-11-02-2026-11-02",
+            durationMin = 35,
+            rpe = 6,
+            modality = ActivityModality.TREADMILL,
+        )
+        assertThat((manual as CompletionOutcome.Recorded).execution.modality)
+            .isEqualTo(ActivityModality.TREADMILL)
+        assertThat(executions.getForSession("2026-11-02-2026-11-02")?.modality)
+            .isEqualTo(ActivityModality.TREADMILL)
     }
 
     @Test

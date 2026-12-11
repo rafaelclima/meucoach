@@ -92,7 +92,7 @@ abstract class MeuCoachDatabase : RoomDatabase() {
     abstract fun weatherSnapshotDao(): WeatherSnapshotDao
 
     companion object {
-        const val VERSION = 27
+        const val VERSION = 28
         const val NAME = "meucoach.db"
 
         /**
@@ -886,6 +886,41 @@ abstract class MeuCoachDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Version 28 adds workout modality (ADR 0085): where each activity,
+         * alternate and execution happened, with who stated it. Additive with
+         * honest UNKNOWN defaults; the backfill only claims what the stored
+         * sport/sub-sport already states — anything unstated stays UNKNOWN
+         * instead of being affirmed as outdoor. Alternates have no sport
+         * column, so they stay UNKNOWN until a future import records theirs.
+         */
+        val MIGRATION_27_28 = object : Migration(27, 28) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE `activities` ADD COLUMN `modality` TEXT NOT NULL DEFAULT 'UNKNOWN'",
+                )
+                db.execSQL("ALTER TABLE `activities` ADD COLUMN `modalitySource` TEXT")
+                db.execSQL("ALTER TABLE `activities` ADD COLUMN `inclinePercent` REAL")
+                db.execSQL(
+                    "UPDATE `activities` SET `modality` = 'TREADMILL', `modalitySource` = 'PARSER' " +
+                        "WHERE `sport` = 'TREADMILL' " +
+                        "OR lower(`subSport`) IN ('treadmill', 'indoor_running')",
+                )
+                db.execSQL(
+                    "UPDATE `activities` SET `modality` = 'OUTDOOR', `modalitySource` = 'PARSER' " +
+                        "WHERE `modality` = 'UNKNOWN' AND `sport` = 'RUNNING' " +
+                        "AND lower(`subSport`) IN ('street', 'track', 'trail')",
+                )
+                db.execSQL(
+                    "ALTER TABLE `activity_alternates` ADD COLUMN `modality` TEXT NOT NULL DEFAULT 'UNKNOWN'",
+                )
+                db.execSQL("ALTER TABLE `activity_alternates` ADD COLUMN `modalitySource` TEXT")
+                db.execSQL(
+                    "ALTER TABLE `session_executions` ADD COLUMN `modality` TEXT NOT NULL DEFAULT 'UNKNOWN'",
+                )
+            }
+        }
+
         fun create(context: Context): MeuCoachDatabase = Room
             .databaseBuilder(context, MeuCoachDatabase::class.java, NAME)
             .addMigrations(
@@ -915,6 +950,7 @@ abstract class MeuCoachDatabase : RoomDatabase() {
                 MIGRATION_24_25,
                 MIGRATION_25_26,
                 MIGRATION_26_27,
+                MIGRATION_27_28,
             )
             .build()
     }

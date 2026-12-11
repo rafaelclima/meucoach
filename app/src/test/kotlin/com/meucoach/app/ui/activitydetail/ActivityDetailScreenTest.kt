@@ -15,6 +15,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
 import com.meucoach.core.designsystem.theme.McTheme
 import com.meucoach.core.domain.calibration.CalibrationCandidate
@@ -89,6 +90,31 @@ class ActivityDetailScreenTest {
         compose.onNodeWithText("O que aprendemos").assertIsDisplayed()
         compose.onNodeWithText("R-ACT-01", substring = true).assertDoesNotExist()
         compose.onNodeWithText("EV-", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `declares treadmill modality and optional incline from the detail`() {
+        var savedModality: com.meucoach.core.model.ActivityModality? = null
+        var savedIncline: Double? = null
+        setContent {
+            ActivityDetailContent(
+                state = ActivityDetailTestData.state(),
+                onBack = {},
+                onModalityChange = { modality, incline ->
+                    savedModality = modality
+                    savedIncline = incline
+                },
+            )
+        }
+
+        val list = compose.onNodeWithTag("activity-detail-list")
+        list.performScrollToNode(hasText("Onde foi este treino?"))
+        compose.onNodeWithTag("modality-treadmill").performClick()
+        compose.onNodeWithTag("activity-modality-incline").performTextInput("1,5")
+        compose.onNodeWithTag("activity-modality-save").performClick()
+
+        assertThat(savedModality).isEqualTo(com.meucoach.core.model.ActivityModality.TREADMILL)
+        assertThat(savedIncline).isEqualTo(1.5)
     }
 
     @Test

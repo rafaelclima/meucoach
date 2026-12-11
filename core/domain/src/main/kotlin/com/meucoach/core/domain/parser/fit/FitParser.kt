@@ -6,6 +6,8 @@ import com.meucoach.core.model.ActivitySource
 import com.meucoach.core.model.ImportedActivity
 import com.meucoach.core.model.Pace
 import com.meucoach.core.model.Sport
+import com.meucoach.core.model.deriveModality
+import com.meucoach.core.model.modalitySourceForParser
 import java.time.Duration
 import java.time.Instant
 import kotlin.math.roundToInt
@@ -120,6 +122,7 @@ class FitParser {
         val laps = messages
             .filter { it.globalNumber == MESSAGE_LAP }
             .mapIndexed { index, lap -> lap.toLap(index) }
+        val modality = deriveModality(sport, subSport)
 
         val activity = ImportedActivity(
             source = ActivitySource.FIT,
@@ -145,6 +148,8 @@ class FitParser {
             samples = samples,
             deviceName = device?.productName ?: fileId?.productName,
             parserVersion = PARSER_VERSION,
+            modality = modality,
+            modalitySource = modalitySourceForParser(modality),
         )
 
         return FitParseResult(
