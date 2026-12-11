@@ -14,6 +14,7 @@ import com.meucoach.core.model.ImportedActivity
 import com.meucoach.core.model.Pace
 import com.meucoach.core.model.Sport
 import com.meucoach.core.model.deriveModality
+import com.meucoach.core.model.hasRealRoute
 import com.meucoach.core.model.modalitySourceForParser
 import org.w3c.dom.Element
 import java.time.Duration
@@ -46,9 +47,6 @@ class TcxParser {
         val activity = document.elements("Activity").firstOrNull()
             ?: throw TcxParseException("No Activity element")
         val sport = sport(activity.getAttribute("Sport"))
-        // TCX carries no sub-sport: only an explicit treadmill sport is stated
-        // modality evidence; plain Running stays UNKNOWN (ADR 0085).
-        val modality = deriveModality(sport, null)
         val laps = activity.children("Lap")
         val allPoints = activity.elements("Trackpoint")
         val startTime = activity.text("Id")?.toInstantOrNull()
@@ -77,6 +75,9 @@ class TcxParser {
         val (elevationGain, elevationLoss) = elevationStats(samples)
         val calories = laps.mapNotNull { it.int("Calories") }.takeIf { it.isNotEmpty() }?.sum()
         val averagePace = averagePace(duration, distance, samples)
+        // TCX carries no sub-sport: only an explicit treadmill sport wins;
+        // otherwise a real GPS route is the outdoor evidence (ADR 0085).
+        val modality = deriveModality(sport, null, hasRealRoute(samples, distance))
 
         val modelLaps = if (laps.isEmpty()) {
             listOf(
@@ -279,6 +280,6 @@ class TcxParser {
     }
 
     companion object {
-        const val PARSER_VERSION = "1.1.0"
+        const val PARSER_VERSION = "1.2.0"
     }
 }

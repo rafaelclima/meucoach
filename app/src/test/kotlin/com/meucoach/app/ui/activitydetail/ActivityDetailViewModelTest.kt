@@ -52,11 +52,13 @@ import com.meucoach.core.domain.story.StoryPreset
 import com.meucoach.core.domain.story.StoryRecipe
 import com.meucoach.core.domain.story.StoryRouteStroke
 import com.meucoach.core.model.ActivityLap
+import com.meucoach.core.model.ActivityModality
 import com.meucoach.core.model.ActivitySample
 import com.meucoach.core.model.ActivitySource
 import com.meucoach.core.model.AthleteProfile
 import com.meucoach.core.model.DataConfidence
 import com.meucoach.core.model.ImportedActivity
+import com.meucoach.core.model.ModalitySource
 import com.meucoach.core.model.Pace
 import com.meucoach.core.model.Sex
 import com.meucoach.core.model.Sport
@@ -241,6 +243,18 @@ class ActivityDetailViewModelTest {
             assertThat(state.calibrationCandidate).isNotNull
             assertThat(state.calibrationCandidate?.durationSec).isEqualTo(30 * 60)
             assertThat(state.calibrationCandidate?.averageHeartRate).isEqualTo(176)
+        }
+    }
+
+    @Test
+    fun `heals a legacy unknown modality from route evidence on open`() {
+        runBlocking {
+            repository.saveImportedActivity(routeActivity(), "sha-route")
+            val state = viewModel("activity-1").uiState.first { !it.isLoading }
+
+            assertThat(state.activity?.imported?.modality).isEqualTo(ActivityModality.OUTDOOR)
+            assertThat(repository.openActivity("activity-1")?.imported?.modality)
+                .isEqualTo(ActivityModality.OUTDOOR)
         }
     }
 
@@ -1564,6 +1578,22 @@ class ActivityDetailViewModelTest {
         ),
     )
 
+    private fun routeActivity() = ImportedActivity(
+        source = ActivitySource.TCX,
+        sport = Sport.RUNNING,
+        startTime = Instant.parse("2026-10-24T08:17:10Z"),
+        durationSec = 720,
+        distanceM = 1_300.0,
+        samples = (0..11).map { index ->
+            ActivitySample(
+                offsetSec = index * 60,
+                latitude = -5.79 + index * 0.001,
+                longitude = -35.21,
+                heartRate = 145,
+            )
+        },
+    )
+
     private fun sustainedEffortActivity() = ImportedActivity(
         source = ActivitySource.TCX,
         sport = Sport.RUNNING,
@@ -1572,6 +1602,8 @@ class ActivityDetailViewModelTest {
         distanceM = 7_000.0,
         averageHeartRate = 176,
         averagePace = Pace.fromSecondsPerKm(257),
+        modality = ActivityModality.OUTDOOR,
+        modalitySource = ModalitySource.PARSER,
         samples = (0..60).map { index ->
             ActivitySample(
                 offsetSec = index * 30,

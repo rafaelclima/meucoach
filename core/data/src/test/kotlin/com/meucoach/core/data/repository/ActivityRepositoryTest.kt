@@ -156,6 +156,54 @@ class ActivityRepositoryTest {
     }
 
     @Test
+    fun `heals an unknown legacy modality from route evidence`() {
+        runBlocking {
+            val imported = importedActivity(distanceM = 1_300.0).copy(samples = routeSamples())
+            repository.saveImportedActivity(imported, "sha-heal")
+            val stored = repository.openActivity("activity-1")!!
+
+            assertThat(repository.healModalityFromRoute(stored)).isTrue()
+
+            val healed = repository.openActivity("activity-1")
+            assertThat(healed?.imported?.modality).isEqualTo(ActivityModality.OUTDOOR)
+            assertThat(healed?.imported?.modalitySource).isEqualTo(ModalitySource.PARSER)
+            assertThat(repository.healModalityFromRoute(healed!!)).isFalse()
+        }
+    }
+
+    @Test
+    fun `does not heal without route evidence or a claimed treadmill`() {
+        runBlocking {
+            repository.saveImportedActivity(importedActivity(), "sha-no-route")
+            val noRoute = repository.openActivity("activity-1")!!
+            assertThat(repository.healModalityFromRoute(noRoute)).isFalse()
+            assertThat(repository.openActivity("activity-1")?.imported?.modality)
+                .isEqualTo(ActivityModality.UNKNOWN)
+
+            val treadmill = importedActivity(distanceM = 1_300.0).copy(
+                sport = Sport.TREADMILL,
+                modality = ActivityModality.TREADMILL,
+                modalitySource = ModalitySource.PARSER,
+                samples = routeSamples(),
+            )
+            repository.saveImportedActivity(treadmill, "sha-treadmill-route")
+            val claimed = repository.openActivity("activity-2")!!
+            assertThat(repository.healModalityFromRoute(claimed)).isFalse()
+            assertThat(repository.openActivity("activity-2")?.imported?.modality)
+                .isEqualTo(ActivityModality.TREADMILL)
+        }
+    }
+
+    private fun routeSamples() = (0..11).map { index ->
+        ActivitySample(
+            offsetSec = index * 60,
+            latitude = -5.79 + index * 0.001,
+            longitude = -35.21,
+            heartRate = 145,
+        )
+    }
+
+    @Test
     fun `reports the last activity import for load freshness`() {
         runBlocking {
             assertThat(repository.lastImportedAt()).isNull()

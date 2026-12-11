@@ -32,6 +32,76 @@ class ActivityModalityTest {
     }
 
     @Test
+    fun `derives outdoor from a real route when the file states nothing else`() {
+        assertEquals(
+            ActivityModality.OUTDOOR,
+            deriveModality(Sport.RUNNING, null, hasRealRoute = true),
+        )
+        assertEquals(
+            ActivityModality.OUTDOOR,
+            deriveModality(Sport.RUNNING, "running", hasRealRoute = true),
+        )
+    }
+
+    @Test
+    fun `an explicit treadmill statement wins over route evidence`() {
+        assertEquals(
+            ActivityModality.TREADMILL,
+            deriveModality(Sport.TREADMILL, null, hasRealRoute = true),
+        )
+        assertEquals(
+            ActivityModality.TREADMILL,
+            deriveModality(Sport.RUNNING, "treadmill", hasRealRoute = true),
+        )
+    }
+
+    @Test
+    fun `a straight outdoor run counts as a real route`() {
+        // 12 fixes marching north, ~111 m apart: ~1,2 km of path and box.
+        val samples = (0..11).map { index ->
+            ActivitySample(offsetSec = index * 60, latitude = -5.79 + index * 0.001, longitude = -35.21)
+        }
+
+        assertEquals(true, hasRealRoute(samples, distanceM = 1_300.0))
+    }
+
+    @Test
+    fun `gps wander around one spot is not a real route`() {
+        val samples = (0..11).map { index ->
+            ActivitySample(
+                offsetSec = index * 60,
+                latitude = -5.7900 + (index % 2) * 0.00005,
+                longitude = -35.2100 + (index % 3) * 0.00005,
+            )
+        }
+
+        assertEquals(false, hasRealRoute(samples, distanceM = 10_000.0))
+    }
+
+    @Test
+    fun `a constant fix and zero-zero dropouts are not a real route`() {
+        val constant = (0..11).map { index ->
+            ActivitySample(offsetSec = index * 60, latitude = -5.79, longitude = -35.21)
+        }
+        assertEquals(false, hasRealRoute(constant, distanceM = 5_000.0))
+
+        val withDropouts = (0..11).map { index ->
+            ActivitySample(offsetSec = index * 60, latitude = 0.0, longitude = 0.0)
+        }
+        assertEquals(false, hasRealRoute(withDropouts, distanceM = 5_000.0))
+    }
+
+    @Test
+    fun `a route far shorter than the recorded distance is not a real route`() {
+        // GPS nearly still while the file claims 10 km (treadmill-style).
+        val samples = (0..11).map { index ->
+            ActivitySample(offsetSec = index * 60, latitude = -5.79 + index * 0.00001, longitude = -35.21)
+        }
+
+        assertEquals(false, hasRealRoute(samples, distanceM = 10_000.0))
+    }
+
+    @Test
     fun `imported activity defaults to unknown modality without incline`() {
         val activity = importedActivity()
 

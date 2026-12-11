@@ -152,6 +152,41 @@ class GpxParserTest {
     }
 
     @Test
+    fun `running type with a real route derives outdoor modality`() {
+        val activity = parser.parse(routeGpx(type = "running").toByteArray())
+
+        assertThat(activity.sport).isEqualTo(Sport.RUNNING)
+        assertThat(activity.modality).isEqualTo(ActivityModality.OUTDOOR)
+        assertThat(activity.modalitySource).isEqualTo(ModalitySource.PARSER)
+    }
+
+    @Test
+    fun `treadmill type with a route stays treadmill`() {
+        val activity = parser.parse(routeGpx(type = "treadmill").toByteArray())
+
+        assertThat(activity.sport).isEqualTo(Sport.TREADMILL)
+        assertThat(activity.modality).isEqualTo(ActivityModality.TREADMILL)
+        assertThat(activity.modalitySource).isEqualTo(ModalitySource.PARSER)
+    }
+
+    private fun routeGpx(type: String): String {
+        val points = (0..11).joinToString("") { index ->
+            val minute = (index).toString().padStart(2, '0')
+            """<trkpt lat="${-5.79 + index * 0.001}" lon="-35.21">""" +
+                """<time>2026-01-05T10:$minute:00Z</time></trkpt>"""
+        }
+        return """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1">
+              <trk>
+                <type>$type</type>
+                <trkseg>$points</trkseg>
+              </trk>
+            </gpx>
+        """.trimIndent()
+    }
+
+    @Test
     fun `drops invalid coordinates and elevation`() {
         val xml = """
             <?xml version="1.0" encoding="UTF-8"?>

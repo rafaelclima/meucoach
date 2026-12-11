@@ -10,6 +10,7 @@ import com.meucoach.core.model.ImportedActivity
 import com.meucoach.core.model.Pace
 import com.meucoach.core.model.Sport
 import com.meucoach.core.model.deriveModality
+import com.meucoach.core.model.hasRealRoute
 import com.meucoach.core.model.modalitySourceForParser
 import org.w3c.dom.Element
 import java.time.Duration
@@ -50,12 +51,12 @@ class GpxParser {
         if (duration <= 0) throw GpxParseException("Activity has no positive duration")
 
         val sport = sport(document)
-        // Only an explicit treadmill/outdoor type token states modality;
-        // a bare "running" type (or none) leaves it UNKNOWN (ADR 0085).
-        val modality = deriveModality(sport, typeToken(document)?.lowercase())
         val samples = buildSamples(points, startTime, sport)
         val distance = distanceFromPoints(points).takeIf { it > 0.0 }
             ?: distanceFromSamples(samples)
+        // Explicit type token wins; otherwise a real GPS route is outdoor
+        // evidence and a bare "running" type without one stays UNKNOWN (ADR 0085).
+        val modality = deriveModality(sport, typeToken(document)?.lowercase(), hasRealRoute(samples, distance))
         val averageHeartRate = samples.mapNotNull { it.heartRate }.averageOrNull()
         val maxHeartRate = samples.mapNotNull { it.heartRate }.maxOrNull()
         val averageCadence = samples.mapNotNull { it.cadenceSpm }.filter { it > 0 }.averageOrNull()
@@ -199,6 +200,6 @@ class GpxParser {
     private fun List<Int>.averageOrNull(): Int? = takeIf { it.isNotEmpty() }?.average()?.roundToInt()
 
     companion object {
-        const val PARSER_VERSION = "1.1.0"
+        const val PARSER_VERSION = "1.2.0"
     }
 }

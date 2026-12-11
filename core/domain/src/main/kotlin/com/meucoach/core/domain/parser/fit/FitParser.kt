@@ -7,6 +7,7 @@ import com.meucoach.core.model.ImportedActivity
 import com.meucoach.core.model.Pace
 import com.meucoach.core.model.Sport
 import com.meucoach.core.model.deriveModality
+import com.meucoach.core.model.hasRealRoute
 import com.meucoach.core.model.modalitySourceForParser
 import java.time.Duration
 import java.time.Instant
@@ -122,7 +123,7 @@ class FitParser {
         val laps = messages
             .filter { it.globalNumber == MESSAGE_LAP }
             .mapIndexed { index, lap -> lap.toLap(index) }
-        val modality = deriveModality(sport, subSport)
+        val modality = deriveModality(sport, subSport, hasRealRoute(samples, distanceM))
 
         val activity = ImportedActivity(
             source = ActivitySource.FIT,
@@ -351,7 +352,7 @@ class FitParser {
     }
 
     companion object {
-        const val PARSER_VERSION = "1.0.0"
+        const val PARSER_VERSION = "1.1.0"
 
         private const val TIMESTAMP_FIELD = 253
         private const val MESSAGE_FILE_ID = 0

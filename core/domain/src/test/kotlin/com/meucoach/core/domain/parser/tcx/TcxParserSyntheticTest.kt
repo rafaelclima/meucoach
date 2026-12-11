@@ -85,7 +85,7 @@ class TcxParserSyntheticTest {
         assertThat(activity.modality).isEqualTo(ActivityModality.TREADMILL)
         assertThat(activity.modalitySource).isEqualTo(ModalitySource.PARSER)
         assertThat(activity.movingTimeSec).isNull()
-        assertThat(activity.parserVersion).isEqualTo("1.1.0")
+        assertThat(activity.parserVersion).isEqualTo("1.2.0")
     }
 
     @Test
@@ -292,6 +292,36 @@ class TcxParserSyntheticTest {
         assertThatThrownBy { parser.parse(noTime.toByteArray()) }
             .isInstanceOf(TcxParseException::class.java)
             .hasMessageContaining("start time")
+    }
+
+    @Test
+    fun `plain running with a real route derives outdoor modality`() {
+        val trackpoints = (0..11).joinToString("") { index ->
+            val minute = index.toString().padStart(2, '0')
+            """<Trackpoint><Time>2026-02-01T10:$minute:00Z</Time>""" +
+                """<Position><LatitudeDegrees>${-5.79 + index * 0.001}</LatitudeDegrees>""" +
+                """<LongitudeDegrees>-35.21</LongitudeDegrees></Position></Trackpoint>"""
+        }
+        val xml = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <TrainingCenterDatabase xmlns="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2">
+              <Activities>
+                <Activity Sport="Running">
+                  <Id>2026-02-01T10:00:00Z</Id>
+                  <Lap StartTime="2026-02-01T10:00:00Z">
+                    <TotalTimeSeconds>660</TotalTimeSeconds>
+                    <DistanceMeters>1300</DistanceMeters>
+                    <Track>$trackpoints</Track>
+                  </Lap>
+                </Activity>
+              </Activities>
+            </TrainingCenterDatabase>
+        """.trimIndent()
+
+        val activity = parser.parse(xml.toByteArray())
+
+        assertThat(activity.modality).isEqualTo(com.meucoach.core.model.ActivityModality.OUTDOOR)
+        assertThat(activity.modalitySource).isEqualTo(com.meucoach.core.model.ModalitySource.PARSER)
     }
 
     private fun multiLapTcx(): String = """

@@ -137,7 +137,15 @@ class ActivityDetailViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            val activity = repository.openActivity(activityId)
+            // Legacy UNKNOWN imports with a real route heal to outdoor on open
+            // (ADR 0085), so calibration, records and comparison see them right.
+            val activity = repository.openActivity(activityId)?.let { stored ->
+                if (repository.healModalityFromRoute(stored)) {
+                    repository.openActivity(activityId) ?: stored
+                } else {
+                    stored
+                }
+            }
             val profile = profileRepository.getProfile()
             val lthr = profile?.lactateThresholdHeartRate
             val avatar = withContext(Dispatchers.IO) {
@@ -168,7 +176,9 @@ class ActivityDetailViewModel @Inject constructor(
                     activity = activity,
                     notFound = activity == null,
                     insights = activity
-                        ?.let { stored -> insightsCalculator.calculate(stored.imported.laps) }
+                        ?.let { stored ->
+                            insightsCalculator.calculate(stored.imported.laps, stored.imported.modality)
+                        }
                         .orEmpty(),
                     hrZones = activity?.let { stored ->
                         lthr?.let { value ->

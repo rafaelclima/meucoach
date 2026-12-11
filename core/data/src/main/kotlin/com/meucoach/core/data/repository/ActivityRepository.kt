@@ -24,6 +24,7 @@ import com.meucoach.core.model.ImportedActivity
 import com.meucoach.core.model.ModalitySource
 import com.meucoach.core.model.Pace
 import com.meucoach.core.model.Sport
+import com.meucoach.core.model.hasRealRoute
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
@@ -360,6 +361,27 @@ class ActivityRepository(
                     ModalitySource.USER
                 },
                 inclinePercent = if (modality == ActivityModality.TREADMILL) inclinePercent else null,
+            ),
+        )
+        return true
+    }
+
+    /**
+     * Heals a legacy UNKNOWN modality from route evidence (ADR 0085): activities
+     * imported before route derivation carry their samples, and a real route
+     * proves outdoor. Only UNKNOWN is healed — treadmill claims and user
+     * corrections are never touched. Returns true when the row was updated.
+     */
+    suspend fun healModalityFromRoute(stored: StoredActivity): Boolean {
+        val imported = stored.imported
+        if (imported.modality != ActivityModality.UNKNOWN) return false
+        if (!hasRealRoute(imported.samples, imported.distanceM)) return false
+        val entity = database.activityDao().findById(stored.id) ?: return false
+        database.activityDao().update(
+            entity.copy(
+                modality = ActivityModality.OUTDOOR,
+                modalitySource = ModalitySource.PARSER,
+                inclinePercent = null,
             ),
         )
         return true
