@@ -1,5 +1,6 @@
 package com.meucoach.core.domain.calibration
 
+import com.meucoach.core.model.ActivityModality
 import com.meucoach.core.model.AthleteProfile
 import com.meucoach.core.model.DataConfidence
 import com.meucoach.core.model.Sex
@@ -171,6 +172,52 @@ class CalibrationCalculatorTest {
     }
 
     @Test
+    fun `tier b estimates only from outdoor efforts in a mixed history`() {
+        val result = CalibrationCalculator.calibrate(
+            input(
+                trainingEfforts = listOf(
+                    // Esteira mais rápida (280 s/km): nunca calibra pace de rua.
+                    effort(6_000.0, 1_680, averageHeartRate = 180, modality = ActivityModality.TREADMILL),
+                    // Sem modalidade declarada, mais rápida ainda: também fora.
+                    effort(7_000.0, 1_800, averageHeartRate = 185, modality = ActivityModality.UNKNOWN),
+                    effort(5_600.0, 1_680, averageHeartRate = 174),
+                    effort(6_000.0, 1_920, averageHeartRate = 168),
+                    effort(9_000.0, 3_600, averageHeartRate = 150),
+                ),
+            ),
+        )
+
+        assertThat(result.tier).isEqualTo(CalibrationTier.B)
+        assertThat(result.thresholdPace?.secondsPerKm).isEqualTo(300)
+        assertThat(result.lthr).isEqualTo(174)
+        assertThat(result.vdot).isCloseTo(40.9223, within(0.001))
+        assertThat(result.excludedTreadmillEfforts).isEqualTo(1)
+        assertThat(result.excludedUnknownEfforts).isEqualTo(1)
+    }
+
+    @Test
+    fun `tier b gate counts only outdoor efforts`() {
+        val result = CalibrationCalculator.calibrate(
+            input(
+                trainingEfforts = listOf(
+                    effort(5_600.0, 1_680, averageHeartRate = 174),
+                    effort(6_000.0, 1_920, averageHeartRate = 168),
+                    effort(6_000.0, 1_680, averageHeartRate = 180, modality = ActivityModality.TREADMILL),
+                    effort(5_000.0, 1_500, averageHeartRate = 175, modality = ActivityModality.TREADMILL),
+                    effort(7_000.0, 1_800, averageHeartRate = 185, modality = ActivityModality.UNKNOWN),
+                ),
+            ),
+        )
+
+        assertThat(result.tier).isEqualTo(CalibrationTier.C)
+        assertThat(result.vdot).isNull()
+        assertThat(result.thresholdPace).isNull()
+        assertThat(result.lthr).isNull()
+        assertThat(result.excludedTreadmillEfforts).isEqualTo(2)
+        assertThat(result.excludedUnknownEfforts).isEqualTo(1)
+    }
+
+    @Test
     fun `tier b gate derives from the effort list`() {
         val result = CalibrationCalculator.calibrate(
             input(
@@ -327,11 +374,13 @@ class CalibrationCalculatorTest {
         durationSec: Int,
         date: LocalDate = LocalDate.of(2026, 10, 26),
         averageHeartRate: Int? = 172,
+        modality: ActivityModality = ActivityModality.OUTDOOR,
     ) = CalibrationPerformance(
         distanceM = distanceM,
         durationSec = durationSec,
         date = date,
         averageHeartRate = averageHeartRate,
+        modality = modality,
     )
 
     private fun race() = CalibrationPerformance(

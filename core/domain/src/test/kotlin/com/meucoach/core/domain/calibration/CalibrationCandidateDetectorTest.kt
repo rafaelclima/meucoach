@@ -1,8 +1,10 @@
 package com.meucoach.core.domain.calibration
 
+import com.meucoach.core.model.ActivityModality
 import com.meucoach.core.model.ActivitySample
 import com.meucoach.core.model.ActivitySource
 import com.meucoach.core.model.ImportedActivity
+import com.meucoach.core.model.ModalitySource
 import com.meucoach.core.model.Pace
 import com.meucoach.core.model.Sport
 import org.assertj.core.api.Assertions.assertThat
@@ -54,8 +56,37 @@ class CalibrationCandidateDetectorTest {
     }
 
     @Test
-    fun `accepts treadmill efforts`() {
-        assertThat(CalibrationCandidateDetector.detect(activity(sport = Sport.TREADMILL), date, today)).isNotNull()
+    fun `rejects treadmill efforts`() {
+        assertThat(CalibrationCandidateDetector.detect(activity(sport = Sport.TREADMILL), date, today)).isNull()
+        assertThat(
+            CalibrationCandidateDetector.detect(
+                activity(modality = ActivityModality.TREADMILL),
+                date,
+                today,
+            ),
+        ).isNull()
+    }
+
+    @Test
+    fun `rejects efforts without a declared modality`() {
+        assertThat(
+            CalibrationCandidateDetector.detect(
+                activity(modality = ActivityModality.UNKNOWN),
+                date,
+                today,
+            ),
+        ).isNull()
+    }
+
+    @Test
+    fun `accepts a treadmill-sport file the user corrected to outdoor`() {
+        assertThat(
+            CalibrationCandidateDetector.detect(
+                activity(sport = Sport.TREADMILL, modality = ActivityModality.OUTDOOR, userDeclared = true),
+                date,
+                today,
+            ),
+        ).isNotNull()
     }
 
     @Test
@@ -92,7 +123,15 @@ class CalibrationCandidateDetectorTest {
         missingHeartRateSamples: Int = 0,
         variableHeartRate: Boolean = false,
         pauseAtSample: Int? = null,
+        modality: ActivityModality? = null,
+        userDeclared: Boolean = false,
     ): ImportedActivity {
+        // Fixtures represent outdoor runs unless the test says otherwise.
+        val effectiveModality = modality ?: if (sport == Sport.TREADMILL) {
+            ActivityModality.TREADMILL
+        } else {
+            ActivityModality.OUTDOOR
+        }
         var offset = 0
         val samples = buildList {
             repeat(61) { index ->
@@ -116,6 +155,12 @@ class CalibrationCandidateDetectorTest {
             averageHeartRate = averageHeartRate,
             averagePace = Pace.fromSecondsPerKm(257),
             samples = samples,
+            modality = effectiveModality,
+            modalitySource = when {
+                effectiveModality == ActivityModality.UNKNOWN -> null
+                userDeclared -> ModalitySource.USER
+                else -> ModalitySource.PARSER
+            },
         )
     }
 }

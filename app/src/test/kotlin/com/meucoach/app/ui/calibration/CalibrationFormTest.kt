@@ -2,9 +2,11 @@ package com.meucoach.app.ui.calibration
 
 import com.meucoach.app.ui.common.TargetTimeParts
 import com.meucoach.app.ui.common.TargetTimeUnit
+import com.meucoach.core.model.ActivityModality
 import com.meucoach.core.model.ActivitySource
 import com.meucoach.core.model.ActivitySummary
 import com.meucoach.core.model.Distance
+import com.meucoach.core.model.ModalitySource
 import com.meucoach.core.model.Pace
 import com.meucoach.core.model.Sport
 import org.assertj.core.api.Assertions.assertThat
@@ -155,14 +157,61 @@ class CalibrationFormTest {
         assertThat(efforts.single().averageHeartRate).isEqualTo(150)
     }
 
-    private fun activity(daysAgo: Int, heartRate: Int?, pace: Int?, distanceM: Double = 5_000.0) = ActivitySummary(
-        id = "activity-$daysAgo-$heartRate-$pace",
+    @Test
+    fun `maps the declared modality into the calibration efforts`() {
+        val zoneId = ZoneId.of("America/Sao_Paulo")
+        val activities = listOf(
+            activity(daysAgo = 10, heartRate = 150, pace = 360),
+            activity(
+                daysAgo = 20,
+                heartRate = 145,
+                pace = 400,
+                sport = Sport.TREADMILL,
+                modality = ActivityModality.TREADMILL,
+            ),
+            activity(daysAgo = 30, heartRate = 155, pace = 350, modality = ActivityModality.UNKNOWN),
+        )
+
+        val efforts = recentEffortActivities(activities, zoneId, today).toCalibrationEfforts(zoneId)
+
+        assertThat(efforts.map { it.modality }).containsExactly(
+            ActivityModality.OUTDOOR,
+            ActivityModality.TREADMILL,
+            ActivityModality.UNKNOWN,
+        )
+    }
+
+    @Test
+    fun `explains modality exclusions with correct pluralization`() {
+        assertThat(modalityExclusionText(treadmill = 2, unknown = 1)).isEqualTo(
+            "3 treinos recentes ficaram fora da estimativa: 2 de esteira e 1 sem modalidade declarada.",
+        )
+        assertThat(modalityExclusionText(treadmill = 1, unknown = 0)).isEqualTo(
+            "1 treino recente ficou fora da estimativa: 1 de esteira.",
+        )
+        assertThat(modalityExclusionText(treadmill = 0, unknown = 2)).isEqualTo(
+            "2 treinos recentes ficaram fora da estimativa: 2 sem modalidade declarada.",
+        )
+        assertThat(modalityExclusionText(treadmill = 0, unknown = 0)).isNull()
+    }
+
+    private fun activity(
+        daysAgo: Int,
+        heartRate: Int?,
+        pace: Int?,
+        distanceM: Double = 5_000.0,
+        sport: Sport = Sport.RUNNING,
+        modality: ActivityModality = ActivityModality.OUTDOOR,
+    ) = ActivitySummary(
+        id = "activity-$daysAgo-$heartRate-$pace-$sport-$modality",
         source = ActivitySource.FIT,
-        sport = Sport.RUNNING,
+        sport = sport,
         startTime = today.minusDays(daysAgo.toLong()).atTime(8, 0).atZone(ZoneId.of("America/Sao_Paulo")).toInstant(),
         durationSec = 1_800,
         distance = Distance(distanceM),
         averageHeartRate = heartRate,
         averagePace = pace?.let { Pace.fromSecondsPerKm(it) },
+        modality = modality,
+        modalitySource = if (modality == ActivityModality.UNKNOWN) null else ModalitySource.PARSER,
     )
 }

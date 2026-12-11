@@ -123,7 +123,9 @@ fun recentEffortCount(activities: List<ActivitySummary>, zoneId: ZoneId, today: 
 /**
  * Maps recent effort summaries to the calibration input. A summary without a
  * positive distance cannot estimate a pace, so it is dropped instead of being
- * defaulted to zero.
+ * defaulted to zero. The declared modality travels with each effort: the
+ * domain calculator keeps non-outdoor efforts out of Tier B (R-MOD-01) and
+ * reports how many were excluded, so the counts never diverge from the list.
  */
 fun List<ActivitySummary>.toCalibrationEfforts(zoneId: ZoneId): List<CalibrationPerformance> = mapNotNull { activity ->
     val distanceM = activity.distance.meters
@@ -135,8 +137,22 @@ fun List<ActivitySummary>.toCalibrationEfforts(zoneId: ZoneId): List<Calibration
             durationSec = activity.durationSec,
             date = activity.startTime.atZone(zoneId).toLocalDate(),
             averageHeartRate = activity.averageHeartRate,
+            modality = activity.modality,
         )
     }
+}
+
+/** Sentence telling how many recent efforts stayed out of the estimate by modality, or null when none did. */
+fun modalityExclusionText(treadmill: Int, unknown: Int): String? {
+    require(treadmill >= 0 && unknown >= 0) { "Excluded effort counts must not be negative" }
+    val total = treadmill + unknown
+    if (total == 0) return null
+    val parts = buildList {
+        if (treadmill > 0) add("$treadmill de esteira")
+        if (unknown > 0) add("$unknown sem modalidade declarada")
+    }
+    val heading = if (total == 1) "1 treino recente ficou" else "$total treinos recentes ficaram"
+    return "$heading fora da estimativa: ${parts.joinToString(" e ")}."
 }
 
 private const val RECENT_DAYS = 56L

@@ -158,9 +158,24 @@ internal fun CalibrationContent(
                             style = MaterialTheme.typography.bodyMedium,
                             color = colors.textSecondary,
                         )
-                        if (state.recentEfforts > 0) {
+                        if (state.outdoorEfforts > 0) {
+                            val label = if (state.outdoorEfforts == 1) {
+                                "1 treino recente na rua"
+                            } else {
+                                "${state.outdoorEfforts} treinos recentes na rua"
+                            }
                             Text(
-                                text = "${state.recentEfforts} treinos recentes com FC e ritmo disponíveis.",
+                                text = "$label com FC e ritmo disponíveis para a estimativa.",
+                                style = McTextStyles.caption,
+                                color = colors.textTertiary,
+                            )
+                        }
+                        modalityExclusionText(
+                            treadmill = state.excludedTreadmillEfforts,
+                            unknown = state.excludedUnknownEfforts,
+                        )?.let { exclusion ->
+                            Text(
+                                text = exclusion,
                                 style = McTextStyles.caption,
                                 color = colors.textTertiary,
                             )
@@ -251,7 +266,7 @@ internal fun CalibrationContent(
                             onClick = onCalculate,
                             modifier = Modifier.fillMaxWidth(),
                         )
-                        if (state.recentEfforts >= CalibrationCalculator.MIN_TIER_B_EFFORTS) {
+                        if (state.outdoorEfforts >= CalibrationCalculator.MIN_TIER_B_EFFORTS) {
                             McSecondaryButton(
                                 text = "Estimar pelos meus treinos",
                                 onClick = onEstimate,
@@ -262,7 +277,8 @@ internal fun CalibrationContent(
                             )
                             Text(
                                 text = "Sem prova recente, a estimativa usa seu melhor treino sustentado " +
-                                    "de 20–35 min com FC e ritmo.",
+                                    "de 20–35 min com FC e ritmo — só da rua; esteira e treinos sem " +
+                                    "modalidade ficam de fora.",
                                 style = McTextStyles.caption,
                                 color = colors.textTertiary,
                             )

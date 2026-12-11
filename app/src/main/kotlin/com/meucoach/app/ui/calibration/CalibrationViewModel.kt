@@ -19,6 +19,7 @@ import com.meucoach.core.domain.calibration.CalibrationInput
 import com.meucoach.core.domain.calibration.CalibrationPerformance
 import com.meucoach.core.domain.calibration.CalibrationResult
 import com.meucoach.core.domain.calibration.CalibrationTier
+import com.meucoach.core.model.ActivityModality
 import com.meucoach.core.model.AthleteProfile
 import com.meucoach.core.model.VdotSource
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -45,6 +46,18 @@ data class CalibrationUiState(
     /** The training efforts are the single source of truth for both the count and the estimate. */
     val recentEfforts: Int
         get() = trainingEfforts.size
+
+    /** Outdoor efforts only: the subset Tier B may estimate from (R-MOD-01). */
+    val outdoorEfforts: Int
+        get() = trainingEfforts.count { it.modality == ActivityModality.OUTDOOR }
+
+    /** Recent efforts kept out of the estimate for being treadmill (R-MOD-01). */
+    val excludedTreadmillEfforts: Int
+        get() = trainingEfforts.count { it.modality == ActivityModality.TREADMILL }
+
+    /** Recent efforts kept out of the estimate for having UNKNOWN modality (R-MOD-01). */
+    val excludedUnknownEfforts: Int
+        get() = trainingEfforts.count { it.modality == ActivityModality.UNKNOWN }
 }
 
 @HiltViewModel
@@ -132,8 +145,8 @@ class CalibrationViewModel @Inject constructor(
             profile = profile,
             today = today,
             performance = performance,
-            // Same list, so the gate and the estimate cannot disagree.
-            recentActivitiesWithHeartRateAndPace = state.trainingEfforts.size,
+            // Same list, outdoor subset: the gate and the estimate cannot disagree.
+            recentActivitiesWithHeartRateAndPace = state.outdoorEfforts,
             trainingEfforts = state.trainingEfforts,
         )
     }

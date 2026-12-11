@@ -1,5 +1,6 @@
 package com.meucoach.core.domain.calibration
 
+import com.meucoach.core.model.ActivityModality
 import com.meucoach.core.model.AthleteProfile
 import com.meucoach.core.model.DataConfidence
 import com.meucoach.core.model.Pace
@@ -29,6 +30,14 @@ data class CalibrationPerformance(
     val durationSec: Int,
     val date: LocalDate,
     val averageHeartRate: Int? = null,
+    /**
+     * Where the effort happened (ADR 0085). Only [ActivityModality.OUTDOOR]
+     * training efforts feed Tier B estimates and the estimated LTHR; treadmill
+     * and UNKNOWN efforts stay out (R-MOD-01). A manually entered race/time
+     * trial ([CalibrationInput.performance], Tier A) is presumed outdoor and
+     * ignores this field.
+     */
+    val modality: ActivityModality = ActivityModality.UNKNOWN,
 ) {
     init {
         require(distanceM.isFinite() && distanceM > 0.0) { "Performance distance must be positive" }
@@ -63,7 +72,16 @@ data class CalibrationResult(
     val evidenceIds: List<String>,
     val warnings: Set<CalibrationWarning>,
     val recommendation: String,
-)
+    /** Recent efforts with heart rate kept out of Tier B for being treadmill (R-MOD-01). */
+    val excludedTreadmillEfforts: Int = 0,
+    /** Recent efforts with heart rate kept out of Tier B for having UNKNOWN modality. */
+    val excludedUnknownEfforts: Int = 0,
+) {
+    init {
+        require(excludedTreadmillEfforts >= 0) { "Excluded treadmill effort count must not be negative" }
+        require(excludedUnknownEfforts >= 0) { "Excluded unknown-modality effort count must not be negative" }
+    }
+}
 
 /**
  * Deterministic calibration from a recent race or 30-minute time trial.
@@ -77,7 +95,9 @@ data class CalibrationResult(
  * training effort of 20–35 minutes with heart rate estimates the threshold
  * pace; VDOT is derived from it and LTHR comes from that same effort only
  * within the 25–35 minute window. Efforts outside the criteria keep the
- * labeled Tier B without estimates.
+ * labeled Tier B without estimates. Since ADR 0085 (R-MOD-01/R-CAL-02), only
+ * OUTDOOR efforts count: treadmill and UNKNOWN efforts never calibrate street
+ * pace nor estimate LTHR, and the result reports how many were excluded.
  */
 object CalibrationCalculator {
     private const val RECENT_DAYS = 56L
@@ -188,10 +208,15 @@ object CalibrationCalculator {
         warnings: MutableSet<CalibrationWarning>,
     ): CalibrationResult {
         val efforts = input.trainingEfforts
+        val recentWithHeartRate = efforts.filter {
+            it.averageHeartRate != null && isRecent(it, input.today)
+        }
+        val excludedTreadmill = recentWithHeartRate.count { it.modality == ActivityModality.TREADMILL }
+        val excludedUnknown = recentWithHeartRate.count { it.modality == ActivityModality.UNKNOWN }
         val gate = if (efforts.isEmpty()) {
             input.recentActivitiesWithHeartRateAndPace >= MIN_TIER_B_EFFORTS
         } else {
-            efforts.count { it.averageHeartRate != null && isRecent(it, input.today) } >= MIN_TIER_B_EFFORTS
+            recentWithHeartRate.count { it.modality == ActivityModality.OUTDOOR } >= MIN_TIER_B_EFFORTS
         }
         if (!gate) {
             return CalibrationResult(
@@ -205,22 +230,25 @@ object CalibrationCalculator {
                 warnings = warnings,
                 recommendation = "Complete 2 semanas de base e faça um teste de 30 min guiado " +
                     "antes de prescrever intensidade.",
+                excludedTreadmillEfforts = excludedTreadmill,
+                excludedUnknownEfforts = excludedUnknown,
             )
         }
         if (efforts.isEmpty()) {
-            return labeledTierB(warnings)
+            return labeledTierB(warnings, excludedTreadmill, excludedUnknown)
         }
 
         val candidate = efforts
             .asSequence()
             .filter { it.averageHeartRate != null && isRecent(it, input.today) && isUsable(it, warnings) }
+            .filter { it.modality == ActivityModality.OUTDOOR }
             .filter { it.durationSec in MIN_SUSTAINED_SEC..MAX_SUSTAINED_SEC }
             .minWithOrNull(
                 compareBy<CalibrationPerformance> { paceSecondsPerKm(it) }.thenByDescending { it.date },
             )
         if (candidate == null) {
             warnings += CalibrationWarning.NO_SUSTAINED_EFFORT
-            return labeledTierB(warnings)
+            return labeledTierB(warnings, excludedTreadmill, excludedUnknown)
         }
 
         val paceSecPerKm = paceSecondsPerKm(candidate)
@@ -229,7 +257,7 @@ object CalibrationCalculator {
         val vdot = vo2 / THRESHOLD_VDOT_FRACTION
         if (!vdot.isFinite() || vdot !in MIN_VDOT..MAX_VDOT) {
             warnings += CalibrationWarning.EFFORT_PACE_OUT_OF_RANGE
-            return labeledTierB(warnings)
+            return labeledTierB(warnings, excludedTreadmill, excludedUnknown)
         }
 
         val lthr = if (candidate.durationSec in MIN_LTHR_SEC..MAX_LTHR_SEC) candidate.averageHeartRate else null
@@ -247,10 +275,16 @@ object CalibrationCalculator {
             warnings = warnings,
             recommendation = "Estimativa pelo seu melhor esforço sustentado de 20–35 min. " +
                 "Confirme com um teste de 30 min quando possível; até lá, ajuste pelo esforço percebido.",
+            excludedTreadmillEfforts = excludedTreadmill,
+            excludedUnknownEfforts = excludedUnknown,
         )
     }
 
-    private fun labeledTierB(warnings: MutableSet<CalibrationWarning>): CalibrationResult = CalibrationResult(
+    private fun labeledTierB(
+        warnings: MutableSet<CalibrationWarning>,
+        excludedTreadmill: Int = 0,
+        excludedUnknown: Int = 0,
+    ): CalibrationResult = CalibrationResult(
         tier = CalibrationTier.B,
         vdot = null,
         thresholdPace = null,
@@ -262,6 +296,8 @@ object CalibrationCalculator {
         recommendation =
         "Faça um teste de 30 min para estimar seu limite de esforço e o ritmo que você segura nesse esforço. " +
             "Até lá, use a FC e o esforço percebido.",
+        excludedTreadmillEfforts = excludedTreadmill,
+        excludedUnknownEfforts = excludedUnknown,
     )
 
     private fun checkMaxHeartRate(

@@ -11,6 +11,7 @@ import com.meucoach.core.designsystem.theme.McTheme
 import com.meucoach.core.domain.calibration.CalibrationPerformance
 import com.meucoach.core.domain.calibration.CalibrationResult
 import com.meucoach.core.domain.calibration.CalibrationTier
+import com.meucoach.core.model.ActivityModality
 import com.meucoach.core.model.DataConfidence
 import com.meucoach.core.model.Pace
 import org.junit.Rule
@@ -55,7 +56,27 @@ class CalibrationScreenshotTest {
         )
     }
 
-    private fun capture(darkTheme: Boolean, file: String, result: CalibrationResult = result()) {
+    @Test
+    fun calibrationMixedModalityDark() {
+        capture(
+            darkTheme = true,
+            file = "src/test/screenshots/calibration-mixed-modality-dark.png",
+            efforts = List(3) { effort(ActivityModality.OUTDOOR, heartRate = 170 + it) } +
+                listOf(
+                    effort(ActivityModality.TREADMILL, heartRate = 180),
+                    effort(ActivityModality.UNKNOWN, heartRate = 185),
+                ),
+        )
+    }
+
+    private fun capture(
+        darkTheme: Boolean,
+        file: String,
+        result: CalibrationResult = result(),
+        efforts: List<CalibrationPerformance> = List(4) {
+            effort(ActivityModality.OUTDOOR, heartRate = 170 + it)
+        },
+    ) {
         compose.setContent {
             McTheme(darkTheme = darkTheme) {
                 CalibrationContent(
@@ -67,14 +88,7 @@ class CalibrationScreenshotTest {
                             date = "24102026",
                             averageHeartRate = "181",
                         ),
-                        trainingEfforts = List(4) { index ->
-                            CalibrationPerformance(
-                                distanceM = 6_000.0,
-                                durationSec = 1_800,
-                                date = java.time.LocalDate.parse("2026-10-24"),
-                                averageHeartRate = 170 + index,
-                            )
-                        },
+                        trainingEfforts = efforts,
                         result = result,
                     ),
                     onUpdate = {},
@@ -91,6 +105,14 @@ class CalibrationScreenshotTest {
         }
         compose.onRoot().captureRoboImage(file)
     }
+
+    private fun effort(modality: ActivityModality, heartRate: Int) = CalibrationPerformance(
+        distanceM = 6_000.0,
+        durationSec = 1_800,
+        date = java.time.LocalDate.parse("2026-10-24"),
+        averageHeartRate = heartRate,
+        modality = modality,
+    )
 
     private fun result() = CalibrationResult(
         tier = CalibrationTier.A,

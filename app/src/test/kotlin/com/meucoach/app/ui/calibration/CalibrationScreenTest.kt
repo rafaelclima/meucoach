@@ -23,6 +23,7 @@ import com.meucoach.core.domain.calibration.CalibrationCandidate
 import com.meucoach.core.domain.calibration.CalibrationPerformance
 import com.meucoach.core.domain.calibration.CalibrationResult
 import com.meucoach.core.domain.calibration.CalibrationTier
+import com.meucoach.core.model.ActivityModality
 import com.meucoach.core.model.AthleteProfile
 import com.meucoach.core.model.DataConfidence
 import com.meucoach.core.model.Experience
@@ -292,12 +293,54 @@ class CalibrationScreenTest {
         ),
     )
 
-    private fun efforts(count: Int) = List(count) { index ->
+    @Test
+    fun `reports exclusions and still offers the estimate with a mixed history`() {
+        setContent(
+            state = loadedState().copy(
+                trainingEfforts = efforts(count = 3) +
+                    efforts(count = 1, modality = ActivityModality.TREADMILL) +
+                    efforts(count = 1, modality = ActivityModality.UNKNOWN),
+            ),
+        )
+
+        compose.onNodeWithTag("calibration-list")
+            .performScrollToNode(
+                hasText("2 treinos recentes ficaram fora da estimativa", substring = true),
+            )
+        compose.onNodeWithText(
+            "2 treinos recentes ficaram fora da estimativa: 1 de esteira e 1 sem modalidade declarada.",
+        ).assertIsDisplayed()
+        compose.onNodeWithText("3 treinos recentes na rua", substring = true).assertIsDisplayed()
+        compose.onNodeWithTag("calibration-list").performScrollToNode(hasTestTag("calibration-estimate"))
+        compose.onNodeWithTag("calibration-estimate").assertIsDisplayed()
+    }
+
+    @Test
+    fun `hides the estimate and reports exclusions when only treadmill efforts exist`() {
+        setContent(
+            state = loadedState().copy(
+                trainingEfforts = efforts(count = 3, modality = ActivityModality.TREADMILL),
+            ),
+        )
+
+        compose.onNodeWithTag("calibration-list")
+            .performScrollToNode(
+                hasText("3 treinos recentes ficaram fora da estimativa: 3 de esteira.", substring = true),
+            )
+        compose.onNodeWithText(
+            "3 treinos recentes ficaram fora da estimativa: 3 de esteira.",
+        ).assertIsDisplayed()
+        compose.onNodeWithTag("calibration-list").performScrollToNode(hasText("Calcular"))
+        compose.onNodeWithTag("calibration-estimate").assertDoesNotExist()
+    }
+
+    private fun efforts(count: Int, modality: ActivityModality = ActivityModality.OUTDOOR) = List(count) { index ->
         CalibrationPerformance(
             distanceM = 6_000.0,
             durationSec = 1_800,
             date = java.time.LocalDate.parse("2026-10-24"),
             averageHeartRate = 170 + index,
+            modality = modality,
         )
     }
 

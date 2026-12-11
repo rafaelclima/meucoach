@@ -1,5 +1,6 @@
 package com.meucoach.core.domain.calibration
 
+import com.meucoach.core.model.ActivityModality
 import com.meucoach.core.model.ImportedActivity
 import com.meucoach.core.model.Sport
 import java.time.LocalDate
@@ -29,7 +30,9 @@ data class CalibrationCandidate(
  * samples, no long pauses and a narrow enough HR band. A run older than the
  * 8-week calibration window is not offered either, because the calculator would
  * reject it. If any check fails the run stays a normal activity and the app does
- * not offer calibration.
+ * not offer calibration. Since ADR 0085 (R-MOD-01/R-CAL-02) the modality must
+ * be declared OUTDOOR: treadmill and UNKNOWN efforts never pre-fill street
+ * calibration, while a user correction to OUTDOOR wins over the file sport.
  */
 object CalibrationCandidateDetector {
     const val MIN_DURATION_SEC = 25 * 60
@@ -45,6 +48,7 @@ object CalibrationCandidateDetector {
 
     fun detect(activity: ImportedActivity, date: LocalDate, today: LocalDate): CalibrationCandidate? {
         if (activity.sport !in ELIGIBLE_SPORTS) return null
+        if (activity.modality != ActivityModality.OUTDOOR) return null
         if (!isRecent(date, today)) return null
         if (activity.durationSec !in MIN_DURATION_SEC..MAX_DURATION_SEC) return null
         if (!activity.distanceM.isFinite() || activity.distanceM < MIN_DISTANCE_M) return null

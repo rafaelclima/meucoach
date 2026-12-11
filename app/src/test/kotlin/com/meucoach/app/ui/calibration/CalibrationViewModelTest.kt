@@ -25,10 +25,12 @@ import com.meucoach.core.data.repository.RaceEventRepository
 import com.meucoach.core.data.repository.SessionExecutionRepository
 import com.meucoach.core.data.repository.TrainingPlanRepository
 import com.meucoach.core.domain.calibration.CalibrationTier
+import com.meucoach.core.model.ActivityModality
 import com.meucoach.core.model.ActivitySample
 import com.meucoach.core.model.ActivitySource
 import com.meucoach.core.model.AthleteProfile
 import com.meucoach.core.model.ImportedActivity
+import com.meucoach.core.model.ModalitySource
 import com.meucoach.core.model.Pace
 import com.meucoach.core.model.Sex
 import com.meucoach.core.model.Sport
@@ -320,6 +322,66 @@ class CalibrationViewModelTest {
         assertThat(state.form.timeParts.isBlank).isTrue()
     }
 
+    @Test
+    fun `mixed history estimates only from outdoor efforts and reports exclusions`(): Unit = runBlocking {
+        profiles.saveProfile(profile())
+        // Esteira mais rápida (280 s/km pelo cálculo do domínio): fora da estimativa.
+        activities.saveImportedActivity(
+            sustainedEffort(
+                daysAgo = 1,
+                distanceM = 6_000.0,
+                durationSec = 1_680,
+                heartRate = 180,
+                sport = Sport.TREADMILL,
+                modality = ActivityModality.TREADMILL,
+            ),
+            "sha-treadmill",
+        )
+        activities.saveImportedActivity(
+            sustainedEffort(daysAgo = 2, distanceM = 5_600.0, durationSec = 1_680, heartRate = 174),
+            "sha-street-1",
+        )
+        activities.saveImportedActivity(
+            sustainedEffort(daysAgo = 5, distanceM = 6_000.0, durationSec = 1_920, heartRate = 168),
+            "sha-street-2",
+        )
+        activities.saveImportedActivity(
+            sustainedEffort(daysAgo = 9, distanceM = 9_000.0, durationSec = 3_600, heartRate = 150),
+            "sha-street-3",
+        )
+
+        val viewModel = viewModel()
+        val loaded = viewModel.uiState.first { !it.isLoading }
+        assertThat(loaded.trainingEfforts).hasSize(4)
+        assertThat(loaded.outdoorEfforts).isEqualTo(3)
+        assertThat(loaded.excludedTreadmillEfforts).isEqualTo(1)
+        assertThat(loaded.excludedUnknownEfforts).isEqualTo(0)
+
+        viewModel.estimateFromTraining()
+
+        val result = viewModel.uiState.value.result
+        assertThat(result?.tier).isEqualTo(CalibrationTier.B)
+        assertThat(result?.thresholdPace?.secondsPerKm).isEqualTo(300)
+        assertThat(result?.lthr).isEqualTo(174)
+        assertThat(result?.excludedTreadmillEfforts).isEqualTo(1)
+        assertThat(result?.excludedUnknownEfforts).isEqualTo(0)
+    }
+
+    @Test
+    fun `does not prefill from a treadmill effort`(): Unit = runBlocking {
+        profiles.saveProfile(profile())
+        activities.saveImportedActivity(
+            effortActivity(sport = Sport.TREADMILL, modality = ActivityModality.TREADMILL),
+            "sha-treadmill-effort",
+        )
+        val activityId = activities.listActivitySummaries().first().id
+
+        val state = viewModel(activityId).uiState.first { !it.isLoading }
+
+        assertThat(state.prefilledFrom).isNull()
+        assertThat(state.form.averageHeartRate).isEmpty()
+    }
+
     private fun viewModel(
         activityId: String? = null,
         timeProvider: TimeProvider = FakeTimeProvider(),
@@ -379,26 +441,43 @@ class CalibrationViewModelTest {
         distanceM = 5_000.0,
         averageHeartRate = 150,
         averagePace = Pace.fromSecondsPerKm(360),
+        modality = ActivityModality.OUTDOOR,
+        modalitySource = ModalitySource.PARSER,
     )
 
-    private fun sustainedEffort(daysAgo: Long, distanceM: Double, durationSec: Int, heartRate: Int) = ImportedActivity(
+    private fun sustainedEffort(
+        daysAgo: Long,
+        distanceM: Double,
+        durationSec: Int,
+        heartRate: Int,
+        sport: Sport = Sport.RUNNING,
+        modality: ActivityModality = ActivityModality.OUTDOOR,
+    ) = ImportedActivity(
         source = ActivitySource.TCX,
-        sport = Sport.RUNNING,
+        sport = sport,
         startTime = Instant.now().minusSeconds(daysAgo * 24 * 3_600),
         durationSec = durationSec,
         distanceM = distanceM,
         averageHeartRate = heartRate,
         averagePace = Pace.fromSecondsPerKm(300),
+        modality = modality,
+        modalitySource = if (modality == ActivityModality.UNKNOWN) null else ModalitySource.PARSER,
     )
 
-    private fun effortActivity(durationSec: Int = 30 * 60) = ImportedActivity(
+    private fun effortActivity(
+        durationSec: Int = 30 * 60,
+        sport: Sport = Sport.RUNNING,
+        modality: ActivityModality = ActivityModality.OUTDOOR,
+    ) = ImportedActivity(
         source = ActivitySource.TCX,
-        sport = Sport.RUNNING,
+        sport = sport,
         startTime = Instant.now().minusSeconds(24 * 3_600),
         durationSec = durationSec,
         distanceM = 7_000.0,
         averageHeartRate = 176,
         averagePace = Pace.fromSecondsPerKm(257),
+        modality = modality,
+        modalitySource = if (modality == ActivityModality.UNKNOWN) null else ModalitySource.PARSER,
         samples = (0..60).map { index ->
             ActivitySample(
                 offsetSec = index * 30,
