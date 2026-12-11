@@ -665,6 +665,10 @@ class WeeklyPlanGenerator {
                             extraNote = racePacePlan?.note.takeIf {
                                 template.qualityKind == QualityKind.RACE_PACE
                             },
+                            qualityKind = requireNotNull(template.qualityKind) {
+                                "Quality template ${template.title} must carry a kind"
+                            },
+                            racePacePlan = racePacePlan,
                         )
                     }
                     PlannedSession(
@@ -1464,6 +1468,8 @@ class WeeklyPlanGenerator {
         structure: WorkoutStructure,
         reduction: QualityReduction?,
         extraNote: String? = null,
+        qualityKind: QualityKind,
+        racePacePlan: RacePacePlan?,
     ): String {
         require(durationMin >= SessionDayRules.MIN_QUALITY_MINUTES) {
             "Quality duration must be at least ${SessionDayRules.MIN_QUALITY_MINUTES} minutes"
@@ -1474,33 +1480,18 @@ class WeeklyPlanGenerator {
             QualityReduction.DELOAD -> "Semana de descarga: ${qualityReductionNote(advanced)}"
             null -> null
         }
-        return listOfNotNull(note, describeStructure(structure), extraNote, treadmillQualityHint(profile))
-            .joinToString(" ")
+        return listOfNotNull(
+            note,
+            describeStructure(structure),
+            extraNote,
+            TreadmillQualityHint.hint(profile, qualityKind, racePacePlan),
+        ).joinToString(" ")
     }
 
     private fun qualityReductionNote(advanced: Boolean): String =
         if (advanced) "menos repetições, mesmo esforço." else "bloco mais curto, mesmo esforço."
 
     private fun describeStructure(structure: WorkoutStructure): String = structure.steps().joinToString(" ")
-
-    private fun treadmillQualityHint(profile: AthleteProfile): String? {
-        if (!profile.treadmillAccess) return null
-        return "Na esteira, se preferir: use inclinação de 5% a 10% em esforço 8 de 10" +
-            treadmillSpeedHint(profile.thresholdPace) + "."
-    }
-
-    /**
-     * Prescribes the treadmill by speed when threshold pace is calibrated
-     * (`R-PLAN-08`); incline stays subjective to avoid inventing intensity.
-     */
-    private fun treadmillSpeedHint(thresholdPace: Pace?): String {
-        val pace = thresholdPace ?: return ""
-        if (pace.secondsPerKm !in 150..900) return ""
-        val threshold = PaceZoneCalculator.ranges(pace).first { it.zone == PaceZone.T }
-        val slowKmh = 3_600.0 / threshold.maxSecPerKm
-        val fastKmh = 3_600.0 / threshold.minSecPerKm
-        return String.format(PT_BR, " ou %.1f–%.1f km/h com inclinação de 1%%", slowKmh, fastKmh)
-    }
 
     /**
      * Rebuilds the plan text after volume, taper or deload scaling. The plan
@@ -1542,6 +1533,10 @@ class WeeklyPlanGenerator {
                     structure = it,
                     reduction = reduction,
                     extraNote = racePacePlan?.note.takeIf { qualityKind == QualityKind.RACE_PACE },
+                    qualityKind = requireNotNull(qualityKind) {
+                        "Quality session $title must carry a kind"
+                    },
+                    racePacePlan = racePacePlan,
                 )
             } ?: rationale,
             ruleIds = (ruleIds + weekRules).distinct(),
@@ -2287,7 +2282,7 @@ class WeeklyPlanGenerator {
 
     companion object {
         /** Version of the weekly generation rules; persisted with each plan revision. */
-        const val ENGINE_VERSION = "weekly-plan-v13"
+        const val ENGINE_VERSION = "weekly-plan-v14"
 
         private const val RECOVERY_TITLE = "Recuperação: fácil e curto"
         private const val MICRO_DOSE_TITLE = "Acelerações curtas"

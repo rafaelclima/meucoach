@@ -37,10 +37,10 @@ class WeeklyPlanGeneratorTest {
     }
 
     @Test
-    fun `weekly engine version is weekly-plan-v13`() {
-        // R-PLAN-12: day preferences only choose the date; same guards.
-        // Older rows are upgraded by PlanUpgrade on opening (ADR 0048).
-        assertThat(WeeklyPlanGenerator.ENGINE_VERSION).isEqualTo("weekly-plan-v13")
+    fun `weekly engine version is weekly-plan-v14`() {
+        // ADR 0085 F4.5: the treadmill hint follows the block kind with one
+        // regime per session (R-PLAN-08); older rows upgrade on opening.
+        assertThat(WeeklyPlanGenerator.ENGINE_VERSION).isEqualTo("weekly-plan-v14")
     }
 
     @Test
@@ -1324,7 +1324,7 @@ class WeeklyPlanGeneratorTest {
     }
 
     @Test
-    fun `treadmill access adds a heat-proof quality option with speed`() {
+    fun `treadmill access adds a heat-proof quality option with one regime`() {
         val availability = mapOf(
             DayOfWeek.MONDAY to 40,
             DayOfWeek.WEDNESDAY to 40,
@@ -1340,13 +1340,65 @@ class WeeklyPlanGeneratorTest {
         )
 
         val quality = plan.sessions.first { it.type == WorkoutType.QUALITY }
-        assertThat(quality.rationale).contains(
-            "Na esteira, se preferir",
-            "inclinação de 5% a 10%",
-            "9,7–10,0 km/h com inclinação de 1%",
-        )
+        assertThat(quality.rationale).contains("Na esteira, se preferir")
+        assertOneTreadmillRegime(quality.rationale)
         assertThat(quality.ruleIds).contains("R-PLAN-08")
         assertThat(quality.evidenceIds).contains("EV-ELY-2007")
+    }
+
+    @Test
+    fun `interval quality on the treadmill uses I speed and ramp copy`() {
+        val weekStart = LocalDate.of(2026, 11, 23)
+        val race = RacePlan("race-1", RaceDistance.FIVE_K, LocalDate.of(2026, 12, 20))
+        val plan = generator.generate(
+            input(
+                profile = profile(
+                    experience = Experience.INTERMEDIATE,
+                    availability = mapOf(
+                        DayOfWeek.TUESDAY to 40,
+                        DayOfWeek.FRIDAY to 40,
+                        DayOfWeek.SUNDAY to 40,
+                    ),
+                    treadmillAccess = true,
+                ),
+                readiness = readiness(ReadinessLevel.GREEN),
+                load = load(acwr = 1.0),
+                weekStart = weekStart,
+                race = race,
+            ),
+        )
+
+        val quality = plan.sessions.first { it.type == WorkoutType.QUALITY }
+        assertThat(quality.qualityKind).isEqualTo(QualityKind.INTERVALS)
+        assertThat(quality.rationale).contains(
+            "10,5–10,9 km/h com inclinação de 1%",
+            "Antecipe a troca de velocidade",
+        )
+        assertThat(quality.rationale).doesNotContain("5% a 10%")
+    }
+
+    @Test
+    fun `taper micro-dose stays off the treadmill hint`() {
+        val plan = generator.generate(
+            input(
+                profile = profile(
+                    experience = Experience.INTERMEDIATE,
+                    availability = mapOf(
+                        DayOfWeek.MONDAY to 40,
+                        DayOfWeek.WEDNESDAY to 40,
+                        DayOfWeek.SATURDAY to 90,
+                    ),
+                    treadmillAccess = true,
+                ),
+                readiness = readiness(ReadinessLevel.GREEN),
+                load = load(1.0),
+                race = RacePlan("race-1", RaceDistance.TEN_K, monday.plusDays(12)),
+            ),
+        )
+
+        val quality = plan.sessions.first { it.type == WorkoutType.QUALITY }
+        assertThat(quality.qualityKind).isEqualTo(QualityKind.STRIDES_ONLY)
+        assertThat(quality.rationale).doesNotContain("esteira", "km/h")
     }
 
     @Test
@@ -2430,9 +2482,7 @@ class WeeklyPlanGeneratorTest {
 
         val quality = plan.sessions.first { it.type == WorkoutType.QUALITY }
         assertThat(quality.rationale).contains("Na esteira, se preferir")
-        assertThat(quality.rationale).contains("inclinação de 5% a 10%")
-        assertThat(quality.rationale).contains("esforço 8 de 10")
-        assertThat(quality.rationale).contains("com inclinação de 1%")
+        assertOneTreadmillRegime(quality.rationale)
         assertThat(quality.rationale).doesNotContain("Z3–Z4")
     }
 
@@ -2716,6 +2766,15 @@ class WeeklyPlanGeneratorTest {
         missing = emptySet(),
         flags = flags,
     )
+
+    /** ADR 0085 §2.4: speed at 1% XOR the RPE/incline range — never both. */
+    private fun assertOneTreadmillRegime(rationale: String) {
+        val hasSpeed = rationale.contains("km/h com inclinação de 1%")
+        val hasInclineRange = rationale.contains("inclinação de 5% a 10%")
+        assertThat(hasSpeed != hasInclineRange)
+            .describedAs("exactly one treadmill regime in: $rationale")
+            .isTrue()
+    }
 
     private fun profile(
         experience: Experience = Experience.BEGINNER,
