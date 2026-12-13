@@ -7,6 +7,7 @@ import com.meucoach.core.data.db.MeuCoachDatabase
 import com.meucoach.core.data.db.entity.ImportJobStatus
 import com.meucoach.core.data.db.testJob
 import com.meucoach.core.data.repository.ActivityRepository
+import com.meucoach.core.domain.parser.fit.FitParser
 import com.meucoach.core.model.ActivitySource
 import kotlinx.coroutines.runBlocking
 import org.assertj.core.api.Assertions.assertThat
@@ -83,7 +84,7 @@ class ImportServiceTest {
             val job = database.importJobDao().findById(imported.jobId)
             assertThat(job?.status).isEqualTo(ImportJobStatus.DONE)
             assertThat(job?.activityId).isEqualTo("activity-1")
-            assertThat(job?.parserVersion).isEqualTo("1.0.0")
+            assertThat(job?.parserVersion).isEqualTo(FitParser.PARSER_VERSION)
             assertThat(job?.sizeBytes).isEqualTo(bytes.size.toLong())
             assertThat(job?.sha256).isEqualTo(Sha256.hex(bytes))
             assertThat(repository.listActivitySummaries()).hasSize(1)

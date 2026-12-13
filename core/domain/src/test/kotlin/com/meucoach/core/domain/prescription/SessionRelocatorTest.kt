@@ -84,6 +84,23 @@ class SessionRelocatorTest {
         assertThat(rejected.reason).contains("concluído")
     }
 
+    @Test
+    fun `move to rest day replaces the rest row`() {
+        val current = planOf(
+            session(wednesday, WorkoutType.QUALITY, 40, "Tempo"),
+            session(friday, WorkoutType.REST, null, "Descanso"),
+        )
+
+        val result = SessionRelocator.relocate(current, wednesday, friday)
+
+        val applied = result as SessionRelocator.RelocateResult.Applied
+        val fridaySessions = applied.sessions.filter { it.date == friday }
+        assertThat(fridaySessions).hasSize(1)
+        assertThat(fridaySessions.single().type).isEqualTo(WorkoutType.QUALITY)
+        assertThat(fridaySessions.single().durationMin).isEqualTo(40)
+        assertThat(applied.sessions.none { it.date == wednesday }).isTrue()
+    }
+
     private fun planOf(vararg sessions: PlannedSession, createdOn: LocalDate = monday) = WeeklyPlan(
         weekStart = monday,
         sessions = sessions.toList().sortedBy { it.date },
@@ -100,7 +117,7 @@ class SessionRelocatorTest {
     private fun session(
         date: LocalDate,
         type: WorkoutType,
-        durationMin: Int,
+        durationMin: Int?,
         title: String = "Rodagem",
         status: SessionStatus = SessionStatus.PLANNED,
     ) = PlannedSession(

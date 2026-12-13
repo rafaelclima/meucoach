@@ -224,6 +224,7 @@ Evidência atual (26/11/2026, após D3–D6, Fatias 1–7 e correção de 200%):
 - `RacePlanTest`: janelas 14/21, cutoff 10/14 inclusivo, semana da prova sem qualidade, prova passada e fator profundo.
 - `WeeklyPlanGeneratorTest`: sem sessão no dia/depois da prova, qualidade removida no cutoff, taper por data da sessão, janela de maratona e data de evento sem taper.
 - `PlanReplannerTest`: nenhuma sessão em data de evento, sessão passada em evento não conta como perdida, qualidade legada na semana da prova e hash sensível a corrida/datas.
+- `PlanReplannerMoveTest` (ADR 0086): mover sábado para hoje fora da rotina mantém tipo/duração/volume e `R-PLAN-13`, exige os mesmos minutos, substitui a linha de descanso, recusa treino treinável/`DONE`/`CLOSED`, prontidão vermelha/doença, prova/semana de prova/recuperação e permite prontidão amarela (o gate diário ainda pode rebaixar); `SessionRelocatorTest` cobre a substituição da linha `REST`.
 - `PlanCompletionCalculatorTest`: datas de evento fora do numerador e denominador.
 - `SessionSwapperTest`: troca envolvendo data de evento é rejeitada.
 - `RaceEventRepositoryTest`: evento ativo único, edição, conclusão/cancelamento/não comparecimento, vínculo único e cruzado com execução, lixeira/expurgo e janela de datas.

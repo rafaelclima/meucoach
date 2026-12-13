@@ -1,9 +1,9 @@
 # ADR 0083 — Mover treino de dia (exceção semanal)
 
-**Status:** Aceito em 08/12/2026; domínio + replan + guardas + UI do Hoje implementados e verdes. Sem validação no aparelho ainda.
+**Status:** Aceito em 08/12/2026; domínio + replan + guardas + UI do Hoje implementados e verdes. Sem validação no aparelho ainda. **Emenda:** ADR 0086 (13/12/2026) permite **hoje** como destino da mesma sessão futura; a F0 está no domínio puro e a UI/persistência de hoje seguem em F1–F3.
 **Data:** 2026-12-08
 **Escopo:** `core:domain` (`SessionMove`, `SessionRelocator`, `SessionMoveValidator`, `ReplanIntent.sessionMove`, `DAY_MOVED`, `R-PLAN-13`), `app` (`ReplanController.replanSessionMove`, `ReplanViewModel`, copy, trava de auto-upgrade, `MoveSessionSheet`, “Mudar de dia” no card semanal, `R-PLAN-13` no “Por que este plano?”).
-**Relacionados:** ADR 0004 (motor determinístico), ADR 0010 (disponibilidade como teto), ADR 0013 (troca manual), ADR 0023 (plano × prescrição), ADR 0028 (replanejamento versionado), ADR 0031 (fingerprint), ADR 0082 (preferência de dias), ADR 0048 (upgrade automático).
+**Relacionados:** ADR 0004 (motor determinístico), ADR 0010 (disponibilidade como teto), ADR 0013 (troca manual), ADR 0023 (plano × prescrição), ADR 0028 (replanejamento versionado), ADR 0031 (fingerprint), ADR 0037 (recuperação pós-prova), ADR 0082 (preferência de dias), ADR 0086 (antecipar para hoje), ADR 0048 (upgrade automático).
 
 ---
 

@@ -2,10 +2,12 @@ package com.meucoach.core.domain.replan
 
 import com.meucoach.core.domain.load.LoadCoverage
 import com.meucoach.core.domain.load.LoadSnapshot
+import com.meucoach.core.domain.prescription.CompletedRace
 import com.meucoach.core.domain.prescription.PlannedSession
 import com.meucoach.core.domain.prescription.PrescriptionTargets
 import com.meucoach.core.domain.prescription.RacePlan
 import com.meucoach.core.domain.prescription.RecoveryWindow
+import com.meucoach.core.domain.prescription.SessionClosureReason
 import com.meucoach.core.domain.prescription.SessionStatus
 import com.meucoach.core.domain.prescription.TargetKind
 import com.meucoach.core.domain.prescription.VolumeReference
@@ -246,6 +248,292 @@ class PlanReplannerMoveTest {
     }
 
     @Test
+    fun `move saturday to today outside availability keeps exact training`() {
+        val availability = mapOf(
+            DayOfWeek.MONDAY to 40,
+            DayOfWeek.WEDNESDAY to 40,
+            DayOfWeek.SATURDAY to 90,
+        )
+        val current = planOf(
+            session(monday, WorkoutType.EASY, 40),
+            session(wednesday, WorkoutType.EASY, 40),
+            session(saturday, WorkoutType.QUALITY, 40, "Tempo"),
+        )
+
+        val result = planner.evaluate(
+            input(
+                current = current,
+                today = friday,
+                profile = profile(availability),
+                intent = ReplanIntent(
+                    sessionMove = SessionMove(saturday, friday, targetMinutes = 40),
+                ),
+            ),
+        )
+
+        val suggested = result as ReplanResult.Suggest
+        assertThat(suggested.suggestion.causes).containsExactly(ReplanCause.DAY_MOVED)
+        assertThat(suggested.suggestion.trigger).isEqualTo(ReplanTrigger.USER_REQUEST)
+        val moved = suggested.candidate.sessions.single { it.date == friday }
+        assertThat(moved.type).isEqualTo(WorkoutType.QUALITY)
+        assertThat(moved.durationMin).isEqualTo(40)
+        assertThat(moved.title).isEqualTo("Tempo")
+        assertThat(moved.ruleIds).contains("R-PLAN-13")
+        assertThat(suggested.candidate.sessions.none { it.date == saturday }).isTrue()
+        assertThat(suggested.candidate.ruleIds).contains("R-PLAN-13")
+        assertThat(suggested.candidate.weeklyMinutes).isEqualTo(current.weeklyMinutes)
+        assertThat(suggested.candidate.qualityCount).isEqualTo(1)
+    }
+
+    @Test
+    fun `move saturday to today outside availability requires the same minutes`() {
+        val availability = mapOf(
+            DayOfWeek.MONDAY to 40,
+            DayOfWeek.WEDNESDAY to 40,
+            DayOfWeek.SATURDAY to 90,
+        )
+        val current = planOf(
+            session(monday, WorkoutType.EASY, 40),
+            session(wednesday, WorkoutType.EASY, 40),
+            session(saturday, WorkoutType.QUALITY, 40, "Tempo"),
+        )
+
+        val result = planner.evaluate(
+            input(
+                current = current,
+                today = friday,
+                profile = profile(availability),
+                intent = ReplanIntent(sessionMove = SessionMove(saturday, friday)),
+            ),
+        ) as ReplanResult.NoChange
+
+        assertThat(result.reason).contains("mesmos 40 min")
+    }
+
+    @Test
+    fun `move to today replaces a planned rest row`() {
+        val availability = mapOf(
+            DayOfWeek.MONDAY to 40,
+            DayOfWeek.WEDNESDAY to 40,
+            DayOfWeek.FRIDAY to 40,
+            DayOfWeek.SATURDAY to 90,
+        )
+        val current = planOf(
+            session(monday, WorkoutType.EASY, 40),
+            session(wednesday, WorkoutType.EASY, 40),
+            session(friday, WorkoutType.REST, null, "Descanso"),
+            session(saturday, WorkoutType.QUALITY, 40, "Tempo"),
+        )
+
+        val result = planner.evaluate(
+            input(
+                current = current,
+                today = friday,
+                profile = profile(availability),
+                intent = ReplanIntent(sessionMove = SessionMove(saturday, friday)),
+            ),
+        )
+
+        val suggested = result as ReplanResult.Suggest
+        val fridaySessions = suggested.candidate.sessions.filter { it.date == friday }
+        assertThat(fridaySessions).hasSize(1)
+        assertThat(fridaySessions.single().type).isEqualTo(WorkoutType.QUALITY)
+        assertThat(fridaySessions.single().durationMin).isEqualTo(40)
+        assertThat(suggested.candidate.weeklyMinutes).isEqualTo(current.weeklyMinutes)
+    }
+
+    @Test
+    fun `move to today rejects a trainable planned session`() {
+        val availability = mapOf(
+            DayOfWeek.MONDAY to 40,
+            DayOfWeek.WEDNESDAY to 40,
+            DayOfWeek.FRIDAY to 60,
+            DayOfWeek.SATURDAY to 90,
+        )
+        val current = planOf(
+            session(monday, WorkoutType.EASY, 40),
+            session(wednesday, WorkoutType.EASY, 40),
+            session(friday, WorkoutType.EASY, 30),
+            session(saturday, WorkoutType.QUALITY, 40, "Tempo"),
+        )
+
+        val result = planner.evaluate(
+            input(
+                current = current,
+                today = friday,
+                profile = profile(availability),
+                intent = ReplanIntent(sessionMove = SessionMove(saturday, friday)),
+            ),
+        ) as ReplanResult.NoChange
+
+        assertThat(result.reason).contains("já tem um treino planejado")
+        assertThat(result.reason).contains("Trocar")
+    }
+
+    @Test
+    fun `move to today rejects a done or closed day`() {
+        val availability = mapOf(
+            DayOfWeek.MONDAY to 40,
+            DayOfWeek.WEDNESDAY to 40,
+            DayOfWeek.FRIDAY to 60,
+            DayOfWeek.SATURDAY to 90,
+        )
+        val done = session(friday, WorkoutType.EASY, 30).copy(
+            status = SessionStatus.DONE,
+            completionEvidence = CompletionEvidence.ACTIVITY,
+            executionId = "execution-1",
+            activityId = "activity-1",
+        )
+        val closed = session(friday, WorkoutType.EASY, 30).copy(
+            status = SessionStatus.CLOSED,
+            closureReason = SessionClosureReason.USER_SKIPPED,
+        )
+        val base = planOf(
+            session(monday, WorkoutType.EASY, 40),
+            session(wednesday, WorkoutType.EASY, 40),
+            session(saturday, WorkoutType.QUALITY, 40, "Tempo"),
+        )
+
+        val doneResult = planner.evaluate(
+            input(
+                current = base.copy(sessions = base.sessions + done),
+                today = friday,
+                profile = profile(availability),
+                intent = ReplanIntent(sessionMove = SessionMove(saturday, friday)),
+            ),
+        ) as ReplanResult.NoChange
+        assertThat(doneResult.reason).contains("concluído ou encerrado")
+
+        val closedResult = planner.evaluate(
+            input(
+                current = base.copy(sessions = base.sessions + closed),
+                today = friday,
+                profile = profile(availability),
+                intent = ReplanIntent(sessionMove = SessionMove(saturday, friday)),
+            ),
+        ) as ReplanResult.NoChange
+        assertThat(closedResult.reason).contains("concluído ou encerrado")
+    }
+
+    @Test
+    fun `move to today rejects red readiness and illness`() {
+        val availability = mapOf(
+            DayOfWeek.MONDAY to 40,
+            DayOfWeek.WEDNESDAY to 40,
+            DayOfWeek.SATURDAY to 90,
+        )
+        val current = planOf(
+            session(monday, WorkoutType.EASY, 40),
+            session(wednesday, WorkoutType.EASY, 40),
+            session(saturday, WorkoutType.QUALITY, 40, "Tempo"),
+        )
+        val move = ReplanIntent(sessionMove = SessionMove(saturday, friday, targetMinutes = 40))
+
+        val red = planner.evaluate(
+            input(
+                current = current,
+                today = friday,
+                profile = profile(availability),
+                intent = move,
+                readiness = readiness().copy(level = ReadinessLevel.RED),
+            ),
+        ) as ReplanResult.NoChange
+        assertThat(red.reason).contains("prontidão")
+
+        val ill = planner.evaluate(
+            input(
+                current = current,
+                today = friday,
+                profile = profile(availability),
+                intent = move,
+                readiness = readiness().copy(flags = setOf(ReadinessFlag.ILLNESS_OR_INJURY)),
+            ),
+        ) as ReplanResult.NoChange
+        assertThat(ill.reason).contains("doença ou lesão")
+    }
+
+    @Test
+    fun `move to today allows amber readiness because the day gate still applies`() {
+        val availability = mapOf(
+            DayOfWeek.MONDAY to 40,
+            DayOfWeek.WEDNESDAY to 40,
+            DayOfWeek.SATURDAY to 90,
+        )
+        val current = planOf(
+            session(monday, WorkoutType.EASY, 40),
+            session(wednesday, WorkoutType.EASY, 40),
+            session(saturday, WorkoutType.QUALITY, 40, "Tempo"),
+        )
+
+        val result = planner.evaluate(
+            input(
+                current = current,
+                today = friday,
+                profile = profile(availability),
+                intent = ReplanIntent(
+                    sessionMove = SessionMove(saturday, friday, targetMinutes = 40),
+                ),
+                readiness = readiness().copy(
+                    level = ReadinessLevel.AMBER,
+                    flags = setOf(ReadinessFlag.NO_QUALITY),
+                ),
+            ),
+        )
+
+        assertThat(result).isInstanceOf(ReplanResult.Suggest::class.java)
+    }
+
+    @Test
+    fun `move to today rejects race day, race week quality and recovery`() {
+        val availability = mapOf(
+            DayOfWeek.MONDAY to 40,
+            DayOfWeek.WEDNESDAY to 40,
+            DayOfWeek.SATURDAY to 90,
+        )
+        val current = planOf(
+            session(monday, WorkoutType.EASY, 40),
+            session(wednesday, WorkoutType.EASY, 40),
+            session(saturday, WorkoutType.QUALITY, 40, "Tempo"),
+        )
+        val move = ReplanIntent(sessionMove = SessionMove(saturday, friday, targetMinutes = 40))
+
+        val raceDay = planner.evaluate(
+            input(
+                current = current,
+                today = friday,
+                profile = profile(availability),
+                intent = move,
+                race = RacePlan("race-1", RaceDistance.FIVE_K, friday),
+            ),
+        ) as ReplanResult.NoChange
+        assertThat(raceDay.reason).contains("prova")
+
+        val raceWeek = planner.evaluate(
+            input(
+                current = current,
+                today = friday,
+                profile = profile(availability),
+                intent = move,
+                race = RacePlan("race-1", RaceDistance.FIVE_K, sunday),
+            ),
+        ) as ReplanResult.NoChange
+        assertThat(raceWeek.reason).contains("treino forte")
+
+        val recovery = planner.evaluate(
+            input(
+                current = current,
+                today = friday,
+                profile = profile(availability),
+                intent = move,
+                recovery = RecoveryWindow(
+                    CompletedRace("race-1", RaceDistance.FIVE_K, thursday),
+                ),
+            ),
+        ) as ReplanResult.NoChange
+        assertThat(recovery.reason).contains("Recuperação")
+    }
+
+    @Test
     fun `move inputs hash changes with destination`() {
         val availability = mapOf(
             DayOfWeek.MONDAY to 40,
@@ -272,15 +560,22 @@ class PlanReplannerMoveTest {
         today: LocalDate,
         profile: AthleteProfile = profile(defaultAvailability()),
         intent: ReplanIntent = ReplanIntent(),
+        readiness: ReadinessResult = readiness(),
+        race: RacePlan? = null,
+        recovery: RecoveryWindow? = null,
+        eventDates: Set<LocalDate> = emptySet(),
     ) = ReplanInput(
         currentPlan = current,
         currentVersion = 1,
         trigger = ReplanTrigger.USER_REQUEST,
         profile = profile,
-        readiness = readiness(),
+        readiness = readiness,
         load = knownLoad(),
         today = today,
         intent = intent,
+        race = race,
+        recovery = recovery,
+        eventDates = eventDates,
     )
 
     private fun planOf(vararg sessions: PlannedSession, createdOn: LocalDate = monday) = WeeklyPlan(
@@ -296,7 +591,7 @@ class PlanReplannerMoveTest {
         createdOn = createdOn,
     )
 
-    private fun session(date: LocalDate, type: WorkoutType, durationMin: Int, title: String = "Rodagem") =
+    private fun session(date: LocalDate, type: WorkoutType, durationMin: Int?, title: String = "Rodagem") =
         PlannedSession(
             date = date,
             type = type,

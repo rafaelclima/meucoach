@@ -1,6 +1,32 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 13/12/2026 (verificação no S24U: build nova confirmada com F4 da esteira, cura de rota e IA local gerando análise no aparelho)
+**Atualizado:** 13/12/2026 (ADR 0086 F0 completa: antecipar treino para hoje no domínio puro; persistência/UI pendentes; verificação no S24U da build anterior mantida abaixo)
+
+## Sessão 2026-12-13 — ADR 0086 F0: antecipar treino para hoje (domínio puro)
+
+**Objetivo:** permitir que o usuário que tem um treino planejado para sábado e decide fazê-lo na sexta (dia fora da disponibilidade/descanso) mova a sessão para hoje e a vincule normalmente, em vez de a corrida virar apenas treino livre. A decisão é um movimento de plano (`R-PLAN-13`), não um vínculo cross-day; a atividade continua na data real.
+
+### Concluído
+
+- **ADR 0086** (`docs/adr/0086-session-anticipation-to-today.md`): decisões aprovadas pelo usuário 0 — mover a sessão, não vincular entre dias; hoje só recebe quando está sem treino treinável (descanso é substituído); `DONE`/`CLOSED` não reabre; mesmo tempo; fora da rotina com minutos confirmados; gates de prontidão/doença, prova/recuperação, espaçamento e volume; revisão/undo só antes da conclusão; sem auto-upgrade. Índice `DECISIONS.md` atualizado.
+- **Domínio:** `SessionMoveValidator` aceita `toDate == today` (origem estritamente futura, mesma semana), recusa hoje com treino treinável (`Trocar`), `DONE`/`CLOSED`, prontidão `RED`, doença/lesão, prova, forte na semana da prova, recuperação e longão na véspera/dia da prova; mantém a exigência de minutos iguais fora da rotina.
+- **`SessionRelocator`:** um destino `REST` é substituído pela sessão movida (não fica duplicado); teste novo fixa o caso.
+- **`PlanReplanner`:** o move com destino hoje entra no candidato mesmo fora da janela futura, preserva o resto da semana e revalida qualidade/longão/volume; `R-PLAN-13` e `DAY_MOVED` continuam no rationale/hash.
+- **Testes:** `PlanReplannerMoveTest` cobre sábado → sexta fora da rotina, minutos confirmados, substituição de descanso, treino treinável, `DONE`/`CLOSED`, prontidão/doença, prova/semana de prova/recuperação e prontidão amarela (o gate diário ainda pode rebaixar). `SessionRelocatorTest` cobre o descanso substituído. RED→GREEN.
+- **Sem mudança de comportamento no app ainda:** o `ReplanController` continua bloqueando hoje e a persistência/UI ficam para F1–F3; nenhum schema, migração ou dependência nova.
+- **Gates:** `:core:domain:test`, `:core:domain:koverVerify`, `:core:domain:detekt`, `spotlessCheck`, `check --no-parallel` e `:app:assembleDebug` verdes. No caminho, o teste antigo do `ImportService` que esperava `parserVersion` `1.0.0` do FIT foi corrigido para `FitParser.PARSER_VERSION` (`1.1.0`, ADR 0085 F2), sem afrouxar assert.
+
+### Pendente
+
+- **F1:** persistência transacional do movimento, revisão versionada com o conteúdo anterior de hoje/origem, agregados e “Cancelar antecipação” antes da conclusão.
+- **F2:** caso de uso no app, recomputação da prescrição diária e reoferta do vínculo quando a corrida já foi importada.
+- **F3:** ação “Antecipar para hoje” na UI, copy/consequências e goldens.
+- **Validação no aparelho** só depois de F1–F3.
+
+### Próximo
+
+1. F1 com TDD: aplicar/desfazer o movimento sem tocar na proteção genérica de hoje/passado; testes de transação, agregados e undo.
+2. F2/F3 com o fluxo “mover primeiro, importar/vincular depois” e a copy “Sábado vira descanso; se não fizer hoje, hoje conta como treino não realizado.”
 
 ## Sessão 2026-12-13 — Verificação no S24U: F4 da esteira, cura de rota e IA local
 

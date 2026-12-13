@@ -237,11 +237,13 @@ class PlanReplanner(private val generator: WeeklyPlanGenerator = WeeklyPlanGener
     }
 
     /**
-     * Explicit move of one future session to another day of the same week
-     * (R-PLAN-13). The content travels with the exact same duration; the origin
-     * becomes rest and the destination opt-in outside the routine is allowed
-     * with confirmed minutes. The merged week still passes spacing, volume and
-     * race/recovery validation; today, past and `DONE`/`CLOSED` stay untouched.
+     * Explicit move of one future session to today or another day of the same
+     * week (R-PLAN-13, ADR 0086). The content travels with the exact same
+     * duration; the origin becomes rest and the destination opt-in outside the
+     * routine is allowed with confirmed minutes. Today can only receive the
+     * session when it has no trainable planned session (a rest row is
+     * replaced); the merged week still passes spacing, volume and
+     * race/recovery validation, and the readiness gate rejects red/illness.
      */
     private fun evaluateMove(input: ReplanInput, availabilityHash: String): ReplanResult {
         val move = requireNotNull(input.intent.sessionMove) { "Move intent must be present" }
@@ -252,6 +254,12 @@ class PlanReplanner(private val generator: WeeklyPlanGenerator = WeeklyPlanGener
         val raceDates = input.eventDates + listOfNotNull(input.race?.targetDate)
         val preserved = input.currentPlan.sessions.filter {
             !it.date.isAfter(input.today) || it.status != SessionStatus.PLANNED
+        }.filterNot {
+            // The destination today replaces a planned rest row; it must not
+            // survive alongside the moved session.
+            move.toDate == input.today &&
+                it.date == input.today &&
+                it.status == SessionStatus.PLANNED
         }
         val preservedDates = preserved.map { it.date }.toSet()
         val candidateFuture = relocated.filter {
@@ -259,7 +267,14 @@ class PlanReplanner(private val generator: WeeklyPlanGenerator = WeeklyPlanGener
                 it.date !in preservedDates &&
                 it.date !in raceDates
         }
-        val candidateSessions = (preserved + candidateFuture).sortedBy { it.date }
+        // A move to today is the one case where the relocated content lives
+        // outside the future window and must enter the candidate explicitly.
+        val relocatedToday = if (move.toDate == input.today) {
+            relocated.filter { it.date == input.today && it.date !in preservedDates }
+        } else {
+            emptyList()
+        }
+        val candidateSessions = (preserved + candidateFuture + relocatedToday).sortedBy { it.date }
         val currentFuture = input.currentPlan.sessions.filter { it.date.isAfter(input.today) }
 
         mergedMoveFailure(candidateSessions, candidateFuture, currentFuture, input)?.let { reason ->

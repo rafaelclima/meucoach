@@ -165,7 +165,7 @@ Hoje (um card) ──► CompleteSession ──► SessionExecution + completion
 | `TaperBaselineResolver` | semanas elegíveis antes do taper, maior semana forte recente | baseline da média de 3 semanas, fallback nomeado ou `NO_HISTORY` (ADR 0066) |
 | `LongRunReferenceResolver` | semanas anteriores, nível e encerramentos | último longão normal real/planejado para limitar o iniciante a +10 min/semana (ADR 0067) |
 | `RecoveryWindow` | prova concluída (`distância`/`data`) e data consultada | janela ativa, teto de duração, bloqueio de qualidade/longão |
-| `PlanReplanner` | plano versionado, perfil, prontidão, carga, `today`, datas não treináveis, recuperação | `Suggest` (futuro mesclado) ou `NoChange`, sem tocar hoje/passado/protegidas |
+| `PlanReplanner` | plano versionado, perfil, prontidão, carga, `today`, datas não treináveis, recuperação | `Suggest` (futuro mesclado) ou `NoChange`, sem tocar hoje/passado/protegidas; **emenda ADR 0086:** o intent explícito `SessionMove` pode ter hoje como destino e entra no candidato, mas `applyReplan`/`undoReplan` genéricos continuam protegendo hoje até F1 criar o caminho próprio |
 | `DailyPrescriptionEngine` + `PrescriptionPolicy` | plano, sessão, prontidão, carga, calor, perfil, recuperação, rampa cold-start | `KEEP`/`REDUCE`/`DOWNGRADE`/`REST`/`NO_PLAN`, alvos, rationale |
 | `QualityGate` | sessão, prontidão, carga, perfil, rampa cold-start (`R-COLD-01`) | mantém 1 qualidade ≤30min p/ intermediário com VDOT recente, sem 8 dias; iniciante bloqueado |
 | `PlanCompletionCalculator` | plano, sessões, execuções | adesão, execução comprovada, pendências |

@@ -71,7 +71,9 @@ object SessionRelocator {
             rationale = moveNote(origin.date, toDate) + origin.rationale,
             ruleIds = (origin.ruleIds + MOVE_RULE_ID).distinct(),
         )
-        val sessions = current.sessions.filterNot { it.date == origin.date } + moved
+        // A REST destination is replaced by the moved session, never kept
+        // alongside it. The origin day becomes rest (no row).
+        val sessions = current.sessions.filterNot { it.date == origin.date || it.date == toDate } + moved
         return RelocateResult.Applied(sessions.sortedBy { it.date })
     }
 
