@@ -252,6 +252,7 @@ Evidência atual (26/11/2026, após D3–D6, Fatias 1–7 e correção de 200%):
 - `WeeklyReviewScreenshotTest`: goldens dark/light/estreito do card de revisão.
 - `TodayBriefingTest`: CTA só em sessão não concluída, abertura do sheet, ordem de leitura, estados loading/vazio/erro, sessão concluída sem briefing, RPE sem calibração e fonte 200% em tela estreita.
 - `EvaluateReplanTest` e `ApplyReplanTest`: gatilhos T1/T2/T3, baseline, doença, inputs alterados, versão obsoleta, semana removida, proteção de hoje/passado/`DONE` e prescrição do dia intacta.
+- `TrainingPlanRepositoryTest` (ADR 0086 F1): antecipação aplica/cancela em transação, substitui descanso ou cria a linha de hoje, recalcula agregados, guarda o snapshot anterior/origem na revisão `SESSION_ANTICIPATED`/`UNDO`, recusa versão/inputs obsoletos, hoje treinável, `DONE`/`CLOSED` e candidato divergente, e o undo genérico não reescreve a antecipação.
 - `TrainingPlanRepositoryTest` (undo 3.3-A): restaura o futuro substituído como nova revisão `UNDO`, recalcula agregados, recusa versão obsoleta, não reescreve sem revisão anterior e aborta diante de sessão futura `DONE`.
 - `ReplanViewModelTest`: sugestão automática, supressão do dia, recusa por proposta, aceite, stale, undo (restaura o futuro e limpa a oferta) e ausência de semana.
 - `ReplanSuggestionStoreTest`: recusa por semana/versão/hash, supressão por dia, clear e reset.

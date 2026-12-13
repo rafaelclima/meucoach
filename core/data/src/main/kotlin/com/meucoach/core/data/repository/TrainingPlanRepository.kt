@@ -12,10 +12,7 @@ import com.meucoach.core.data.prescription.PlanningSnapshotJson
 import com.meucoach.core.data.prescription.PrescriptionJson
 import com.meucoach.core.data.prescription.WorkoutStructureJson
 import com.meucoach.core.data.profile.toModel
-import com.meucoach.core.domain.prescription.PlanDecision
-import com.meucoach.core.domain.prescription.PlanDecisionReason
 import com.meucoach.core.domain.prescription.PlannedSession
-import com.meucoach.core.domain.prescription.QualityKind
 import com.meucoach.core.domain.prescription.SessionStatus
 import com.meucoach.core.domain.prescription.SessionTitleUpgrades
 import com.meucoach.core.domain.prescription.WeeklyPlan
@@ -29,7 +26,6 @@ import com.meucoach.core.domain.replan.ReplanSuggestion
 import com.meucoach.core.model.Experience
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
-import org.json.JSONArray
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
@@ -100,6 +96,7 @@ sealed interface PlanUpgradeOutcome {
 class TrainingPlanRepository(private val database: MeuCoachDatabase, private val clock: Clock = Clock.systemUTC()) {
     private val dao = database.trainingPlanDao()
     private val revisions = database.weeklyPlanRevisionDao()
+    private val anticipation = SessionAnticipationWriter(database, clock)
 
     fun observeWeek(weekStart: LocalDate): Flow<WeeklyPlan?> = combine(
         dao.observePlan(weekStart.toString()),
@@ -239,7 +236,7 @@ class TrainingPlanRepository(private val database: MeuCoachDatabase, private val
             ),
         )
         dao.deleteSessions(weekStart)
-        dao.insertSessions(plan.sessions.map { it.toEntity(plan.weekStart) })
+        dao.insertSessions(plan.sessions.map { it.toEntity(plan.weekStart, clock.millis()) })
     }
 
     /**
@@ -374,7 +371,7 @@ class TrainingPlanRepository(private val database: MeuCoachDatabase, private val
             val replaced = storedSessions.filter {
                 LocalDate.parse(it.date).isAfter(today) && it.status == SessionStatus.PLANNED
             }
-            val newFutureEntities = newFuture.map { it.toEntity(weekStart) }
+            val newFutureEntities = newFuture.map { it.toEntity(weekStart, clock.millis()) }
             // The persisted aggregates describe the week that actually remains after the merge,
             // not whatever totals the caller sent with the candidate.
             val mergedSessions = storedSessions.filter {
@@ -486,6 +483,14 @@ class TrainingPlanRepository(private val database: MeuCoachDatabase, private val
                         "Não há ajuste para desfazer nesta semana.",
                     )
                 }
+                // ADR 0086: the anticipation revision is cancelled by its own
+                // path; the generic future-only undo must never rewrite today.
+                if (revision.trigger == ANTICIPATION_TRIGGER) {
+                    return@withTransaction ReplanUndoOutcome.Failed(
+                        ReplanApplyFailure.NOTHING_TO_UNDO,
+                        "Use 'Cancelar antecipação' para desfazer este movimento.",
+                    )
+                }
 
                 val storedSessions = dao.getSessions(weekStart.toString())
                 val protectedDates = storedSessions
@@ -506,7 +511,7 @@ class TrainingPlanRepository(private val database: MeuCoachDatabase, private val
                 val currentFuture = storedSessions.filter {
                     LocalDate.parse(it.date).isAfter(today) && it.status == SessionStatus.PLANNED
                 }
-                val restoredEntities = restored.map { it.toEntity(weekStart) }
+                val restoredEntities = restored.map { it.toEntity(weekStart, clock.millis()) }
                 val toVersion = stored.version + 1
                 val undoRevision = WeeklyPlanRevisionEntity(
                     id = "$weekStart-v$toVersion",
@@ -573,6 +578,23 @@ class TrainingPlanRepository(private val database: MeuCoachDatabase, private val
             }
         }
 
+    // ANTICIPATION_DELEGATES
+
+    /** Applies one explicit anticipation; see [SessionAnticipationWriter] (ADR 0086). */
+    suspend fun applySessionAnticipation(
+        suggestion: ReplanSuggestion,
+        candidate: WeeklyPlan,
+        today: LocalDate,
+        currentInputsHash: String? = null,
+    ): ReplanApplyOutcome = anticipation.apply(suggestion, candidate, today, currentInputsHash)
+
+    /** Cancels the latest anticipation before completion; see [SessionAnticipationWriter]. */
+    suspend fun undoSessionAnticipation(
+        weekStart: LocalDate,
+        today: LocalDate,
+        expectedVersion: Int,
+    ): ReplanUndoOutcome = anticipation.undo(weekStart, today, expectedVersion)
+
     suspend fun deleteWeek(weekStart: LocalDate): Int = database.withTransaction {
         database.sessionExecutionDao().deleteForWeek(weekStart.toString())
         dao.deleteSessions(weekStart.toString())
@@ -630,7 +652,7 @@ class TrainingPlanRepository(private val database: MeuCoachDatabase, private val
                     val replaced = storedSessions.filter {
                         LocalDate.parse(it.date).isAfter(today) && it.status == SessionStatus.PLANNED
                     }
-                    val newFutureEntities = newFuture.map { it.toEntity(weekStart) }
+                    val newFutureEntities = newFuture.map { it.toEntity(weekStart, clock.millis()) }
                     val toVersion = stored.version + 1
                     val revision = WeeklyPlanRevisionEntity(
                         id = "$weekStart-v$toVersion",
@@ -729,55 +751,6 @@ class TrainingPlanRepository(private val database: MeuCoachDatabase, private val
         generatorVersion = generatorVersion,
     )
 
-    private fun PlannedSessionEntity.toModel() = PlannedSession(
-        date = LocalDate.parse(date),
-        type = type,
-        title = title,
-        durationMin = durationMin,
-        rationale = rationale,
-        ruleIds = ruleIdsJson.toList(),
-        evidenceIds = evidenceIdsJson.toList(),
-        targets = PrescriptionJson.targetsFromJson(targetsJson),
-        status = status,
-        skipReason = skipReason,
-        completionEvidence = completionEvidence,
-        executionId = executionId,
-        activityId = activityId,
-        closureReason = closureReason,
-        closedAt = closedAt?.let(Instant::ofEpochMilli),
-        qualityKind = qualityKind?.let { runCatching { QualityKind.valueOf(it) }.getOrNull() },
-        planDecision = planDecisionCode?.let { code ->
-            runCatching { PlanDecisionReason.valueOf(code) }.getOrNull()
-                ?.let { PlanDecision(it, planDecisionDetail?.takeIf(String::isNotBlank)) }
-        },
-        structure = WorkoutStructureJson.fromJson(structureJson),
-    )
-
-    private fun PlannedSession.toEntity(weekStart: LocalDate) = PlannedSessionEntity(
-        id = plannedSessionId(weekStart, date),
-        weekStart = weekStart.toString(),
-        date = date.toString(),
-        type = type,
-        title = title,
-        durationMin = durationMin,
-        rationale = rationale,
-        ruleIdsJson = ruleIds.toJson(),
-        evidenceIdsJson = evidenceIds.toJson(),
-        targetsJson = PrescriptionJson.targetsToJson(targets),
-        status = status,
-        skipReason = skipReason,
-        completedAt = if (status == SessionStatus.DONE) clock.millis() else null,
-        completionEvidence = completionEvidence,
-        executionId = executionId,
-        activityId = activityId,
-        closureReason = closureReason,
-        closedAt = closedAt?.toEpochMilli(),
-        structureJson = structure?.let(WorkoutStructureJson::toJson),
-        qualityKind = qualityKind?.name,
-        planDecisionCode = planDecision?.reason?.name,
-        planDecisionDetail = planDecision?.detail,
-    )
-
     private fun PlannedSession.sameProtectedContentAs(row: PlannedSessionEntity): Boolean =
         date.toString() == row.date &&
             type == row.type &&
@@ -795,17 +768,15 @@ class TrainingPlanRepository(private val database: MeuCoachDatabase, private val
             closureReason == row.closureReason &&
             closedAt == row.closedAt?.let(Instant::ofEpochMilli)
 
-    private fun List<String>.toJson(): String = JSONArray(this).toString()
-
-    private fun String.toList(): List<String> {
-        val array = JSONArray(this)
-        return List(array.length()) { index -> array.getString(index) }
-    }
-
     companion object {
         /** Revision trigger of an undo; a new revision, never a rewrite (ADR 0028). */
         const val UNDO_TRIGGER = "UNDO"
 
         const val UNDO_REASON = "Você desfez o ajuste"
+
+        /** Revision trigger of an explicit anticipation to today (ADR 0086). */
+        const val ANTICIPATION_TRIGGER = "SESSION_ANTICIPATED"
+
+        const val ANTICIPATION_UNDO_REASON = "Você cancelou a antecipação do treino"
     }
 }

@@ -1,6 +1,6 @@
 # ADR 0086 — Antecipar treino para hoje
 
-**Status:** Aceito em 13/12/2026. **F0 implementada no domínio puro** (`SessionMoveValidator`, `SessionRelocator`, `PlanReplanner`); persistência, app e UI ficam para F1–F3.
+**Status:** Aceito em 13/12/2026. **F0 implementada no domínio puro** (`SessionMoveValidator`, `SessionRelocator`, `PlanReplanner`); **F1 implementada na persistência** (`SessionAnticipationWriter`, revisão `SESSION_ANTICIPATED`, cancelamento antes da conclusão e proteção do undo genérico); app/UI ficam para F2–F3.
 **Data:** 2026-12-13
 **Escopo:** `core:domain` (`SessionMoveValidator`, `SessionRelocator`, `PlanReplanner`, `ReplanCause.DAY_MOVED`, `R-PLAN-13`); sem schema, sem UI e sem regra fisiológica nova nesta fatia.
 **Relacionados:** ADR 0010 (disponibilidade como teto), ADR 0023 (plano × prescrição), ADR 0024 (evidência de conclusão), ADR 0028 (replanejamento versionado), ADR 0037 (recuperação pós-prova), ADR 0044 (qualidade e gate do dia), ADR 0050 (volume real), ADR 0083 (mover treino de dia).
@@ -52,12 +52,13 @@ Não há intent novo: `SessionMove(fromDate, today, targetMinutes?)` viaja no `R
 
 ### 2.5 Persistência, auditoria e reversão (F1)
 
-A gravação de hoje não pode ser um update direto silencioso. A fatia F1 deve:
+A gravação de hoje não é um update direto silencioso. A F1 implementa:
 
-- aplicar o movimento em transação, atualizando a sessão de hoje, removendo a origem futura e recalculando os agregados da semana;
-- registrar uma revisão versionada com o conteúdo anterior de hoje e do dia de origem, sob `R-PLAN-13`/`DAY_MOVED`;
-- oferecer **“Cancelar antecipação”** antes da conclusão, restaurando hoje e a origem; depois de `DONE`, o plano vira histórico e o desfazer não reescreve a sessão concluída;
-- recomputar a prescrição diária depois do movimento e reoferecer o vínculo da corrida de hoje quando ela já tiver sido importada.
+- aplicação do movimento em transação, atualizando a sessão de hoje, removendo a origem futura e recalculando os agregados das linhas persistidas;
+- revisão versionada com o conteúdo anterior de hoje e do dia de origem, sob `R-PLAN-13`/`DAY_MOVED` e trigger `SESSION_ANTICIPATED`;
+- **“Cancelar antecipação”** antes da conclusão (`undoSessionAnticipation`), restaurando hoje e a origem; depois de `DONE`/`CLOSED`, o cancelamento é recusado e o plano vira histórico;
+- o `undoReplan` genérico recusa a revisão de antecipação, para nunca reescrever hoje pelo caminho futuro-only;
+- recomputação da prescrição diária depois do movimento e reoferta do vínculo da corrida de hoje quando ela já tiver sido importada ficam na F2.
 
 ### 2.6 Fora de escopo da v1
 
@@ -85,13 +86,15 @@ A gravação de hoje não pode ser um update direto silencioso. A fatia F1 deve:
 
 **Custos/limites**
 
-- A proteção de hoje no `PlanReplanner`/`applyReplan`/`undoReplan` é uma invariante central; F1 precisa de um caminho transacional e de revisão próprios. A F0 só habilita o domínio puro e não muda comportamento no app.
+- A proteção de hoje no `PlanReplanner`/`applyReplan`/`undoReplan` é uma invariante central; a F1 criou um caminho transacional e de revisão próprios (`SessionAnticipationWriter`), sem alterar o undo genérico além de recusá-lo para essa revisão.
 - A prescrição diária pode rebaixar ou transformar em descanso o treino antecipado; se a prontidão mudar depois do movimento, o dia ainda pode ficar bloqueado. O cancelamento antes da conclusão é a saída.
 - Hoje com treino treinável exige o “Trocar”; a antecipação não substitui esse fluxo.
 - A semana fica manual (`R-PLAN-13`) e não recebe auto-upgrade.
 - A ordem importar × mover importa: mover antes é o caminho limpo; se a corrida já foi importada como livre, o app deve reoferecer o vínculo (F2).
 
-## 5. Testes da F0
+## 5. Testes
+
+**F0 (domínio)**
 
 - `SessionRelocatorTest`: mover para um dia de descanso substitui a linha `REST` e não duplica.
 - `PlanReplannerMoveTest`:
@@ -103,10 +106,24 @@ A gravação de hoje não pode ser um update direto silencioso. A fatia F1 deve:
   - dia de prova, forte na semana da prova e recuperação pós-prova recusam;
   - o hash do intent muda com o destino (comportamento existente preservado).
 
+**F1 (persistência)**
+
+- `TrainingPlanRepositoryTest`:
+  - antecipação com descanso substituído: conteúdo/dose, agregados, versão, revisão `SESSION_ANTICIPATED` e snapshot do dia anterior/origem;
+  - dia sem linha: a sessão de hoje é criada e o cancelamento a remove;
+  - cancelamento antes da conclusão restaura o descanso e a origem em revisão `UNDO`;
+  - `DONE`/`CLOSED` bloqueiam o cancelamento; versão/inputs obsoletos, hoje treinável e candidato divergente nada escrevem;
+  - o undo genérico recusa a revisão de antecipação (não reescreve hoje).
+
 ## 6. Rollout
 
-- **F0 (esta):** ADR + regras puras + testes. Sem UI, sem schema, sem mudar o comportamento do app.
-- **F1:** persistência transacional, revisão/undo/cancelar e agregados.
-- **F2:** caso de uso no app, recomputação da prescrição e fluxo de vínculo/importação.
+- **F0 (concluída):** ADR + regras puras + testes. Sem UI, sem schema, sem mudar o comportamento do app.
+- **F1 (concluída):** `TrainingPlanDao.deletePlannedSession`, `SessionAnticipationWriter` transacional, revisão `SESSION_ANTICIPATED`, cancelamento `UNDO` antes da conclusão, agregados recalculados das linhas persistidas e undo genérico protegido. Sem schema/migração.
+- **F2:** caso de uso no app, recomputação da prescrição, fluxo de vínculo/importação e ajuste do `loadCanUndo`/UI.
 - **F3:** UI, copy e goldens.
 - **F4:** docs, `check`, `spotless`, `kover` e `assembleDebug`.
+
+## 7. Registro de implementação
+
+- **2026-12-13 — F0:** `SessionMoveValidator` aceita hoje com os gates; `SessionRelocator` substitui `REST`; `PlanReplanner` inclui a sessão de hoje no candidato; testes `PlanReplannerMoveTest` (17) e `SessionRelocatorTest` (6) verdes.
+- **2026-12-13 — F1:** `SessionAnticipationWriter` aplica/cancela em transação; `TrainingPlanRepository.applySessionAnticipation`/`undoSessionAnticipation` delegam; a revisão guarda o descanso anterior e a origem; `undoReplan` recusa a revisão de antecipação. 8 testes novos no `TrainingPlanRepositoryTest` (42 no total), `:core:data:koverVerify`, `detekt` e `spotlessCheck` verdes.

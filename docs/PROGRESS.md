@@ -1,6 +1,31 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 13/12/2026 (ADR 0086 F0 completa: antecipar treino para hoje no domínio puro; persistência/UI pendentes; verificação no S24U da build anterior mantida abaixo)
+**Atualizado:** 13/12/2026 (ADR 0086 F0+F1 completas: domínio puro e persistência transacional/cancelamento; app/UI pendentes; verificação no S24U da build anterior mantida abaixo)
+
+## Sessão 2026-12-13 — ADR 0086 F1: persistência transacional e cancelamento da antecipação
+
+**Objetivo:** gravar a antecipação do treino de sábado para hoje sem reescrever a proteção genérica de hoje/passado, com revisão auditável e cancelamento antes da conclusão.
+
+### Concluído
+
+- **`TrainingPlanDao`:** `deletePlannedSession(id)` remove só uma linha `PLANNED`; status alterado concorrentemente retorna 0 e aborta a transação.
+- **`SessionAnticipationWriter`:** valida versão/inputs/availability/fingerprint, exige `SessionMove` com `toDate == today` e origem futura, recusa hoje treinável/`DONE`/`CLOSED`, candidato que não contém exatamente o treino de hoje, origem ainda presente ou conteúdo divergente; aplica em transação, atualiza a linha de hoje (ou cria), remove a origem e recalcula os agregados das linhas persistidas.
+- **Revisão `SESSION_ANTICIPATED`:** guarda o descanso anterior de hoje (quando existia) e a origem em `replacedSessionsJson`, com `R-PLAN-13`/`DAY_MOVED`; o plano ganha versão, inputs/availability/fingerprint e rationale do movimento.
+- **Cancelamento:** `undoSessionAnticipation` restaura o descanso (ou remove a linha criada) e a origem em uma revisão `UNDO`, com agregados recalculados; recusa depois de `DONE`/`CLOSED` e se hoje/origem mudaram. O `undoReplan` genérico recusa a revisão de antecipação, para nunca reescrever hoje pelo caminho futuro-only.
+- **Refatoração de apoio:** mapeamento de sessão (`toModel`/`toEntity`/`sameTrainingAs`/JSON de IDs) extraído para `PlanSessionMappings.kt`; `TrainingPlanRepository` delega a antecipação ao writer e não ganhou `LongMethod`/`LargeClass`/`CyclomaticComplexMethod` no detekt.
+- **Testes:** 8 novos no `TrainingPlanRepositoryTest` (aplicação com descanso, dia sem linha, cancelamento, `DONE`, versão/inputs obsoletos, hoje treinável, candidato divergente e undo genérico bloqueado); 42 testes da classe verdes. `:core:data:testDebugUnitTest`, `:core:data:koverVerify`, `:core:data:detekt` e `spotlessCheck` verdes.
+- **Sem comportamento novo no app ainda:** `ReplanController`/UI seguem sem a ação; nenhum schema, migração ou dependência nova.
+
+### Pendente
+
+- **F2:** caso de uso no app, recomputação da prescrição diária, reoferta do vínculo da corrida já importada e ajuste do `loadCanUndo` para apontar ao cancelamento específico.
+- **F3:** ação “Antecipar para hoje”, copy/consequências (“Sábado vira descanso; se não fizer hoje, hoje conta como treino não realizado”), cancelamento na UI e goldens.
+- **Validação no aparelho** só depois de F2–F3.
+
+### Próximo
+
+1. F2 com TDD: `AnticipateSessionToToday` + `UndoSessionAnticipation` no app, prescrição recomputada e vínculo da corrida de hoje.
+2. F3 com UI/copy/goldens e o fluxo “mover primeiro, importar/vincular depois”.
 
 ## Sessão 2026-12-13 — ADR 0086 F0: antecipar treino para hoje (domínio puro)
 
@@ -18,15 +43,14 @@
 
 ### Pendente
 
-- **F1:** persistência transacional do movimento, revisão versionada com o conteúdo anterior de hoje/origem, agregados e “Cancelar antecipação” antes da conclusão.
+- ~~**F1:** persistência transacional do movimento, revisão versionada com o conteúdo anterior de hoje/origem, agregados e “Cancelar antecipação” antes da conclusão.~~ — concluída na entrada acima (F1).
 - **F2:** caso de uso no app, recomputação da prescrição diária e reoferta do vínculo quando a corrida já foi importada.
 - **F3:** ação “Antecipar para hoje” na UI, copy/consequências e goldens.
-- **Validação no aparelho** só depois de F1–F3.
+- **Validação no aparelho** só depois de F2–F3.
 
 ### Próximo
 
-1. F1 com TDD: aplicar/desfazer o movimento sem tocar na proteção genérica de hoje/passado; testes de transação, agregados e undo.
-2. F2/F3 com o fluxo “mover primeiro, importar/vincular depois” e a copy “Sábado vira descanso; se não fizer hoje, hoje conta como treino não realizado.”
+1. F2/F3 com o fluxo “mover primeiro, importar/vincular depois” e a copy “Sábado vira descanso; se não fizer hoje, hoje conta como treino não realizado.”
 
 ## Sessão 2026-12-13 — Verificação no S24U: F4 da esteira, cura de rota e IA local
 

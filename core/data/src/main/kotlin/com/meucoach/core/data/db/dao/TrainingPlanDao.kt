@@ -66,6 +66,13 @@ interface TrainingPlanDao {
     suspend fun deletePlannedSessionsAfter(weekStart: String, afterDate: String): Int
 
     /**
+     * Removes one `PLANNED` row for an explicit move/anticipation. A row that
+     * changed status concurrently is protected and returns 0 (ADR 0086).
+     */
+    @Query("DELETE FROM planned_sessions WHERE id = :id AND status = 'PLANNED'")
+    suspend fun deletePlannedSession(id: String): Int
+
+    /**
      * Content revision that also carries the quality decision trail (ADR 0048).
      * The caller loads the row first so status, evidence and timestamps stay
      * untouched; only the content columns below are replaced.

@@ -18,8 +18,10 @@ import com.meucoach.core.domain.prescription.WorkoutType
 import com.meucoach.core.domain.replan.PlanEvaluationCheckpoint
 import com.meucoach.core.domain.replan.PlanningFingerprints
 import com.meucoach.core.domain.replan.ReplanCause
+import com.meucoach.core.domain.replan.ReplanIntent
 import com.meucoach.core.domain.replan.ReplanSuggestion
 import com.meucoach.core.domain.replan.ReplanTrigger
+import com.meucoach.core.domain.replan.SessionMove
 import com.meucoach.core.model.AthleteProfile
 import com.meucoach.core.model.DataConfidence
 import com.meucoach.core.model.Experience
@@ -51,6 +53,8 @@ class TrainingPlanRepositoryTest {
     private val clock = Clock.fixed(Instant.parse("2026-11-04T12:00:00Z"), ZoneOffset.UTC)
     private val monday = LocalDate.of(2026, 11, 2)
     private val today = LocalDate.of(2026, 11, 4)
+    private val friday = monday.plusDays(4)
+    private val saturday = monday.plusDays(5)
 
     @Before
     fun setUp() {
@@ -877,6 +881,315 @@ class TrainingPlanRepositoryTest {
         assertThat(stored.availabilityHash).isEqualTo("availability-1")
         assertThat(stored.revisionReason).isNull()
     }
+
+    @Test
+    fun `applies an anticipation to today and records previous rest and origin`(): Unit = runBlocking {
+        repository.saveWeek(anticipationWeek())
+
+        val outcome = repository.applySessionAnticipation(
+            suggestion = anticipationSuggestion(),
+            candidate = anticipationCandidate(),
+            today = friday,
+            currentInputsHash = "inputs-2",
+        )
+
+        assertThat(outcome).isInstanceOf(ReplanApplyOutcome.Applied::class.java)
+        assertThat((outcome as ReplanApplyOutcome.Applied).version).isEqualTo(2)
+        val stored = repository.getWeek(monday)!!
+        val byDate = stored.sessions.associateBy { it.date }
+        assertThat(byDate[friday]?.type).isEqualTo(WorkoutType.QUALITY)
+        assertThat(byDate[friday]?.title).isEqualTo("Tempo")
+        assertThat(byDate[friday]?.durationMin).isEqualTo(40)
+        assertThat(byDate[friday]?.status).isEqualTo(SessionStatus.PLANNED)
+        assertThat(byDate[saturday]).isNull()
+        assertThat(stored.weeklyMinutes).isEqualTo(120)
+        assertThat(stored.qualityCount).isEqualTo(1)
+        val record = repository.getWeekRecord(monday)!!
+        assertThat(record.version).isEqualTo(2)
+        assertThat(record.inputsHash).isEqualTo("inputs-2")
+        assertThat(record.revisionReason).isEqualTo(anticipationSuggestion().rationale)
+        val latest = repository.getLatestRevision(monday)!!
+        assertThat(latest.trigger).isEqualTo(TrainingPlanRepository.ANTICIPATION_TRIGGER)
+        assertThat(latest.fromVersion).isEqualTo(1)
+        assertThat(latest.toVersion).isEqualTo(2)
+        assertThat(latest.replacedSessions.map { it.date }).containsExactly(friday, saturday)
+        assertThat(latest.replacedSessions.first { it.date == friday }.type).isEqualTo(WorkoutType.REST)
+        assertThat(latest.replacedSessions.first { it.date == saturday }.type).isEqualTo(WorkoutType.QUALITY)
+    }
+
+    @Test
+    fun `applies an anticipation to a day without a row and undo removes it`(): Unit = runBlocking {
+        val withoutFriday = anticipationWeek().copy(
+            sessions = anticipationWeek().sessions.filterNot { it.date == friday },
+        )
+        repository.saveWeek(withoutFriday)
+
+        val applied = repository.applySessionAnticipation(
+            suggestion = anticipationSuggestion(),
+            candidate = anticipationCandidate(),
+            today = friday,
+            currentInputsHash = "inputs-2",
+        )
+        assertThat(applied).isInstanceOf(ReplanApplyOutcome.Applied::class.java)
+        assertThat(repository.getWeek(monday)?.sessions?.any { it.date == friday }).isTrue()
+        assertThat(repository.getWeek(monday)?.sessions?.any { it.date == saturday }).isFalse()
+        assertThat(repository.getLatestRevision(monday)?.replacedSessions?.map { it.date })
+            .containsExactly(saturday)
+
+        val undone = repository.undoSessionAnticipation(monday, friday, expectedVersion = 2)
+
+        assertThat(undone).isInstanceOf(ReplanUndoOutcome.Applied::class.java)
+        assertThat(repository.getWeek(monday)?.sessions?.any { it.date == friday }).isFalse()
+        assertThat(repository.getWeek(monday)?.sessions?.firstOrNull { it.date == saturday }?.durationMin)
+            .isEqualTo(40)
+    }
+
+    @Test
+    fun `undo anticipation restores the rest row and origin as a new revision`(): Unit = runBlocking {
+        repository.saveWeek(anticipationWeek())
+        repository.applySessionAnticipation(
+            suggestion = anticipationSuggestion(),
+            candidate = anticipationCandidate(),
+            today = friday,
+            currentInputsHash = "inputs-2",
+        )
+
+        val outcome = repository.undoSessionAnticipation(monday, friday, expectedVersion = 2)
+
+        assertThat(outcome).isInstanceOf(ReplanUndoOutcome.Applied::class.java)
+        assertThat((outcome as ReplanUndoOutcome.Applied).version).isEqualTo(3)
+        val stored = repository.getWeek(monday)!!
+        val byDate = stored.sessions.associateBy { it.date }
+        assertThat(byDate[friday]?.type).isEqualTo(WorkoutType.REST)
+        assertThat(byDate[friday]?.durationMin).isNull()
+        assertThat(byDate[saturday]?.type).isEqualTo(WorkoutType.QUALITY)
+        assertThat(byDate[saturday]?.durationMin).isEqualTo(40)
+        assertThat(stored.weeklyMinutes).isEqualTo(120)
+        val record = repository.getWeekRecord(monday)!!
+        assertThat(record.version).isEqualTo(3)
+        assertThat(record.revisionReason).isEqualTo(TrainingPlanRepository.ANTICIPATION_UNDO_REASON)
+        assertThat(record.inputsHash).isNull()
+        val revisions = database.weeklyPlanRevisionDao().getAll()
+        assertThat(revisions).hasSize(2)
+        val undo = revisions.last()
+        assertThat(undo.trigger).isEqualTo(TrainingPlanRepository.UNDO_TRIGGER)
+        assertThat(undo.toVersion).isEqualTo(3)
+        assertThat(undo.reason).isEqualTo(TrainingPlanRepository.ANTICIPATION_UNDO_REASON)
+        assertThat(JSONArray(undo.replacedSessionsJson).length()).isEqualTo(1)
+        assertThat(JSONObject(undo.previousPlanJson).getInt("version")).isEqualTo(2)
+    }
+
+    @Test
+    fun `generic undo refuses to rewrite an anticipation`(): Unit = runBlocking {
+        repository.saveWeek(anticipationWeek())
+        repository.applySessionAnticipation(
+            suggestion = anticipationSuggestion(),
+            candidate = anticipationCandidate(),
+            today = friday,
+            currentInputsHash = "inputs-2",
+        )
+        val before = repository.getWeek(monday)
+
+        val outcome = repository.undoReplan(monday, friday, expectedVersion = 2)
+
+        assertThat(outcome).isEqualTo(
+            ReplanUndoOutcome.Failed(
+                ReplanApplyFailure.NOTHING_TO_UNDO,
+                "Use 'Cancelar antecipação' para desfazer este movimento.",
+            ),
+        )
+        assertThat(repository.getWeek(monday)).isEqualTo(before)
+        assertThat(repository.getWeekRecord(monday)?.version).isEqualTo(2)
+    }
+
+    @Test
+    fun `undo anticipation is protected after today is completed`(): Unit = runBlocking {
+        repository.saveWeek(anticipationWeek())
+        repository.applySessionAnticipation(
+            suggestion = anticipationSuggestion(),
+            candidate = anticipationCandidate(),
+            today = friday,
+            currentInputsHash = "inputs-2",
+        )
+        executions.recordManualExecution(
+            com.meucoach.core.data.db.entity.plannedSessionId(monday, friday),
+            durationMin = 40,
+            rpe = 5,
+        )
+        val before = repository.getWeek(monday)
+
+        val outcome = repository.undoSessionAnticipation(monday, friday, expectedVersion = 2)
+
+        assertThat(outcome).isEqualTo(
+            ReplanUndoOutcome.Failed(
+                ReplanApplyFailure.PROTECTED_CONFLICT,
+                "Não é possível cancelar uma antecipação depois de concluída ou encerrada.",
+            ),
+        )
+        assertThat(repository.getWeek(monday)).isEqualTo(before)
+        assertThat(repository.getWeekRecord(monday)?.version).isEqualTo(2)
+    }
+
+    @Test
+    fun `anticipation rejects a stale version without touching the plan`(): Unit = runBlocking {
+        repository.saveWeek(anticipationWeek())
+        val before = repository.getWeek(monday)
+
+        val outcome = repository.applySessionAnticipation(
+            suggestion = anticipationSuggestion(expectedVersion = 2),
+            candidate = anticipationCandidate(),
+            today = friday,
+        )
+
+        assertThat(outcome).isEqualTo(
+            ReplanApplyOutcome.Failed(
+                ReplanApplyFailure.STALE_VERSION,
+                "O plano mudou desde esta sugestão. Avalie novamente.",
+            ),
+        )
+        assertThat(repository.getWeek(monday)).isEqualTo(before)
+        assertThat(repository.getWeekRecord(monday)?.version).isEqualTo(1)
+        assertThat(database.weeklyPlanRevisionDao().getAll()).isEmpty()
+    }
+
+    @Test
+    fun `anticipation rejects inputs recomputed after the suggestion`(): Unit = runBlocking {
+        repository.saveWeek(anticipationWeek())
+        val before = repository.getWeek(monday)
+
+        val outcome = repository.applySessionAnticipation(
+            suggestion = anticipationSuggestion(),
+            candidate = anticipationCandidate(),
+            today = friday,
+            currentInputsHash = "other-inputs",
+        )
+
+        assertThat(outcome).isEqualTo(
+            ReplanApplyOutcome.Failed(
+                ReplanApplyFailure.STALE_INPUTS,
+                "Os dados usados na sugestão mudaram. Avalie novamente.",
+            ),
+        )
+        assertThat(repository.getWeek(monday)).isEqualTo(before)
+        assertThat(database.weeklyPlanRevisionDao().getAll()).isEmpty()
+    }
+
+    @Test
+    fun `anticipation refuses today with a trainable planned session`(): Unit = runBlocking {
+        val withFridayEasy = anticipationWeek().copy(
+            sessions = anticipationWeek().sessions
+                .filterNot { it.date == friday }
+                .plus(session(friday, WorkoutType.EASY, 30, "Fácil de hoje")),
+        )
+        repository.saveWeek(withFridayEasy)
+
+        val outcome = repository.applySessionAnticipation(
+            suggestion = anticipationSuggestion(),
+            candidate = anticipationCandidate(),
+            today = friday,
+        )
+
+        assertThat(outcome).isEqualTo(
+            ReplanApplyOutcome.Failed(
+                ReplanApplyFailure.PROTECTED_CONFLICT,
+                "Hoje já tem um treino planejado ou encerrado; nada foi alterado.",
+            ),
+        )
+        assertThat(repository.getWeekRecord(monday)?.version).isEqualTo(1)
+        assertThat(database.weeklyPlanRevisionDao().getAll()).isEmpty()
+    }
+
+    @Test
+    fun `anticipation refuses a candidate that changes the origin training`(): Unit = runBlocking {
+        repository.saveWeek(anticipationWeek())
+        val before = repository.getWeek(monday)
+        val changed = anticipationCandidate().copy(
+            sessions = anticipationCandidate().sessions.map { session ->
+                if (session.date == friday) session.copy(durationMin = 30) else session
+            },
+        )
+
+        val outcome = repository.applySessionAnticipation(
+            suggestion = anticipationSuggestion(),
+            candidate = changed,
+            today = friday,
+        )
+
+        assertThat(outcome).isEqualTo(
+            ReplanApplyOutcome.Failed(
+                ReplanApplyFailure.INVALID_CANDIDATE,
+                "O treino de hoje não corresponde ao conteúdo do dia de origem.",
+            ),
+        )
+        assertThat(repository.getWeek(monday)).isEqualTo(before)
+        assertThat(database.weeklyPlanRevisionDao().getAll()).isEmpty()
+    }
+
+    private fun anticipationWeek() = WeeklyPlan(
+        weekStart = monday,
+        sessions = listOf(
+            session(monday, WorkoutType.EASY, 40, "Fácil de segunda"),
+            session(monday.plusDays(2), WorkoutType.EASY, 40, "Fácil de quarta"),
+            restSession(friday),
+            session(saturday, WorkoutType.QUALITY, 40, "Tempo"),
+        ),
+        weeklyMinutes = 120,
+        longRunMinutes = null,
+        qualityCount = 1,
+        rationale = "Semana original.",
+        confidence = DataConfidence.MEDIUM,
+        ruleIds = listOf("R-PLAN-03"),
+        evidenceIds = listOf("EV-PFITZINGER-2008"),
+    )
+
+    private fun anticipationCandidate() = WeeklyPlan(
+        weekStart = monday,
+        sessions = listOf(
+            session(monday, WorkoutType.EASY, 40, "Fácil de segunda"),
+            session(monday.plusDays(2), WorkoutType.EASY, 40, "Fácil de quarta"),
+            session(friday, WorkoutType.QUALITY, 40, "Tempo").copy(
+                rationale = "Movido de sábado para sexta com o mesmo tempo.",
+                ruleIds = listOf("R-PLAN-03", "R-PLAN-13"),
+            ),
+        ),
+        weeklyMinutes = 120,
+        longRunMinutes = null,
+        qualityCount = 1,
+        rationale = "Você moveu o treino de sábado para sexta com o mesmo tempo.",
+        confidence = DataConfidence.MEDIUM,
+        ruleIds = listOf("R-PLAN-03", "R-PLAN-13"),
+        evidenceIds = listOf("EV-PFITZINGER-2008"),
+    )
+
+    private fun anticipationSuggestion(expectedVersion: Int = 1) = ReplanSuggestion(
+        weekStart = monday,
+        trigger = ReplanTrigger.USER_REQUEST,
+        causes = listOf(ReplanCause.DAY_MOVED),
+        missedTrainableCount = 0,
+        expectedVersion = expectedVersion,
+        expectedInputsHash = "inputs-2",
+        expectedAvailabilityHash = null,
+        availabilityHash = "availability-2",
+        expectedFingerprintVersion = PlanningFingerprints.VERSION,
+        expectedFingerprint = PlanningFingerprints.of(profile()).hash,
+        profileSnapshot = PlanningFingerprints.of(profile()).snapshot,
+        expectedTemporalContextHash = PlanningFingerprints.temporalContextHash(profile()),
+        rationale = "Você moveu o treino de sábado para sexta com o mesmo tempo.",
+        ruleIds = listOf("R-PLAN-03", "R-PLAN-13"),
+        evidenceIds = listOf("EV-PFITZINGER-2008"),
+        confidence = DataConfidence.MEDIUM,
+        intent = ReplanIntent(sessionMove = SessionMove(saturday, friday, targetMinutes = 40)),
+    )
+
+    private fun restSession(date: LocalDate) = PlannedSession(
+        date = date,
+        type = WorkoutType.REST,
+        title = "Descanso",
+        durationMin = null,
+        rationale = "Descanso.",
+        ruleIds = listOf("R-PLAN-03"),
+        evidenceIds = listOf("EV-PFITZINGER-2008"),
+    )
 
     private fun revisionWeek() = WeeklyPlan(
         weekStart = monday,
