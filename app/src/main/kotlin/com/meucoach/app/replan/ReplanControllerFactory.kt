@@ -3,14 +3,20 @@ package com.meucoach.app.replan
 import com.meucoach.app.application.ApplyReplan
 import com.meucoach.app.application.EvaluateReplan
 import com.meucoach.app.application.UndoReplan
+import com.meucoach.app.application.UndoSessionAnticipation
 import com.meucoach.app.time.TimeProvider
 import com.meucoach.core.data.repository.ProfileRepository
 import com.meucoach.core.data.repository.TrainingPlanRepository
 import kotlinx.coroutines.CoroutineScope
 import javax.inject.Inject
 
-/** The three use cases behind one acceptance machine; grouped to keep wiring small. */
-class ReplanOperations @Inject constructor(val evaluate: EvaluateReplan, val apply: ApplyReplan, val undo: UndoReplan)
+/** The use cases behind one acceptance machine; grouped to keep wiring small. */
+class ReplanOperations @Inject constructor(
+    val evaluate: EvaluateReplan,
+    val apply: ApplyReplan,
+    val undo: UndoReplan,
+    val undoAnticipation: UndoSessionAnticipation,
+)
 
 /**
  * Binds one [ReplanController] to a screen scope. ViewModels own the scope

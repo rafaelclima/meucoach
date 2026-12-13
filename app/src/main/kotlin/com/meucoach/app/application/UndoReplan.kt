@@ -23,21 +23,23 @@ sealed interface UndoReplanResult {
  */
 class UndoReplan @Inject constructor(private val plans: TrainingPlanRepository) {
     suspend operator fun invoke(weekStart: LocalDate, today: LocalDate, expectedVersion: Int): UndoReplanResult =
-        when (val outcome = plans.undoReplan(weekStart, today, expectedVersion)) {
-            is ReplanUndoOutcome.Applied -> UndoReplanResult.Applied(outcome.version)
+        plans.undoReplan(weekStart, today, expectedVersion).toUndoReplanResult()
+}
 
-            is ReplanUndoOutcome.Failed -> when (outcome.failure) {
-                ReplanApplyFailure.NO_PLAN,
-                ReplanApplyFailure.STALE_VERSION,
-                ReplanApplyFailure.STALE_INPUTS,
-                ReplanApplyFailure.STALE_AVAILABILITY,
-                ReplanApplyFailure.STALE_PROFILE,
-                -> UndoReplanResult.Stale(outcome.message)
+internal fun ReplanUndoOutcome.toUndoReplanResult(): UndoReplanResult = when (this) {
+    is ReplanUndoOutcome.Applied -> UndoReplanResult.Applied(version)
 
-                ReplanApplyFailure.INVALID_CANDIDATE,
-                ReplanApplyFailure.PROTECTED_CONFLICT,
-                ReplanApplyFailure.NOTHING_TO_UNDO,
-                -> UndoReplanResult.Rejected(outcome.message)
-            }
-        }
+    is ReplanUndoOutcome.Failed -> when (failure) {
+        ReplanApplyFailure.NO_PLAN,
+        ReplanApplyFailure.STALE_VERSION,
+        ReplanApplyFailure.STALE_INPUTS,
+        ReplanApplyFailure.STALE_AVAILABILITY,
+        ReplanApplyFailure.STALE_PROFILE,
+        -> UndoReplanResult.Stale(message)
+
+        ReplanApplyFailure.INVALID_CANDIDATE,
+        ReplanApplyFailure.PROTECTED_CONFLICT,
+        ReplanApplyFailure.NOTHING_TO_UNDO,
+        -> UndoReplanResult.Rejected(message)
+    }
 }

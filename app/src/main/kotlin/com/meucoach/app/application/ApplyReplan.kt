@@ -74,14 +74,33 @@ class ApplyReplan @Inject constructor(
             }
         }
 
-        return when (
-            val outcome = plans.applyReplan(
+        // ADR 0086: an anticipation to today is the one revision that may
+        // rewrite today; it has its own transactional writer and undo.
+        if (request.suggestion.intent.sessionMove?.toDate == request.today) {
+            return toApplyResult(
+                outcome = plans.applySessionAnticipation(
+                    suggestion = request.suggestion,
+                    candidate = request.candidate,
+                    today = request.today,
+                    currentInputsHash = currentInputsHash,
+                ),
+                request = request,
+            )
+        }
+
+        return toApplyResult(
+            outcome = plans.applyReplan(
                 suggestion = request.suggestion,
                 candidate = request.candidate,
                 today = request.today,
                 currentInputsHash = currentInputsHash,
-            )
-        ) {
+            ),
+            request = request,
+        )
+    }
+
+    private suspend fun toApplyResult(outcome: ReplanApplyOutcome, request: ApplyReplanRequest): ApplyReplanResult =
+        when (outcome) {
             is ReplanApplyOutcome.Applied -> ApplyReplanResult.Applied(outcome.version)
 
             is ReplanApplyOutcome.Failed -> when (outcome.failure) {
@@ -98,7 +117,6 @@ class ApplyReplan @Inject constructor(
                 -> ApplyReplanResult.Rejected(outcome.message)
             }
         }
-    }
 
     private suspend fun stale(request: ApplyReplanRequest): ApplyReplanResult.Stale =
         ApplyReplanResult.Stale(evaluateReplan(request.explicit, request.suggestion.intent))

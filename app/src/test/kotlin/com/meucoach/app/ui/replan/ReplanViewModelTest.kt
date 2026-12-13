@@ -12,6 +12,7 @@ import com.meucoach.app.application.REPLAN_WEEK_START
 import com.meucoach.app.application.ReplanContextBuilder
 import com.meucoach.app.application.TrainingSignalSource
 import com.meucoach.app.application.UndoReplan
+import com.meucoach.app.application.UndoSessionAnticipation
 import com.meucoach.app.application.easySession
 import com.meucoach.app.application.qualitySession
 import com.meucoach.app.application.replanCheckIn
@@ -107,6 +108,7 @@ class ReplanViewModelTest {
                     evaluate = evaluate,
                     apply = ApplyReplan(plans, contexts, evaluate),
                     undo = UndoReplan(plans),
+                    undoAnticipation = UndoSessionAnticipation(plans),
                 ),
                 plans = plans,
                 profiles = profiles,
@@ -325,6 +327,38 @@ class ReplanViewModelTest {
     }
 
     @Test
+    fun `anticipation to today is accepted and cancelled before completion`(): Unit = runBlocking {
+        seedAnticipation()
+        val saturday = REPLAN_WEEK_START.plusDays(5)
+
+        viewModel.replanSessionMove(
+            com.meucoach.core.domain.replan.SessionMove(
+                fromDate = saturday,
+                toDate = REPLAN_TODAY,
+            ),
+        )
+        val suggestion = awaitSuggestion()
+        assertThat(suggestion.suggestion?.causes).contains(ReplanCause.DAY_MOVED)
+
+        viewModel.accept()
+        val applied = withTimeout(5_000) {
+            viewModel.uiState.first { !it.isApplying && it.message?.contains("antecipado") == true }
+        }
+        assertThat(applied.planVersion).isEqualTo(2)
+        assertThat(applied.canUndo).isFalse()
+        assertThat(plans.getWeek(REPLAN_WEEK_START)?.sessions?.any { it.date == REPLAN_TODAY }).isTrue()
+        assertThat(plans.getWeek(REPLAN_WEEK_START)?.sessions?.any { it.date == saturday }).isFalse()
+
+        viewModel.cancelAnticipation()
+        val cancelled = withTimeout(5_000) {
+            viewModel.uiState.first { !it.isUndoing && it.message?.contains("Antecipação cancelada") == true }
+        }
+        assertThat(cancelled.planVersion).isEqualTo(3)
+        assertThat(plans.getWeek(REPLAN_WEEK_START)?.sessions?.any { it.date == REPLAN_TODAY }).isFalse()
+        assertThat(plans.getWeek(REPLAN_WEEK_START)?.sessions?.any { it.date == saturday }).isTrue()
+    }
+
+    @Test
     fun `an invalid session move is refused before evaluation`(): Unit = runBlocking {
         seedWithoutMissed()
 
@@ -366,6 +400,24 @@ class ReplanViewModelTest {
 
     private suspend fun awaitMessage(): String = withTimeout(5_000) {
         viewModel.uiState.first { !it.isLoading && it.message != null }.message.orEmpty()
+    }
+
+    private suspend fun seedAnticipation() {
+        profiles.saveProfile(replanProfile())
+        checkIns.save(replanCheckIn())
+        plans.saveWeek(
+            replanPlan(
+                sessions = listOf(
+                    easySession(REPLAN_WEEK_START, durationMin = 40),
+                    easySession(REPLAN_WEEK_START.plusDays(1), durationMin = 35),
+                    qualitySession(REPLAN_WEEK_START.plusDays(5), durationMin = 30),
+                ),
+            ),
+        )
+        plans.captureAvailabilityBaseline(
+            REPLAN_WEEK_START,
+            PlanReplanner.availabilityHash(replanProfile().weeklyAvailability),
+        )
     }
 
     private suspend fun seedWithoutMissed() {

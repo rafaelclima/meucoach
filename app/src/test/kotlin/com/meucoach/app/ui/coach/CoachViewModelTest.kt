@@ -12,6 +12,7 @@ import com.meucoach.app.application.REPLAN_WEEK_START
 import com.meucoach.app.application.ReplanContextBuilder
 import com.meucoach.app.application.TrainingSignalSource
 import com.meucoach.app.application.UndoReplan
+import com.meucoach.app.application.UndoSessionAnticipation
 import com.meucoach.app.application.easySession
 import com.meucoach.app.application.qualitySession
 import com.meucoach.app.application.replanCheckIn
@@ -228,6 +229,7 @@ class CoachViewModelTest {
                 evaluate = evaluate,
                 apply = ApplyReplan(planRepository, contexts, evaluate),
                 undo = UndoReplan(planRepository),
+                undoAnticipation = UndoSessionAnticipation(planRepository),
             ),
             plans = planRepository,
             profiles = profiles,

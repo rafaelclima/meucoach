@@ -26,6 +26,7 @@ import com.meucoach.core.domain.replan.ReplanCause
 import com.meucoach.core.domain.replan.ReplanIntent
 import com.meucoach.core.domain.replan.ReplanSuggestion
 import com.meucoach.core.domain.replan.ReplanTrigger
+import com.meucoach.core.domain.replan.SessionMove
 import com.meucoach.core.domain.replan.TemporaryAvailability
 import com.meucoach.core.model.CompletionEvidence
 import com.meucoach.core.model.DataConfidence
@@ -457,6 +458,51 @@ class ApplyReplanTest {
         assertThat((fresh as EvaluateReplanResult.NoChange).reason).contains("diminuir")
         assertThat(plans.getWeekRecord(REPLAN_WEEK_START)!!.version).isEqualTo(1)
         assertThat(database.weeklyPlanRevisionDao().getAll()).isEmpty()
+    }
+
+    @Test
+    fun `applies an anticipation to today and recomputes the day prescription`(): Unit = runBlocking {
+        profiles.saveProfile(replanProfile())
+        checkIns.save(replanCheckIn())
+        val saturday = REPLAN_WEEK_START.plusDays(5)
+        val plan = replanPlan(
+            sessions = listOf(
+                easySession(REPLAN_WEEK_START, durationMin = 40),
+                easySession(REPLAN_WEEK_START.plusDays(1), durationMin = 35),
+                qualitySession(saturday, durationMin = 30),
+            ),
+        )
+        plans.saveWeek(plan)
+        val before = prescriptionFor(plan)
+        assertThat(before.plannedSessionId).isNull()
+
+        val evaluated = evaluate(
+            explicit = true,
+            intent = ReplanIntent(
+                sessionMove = SessionMove(fromDate = saturday, toDate = REPLAN_TODAY),
+            ),
+        ) as EvaluateReplanResult.Suggestion
+        val outcome = apply(
+            ApplyReplanRequest(
+                suggestion = evaluated.suggestion,
+                candidate = evaluated.candidate,
+                today = REPLAN_TODAY,
+                explicit = true,
+            ),
+        )
+
+        assertThat(outcome).isInstanceOf(ApplyReplanResult.Applied::class.java)
+        val afterPlan = plans.getWeek(REPLAN_WEEK_START)!!
+        assertThat(afterPlan.sessions.first { it.date == REPLAN_TODAY }.durationMin).isEqualTo(30)
+        assertThat(afterPlan.sessions.any { it.date == saturday }).isFalse()
+        assertThat(plans.getLatestRevision(REPLAN_WEEK_START)?.trigger)
+            .isEqualTo(TrainingPlanRepository.ANTICIPATION_TRIGGER)
+
+        val after = prescriptionFor(afterPlan)
+        assertThat(after.isRest).isFalse()
+        assertThat(after.plannedSessionId).isNotNull()
+        assertThat(prescriptions.getVersions(REPLAN_TODAY)).hasSize(2)
+        assertThat(prescriptions.getLatest(REPLAN_TODAY)?.isRest).isFalse()
     }
 
     private suspend fun prescriptionFor(plan: WeeklyPlan) = getPrescription(

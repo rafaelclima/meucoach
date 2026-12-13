@@ -1,6 +1,6 @@
 # ADR 0086 — Antecipar treino para hoje
 
-**Status:** Aceito em 13/12/2026. **F0 implementada no domínio puro** (`SessionMoveValidator`, `SessionRelocator`, `PlanReplanner`); **F1 implementada na persistência** (`SessionAnticipationWriter`, revisão `SESSION_ANTICIPATED`, cancelamento antes da conclusão e proteção do undo genérico); app/UI ficam para F2–F3.
+**Status:** Aceito em 13/12/2026. **F0 implementada no domínio puro** (`SessionMoveValidator`, `SessionRelocator`, `PlanReplanner`); **F1 implementada na persistência** (`SessionAnticipationWriter`, revisão `SESSION_ANTICIPATED`, cancelamento antes da conclusão e proteção do undo genérico); **F2 implementada no app** (`ApplyReplan` roteia para o writer, `ReplanController` aceita hoje e expõe `cancelAnticipation`, prescrição recomputada; `loadCanUndo` não oferece o undo genérico). F3 (UI/copy/goldens) pendente.
 **Data:** 2026-12-13
 **Escopo:** `core:domain` (`SessionMoveValidator`, `SessionRelocator`, `PlanReplanner`, `ReplanCause.DAY_MOVED`, `R-PLAN-13`); sem schema, sem UI e sem regra fisiológica nova nesta fatia.
 **Relacionados:** ADR 0010 (disponibilidade como teto), ADR 0023 (plano × prescrição), ADR 0024 (evidência de conclusão), ADR 0028 (replanejamento versionado), ADR 0037 (recuperação pós-prova), ADR 0044 (qualidade e gate do dia), ADR 0050 (volume real), ADR 0083 (mover treino de dia).
@@ -119,11 +119,12 @@ A gravação de hoje não é um update direto silencioso. A F1 implementa:
 
 - **F0 (concluída):** ADR + regras puras + testes. Sem UI, sem schema, sem mudar o comportamento do app.
 - **F1 (concluída):** `TrainingPlanDao.deletePlannedSession`, `SessionAnticipationWriter` transacional, revisão `SESSION_ANTICIPATED`, cancelamento `UNDO` antes da conclusão, agregados recalculados das linhas persistidas e undo genérico protegido. Sem schema/migração.
-- **F2:** caso de uso no app, recomputação da prescrição, fluxo de vínculo/importação e ajuste do `loadCanUndo`/UI.
-- **F3:** UI, copy e goldens.
+- **F2 (concluída):** `ApplyReplan` detecta `sessionMove.toDate == today` e chama `applySessionAnticipation`; `ReplanController` aceita o destino hoje, expõe `cancelAnticipation` via `UndoSessionAnticipation` e deixa `loadCanUndo` falso para a revisão de antecipação. A prescrição diária é recomputada pelo fluxo existente (teste `ApplyReplanTest`); a oferta de vínculo usa as `activitySuggestions` do Hoje, que passam a enxergar a sessão de hoje. A UI que torna isso explícito fica na F3.
+- **F3:** UI, copy e goldens (ação “Antecipar para hoje”, “Cancelar antecipação”, consequências e fluxo de vínculo).
 - **F4:** docs, `check`, `spotless`, `kover` e `assembleDebug`.
 
 ## 7. Registro de implementação
 
 - **2026-12-13 — F0:** `SessionMoveValidator` aceita hoje com os gates; `SessionRelocator` substitui `REST`; `PlanReplanner` inclui a sessão de hoje no candidato; testes `PlanReplannerMoveTest` (17) e `SessionRelocatorTest` (6) verdes.
 - **2026-12-13 — F1:** `SessionAnticipationWriter` aplica/cancela em transação; `TrainingPlanRepository.applySessionAnticipation`/`undoSessionAnticipation` delegam; a revisão guarda o descanso anterior e a origem; `undoReplan` recusa a revisão de antecipação. 8 testes novos no `TrainingPlanRepositoryTest` (42 no total), `:core:data:koverVerify`, `detekt` e `spotlessCheck` verdes.
+- **2026-12-13 — F2:** `ApplyReplan` roteia a antecipação para o writer; `ReplanController` permite hoje, expõe `cancelAnticipation` e recusa o undo genérico (`loadCanUndo`); `UndoSessionAnticipation` no app; teste `ApplyReplanTest` cobre aplicação e prescrição do dia (a oferta de vínculo continua pelas `activitySuggestions` existentes); teste `ReplanViewModelTest` cobre aceite e cancelamento. `:app:testDebugUnitTest` focado, `:app:detekt` e `spotlessCheck` verdes.

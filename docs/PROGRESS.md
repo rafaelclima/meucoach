@@ -1,6 +1,28 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 13/12/2026 (ADR 0086 F0+F1 completas: domínio puro e persistência transacional/cancelamento; app/UI pendentes; verificação no S24U da build anterior mantida abaixo)
+**Atualizado:** 13/12/2026 (ADR 0086 F0+F1+F2 completas: domínio, persistência e app; falta F3 de UI/copy/goldens; verificação no S24U da build anterior mantida abaixo)
+
+## Sessão 2026-12-13 — ADR 0086 F2: app aceita antecipação, recomputa prescrição e expõe cancelamento
+
+**Objetivo:** ligar o caminho de antecipação ao app sem UI final: aceitar a sugestão de hoje pelo replan existente, recomputar a prescrição do dia e oferecer o cancelamento antes da conclusão.
+
+### Concluído
+
+- **`ApplyReplan`:** quando `suggestion.intent.sessionMove.toDate == today`, aceita pelo `applySessionAnticipation` (writer transacional) em vez do `applyReplan` futuro-only; os mesmos checks de versão/inputs/fingerprint/contexto continuam antes do roteamento. Demais revisões intactas.
+- **`ReplanController`:** `sessionMoveFailure` aceita destino hoje (origem futura), `loadCanUndo` não oferece o undo genérico para a revisão `SESSION_ANTICIPATED` e `cancelAnticipation()` chama o novo caso de uso; aceite mostra “Treino antecipado para hoje. O dia de origem virou descanso.”.
+- **App/use case:** `UndoSessionAnticipation` mapeia `undoSessionAnticipation` para `UndoReplanResult`; `ReplanOperations`/`ReplanViewModel` ganham a operação (`cancelAnticipation`).
+- **Prescrição:** `ApplyReplanTest` aplica sábado → hoje e confirma que a prescrição do dia sai de “sem plano” para a sessão planejada, com duas versões persistidas.
+- **Cancelamento:** `ReplanViewModelTest` aceita a antecipação, confirma `canUndo = false`, cancela e restaura o dia de origem; o plano volta à versão 3.
+- **Sem UI final ainda:** a ação “Antecipar para hoje” no sheet/plano, a copy de consequência e o botão “Cancelar antecipação” ficam para F3; a oferta de vínculo continua pelas `activitySuggestions` do Hoje, que passam a enxergar a sessão antecipada.
+
+### Pendente
+
+- **F3:** ação no `MoveSessionSheet`/plano para hoje, copy “Sábado vira descanso; se não fizer hoje, hoje conta como treino não realizado”, botão de cancelamento, fluxo explícito de vínculo da corrida já importada e goldens.
+- **Validação no aparelho** só depois de F3.
+
+### Próximo
+
+1. F3 com UI/copy/goldens e o fluxo “mover primeiro, importar/vincular depois”.
 
 ## Sessão 2026-12-13 — ADR 0086 F1: persistência transacional e cancelamento da antecipação
 
@@ -18,14 +40,13 @@
 
 ### Pendente
 
-- **F2:** caso de uso no app, recomputação da prescrição diária, reoferta do vínculo da corrida já importada e ajuste do `loadCanUndo` para apontar ao cancelamento específico.
+- ~~**F2:** caso de uso no app, recomputação da prescrição diária, reoferta do vínculo da corrida já importada e ajuste do `loadCanUndo` para apontar ao cancelamento específico.~~ — concluída na entrada acima (F2).
 - **F3:** ação “Antecipar para hoje”, copy/consequências (“Sábado vira descanso; se não fizer hoje, hoje conta como treino não realizado”), cancelamento na UI e goldens.
 - **Validação no aparelho** só depois de F2–F3.
 
 ### Próximo
 
-1. F2 com TDD: `AnticipateSessionToToday` + `UndoSessionAnticipation` no app, prescrição recomputada e vínculo da corrida de hoje.
-2. F3 com UI/copy/goldens e o fluxo “mover primeiro, importar/vincular depois”.
+1. F3 com UI/copy/goldens e o fluxo “mover primeiro, importar/vincular depois”.
 
 ## Sessão 2026-12-13 — ADR 0086 F0: antecipar treino para hoje (domínio puro)
 

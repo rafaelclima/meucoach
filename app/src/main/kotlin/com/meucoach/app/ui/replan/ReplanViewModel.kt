@@ -37,6 +37,9 @@ class ReplanViewModel @Inject constructor(factory: ReplanControllerFactory) : Vi
 
     fun undo() = controller.undo()
 
+    /** Cancels the latest anticipation to today before completion (ADR 0086). */
+    fun cancelAnticipation() = controller.cancelAnticipation()
+
     fun dismissSuggestion() = controller.dismissSuggestion()
 
     fun consumeMessage() = controller.consumeMessage()

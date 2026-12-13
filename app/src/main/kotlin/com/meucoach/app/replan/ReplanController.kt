@@ -307,8 +307,8 @@ class ReplanController(
         if (move.fromDate !in weekStart..weekEnd || move.toDate !in weekStart..weekEnd) {
             return "Só é possível mover dentro da mesma semana."
         }
-        if (!move.fromDate.isAfter(today) || !move.toDate.isAfter(today)) {
-            return "Só é possível mover treinos futuros desta semana."
+        if (!move.fromDate.isAfter(today) || move.toDate.isBefore(today)) {
+            return "Só é possível mover treinos futuros para hoje ou para outro dia futuro desta semana."
         }
         // Exact duration comes from the stored week; the controller only knows
         // the availability fit. The replanner validates the same minutes.
@@ -369,11 +369,16 @@ class ReplanController(
                         pending = null
                         store.clear(today)
                         reloadVersionAndChange(today)
+                        val anticipation = suggestion.suggestion.intent.sessionMove?.toDate == today
                         mutableState.update {
                             it.copy(
                                 isApplying = false,
                                 suggestion = null,
-                                message = "Semana ajustada. O que já passou e o treino de hoje não mudaram.",
+                                message = if (anticipation) {
+                                    "Treino antecipado para hoje. O dia de origem virou descanso."
+                                } else {
+                                    "Semana ajustada. O que já passou e o treino de hoje não mudaram."
+                                },
                             )
                         }
                     }
@@ -477,6 +482,54 @@ class ReplanController(
                     it.copy(
                         isUndoing = false,
                         message = "Não foi possível desfazer agora. Tente de novo em instantes.",
+                    )
+                }
+            }
+        }
+    }
+
+    /**
+     * Cancels the latest anticipation to today (ADR 0086). It is a new
+     * append-only revision and is only valid before today is completed.
+     */
+    fun cancelAnticipation() {
+        val current = mutableState.value
+        if (current.isApplying || current.isUndoing) return
+        mutableState.update { it.copy(isUndoing = true) }
+        scope.launch {
+            val today = timeProvider.currentDate()
+            val weekStart = today.weekStart()
+            try {
+                when (val result = operations.undoAnticipation(weekStart, today, current.planVersion)) {
+                    is UndoReplanResult.Applied -> {
+                        reloadVersionAndChange(today)
+                        mutableState.update {
+                            it.copy(
+                                isUndoing = false,
+                                suggestion = null,
+                                message = "Antecipação cancelada. O treino voltou para o dia original.",
+                            )
+                        }
+                    }
+
+                    is UndoReplanResult.Stale -> {
+                        reloadVersionAndChange(today)
+                        mutableState.update { it.copy(isUndoing = false, message = result.message) }
+                    }
+
+                    is UndoReplanResult.Rejected -> {
+                        reloadVersionAndChange(today)
+                        mutableState.update { it.copy(isUndoing = false, message = result.message) }
+                    }
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                android.util.Log.d("Replan", "cancel anticipation failed: ${error.message}")
+                mutableState.update {
+                    it.copy(
+                        isUndoing = false,
+                        message = "Não foi possível cancelar a antecipação agora. Tente de novo em instantes.",
                     )
                 }
             }
@@ -662,6 +715,7 @@ class ReplanController(
         val revision = plans.getLatestRevision(weekStart) ?: return false
         return revision.toVersion == version &&
             revision.trigger != TrainingPlanRepository.UNDO_TRIGGER &&
+            revision.trigger != TrainingPlanRepository.ANTICIPATION_TRIGGER &&
             revision.trigger != PlanUpgrade.ENGINE_UPGRADE_TRIGGER &&
             revision.trigger != ReplanTrigger.DATA_READY.name
     }
