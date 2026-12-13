@@ -681,7 +681,7 @@ Sem migração.
 
 ### N-06 — Esteira: modalidade declarada, inclinação e calibração modal (backlog, aguardando auditoria)
 
-**Status:** registrado em 11/12/2026 a partir de `docs/AUDITORIA_ESTEIRA.md`; auditoria independente concluída no mesmo dia (APROVADO COM RESSALVAS, correções na v0.2) e **ADR 0085 aceito em 11/12/2026** (`docs/adr/0085-treadmill-modality.md`). Implementação F1–F4 pendente; nenhum código antes das fatias.
+**Status:** registrado em 11/12/2026 a partir de `docs/AUDITORIA_ESTEIRA.md`; auditoria independente concluída no mesmo dia (APROVADO COM RESSALVAS, correções na v0.2) e **ADR 0085 aceito em 11/12/2026** (`docs/adr/0085-treadmill-modality.md`). **F1–F4 implementadas em 11/12/2026** e verificadas no S24U em 13/12/2026 (modalidade/rota, card, recordes por modalidade, comparação e IA local); F5 (`ExerciseSession` do Health Connect) segue no ciclo 2, junto de N-05/FR-007.
 
 - A auditoria mapeou: sem campo de inclinação no modelo e sem NGP no motor (doc §6.2 promete), dica de qualidade ambígua (5–10% e 1% na mesma frase), sem declaração/correção de modalidade pós-import, dedup quebrando com sport divergente entre formatos e equivalência esteira≡rua implícita em calibração/PRs/prova.
 - Fatias propostas na auditoria: F0 decisão de ciência (regra de equivalência em `SPORTS_SCIENCE.md`), F1 modelo com proveniência/inclinação, F2 parsers+dedup, F3 UI de declaração/correção, F4 domínio (carga/calibração/comparação/PRs), F5 `ExerciseSession` do Health Connect (junto de N-05/FR-007).

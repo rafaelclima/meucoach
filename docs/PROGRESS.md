@@ -1,6 +1,35 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 11/12/2026 (ADR 0085 F4 completa; emenda de rota GPS implementada — parsers derivam OUTDOOR por evidência de rota e o detalhe cura legados UNKNOWN; build novo aguarda `./install.sh` do usuário para conferência no S24U)
+**Atualizado:** 13/12/2026 (verificação no S24U: build nova confirmada com F4 da esteira, cura de rota e IA local gerando análise no aparelho)
+
+## Sessão 2026-12-13 — Verificação no S24U: F4 da esteira, cura de rota e IA local
+
+**Objetivo:** o usuário instalou a build nova e pediu conferência via adb no S24U (sem `./install.sh` desta máquina).
+
+### Concluído
+
+- **Build instalada = código do HEAD:** o APK do aparelho contém as strings de `b3dcb6b7` (UX do card) e a cura de rota de `77ed8bbe` funcionou numa atividade `UNKNOWN` de 08/12 (virou `OUTDOOR/PARSER` ao abrir); o único commit posterior é docs (`ed59af5e`). Room em `user_version=28`. Sem crash nem ANR no período.
+- **Rota GPS (emenda):** TCX de 11/12 abriu com "Informado pelo arquivo do relógio", "Rua" selecionada e a consequência "O ritmo da rua calibra e disputa os recordes de rua"; Salvar desabilitado explicado por "Nada mudou para salvar.".
+- **Esteira (F3):** corrida de 10/12 mostra "Corrigido por você", a consequência da esteira, inclinação `0,5` com vírgula e `%`, o hint "Opcional: a inclinação média, se você souber." e o mesmo feedback de salvar.
+- **F4.6:** planejado × executado da esteira sob prescrição por RPE lê só a duração ("Tudo dentro do planejado"), sem veredito de ritmo contra a faixa outdoor.
+- **F4.3:** "Seus melhores trechos" mostra "Melhor ritmo na rua" e "Melhor ritmo na esteira" separados, com a nota de que `UNKNOWN` não entra nas marcas de ritmo.
+- **IA local (L5):** o Coach abriu em "No aparelho · Gemma 4 E2B"; a análise da corrida de 11/12 foi gerada localmente (`transport=local`, `gemma4-e2b-it`, GPU, 15,2 s, 30 tok/s, contexto 1238/4096) e exibiu a procedência "No aparelho · Gemma 4 E2B".
+- **Cura de legado:** 08/12 (`UNKNOWN` com rota) curada ao abrir; declarações `USER` (2 rua, 2 esteira) intactas.
+
+### Observações
+
+- A micro-dose de taper (14/12, `STRIDES_ONLY`, 25 min) segue **sem** dica de esteira e sem `R-PLAN-08`/`EV-ELY-2007`, como o status do ADR registra ("micro-dose sem dica") e o teste `taper micro-dose stays off the treadmill hint` fixa. O §2.4 e `SPORTS_SCIENCE.md` §8.9 dizem "fica em RPE", o que aceita a leitura de manter a dica de RPE (inclinação 5–10%, esforço 8) — hoje não há dica nenhuma. Sem mudança de código; decidir se o texto pede emenda de redação.
+- `uiautomator dump` falha no aparelho ("null root node"); a inspeção foi por screenshot + toques.
+
+### Pendente
+
+- Exercitar especificamente GPX de rua (as duas atividades com rota eram TCX), a dica de esteira em qualidade fora do taper e a oferta de prova em esteira (F4.4).
+- Nenhum defeito de código encontrado nesta verificação.
+
+### Próximo
+
+1. Usuário decide sobre a redação da micro-dose (sem dica vs. dica de RPE).
+2. Seguir para a próxima fatia do roadmap.
 
 ## Sessão 2026-12-11 — Emenda ADR 0085: rota GPS dispensa a pergunta de modalidade
 
