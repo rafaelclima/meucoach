@@ -134,6 +134,91 @@ class MoveSessionSheetTest {
     }
 
     @Test
+    fun `today is available when it has no trainable session`() {
+        val plan = planOf(
+            session(friday, WorkoutType.EASY, 30),
+        )
+
+        assertThat(
+            moveDestinationReason(
+                toDate = wednesday,
+                originDurationMin = 30,
+                originDay = DayOfWeek.FRIDAY,
+                plan = plan,
+                availabilityMinutes = availability,
+                eventDates = emptySet(),
+                today = wednesday,
+            ),
+        ).isNull()
+    }
+
+    @Test
+    fun `today with a trainable session is refused`() {
+        val plan = planOf(
+            session(wednesday, WorkoutType.EASY, 40, "Rodagem"),
+            session(friday, WorkoutType.QUALITY, 30, "Tempo"),
+        )
+
+        assertThat(
+            moveDestinationReason(
+                toDate = wednesday,
+                originDurationMin = 30,
+                originDay = DayOfWeek.FRIDAY,
+                plan = plan,
+                availabilityMinutes = availability,
+                eventDates = emptySet(),
+                today = wednesday,
+            ),
+        ).isEqualTo("hoje já tem treino")
+    }
+
+    @Test
+    fun `preview of an anticipation names today and the rest day`() {
+        val lines = movePreviewLines(
+            fromDate = friday,
+            originTitle = "Tempo",
+            originDurationMin = 40,
+            toDate = wednesday,
+            destinationTitle = null,
+            destinationDurationMin = null,
+            today = wednesday,
+        )
+
+        assertThat(lines).hasSize(3)
+        assertThat(lines[0]).contains("Sexta").contains("Tempo 40 min").contains("descanso")
+        assertThat(lines[1]).contains("Hoje").contains("descanso").contains("Tempo 40 min")
+        assertThat(lines[2]).contains("treino não realizado")
+    }
+
+    @Test
+    fun `sheet offers today when it is empty and submits the move`() {
+        val plan = planOf(
+            session(friday, WorkoutType.QUALITY, 30, "Tempo"),
+        )
+        var submitted: Pair<LocalDate, Int?>? = null
+        compose.setContent {
+            McTheme {
+                MoveSessionSheet(
+                    plan = plan,
+                    fromDate = friday,
+                    availabilityMinutes = availability,
+                    today = today,
+                    eventDates = emptySet(),
+                    onDismiss = {},
+                    onSubmit = { toDate, targetMinutes -> submitted = toDate to targetMinutes },
+                )
+            }
+        }
+
+        compose.onNodeWithTag("move-session-dest-$wednesday").performScrollTo().assertIsEnabled()
+        compose.onNodeWithTag("move-session-dest-$wednesday").performClick()
+        compose.onNodeWithTag("move-session-preview").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("move-session-apply").performScrollTo().performClick()
+
+        assertThat(submitted).isEqualTo(wednesday to null)
+    }
+
+    @Test
     fun `sheet selects an outside day and submits the same minutes`() {
         val plan = planOf(
             session(wednesday, WorkoutType.QUALITY, 40, "Tempo"),

@@ -227,6 +227,57 @@ class TodayReplanTest {
     }
 
     @Test
+    fun `plan card exposes a persistent cancel for an anticipation`() {
+        var cancelled = false
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                TodayScreen(
+                    onDemoAction = {},
+                    state = demoTodayUiState(today).copy(plan = planWithFuture()),
+                    replan = ReplanUiState(
+                        planVersion = 2,
+                        canCancelAnticipation = true,
+                    ),
+                    onReplanCancelAnticipation = { cancelled = true },
+                )
+            }
+        }
+
+        compose.onNodeWithTag("today-list")
+            .performScrollToNode(hasText("Cancelar antecipação"))
+        compose.onNodeWithTag("plan-cancel-anticipation").performClick()
+
+        assertThat(cancelled).isTrue()
+    }
+
+    @Test
+    fun `cancels an anticipation from the message card`() {
+        var cancelled = false
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                TodayScreen(
+                    onDemoAction = {},
+                    state = demoTodayUiState(today).copy(plan = planWithFuture()),
+                    replan = ReplanUiState(
+                        planVersion = 2,
+                        message = "Treino antecipado para hoje. O dia de origem virou descanso.",
+                        canCancelAnticipation = true,
+                    ),
+                    onReplanConsumeMessage = {},
+                    onReplanCancelAnticipation = { cancelled = true },
+                )
+            }
+        }
+
+        compose.onNodeWithTag("today-list")
+            .performScrollToNode(hasText("Treino antecipado para hoje. O dia de origem virou descanso."))
+        compose.onNodeWithTag("replan-message-card").assertIsDisplayed()
+        compose.onNodeWithTag("replan-cancel-anticipation").performScrollTo().performClick()
+
+        assertThat(cancelled).isTrue()
+    }
+
+    @Test
     fun `suppressing can be cancelled without side effects`() {
         var suppressed = false
         compose.setContent {

@@ -102,6 +102,28 @@ class ReplanCopyTest {
         assertThat(ui.body).doesNotContain("motor")
     }
 
+    @Test
+    fun `anticipation to today has its own headline and consequence`() {
+        val today = LocalDate.of(2026, 11, 4)
+        val ui = suggestion(
+            trigger = ReplanTrigger.USER_REQUEST,
+            causes = listOf(ReplanCause.DAY_MOVED),
+            intent = ReplanIntent(
+                sessionMove = com.meucoach.core.domain.replan.SessionMove(
+                    fromDate = LocalDate.of(2026, 11, 7),
+                    toDate = today,
+                ),
+            ),
+        ).toUi(emptyList(), today)
+
+        assertThat(ui.headline).isEqualTo("Antecipar o treino para hoje?")
+        assertThat(ui.body)
+            .contains("dia de origem vira descanso")
+            .contains("treino não realizado")
+            .doesNotContain("motor")
+        assertThat(ui.requestNote).contains("antecipar").contains("hoje").contains("mesmo tempo")
+    }
+
     private fun suggestion(trigger: ReplanTrigger, causes: List<ReplanCause>, intent: ReplanIntent = ReplanIntent()) =
         ReplanSuggestion(
             weekStart = LocalDate.of(2026, 11, 2),

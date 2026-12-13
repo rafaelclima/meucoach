@@ -113,6 +113,7 @@ fun ProfileScreen(
         onReplanDecline = replanViewModel::decline,
         onReplanSuppress = replanViewModel::suppress,
         onReplanConsumeMessage = replanViewModel::consumeMessage,
+        onReplanCancelAnticipation = replanViewModel::cancelAnticipation,
         onLevelAccept = levelGraduationViewModel::accept,
         onLevelDecline = levelGraduationViewModel::decline,
         onLevelSuppress = levelGraduationViewModel::suppress,
@@ -142,6 +143,7 @@ internal fun ProfileContent(
     onReplanDecline: () -> Unit = {},
     onReplanSuppress: () -> Unit = {},
     onReplanConsumeMessage: () -> Unit = {},
+    onReplanCancelAnticipation: () -> Unit = {},
     levelGraduation: LevelGraduationUiState = LevelGraduationUiState(),
     onLevelAccept: () -> Unit = {},
     onLevelDecline: () -> Unit = {},
@@ -210,6 +212,7 @@ internal fun ProfileContent(
                 onReplanDecline = onReplanDecline,
                 onReplanSuppress = onReplanSuppress,
                 onReplanConsumeMessage = onReplanConsumeMessage,
+                onReplanCancelAnticipation = onReplanCancelAnticipation,
                 onLevelAccept = onLevelAccept,
                 onLevelDecline = onLevelDecline,
                 onLevelSuppress = onLevelSuppress,
@@ -271,6 +274,7 @@ private fun ProfileDetails(
     onReplanDecline: () -> Unit,
     onReplanSuppress: () -> Unit,
     onReplanConsumeMessage: () -> Unit,
+    onReplanCancelAnticipation: () -> Unit,
     levelGraduation: LevelGraduationUiState,
     onLevelAccept: () -> Unit,
     onLevelDecline: () -> Unit,
@@ -336,6 +340,9 @@ private fun ProfileDetails(
                     ReplanMessageCard(
                         message = message,
                         onDismiss = onReplanConsumeMessage,
+                        canCancelAnticipation = replan.canCancelAnticipation,
+                        isUndoing = replan.isUndoing,
+                        onCancelAnticipation = onReplanCancelAnticipation,
                     )
                 }
             }

@@ -894,6 +894,7 @@ fun TodayRoute(
         onReplanDecline = replanViewModel::decline,
         onReplanSuppress = replanViewModel::suppress,
         onReplanConsumeMessage = replanViewModel::consumeMessage,
+        onReplanCancelAnticipation = replanViewModel::cancelAnticipation,
     )
 }
 

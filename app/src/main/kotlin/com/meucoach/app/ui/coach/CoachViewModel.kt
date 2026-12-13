@@ -1082,6 +1082,8 @@ class CoachViewModel @Inject constructor(
 
     fun undoReplan() = replanController.undo()
 
+    fun cancelAnticipation() = replanController.cancelAnticipation()
+
     fun consumeReplanMessage() = replanController.consumeMessage()
 
     /** Memory failure must never break the tab: the engine copy stays on screen. */

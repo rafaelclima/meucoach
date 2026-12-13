@@ -1,6 +1,29 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 13/12/2026 (ADR 0086 F0+F1+F2 completas: domínio, persistência e app; falta F3 de UI/copy/goldens; verificação no S24U da build anterior mantida abaixo)
+**Atualizado:** 13/12/2026 (ADR 0086 F0–F3 completas: domínio, persistência, app e UI/copy/goldens; falta validação no S24U; verificação da build anterior mantida abaixo)
+
+## Sessão 2026-12-13 — ADR 0086 F3: UI, copy e cancelamento da antecipação
+
+**Objetivo:** tornar a antecipação visível e compreensível no Hoje, com consequência explícita e cancelamento acessível antes da conclusão.
+
+### Concluído
+
+- **`MoveSessionSheet`:** o destino **Hoje** entra na lista; motivo imediato “hoje já tem treino”/“já concluído ou encerrado”/“dia de prova” quando aplicável. A prévia usa “Hoje” e mostra o dia de origem virando descanso, com “se não fizer hoje, hoje conta como treino não realizado”.
+- **Copy da proposta:** `ReplanUi` passa a data corrente; `DAY_MOVED` com destino hoje ganha headline “Antecipar o treino para hoje?”, body com a consequência e request note “antecipar … para hoje”; demais movimentos seguem a copy antiga.
+- **Cancelamento:** `ReplanUiState.canCancelAnticipation` é carregado pelo controller quando a última revisão é `SESSION_ANTICIPATED` e a sessão de hoje ainda está `PLANNED`; `ReplanMessageCard` e o card do plano mostram “Cancelar antecipação” (48 dp, test tags `replan-cancel-anticipation`/`plan-cancel-anticipation`). Hoje, Perfil e Coach passam o callback.
+- **Testes:** `MoveSessionSheetTest` cobre Hoje disponível, Hoje com treino recusado, prévia e submissão; `ReplanCopyTest` cobre headline/body/request note; `TodayReplanTest` cobre o cancelamento no card do plano e na mensagem; `ReplanViewModelTest` confirma `canUndo` falso e `canCancelAnticipation` verdadeiro/falso após aceitar/cancelar.
+- **Goldens:** `move-session-dark/light` regravados e inspecionados (Hoje desabilitado com “hoje já tem treino” no cenário de fixture; Quinta-feira/Sábado/Domingo seguem); `:app:verifyRoborazziDebug --tests '*MoveSessionScreenshotTest*'` verde.
+- **Gates parciais:** `spotlessCheck`, `:app:detekt` e os testes focados verdes. O `verifyRoborazziDebug` completo ainda falha nos goldens antigos de `coach-run-analysis-*` e `TodayLoad*` narrow200, não tocados nesta fatia.
+
+### Pendente
+
+- **Validação no aparelho:** conferir “Mudar de dia” em uma sessão futura com Hoje vazio, a proposta de antecipação, o vínculo da corrida de hoje e o “Cancelar antecipação” no S24U.
+- **Goldens antigos:** `coach-run-analysis-*` e `TodayLoad*` narrow200 aguardam aval/regravação fora desta feature (já registrados como pendência de sessões anteriores).
+- **Fluxo explícito de vínculo:** a oferta usa as `activitySuggestions` existentes; se o produto quiser um CTA automático “Vincular a corrida de hoje” após aplicar, isso é uma fatia de UX separada.
+
+### Próximo
+
+1. Instalar e validar no S24U (`./install.sh` do usuário com token); depois fechar ROADMAP/TESTING e considerar a feature concluída.
 
 ## Sessão 2026-12-13 — ADR 0086 F2: app aceita antecipação, recomputa prescrição e expõe cancelamento
 
@@ -17,12 +40,12 @@
 
 ### Pendente
 
-- **F3:** ação no `MoveSessionSheet`/plano para hoje, copy “Sábado vira descanso; se não fizer hoje, hoje conta como treino não realizado”, botão de cancelamento, fluxo explícito de vínculo da corrida já importada e goldens.
+- ~~**F3:** ação no `MoveSessionSheet`/plano para hoje, copy “Sábado vira descanso; se não fizer hoje, hoje conta como treino não realizado”, botão de cancelamento, fluxo explícito de vínculo da corrida já importada e goldens.~~ — concluída na entrada acima (F3).
 - **Validação no aparelho** só depois de F3.
 
 ### Próximo
 
-1. F3 com UI/copy/goldens e o fluxo “mover primeiro, importar/vincular depois”.
+1. Validação no S24U da antecipação, do vínculo e do cancelamento.
 
 ## Sessão 2026-12-13 — ADR 0086 F1: persistência transacional e cancelamento da antecipação
 

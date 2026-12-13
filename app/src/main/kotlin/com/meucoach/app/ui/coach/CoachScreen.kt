@@ -145,6 +145,7 @@ fun CoachRoute(
         onReplanSuppress = { viewModel.suppressReplan() },
         onReplanUndo = { viewModel.undoReplan() },
         onReplanConsumeMessage = { viewModel.consumeReplanMessage() },
+        onReplanCancelAnticipation = { viewModel.cancelAnticipation() },
         onReplanDismiss = { viewModel.dismissReplanSuggestion() },
         onAnalyzeRun = { viewModel.analyzeOfferedRun() },
         onRetryRunAnalysis = { viewModel.retryRunAnalysis() },
@@ -186,6 +187,7 @@ fun CoachScreen(
     onReplanSuppress: () -> Unit = {},
     onReplanUndo: () -> Unit = {},
     onReplanConsumeMessage: () -> Unit = {},
+    onReplanCancelAnticipation: () -> Unit = {},
     onReplanDismiss: () -> Unit = {},
     onClearHistory: () -> Unit = {},
     onRetryHistory: () -> Unit = {},
@@ -414,8 +416,10 @@ fun CoachScreen(
                             message = message,
                             onDismiss = onReplanConsumeMessage,
                             canUndo = replan.canUndo,
+                            canCancelAnticipation = replan.canCancelAnticipation,
                             isUndoing = replan.isUndoing,
                             onUndo = onReplanUndo,
+                            onCancelAnticipation = onReplanCancelAnticipation,
                             onShowChanges = replan.lastChange?.let { { replanChangesOpen = true } },
                         )
                     }

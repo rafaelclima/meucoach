@@ -23,6 +23,8 @@ data class ReplanUiState(
     val lastChange: ReplanVersionChangeUi? = null,
     /** The latest revision can be reverted as a new version (ADR 0028). */
     val canUndo: Boolean = false,
+    /** The latest revision is an anticipation to today that can be cancelled (ADR 0086). */
+    val canCancelAnticipation: Boolean = false,
     val message: String? = null,
     /** Eligible lost sessions for the Coach picker; `null` keeps the picker closed. */
     val missedSessions: List<MissedSessionUi>? = null,
@@ -71,19 +73,20 @@ data class ReplanChangeUi(
     val nextTargetLabel: String? = null,
 )
 
-internal fun ReplanSuggestion.toUi(changes: List<ReplanChange>): ReplanSuggestionUi = ReplanSuggestionUi(
-    versionFrom = expectedVersion,
-    versionTo = expectedVersion + 1,
-    trigger = trigger,
-    causes = causes,
-    headline = headline(),
-    body = body(),
-    changes = changes.map { it.toUi() },
-    confidence = confidence,
-    requestNote = requestNote(),
-)
+internal fun ReplanSuggestion.toUi(changes: List<ReplanChange>, today: LocalDate? = null): ReplanSuggestionUi =
+    ReplanSuggestionUi(
+        versionFrom = expectedVersion,
+        versionTo = expectedVersion + 1,
+        trigger = trigger,
+        causes = causes,
+        headline = headline(today),
+        body = body(today),
+        changes = changes.map { it.toUi() },
+        confidence = confidence,
+        requestNote = requestNote(today),
+    )
 
-private fun ReplanSuggestion.requestNote(): String? {
+private fun ReplanSuggestion.requestNote(today: LocalDate?): String? {
     val missed = intent.requestedMissedDate
     return when {
         intent.temporaryAvailability.isNotEmpty() -> temporaryRequestNote()
@@ -92,7 +95,7 @@ private fun ReplanSuggestion.requestNote(): String? {
             "Você indicou o treino de ${formatWeekday(missed)} " +
                 "(${formatDate(missed)}) como perdido."
 
-        intent.sessionMove != null -> moveRequestNote()
+        intent.sessionMove != null -> moveRequestNote(today)
 
         else -> null
     }
@@ -117,14 +120,19 @@ private fun ReplanSuggestion.temporaryRequestNote(): String {
     return "Você indicou: $detail."
 }
 
-private fun ReplanSuggestion.moveRequestNote(): String {
+private fun ReplanSuggestion.moveRequestNote(today: LocalDate?): String {
     val move = requireNotNull(intent.sessionMove) { "Move note requires a session move" }
-    return "Você pediu para mover o treino de " +
-        "${formatWeekday(move.fromDate)} (${formatDate(move.fromDate)}) para " +
-        "${formatWeekday(move.toDate)} (${formatDate(move.toDate)}) com o mesmo tempo."
+    return if (today != null && move.toDate == today) {
+        "Você pediu para antecipar o treino de " +
+            "${formatWeekday(move.fromDate)} (${formatDate(move.fromDate)}) para hoje, com o mesmo tempo."
+    } else {
+        "Você pediu para mover o treino de " +
+            "${formatWeekday(move.fromDate)} (${formatDate(move.fromDate)}) para " +
+            "${formatWeekday(move.toDate)} (${formatDate(move.toDate)}) com o mesmo tempo."
+    }
 }
 
-private fun ReplanSuggestion.headline(): String = when {
+private fun ReplanSuggestion.headline(today: LocalDate?): String = when {
     intent.temporaryAvailability.isNotEmpty() -> "Cabe no tempo que você tem?"
 
     intent.requestedMissedDate != null -> "Ajustar o resto da semana?"
@@ -133,6 +141,10 @@ private fun ReplanSuggestion.headline(): String = when {
         "Deixar o app escolher esta semana?"
 
     causes == listOf(ReplanCause.DAY_PREFERENCE_CHANGED) -> "Ajustar os dias desta semana?"
+
+    causes == listOf(ReplanCause.DAY_MOVED) &&
+        today != null &&
+        intent.sessionMove?.toDate == today -> "Antecipar o treino para hoje?"
 
     causes == listOf(ReplanCause.DAY_MOVED) -> "Mover o treino de dia?"
 
@@ -155,7 +167,7 @@ private fun ReplanSuggestion.headline(): String = when {
     else -> "Sua disponibilidade mudou"
 }
 
-private fun ReplanSuggestion.body(): String = when {
+private fun ReplanSuggestion.body(today: LocalDate?): String = when {
     intent.temporaryAvailability.isNotEmpty() ->
         "Só os próximos dias mudam para caber na sua disponibilidade temporária, " +
             "sem repor carga e sem mexer no que já passou."
@@ -170,6 +182,12 @@ private fun ReplanSuggestion.body(): String = when {
     causes == listOf(ReplanCause.DAY_PREFERENCE_CHANGED) ->
         "As próximas semanas já usam sua preferência. Posso reorganizar só os próximos dias desta, " +
             "sem aumentar a carga e sem mexer no que já passou."
+
+    causes == listOf(ReplanCause.DAY_MOVED) &&
+        today != null &&
+        intent.sessionMove?.toDate == today ->
+        "O treino vai para hoje com o mesmo tempo. O dia de origem vira descanso; " +
+            "se você não fizer hoje, hoje conta como treino não realizado."
 
     causes == listOf(ReplanCause.DAY_MOVED) ->
         "O treino vai para o novo dia com o mesmo tempo, sem aumentar a carga e sem mexer no que já passou."

@@ -37,6 +37,7 @@ import com.meucoach.core.designsystem.component.McPrimaryButton
 import com.meucoach.core.designsystem.component.McTextButton
 import com.meucoach.core.designsystem.theme.McTextStyles
 import com.meucoach.core.designsystem.theme.McTheme
+import com.meucoach.core.domain.prescription.PlannedSession
 import com.meucoach.core.domain.prescription.SessionStatus
 import com.meucoach.core.domain.prescription.WeeklyPlan
 import com.meucoach.core.domain.prescription.WorkoutType
@@ -60,28 +61,50 @@ internal fun moveDestinationReason(
     plan: WeeklyPlan,
     availabilityMinutes: Map<DayOfWeek, Int>,
     eventDates: Set<LocalDate>,
+    today: LocalDate? = null,
 ): String? {
     val destination = plan.sessions.firstOrNull { it.date == toDate }
     val available = availabilityMinutes[toDate.dayOfWeek]
     val destDuration = destination?.takeIf { it.type != WorkoutType.REST }?.durationMin
     val originAvailable = availabilityMinutes[originDay]
-    return when {
-        toDate in eventDates -> "dia de prova"
+    return fixedDestinationReason(toDate, destination, today, eventDates)
+        ?: availabilityReason(originDurationMin, available, originAvailable, destination, destDuration)
+}
 
-        destination != null && destination.status != SessionStatus.PLANNED -> "já concluído ou encerrado"
+private fun fixedDestinationReason(
+    toDate: LocalDate,
+    destination: PlannedSession?,
+    today: LocalDate?,
+    eventDates: Set<LocalDate>,
+): String? = when {
+    toDate in eventDates -> "dia de prova"
 
-        originDurationMin == null -> "sem duração para mover"
+    destination != null && destination.status != SessionStatus.PLANNED -> "já concluído ou encerrado"
 
-        available != null && available < originDurationMin -> "tem $available min; precisa de $originDurationMin"
+    today != null && toDate == today && destination != null && destination.type != WorkoutType.REST ->
+        "hoje já tem treino"
 
-        destination != null && destination.type != WorkoutType.REST && destDuration == null ->
-            "sem duração para mover"
+    else -> null
+}
 
-        destination != null && destination.type != WorkoutType.REST && originAvailable != null &&
-            (destDuration ?: 0) > originAvailable -> "não cabe na origem"
+private fun availabilityReason(
+    originDurationMin: Int?,
+    available: Int?,
+    originAvailable: Int?,
+    destination: PlannedSession?,
+    destDuration: Int?,
+): String? = when {
+    originDurationMin == null -> "sem duração para mover"
 
-        else -> null
-    }
+    available != null && available < originDurationMin -> "tem $available min; precisa de $originDurationMin"
+
+    destination != null && destination.type != WorkoutType.REST && destDuration == null ->
+        "sem duração para mover"
+
+    destination != null && destination.type != WorkoutType.REST && originAvailable != null &&
+        (destDuration ?: 0) > originAvailable -> "não cabe na origem"
+
+    else -> null
 }
 
 internal fun movePreviewLines(
@@ -91,10 +114,11 @@ internal fun movePreviewLines(
     toDate: LocalDate?,
     destinationTitle: String?,
     destinationDurationMin: Int?,
+    today: LocalDate? = null,
 ): List<String> {
     if (toDate == null) return emptyList()
-    val fromDay = moveOriginLabel(fromDate).replaceFirstChar { it.uppercaseChar() }
-    val toDay = moveOriginLabel(toDate).replaceFirstChar { it.uppercaseChar() }
+    val fromDay = dayLabel(fromDate, today).replaceFirstChar { it.uppercaseChar() }
+    val toDay = dayLabel(toDate, today).replaceFirstChar { it.uppercaseChar() }
     val movedPart = if (originDurationMin != null) {
         "${originTitle ?: "Treino"} $originDurationMin min"
     } else {
@@ -110,11 +134,17 @@ internal fun movePreviewLines(
     } else {
         "descanso"
     }
-    return listOf(
-        "$fromDay: $movedPart → $originReceives",
-        "$toDay: $destCurrent → $movedPart",
-    )
+    return buildList {
+        add("$fromDay: $movedPart → $originReceives")
+        add("$toDay: $destCurrent → $movedPart")
+        if (today != null && toDate == today) {
+            add("O dia de origem vira descanso; se não fizer hoje, hoje conta como treino não realizado.")
+        }
+    }
 }
+
+private fun dayLabel(date: LocalDate, today: LocalDate?): String =
+    if (today != null && date == today) "Hoje" else moveOriginLabel(date)
 
 /**
  * Sheet to move one future session to another day of the same week (R-PLAN-13).
@@ -141,7 +171,7 @@ fun MoveSessionSheet(
 
     val dates = remember(plan, today) {
         (0L..6L).map { plan.weekStart.plusDays(it) }
-            .filter { it.isAfter(today) && it != fromDate }
+            .filter { !it.isBefore(today) && it != fromDate }
     }
     val isRaceWeek = remember(plan) {
         "R-PLAN-05" in plan.ruleIds || "R-PLAN-10" in plan.ruleIds
@@ -206,14 +236,16 @@ fun MoveSessionSheet(
                     plan = plan,
                     availabilityMinutes = availabilityMinutes,
                     eventDates = eventDates,
+                    today = today,
                 )
                 val enabled = reason == null && origin != null
                 val isSelected = selected == date
                 val dayMinutes = availabilityMinutes[date.dayOfWeek]
+                val dayName = dayLabel(date, today)
                 val topLine = if (dayMinutes != null) {
-                    "${fullDayLabel(date.dayOfWeek)} · $dayMinutes min livres"
+                    "${dayName.replaceFirstChar { it.uppercaseChar() }} · $dayMinutes min livres"
                 } else {
-                    "${fullDayLabel(date.dayOfWeek)} · fora da rotina"
+                    "${dayName.replaceFirstChar { it.uppercaseChar() }} · fora da rotina"
                 }
                 val bottomLine = when {
                     dest == null || dest.type == WorkoutType.REST ->
@@ -285,6 +317,7 @@ fun MoveSessionSheet(
                     toDate = selected,
                     destinationTitle = dest?.takeIf { it.type != WorkoutType.REST }?.title,
                     destinationDurationMin = dest?.takeIf { it.type != WorkoutType.REST }?.durationMin,
+                    today = today,
                 )
             } else {
                 emptyList()
@@ -339,6 +372,7 @@ fun MoveSessionSheet(
                             plan = plan,
                             availabilityMinutes = availabilityMinutes,
                             eventDates = eventDates,
+                            today = today,
                         )
                         if (reason != null) {
                             error = "Esse dia não pode receber o treino: $reason."

@@ -346,6 +346,7 @@ class ReplanViewModelTest {
         }
         assertThat(applied.planVersion).isEqualTo(2)
         assertThat(applied.canUndo).isFalse()
+        assertThat(applied.canCancelAnticipation).isTrue()
         assertThat(plans.getWeek(REPLAN_WEEK_START)?.sessions?.any { it.date == REPLAN_TODAY }).isTrue()
         assertThat(plans.getWeek(REPLAN_WEEK_START)?.sessions?.any { it.date == saturday }).isFalse()
 
@@ -354,6 +355,7 @@ class ReplanViewModelTest {
             viewModel.uiState.first { !it.isUndoing && it.message?.contains("Antecipação cancelada") == true }
         }
         assertThat(cancelled.planVersion).isEqualTo(3)
+        assertThat(cancelled.canCancelAnticipation).isFalse()
         assertThat(plans.getWeek(REPLAN_WEEK_START)?.sessions?.any { it.date == REPLAN_TODAY }).isFalse()
         assertThat(plans.getWeek(REPLAN_WEEK_START)?.sessions?.any { it.date == saturday }).isTrue()
     }

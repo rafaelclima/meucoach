@@ -4,19 +4,15 @@ import com.meucoach.app.application.ApplyReplanRequest
 import com.meucoach.app.application.ApplyReplanResult
 import com.meucoach.app.application.EvaluateReplanResult
 import com.meucoach.app.application.UndoReplanResult
-import com.meucoach.app.application.diffFuturePlannedSessions
 import com.meucoach.app.time.TimeProvider
 import com.meucoach.app.time.weekStart
 import com.meucoach.app.ui.replan.LessTimeChange
 import com.meucoach.app.ui.replan.LessTimeDayUi
 import com.meucoach.app.ui.replan.MissedSessionUi
 import com.meucoach.app.ui.replan.ReplanUiState
-import com.meucoach.app.ui.replan.ReplanVersionChangeUi
 import com.meucoach.app.ui.replan.toUi
 import com.meucoach.core.data.repository.ProfileRepository
 import com.meucoach.core.data.repository.TrainingPlanRepository
-import com.meucoach.core.domain.prescription.SessionStatus
-import com.meucoach.core.domain.replan.PlanUpgrade
 import com.meucoach.core.domain.replan.ReplanIntent
 import com.meucoach.core.domain.replan.ReplanTrigger
 import com.meucoach.core.domain.replan.SessionMove
@@ -54,6 +50,7 @@ class ReplanController(
 
     private var pending: EvaluateReplanResult.Suggestion? = null
     private val queue = ReplanRequestQueue()
+    private val history = ReplanHistoryReader(plans)
 
     /** Called when a screen becomes visible; never surfaces an explicit-only message. */
     fun refresh() = runEvaluation(explicit = false)
@@ -386,7 +383,7 @@ class ReplanController(
                     is ApplyReplanResult.Stale -> {
                         pending = null
                         reloadVersionAndChange(today)
-                        presentStale(result)
+                        presentStale(result, today)
                     }
 
                     is ApplyReplanResult.Rejected -> mutableState.update {
@@ -540,14 +537,14 @@ class ReplanController(
         mutableState.update { it.copy(message = null) }
     }
 
-    private suspend fun presentStale(result: ApplyReplanResult.Stale) {
+    private suspend fun presentStale(result: ApplyReplanResult.Stale, today: LocalDate) {
         when (val fresh = result.reevaluated) {
             is EvaluateReplanResult.Suggestion -> {
                 pending = fresh
                 mutableState.update {
                     it.copy(
                         isApplying = false,
-                        suggestion = fresh.suggestion.toUi(fresh.diff),
+                        suggestion = fresh.suggestion.toUi(fresh.diff, today),
                         message = "Os dados mudaram enquanto você decidia. " +
                             "Atualizei a sugestão; confira o que mudou.",
                     )
@@ -581,8 +578,9 @@ class ReplanController(
         surfaceNoChange: Boolean,
     ) {
         val version = plans.getWeekRecord(today.weekStart())?.version ?: 1
-        val lastChange = loadLastChange(today)
-        val canUndo = loadCanUndo(today, version)
+        val lastChange = history.lastChange(today)
+        val canUndo = history.canUndo(today, version)
+        val canCancelAnticipation = history.canCancelAnticipation(today, version)
         when (result) {
             is EvaluateReplanResult.Suggestion -> {
                 val key = ReplanSuggestionStore.suggestionKey(result.suggestion)
@@ -600,9 +598,10 @@ class ReplanController(
                     it.copy(
                         isLoading = false,
                         planVersion = result.suggestion.expectedVersion,
-                        suggestion = if (blocked) null else result.suggestion.toUi(result.diff),
+                        suggestion = if (blocked) null else result.suggestion.toUi(result.diff, today),
                         lastChange = lastChange,
                         canUndo = canUndo,
+                        canCancelAnticipation = canCancelAnticipation,
                         message = null,
                     )
                 }
@@ -617,6 +616,7 @@ class ReplanController(
                         suggestion = null,
                         lastChange = lastChange,
                         canUndo = canUndo,
+                        canCancelAnticipation = canCancelAnticipation,
                         message = if (explicit || surfaceNoChange) result.reason else null,
                     )
                 }
@@ -631,6 +631,7 @@ class ReplanController(
                         suggestion = null,
                         lastChange = lastChange,
                         canUndo = canUndo,
+                        canCancelAnticipation = canCancelAnticipation,
                         message = if (explicit) result.reason else null,
                     )
                 }
@@ -675,48 +676,17 @@ class ReplanController(
     private suspend fun reloadVersionAndChange(today: LocalDate) {
         val record = runCatching { plans.getWeekRecord(today.weekStart()) }.getOrNull()
         val version = record?.version ?: mutableState.value.planVersion
-        val lastChange = runCatching { loadLastChange(today) }.getOrNull()
+        val lastChange = runCatching { history.lastChange(today) }.getOrNull()
             ?: mutableState.value.lastChange
-        val canUndo = runCatching { loadCanUndo(today, version) }.getOrDefault(false)
+        val canUndo = runCatching { history.canUndo(today, version) }.getOrDefault(false)
+        val canCancelAnticipation = runCatching { history.canCancelAnticipation(today, version) }.getOrDefault(false)
         mutableState.update {
-            it.copy(planVersion = version, lastChange = lastChange, canUndo = canUndo)
-        }
-    }
-
-    private suspend fun loadLastChange(today: LocalDate): ReplanVersionChangeUi? {
-        val weekStart = today.weekStart()
-        val record = plans.getWeekRecord(weekStart)?.takeIf { it.version > 1 } ?: return null
-        val revision = plans.getLatestRevision(weekStart) ?: return null
-        val current = plans.getWeek(weekStart) ?: return null
-        val changes = diffFuturePlannedSessions(
-            before = revision.replacedSessions.filter { it.date.isAfter(today) },
-            after = current.sessions.filter {
-                it.date.isAfter(today) && it.status == SessionStatus.PLANNED
-            },
-        )
-        return changes.takeIf { it.isNotEmpty() }?.let {
-            ReplanVersionChangeUi(
-                fromVersion = revision.fromVersion,
-                toVersion = revision.toVersion,
-                reason = revision.reason,
-                changes = it.map { change -> change.toUi() },
+            it.copy(
+                planVersion = version,
+                lastChange = lastChange,
+                canUndo = canUndo,
+                canCancelAnticipation = canCancelAnticipation,
             )
         }
-    }
-
-    /**
-     * Only the latest accepted revision is undoable, and a system-applied
-     * revision is not: reverting its sessions while the row keeps the new
-     * engine/data marker would leave stale content that the opening path no
-     * longer revisits.
-     */
-    private suspend fun loadCanUndo(today: LocalDate, version: Int): Boolean {
-        val weekStart = today.weekStart()
-        val revision = plans.getLatestRevision(weekStart) ?: return false
-        return revision.toVersion == version &&
-            revision.trigger != TrainingPlanRepository.UNDO_TRIGGER &&
-            revision.trigger != TrainingPlanRepository.ANTICIPATION_TRIGGER &&
-            revision.trigger != PlanUpgrade.ENGINE_UPGRADE_TRIGGER &&
-            revision.trigger != ReplanTrigger.DATA_READY.name
     }
 }

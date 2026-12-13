@@ -220,8 +220,10 @@ fun ReplanMessageCard(
     message: String,
     onDismiss: () -> Unit,
     canUndo: Boolean = false,
+    canCancelAnticipation: Boolean = false,
     isUndoing: Boolean = false,
     onUndo: (() -> Unit)? = null,
+    onCancelAnticipation: (() -> Unit)? = null,
     onShowChanges: (() -> Unit)? = null,
 ) {
     val colors = McTheme.colors
@@ -249,24 +251,36 @@ fun ReplanMessageCard(
                 modifier = Modifier.heightIn(min = 48.dp).testTag("replan-dismiss-message"),
             )
         }
-        if ((canUndo && onUndo != null) || onShowChanges != null) {
+        val cancel = onCancelAnticipation?.takeIf { canCancelAnticipation }
+        val undo = onUndo?.takeIf { canUndo }
+        val changes = onShowChanges
+        if (cancel != null || undo != null || changes != null) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (canUndo && onUndo != null) {
+                if (cancel != null) {
+                    McTextButton(
+                        text = if (isUndoing) "Cancelando…" else "Cancelar antecipação",
+                        onClick = cancel,
+                        trailingArrow = false,
+                        enabled = !isUndoing,
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("replan-cancel-anticipation"),
+                    )
+                }
+                if (undo != null) {
                     McTextButton(
                         text = if (isUndoing) "Desfazendo…" else "Desfazer",
-                        onClick = onUndo,
+                        onClick = undo,
                         trailingArrow = false,
                         enabled = !isUndoing,
                         modifier = Modifier.heightIn(min = 48.dp).testTag("replan-undo"),
                     )
                 }
-                if (onShowChanges != null) {
+                if (changes != null) {
                     McTextButton(
                         text = "Ver o que mudou",
-                        onClick = onShowChanges,
+                        onClick = changes,
                         trailingArrow = true,
                         contentColor = colors.textSecondary,
                         modifier = Modifier.heightIn(min = 48.dp).testTag("replan-show-changes"),

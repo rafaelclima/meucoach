@@ -143,6 +143,7 @@ fun TodayScreen(
     onReplanDecline: () -> Unit = {},
     onReplanSuppress: () -> Unit = {},
     onReplanConsumeMessage: () -> Unit = {},
+    onReplanCancelAnticipation: () -> Unit = {},
 ) {
     val today = state.today
     var swapOpen by remember { mutableStateOf(false) }
@@ -289,6 +290,7 @@ fun TodayScreen(
                     onAdjustDays = { dayPrefOpen = true },
                     onMoveRequest = { moveFrom = it },
                     onShowChanges = { changesOpen = true },
+                    onCancelAnticipation = onReplanCancelAnticipation,
                     cycleOverview = state.cycleOverview,
                     onCycleClick = { cycleOpen = true },
                 )
@@ -308,6 +310,10 @@ fun TodayScreen(
                         ReplanMessageCard(
                             message = message,
                             onDismiss = onReplanConsumeMessage,
+                            canCancelAnticipation = replan.canCancelAnticipation,
+                            isUndoing = replan.isUndoing,
+                            onCancelAnticipation = onReplanCancelAnticipation,
+                            onShowChanges = replan.lastChange?.let { { changesOpen = true } },
                         )
                     }
                 }
@@ -1797,6 +1803,7 @@ private fun PlanWeekCard(
     onAdjustDays: () -> Unit = {},
     onMoveRequest: (LocalDate) -> Unit = {},
     onShowChanges: () -> Unit,
+    onCancelAnticipation: () -> Unit = {},
     cycleOverview: com.meucoach.core.domain.cycle.CycleOverview? = null,
     onCycleClick: () -> Unit = {},
 ) {
@@ -2165,6 +2172,16 @@ private fun PlanWeekCard(
             contentColor = colors.textSecondary,
             modifier = Modifier.heightIn(min = 48.dp).testTag("plan-explanation-link"),
         )
+        if (replan.canCancelAnticipation) {
+            McTextButton(
+                text = if (replan.isUndoing) "Cancelando…" else "Cancelar antecipação",
+                onClick = onCancelAnticipation,
+                trailingArrow = false,
+                enabled = !replan.isUndoing,
+                contentColor = colors.textSecondary,
+                modifier = Modifier.heightIn(min = 48.dp).testTag("plan-cancel-anticipation"),
+            )
+        }
         if (replan.lastChange != null) {
             McTextButton(
                 text = "Ver o que mudou",
