@@ -17,6 +17,12 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT_DIR"
 
 PKG="com.meucoach.app"
+# Local Coach models are downloadable data, not athlete data: they stay out of
+# the backup and survive the restore (PRD_IA_LOCAL §6.5). Backing them up
+# streamed 584 MB–2.5 GB over `run-as`+gzip with no progress, which looked like
+# a hang. Paths are relative to the app data dir used by `run-as`.
+LOCAL_MODEL_DIR="files/coach/models"
+RESTORE_KEEP_DIR=".restore-keep"
 COACH_PROXY_URL="${COACH_PROXY_URL:-https://meucoach-api.hojeafestaenossa.site}"
 COACH_LOCAL_ROUTING="${COACH_LOCAL_ROUTING:-true}"
 INSTAGRAM_APP_ID="${INSTAGRAM_APP_ID:-}"
@@ -48,10 +54,11 @@ Opções:
   --export-key ARQUIVO  Exporta o debug keystore ativo para ARQUIVO (fora do repo).
   --import-key ARQUIVO  Importa o debug keystore de ARQUIVO (preserva o atual em .bak).
   --keystore-info       Mostra caminho e SHA-256 do debug keystore ativo.
-  --backup [ARQUIVO]    Faz backup dos dados do app (databases/shared_prefs/files)
-                        para ARQUIVO (padrão: ~/meucoach-backup-<timestamp>.tgz)
-                        e sai.
-  --restore ARQUIVO     Restaura os dados do app a partir de ARQUIVO e sai.
+  --backup [ARQUIVO]    Faz backup dos dados do app (databases/shared_prefs/files,
+                        exceto os modelos locais do Coach) para ARQUIVO
+                        (padrão: ~/meucoach-backup-<timestamp>.tgz) e sai.
+  --restore ARQUIVO     Restaura os dados do app a partir de ARQUIVO e sai;
+                        os modelos locais do Coach instalados são preservados.
   --backup-file ARQUIVO Define o arquivo de backup usado no fluxo de instalação.
   -y, --yes             Assume "sim" nas confirmações (inclusive desinstalação).
   --help, -h            Mostra esta ajuda.
@@ -191,7 +198,8 @@ do_backup() {
     mkdir -p "$(dirname "$dest")"
     tmp="$(mktemp "${dest}.part.XXXXXX")"
     "$ADB_BIN" shell am force-stop "$PKG" </dev/null >/dev/null 2>&1 || true
-    if ! "$ADB_BIN" exec-out run-as "$PKG" tar -czf - databases shared_prefs files > "$tmp"; then
+    if ! "$ADB_BIN" exec-out run-as "$PKG" tar -czf - --exclude="$LOCAL_MODEL_DIR" \
+        databases shared_prefs files </dev/null > "$tmp"; then
         rm -f "$tmp"
         echo "Falha ao gerar backup." >&2
         return 1
@@ -205,8 +213,24 @@ do_backup() {
     echo "Backup salvo em: $dest"
 }
 
+# Puts the parked local models back after a restore. They are excluded from
+# the backup, so files/ gets wiped and the models must be moved aside first.
+move_back_local_models() {
+    if "$ADB_BIN" shell run-as "$PKG" test -d "$RESTORE_KEEP_DIR/models" </dev/null >/dev/null 2>&1; then
+        "$ADB_BIN" shell run-as "$PKG" rm -r -f "$LOCAL_MODEL_DIR" </dev/null >/dev/null 2>&1 || true
+        if ! "$ADB_BIN" shell run-as "$PKG" mkdir -p "${LOCAL_MODEL_DIR%/*}" </dev/null >/dev/null 2>&1; then
+            return 1
+        fi
+        if ! "$ADB_BIN" shell run-as "$PKG" mv "$RESTORE_KEEP_DIR/models" "$LOCAL_MODEL_DIR" \
+            </dev/null >/dev/null 2>&1; then
+            return 1
+        fi
+    fi
+    "$ADB_BIN" shell run-as "$PKG" rmdir "$RESTORE_KEEP_DIR" </dev/null >/dev/null 2>&1 || true
+}
+
 do_restore() {
-    local src="$1"
+    local src="$1" kept_models=0
     if [[ ! -f "$src" ]]; then
         echo "Arquivo de backup não encontrado: $src" >&2
         return 1
@@ -224,15 +248,48 @@ do_restore() {
         return 1
     fi
     "$ADB_BIN" shell am force-stop "$PKG" </dev/null >/dev/null 2>&1 || true
+    # A previous restore may have died after parking the models; put them back
+    # before touching anything, so the only copy is never deleted.
+    if ! move_back_local_models; then
+        echo "Falha ao recuperar o modelo local; restore abortado sem apagar dados." >&2
+        "$ADB_BIN" shell rm -f /data/local/tmp/meucoach-restore.tgz </dev/null 2>&1 || true
+        return 1
+    fi
+    "$ADB_BIN" shell run-as "$PKG" rm -r -f "$RESTORE_KEEP_DIR" </dev/null >/dev/null 2>&1 || true
+    if ! "$ADB_BIN" shell run-as "$PKG" mkdir -p "$RESTORE_KEEP_DIR" </dev/null >/dev/null 2>&1; then
+        echo "Falha ao preparar o restore no aparelho." >&2
+        "$ADB_BIN" shell rm -f /data/local/tmp/meucoach-restore.tgz </dev/null 2>&1 || true
+        return 1
+    fi
+    if "$ADB_BIN" shell run-as "$PKG" test -d "$LOCAL_MODEL_DIR" </dev/null >/dev/null 2>&1; then
+        if ! "$ADB_BIN" shell run-as "$PKG" mv "$LOCAL_MODEL_DIR" "$RESTORE_KEEP_DIR/models" \
+            </dev/null >/dev/null 2>&1; then
+            echo "Falha ao preservar o modelo local; restore abortado sem apagar dados." >&2
+            "$ADB_BIN" shell rm -f /data/local/tmp/meucoach-restore.tgz </dev/null 2>&1 || true
+            return 1
+        fi
+        kept_models=1
+    fi
     "$ADB_BIN" shell run-as "$PKG" rm -r -f databases shared_prefs files </dev/null >/dev/null 2>&1 || true
     if ! "$ADB_BIN" shell run-as "$PKG" tar -xzf /data/local/tmp/meucoach-restore.tgz </dev/null; then
+        if ! move_back_local_models; then
+            echo "O modelo local ficou em $RESTORE_KEEP_DIR/models; baixe-o de novo no app." >&2
+        fi
         "$ADB_BIN" shell rm -f /data/local/tmp/meucoach-restore.tgz </dev/null 2>&1 || true
         echo "Falha ao extrair backup." >&2
+        return 1
+    fi
+    if ! move_back_local_models; then
+        echo "Dados restaurados, mas o modelo local ficou em $RESTORE_KEEP_DIR/models." >&2
+        "$ADB_BIN" shell rm -f /data/local/tmp/meucoach-restore.tgz </dev/null 2>&1 || true
         return 1
     fi
     "$ADB_BIN" shell rm -f /data/local/tmp/meucoach-restore.tgz </dev/null 2>&1 || true
     "$ADB_BIN" shell am force-stop "$PKG" </dev/null >/dev/null 2>&1 || true
     echo "Dados restaurados a partir de: $src"
+    if [[ "$kept_models" == "1" ]]; then
+        echo "Modelo local do Coach preservado."
+    fi
 }
 
 run_gradle() {
@@ -548,6 +605,8 @@ echo "Para preservar os dados, use o MESMO debug keystore nas duas máquinas:"
 echo "  1. Na máquina que fez a última instalação: ./install.sh --export-key ~/meucoach-debug.keystore"
 echo "  2. Nesta máquina:                          ./install.sh --import-key ~/meucoach-debug.keystore"
 echo
+echo "O backup preserva seus dados, mas não os modelos locais do Coach:"
+echo "a desinstalação os remove e será preciso baixá-los de novo no app."
 if ! confirm "Continuar mesmo assim (backup, desinstalação e restauração)?"; then
     echo "Abortado; nada foi alterado no aparelho." >&2
     exit 1

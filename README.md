@@ -72,7 +72,7 @@ Com duas máquinas de desenvolvimento, use o **mesmo debug keystore** nas duas p
 ./install.sh --import-key ~/meucoach-debug.keystore
 ```
 
-`./install.sh --keystore-info` mostra caminho e SHA-256 para conferir. Se as assinaturas ainda diferirem (primeira execução antes da sincronização), o script oferece backup via `run-as` + desinstalação + restauração; `--backup`/`--restore` fazem esses passos manualmente.
+`./install.sh --keystore-info` mostra caminho e SHA-256 para conferir. Se as assinaturas ainda diferirem (primeira execução antes da sincronização), o script oferece backup via `run-as` + desinstalação + restauração; `--backup`/`--restore` fazem esses passos manualmente. O backup exclui os modelos locais do Coach (`files/coach/models`, até 2,5 GB cada, baixáveis de novo); num `--restore` eles são preservados, mas o fluxo de desinstalação os remove e será preciso baixá-los de novo.
 
 ## Estrutura
 

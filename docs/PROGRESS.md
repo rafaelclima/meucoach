@@ -1,6 +1,28 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 13/12/2026 (ADR 0086 F0–F3 completas: domínio, persistência, app e UI/copy/goldens; falta validação no S24U; verificação da build anterior mantida abaixo)
+**Atualizado:** 13/12/2026 (ADR 0086 F0–F3 completas: domínio, persistência, app e UI/copy/goldens; falta validação no S24U; verificação da build anterior mantida abaixo; `install.sh --backup/--restore` sem os modelos locais do Coach)
+
+## Sessão 2026-12-13 — install.sh: backup/restore sem os modelos locais do Coach
+
+**Objetivo:** explicar e corrigir o `--backup` que parecia travado no S24U.
+
+### Concluído
+
+- **Causa:** `do_backup` compactava `files` inteiro via `adb exec-out ... tar -czf -`; com os modelos locais instalados (2,9 GB), o fluxo gzip+adb rodava a ~9 MB/s, sem progresso, por 5–10 min. `PRD_IA_LOCAL §6.5` já define o modelo como dado baixável fora do backup.
+- **Backup:** `--exclude=files/coach/models` no tar; com os dados atuais o backup caiu de ~2,9 GB/5–10 min para **7,8 MB/1,3 s**, mantendo databases, shared_prefs e o restante de files.
+- **Restore:** os modelos são movidos para `.restore-keep/models` antes da limpeza de `files` e devolvidos depois; um restore interrompido recupera o diretório estacionado antes de apagar qualquer coisa. Backups antigos com modelos são substituídos pelos modelos já instalados.
+- **Fluxo de assinatura incompatível:** a confirmação avisa que o `adb uninstall` remove os modelos e eles precisam ser baixados de novo.
+- **Docs:** ajuda do `install.sh` e `README.md`.
+
+### Validação
+
+- `bash -n install.sh`, `--help` e `--backup` real no S24U (`tar -tzf`: 0 entradas de modelo; 6 de databases, 19 de shared_prefs, 51 de files).
+- Round-trip `--restore` real no S24U: SHA-256 de `databases/*` e `shared_prefs/*` idêntico antes/depois; tamanho/mtime e sidecars dos dois modelos idênticos; `.restore-keep` removido; app abre a frio em 367 ms sem FATAL.
+- Sequência de mover/limpar/devolver exercitada antes num `cache/restore-test` descartável.
+
+### Pendente
+
+- Nenhum para o script. Em um novo mismatch de assinatura, o uninstall remove os modelos (aviso explícito na confirmação) e eles devem ser baixados de novo.
 
 ## Sessão 2026-12-13 — ADR 0086 F3: UI, copy e cancelamento da antecipação
 
