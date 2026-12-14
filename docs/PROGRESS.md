@@ -1,6 +1,51 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 13/12/2026 (ADR 0086 F0–F3 completas: domínio, persistência, app e UI/copy/goldens; falta validação no S24U; verificação da build anterior mantida abaixo; `install.sh --backup/--restore` sem os modelos locais do Coach)
+**Atualizado:** 14/12/2026 (reconciliação pós-auditoria/re-auditoria do iniciante sem vestível: análise v1.1, ADR 0087 proposto, fatiamento Fase A→B decidido como proposta; nenhum código; validação S24U do ADR 0086 pendente; `install.sh --backup/--restore` sem os modelos locais do Coach)
+
+## Sessão 2026-12-14 — Reconciliação: auditoria + re-auditoria do iniciante sem vestível (docs-only)
+
+**Objetivo:** seguir as recomendações da re-auditoria (`docs/REAUDITORIA_AUDITORIA_ANALISE_INICIANTE_SEM_VESTIVEL.md`): reconciliar a análise, redigir o ADR 0087 com as correções e decidir o fatiamento — sem código antes do aceite.
+
+### Concluído
+
+- **Análise v1.1 reconciliada** (`docs/ANALISE_INICIANTE_SEM_VESTIVEL.md`): F-04 (MANUAL alimenta sRPE; copy do app corrigida na proposta), F-05 (`objectiveDataState` pode ser `KNOWN` em caso misto; `NO_HISTORY`→teto), escada §8.2 **recomputada** (correndo monotônico, total ≤35, semana 0 fora das 12, formatura aos 25 min, transição 8→9 declarada, saltos justificados vs E-01/E-06), split MODERATE/LIMITED **abandonado** em favor de exceção explícita ao §3, `R-EVID-01` rebaixada para média-alta, `R-PLAN-03` com ponte 25→45, F-12 com fonte `strings.xml:96`, F-09 com 38 dp/âncora, divergência IMC registrada, DOC-02 vencido.
+- **ADR 0087 proposto** (`docs/adr/0087-start-to-run-no-wearable.md`): exceção §3, fase Começo, `R-PLAN-14`, `GUIDED` + `runningSec` com projeção própria (Fase B), guards nas 3 superfícies + `NO_PLAN`, prova como data-alvo, triagem/calor/copy, fatiamento **Fase A (piloto manual, sem migração Room) → Fase B (GUIDED + Room v29)**. Substitui o desenho `guided_sessions` do `PLANO_CICLO_2` (O-2). **Aguarda aceite do usuário 0; nenhum código antes do aceite.**
+- **`docs/DECISIONS.md`:** entrada 0087 como proposto.
+- **Fatiamento decidido (proposta):** Fase A primeiro (template walk-run + mínimo 15 + escada por adesão + copy + gate calibração + triagem + guards + distribuição) → piloto 4 semanas → Fase B. Alternativa F0–F5 antes do piloto preterida (custo/risco; re-auditoria M-9).
+
+### Pendente (aceite do usuário 0)
+
+- Aceitar/recusar/ajustar o ADR 0087 (incluindo exceção ao §3, formatura aos 25 min, Fase A sem migração, prova como data-alvo, triagem e critério de parada do piloto).
+- Confirmar canal de distribuição do piloto (mesmo debug keystore fora do repo ou APK assinado) antes da Fase A.
+
+### Próximo
+
+1. Usuário 0 aceita o ADR 0087 (ou pede ajustes).
+2. Sessão de implantação (ver prompt em `docs/PROMPT_IMPLANTACAO_FASE_A_COMECO.md`): Fase A sem código de motor antes dos testes; TDD; `check`/`spotlessCheck` verdes.
+
+## Sessão 2026-12-13 — Análise: iniciante sem vestível (docs-only)
+
+**Objetivo:** analisar como o MeuCoach pode servir um usuário que está começando a correr sem relógio/vestível, sem trair o motor determinístico, a hierarquia de evidência e o local-first; entregar documentação auditável e um prompt para auditoria independente.
+
+### Concluído
+
+- **`docs/ANALISE_INICIANTE_SEM_VESTIVEL.md`:** análise completa com 12 achados verificáveis (`F-01..F-12`), 13 evidências externas (`E-01..E-13`), 14 recomendações (`R-01..R-14`), desenho da fase “Começo” (10–12 semanas, caminhada-corrida, tempo + conversa/RPE), proposta de schema v29, sessão guiada `GUIDED`, roadmap F0–F7, piloto de 4 semanas, riscos e decisões abertas.
+- **Achado central:** o app já funciona sem wearable para check-in, RPE e carga subjetiva, mas o plano assume corrida contínua (sem caminhada-corrida, mínimo de 20 min, longão de 45 min), o `MANUAL` não vira volume e a progressão/qualidade exigem `objectiveDataState == KNOWN`; `GUIDED` é contrato e `CompleteSession` o recusa. Sem uma regra específica, o iniciante sem FC/pace fica em manutenção eterna.
+- **Proposta científica:** fase “Começo” + `R-START-01..04`, `R-PLAN-14`, `R-CAL-04`, `R-EVID-01`; separar o princípio de progressão por tempo (`MODERATE`, ACSM) da escada específica (`LIMITED`, convenção), para não violar a política do `SPORTS_SCIENCE` §3 sem uma exceção explícita.
+- **`docs/PROMPT_AUDITORIA_INICIANTE_SEM_VESTIVEL.md`:** prompt autocontido para outra sessão do OpenCode confrontar os achados, as citações e as recomendações, com o mesmo acesso a código/web/Context7.
+- **Nenhum código alterado.** Nenhum dado real de saúde usado. A análise foi feita no commit `788d6344`; `README.md`/`install.sh` tinham mudanças não commitadas e não foram analisados.
+
+### Pendente
+
+- **Decisões do usuário 0:** escopo da primeira entrega (plano + manual vs. plano + guiado), objetivo do irmão (consistência/30 min vs. 5K), GPS agora ou depois, `MANUAL` continuar só adesão, tipo de FGS (`health` + `ACTIVITY_RECOGNITION` vs. `specialUse`), triagem de segurança e modelo de estágio.
+- **Auditoria independente:** rodar o prompt em outra sessão e reconciliar o relatório.
+- **ADR 0087:** só criar depois da auditoria/decisão; não foi criado para não presumir aprovação.
+
+### Próximo
+
+1. Revisar a análise e o prompt com o usuário; escolher as decisões D-01..D-10.
+2. Rodar a auditoria independente.
+3. Se aprovado, iniciar F0/F1 (ADR 0087 + `TrainingStage`/onboarding) antes do piloto com o irmão.
 
 ## Sessão 2026-12-13 — install.sh: backup/restore sem os modelos locais do Coach
 
