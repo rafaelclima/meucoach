@@ -216,7 +216,7 @@ data class WorkoutStructure(
         val target = block.target?.let(::targetPhrase)
         return when (block.kind) {
             BlockKind.STRIDES ->
-                "Faça ${repetitions ?: 1} × ${durationLabel(work)} rápidos e relaxados$recovery."
+                "Faça ${repetitions ?: 1} × ${durationLabel(work)} rápidos e soltos, sem tensão$recovery."
 
             BlockKind.RACE_PACE ->
                 "Faça ${repetitions ?: 1} × ${durationLabel(work)} no " +

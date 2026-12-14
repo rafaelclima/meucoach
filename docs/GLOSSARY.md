@@ -55,7 +55,7 @@ sem o nome canônico antes.
 |---|---|---|---|
 | Sessão leve | **Corrida leve** (lista compacta) / **Rodagem** (com descrição visível) | “Base aeróbica conversável; sem treino forte neste dia.” | “Fácil*” |
 | Sessão longa | **Longão** | “Longão em ritmo fácil; a duração vem do piso e da disponibilidade.” | — |
-| Estímulo neuromuscular | **Acelerações curtas** | “Rápido e relaxado, com recuperação completa.” | “Strides” |
+| Estímulo neuromuscular | **Acelerações curtas** | “Rápido e solto, sem tensão; recuperação completa.” | “Strides” |
 | Sessão de intensidade | **Treino forte** | “Ritmo forte sustentado com aquecimento e volta à calma.” | **qualidade** |
 | Variação de ritmo | **Fartlek** | “Variação por esforço percebido, sem ritmo fixo.” | — |
 | Treino em repetições | **Intervalado** | “Repetições fortes com recuperação leve entre elas.” | “VO2max”, “trote” |

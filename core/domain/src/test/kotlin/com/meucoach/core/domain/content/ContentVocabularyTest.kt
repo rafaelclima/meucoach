@@ -698,7 +698,7 @@ class ContentVocabularyTest {
                 workSec = 20,
                 recoverySec = 60,
                 target = "RPE 8",
-                note = "Rápido e relaxado; recuperação completa.",
+                note = "Rápido e solto, sem tensão; recuperação completa.",
             ),
         ),
         cooldownMin = 9,

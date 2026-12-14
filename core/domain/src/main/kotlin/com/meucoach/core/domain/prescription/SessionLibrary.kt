@@ -285,7 +285,7 @@ object SessionLibrary {
         blurb = "Acelerações curtas no fim da corrida leve — não é o treino forte da semana.",
         ruleIds = listOf(RULE_ID),
         evidenceIds = listOf("EV-SEILER-2010", "EV-DANIELS-2014"),
-        structure = stridesStructure(note = "Rápido e relaxado; recuperação completa."),
+        structure = stridesStructure(note = "Rápido e solto, sem tensão; recuperação completa."),
     )
 
     private fun introFartlek(): SessionTemplate = SessionTemplate(

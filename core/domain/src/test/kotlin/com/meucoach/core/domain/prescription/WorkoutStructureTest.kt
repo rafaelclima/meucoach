@@ -320,6 +320,30 @@ class WorkoutStructureTest {
     }
 
     @Test
+    fun `strides steps use the fast and loose cue`() {
+        val structure = WorkoutStructure(
+            warmupMin = 8,
+            blocks = listOf(
+                WorkoutBlock(
+                    kind = BlockKind.STRIDES,
+                    repetitions = 6,
+                    workSec = 20,
+                    recoverySec = 60,
+                    target = "RPE 8",
+                ),
+            ),
+            cooldownMin = 9,
+            totalMin = 25,
+        )
+
+        assertThat(structure.steps()).containsExactly(
+            "Aqueça 8 min em ritmo leve.",
+            "Faça 6 × 20 s rápidos e soltos, sem tensão, com 1 min de recuperação após cada um.",
+            "Termine com 9 min em ritmo leve.",
+        )
+    }
+
+    @Test
     fun `structure can describe an easy session with strides`() {
         val session = PlannedSession(
             date = LocalDate.of(2026, 11, 16),

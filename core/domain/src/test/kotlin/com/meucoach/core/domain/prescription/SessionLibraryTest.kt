@@ -60,6 +60,18 @@ class SessionLibraryTest {
     }
 
     @Test
+    fun `strides note uses the fast and loose cue`() {
+        val strides = SessionLibrary.easyTemplates(MesoPhase.BASE, Experience.BEGINNER)
+            .first { it.role == SessionRole.STRIDES }
+
+        val note = requireNotNull(strides.structure?.blocks?.single()?.note) {
+            "Strides must carry a block note"
+        }
+        assertThat(note).isEqualTo("Rápido e solto, sem tensão; recuperação completa.")
+        assertThat(note).doesNotContain("relaxad")
+    }
+
+    @Test
     fun `build gives two qualities with distinct kinds to intermediate and advanced`() {
         val intermediate = SessionLibrary.qualityRotation(
             phase = MesoPhase.BUILD,

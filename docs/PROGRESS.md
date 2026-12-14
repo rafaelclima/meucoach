@@ -1,6 +1,24 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 14/12/2026 (Fase A do ADR 0087 implementada: Começo manual, sem Room v29; piloto definido; Coach Começo v4)
+**Atualizado:** 14/12/2026 (Fase A do ADR 0087 implementada: Começo manual, sem Room v29; piloto definido; Coach Começo v4; copy de acelerações ajustada)
+
+## Sessão 2026-12-14 — Copy de acelerações curtas: “rápido e solto”
+
+**Objetivo:** trocar o cue “rápido e relaxado” das acelerações curtas por linguagem menos ambígua para o corredor brasileiro.
+
+### Concluído
+
+- **Domínio:** `WorkoutStructure` passa a gerar “Faça 6 × 20 s rápidos e soltos, sem tensão, com 1 min de recuperação após cada um.”; `SessionLibrary` atualiza a nota do bloco para “Rápido e solto, sem tensão; recuperação completa.”. Título “Acelerações curtas”, regras, evidências e estrutura inalterados.
+- **Glossário:** blurb canônico de “Acelerações curtas” alinhado à nova copy.
+- **Testes:** regressão em `WorkoutStructureTest` e `SessionLibraryTest` para o novo cue; fixture de `ContentVocabularyTest` atualizada. Sem mudança de comportamento, schema ou dados.
+
+### Verificação
+
+- `./gradlew check spotlessCheck` verde; `./gradlew :app:assembleDebug` verde. Nenhum dado real no diff.
+
+### Próximo
+
+1. Reinstalar no aparelho para o Coach local passar a usar a nova copy nas próximas respostas.
 
 ## Sessão 2026-12-14 — Coach Começo (ADR 0087, A7)
 
