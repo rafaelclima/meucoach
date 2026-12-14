@@ -1,12 +1,13 @@
 # ANÁLISE — Iniciante sem vestível no MeuCoach
 
-- **Versão:** 1.1 (reconciliada pós-auditoria/re-auditoria)
-- **Data:** 14/12/2026 (v1.0 em 13/12/2026)
+- **Versão:** 1.2 (adendo §4.2: importação genérica de app de celular)
+- **Data:** 14/12/2026 (v1.1 reconciliada pós-auditoria/re-auditoria; v1.0 em 13/12/2026)
 - **Status:** proposta reconciliada; **nenhuma mudança de código foi feita**
 - **Commit analisado:** `788d6344` (`feat(plano): UI e cancelamento da antecipação para hoje (ADR 0086 F3)`)
 - **Árvore de trabalho:** `README.md` e `install.sh` tinham modificações não commitadas no momento da v1.0; elas **não** foram analisadas nem alteradas. Em 14/12/2026 essas modificações foram commitadas em `3b078636` (só `README.md`/`install.sh`/`docs/PROGRESS.md`; nenhum símbolo de F-01..F-12 muda). Ver DOC-02 reconciliado abaixo.
 - **Reconciliação:** incorpora `docs/AUDITORIA_ANALISE_INICIANTE_SEM_VESTIVEL.md` com as correções de `docs/REAUDITORIA_AUDITORIA_ANALISE_INICIANTE_SEM_VESTIVEL.md` (F-04/F-05 reescritos, escada §8.2 recomputada, F-12 com fonte vigente, F-09 com 38 dp/âncora, split MODERATE/LIMITED substituído por exceção explícita proposta ao §3, formatura 25 min contínuos, semana 0 fora das 12). O que não mudou continua valendo; onde a reconciliação corrige, o bloco "Reconciliação 14/12/2026" diz o que era e o que passa a valer.
 - **Autor:** agente de análise (DeepSeek V4.1 Flash) em OpenCode.
+- **Adendo 14/12/2026 (§4.2, E-14..E-16, R-15):** sub-perfil "corre com celular + app genérico" (ex. Strava). Achados F-13..F-15 auditáveis no mesmo padrão. Veredito: o arquivo genérico atual basta para o piloto; leitura de `ExerciseSession` fica para o F7/pós-piloto. **Nenhuma mudança na Fase A do ADR 0087.**
 - **Escopo:** usuário sem relógio/vestível que está começando a correr; produto, motor, dados, UX, ciência e roadmap.
 - **Fora de escopo:** implementação, teste em aparelho, dados reais de saúde, avaliação médica individual, promessa de resultado.
 
@@ -392,6 +393,65 @@ Se existir um `WorkoutStructure` de caminhada-corrida no caminho padrão do inic
 
 ---
 
+### 4.2 Adendo — importação pós-treino genérica de app de celular (sub-perfil do Começo)
+
+> **Escopo deste adendo (14/12/2026).** Usuário que corre com o celular no bolso/braço e registra em app genérico (Strava como exemplo, sem integração por app). Só **pós-treino**: trazer o treino já registrado para o MeuCoach. Sem gravação ao vivo, sem GPS próprio, sem OAuth/backend por aplicativo. Pergunta: o caminho genérico atual cobre esse usuário, e o que falta?
+
+### F-13 — Quem corre com celular + app genérico já tem caminho de arquivo, mas sem auto-sync e com fricção
+
+**Afirmação.** O app importa FIT/TCX/GPX via share intent (`SEND`/`SEND_MULTIPLE`) e file picker (`OpenMultipleDocuments`), com pipeline WorkManager (`ImportStaging` → `ImportWorker` → `StagedImportProcessor` → `ImportService` → oferta de vínculo). Não há leitura de `ExerciseSessionRecord` do Health Connect (só sono/RHR/HRV/SpO₂) nem polling/OAuth por app. Exportar do Strava exige o site, não o app móvel — "Export Original" (em geral FIT), "Export GPX", truque `/export_tcx` ou bulk ZIP — fricção real para iniciante só-celular, contornável via navegador em modo desktop.
+
+**Evidência.**
+- `app/src/main/AndroidManifest.xml:66-88` — intents `SEND`/`SEND_MULTIPLE` para fit/tcx/gpx/xml/octet-stream; `:5-8` permissões só `READ_SLEEP`/`READ_RESTING_HEART_RATE`/`READ_HRV`/`READ_OXYGEN_SATURATION`, sem `READ_EXERCISE`; `:17-22` remove `ACCESS_FINE/COARSE_LOCATION`.
+- `app/.../importer/ShareIntentReader.kt:8-31` (extrai `EXTRA_STREAM`/`ClipData`), `MainActivity.kt:60-67` (`handleShareIntent` → `ImportCoordinator.enqueue`), `ActivitiesScreen.kt:50-57,238` (picker `*/*`), `ImportCoordinator.kt:20-36`, `ImportStaging.kt:36-72` (limite 64 MB, anti path-traversal), `ImportWorker.kt:19-55`, `StagedImportProcessor.kt:24-73` (oferta de vínculo + auto-conclusão de prova).
+- `core/data/.../health/HealthConnectDailySource.kt:61-66,81-144` — só `SleepSession`/`RestingHR`/`HrvRmssd`/`OxygenSaturation`; nenhum `ExerciseSessionRecord`, rota, distância, pace ou FC de treino.
+- Strava Help Center (2026-09-14, E-15): export só no site; GPX vazio sem GPS; TCX só próprios com GPS.
+- `docs/DATA_MODEL.md:439` — `ExerciseSessionRecord` → `Activity` planejado (FR-007, ciclo 2).
+
+**Impacto.** O sub-perfil não está bloqueado: o arquivo entra e vira `Activity` com dedup (`ActivityDeduplicator`: tolerância de início/duração/distância, `RUNNING≈TREADMILL`, prioridade FIT>TCX>GPX>HC>MANUAL). Mas é manual por sessão, e o `OfferImportedRun` só sugere vínculo se a corrida for do dia local — importar com atraso exige vínculo manual no Hoje. Health Connect `ExerciseSession` segue como alternativa de baixo atrito (R-12/R-15), não pré-requisito do piloto.
+
+**Confiança.** Alta (código + docs + doc oficial do Strava; sem teste fim a fim com arquivo real do Strava neste aparelho).
+
+**Como falsificar.** `rg -n "ExerciseSessionRecord|READ_EXERCISE" core app --glob '*.kt'` deve retornar vazio (só docs); `rg -n "SEND_MULTIPLE|OpenMultipleDocuments" app/src/main` deve retornar os caminhos acima. Se o app já ler `ExerciseSession`, o achado cai.
+
+---
+
+### F-14 — Arquivo genérico de celular vira `OUTDOOR` ou `UNKNOWN`; `UNKNOWN` bloqueia Tier B e exige confirmação na prova
+
+**Afirmação.** A modalidade do parser segue: esteira explícita vence → outdoor explícito → rota real → `UNKNOWN`. GPX de app genérico sem marca de esteira e sem rota indoor cai em `UNKNOWN`; TCX idem (sem sub-sport). `UNKNOWN` não calibra Tier B (excluído e contado), não pré-preenche calibração de rua e nunca auto-conclui prova (vira oferta com confirmação do usuário). Há cura automática: `healModalityFromRoute` promove `UNKNOWN→OUTDOOR` quando há rota real (≥10 pontos, bbox ≥100 m, path ≥500 m e ≥50% da distância) — corrida de rua com GPS registrado no celular se autoclassifica ao abrir o detalhe.
+
+**Evidência.**
+- `core/model/.../ActivityModality.kt:36-48` (precedência), `:59-85,96-99` (`hasRealRoute`), `:106-107` (fonte `null` se `UNKNOWN`).
+- `core/domain/.../parser/gpx/GpxParser.kt:59,188-196` (default `RUNNING`; `type` decide; sem marca de esteira não afirma esteira), `core/domain/.../parser/tcx/TcxParser.kt:80` (sem sub-sport no TCX).
+- `core/data/.../repository/ActivityRepository.kt:343-388` (`updateModality(USER)` + `healModalityFromRoute`, só `UNKNOWN→OUTDOOR`, nunca afirma esteira).
+- `core/domain/.../calibration/CalibrationCalculator.kt:214-248` (só `OUTDOOR` conta no Tier B; excluídos de esteira/`UNKNOWN` contados), `CalibrationCandidateDetector.kt:51` (`!= OUTDOOR` → `null`).
+- `core/domain/.../race/RaceAutoCompletionRule.kt:115-123` (`OUTDOOR` elegível; esteira/`UNKNOWN` exigem confirmação).
+
+**Impacto.** Corrida de rua com GPS funciona sem toque manual. Esteira registrada no celular sem marca explícita, ou sessão sem GPS, pede declaração ("Rua/Esteira/Não sei") — fricção aceitável no Começo, onde calibração e prova estão bloqueadas de qualquer forma (R-08). Nenhum gate trata `UNKNOWN` como "ruim"; ausência é honesta.
+
+**Confiança.** Alta (código + testes de modalidade da F4 do ADR 0085).
+
+**Como falsificar.** Importar GPX de rua com rota e abrir o detalhe: deve mostrar rua curada; importar GPX curto sem rota: deve pedir modalidade no prompt e aparecer como excluído na calibração. Se `UNKNOWN` calibrar Tier B ou auto-concluir prova, o achado cai.
+
+---
+
+### F-15 — Duração de arquivo genérico é elapsed; em walk-run com pausas, isso infla a dose
+
+**Afirmação.** GPX/TCX sobem `movingTimeSec = null` (decisão ADR 0085); só o FIT traz moving timer separado. O motor usa `durationSec` total para carga/pace, e a projeção de volume usa `durationMin = sec/60` — pausas de semáforo, hidratação ou caminhada extra entram na dose. No Começo isso é tolerável (progressão por adesão ≥2/3 e RPE/talk test, sem pace; teto +6%/+10 min), mas a copy deve declarar tempo total ("elapsed") e a projeção GUIDED da Fase B deve usar `runningSec`, nunca elapsed.
+
+**Evidência.**
+- `core/domain/.../parser/fit/FitParser.kt:92-95` (moving só FIT), `core/domain/.../parser/tcx/TcxParser.kt:129`, `core/domain/.../parser/gpx/GpxParser.kt:74` (`null`); `GpxParser.kt:160-168` (pace sobre duração total).
+- `app/.../application/VolumeReferenceProjection.kt:27-59` (filtra `RUNNING`/`TREADMILL`, exclui `MANUAL`, `durationMin=sec/60`), `app/.../application/TrainingSignals.kt:40-81` (`LoadActivity` com `durationSec`).
+- E-16: o erro de GPS de celular (1–4%) não muda esta conclusão — em walk-run urbano com pausas, o viés de elapsed domina o erro de GPS.
+
+**Impacto.** Não bloqueia o piloto: a escada avança por sessões concluídas, não por minutos medidos. Vira requisito da Fase B: `runningSec` como base da projeção GUIDED (já previsto no ADR 0087 §2.4) e copy honesta no detalhe quando `movingTimeSec == null`.
+
+**Confiança.** Alta no mecanismo; média no tamanho do viés em campo (sem medição com o irmão).
+
+**Como falsificar.** Importar TCX/GPX com pausas longas e comparar `durationSec` vs soma dos laps em movimento: se `movingTimeSec` vier preenchido, ou se o motor passar a usar moving, o achado cai.
+
+---
+
 ### Achados menores de documentação
 
 **DOC-01 — Drift de versão do Room.** `README.md:12` diz “Room v17”; `core/data/.../MeuCoachDatabase.kt:95` diz `VERSION = 28`; `docs/ARCHITECTURE.md:297` diz “versão atual 28” e, na linha seguinte, “implementa `MeuCoachDatabase` v27”. É documentação, não código; o auditor deve tratar o código como fonte de verdade e atualizar a doc.
@@ -416,6 +476,9 @@ Se existir um `WorkoutStructure` de caminhada-corrida no caminho padrão do inic
 | F-10 | E-01, E-05, E-06 | R-10 | D-08 |
 | F-11 | — | R-12 | D-03 |
 | F-12 | E-03, E-04 | R-07 | — |
+| F-13 | E-15, DATA_MODEL FR-007 | R-15 | D-11 |
+| F-14 | E-11, E-16, ADR 0085 | R-15, R-08 | D-11 |
+| F-15 | E-16, ADR 0085 | R-15 | — |
 
 ---
 
@@ -438,6 +501,9 @@ Se existir um `WorkoutStructure` de caminhada-corrida no caminho padrão do inic
 | **E-11** | Estudos de GPS de celular: *J Sports Sci* 2015 (doi:10.1080/02640414.2014.994659); *Sensors* 2023 (PMC10007219) | Erro de distância de celular ~1–4%; aceitável para monitoramento, pior que relógio | Não é necessário para as primeiras 12 semanas; ambiente aberto | Sustenta GPS como fase 2, com confiança média |
 | **E-12** | Sono autorreportado: *Sleep Breath* 2021 (doi:10.1007/s11325-021-02542-6); CARDIA 2009 (PMC2785092) | Autorreporte superestima ~0,8–0,9 h e correlaciona pouco com actigrafia (r ~0,14–0,45) | Populações epidemiológicas; não é uma noite específica | Impede substituir sono objetivo por “horas dormidas” e fingir precisão; o check-in de qualidade é o dado honesto |
 | **E-13** | WHO/ACSM: ≥150 min/semana de atividade moderada | Meta de saúde de longo prazo; 3×30 min de caminhada-corrida é um começo, não a meta final | Diretriz populacional | Evita prometer que 90 min/semana já é “tudo” |
+| **E-14** | Android Developers — Health Connect workouts: `ExerciseSessionRecord` + `ExerciseRoute` (guias vigentes 2026; `connect-client` 1.1.0) | Sessão é o registro central (início/fim/tipo); rota GPS é campo da sessão, lida separadamente via `getExerciseRoute`; leitura de rota de terceiros exige interação do usuário (background retorna `ConsentRequired`); permissões `READ_EXERCISE` + `READ_EXERCISE_ROUTES` | API de leitura, não validação de precisão; escrita exige `WRITE_EXERCISE_ROUTE`; sem tipo "esteira" distinto (inferir por tipo/rota/título) | Sustenta R-12/R-15: ler treinos de outros apps sem GPS próprio, com consentimento explícito e sem FGS de localização |
+| **E-15** | Strava Help Center — export de dados (2026-09-14) | Export só no site, não no app: Original (em geral FIT), GPX, `/export_tcx` (só próprios com GPS), bulk ZIP; GPX vazio sem GPS | Doc de produto, rótulos podem mudar; fricção medida em passos, não em estudo | Sustenta F-13: arquivo genérico funciona mas exige navegador; reforça share intent + Health Connect como caminhos de menor atrito |
+| **E-16** | GNSS de celular em corrida: *Sensors* 2023 (PMC10007219); *J Sports Sci* 2015 (Motion X, ~2% distância); *JMTM* 2017 (Runkeeper +3,3% vs Garmin +0,3%); 2022 (MAPE GPS 2,3–9,7% distância) | Celulares erram distância ~1–4%, pior que relógio; viés pequeno em área aberta, maior em urbano; suficiente para monitoramento, insuficiente para pace preciso/Tier B/recordes | Amostras pequenas, protocolos heterogêneos, aparelhos variados; nenhum testou walk-run de iniciante | Estende E-11 e sustenta F-14/F-15: GPS de celular basta para o Começo tempo-only; não autoriza calibrar/provar por pace de celular |
 
 ### 5.1 O que a evidência **não** autoriza
 
@@ -447,6 +513,9 @@ Se existir um `WorkoutStructure` de caminhada-corrida no caminho padrão do inic
 - Dizer que sRPE é objective load (E-09).
 - Dizer que um app de C25K de 9 semanas é seguro para todos (E-03).
 - Dizer que o GPS de celular é preciso o suficiente para recordes (E-11).
+- Dizer que pace de celular autoriza calibração Tier B ou prova (E-16).
+- Dizer que duração elapsed de GPX/TCX equivale a tempo correndo em walk-run com pausas (F-15).
+- Dizer que ler `ExerciseSession` de terceiros dispensa permissão/consentimento explícito (E-14).
 - Dizer que sono autorreportado é sono medido (E-12).
 
 ### 5.2 Julgamentos de produto (não são evidência)
@@ -469,7 +538,7 @@ Se existir um `WorkoutStructure` de caminhada-corrida no caminho padrão do inic
 | Dados | Sem `trainingStage`; sem `startToRunWeek`; sem `talkTest`/`painScale` | Sem estado de fase, sem auditoria da progressão | `AthleteProfile`, `WeeklyPlan`, `session_executions` |
 | UX | Card/ briefing não têm estrutura de caminhada-corrida; RPE sem âncoras; Tendências/PMC sem modo “sem relógio” | O app parece quebrado ou incompleto | `TodayScreen`, `Trends`, `Health`, `Coach` |
 | Calibração | Tier C em 2 semanas + TT de 30 min | Risco de teste máximo precoce | `SPORTS_SCIENCE` §4.2, `PRODUCT.md:69` |
-| Interop | Sem `ExerciseSession`; arquivo é o único caminho de outro app | Atrito para quem usa Strava/Nike | `HealthConnectDailySource`, FR-007 |
+| Interop | Arquivo genérico funciona mas é manual; sem `ExerciseSession` (F-13..F-15) | Atrito para quem usa app de celular; modalidade `UNKNOWN` e duração elapsed exigem declaração e copy honesta | `HealthConnectDailySource`, `ShareIntentReader`, FR-007 |
 | Segurança | Sem triagem inicial; dor só no check-in; calor é copy | Iniciante pode correr por cima de dor | `SPORTS_SCIENCE` §9, `CompleteSession` |
 | Operação | Sem analytics/crash reporting; teste depende de relato | Difícil medir adesão/fricção em escala | `PRODUCT.md` §6.2 |
 
@@ -497,6 +566,7 @@ Se existir um `WorkoutStructure` de caminhada-corrida no caminho padrão do inic
 | **R-12** | Health Connect `ExerciseSession` como alternativa de baixo atrito | P2 | M | J | — | Lê corridas de outros apps; permissão `READ_EXERCISE`; sem GPS obrigatório |
 | **R-13** | Piloto de 4 semanas com o irmão | P0 | S | J | R-01–R-03, R-06 | ≥8/12 sessões, sem lesão, entende o plano, quer continuar |
 | **R-14** | ADR 0087 + atualização de docs/regras/testes | P0 | S | J | R-10 | Docs consistentes; regras/evidências catalogadas; nenhum código antes da aprovação |
+| **R-15** | Import genérico de app de celular como caminho secundário do Começo, sem mudar a Fase A | P1/P2 | M | J | R-12 | Arquivo segue valendo (share/picker); `ExerciseSession` entra no F7/pós-piloto com permissão explícita, mapeamento para `Activity` (fonte `HEALTH_CONNECT`, modalidade por tipo+rota+título) e dedup existente; copy declara elapsed quando `movingTimeSec == null`; sem OAuth/backend por app; nada antes do piloto decidir |
 
 ### 7.1 O que cada recomendação **não** resolve
 
@@ -505,6 +575,7 @@ Se existir um `WorkoutStructure` de caminhada-corrida no caminho padrão do inic
 - **R-05** sozinha: sem R-04, o tempo é manual/autodeclarado; a evidência é fraca.
 - **R-07** sozinha: melhora a percepção, mas não muda o motor.
 - **R-11/R-12** sozinhas: resolvem medição, não a fase de entrada; não são pré-requisito.
+- **R-15** sozinha: não cria volume comprovado no Começo — arquivo de outro app pode ser elapsed e `UNKNOWN`; depende de R-04/R-05 para virar progressão.
 
 ### 7.2 Alternativas consideradas
 
@@ -666,14 +737,14 @@ Room v29, migração aditiva, sem `fallbackToDestructiveMigration`:
 
 ### 8.9 O que não construir agora
 
-- GPS nativo, mapas, story com rota, recordes de pace.
+- GPS nativo, mapas, story com rota, recordes de pace. Leitura de `ExerciseSession` de terceiros também fica para o F7 (§4.2/R-15).
 - BLE/cinta de FC.
 - `ExerciseSession` do Health Connect (pode vir depois; é útil, mas não é o bloqueio).
 - Social, ranking, desafios, streaks.
 - Musculação, nutrição, emagrecimento.
 - Player guiado do TT de 30 min (só depois da formatura).
 - Novas dependências de áudio/gráfico.
-- **Melhorar o file picker como prioridade:** o arquivo não é o gargalo deste usuário. Se ele ganhar um relógio, o caminho de menor atrito é o share intent/Health Connect, não ensinar a exportar FIT/TCX/GPX.
+- **Melhorar o file picker como prioridade:** o arquivo não é o gargalo do Começo puro. Para o sub-perfil com celular (§4.2), o share intent/picker atual basta; o ganho maior pós-piloto é ler `ExerciseSession` (R-15), não ensinar exportação.
 
 A fase Começo é uma **porta de entrada**, não um produto paralelo: quando o usuário tiver FC/pace (celular, relógio ou cinta), o mesmo motor volta a usar os dados objetivos e a liberar mais precisão, sem reescrever o histórico.
 
@@ -690,7 +761,7 @@ A fase Começo é uma **porta de entrada**, não um produto paralelo: quando o u
 | **F4** | Sessão guiada `GUIDED` | Timeline; FGS; cues; pausa; tela apagada; RPE/talk test; `runningSec`; retomada | Domínio timeline, Robolectric, goldens | `ARCHITECTURE`, `DATA_MODEL`, `PRIVACY` |
 | **F5** | Progressão por tempo + projeção de `GUIDED` | +6% com teto; sem qualidade; copy; testes de no-growth | `VolumeProgressionTest`, `WeeklyPlanGeneratorTest`, golden `G-START-02` | `SPORTS_SCIENCE`, `TESTING` |
 | **F6** | Piloto de 4 semanas | ≥8/12 sessões; sem lesão; entende; quer continuar; feedback | Protocolo manual | `PROGRESS` |
-| **F7** | Opcional: GPS, `ExerciseSession`, atividade manual com distância, BLE | Decidir com o piloto | ADR próprio | `ROADMAP` |
+| **F7** | Pós-piloto: ler `ExerciseSession` de terceiros (R-15); avaliar fricção do arquivo com o irmão; GPS nativo/BLE só com ADR próprio | ≥1 import de app genérico testado fim a fim; modalidade curada ou declarada; sem OAuth/backend | Testes de mapeamento + dedup | `ROADMAP` |
 
 **Mínimo antes do irmão começar:** F0–F3. O F4 melhora a experiência; o F5 evita a estagnação pós-Começo. O F7 não é pré-requisito.
 
@@ -727,6 +798,8 @@ A fase Começo é uma **porta de entrada**, não um produto paralelo: quando o u
 - Ele acha que o app está “quebrado” por não ter FC/pace?
 - Ele repete a semana sem se sentir culpado?
 - Ele sente que evolui mesmo sem pace?
+- Ele registra em outro app de celular? Tentou trazer o treino (arquivo ou Health Connect)? A modalidade veio certa?
+- O tempo importado bate com o tempo corrido (pausas inflaram a duração)?
 
 ### 10.3 Distribuição
 
@@ -749,6 +822,7 @@ A fase Começo é uma **porta de entrada**, não um produto paralelo: quando o u
 | Desistência | Alta | Alto | Sem culpa, semanas repetíveis, sessões curtas, marcos de tempo contínuo, voz de apoio, parceiro humano |
 | Dado subjetivo inflado | Média | Médio | Timer para volume; manual só adesão; RPE ≤6/talk test; teto +6%; qualidade bloqueada; check-in |
 | App parecer vazio/quebrado | Alta | Médio | Modo Começo explícito; Tendências por tempo/consistência; empty states honestos; tutorial |
+| Import genérico com modalidade/duração erradas | Média | Baixo | Cura por rota + declaração manual + copy de elapsed; `UNKNOWN` nunca calibra nem auto-conclui prova |
 | Conflito com macro/taper/prova/replan | Média | Médio | Gerador separado; guards em `PlanUpgrade`/`PlanReplanner`/`CycleOverview`; prova = conclusão |
 | Transição 30→45 min | Média | Médio | Ponte +5 min/semana por 4 semanas; “Corrida mais longa” |
 | Calor de Natal | Alta | Médio | Check-in + previsão; mais caminhada; início do dia; não compensar pace |
@@ -775,6 +849,7 @@ A fase Começo é uma **porta de entrada**, não um produto paralelo: quando o u
 | **D-08** | Força da progressão por tempo | `MODERATE` (princípio) + `LIMITED` (escada); ou exceção na política | **Exceção explícita na política §3** (`LIMITED` + escopo Começo) | Reconciliação 14/12/2026 (B-3): split abandonado; exceção resolve de verdade, não troca o nome |
 | **D-09** | Duração do piloto | 2; 4; 8 semanas | **4 semanas** | 2 é pouco para ver repetição/adesão; 8 atrasa o aprendizado |
 | **D-10** | 5K | Meta de conclusão; meta de tempo | **Conclusão** | Sem previsão de pace; sem promessa |
+| **D-11** | Ler `ExerciseSession` agora? | Agora; pós-piloto (F7) | **Pós-piloto** | Sem OAuth/backend por app; só leitura com permissão explícita; arquivo cobre o piloto |
 
 ### 12.1 Perguntas abertas para o auditor (Q)
 
@@ -790,6 +865,7 @@ A fase Começo é uma **porta de entrada**, não um produto paralelo: quando o u
 | **Q-08** | O FGS `health` + `ACTIVITY_RECOGNITION` é viável no Android 12–16? | Muda a arquitetura da sessão guiada |
 | **Q-09** | O modo “sem relógio” cria um produto de segunda classe? | Muda a UX e a estratégia |
 | **Q-10** | Há uma solução mais barata que entregue 80% do valor? | Pode evitar o escopo F1–F7 |
+| **Q-11** | O import genérico (arquivo + futuro `ExerciseSession`) cobre o corredor com celular sem criar um segundo caminho de verdade? | Se não, o F7 precisa redesenhar a entrada de treinos de terceiros |
 
 ---
 
@@ -797,7 +873,7 @@ A fase Começo é uma **porta de entrada**, não um produto paralelo: quando o u
 
 O MeuCoach não precisa de um novo sensor para servir quem está começando; precisa de uma **fase de entrada** e de uma **regra de progressão por tempo** que respeite a hierarquia de evidência. A arquitetura atual já tem check-in, RPE, sRPE, `WorkoutStructure`, briefing e o contrato `GUIDED`; o que falta é ligar esses pontos e remover a dependência exclusiva de carga objetiva para o volume fácil de um iniciante.
 
-A recomendação é conservadora de propósito: **primeiro o plano e o registro manual; depois o cronômetro guiado; GPS/BLE só se o piloto mostrar necessidade.** O maior risco não é tecnológico, é científico: transformar “progressão por tempo” em uma regra `LIMITED` que finge ser forte. O ADR 0087 e a auditoria independente existem para impedir isso.
+A recomendação é conservadora de propósito: **primeiro o plano e o registro manual; depois o cronômetro guiado; GPS/BLE só se o piloto mostrar necessidade.** Para o sub-perfil que corre com celular e app genérico (§4.2), o arquivo atual basta para o piloto; a leitura de `ExerciseSession` fica para o F7, sem mudar a Fase A. O maior risco não é tecnológico, é científico: transformar “progressão por tempo” em uma regra `LIMITED` que finge ser forte. O ADR 0087 e a auditoria independente existem para impedir isso.
 
 ---
 
@@ -989,3 +1065,5 @@ quer continuar. Sem analytics; feedback qualitativo.
 | Versão | Data | Mudança |
 |---|---|---|
 | 1.0 | 13/12/2026 | Análise inicial: achados F-01..F-12, evidência E-01..E-13, recomendações R-01..R-14, desenho, roadmap, piloto, riscos, decisões e prompt de auditoria. |
+| 1.1 | 14/12/2026 | Reconciliação pós-auditoria/re-auditoria: F-04/F-05 reescritos, escada §8.2 recomputada, formatura 25 min, split MODERATE/LIMITED substituído por exceção explícita ao §3, semana 0 fora das 12. |
+| 1.2 | 14/12/2026 | Adendo sub-perfil celular + app genérico (§4.2): achados F-13..F-15, evidências E-14..E-16, recomendação R-15, D-11, Q-11; sem mudança na Fase A do ADR 0087; nenhum código. |

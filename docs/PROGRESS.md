@@ -1,6 +1,26 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 14/12/2026 (reconciliação pós-auditoria/re-auditoria do iniciante sem vestível: análise v1.1, ADR 0087 proposto, fatiamento Fase A→B decidido como proposta; nenhum código; validação S24U do ADR 0086 pendente; `install.sh --backup/--restore` sem os modelos locais do Coach)
+**Atualizado:** 14/12/2026 (adendo importação genérica de app de celular à análise do iniciante: F-13..F-15/E-14..E-16/R-15 na v1.2, sem mudança na Fase A; nenhum código)
+
+## Sessão 2026-12-14 — Adendo: importação pós-treino genérica de app de celular ao Começo (docs-only)
+
+**Objetivo:** responder se vale oferecer leitura de dados do celular ou import de apps genéricos (Strava como exemplo) para o iniciante que corre com o celular, incorporando à trilha do iniciante em vez de doc paralelo, já em formato auditável.
+
+### Concluído
+
+- **Achados F-13..F-15** (`docs/ANALISE_INICIANTE_SEM_VESTIVEL.md` §4.2, v1.2): arquivo FIT/TCX/GPX via share intent/picker já cobre o sub-perfil (sem auto-sync, export do Strava só no site); modalidade de arquivo genérico vira `OUTDOOR` (com rota, cura automática) ou `UNKNOWN` (bloqueia Tier B, exige confirmação na prova — comportamento correto); duração de GPX/TCX é elapsed (`movingTimeSec = null`), tolerável no Começo, requisito da Fase B usar `runningSec`.
+- **Evidências E-14..E-16:** Health Connect `ExerciseSessionRecord`/`ExerciseRoute` (leitura com permissão explícita e interação do usuário, sem FGS de localização); export do Strava (site-only, Original/GPX/`/export_tcx`/bulk); GNSS de celular erra ~1–4% (basta para tempo-only, não autoriza pace/Tier B).
+- **Recomendação R-15 + D-11 + Q-11:** caminho secundário, sem mudar a Fase A; `ExerciseSession` no F7/pós-piloto com permissão explícita e dedup existente; sem OAuth/backend por app; 2 perguntas novas no protocolo do piloto (§10.2).
+- **Nenhum código alterado.** Nenhum dado real de saúde usado.
+
+### Pendente
+
+- Auditoria independente do adendo (mesmo padrão dos prompts anteriores) quando o usuário pedir.
+- Decisão do piloto dirá se o F7 entra com `ExerciseSession` ou se o arquivo basta.
+
+### Próximo
+
+1. Aceite do ADR 0087 (inalterado pelo adendo) e Fase A conforme `docs/PROMPT_IMPLANTACAO_FASE_A_COMECO.md`.
 
 ## Sessão 2026-12-14 — Reconciliação: auditoria + re-auditoria do iniciante sem vestível (docs-only)
 

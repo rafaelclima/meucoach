@@ -5,7 +5,7 @@ Sua tarefa é implementar a **Fase A do ADR 0087** (piloto manual, sem migraçã
 
 ## 0. Contexto e estado de partida
 
-- Commit de referência da análise: `788d6344`. HEAD atual: `3b078636` (1 commit à frente; só `README.md`/`install.sh`/`docs/PROGRESS.md`, nenhum símbolo de treino muda). Rode `git status` e `git log --oneline -5` primeiro e declare o que mudou.
+- Commit de referência da análise: `788d6344`. HEAD esperado: `252582a3` (2 commits à frente: `3b078636` só `README.md`/`install.sh`/`docs/PROGRESS.md` + `252582a3` docs-only da reconciliação/ADR 0087). Rode `git status`, `git log --oneline -5` e `git show --stat HEAD` primeiro e declare: (a) HEAD real, (b) que o delta é docs-only, (c) que nenhum símbolo de treino mudou.
 - Nenhum dado real de saúde no repo, nos prompts ou nos logs. Não rode comandos destrutivos (`reset --hard`, `clean -fd`, `fallbackToDestructiveMigration` é proibido no código).
 - Regras do projeto: `AGENTS.md` (stack, arquitetura, ciência, design, testes, estilo). Em especial: `core:model`/`core:domain` são Kotlin/JVM puro; UI não calcula regra; toda recomendação cita regra/evidência/confiança; TDD; `./gradlew check` + `spotlessCheck` verdes antes de concluir.
 
@@ -42,6 +42,16 @@ O ADR 0087 está **proposto, não aceito**. Antes de qualquer código:
 - Testes exigidos: domínio (escada, encaixe na disponibilidade, repetição/avanço/formatura, proibição qualidade/longão/strides, tempo-only, guards das 3 superfícies + `NO_PLAN`, calor→caminhada); UI (onboarding, card, briefing, conclusão, revisão, Tendências vazias, TalkBack, dark/light, 48 dp); goldens `G-START-01`; regressão user 0.
 - `core:domain` ≥ 85% de linhas (Kover); sem dado real no CI; sem TODO crítico escondido.
 - Conflitos conhecidos para tratar no desenho (não ignorar): `R-COLD-01` × Começo, `QualityGate` cold-start elegível, `TaperBaselineResolver`/`MesoCycle` sob `strongMinutes=0`, `session_executions` em voo no reset/`DataEpochStore`, `CoachFactPack`/`ForbiddenVocabulary` na revisão semanal.
+
+## Notas ao executor (reforços, sem mudar o escopo)
+
+1. `BlockKind.WALK` não existe (`WORK`/`RECOVERY`/`STRIDES`/`RACE_PACE` em `WorkoutStructure.kt:4-9`). Criar o kind ou a semântica equivalente mexe em `WorkoutStructureJson`, briefing/steps e goldens; cobrir `fittedTo` walk-run com testes.
+2. `trainingStage` não existe (grep vazio, F-08). Definir chave DataStore, default e export/delete/reset; decidir onde mora a invalidação (`DataEpochStore`? `session_executions` em voo?) em A1/A4.
+3. Precedências: fixar a ordem do gate de qualidade do Começo vs `R-COLD-01`, `TaperBaselineResolver`/`MesoCycle` sob `strongMinutes=0` e `CoachFactPack`/`ForbiddenVocabulary` antes de codar os guards.
+4. Triagem: colar o texto aprovado no ADR antes de codar; definir onde a resposta persiste e qual gate barra o Começo se positivo (O-8).
+5. Calor→caminhada: definir o threshold operacional (qual classe de `HeatSignal`? só sessões Começo?) sem inventar número; hoje `HeatPolicy` é +3% pace/override esteira (ADR 0080).
+6. Distribuição: vale o aviso do ADR §2.7 (assinatura diferente impede update com dados); proibido instalar no aparelho do irmão antes do protocolo de 4 semanas + critério O-11 assinados.
+7. Testes/docs: manter `core:domain` ≥85% (parser FIT fora da Fase A); definir a morada de `G-START-01`; ao aceitar o 0087 bumpar versão/data de `docs/DECISIONS.md`, não só a linha; leitura inclui os ADRs citados em 0087 §Relacionados (`0026`/`0050`/`0045`/`0067` além dos listados no §1).
 
 ## 5. Entregas e DoD
 
