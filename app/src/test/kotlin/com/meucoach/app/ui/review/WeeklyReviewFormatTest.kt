@@ -167,7 +167,9 @@ class WeeklyReviewFormatTest {
     @Test
     fun `states an honest empty state`() {
         assertThat(WeeklyReviewFormat.emptyDescription())
-            .isEqualTo("Quando houver plano, corridas ou check-ins, o resumo da semana aparece aqui.")
+            .isEqualTo(
+                "Semana sem plano ou registro. Sem relógio, o tempo, as sessões concluídas, o maior tempo contínuo e o esforço já contam; ritmo e FC só aparecem quando houver uma fonte.",
+            )
     }
 
     @Test

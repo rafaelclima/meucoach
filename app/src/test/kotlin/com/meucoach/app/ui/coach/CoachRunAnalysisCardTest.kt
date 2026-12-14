@@ -27,6 +27,7 @@ import com.meucoach.core.domain.coach.CoachRunAnalysisCalculator
 import com.meucoach.core.domain.coach.CoachRunAnalysisPackBuilder
 import com.meucoach.core.domain.coach.CoachRunInput
 import com.meucoach.core.domain.coach.CoachSection
+import com.meucoach.core.domain.coach.CoachStageContext
 import com.meucoach.core.model.ActivityLap
 import com.meucoach.core.model.Pace
 import com.meucoach.core.model.Sport
@@ -67,6 +68,16 @@ class CoachRunAnalysisCardTest {
         compose.onNodeWithTag("coach-run-data-used-toggle").performScrollTo().performClick()
         compose.onNodeWithTag("coach-run-data-used").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("• Corrida de quarta").assertIsDisplayed()
+    }
+
+    @Test
+    fun `start card uses total time and hides pace`() {
+        val start = CoachStageContext(com.meucoach.core.model.TrainingStage.START_TO_RUN, startToRunWeek = 1)
+        setContent(state = readyState().copy(analysis = analysis(movingTimeSec = null, stage = start)))
+
+        compose.onNodeWithText("Tempo total", substring = true).assertExists()
+        compose.onNodeWithText("Pace médio").assertDoesNotExist()
+        compose.onNodeWithText("FC média").assertDoesNotExist()
     }
 
     @Test
@@ -228,19 +239,23 @@ class CoachRunAnalysisCardTest {
         )
     }
 
-    private fun analysis(): CoachRunAnalysis = CoachRunAnalysisCalculator.calculate(
+    private fun analysis(
+        movingTimeSec: Int? = 1_750,
+        stage: CoachStageContext = CoachStageContext.STANDARD,
+    ): CoachRunAnalysis = CoachRunAnalysisCalculator.calculate(
         CoachRunInput(
             activityId = "run-1",
             date = RUN_DATE,
             sport = Sport.RUNNING,
             durationSec = 1_800,
-            movingTimeSec = 1_750,
+            movingTimeSec = movingTimeSec,
             distanceM = 5_000.0,
             averagePace = Pace.fromSecondsPerKm(360),
             averageHeartRate = 150,
             maxHeartRate = 170,
             averageCadenceSpm = 170,
             elevationGainM = 40.0,
+            stage = stage,
             laps = (1..5).map { index ->
                 ActivityLap(
                     index = index - 1,

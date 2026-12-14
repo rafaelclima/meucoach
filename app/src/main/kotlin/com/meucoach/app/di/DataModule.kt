@@ -14,6 +14,7 @@ import com.meucoach.app.coach.CoachPlanSource
 import com.meucoach.app.coach.CoachProgressSource
 import com.meucoach.app.coach.CoachReviewSource
 import com.meucoach.app.coach.CoachSignalsSource
+import com.meucoach.app.coach.CoachStageSource
 import com.meucoach.app.coach.CoachTodayWorkoutSource
 import com.meucoach.app.coach.RoomCoachGuardsSource
 import com.meucoach.app.coach.RoomCoachLastRunSource
@@ -22,6 +23,7 @@ import com.meucoach.app.coach.RoomCoachPlanSource
 import com.meucoach.app.coach.RoomCoachProgressSource
 import com.meucoach.app.coach.RoomCoachReviewSource
 import com.meucoach.app.coach.RoomCoachSignalsSource
+import com.meucoach.app.coach.RoomCoachStageSource
 import com.meucoach.app.coach.RoomCoachTodayWorkoutSource
 import com.meucoach.app.firstrun.FirstRunMetricsStore
 import com.meucoach.app.firstrun.FirstRunTipStore
@@ -53,6 +55,7 @@ import com.meucoach.core.data.repository.RaceEventRepository
 import com.meucoach.core.data.repository.SessionExecutionRepository
 import com.meucoach.core.data.repository.TrainingPlanRepository
 import com.meucoach.core.data.repository.UserDataRepository
+import com.meucoach.core.data.start.StartToRunStore
 import com.meucoach.core.data.weather.OpenMeteoClient
 import com.meucoach.core.data.weather.WeatherApi
 import com.meucoach.core.data.weather.WeatherRepository
@@ -112,6 +115,10 @@ object DataModule {
     @Singleton
     fun provideDataEpochStore(@ApplicationContext context: Context, clock: Clock): DataEpochStore =
         DataEpochStore(context, clock)
+
+    @Provides
+    @Singleton
+    fun provideStartToRunStore(@ApplicationContext context: Context): StartToRunStore = StartToRunStore(context)
 
     @Provides
     @Singleton
@@ -228,6 +235,11 @@ object DataModule {
 
     @Provides
     @Singleton
+    fun provideCoachStageSource(startToRunStore: StartToRunStore): CoachStageSource =
+        RoomCoachStageSource(startToRunStore)
+
+    @Provides
+    @Singleton
     fun provideCoachReviewSource(
         profiles: ProfileRepository,
         activities: ActivityRepository,
@@ -255,6 +267,7 @@ object DataModule {
         profiles: ProfileRepository,
         coachSignals: CoachSignalsSource,
         time: TimeProvider,
+        stageSource: CoachStageSource,
     ): CoachNextSource = RoomCoachNextSource(
         plans = plans,
         prescriptions = prescriptions,
@@ -262,6 +275,7 @@ object DataModule {
         profiles = profiles,
         signals = coachSignals,
         time = time,
+        stageSource = stageSource,
     )
 
     @Provides
@@ -300,6 +314,7 @@ object DataModule {
 
     @Provides
     @Singleton
+    @Suppress("LongParameterList")
     fun provideCoachGuardsSource(
         profiles: ProfileRepository,
         plans: TrainingPlanRepository,
@@ -308,6 +323,7 @@ object DataModule {
         coachSignals: CoachSignalsSource,
         time: TimeProvider,
         clock: Clock,
+        stageSource: CoachStageSource,
     ): CoachGuardsSource = RoomCoachGuardsSource(
         profiles = profiles,
         plans = plans,
@@ -316,10 +332,12 @@ object DataModule {
         coachSignals = coachSignals,
         time = time,
         clock = clock,
+        stageSource = stageSource,
     )
 
     @Provides
     @Singleton
+    @Suppress("LongParameterList")
     fun provideCoachProgressSource(
         profiles: ProfileRepository,
         plans: TrainingPlanRepository,
@@ -328,6 +346,7 @@ object DataModule {
         assembler: WeeklyReviewAssembler,
         coachSignals: CoachSignalsSource,
         time: TimeProvider,
+        stageSource: CoachStageSource,
     ): CoachProgressSource = RoomCoachProgressSource(
         profiles = profiles,
         plans = plans,
@@ -336,6 +355,7 @@ object DataModule {
         assembler = assembler,
         coachSignals = coachSignals,
         time = time,
+        stageSource = stageSource,
     )
 
     @Provides

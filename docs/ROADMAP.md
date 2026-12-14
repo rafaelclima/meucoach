@@ -1,6 +1,6 @@
 # ROADMAP.md — MeuCoach
 
-**Versão:** 1.143 · **Data:** 13/12/2026 · **Mudança:** ADR 0086 (antecipar treino para hoje) — F0–F3 concluídas: domínio, persistência transacional, app, UI/copy e goldens; `SessionMove`/`R-PLAN-13` aceita hoje, revisão `SESSION_ANTICIPATED`, cancelamento antes da conclusão, prescrição recomputada e undo genérico protegido. Falta validação no S24U.
+**Versão:** 1.144 · **Data:** 14/12/2026 · **Mudança:** ADR 0087 Fase A do Começo — escada walk-run, onboarding/triagem, guards, calor self-report, copy de tempo total e protocolo do piloto; Fase B/piloto pendentes.
 
 > Sem prazo. O critério é qualidade e confiança, não velocidade. Cada fase termina com build verde, testes e documentação atualizada.
 
@@ -1111,6 +1111,19 @@ canônico: `docs/GLOSSARY.md`. Lista de trabalho com arquivo e linha:
 **Fora de escopo desta fase:** nenhuma regra fisiológica, limiar, alvo, volume
 ou critério de qualidade muda. Nenhuma migração de schema: o texto já
 persistido mantém a redação antiga (ADR 0071 §2.7).
+
+## Fase Começo — Fase A (ADR 0087, 14/12/2026)
+
+- [x] **A1 · Entrada:** pergunta funcional, opt-in em DataStore, triagem PAR-Q+ adaptada de 4 perguntas (informativa, sem bloqueio) e persistência com data/versão.
+- [x] **A2 · Plano:** `StartToRunLadder` + `StartToRunWeekGenerator`, `BlockKind.WALK`/recovery WALK, fit 15–35 min, mínimo 15 só no Começo, sem qualidade/longão/strides.
+- [x] **A3 · Dia/conclusão:** card/briefing sem pace/FC, RPE com âncoras e 48 dp, gate de calibração, calor self-report→caminhada, copy de “tempo total” no detalhe e modo sem relógio.
+- [x] **A4 · Guards:** `PlanReplanner`/`PlanUpgrade`/`CycleOverview`, `NO_PLAN` walk-run, `weekly-plan-v15`, regressão do usuário 0.
+- [x] **A5 · Ciência/docs:** `SPORTS_SCIENCE` §3/§13/§14, `PRODUCT`, `ARCHITECTURE`, `TESTING`, `DECISIONS` (0087 aceito).
+- [x] **A6 · Distribuição/piloto:** protocolo de 4 semanas, critérios de parada, APK em Google Drive com keystore estável fora do repo.
+- [x] **A7 · Coach Começo:** contexto de estágio (DataStore), fato `TRAINING_STAGE`, prompts versionados (v4), guards/progresso/revisão/apply/análise sem longão/qualidade/calibração/pace/FC, “tempo total” para elapsed e testes.
+- [ ] **Piloto de 4 semanas:** ≥8/12 sessões, sem lesão que interrompa, entende o plano e quer continuar; decisão de Fase B só depois.
+
+**Fora da Fase A:** `GUIDED`/FGS/TTS/`runningSec`/Room v29/projeção GUIDED, `ExerciseSession`/GPS/BLE, OAuth/backend por app e a guarda elapsed × `runningSec` (Fase B, auditoria A-01).
 
 ## Backlog técnico
 

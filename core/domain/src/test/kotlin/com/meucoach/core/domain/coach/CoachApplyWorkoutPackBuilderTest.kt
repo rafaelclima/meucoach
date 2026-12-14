@@ -46,6 +46,28 @@ class CoachApplyWorkoutPackBuilderTest {
     }
 
     @Test
+    fun `start phase drops pace and reference and uses walk-run framing`() {
+        val stage = CoachStageContext(com.meucoach.core.model.TrainingStage.START_TO_RUN, startToRunWeek = 1)
+        val startBriefing = briefing(
+            type = WorkoutType.EASY,
+            targets = PrescriptionTargets(rpe = 4, primary = TargetKind.RPE),
+        )
+
+        val pack = CoachApplyWorkoutPackBuilder.build(
+            startBriefing,
+            reference(workoutType = WorkoutType.EASY),
+            stage,
+        )
+
+        assertThat(pack.id).endsWith(":start:1")
+        assertThat(pack.text).contains("FASE ATUAL: Começo", "caminhada-corrida", "esforço percebido 4/10")
+        assertThat(pack.text).doesNotContain("REFERÊNCIA", "pace médio", "FC média", "ritmo entre")
+        assertThat(pack.numbers.paces).isEmpty()
+        assertThat(pack.numbers.heartRates).isEmpty()
+        assertAllNumbersListed(pack)
+    }
+
+    @Test
     fun `pack copies targets and labels them as targets`() {
         val text = CoachApplyWorkoutPackBuilder.build(briefing()).text
 

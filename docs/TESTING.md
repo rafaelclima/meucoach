@@ -1,6 +1,6 @@
 # TESTING.md — MeuCoach
 
-**Versão:** 1.49 · **Data:** 10/12/2026 · L5 final valida o roteamento local no S24U (APPLY/ANALYSIS/FREE_ANSWER com E2B, sem rede) e fixa o 1B como default no `CoachModelCatalogTest`; L5 parcial adiciona os testes de escolha de modelo/per-model delete, entrada “Dados e serviços” e procedência (`CoachProvenance`, selo `No aparelho`/`Na nuvem`, round-trip em `chat_turns`); L4.1 mantém o eval estruturado on-device de 20 cenários. F1d/F2d seguem opt-in e ficam skip nos gates normais.
+**Versão:** 1.50 · **Data:** 14/12/2026 · A Fase A do Começo (ADR 0087) adiciona escada/golden G-START-01, guards das três superfícies, DataStore, calor self-report→caminhada, RPE 48 dp e copy de tempo total; sem migração Room.
 
 ## 1. Princípios
 
@@ -364,6 +364,24 @@ Evidência atual (26/11/2026, após D3–D6, Fatias 1–7 e correção de 200%):
 - `TrashPolicyTest`, `DataEpochStoreTest`, `DataResetCoordinatorTest`, `HealthSyncServiceTest` e `ImportServiceTest`: lixeira de 7 dias, expurgo por clock, reset sem ressurreição e época.
 - `MeuCoachDatabaseMigrationTest`: 10→11, 11→12 e 12→13 com banco antigo, backfill e preservação de status/planos.
 - `Cycle1RegressionTest`: gates de disponibilidade, espaçamento, prontidão vermelha, ACWR desconhecido, cobertura insuficiente, plano no meio da semana, `DONE` sem evidência e progressão bloqueada por legado.
+
+### 5.7 Testes da Fase A do Começo (ADR 0087)
+
+- `StartToRunLadderTest`: escada monotônica, totais 15–35, semana 1/6/12, encaixe na disponibilidade (repetições), piso de 15 min, semana 0 walk-only, proibição de qualidade/longão/strides e progressão 2/3.
+- `StartToRunGoldenTest`: golden **G-START-01** congela as semanas 1/6/12, a transição para 25 min contínuos e o fit de 35 min.
+- `StartToRunStoreTest` (Robolectric/DataStore): default `STANDARD`, opt-in, triagem positiva informativa, avanço/formatura/reset; nenhuma migração Room.
+- `StartToRunPrescriptionTest`: calor self-report `HOT` → caminhada, previsão isolada não troca a sessão, `NO_PLAN` no Começo → walk-run, sem pace/FC.
+- `StartToRunGuardsTest`: `PlanReplanner` não sobrescreve semana do Começo, opt-in explícito pode trocar o futuro, `PlanUpgrade` não cruza estágio e `CycleOverview` não inventa prova/macro.
+- UI: onboarding (pergunta funcional + opt-in + triagem), card do Começo no Perfil, RPE com âncoras e alvo 48 dp, detalhe com “tempo total” quando `movingTimeSec == null`, Tendências/revisão sem relógio, dark/light e TalkBack.
+- Regressão: usuário 0 (intermediário com dados) não muda; `R-PRESC-04` preservada.
+
+### 5.8 Testes do Coach Começo (ADR 0087)
+
+- `CoachStageContextTest`/`CoachStagePackBuilderTest`: estágio, semana, linha de prompt e números da allow-list; a triagem nunca entra no contexto.
+- `CoachSessionAnswerTest`, `CoachProgressAnswerTest`, `CoachGuardsTest`, `CoachApplyWorkoutPackBuilderTest`, `CoachRunAnalysisPackBuilderTest`, `CoachOpenAnswerTest`: Começo fala em caminhada-corrida/adesão/tempo/esforço, esconde longão/qualidade/calibração/80-20 e não usa pace/FC de referência; guards de carga somem.
+- `CoachViewModelTest`: o `START_TO_RUN` chega ao `CoachFreeAnswerPrompt` e ao `engineContext`; `CoachNextSourceTest` propaga o estágio; `RoomCoachTodayWorkoutSourceTest` não devolve referência de pace/FC no Começo.
+- `CoachLocalPromptsTest`/proxy `SystemPromptTest`: apêndice de fase e `trainingStage` no payload; contrato versionado em 4.
+- UI: `CoachNextLabelsTest`, `CoachBubbleCardsTest` e `CoachRunAnalysisCardTest` cobrem calor→caminhada, “Começo, sem plano”, evolução sem 80/20/VDOT e “tempo total” sem pace.
 
 ## 6. Testes de domínio
 

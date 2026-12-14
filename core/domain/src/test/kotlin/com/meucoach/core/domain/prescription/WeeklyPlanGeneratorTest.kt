@@ -37,10 +37,10 @@ class WeeklyPlanGeneratorTest {
     }
 
     @Test
-    fun `weekly engine version is weekly-plan-v14`() {
-        // ADR 0085 F4.5: the treadmill hint follows the block kind with one
-        // regime per session (R-PLAN-08); older rows upgrade on opening.
-        assertThat(WeeklyPlanGenerator.ENGINE_VERSION).isEqualTo("weekly-plan-v14")
+    fun `weekly engine version is weekly-plan-v15`() {
+        // ADR 0087: the Start-path generator joins the same persisted engine
+        // version so the standard upgrade path can detect stale weeks.
+        assertThat(WeeklyPlanGenerator.ENGINE_VERSION).isEqualTo("weekly-plan-v15")
     }
 
     @Test

@@ -46,6 +46,18 @@ class CoachPromptBuilderTest {
     }
 
     @Test
+    fun `start stage enters prompt and hash`() {
+        val stage = CoachStageContext(com.meucoach.core.model.TrainingStage.START_TO_RUN, startToRunWeek = 2)
+        val prompt = CoachPromptBuilder.build(plan(), inputsHash = "abc123", stage = stage)
+
+        assertEquals(com.meucoach.core.model.TrainingStage.START_TO_RUN, prompt.trainingStage)
+        assertEquals(2, prompt.startToRunWeek)
+        assertTrue(prompt.inputsHash.contains("stage=start:2"))
+        assertTrue(12 in CoachPromptBuilder.allowedCounts(prompt))
+        assertTrue(25 in CoachPromptBuilder.allowedMinutes(prompt))
+    }
+
+    @Test
     fun `preserva nulos sem inventar`() {
         val prompt = CoachPromptBuilder.build(plan(), inputsHash = "abc123")
         assertEquals(null, prompt.executedMinutes)

@@ -13,6 +13,7 @@ import com.meucoach.core.data.repository.ProfileRepository
 import com.meucoach.core.data.repository.RaceEventRepository
 import com.meucoach.core.data.repository.SessionExecutionRepository
 import com.meucoach.core.data.repository.TrainingPlanRepository
+import com.meucoach.core.data.start.StartToRunStore
 import com.meucoach.core.domain.prescription.SessionStatus
 import com.meucoach.core.domain.replan.PlanReplanner
 import com.meucoach.core.domain.replan.PlanningFingerprints
@@ -72,6 +73,7 @@ class EvaluateReplanTest {
             ),
             raceEvents = RaceEventRepository(database, clock),
             timeProvider = timeProvider,
+            startToRunStore = StartToRunStore(ApplicationProvider.getApplicationContext()),
         )
         evaluate = EvaluateReplan(contexts, plans)
     }
@@ -121,6 +123,7 @@ class EvaluateReplanTest {
             ),
             raceEvents = RaceEventRepository(database, clock),
             timeProvider = utcProvider,
+            startToRunStore = StartToRunStore(ApplicationProvider.getApplicationContext()),
         )
         val profile = replanProfile().copy(timezone = "America/Sao_Paulo")
         profiles.saveProfile(profile)

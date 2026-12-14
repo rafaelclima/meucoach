@@ -31,7 +31,7 @@ object CoachLocalPrompts {
         val system = if (kind == CoachKind.REPLAN_SUGGEST) {
             CoachSystemPrompts.REPLAN
         } else {
-            CoachSystemPrompts.EXPLAIN
+            CoachSystemPrompts.explain(prompt.trainingStage == com.meucoach.core.model.TrainingStage.START_TO_RUN)
         }
         return LocalCoachRequest(
             systemInstruction = system,
@@ -42,7 +42,9 @@ object CoachLocalPrompts {
     }
 
     fun review(prompt: CoachReviewPrompt): LocalCoachRequest = LocalCoachRequest(
-        systemInstruction = CoachSystemPrompts.REVIEW,
+        systemInstruction = CoachSystemPrompts.review(
+            prompt.trainingStage == com.meucoach.core.model.TrainingStage.START_TO_RUN,
+        ),
         userPrompt = reviewPayload(prompt).toString(),
         jsonSchema = CoachResponseSchemas.review(),
         maxOutputTokens = CHAT_MAX_OUTPUT_TOKENS,
@@ -56,11 +58,15 @@ object CoachLocalPrompts {
             CoachAnalysisMode.ANALYSIS
         }
         val system = if (isChat) {
-            CoachSystemPrompts.FREE_ANSWER
+            CoachSystemPrompts.freeAnswer(prompt.trainingStage == com.meucoach.core.model.TrainingStage.START_TO_RUN)
         } else if (prompt.mode == CoachAnswerMode.APPLY) {
-            CoachSystemPrompts.APPLY_WORKOUT + "\n\n" + CoachSystemPrompts.localAnalysisFormat(analysisMode)
+            CoachSystemPrompts.applyWorkout(
+                prompt.trainingStage == com.meucoach.core.model.TrainingStage.START_TO_RUN,
+            ) +
+                "\n\n" + CoachSystemPrompts.localAnalysisFormat(analysisMode)
         } else {
-            CoachSystemPrompts.RUN_ANALYSIS + "\n\n" + CoachSystemPrompts.localAnalysisFormat(analysisMode)
+            CoachSystemPrompts.runAnalysis(prompt.trainingStage == com.meucoach.core.model.TrainingStage.START_TO_RUN) +
+                "\n\n" + CoachSystemPrompts.localAnalysisFormat(analysisMode)
         }
         return LocalCoachRequest(
             systemInstruction = system,
@@ -107,6 +113,8 @@ object CoachLocalPrompts {
         .put("rationale", prompt.rationale)
         .put("ruleIds", JSONArray(prompt.ruleIds))
         .put("confidence", prompt.confidence)
+        .put("trainingStage", prompt.trainingStage.name)
+        .put("startToRunWeek", prompt.startToRunWeek ?: JSONObject.NULL)
 
     private fun reviewPayload(prompt: CoachReviewPrompt): JSONObject = JSONObject()
         .put("weekStart", prompt.weekStart)
@@ -121,6 +129,8 @@ object CoachLocalPrompts {
         .put("observations", JSONArray(prompt.observations))
         .put("ruleIds", JSONArray(prompt.ruleIds))
         .put("confidence", prompt.confidence)
+        .put("trainingStage", prompt.trainingStage.name)
+        .put("startToRunWeek", prompt.startToRunWeek ?: JSONObject.NULL)
 
     private fun freeAnswerPayload(prompt: CoachFreeAnswerPrompt): JSONObject {
         val payload = JSONObject()
@@ -128,6 +138,8 @@ object CoachLocalPrompts {
             .put("mode", prompt.mode.name)
             .put("question", prompt.question ?: "")
             .put("engineContext", prompt.engineContext)
+            .put("trainingStage", prompt.trainingStage.name)
+            .put("startToRunWeek", prompt.startToRunWeek ?: JSONObject.NULL)
         if (prompt.mode == CoachAnswerMode.CHAT) {
             prompt.dayOfWeek?.let { payload.put("dayOfWeek", it.name) }
             prompt.minutes?.let { payload.put("minutes", it) }

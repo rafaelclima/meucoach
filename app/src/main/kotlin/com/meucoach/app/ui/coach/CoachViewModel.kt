@@ -39,6 +39,7 @@ import com.meucoach.core.domain.coach.CoachReviewPrompt
 import com.meucoach.core.domain.coach.CoachReviewPromptBuilder
 import com.meucoach.core.domain.coach.CoachSessionAnswer
 import com.meucoach.core.domain.coach.CoachSessionReference
+import com.meucoach.core.domain.coach.CoachStageContext
 import com.meucoach.core.domain.coach.CoachValidationResult
 import com.meucoach.core.domain.coach.FreeInputIntent
 import com.meucoach.core.domain.coach.FreeInputParse
@@ -53,6 +54,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
@@ -61,6 +63,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.io.IOException
 import java.time.LocalDate
@@ -160,6 +163,7 @@ sealed interface CoachProgressUiState {
         val totalWeeks: Int,
         val profile: AthleteProfile?,
         val today: LocalDate,
+        val stage: CoachStageContext = CoachStageContext.STANDARD,
     ) : CoachProgressUiState
 
     data class Error(val reason: String) : CoachProgressUiState
@@ -255,10 +259,17 @@ class CoachViewModel @Inject constructor(
     /** Same acceptance machine as Today/Perfil; the Coach tab never duplicates it. */
     val replan: StateFlow<ReplanUiState> = replanController.uiState
 
+    private val stage: StateFlow<CoachStageContext> = sources.stage.stage.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.Eagerly,
+        initialValue = CoachStageContext.STANDARD,
+    )
+
     private val narrative = CoachNarrativeLoader(
         consent = _consented,
         plans = sources.plans,
         reviews = sources.reviews,
+        stage = stage,
         api = api,
         memory = memory,
         scope = viewModelScope,
@@ -479,6 +490,7 @@ class CoachViewModel @Inject constructor(
         totalWeeks = context.weeks.size,
         profile = context.profile,
         today = context.today,
+        stage = context.stage,
     )
 
     /**
@@ -815,12 +827,12 @@ class CoachViewModel @Inject constructor(
             answerLocal(exchangeId, FreeAnswerCopy.NO_PLAN, localHash("STATIC", parsed))
             return
         }
-        val prompt = CoachPromptBuilder.build(context.plan, context.inputsHash)
+        val prompt = CoachPromptBuilder.build(context.plan, context.inputsHash, stage = stage.value)
         freeAnswer(
             FreeAnswerRequest(
                 parsed = parsed,
                 exchangeId = exchangeId,
-                contextHash = context.inputsHash,
+                contextHash = prompt.inputsHash,
                 allowedMinutes = CoachPromptBuilder.allowedMinutes(prompt),
                 allowedPercents = CoachPromptBuilder.allowedPercents(prompt),
                 allowedCounts = CoachPromptBuilder.allowedCounts(prompt),
@@ -828,6 +840,7 @@ class CoachViewModel @Inject constructor(
                 forbiddenCodes = prompt.ruleIds.toSet(),
                 engineContext = prompt.rationale,
                 recentTurns = recentTurnsFor(parsed.sanitized),
+                stage = stage.value,
             ),
         )
     }
@@ -848,6 +861,7 @@ class CoachViewModel @Inject constructor(
             today = timeProvider.currentDate(),
             sources = sources,
             recentTurns = recentTurnsFor(parsed.sanitized),
+            stage = stage.value,
             callbacks = AnswerCallbacks(::settle, ::answerLocal, ::localHash, ::freeAnswer),
         )
     }
@@ -858,7 +872,7 @@ class CoachViewModel @Inject constructor(
             answerLocal(exchangeId, FreeAnswerCopy.NO_REVIEW, localHash("STATIC", parsed))
             return
         }
-        val prompt = CoachReviewPromptBuilder.build(review)
+        val prompt = CoachReviewPromptBuilder.build(review, stage = stage.value)
         freeAnswer(
             FreeAnswerRequest(
                 parsed = parsed,
@@ -871,6 +885,7 @@ class CoachViewModel @Inject constructor(
                 forbiddenCodes = (prompt.observations + prompt.ruleIds).toSet(),
                 engineContext = reviewLine(prompt),
                 recentTurns = recentTurnsFor(parsed.sanitized),
+                stage = stage.value,
             ),
         )
     }
@@ -901,6 +916,8 @@ class CoachViewModel @Inject constructor(
                 question = parsed.sanitized,
                 engineContext = engineContext,
                 recentTurns = request.recentTurns,
+                trainingStage = request.stage.stage,
+                startToRunWeek = request.stage.startToRunWeek,
             )
             val raw = api.freeAnswer(prompt)
             if (!_consented.value) return
@@ -1121,6 +1138,8 @@ internal data class FreeAnswerRequest(
     val fallbackCopy: String? = null,
     /** Last conversational turns of today for follow-ups (Fase 2b, consent v3). */
     val recentTurns: List<com.meucoach.core.domain.coach.CoachRecentTurn> = emptyList(),
+    /** Stage context (ADR 0087); standard keeps the existing request. */
+    val stage: CoachStageContext = CoachStageContext.STANDARD,
 )
 
 private data class AnswerCallbacks(
@@ -1137,6 +1156,7 @@ private suspend fun answerSessionContent(
     today: LocalDate,
     sources: CoachSources,
     recentTurns: List<com.meucoach.core.domain.coach.CoachRecentTurn> = emptyList(),
+    stage: CoachStageContext = CoachStageContext.STANDARD,
     callbacks: AnswerCallbacks,
 ) {
     val planContext = sources.plans.observeCurrent().first()
@@ -1177,12 +1197,18 @@ private suspend fun answerSessionContent(
         prescription = prescribed,
         shortSleep = shortSleep,
         hasCheckIn = target == today && nextContext.hasCheckIn,
+        stage = stage,
     )
+    val stageSuffix = if (stage.isStartToRun) {
+        "|stage=${stage.stage.name}:${stage.startToRunWeek ?: "null"}"
+    } else {
+        ""
+    }
     callbacks.send(
         FreeAnswerRequest(
             parsed = parsed,
             exchangeId = exchangeId,
-            contextHash = "${planContext.inputsHash}|$target",
+            contextHash = "${planContext.inputsHash}|$target$stageSuffix",
             allowedMinutes = answer.allowedMinutes,
             allowedPercents = answer.allowedPercents,
             allowedCounts = answer.allowedCounts,
@@ -1192,6 +1218,7 @@ private suspend fun answerSessionContent(
             reference = CoachSessionReference.lines(session, prescribed),
             fallbackCopy = answer.fallback.takeIf { it.isNotBlank() },
             recentTurns = recentTurns,
+            stage = stage,
         ),
     )
 }
@@ -1211,21 +1238,27 @@ private suspend fun answerProgressContent(
         answerLocal(exchangeId, FreeAnswerCopy.NO_PROGRESS, noProgressHash)
         return
     }
-    val answer = CoachProgressAnswer.build(summary)
+    val answer = CoachProgressAnswer.build(summary, context.stage)
     val forbidden = context.weeks.flatMap { it.ruleIds + it.evidenceIds }.toSet()
+    val stageSuffix = if (context.stage.isStartToRun) {
+        "|${context.stage.stage.name}:${context.stage.startToRunWeek ?: "null"}"
+    } else {
+        ""
+    }
     send(
         FreeAnswerRequest(
             parsed = parsed,
             exchangeId = exchangeId,
-            contextHash = "progress|${context.today}",
+            contextHash = "progress|${context.today}$stageSuffix",
             allowedMinutes = answer.allowedMinutes,
             allowedPercents = answer.allowedPercents,
-            allowedCounts = progressCounts(summary),
+            allowedCounts = progressCounts(summary, context.stage),
             allowedDistancesKm = emptySet(),
             forbiddenCodes = forbidden,
             engineContext = answer.engineContext,
             fallbackCopy = answer.fallback,
             recentTurns = recentTurns,
+            stage = context.stage,
         ),
     )
 }
@@ -1327,7 +1360,10 @@ private fun dayLabel(today: LocalDate, target: LocalDate): String = when (target
     else -> "Esse dia"
 }
 
-private fun progressCounts(summary: CoachProgressSummary): Set<Int> = buildSet {
+private fun progressCounts(
+    summary: CoachProgressSummary,
+    stage: CoachStageContext = CoachStageContext.STANDARD,
+): Set<Int> = buildSet {
     add(DAYS_IN_WEEK)
     add(summary.availableWeeks)
     add(summary.plannedSessions)
@@ -1336,10 +1372,12 @@ private fun progressCounts(summary: CoachProgressSummary): Set<Int> = buildSet {
     add(summary.shortNights)
     summary.adherencePercent?.let(::add)
     summary.volumePercent?.let(::add)
-    summary.easyPercent28d?.let {
-        add(it)
-        add(CoachProgressAnswer.EASY_TARGET_PERCENT)
-        add(100 - CoachProgressAnswer.EASY_TARGET_PERCENT)
+    if (!stage.isStartToRun) {
+        summary.easyPercent28d?.let {
+            add(it)
+            add(CoachProgressAnswer.EASY_TARGET_PERCENT)
+            add(100 - CoachProgressAnswer.EASY_TARGET_PERCENT)
+        }
     }
 }
 

@@ -20,6 +20,11 @@ data class DailyPrescriptionInput(
     val load: LoadSnapshot? = null,
     /** Effective heat for the day (self-report or forecast), with provenance. */
     val heatSignal: HeatSignal = HeatSignal.NONE,
+    /**
+     * Start-phase week from DataStore (ADR 0087). Non-null makes the no-plan
+     * fallback walk-run and lets self-reported heat replace running by walking.
+     */
+    val startToRunWeek: Int? = null,
     /** Today's planned session, or null when the week has no intent for today. */
     val plannedSession: PlannedSession? = null,
     val plannedSessionId: String? = null,
@@ -74,6 +79,7 @@ data class DailyPrescriptionInput(
  * [QualityGate] is now eligible, the planned quality is restored. The caller
  * persists that as a new version; the previous decision stays in history.
  */
+@Suppress("LargeClass") // Single day-level decision engine; splitting is a separate refactor.
 class DailyPrescriptionEngine {
     fun prescribe(input: DailyPrescriptionInput): DailyPrescription {
         val readiness = input.readiness
@@ -276,6 +282,11 @@ class DailyPrescriptionEngine {
             }
 
             WorkoutType.EASY -> {
+                if (planned.isStartToRun && input.heatSignal.source == HeatSource.SELF_REPORT &&
+                    input.heatSignal.appliesHeat
+                ) {
+                    return startToRunHeatWalk(input, planned)
+                }
                 val reduced = if (safetyReduce) {
                     reducedDuration(planned.durationMin, PrescriptionPolicy.REDUCE_FACTOR)
                 } else {
@@ -415,6 +426,7 @@ class DailyPrescriptionEngine {
     )
 
     private fun noPlan(input: DailyPrescriptionInput): DailyPrescription {
+        input.startToRunWeek?.let { return startToRunNoPlan(input, it) }
         val race = input.race
         if (race != null && race.isInTaperWindow(input.date)) {
             return noPlanTaperRest(input, race)
@@ -471,6 +483,117 @@ class DailyPrescriptionEngine {
             },
         )
     }
+
+    /**
+     * ADR 0087: self-reported heat replaces running with walking in the Start
+     * phase. Forecast alone never changes the session; it only pre-fills the
+     * check-in. The total time is kept, so the dose is walking, not a shorter
+     * invented session.
+     */
+    private fun startToRunHeatWalk(input: DailyPrescriptionInput, planned: PlannedSession): DailyPrescription {
+        val duration = planned.durationMin ?: planned.structure?.totalMin ?: 20
+        val structure = WorkoutStructure(
+            warmupMin = 0,
+            blocks = listOf(
+                WorkoutBlock(
+                    kind = BlockKind.WALK,
+                    workSec = duration * 60,
+                    target = "RPE 2-3",
+                ),
+            ),
+            cooldownMin = 0,
+            totalMin = duration,
+            startToRunWeek = planned.structure?.startToRunWeek,
+        )
+        return DailyPrescription(
+            date = input.date,
+            plannedSessionId = input.plannedSessionId,
+            plannedType = planned.type,
+            plannedTitle = planned.title,
+            plannedDurationMin = planned.durationMin,
+            prescribedType = WorkoutType.EASY,
+            title = "Começo · caminhada (calor)",
+            prescribedDurationMin = duration,
+            targets = PrescriptionTargets(rpe = 3, primary = TargetKind.RPE),
+            adjustment = PrescriptionAdjustment.DOWNGRADE,
+            rationale = "Calor informado no check-in: hoje a corrida vira caminhada, " +
+                "mantendo o tempo total. Prefira sombra ou o início do dia e beba água. " +
+                "A previsão sozinha não muda a sessão; quem confirma é você.",
+            ruleIds = (planned.ruleIds + listOf("R-START-01", "R-PLAN-07")).distinct(),
+            evidenceIds = (planned.evidenceIds + listOf("EV-ELY-2007", "EV-ACSM-2023")).distinct(),
+            confidence = DataConfidence.LOW,
+            engineVersion = PrescriptionPolicy.ENGINE_VERSION,
+            inputsHash = inputsHash(input),
+            structure = structure,
+            appliedHeat = input.heatSignal,
+        )
+    }
+
+    /**
+     * O-1 (ADR 0087 §2.5): without a weekly plan, a Start athlete still gets a
+     * walk-run session — never the standard continuous easy fallback.
+     */
+    private fun startToRunNoPlan(input: DailyPrescriptionInput, week: Int): DailyPrescription {
+        val available = input.profile.weeklyAvailability.minutesOn(input.date.dayOfWeek)
+            .takeIf { it >= StartToRunLadder.MIN_MINUTES }
+            ?: StartToRunLadder.MIN_MINUTES
+        val base = StartToRunLadder.structure(week, available)
+            ?: StartToRunLadder.structure(0, available)
+            ?: return noPlanRest(input)
+        val heatWalk = input.heatSignal.source == HeatSource.SELF_REPORT && input.heatSignal.appliesHeat
+        val structure = if (heatWalk) {
+            WorkoutStructure(
+                warmupMin = 0,
+                blocks = listOf(WorkoutBlock(kind = BlockKind.WALK, workSec = base.totalMin * 60)),
+                cooldownMin = 0,
+                totalMin = base.totalMin,
+                startToRunWeek = week,
+            )
+        } else {
+            base
+        }
+        return DailyPrescription(
+            date = input.date,
+            plannedSessionId = null,
+            plannedType = null,
+            plannedTitle = null,
+            plannedDurationMin = null,
+            prescribedType = WorkoutType.EASY,
+            title = if (heatWalk) "Começo · caminhada (calor)" else "Começo · caminhada-corrida",
+            prescribedDurationMin = structure.totalMin,
+            targets = PrescriptionTargets(rpe = StartToRunLadder.TARGET_RPE, primary = TargetKind.RPE),
+            adjustment = PrescriptionAdjustment.NO_PLAN,
+            rationale = "Sem plano para hoje: o Começo prescreve caminhada-corrida, " +
+                "com esforço conversável, em vez de corrida contínua. O app não inventa " +
+                "pace nem FC." + if (heatWalk) " Calor informado no check-in: hoje é caminhada." else "",
+            ruleIds = listOf("R-START-01", "R-START-03", "R-PRESC-03", "R-PLAN-07").distinct(),
+            evidenceIds = listOf("EV-ACSM-2018", "EV-OOMS-2013", "EV-ELY-2007").distinct(),
+            confidence = DataConfidence.LOW,
+            engineVersion = PrescriptionPolicy.ENGINE_VERSION,
+            inputsHash = inputsHash(input),
+            structure = structure,
+            appliedHeat = input.heatSignal.takeIf { heatWalk },
+        )
+    }
+
+    private fun noPlanRest(input: DailyPrescriptionInput): DailyPrescription = DailyPrescription(
+        date = input.date,
+        plannedSessionId = null,
+        plannedType = null,
+        plannedTitle = null,
+        plannedDurationMin = null,
+        prescribedType = WorkoutType.REST,
+        title = "Descanso",
+        prescribedDurationMin = null,
+        targets = PrescriptionTargets(primary = TargetKind.RPE),
+        adjustment = PrescriptionAdjustment.NO_PLAN,
+        rationale = "Sem plano e sem disponibilidade mínima para o Começo: hoje é descanso.",
+        ruleIds = listOf("R-START-01", "R-PRESC-03"),
+        evidenceIds = listOf("EV-ACSM-2018"),
+        confidence = DataConfidence.LOW,
+        engineVersion = PrescriptionPolicy.ENGINE_VERSION,
+        inputsHash = inputsHash(input),
+    )
 
     /**
      * A taper/race-window day with no planned session is rest, not an extra easy
@@ -568,6 +691,11 @@ class DailyPrescriptionEngine {
     private fun fittedStructure(planned: PlannedSession?, durationMin: Int?): WorkoutStructure? {
         val structure = planned?.structure ?: return null
         if (durationMin == null) return null
+        // ADR 0087: the Start ladder has its own fit (drop repetitions, never
+        // shrink a 1-min run into 48 s). Standard structures keep the generic fit.
+        structure.startToRunWeek?.let { week ->
+            return StartToRunLadder.structure(week, durationMin)
+        }
         return runCatching { structure.fittedTo(durationMin) }.getOrNull()
     }
 

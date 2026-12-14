@@ -141,6 +141,8 @@ data class CycleOverview(
     val ruleIds: List<String>,
     val evidenceIds: List<String>,
     val recoveryUntil: LocalDate? = null,
+    /** Start-phase week (ADR 0087); `null` outside the Começo. */
+    val startToRunWeek: Int? = null,
 ) {
     init {
         require(weeks.zipWithNext().all { (first, second) -> first.weekStart.isBefore(second.weekStart) }) {
@@ -170,10 +172,15 @@ data class CycleOverviewInput(
     val references: List<VolumeReference> = emptyList(),
     val recovery: RecoveryWindow? = null,
     val maxWeeks: Int = CycleOverview.MAX_VISIBLE_WEEKS,
+    /** Start-phase week from DataStore (ADR 0087); null for the standard cycle. */
+    val startToRunWeek: Int? = null,
 ) {
     init {
         require(maxWeeks in 1..CycleOverview.MAX_VISIBLE_WEEKS) {
             "Cycle horizon must be between 1 and ${CycleOverview.MAX_VISIBLE_WEEKS} weeks"
+        }
+        require(startToRunWeek == null || startToRunWeek in 0..12) {
+            "Start week must be between 0 and 12"
         }
         val currentWeekStart = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
         require(currentPlan == null || currentPlan.weekStart == currentWeekStart) {
@@ -194,9 +201,51 @@ data class CycleOverviewInput(
  */
 object CycleOverviewCalculator {
     fun calculate(input: CycleOverviewInput): CycleOverview {
+        input.startToRunWeek?.let { return startToRunOverview(input, it) }
         val window = window(input) ?: return empty(input)
         val weeks = window.visibleWeeks.map { week -> week(window, week) }
         return overview(window, weeks)
+    }
+
+    /**
+     * Start weeks have no race, macro or taper. The read-only overview shows
+     * only the current and next walk-run weeks, so no standard phase/milestone
+     * leaks into the Começo (ADR 0087 §2.5).
+     */
+    private fun startToRunOverview(input: CycleOverviewInput, week: Int): CycleOverview {
+        val currentWeekStart = weekStart(input.today)
+        val weekStarts = buildList {
+            add(currentWeekStart)
+            input.nextWeekPlan?.let { add(currentWeekStart.plusWeeks(1)) }
+        }
+        val weeks = weekStarts.map { start ->
+            val plan = if (start == currentWeekStart) input.currentPlan else input.nextWeekPlan
+            CycleWeek(
+                weekStart = start,
+                phase = null,
+                state = if (start == currentWeekStart) CycleWeekState.CURRENT else CycleWeekState.NEXT,
+                isCurrent = start == currentWeekStart,
+                isNext = start != currentWeekStart,
+                volume = CycleVolumeIntent.MAINTAIN,
+                strong = CycleStrongIntent.NONE,
+                plannedMinutes = plan?.weeklyMinutes,
+                isPreview = start != currentWeekStart,
+                confidence = DataConfidence.LOW,
+            )
+        }
+        return CycleOverview(
+            today = input.today,
+            race = null,
+            weeks = weeks,
+            milestones = emptyList(),
+            preparationStart = null,
+            staleRace = false,
+            hasLoadHistory = false,
+            confidence = DataConfidence.LOW,
+            ruleIds = listOf("R-START-01"),
+            evidenceIds = listOf("EV-ACSM-2018"),
+            startToRunWeek = week,
+        )
     }
 
     private fun window(input: CycleOverviewInput): Window? {

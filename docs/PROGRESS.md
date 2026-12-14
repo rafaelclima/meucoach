@@ -1,6 +1,58 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 14/12/2026 (adendo importação genérica de app de celular à análise do iniciante: F-13..F-15/E-14..E-16/R-15 na v1.2, sem mudança na Fase A; nenhum código)
+**Atualizado:** 14/12/2026 (Fase A do ADR 0087 implementada: Começo manual, sem Room v29; piloto definido; Coach Começo v4)
+
+## Sessão 2026-12-14 — Coach Começo (ADR 0087, A7)
+
+**Objetivo:** fazer o Coach entender o Começo desde a entrada no estágio, sem esperar a Fase B.
+
+### Concluído
+
+- **Contexto de estágio:** `CoachStageSource`/`CoachStageContext` leem o `StartToRunStore` (estágio, semana, formado; nunca a triagem) e alimentam `CoachNextContext`, progresso, briefing de apply, análise de corrida, prompts e revisão.
+- **Contrato v4:** `CoachSystemPrompts.START_TO_RUN_APPENDIX` anexado por `explain/review/freeAnswer/runAnalysis/applyWorkout`; o payload leva `trainingStage`/`startToRunWeek` e o proxy/local escolhem o prompt certo. O apêndice sobrepõe “cite o longo e a qualidade” e proíbe pace/FC/calibração/80-20 como expectativa.
+- **Fatos e copy:** `TRAINING_STAGE` fact; `CoachSessionAnswer`/`CoachNextLabels` falam caminhada-corrida, calor→caminhada e “Começo, sem plano”; `CoachProgressAnswer`/card escondem 80/20/VDOT; guards de carga/calibração somem no Começo.
+- **Apply/análise:** referência de pace/FC suprimida no Começo; análise de corrida com `movingTimeSec == null` ou estágio Começo declara “tempo total” e omite pace/FC; `CoachApplyWorkoutPackBuilder`/`CoachRunAnalysisPackBuilder` incluem o fact de fase.
+- **Testes:** `CoachStageContextTest`, casos Start em `CoachSessionAnswerTest`, `CoachProgressAnswerTest`, `CoachGuardsTest`, `CoachApplyWorkoutPackBuilderTest`, `CoachRunAnalysisPackBuilderTest`, `CoachPromptBuilderTest`, `CoachReviewPromptBuilderTest`, `CoachLocalPromptsTest`, `CoachNextSourceTest`, `RoomCoachTodayWorkoutSourceTest`, `CoachViewModelTest`, `CoachNextLabelsTest`, `CoachBubbleCardsTest`, `CoachRunAnalysisCardTest` e proxy `SystemPromptTest`.
+- **Sem schema novo:** nenhuma coluna Room, `GUIDED` ou `runningSec`; a Fase B continua esperando o piloto.
+
+### Pendente
+
+- Publicar o APK e rodar o piloto de 4 semanas; o Coach já está alinhado ao Começo para esse uso.
+- Fase B continua bloqueada pelo piloto e por nova decisão explícita.
+
+### Verificação
+
+- `./gradlew check` verde (testes, lint, detekt, Kover e `spotlessCheck`), `:app:assembleDebug` verde e APK debug regerado com o Coach Começo.
+
+## Sessão 2026-12-14 — Fase A do Começo (ADR 0087)
+
+**Objetivo:** implementar o piloto manual “Começo” para iniciante sem vestível, depois do aceite do ADR 0087.
+
+### Concluído
+
+- **Aceite e decisões:** ADR 0087 aceito nos 5 pontos; DataStore Preferences, triagem informativa sem bloqueio, calor só por self-report `HOT`, APK em Google Drive com keystore estável e copy de elapsed incluída na Fase A. `DECISIONS` 2.21 e prompt da Fase A corrigidos (HEAD real e v1.2).
+- **A1:** pergunta funcional + opt-in no onboarding; triagem PAR-Q+ adaptada de 4 perguntas com data/versão; `StartToRunStore` em DataStore (sem migração Room).
+- **A2:** `StartToRunLadder` (12 semanas, semana 0 opcional, 15–35 min) + `StartToRunWeekGenerator`; `BlockKind.WALK`/recovery WALK no JSON; `WeeklyPlanInput.startToRunWeek`; sem qualidade/longão/strides; mínimo 15 só no Começo; semana avança só por adesão e repete com <2/3.
+- **A3:** prescrição/briefing sem pace/FC, `NO_PLAN` walk-run, calor self-report→caminhada, gate de calibração, RPE com âncoras e 48 dp, copy de “tempo total” no detalhe, Tendências/revisão sem relógio, card de formatura/opt-out no Perfil.
+- **A4:** guards em `PlanReplanner`/`PlanUpgrade`/`CycleOverview`, estágio no canonical do replanner, `weekly-plan-v15`; regressão do usuário 0 verde.
+- **A5:** `SPORTS_SCIENCE` §3/§13/§14 (exceção escopada, `R-START-01..04`/`R-PLAN-14`, emendas), `PRODUCT`, `ARCHITECTURE`, `TESTING`, `ROADMAP`, `DECISIONS`.
+- **A6:** `docs/PILOTO_COMECO.md` com canal, protocolo de 4 semanas e critério de parada O-11 assinados antes de instalar.
+- **Testes:** `StartToRunLadderTest`, `StartToRunGoldenTest` (G-START-01), `StartToRunPrescriptionTest`, `StartToRunGuardsTest`, `StartToRunStoreTest`, round-trip JSON, onboarding/triagem e regressões existentes. `core:domain` e `:app` verdes.
+
+### Pendente
+
+- Publicar o APK (`app/build/outputs/apk/debug/app-debug.apk`, 141 MB, debug) no Google Drive com o keystore estável; validação no aparelho do irmão e piloto de 4 semanas.
+- Fase B (`GUIDED`/FGS/TTS/`runningSec`/Room v29/projeção, `ExerciseSession`, GPS/BLE) e a guarda elapsed × `runningSec` (A-01) só após o piloto e nova decisão.
+
+### Verificação
+
+- `./gradlew check` verde (testes, lint, detekt, Kover e `spotlessCheck`), `:app:assembleDebug` verde e APK gerado. Nenhuma migração Room na Fase A; nenhum dado real no diff.
+
+### Próximo
+
+1. Publicar o APK e seguir `docs/PILOTO_COMECO.md`.
+2. Coletar o feedback das 4 semanas e registrar em `PROGRESS`.
+3. Decidir a Fase B com o aprendizado do piloto.
 
 ## Sessão 2026-12-14 — Adendo: importação pós-treino genérica de app de celular ao Começo (docs-only)
 

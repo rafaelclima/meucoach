@@ -14,6 +14,7 @@ import com.meucoach.core.domain.prescription.WeeklyPlan
 import com.meucoach.core.domain.prescription.WeeklyPlanGenerator
 import com.meucoach.core.domain.prescription.WeeklyPlanInput
 import com.meucoach.core.domain.prescription.WorkoutType
+import com.meucoach.core.domain.prescription.isStartToRun
 import com.meucoach.core.domain.prescription.longRunFloorMinutes
 import com.meucoach.core.domain.readiness.ReadinessResult
 import com.meucoach.core.model.AthleteProfile
@@ -43,6 +44,12 @@ import kotlin.math.abs
 class PlanReplanner(private val generator: WeeklyPlanGenerator = WeeklyPlanGenerator()) {
     fun evaluate(input: ReplanInput): ReplanResult {
         val availabilityHash = availabilityHash(input.profile.weeklyAvailability)
+        // ADR 0087 §2.5: a Start week is never rewritten by a standard review.
+        // The reverse transition (opting in) is explicit and may replace the
+        // standard future with walk-run sessions.
+        if (input.currentPlan.isStartToRun && input.startToRunWeek == null) {
+            return noChange("Esta semana é do Começo e não é replanejada pelo fluxo padrão.", input, availabilityHash)
+        }
         val fingerprint = input.planningFingerprint
         val intent = input.intent
         val temporaryAvailability = intent.temporaryAvailability
@@ -139,6 +146,7 @@ class PlanReplanner(private val generator: WeeklyPlanGenerator = WeeklyPlanGener
                 longAlreadyDone = input.currentPlan.sessions.any {
                     it.type == WorkoutType.LONG && it.status == SessionStatus.DONE
                 },
+                startToRunWeek = input.startToRunWeek,
             ),
         )
         val raceDates = input.eventDates + listOfNotNull(input.race?.targetDate)
@@ -857,6 +865,7 @@ private fun ReplanInput.canonical(): String = buildString {
     append(";threshold=").append(missedSessionThreshold)
     append(";slot=").append(allowStructuralQualitySlot)
     append(";dataComplete=").append(dataNowComplete)
+    append(";startToRun=").append(startToRunWeek?.toString() ?: "null")
     append(";intent=").append(intent.canonical)
     append(";sessions=").append(currentPlan.sessions.joinToString("|") { it.canonical() })
 }

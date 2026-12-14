@@ -14,6 +14,8 @@ import com.meucoach.core.domain.coach.CoachMessageKind
 import com.meucoach.core.domain.coach.CoachRecentTurn
 import com.meucoach.core.domain.coach.CoachResponse
 import com.meucoach.core.domain.coach.CoachResponseValidator
+import com.meucoach.core.domain.coach.CoachStageContext
+import com.meucoach.core.domain.coach.CoachStagePackBuilder
 import com.meucoach.core.domain.coach.CoachValidationResult
 import com.meucoach.core.domain.coach.FreeInputIntent
 import com.meucoach.core.domain.coach.FreeInputParse
@@ -27,6 +29,7 @@ internal data class CoachApplyWorkoutCardData(
     val facts: List<CoachFactPack>,
     val inputsHash: String,
     val question: String,
+    val stage: CoachStageContext = CoachStageContext.STANDARD,
 )
 
 /** ViewModel ports the apply flow needs to settle and persist a turn. */
@@ -96,13 +99,17 @@ internal class CoachApplyWorkoutFlow(
     }
 
     private suspend fun analyzeFound(data: CoachTodayWorkoutData, question: String, exchangeId: String) {
-        val facts = listOf(CoachApplyWorkoutPackBuilder.build(data.briefing, data.reference))
+        val facts = listOfNotNull(
+            CoachApplyWorkoutPackBuilder.build(data.briefing, data.reference, data.stage),
+            CoachStagePackBuilder.build(data.stage),
+        )
         val card = CoachApplyWorkoutCardData(
             briefing = data.briefing,
             reference = data.reference,
             facts = facts,
             inputsHash = applyHash(data),
             question = question,
+            stage = data.stage,
         )
         callbacks.onDeterministic(exchangeId, card)
         if (data.briefing.isRest) {
@@ -155,6 +162,8 @@ internal class CoachApplyWorkoutFlow(
                     recentTurns = callbacks.recentTurns(card.question),
                     mode = CoachAnswerMode.APPLY,
                     facts = card.facts,
+                    trainingStage = card.stage.stage,
+                    startToRunWeek = card.stage.startToRunWeek,
                 ),
             )
             if (!callbacks.isConsented()) return RequestResult.Failed
@@ -216,6 +225,8 @@ internal class CoachApplyWorkoutFlow(
         data.prescription.id ?: data.prescription.inputsHash,
         data.prescription.engineVersion,
         data.briefing.engineVersion,
+        data.stage.stage.name,
+        data.stage.startToRunWeek?.toString() ?: "null",
         APPLY_WORKOUT_PROMPT_VERSION,
     ).joinToString("|")
 

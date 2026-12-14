@@ -11,6 +11,7 @@ import com.meucoach.core.data.repository.TrainingPlanRepository
 import com.meucoach.core.domain.coach.CoachExecution
 import com.meucoach.core.domain.coach.CoachNextResolver
 import com.meucoach.core.domain.coach.CoachNextSubject
+import com.meucoach.core.domain.coach.CoachStageContext
 import com.meucoach.core.domain.feedback.ComparisonPlan
 import com.meucoach.core.domain.feedback.SessionComparisonCalculator
 import com.meucoach.core.domain.prescription.DailyPrescription
@@ -64,6 +65,8 @@ data class CoachNextContext(
     val sleepMinutes: Int? = null,
     val todaySession: PlannedSession? = null,
     val importedToday: Boolean = false,
+    /** Training stage from DataStore (ADR 0087); standard keeps prior behavior. */
+    val stage: CoachStageContext = CoachStageContext.STANDARD,
 ) {
     val isToday: Boolean get() = subject?.date == today
 
@@ -82,6 +85,7 @@ class RoomCoachNextSource @Inject constructor(
     private val profiles: ProfileRepository,
     private val signals: CoachSignalsSource,
     private val time: TimeProvider,
+    private val stageSource: CoachStageSource = StandardCoachStageSource,
 ) : CoachNextSource {
     private data class Draft(
         val today: LocalDate,
@@ -100,6 +104,7 @@ class RoomCoachNextSource @Inject constructor(
         val lastActivity: ActivitySummary?,
         val lastExecutionRow: SessionExecution?,
         val importedToday: Boolean,
+        val stage: CoachStageContext,
     ) {
         fun toContext(
             prescription: DailyPrescription?,
@@ -122,6 +127,7 @@ class RoomCoachNextSource @Inject constructor(
             sleepMinutes = sleepMinutes,
             todaySession = todaySession,
             importedToday = importedToday,
+            stage = stage,
         )
 
         private fun toExecution(
@@ -173,9 +179,11 @@ class RoomCoachNextSource @Inject constructor(
                 plans.observeWeek(weekStart.minusWeeks(1)),
                 profiles.observeProfile(),
                 signals.observeSignals(),
-                combine(raceEvents.observeAll(), time.zoneId) { races, zone -> races to zone },
-            ) { plan, previousPlan, profile, persisted, racesAndZone ->
-                val (races, zone) = racesAndZone
+                combine(raceEvents.observeAll(), time.zoneId, stageSource.stage) { races, zone, stage ->
+                    Triple(races, zone, stage)
+                },
+            ) { plan, previousPlan, profile, persisted, racesZoneStage ->
+                val (races, zone, stage) = racesZoneStage
                 val next = CoachNextResolver.resolve(
                     sessions = plan?.sessions.orEmpty(),
                     today = today,
@@ -235,6 +243,7 @@ class RoomCoachNextSource @Inject constructor(
                     lastActivity = lastExecuted?.activity,
                     lastExecutionRow = lastExecutionRow,
                     importedToday = persisted.lastImportedAt?.atZone(zone)?.toLocalDate() == today,
+                    stage = stage,
                 )
             }.flatMapLatest { draft ->
                 val dates = listOfNotNull(

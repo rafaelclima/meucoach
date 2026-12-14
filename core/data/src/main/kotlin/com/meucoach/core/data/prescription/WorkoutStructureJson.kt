@@ -23,6 +23,7 @@ internal object WorkoutStructureJson {
         put("warmupMin", structure.warmupMin)
         put("cooldownMin", structure.cooldownMin)
         put("totalMin", structure.totalMin)
+        structure.startToRunWeek?.let { put("startToRunWeek", it) }
         put(
             "blocks",
             JSONArray().apply {
@@ -44,6 +45,7 @@ internal object WorkoutStructureJson {
                 blocks = List(blocks.length()) { index -> blockFromJson(blocks.getJSONObject(index)) },
                 cooldownMin = root.getInt("cooldownMin"),
                 totalMin = root.getInt("totalMin"),
+                startToRunWeek = root.optNullableInt("startToRunWeek"),
             )
         }.getOrNull()
     }
@@ -53,6 +55,7 @@ internal object WorkoutStructureJson {
         block.repetitions?.let { put("repetitions", it) }
         block.workSec?.let { put("workSec", it) }
         block.recoverySec?.let { put("recoverySec", it) }
+        block.recoveryKind?.let { put("recoveryKind", it.name) }
         block.target?.let { put("target", it) }
         block.note?.let { put("note", it) }
     }
@@ -62,6 +65,7 @@ internal object WorkoutStructureJson {
         repetitions = json.optNullableInt("repetitions"),
         workSec = json.optNullableInt("workSec"),
         recoverySec = json.optNullableInt("recoverySec"),
+        recoveryKind = json.optNullableString("recoveryKind")?.let(BlockKind::valueOf),
         target = json.optNullableString("target"),
         note = json.optNullableString("note"),
     )

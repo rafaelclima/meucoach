@@ -14,6 +14,7 @@ import com.meucoach.core.data.repository.ProfileRepository
 import com.meucoach.core.data.repository.RaceEventRepository
 import com.meucoach.core.data.repository.SessionExecutionRepository
 import com.meucoach.core.data.repository.TrainingPlanRepository
+import com.meucoach.core.data.start.StartToRunStore
 import com.meucoach.core.domain.load.ActivitySourceStatus
 import com.meucoach.core.domain.prescription.SessionStatus
 import com.meucoach.core.domain.prescription.WeeklyPlan
@@ -87,6 +88,7 @@ class ApplyReplanTest {
             ),
             raceEvents = RaceEventRepository(database, clock),
             timeProvider = timeProvider,
+            startToRunStore = StartToRunStore(ApplicationProvider.getApplicationContext()),
         )
         this.contexts = contexts
         evaluate = EvaluateReplan(contexts, plans)

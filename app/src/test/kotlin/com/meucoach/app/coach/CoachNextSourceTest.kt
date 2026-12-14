@@ -17,6 +17,7 @@ import com.meucoach.core.data.repository.RaceEventRepository
 import com.meucoach.core.data.repository.SessionExecutionRepository
 import com.meucoach.core.data.repository.TrainingPlanRepository
 import com.meucoach.core.domain.coach.CoachNextSubject
+import com.meucoach.core.domain.coach.CoachStageContext
 import com.meucoach.core.domain.prescription.DailyPrescription
 import com.meucoach.core.domain.prescription.PlannedSession
 import com.meucoach.core.domain.prescription.PrescriptionAdjustment
@@ -39,6 +40,7 @@ import com.meucoach.core.model.Sport
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -91,19 +93,21 @@ class CoachNextSourceTest {
         source = sourceAt(Instant.parse("2026-11-16T12:00:00Z"))
     }
 
-    private fun sourceAt(instant: Instant) = RoomCoachNextSource(
-        plans = plans,
-        prescriptions = prescriptions,
-        raceEvents = raceEvents,
-        profiles = profiles,
-        signals = RoomCoachSignalsSource(
-            checkIns = checkIns,
-            metrics = metrics,
-            activities = activities,
-            executions = executions,
-        ),
-        time = FakeTimeProvider(instant, ZoneOffset.UTC),
-    )
+    private fun sourceAt(instant: Instant, stageSource: CoachStageSource = StandardCoachStageSource) =
+        RoomCoachNextSource(
+            plans = plans,
+            prescriptions = prescriptions,
+            raceEvents = raceEvents,
+            profiles = profiles,
+            signals = RoomCoachSignalsSource(
+                checkIns = checkIns,
+                metrics = metrics,
+                activities = activities,
+                executions = executions,
+            ),
+            time = FakeTimeProvider(instant, ZoneOffset.UTC),
+            stageSource = stageSource,
+        )
 
     @After
     fun tearDown() {
@@ -136,6 +140,25 @@ class CoachNextSourceTest {
         assertThat(next.subject).isEqualTo(CoachNextSubject.Training(planSession(monday.plusDays(2))))
         assertThat(next.isToday).isFalse()
         assertThat(next.prescription).isNull()
+    }
+
+    @Test
+    fun `propaga o estagio do Comeco no contexto`() {
+        val start = CoachStageContext(
+            com.meucoach.core.model.TrainingStage.START_TO_RUN,
+            startToRunWeek = 2,
+        )
+        val startSource = sourceAt(
+            Instant.parse("2026-11-16T12:00:00Z"),
+            stageSource = object : CoachStageSource {
+                override val stage = flowOf(start)
+            },
+        )
+        runBlocking { profiles.saveProfile(replanProfile()) }
+
+        val next = runBlocking { startSource.observeNext().first() }
+
+        assertThat(next.stage).isEqualTo(start)
     }
 
     @Test

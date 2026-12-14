@@ -27,6 +27,9 @@ enum class CoachFactKind {
     CYCLE,
     RULE_EXPLANATION,
     APP_GUIDE,
+
+    /** Current training stage (ADR 0087); only training context, never triage answers. */
+    TRAINING_STAGE,
 }
 
 /** Data class used by consent and by the UI to say where a fact came from. */
@@ -51,6 +54,16 @@ data class CoachFactNumbers(
     val paces: Set<Int> = emptySet(),
     val heartRates: Set<Int> = emptySet(),
 ) {
+    operator fun plus(other: CoachFactNumbers): CoachFactNumbers = CoachFactNumbers(
+        minutes = minutes + other.minutes,
+        percents = percents + other.percents,
+        distancesKm = distancesKm + other.distancesKm,
+        counts = counts + other.counts,
+        decimals = decimals + other.decimals,
+        paces = paces + other.paces,
+        heartRates = heartRates + other.heartRates,
+    )
+
     fun toAllowList(): CoachNumberAllowList = CoachNumberAllowList(
         minutes = minutes,
         percents = percents,

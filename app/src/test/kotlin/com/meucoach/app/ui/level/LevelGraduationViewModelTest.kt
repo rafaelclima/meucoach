@@ -23,6 +23,7 @@ import com.meucoach.core.data.repository.ProfileRepository
 import com.meucoach.core.data.repository.RaceEventRepository
 import com.meucoach.core.data.repository.SessionExecutionRepository
 import com.meucoach.core.data.repository.TrainingPlanRepository
+import com.meucoach.core.data.start.StartToRunStore
 import com.meucoach.core.domain.prescription.DailyPrescription
 import com.meucoach.core.domain.prescription.PlannedSession
 import com.meucoach.core.domain.prescription.PrescriptionAdjustment
@@ -123,6 +124,7 @@ class LevelGraduationViewModelTest {
             signals = signals,
             raceEvents = raceEvents,
             timeProvider = timeProvider,
+            startToRunStore = StartToRunStore(ApplicationProvider.getApplicationContext()),
         )
         val evaluateReplan = EvaluateReplan(replanContexts, plans)
         store = LevelGraduationSuggestionStore(context, "level-view-${System.nanoTime()}")
@@ -274,6 +276,7 @@ class LevelGraduationViewModelTest {
                     ),
                     raceEvents = RaceEventRepository(database, clock),
                     timeProvider = timeProvider,
+                    startToRunStore = StartToRunStore(ApplicationProvider.getApplicationContext()),
                 ),
                 plans,
             ),

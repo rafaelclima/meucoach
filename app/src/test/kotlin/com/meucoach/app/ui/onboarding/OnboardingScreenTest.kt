@@ -561,6 +561,33 @@ class OnboardingScreenTest {
         ).assertIsDisplayed()
     }
 
+    @Test
+    fun `offers the start opt-in and triage when the athlete cannot run twenty minutes`() {
+        val startForm = form().copy(
+            runAnswer = RunAnswer.CANNOT_RUN_20,
+            startToRunOptIn = true,
+            triageAnswers = TriageAnswers(
+                cardiac = false,
+                symptoms = false,
+                musculoskeletal = false,
+                other = false,
+            ),
+        )
+        setContent(state = step(0).copy(form = startForm))
+
+        compose.onNodeWithTag("onboarding-list")
+            .performScrollToNode(hasText("Começar pelo Começo"))
+        compose.onNodeWithTag("start-to-run-card").assertIsDisplayed()
+        compose.onNodeWithTag("onboarding-list")
+            .performScrollToNode(hasText("Antes de começar"))
+        compose.onNodeWithText("Antes de começar").assertExists()
+        compose.onNodeWithText(
+            "Algum médico já disse que você tem problema no coração, pressão alta " +
+                "não controlada ou outra condição que pede cuidado ao se exercitar?",
+            substring = true,
+        ).assertExists()
+    }
+
     private fun step(index: Int) = OnboardingUiState(
         isLoading = false,
         step = index,

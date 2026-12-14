@@ -28,6 +28,8 @@ data class TodayPrescriptionRequest(
     val recovery: RecoveryWindow? = null,
     /** Active race for the taper/race-day context. */
     val race: RacePlan? = null,
+    /** Start-phase week (ADR 0087); null outside the Começo. */
+    val startToRunWeek: Int? = null,
 )
 
 /**
@@ -79,6 +81,7 @@ class GetTodayPrescription @Inject constructor(private val repository: DailyPres
             recovery = request.recovery,
             race = request.race,
             coldStart = ColdStartAllowance.fromProfile(request.profile, request.date),
+            startToRunWeek = request.startToRunWeek,
         )
         val fresh = engine.prescribe(input)
         // Never write a retrospective decision for a day that already ended.

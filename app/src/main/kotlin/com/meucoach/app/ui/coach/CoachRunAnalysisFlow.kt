@@ -14,6 +14,7 @@ import com.meucoach.core.domain.coach.CoachResponseValidator
 import com.meucoach.core.domain.coach.CoachRunAnalysis
 import com.meucoach.core.domain.coach.CoachRunAnalysisCalculator
 import com.meucoach.core.domain.coach.CoachRunAnalysisPackBuilder
+import com.meucoach.core.domain.coach.CoachStagePackBuilder
 import com.meucoach.core.domain.coach.CoachValidationResult
 import com.meucoach.core.domain.coach.FreeInputIntent
 import com.meucoach.core.domain.coach.FreeInputParse
@@ -105,7 +106,10 @@ internal class CoachRunAnalysisFlow(
         automatic: Boolean,
     ) {
         val analysis = CoachRunAnalysisCalculator.calculate(data.toRunInput())
-        val facts = listOf(CoachRunAnalysisPackBuilder.build(analysis))
+        val facts = listOfNotNull(
+            CoachRunAnalysisPackBuilder.build(analysis),
+            CoachStagePackBuilder.build(analysis.stage),
+        )
         val card = CoachRunAnalysisCardData(
             analysis = analysis,
             facts = facts,
@@ -162,6 +166,8 @@ internal class CoachRunAnalysisFlow(
                     recentTurns = callbacks.recentTurns(card.question),
                     mode = CoachAnswerMode.ANALYSIS,
                     facts = card.facts,
+                    trainingStage = card.analysis.stage.stage,
+                    startToRunWeek = card.analysis.stage.startToRunWeek,
                 ),
             )
             if (!callbacks.isConsented()) return RequestResult.Failed
@@ -216,6 +222,8 @@ internal class CoachRunAnalysisFlow(
         data.activity.id,
         data.prescription?.id ?: NO_PRESCRIPTION,
         data.prescription?.engineVersion ?: NO_ENGINE_VERSION,
+        data.stage.stage.name,
+        data.stage.startToRunWeek?.toString() ?: "null",
         RUN_ANALYSIS_PROMPT_VERSION,
     ).joinToString("|")
 

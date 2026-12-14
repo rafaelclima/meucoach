@@ -9,14 +9,17 @@ import com.meucoach.app.time.TimeProvider
 import com.meucoach.app.ui.tutorial.TutorialStore
 import com.meucoach.core.data.id.UuidV7
 import com.meucoach.core.data.repository.ProfileRepository
+import com.meucoach.core.data.start.StartToRunStore
 import com.meucoach.core.domain.replan.ReplanIntent
 import com.meucoach.core.model.AthleteProfile
 import com.meucoach.core.model.SessionDayPreferences
 import com.meucoach.core.model.SessionDayRules
+import com.meucoach.core.model.TriageResult
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.time.DayOfWeek
 import javax.inject.Inject
@@ -41,6 +44,7 @@ class OnboardingViewModel @Inject constructor(
     private val evaluateReplan: EvaluateReplan,
     private val planEvaluationStore: ProfilePlanEvaluationStore,
     private val tutorialStore: TutorialStore,
+    private val startToRun: StartToRunStore,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(OnboardingUiState())
     val uiState: StateFlow<OnboardingUiState> = _uiState.asStateFlow()
@@ -168,6 +172,23 @@ class OnboardingViewModel @Inject constructor(
                 today = today,
             )
             repository.saveProfile(profile)
+            if (!state.isEditing) {
+                val currentStart = startToRun.state.first()
+                if (state.form.startToRunOptIn) {
+                    val triage = if (state.form.triageAnswers.isPositive) {
+                        TriageResult.POSITIVE
+                    } else {
+                        TriageResult.CLEAR
+                    }
+                    if (currentStart.isActive) {
+                        startToRun.setTriage(triage, today)
+                    } else {
+                        startToRun.start(today, triage)
+                    }
+                } else if (currentStart.isActive) {
+                    startToRun.stopStart()
+                }
+            }
             // A fresh profile starts the one-time first-run checklist (BV-02).
             // Edits never reseed it.
             if (state.existingProfile == null) {
@@ -207,7 +228,7 @@ class OnboardingViewModel @Inject constructor(
     }
 
     private fun stepFor(fields: Set<OnboardingField>): Int = when {
-        fields.any { it in ABOUT_FIELDS } -> 0
+        fields.any { it in ABOUT_FIELDS || it == OnboardingField.TRIAGE } -> 0
         fields.any { it in GOAL_FIELDS } -> 1
         else -> 2
     }

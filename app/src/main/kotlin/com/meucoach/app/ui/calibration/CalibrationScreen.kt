@@ -144,6 +144,34 @@ internal fun CalibrationContent(
                 contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
+                if (state.isStartToRun) {
+                    item {
+                        McCard(
+                            variant = McCardVariant.INSET,
+                            modifier = Modifier.testTag("calibration-start-gate"),
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(
+                                    text = "A calibração vem depois do Começo",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = colors.textPrimary,
+                                )
+                                Text(
+                                    text = "Por enquanto, o esforço e o tempo são o seu alvo; não há " +
+                                        "pace ou FC inventados. O teste de 30 min só entra depois da " +
+                                        "formatura (25 min contínuos ou 12 semanas).",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = colors.textSecondary,
+                                )
+                                McSecondaryButton(
+                                    text = "Voltar",
+                                    onClick = onBack,
+                                    modifier = Modifier.height(48.dp),
+                                )
+                            }
+                        }
+                    }
+                }
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(

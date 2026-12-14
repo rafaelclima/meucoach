@@ -418,6 +418,119 @@ private fun aboutStep(
         style = MaterialTheme.typography.bodyMedium,
         color = McTheme.colors.textSecondary,
     )
+    if (!state.isEditing) {
+        StartToRunSection(state = state, onUpdate = onUpdate)
+    }
+}
+
+@Composable
+private fun StartToRunSection(state: OnboardingUiState, onUpdate: ((OnboardingForm) -> OnboardingForm) -> Unit) {
+    val form = state.form
+    val colors = McTheme.colors
+    ChoiceChips(
+        label = "Você consegue correr 20 minutos seguidos, mesmo devagar, mantendo uma conversa?",
+        options = listOf(
+            RunAnswer.CANNOT_RUN_20 to "Não, estou começando do zero",
+            RunAnswer.RUNS_WITH_WALKS to "Consigo com pausas",
+            RunAnswer.RUNS_20 to "Sim, consigo",
+        ),
+        selected = form.runAnswer,
+        onSelect = { value ->
+            onUpdate {
+                it.copy(
+                    runAnswer = value,
+                    startToRunOptIn = value != RunAnswer.RUNS_20,
+                )
+            }
+        },
+    )
+    if (form.runAnswer != RunAnswer.RUNS_20) {
+        McCard(variant = McCardVariant.INSET, modifier = Modifier.testTag("start-to-run-card")) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Começar pelo Começo",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = colors.textPrimary,
+                        )
+                        Text(
+                            text = "Caminhada-corrida de 12 semanas, 3 vezes por semana, " +
+                                "sem treino forte, sem longão e sem pace inventado.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.textSecondary,
+                        )
+                    }
+                    Switch(
+                        checked = form.startToRunOptIn,
+                        onCheckedChange = { checked ->
+                            onUpdate { it.copy(startToRunOptIn = checked) }
+                        },
+                        colors = SwitchDefaults.colors(checkedTrackColor = colors.accent),
+                        modifier = Modifier.testTag("start-to-run-opt-in"),
+                    )
+                }
+                if (form.startToRunOptIn) {
+                    Text(
+                        text = "Antes de começar",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = colors.textPrimary,
+                    )
+                    Text(
+                        text = "O Começo é uma caminhada-corrida leve. Responda com sinceridade; " +
+                            "o app não faz diagnóstico.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.textSecondary,
+                    )
+                    listOf(
+                        "Algum médico já disse que você tem problema no coração, pressão alta " +
+                            "não controlada ou outra condição que pede cuidado ao se exercitar?",
+                        "Você sente dor no peito, tontura, desmaio ou falta de ar anormal em " +
+                            "esforço leve?",
+                        "Você tem dor óssea, articular ou muscular que piora ao caminhar ou correr, " +
+                            "ou está se recuperando de lesão ou cirurgia recente?",
+                        "Existe outro motivo de saúde para não fazer atividade física agora?",
+                    ).forEachIndexed { index, question ->
+                        ChoiceChips(
+                            label = "${index + 1}. $question",
+                            options = listOf(true to "Sim", false to "Não"),
+                            selected = form.triageAnswers.values.getOrNull(index),
+                            onSelect = { value ->
+                                onUpdate {
+                                    it.copy(triageAnswers = it.triageAnswers.answer(index, value))
+                                }
+                            },
+                        )
+                    }
+                    if (form.triageAnswers.isPositive) {
+                        McCard(variant = McCardVariant.INSET) {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(
+                                    text = "Procure um profissional de saúde antes de começar",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = colors.textPrimary,
+                                )
+                                Text(
+                                    text = "Ele pode avaliar seu caso e orientar com segurança. " +
+                                        "O app não faz diagnóstico e não bloqueia seu plano; " +
+                                        "você decide com essa informação.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = colors.textSecondary,
+                                )
+                            }
+                        }
+                    }
+                    state.errors[OnboardingField.TRIAGE]?.let { error ->
+                        Text(text = error, style = McTextStyles.caption, color = colors.danger)
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -894,7 +1007,7 @@ private fun FormTextField(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun <T> ChoiceChips(label: String, options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit) {
+private fun <T> ChoiceChips(label: String, options: List<Pair<T, String>>, selected: T?, onSelect: (T) -> Unit) {
     val colors = McTheme.colors
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(

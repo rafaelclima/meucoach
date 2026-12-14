@@ -34,6 +34,19 @@ class CoachProgressAnswerTest {
     }
 
     @Test
+    fun `start phase drops 80-20 and speaks about sessions and time`() {
+        val start = CoachStageContext(com.meucoach.core.model.TrainingStage.START_TO_RUN, startToRunWeek = 1)
+        val answer = CoachProgressAnswer.build(summary(), start)
+
+        assertTrue(answer.engineContext.contains("FASE ATUAL: Começo"))
+        assertTrue(answer.engineContext.contains("sessão concluída"))
+        assertTrue(answer.engineContext.contains("No Começo"))
+        assertTrue(answer.fallback.contains("No Começo"))
+        assertTrue(!answer.fallback.contains("alvo ~80%"))
+        assertEquals(setOf(80, 90), answer.allowedPercents)
+    }
+
+    @Test
     fun `fallback e o quadro em linguagem direta`() {
         val answer = CoachProgressAnswer.build(summary())
 

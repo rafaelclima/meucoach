@@ -37,25 +37,14 @@ object CoachRunAnalysisPackBuilder {
     }
 
     private fun facts(analysis: CoachRunAnalysis): String = buildString {
+        if (analysis.stage.isStartToRun) appendLine(analysis.stage.promptLine())
         appendLine("CORRIDA: ${weekdayLong(analysis.date.dayOfWeek)} · ${sportLabel(analysis.sport)}.")
-        append("EXECUTADO: ")
-        val executed = buildList {
-            if (analysis.distanceKm > 0.0) add("${distance(analysis.distanceKm)} km")
-            add("${duration(analysis.durationSec)} min")
-            analysis.averagePace?.let { add("pace médio ${it.format()}/km") }
-            analysis.averageHeartRate?.let { add("FC média $it bpm") }
-            analysis.maxHeartRate?.let { add("FC máxima $it bpm") }
-            analysis.averageCadenceSpm?.let { add("cadência $it spm") }
-            analysis.elevationGainM?.let { add("elevação ${it.roundToInt()} m") }
-            analysis.comparison?.actualRpe?.let { add("RPE $it") }
-        }
-        appendLine(executed.joinToString(" · ") + ".")
-        analysis.movingTimeSec?.let { appendLine("TEMPO EM MOVIMENTO: ${duration(it)} min.") }
-        analysis.bestPace?.let { appendLine("MELHOR PARCIAL: ${it.format()}/km.") }
+        appendExecuted(analysis)
+        appendRunDetails(analysis)
         appendSplits(analysis)
-        analysis.halves?.let { appendHalves(it) }
-        appendInsights(analysis.insights)
-        appendComparison(analysis.comparison)
+        analysis.halves?.let { appendHalves(it, analysis) }
+        appendInsights(analysis.insights, analysis.stage)
+        appendComparison(analysis.comparison, analysis.stage)
         analysis.readiness?.let { appendLine("PRONTIDÃO NAQUELE DIA: ${readinessLine(it)}.") }
         appendLine("CHECK-IN: ${if (analysis.checkIn != null) "feito" else "pendente"}.")
         analysis.nextSession?.let { session ->
@@ -64,10 +53,43 @@ object CoachRunAnalysisPackBuilder {
                     "${kindLabel(session.type)} · ${sessionDuration(session.durationMin)} · ${session.title}.",
             )
         }
-        appendLine("DADOS AUSENTES: ${missingLine(analysis.missing)}.")
+        appendLine("DADOS AUSENTES: ${missingLine(analysis.missing, analysis.stage)}.")
     }.trimEnd()
 
+    private fun StringBuilder.appendExecuted(analysis: CoachRunAnalysis) {
+        append("EXECUTADO: ")
+        val executed = buildList {
+            if (analysis.distanceKm > 0.0) add("${distance(analysis.distanceKm)} km")
+            if (analysis.stage.isStartToRun || analysis.movingTimeSec == null) {
+                add("tempo total ${duration(analysis.durationSec)} min")
+            } else {
+                add("${duration(analysis.durationSec)} min")
+                analysis.averagePace?.let { add("pace médio ${it.format()}/km") }
+                analysis.averageHeartRate?.let { add("FC média $it bpm") }
+                analysis.maxHeartRate?.let { add("FC máxima $it bpm") }
+            }
+            if (!analysis.stage.isStartToRun) {
+                analysis.averageCadenceSpm?.let { add("cadência $it spm") }
+                analysis.elevationGainM?.let { add("elevação ${it.roundToInt()} m") }
+            }
+            analysis.comparison?.actualRpe?.let { add("RPE $it") }
+        }
+        appendLine(executed.joinToString(" · ") + ".")
+    }
+
+    private fun StringBuilder.appendRunDetails(analysis: CoachRunAnalysis) {
+        if (analysis.stage.isStartToRun) return
+        analysis.movingTimeSec?.let { appendLine("TEMPO EM MOVIMENTO: ${duration(it)} min.") }
+        if (analysis.movingTimeSec != null) {
+            analysis.bestPace?.let { appendLine("MELHOR PARCIAL: ${it.format()}/km.") }
+        }
+    }
+
     private fun StringBuilder.appendSplits(analysis: CoachRunAnalysis) {
+        if (analysis.stage.isStartToRun) {
+            appendLine("PARCIAIS: no Começo, a análise fica em tempo e esforço.")
+            return
+        }
         if (analysis.splits.isEmpty()) {
             appendLine("PARCIAIS: sem dados.")
             return
@@ -84,7 +106,7 @@ object CoachRunAnalysisPackBuilder {
                 if (split.source == CoachRunSplitSource.LAP || split.isPartial) {
                     add("${distance(split.distanceKm)} km")
                 }
-                split.pace?.let { add("${it.format()}/km") }
+                if (analysis.movingTimeSec != null) split.pace?.let { add("${it.format()}/km") }
                 split.averageHeartRate?.let { add("FC média $it bpm") }
                 split.maxHeartRate?.let { add("FC máxima $it bpm") }
                 split.elevationGainM?.let { add("subida ${it.roundToInt()} m") }
@@ -94,7 +116,11 @@ object CoachRunAnalysisPackBuilder {
         }
     }
 
-    private fun StringBuilder.appendHalves(halves: CoachRunHalves) {
+    private fun StringBuilder.appendHalves(halves: CoachRunHalves, analysis: CoachRunAnalysis) {
+        if (analysis.movingTimeSec == null) {
+            appendLine("METADES: sem pace confiável porque o arquivo não tem tempo em movimento.")
+            return
+        }
         val direction = when {
             halves.paceChangePercent > 0 -> "segunda mais lenta"
             halves.paceChangePercent < 0 -> "segunda mais rápida"
@@ -114,7 +140,8 @@ object CoachRunAnalysisPackBuilder {
         appendLine(".")
     }
 
-    private fun StringBuilder.appendInsights(insights: List<ActivityInsight>) {
+    private fun StringBuilder.appendInsights(insights: List<ActivityInsight>, stage: CoachStageContext) {
+        if (stage.isStartToRun) return
         val labels = insights.mapNotNull { insight ->
             when (insight.ruleId) {
                 ActivityInsightRules.PACING -> if (insight.tone == ActivityInsightTone.POSITIVE) {
@@ -133,7 +160,11 @@ object CoachRunAnalysisPackBuilder {
         }
     }
 
-    private fun StringBuilder.appendComparison(comparison: SessionComparison?) {
+    private fun StringBuilder.appendComparison(comparison: SessionComparison?, stage: CoachStageContext) {
+        if (stage.isStartToRun) {
+            appendStartComparison(comparison)
+            return
+        }
         if (comparison == null) {
             appendLine("COMPARAÇÃO: sem comparação com prescrição.")
             return
@@ -171,6 +202,27 @@ object CoachRunAnalysisPackBuilder {
         appendLine("COMPARAÇÃO COM A PRESCRIÇÃO: ${verdicts.joinToString("; ")}.")
     }
 
+    private fun StringBuilder.appendStartComparison(comparison: SessionComparison?) {
+        if (comparison == null) {
+            appendLine("COMPARAÇÃO NO COMEÇO: sem prescrição vinculada; tempo e esforço são os fatos.")
+            return
+        }
+        if (comparison.kind == SessionComparisonKind.FREE_RUN) {
+            appendLine("COMPARAÇÃO NO COMEÇO: corrida livre; tempo e esforço são os fatos.")
+            return
+        }
+        val plan = comparison.plan
+        plan?.durationMin?.let { appendLine("DURAÇÃO ALVO: $it min.") }
+        plan?.targets?.rpe?.let { appendLine("ESFORÇO ALVO: $it/10.") }
+        val verdicts = buildList {
+            comparison.durationPercentOfPlan?.let {
+                add("duração ${verdict(comparison.durationVerdict)} ($it% do alvo)")
+            } ?: add("duração sem alvo comparável")
+            add("esforço ${verdict(comparison.rpeVerdict)}")
+        }
+        appendLine("COMPARAÇÃO NO COMEÇO: ${verdicts.joinToString("; ")}.")
+    }
+
     private fun numbers(analysis: CoachRunAnalysis, text: String): CoachFactNumbers {
         val extracted = CoachFactNumbers.fromText(text)
         val plan = analysis.comparison?.plan
@@ -186,25 +238,33 @@ object CoachRunAnalysisPackBuilder {
             analysis.splits.forEach { add(roundDistance(it.distanceKm)) }
             targets?.distanceKm?.let { add(roundDistance(it)) }
         }
-        val paces = extracted.paces + buildList {
-            analysis.averagePace?.let { add(it.secondsPerKm) }
-            analysis.bestPace?.let { add(it.secondsPerKm) }
-            analysis.splits.mapNotNull { it.pace?.secondsPerKm }.forEach(::add)
-            targets?.pace?.let {
-                add(it.fast.secondsPerKm)
-                add(it.slow.secondsPerKm)
+        val paces = if (analysis.stage.isStartToRun) {
+            emptySet()
+        } else {
+            extracted.paces + buildList {
+                analysis.averagePace?.let { add(it.secondsPerKm) }
+                analysis.bestPace?.let { add(it.secondsPerKm) }
+                analysis.splits.mapNotNull { it.pace?.secondsPerKm }.forEach(::add)
+                targets?.pace?.let {
+                    add(it.fast.secondsPerKm)
+                    add(it.slow.secondsPerKm)
+                }
             }
         }
-        val heartRates = extracted.heartRates + buildList {
-            analysis.averageHeartRate?.let(::add)
-            analysis.maxHeartRate?.let(::add)
-            analysis.splits.forEach { split ->
-                split.averageHeartRate?.let(::add)
-                split.maxHeartRate?.let(::add)
-            }
-            targets?.heartRate?.let {
-                add(it.minBpm)
-                it.maxBpm?.let(::add)
+        val heartRates = if (analysis.stage.isStartToRun) {
+            emptySet()
+        } else {
+            extracted.heartRates + buildList {
+                analysis.averageHeartRate?.let(::add)
+                analysis.maxHeartRate?.let(::add)
+                analysis.splits.forEach { split ->
+                    split.averageHeartRate?.let(::add)
+                    split.maxHeartRate?.let(::add)
+                }
+                targets?.heartRate?.let {
+                    add(it.minBpm)
+                    it.maxBpm?.let(::add)
+                }
             }
         }
         val percents = extracted.percents + buildList {
@@ -268,7 +328,10 @@ object CoachRunAnalysisPackBuilder {
         return if (flags.isEmpty()) level else "$level; ${flags.joinToString(", ")}"
     }
 
-    private fun missingLine(missing: Set<CoachMissingFact>): String {
+    private fun missingLine(missing: Set<CoachMissingFact>, stage: CoachStageContext): String {
+        if (stage.isStartToRun) {
+            return "no Começo não há pace/FC como alvo; tempo e esforço bastam"
+        }
         if (missing.isEmpty()) return "nenhum dos fatos cobertos"
         val labels = buildList {
             if (CoachMissingFact.DISTANCE in missing) add("sem distância")

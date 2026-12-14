@@ -227,7 +227,7 @@ internal fun CoachApplyWorkoutCard(
                 modifier = Modifier.testTag("coach-apply-confidence"),
             )
 
-            if (!briefing.isRest) {
+            if (!briefing.isRest && !state.stage.isStartToRun) {
                 val reference = state.reference
                 Text(
                     text = "REFERÊNCIA",

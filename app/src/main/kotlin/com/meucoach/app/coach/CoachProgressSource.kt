@@ -8,6 +8,7 @@ import com.meucoach.core.data.repository.ActivityRepository
 import com.meucoach.core.data.repository.ProfileRepository
 import com.meucoach.core.data.repository.RaceEventRepository
 import com.meucoach.core.data.repository.TrainingPlanRepository
+import com.meucoach.core.domain.coach.CoachStageContext
 import com.meucoach.core.domain.prescription.PlanCompletionCalculator
 import com.meucoach.core.domain.prescription.WeeklyPlan
 import com.meucoach.core.domain.review.WeeklyReview
@@ -47,6 +48,7 @@ data class CoachProgressContext(
     val intensitySessions28d: Int,
     val profile: AthleteProfile?,
     val today: LocalDate,
+    val stage: CoachStageContext = CoachStageContext.STANDARD,
 )
 
 interface CoachProgressSource {
@@ -61,6 +63,7 @@ class RoomCoachProgressSource @Inject constructor(
     private val assembler: WeeklyReviewAssembler,
     private val coachSignals: CoachSignalsSource,
     private val time: TimeProvider,
+    private val stageSource: CoachStageSource = StandardCoachStageSource,
 ) : CoachProgressSource {
     private val completionCalculator = PlanCompletionCalculator()
     private val intensityCalculator = IntensityDistributionCalculator()
@@ -73,11 +76,14 @@ class RoomCoachProgressSource @Inject constructor(
             val weekStarts = starts + today.weekStart()
             combine(
                 profiles.observeProfile(),
-                coachSignals.observeSignals(),
+                combine(coachSignals.observeSignals(), stageSource.stage) { signals, stage ->
+                    signals to stage
+                },
                 raceEvents.observeAll(),
                 observeWeeks(weekStarts),
-            ) { profile, persisted, races, weeklyPlans ->
-                load(today, profile, races, starts, weeklyPlans, persisted)
+            ) { profile, persistedAndStage, races, weeklyPlans ->
+                val (persisted, stage) = persistedAndStage
+                load(today, profile, races, starts, weeklyPlans, persisted, stage)
             }
         }
 
@@ -91,8 +97,9 @@ class RoomCoachProgressSource @Inject constructor(
         starts: List<LocalDate>,
         weeklyPlans: List<WeeklyPlan?>,
         persisted: PersistedTrainingSignals,
+        stage: CoachStageContext,
     ): CoachProgressContext {
-        if (profile == null) return CoachProgressContext(emptyList(), null, 0, null, today)
+        if (profile == null) return CoachProgressContext(emptyList(), null, 0, null, today, stage)
         val zone = runCatching { ZoneId.of(profile.timezone) }.getOrDefault(ZoneId.systemDefault())
         val summaries = persisted.activities
         val excluded = races
@@ -131,6 +138,7 @@ class RoomCoachProgressSource @Inject constructor(
             intensitySessions28d = sessions.size,
             profile = profile,
             today = today,
+            stage = stage,
         )
     }
 

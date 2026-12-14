@@ -28,6 +28,44 @@ class CoachGuardsTest {
     }
 
     @Test
+    fun `start phase hides load and calibration guards`() {
+        val start = CoachStageContext(
+            com.meucoach.core.model.TrainingStage.START_TO_RUN,
+            startToRunWeek = 1,
+        )
+        val guards = CoachGuards.resolve(
+            CoachGuardInputs(
+                load = snapshot(daysWithLoad = 0, sourceFresh = false),
+                races = listOf(planned(RaceDistance.FIVE_K, today.plusDays(3))),
+                hasAvailability = true,
+                today = today,
+                stage = start,
+            ),
+        )
+
+        assertThat(guards).isEmpty()
+    }
+
+    @Test
+    fun `start phase keeps only the missing availability guard`() {
+        val start = CoachStageContext(
+            com.meucoach.core.model.TrainingStage.START_TO_RUN,
+            startToRunWeek = 1,
+        )
+        val guards = CoachGuards.resolve(
+            CoachGuardInputs(
+                load = snapshot(daysWithLoad = 0),
+                races = emptyList(),
+                hasAvailability = false,
+                today = today,
+                stage = start,
+            ),
+        )
+
+        assertThat(guards.map { it.kind }).containsExactly(CoachGuardKind.NO_AVAILABILITY)
+    }
+
+    @Test
     fun `calibracao mostra o progresso da base objetiva`() {
         val guards = CoachGuards.resolve(
             CoachGuardInputs(

@@ -53,6 +53,7 @@ import com.meucoach.core.data.repository.ProfileRepository
 import com.meucoach.core.data.repository.SaveActivityResult
 import com.meucoach.core.data.repository.TrainingPlanRepository
 import com.meucoach.core.data.repository.UserDataRepository
+import com.meucoach.core.data.start.StartToRunStore
 import com.meucoach.core.domain.story.StoryExtra
 import com.meucoach.core.domain.story.StoryRecipe
 import com.meucoach.core.model.ActivitySource
@@ -222,6 +223,7 @@ class DataResetCoordinatorTest {
             storyNotifier = StoryNotifier(context),
             weatherOptIn = weatherOptIn,
             treadmillHeatOverride = treadmillHeatOverride,
+            startToRun = StartToRunStore(context),
             coachModelStore = coachModelStore,
             coachLocalRuntime = coachLocalRuntime,
             coachLocalSettings = coachLocalSettings,
@@ -353,6 +355,7 @@ class DataResetCoordinatorTest {
             storyNotifier = StoryNotifier(context),
             weatherOptIn = weatherOptIn,
             treadmillHeatOverride = treadmillHeatOverride,
+            startToRun = StartToRunStore(context),
             coachModelStore = coachModelStore,
             coachLocalRuntime = coachLocalRuntime,
             coachLocalSettings = coachLocalSettings,

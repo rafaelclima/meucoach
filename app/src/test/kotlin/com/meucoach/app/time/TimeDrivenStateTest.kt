@@ -8,6 +8,7 @@ import com.meucoach.app.application.GetTodayDecision
 import com.meucoach.app.application.GetTodayPrescription
 import com.meucoach.app.application.ReplaceManualCompletion
 import com.meucoach.app.application.ReplanContextBuilder
+import com.meucoach.app.application.StartToRunCoordinator
 import com.meucoach.app.application.TrainingSignalSource
 import com.meucoach.app.application.UndoRaceAutoCompletion
 import com.meucoach.app.application.UpgradeWeekOnOpening
@@ -37,6 +38,7 @@ import com.meucoach.core.data.repository.ProfileRepository
 import com.meucoach.core.data.repository.RaceEventRepository
 import com.meucoach.core.data.repository.SessionExecutionRepository
 import com.meucoach.core.data.repository.TrainingPlanRepository
+import com.meucoach.core.data.start.StartToRunStore
 import com.meucoach.core.data.weather.WeatherApi
 import com.meucoach.core.data.weather.WeatherFetchResult
 import com.meucoach.core.data.weather.WeatherRepository
@@ -94,6 +96,7 @@ class TimeDrivenStateTest {
             context = context,
             prefsName = "time-driven-tips-${System.nanoTime()}",
         )
+        runBlocking { StartToRunStore(context).reset() }
     }
 
     @After
@@ -182,6 +185,7 @@ class TimeDrivenStateTest {
             signals = TrainingSignalSource(checkIns, metrics, activities, executions),
             raceEvents = raceEvents,
             timeProvider = time,
+            startToRunStore = StartToRunStore(ApplicationProvider.getApplicationContext()),
         )
         val weatherOptIn = WeatherOptInStore(
             ApplicationProvider.getApplicationContext(),
@@ -204,6 +208,7 @@ class TimeDrivenStateTest {
             plans,
             executions,
             raceEvents,
+            StartToRunStore(ApplicationProvider.getApplicationContext()),
             CompleteSession(plans, activities, executions, raceEvents),
             ReplaceManualCompletion(plans, activities, executions),
             UndoRaceAutoCompletion(
@@ -217,6 +222,10 @@ class TimeDrivenStateTest {
             GetTodayDecision(raceEvents, GetTodayPrescription(prescriptions)),
             coordinator,
             UpgradeWeekOnOpening(contexts, plans),
+            StartToRunCoordinator(
+                StartToRunStore(ApplicationProvider.getApplicationContext()),
+                plans,
+            ),
             prescriptions,
             TodayWeatherState(weather, weatherOptIn),
             TreadmillHeatOverrideStore(

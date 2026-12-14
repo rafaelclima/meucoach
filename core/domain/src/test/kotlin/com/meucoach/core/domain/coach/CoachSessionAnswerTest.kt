@@ -35,6 +35,54 @@ class CoachSessionAnswerTest {
     )
 
     @Test
+    fun `start phase labels walk-run and keeps the conversational effort`() {
+        val start = CoachStageContext(com.meucoach.core.model.TrainingStage.START_TO_RUN, startToRunWeek = 2)
+        val session = PlannedSession(
+            date = tuesday,
+            type = WorkoutType.EASY,
+            title = "Começo · semana 2 de 12",
+            durationMin = 30,
+            rationale = "Começo · semana 2. 5 + 4×(2 corre / 3 caminha) + 5.",
+            ruleIds = listOf("R-START-01"),
+            evidenceIds = listOf("EV-ACSM-2018"),
+            status = SessionStatus.PLANNED,
+            structure = WorkoutStructure(
+                warmupMin = 0,
+                blocks = listOf(
+                    WorkoutBlock(kind = BlockKind.WALK, workSec = 300),
+                    WorkoutBlock(
+                        kind = BlockKind.WORK,
+                        repetitions = 4,
+                        workSec = 120,
+                        recoverySec = 180,
+                        recoveryKind = BlockKind.WALK,
+                    ),
+                    WorkoutBlock(kind = BlockKind.WALK, workSec = 300),
+                ),
+                cooldownMin = 0,
+                totalMin = 30,
+                startToRunWeek = 2,
+            ),
+        )
+
+        val answer = CoachSessionAnswer.build(
+            today = monday,
+            target = tuesday,
+            sessions = listOf(session),
+            weeklyMinutes = 90,
+            task = SessionTask.HOW_TO,
+            stage = start,
+        )
+
+        assertTrue(answer.engineContext.contains("FASE ATUAL: Começo"))
+        assertTrue(answer.engineContext.contains("caminhada-corrida"))
+        assertTrue(answer.engineContext.contains("alterne caminhada e corrida"))
+        assertFalse(answer.engineContext.contains("fácil"))
+        assertTrue(answer.engineContext.contains("Não há treino forte, longão"))
+        assertTrue(answer.fallback.contains("No Começo"))
+    }
+
+    @Test
     fun `resolve dia da semana dentro da semana vigente`() {
         assertEquals(tuesday, CoachSessionAnswer.resolveDayInWeek(monday, DayOfWeek.TUESDAY))
         assertEquals(monday, CoachSessionAnswer.resolveDayInWeek(monday, DayOfWeek.MONDAY))

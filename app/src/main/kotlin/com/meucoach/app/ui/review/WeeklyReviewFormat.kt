@@ -145,7 +145,9 @@ internal object WeeklyReviewFormat {
             "Nenhum alerta de recuperação, adesão ou intensidade nesta semana."
     }
 
-    fun emptyDescription(): String = "Quando houver plano, corridas ou check-ins, o resumo da semana aparece aqui."
+    fun emptyDescription(): String = "Semana sem plano ou registro. Sem relógio, o tempo, as " +
+        "sessões concluídas, o maior tempo contínuo e o esforço já contam; ritmo e FC só aparecem " +
+        "quando houver uma fonte."
 
     private fun easyPercent(review: WeeklyReview): String =
         review.intensity?.let { String.format(PT_BR, "%.0f", it.easyPercent()) } ?: "—"

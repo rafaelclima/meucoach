@@ -54,6 +54,21 @@ class CoachRunAnalysisPackBuilderTest {
     }
 
     @Test
+    fun `start phase uses total time and omits pace and heart rate`() {
+        val start = CoachStageContext(com.meucoach.core.model.TrainingStage.START_TO_RUN, startToRunWeek = 1)
+        val pack = CoachRunAnalysisPackBuilder.build(
+            analysis(movingTimeSec = null, stage = start),
+        )
+
+        assertThat(pack.text).contains("FASE ATUAL: Começo", "tempo total")
+        assertThat(pack.text).doesNotContain("pace médio", "MELHOR PARCIAL", "ALVO DE RITMO", "ALVO DE FC")
+        assertThat(pack.text).contains("PARCIAIS: no Começo")
+        assertThat(pack.numbers.paces).isEmpty()
+        assertThat(pack.numbers.heartRates).isEmpty()
+        assertAllNumbersListed(pack)
+    }
+
+    @Test
     fun `pack labels target and executed pace and heart rate`() {
         val text = CoachRunAnalysisPackBuilder.build(analysis()).text
 
@@ -166,13 +181,15 @@ class CoachRunAnalysisPackBuilderTest {
         maxHeartRate: Int? = 170,
         averageCadenceSpm: Int? = 172,
         elevationGainM: Double? = 8.0,
+        movingTimeSec: Int? = 700,
+        stage: CoachStageContext = CoachStageContext.STANDARD,
     ) = CoachRunAnalysisCalculator.calculate(
         CoachRunInput(
             activityId = "run-1",
             date = date,
             sport = Sport.RUNNING,
             durationSec = durationSec,
-            movingTimeSec = 700,
+            movingTimeSec = movingTimeSec,
             distanceM = distanceM,
             averagePace = null,
             averageHeartRate = averageHeartRate,
@@ -191,6 +208,7 @@ class CoachRunAnalysisPackBuilderTest {
                 flags = setOf(ReadinessFlag.SHORT_SLEEP),
             ),
             checkIn = DailyCheckIn(date = date, sleepQuality = 3, fatigue = 2, soreness = 2, stress = 2),
+            stage = stage,
             nextSession = PlannedSession(
                 date = date.plusDays(2),
                 type = WorkoutType.EASY,

@@ -38,6 +38,43 @@ enum class OnboardingField {
     TIMEZONE,
     CITY,
     TRAINING_TIME,
+    TRIAGE,
+}
+
+/** Functional answer to “can you run 20 continuous minutes while talking?”. */
+enum class RunAnswer {
+    CANNOT_RUN_20,
+    RUNS_WITH_WALKS,
+    RUNS_20,
+}
+
+/**
+ * Four approved PAR-Q+-adapted triage answers. `null` means unanswered.
+ * `true` is a positive answer; the result is informative and never blocks the
+ * Start opt-in (O-8, user decision of 14/12/2026).
+ */
+data class TriageAnswers(
+    val cardiac: Boolean? = null,
+    val symptoms: Boolean? = null,
+    val musculoskeletal: Boolean? = null,
+    val other: Boolean? = null,
+) {
+    val values: List<Boolean?> get() = listOf(cardiac, symptoms, musculoskeletal, other)
+    val isComplete: Boolean get() = values.all { it != null }
+    val isPositive: Boolean get() = values.any { it == true }
+
+    fun answer(index: Int, value: Boolean): TriageAnswers = when (index) {
+        0 -> copy(cardiac = value)
+        1 -> copy(symptoms = value)
+        2 -> copy(musculoskeletal = value)
+        3 -> copy(other = value)
+        else -> this
+    }
+
+    companion object {
+        const val QUESTIONS = 4
+        val EMPTY = TriageAnswers()
+    }
 }
 
 data class OnboardingForm(
@@ -64,6 +101,9 @@ data class OnboardingForm(
     val city: String = "",
     val preferredTrainingTime: String = "",
     val treadmillAccess: Boolean = false,
+    val runAnswer: RunAnswer = RunAnswer.RUNS_20,
+    val startToRunOptIn: Boolean = false,
+    val triageAnswers: TriageAnswers = TriageAnswers.EMPTY,
 ) {
     val isRaceGoal: Boolean
         get() = goalType.isRace
@@ -75,16 +115,29 @@ data class OnboardingValidation(val errors: Map<OnboardingField, String> = empty
 
 object OnboardingValidator {
     fun validateStep(step: Int, form: OnboardingForm, today: LocalDate): OnboardingValidation = when (step) {
-        0 -> validateAbout(form, today)
+        0 -> OnboardingValidation(
+            validateAbout(form, today).errors + validateStart(form).errors,
+        )
+
         1 -> validateGoal(form, today)
+
         else -> validateRoutine(form)
     }
 
     fun validateAll(form: OnboardingForm, today: LocalDate): OnboardingValidation = OnboardingValidation(
         validateStep(0, form, today).errors +
             validateStep(1, form, today).errors +
-            validateStep(2, form, today).errors,
+            validateStep(2, form, today).errors +
+            validateStart(form).errors,
     )
+
+    private fun validateStart(form: OnboardingForm): OnboardingValidation {
+        val errors = mutableMapOf<OnboardingField, String>()
+        if (form.startToRunOptIn && !form.triageAnswers.isComplete) {
+            errors[OnboardingField.TRIAGE] = "Responda as 4 perguntas da triagem para continuar."
+        }
+        return OnboardingValidation(errors)
+    }
 
     fun toProfile(
         form: OnboardingForm,

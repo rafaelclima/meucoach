@@ -42,39 +42,49 @@ data class CoachApplyReference(
  * text uses weekday labels and carries no name, GPS, raw file or exact date.
  */
 object CoachApplyWorkoutPackBuilder {
-    fun build(briefing: SessionBriefing, reference: CoachApplyReference? = null): CoachFactPack {
+    fun build(
+        briefing: SessionBriefing,
+        reference: CoachApplyReference? = null,
+        stage: CoachStageContext = CoachStageContext.STANDARD,
+    ): CoachFactPack {
         val usableReference = reference?.takeIf {
-            !briefing.isRest && it.workoutType == briefing.workoutType
+            !briefing.isRest && !stage.isStartToRun && it.workoutType == briefing.workoutType
         }
-        val text = facts(briefing, usableReference)
+        val text = facts(briefing, usableReference, stage)
+        val stageSuffix = if (stage.isStartToRun) ":start:${stage.startToRunWeek ?: 1}" else ""
         return CoachFactPack(
-            id = "prescription:${briefing.date}:${briefing.engineVersion}",
+            id = "prescription:${briefing.date}:${briefing.engineVersion}$stageSuffix",
             kind = CoachFactKind.DAILY_PRESCRIPTION,
             text = text,
-            numbers = numbers(briefing, usableReference, text),
+            numbers = numbers(briefing, usableReference, text) + CoachStagePackBuilder.allowedNumbers(stage),
             sensitivity = CoachFactSensitivity.TRAINING,
             sourceLabel = sourceLabel(briefing),
         )
     }
 
-    private fun facts(briefing: SessionBriefing, reference: CoachApplyReference?): String = buildString {
-        append("BRIEFING DO DIA: ${weekdayLong(briefing.date.dayOfWeek)} · ${kindLabel(briefing.workoutType)}")
-        briefing.durationMin?.let { append(" · $it min") }
-        appendLine(".")
-        appendLine("PRESCRIÇÃO: ${briefing.title}.")
-        if (briefing.isRest) {
-            appendLine("SEM TREINO: o descanso é a prescrição do dia; não reponha a sessão.")
-        } else {
-            appendTargets(briefing)
-            appendStructure(briefing)
-        }
-        appendLine("COMO EXECUTAR: ${briefing.howToRun}")
-        appendLine("SE APERTAR: ${briefing.ifHard}")
-        appendLine("MOTIVO DO DIA: ${briefing.rationale}")
-        appendLine("CONFIANÇA: ${confidenceLabel(briefing.confidence)}.")
-        if (reference != null) appendReference(reference)
-        append("DADOS AUSENTES: ${missingLine(briefing, reference)}.")
-    }.trimEnd()
+    private fun facts(briefing: SessionBriefing, reference: CoachApplyReference?, stage: CoachStageContext): String =
+        buildString {
+            if (stage.isStartToRun) appendLine(stage.promptLine())
+            append(
+                "BRIEFING DO DIA: ${weekdayLong(briefing.date.dayOfWeek)} · " +
+                    "${kindLabel(briefing.workoutType, stage)}",
+            )
+            briefing.durationMin?.let { append(" · $it min") }
+            appendLine(".")
+            appendLine("PRESCRIÇÃO: ${briefing.title}.")
+            if (briefing.isRest) {
+                appendLine("SEM TREINO: o descanso é a prescrição do dia; não reponha a sessão.")
+            } else {
+                appendTargets(briefing)
+                appendStructure(briefing)
+            }
+            appendLine("COMO EXECUTAR: ${briefing.howToRun}")
+            appendLine("SE APERTAR: ${briefing.ifHard}")
+            appendLine("MOTIVO DO DIA: ${briefing.rationale}")
+            appendLine("CONFIANÇA: ${confidenceLabel(briefing.confidence)}.")
+            if (reference != null) appendReference(reference)
+            append("DADOS AUSENTES: ${missingLine(briefing, reference, stage)}.")
+        }.trimEnd()
 
     private fun StringBuilder.appendTargets(briefing: SessionBriefing) {
         val targets = briefing.targets
@@ -141,13 +151,22 @@ object CoachApplyWorkoutPackBuilder {
         )
     }
 
-    private fun missingLine(briefing: SessionBriefing, reference: CoachApplyReference?): String {
+    private fun missingLine(
+        briefing: SessionBriefing,
+        reference: CoachApplyReference?,
+        stage: CoachStageContext,
+    ): String {
         val missing = buildList {
             if (briefing.isRest) add("sem treino hoje")
             if (!briefing.isRest && briefing.targets.isEmpty) add("sem alvo numérico")
             if (!briefing.isRest && briefing.steps.isEmpty()) add("sem estrutura")
             if (!briefing.isRest && briefing.durationMin == null) add("sem duração")
-            if (!briefing.isRest && reference == null) add("sem referência recente do mesmo tipo")
+            if (!briefing.isRest && !stage.isStartToRun && reference == null) {
+                add("sem referência recente do mesmo tipo")
+            }
+            if (!briefing.isRest && stage.isStartToRun) {
+                add("sem pace/FC no Começo; use tempo e esforço")
+            }
         }
         return missing.ifEmpty { listOf("nenhum dos fatos cobertos") }.joinToString("; ")
     }
@@ -165,9 +184,9 @@ object CoachApplyWorkoutPackBuilder {
 
     private fun distance(km: Double): String = String.format(PT_BR, "%.1f", km)
 
-    private fun kindLabel(type: WorkoutType): String = when (type) {
+    private fun kindLabel(type: WorkoutType, stage: CoachStageContext): String = when (type) {
         WorkoutType.REST -> "descanso"
-        WorkoutType.EASY -> "fácil"
+        WorkoutType.EASY -> if (stage.isStartToRun) "caminhada-corrida" else "fácil"
         WorkoutType.LONG -> "longo"
         WorkoutType.QUALITY -> "forte"
     }

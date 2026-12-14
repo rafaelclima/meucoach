@@ -29,6 +29,8 @@ data class CoachGuardInputs(
     val races: List<RaceEvent>,
     val hasAvailability: Boolean,
     val today: LocalDate,
+    /** ADR 0087: Start hides load/calibration/quality guards (no watch is expected). */
+    val stage: CoachStageContext = CoachStageContext.STANDARD,
 )
 
 /**
@@ -44,6 +46,18 @@ object CoachGuards {
     private val dayFormat: DateTimeFormatter = DateTimeFormatter.ofPattern("dd/MM")
 
     fun resolve(inputs: CoachGuardInputs): List<CoachGuard> = buildList {
+        if (inputs.stage.isStartToRun) {
+            if (!inputs.hasAvailability) {
+                add(
+                    CoachGuard(
+                        kind = CoachGuardKind.NO_AVAILABILITY,
+                        title = "Sem dias configurados.",
+                        detail = "Marcar 3 dias no Perfil ajuda o Começo a encaixar as sessões.",
+                    ),
+                )
+            }
+            return@buildList
+        }
         val completed = inputs.races.mapNotNull(CompletedRace::from)
         RecoveryWindow.active(completed, inputs.today)?.let { window ->
             val end = dayFormat.format(window.endDate())

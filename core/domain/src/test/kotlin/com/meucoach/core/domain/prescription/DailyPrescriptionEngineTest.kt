@@ -1109,10 +1109,10 @@ class DailyPrescriptionEngineTest {
     }
 
     @Test
-    fun `daily engine version is daily-prescription-v11`() {
+    fun `daily engine version is daily-prescription-v12`() {
         // ADR 0048 §2.4: a new day contract; the stored previous version is
         // superseded by GetTodayPrescription, never overwritten.
-        assertThat(PrescriptionPolicy.ENGINE_VERSION).isEqualTo("daily-prescription-v11")
+        assertThat(PrescriptionPolicy.ENGINE_VERSION).isEqualTo("daily-prescription-v12")
     }
 
     @Test

@@ -136,8 +136,9 @@ internal fun TrendsContent(
                 McEmptyState(
                     icon = Icons.AutoMirrored.Outlined.ShowChart,
                     title = "Sem carga para mostrar",
-                    description = "Importe corridas com FC ou ritmo e calibre seu limite. " +
-                        "Assim você vê carga e recuperação.",
+                    description = "Sem relógio, o que conta: tempo por semana, sessões concluídas, " +
+                        "maior tempo contínuo, esforço e como você se sentiu. Ritmo e FC aparecem " +
+                        "quando você tiver uma fonte.",
                 )
                 FirstRunTipCard(
                     tipId = "trends-empty",

@@ -4,6 +4,7 @@ import com.meucoach.core.domain.prescription.PlannedSession
 import com.meucoach.core.domain.prescription.SessionStatus
 import com.meucoach.core.domain.prescription.WeeklyPlan
 import com.meucoach.core.domain.prescription.WorkoutType
+import com.meucoach.core.domain.prescription.isStartToRun
 import com.meucoach.core.domain.prescription.longRunFloorMinutes
 import com.meucoach.core.model.Experience
 import java.time.DayOfWeek
@@ -47,6 +48,11 @@ object PlanUpgrade {
         experience: Experience? = null,
     ): PlanUpgradeResult {
         require(targetVersion.isNotBlank()) { "Target version must not be blank" }
+        // ADR 0087 §2.5: the automatic engine upgrade never crosses the Start
+        // boundary. Opt-in and graduation are explicit transitions.
+        if (current.isStartToRun != regenerated.isStartToRun) {
+            return PlanUpgradeResult.Skipped("A semana pertence a outro estágio de treino.")
+        }
         val preserved = current.sessions.filter {
             !it.date.isAfter(today) || it.status != SessionStatus.PLANNED
         }

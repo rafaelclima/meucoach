@@ -17,6 +17,7 @@ import com.meucoach.core.domain.replan.ReplanInput
 import com.meucoach.core.domain.replan.ReplanIntent
 import com.meucoach.core.domain.replan.ReplanTrigger
 import com.meucoach.core.model.RaceStatus
+import kotlinx.coroutines.flow.first
 import java.time.LocalDate
 import java.time.ZoneId
 import javax.inject.Inject
@@ -36,6 +37,7 @@ class ReplanContextBuilder @Inject constructor(
     private val checkIns: CheckInRepository,
     private val signals: TrainingSignalSource,
     private val raceEvents: RaceEventRepository,
+    private val startToRunStore: com.meucoach.core.data.start.StartToRunStore,
     private val timeProvider: TimeProvider,
 ) {
     suspend fun build(explicit: Boolean, intent: ReplanIntent = ReplanIntent()): ReplanContext? {
@@ -133,6 +135,9 @@ class ReplanContextBuilder @Inject constructor(
             recovery = recovery,
             intent = intent,
             today = today,
+            startToRunWeek = startToRunStore.state.first().let { state ->
+                state.week.takeIf { state.isActive }
+            },
         )
         return ReplanContext(today = today, record = record, input = input)
     }

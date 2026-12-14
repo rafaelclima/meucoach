@@ -31,6 +31,7 @@ import com.meucoach.core.data.repository.ProfileRepository
 import com.meucoach.core.data.repository.RaceEventRepository
 import com.meucoach.core.data.repository.SessionExecutionRepository
 import com.meucoach.core.data.repository.TrainingPlanRepository
+import com.meucoach.core.data.start.StartToRunStore
 import com.meucoach.core.domain.replan.PlanReplanner
 import com.meucoach.core.domain.replan.ReplanCause
 import com.meucoach.core.domain.replan.ReplanIntent
@@ -98,6 +99,7 @@ class ReplanViewModelTest {
             ),
             raceEvents = RaceEventRepository(database, clock),
             timeProvider = timeProvider,
+            startToRunStore = StartToRunStore(ApplicationProvider.getApplicationContext()),
         )
         val evaluate = EvaluateReplan(contexts, plans)
         this.evaluate = evaluate

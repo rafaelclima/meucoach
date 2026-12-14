@@ -3,6 +3,7 @@ package com.meucoach.core.domain.coach
 import com.meucoach.core.coach.contract.CoachSystemPrompts
 import com.meucoach.core.domain.review.WeeklyReview
 import com.meucoach.core.domain.review.WeeklyReviewCalculator
+import com.meucoach.core.model.TrainingStage
 
 /**
  * Minimal, deterministic payload of the closed-week review (PRD IA Coach 3.2).
@@ -46,13 +47,20 @@ data class CoachReviewPrompt(
     val observations: List<String>,
     val ruleIds: List<String>,
     val confidence: String,
+    /** Stage context (ADR 0087); standard keeps the existing review cache. */
+    val trainingStage: TrainingStage = TrainingStage.STANDARD,
+    val startToRunWeek: Int? = null,
 )
 
 object CoachReviewPromptBuilder {
     /** Versioned prefix so a newer prompt schema never reuses an old cache key. */
     val SCHEMA = "coach-review-v1|contract-${CoachSystemPrompts.VERSION}"
 
-    fun build(review: WeeklyReview, locale: String = "pt-BR"): CoachReviewPrompt {
+    fun build(
+        review: WeeklyReview,
+        locale: String = "pt-BR",
+        stage: CoachStageContext = CoachStageContext.STANDARD,
+    ): CoachReviewPrompt {
         val adherence = review.adherence?.let {
             CoachReviewAdherence(
                 planned = it.planned,
@@ -111,6 +119,8 @@ object CoachReviewPromptBuilder {
             observations = observations,
             ruleIds = review.ruleIds,
             confidence = review.confidence.name,
+            trainingStage = stage.stage,
+            startToRunWeek = stage.startToRunWeek,
         )
         return prompt.copy(inputsHash = fingerprint(prompt))
     }
@@ -124,6 +134,7 @@ object CoachReviewPromptBuilder {
             sleep.averageMinutes?.let(::add)
             if (sleep.shortNights > 0) add(WeeklyReviewCalculator.SHORT_SLEEP_MINUTES)
         }
+        addAll(stageNumbers(prompt).minutes)
     }
 
     /** Share values the narrative may quote; any other percentage is an invention. */
@@ -161,7 +172,12 @@ object CoachReviewPromptBuilder {
             add(it.shortNights)
         }
         prompt.intensity?.let { add(it.sessions) }
+        addAll(stageNumbers(prompt).counts)
     }
+
+    private fun stageNumbers(prompt: CoachReviewPrompt): CoachFactNumbers = CoachStagePackBuilder.allowedNumbers(
+        CoachStageContext(prompt.trainingStage, prompt.startToRunWeek),
+    )
 
     private const val DAYS_IN_WEEK = 7
 
@@ -180,5 +196,7 @@ object CoachReviewPromptBuilder {
         prompt.observations.joinToString(","),
         prompt.ruleIds.joinToString(","),
         prompt.confidence,
+        prompt.trainingStage.name,
+        prompt.startToRunWeek?.toString() ?: "null",
     ).joinToString("|")
 }

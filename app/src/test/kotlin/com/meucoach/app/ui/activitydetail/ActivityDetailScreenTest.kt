@@ -123,7 +123,26 @@ class ActivityDetailScreenTest {
 
         assertThat(savedModality).isEqualTo(com.meucoach.core.model.ActivityModality.TREADMILL)
         assertThat(savedIncline).isEqualTo(1.5)
+        list.performScrollToNode(hasText("Salvo."))
         compose.onNodeWithText("Salvo.").assertIsDisplayed()
+    }
+
+    @Test
+    fun `declares total time when the file has no moving time`() {
+        val stored = ActivityDetailTestData.activity().let { activity ->
+            activity.copy(imported = activity.imported.copy(movingTimeSec = null))
+        }
+        setContent {
+            ActivityDetailContent(
+                state = ActivityDetailTestData.state().copy(activity = stored),
+                onBack = {},
+            )
+        }
+
+        compose.onNodeWithTag("activity-detail-list")
+            .performScrollToNode(hasTestTag("activity-total-time-note"))
+        compose.onNodeWithTag("activity-total-time-note").assertExists()
+        compose.onNodeWithText("Tempo total", substring = true).assertExists()
     }
 
     @Test

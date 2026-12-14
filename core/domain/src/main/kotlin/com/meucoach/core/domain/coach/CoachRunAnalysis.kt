@@ -56,6 +56,8 @@ data class CoachRunInput(
     val nextSession: PlannedSession? = null,
     /** Where the run happened (ADR 0085); UNKNOWN when unstated. Shapes insight copy only. */
     val modality: ActivityModality = ActivityModality.UNKNOWN,
+    /** Stage context (ADR 0087); Start suppresses pace/FC framing. */
+    val stage: CoachStageContext = CoachStageContext.STANDARD,
 ) {
     init {
         require(activityId.isNotBlank()) { "Activity id must not be blank" }
@@ -115,6 +117,7 @@ data class CoachRunAnalysis(
     val checkIn: DailyCheckIn?,
     val nextSession: PlannedSession?,
     val missing: Set<CoachMissingFact>,
+    val stage: CoachStageContext = CoachStageContext.STANDARD,
 ) {
     /** Short deterministic fallback lines built from existing insights. */
     val wentWell: List<String>
@@ -189,6 +192,7 @@ object CoachRunAnalysisCalculator {
             checkIn = input.checkIn,
             nextSession = input.nextSession,
             missing = missing,
+            stage = input.stage,
         )
     }
 

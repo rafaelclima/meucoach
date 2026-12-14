@@ -175,7 +175,7 @@ internal fun CoachRunAnalysisCard(
         CoachRunAnalysisLabels.executedRows(analysis).forEach { (label, value) ->
             MetricRow(label = label, value = value)
         }
-        CoachRunAnalysisLabels.missingLine(analysis.missing)?.let { missing ->
+        CoachRunAnalysisLabels.missingLine(analysis.missing, analysis.stage)?.let { missing ->
             Text(
                 text = missing,
                 style = MaterialTheme.typography.bodySmall,

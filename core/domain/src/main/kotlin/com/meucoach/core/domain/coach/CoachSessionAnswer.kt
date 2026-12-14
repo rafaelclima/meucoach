@@ -78,6 +78,7 @@ object CoachSessionAnswer {
         prescription: DailyPrescription? = null,
         shortSleep: Boolean = false,
         hasCheckIn: Boolean = false,
+        stage: CoachStageContext = CoachStageContext.STANDARD,
     ): SessionAnswer {
         val session = sessions.find { it.date == target }
         val isToday = target == today
@@ -87,7 +88,7 @@ object CoachSessionAnswer {
         val hasSession = session != null
         val prescribed = if (isToday) prescription else null
         val isPlannedOnly = !isToday || prescribed == null
-        val numbers = planNumbers(session, prescribed, weeklyMinutes)
+        val numbers = planNumbers(session, prescribed, weeklyMinutes, stage)
         val engineContext = engineContext(
             task = task,
             dayLabel = dayLabel,
@@ -98,6 +99,7 @@ object CoachSessionAnswer {
             isPlannedOnly = isPlannedOnly,
             shortSleep = shortSleep && isToday,
             hasCheckIn = hasCheckIn && isToday,
+            stage = stage,
         )
         return SessionAnswer(
             targetDate = target,
@@ -113,7 +115,7 @@ object CoachSessionAnswer {
             allowedPercents = numbers.percents,
             allowedCounts = numbers.counts,
             allowedDistancesKm = numbers.distancesKm,
-            fallback = fallbackCopy(dayLabel, isToday, isTomorrow, session, prescribed, isPlannedOnly, task),
+            fallback = fallbackCopy(dayLabel, session, prescribed, isPlannedOnly, task, stage),
         )
     }
 
@@ -143,6 +145,7 @@ object CoachSessionAnswer {
         session: PlannedSession?,
         prescribed: DailyPrescription?,
         weeklyMinutes: Int,
+        stage: CoachStageContext,
     ): SessionNumbers {
         val typedMinutes = buildSet {
             add(weeklyMinutes)
@@ -166,11 +169,12 @@ object CoachSessionAnswer {
         }
         val quoted = numbersIn(engineText)
         val structure = structureNumbers(session?.structure) + structureNumbers(prescribed?.structure)
+        val stageNumbers = CoachStagePackBuilder.allowedNumbers(stage)
         return SessionNumbers(
-            minutes = typedMinutes + structure.minutes + quoted.minutes,
-            percents = structure.percents + quoted.percents,
-            counts = structure.counts + quoted.counts,
-            distancesKm = typedDistances + structure.distancesKm + quoted.distancesKm,
+            minutes = typedMinutes + structure.minutes + quoted.minutes + stageNumbers.minutes,
+            percents = structure.percents + quoted.percents + stageNumbers.percents,
+            counts = structure.counts + quoted.counts + stageNumbers.counts,
+            distancesKm = typedDistances + structure.distancesKm + quoted.distancesKm + stageNumbers.distancesKm,
         )
     }
 
@@ -254,25 +258,19 @@ object CoachSessionAnswer {
      */
     private fun fallbackCopy(
         dayLabel: String,
-        isToday: Boolean,
-        isTomorrow: Boolean,
         session: PlannedSession?,
         prescribed: DailyPrescription?,
         isPlannedOnly: Boolean,
         task: SessionTask,
+        stage: CoachStageContext,
     ): String {
         if (session == null) return ""
         if (session.type == WorkoutType.REST) return "$dayLabel é descanso — sem treino."
         val title = (prescribed?.title ?: session.title).trim()
         val duration = prescribed?.prescribedDurationMin ?: session.durationMin
-        val head = when {
-            isToday && title.startsWith("Hoje", ignoreCase = true) -> ""
-            isTomorrow && title.startsWith("Amanhã", ignoreCase = true) -> ""
-            isToday -> "Hoje tem "
-            isTomorrow -> "Amanhã tem "
-            else -> "$dayLabel tem "
-        }
+        val head = if (title.startsWith(dayLabel, ignoreCase = true)) "" else "$dayLabel tem "
         val planned = if (isPlannedOnly) " (planejado)" else ""
+        val stageLine = if (stage.isStartToRun) " No Começo, o esforço é conversável." else ""
         // On an adjusted day the planned structure (e.g. 5 x 3 min) no longer
         // describes the session; use the prescription rationale instead.
         val rationale = if (prescribed != null && prescribed.differsFromPlan) {
@@ -282,9 +280,13 @@ object CoachSessionAnswer {
         }
         val base = "$head$title${duration?.let { " · $it min" }.orEmpty()}$planned. $rationale."
         return if (task == SessionTask.HOW_TO) {
-            "$base Comece soltinho e feche leve."
+            "$base$stageLine " + if (stage.isStartToRun) {
+                "Alterne caminhada e corrida devagar e feche caminhando."
+            } else {
+                "Comece soltinho e feche leve."
+            }
         } else {
-            base
+            base + stageLine
         }
     }
 
@@ -314,6 +316,7 @@ object CoachSessionAnswer {
         val isPlannedOnly: Boolean,
         val shortSleep: Boolean,
         val hasCheckIn: Boolean,
+        val stage: CoachStageContext,
     )
 
     private fun engineContext(
@@ -326,6 +329,7 @@ object CoachSessionAnswer {
         isPlannedOnly: Boolean = true,
         shortSleep: Boolean = false,
         hasCheckIn: Boolean = false,
+        stage: CoachStageContext = CoachStageContext.STANDARD,
     ): String = renderLines(
         EngineLines(
             task = task,
@@ -337,18 +341,20 @@ object CoachSessionAnswer {
             isPlannedOnly = isPlannedOnly,
             shortSleep = shortSleep,
             hasCheckIn = hasCheckIn,
+            stage = stage,
         ),
     )
 
     private fun renderLines(input: EngineLines): String {
-        val taskLine = taskLine(input.task)
+        val taskLine = taskLine(input.task, input.stage)
+        val stageLine = if (input.stage.isStartToRun) input.stage.promptLine() + " " else ""
         val weekLine = "Semana: ${input.weeklyMinutes} min planejados no total."
-        val session = input.session ?: return "$taskLine DIA: ${dayLine(input)}. " +
+        val session = input.session ?: return "$stageLine$taskLine DIA: ${dayLine(input)}. " +
             "Sem sessão planejada nesse dia (descanso ou fora da disponibilidade). " +
             weekLine
-        val kind = kindName(session.type)
+        val kind = kindName(session.type, input.stage)
         val duration = session.durationMin?.let { "$it min" } ?: "sem duração fixa"
-        return "$taskLine DIA: ${dayLine(input)}. " +
+        return "$stageLine$taskLine DIA: ${dayLine(input)}. " +
             "SESSÃO: ${session.title} · $duration · $kind. ${authorityLine(input)}. " +
             "Motivo do plano: ${session.rationale}.${prescriptionReason(input)}" +
             "${signalsLine(input)}${effortLine(input)} " +
@@ -361,7 +367,7 @@ object CoachSessionAnswer {
         return " Motivo de hoje: $rationale."
     }
 
-    private fun taskLine(task: SessionTask): String = when (task) {
+    private fun taskLine(task: SessionTask, stage: CoachStageContext): String = when (task) {
         SessionTask.WHAT ->
             "TAREFA: responder à pergunta do atleta sobre o dia usando o contexto, sem inventar número novo. " +
                 "Diga o essencial uma vez só: o que é, quanto tempo, e só mencione mudança " +
@@ -370,6 +376,14 @@ object CoachSessionAnswer {
 
         SessionTask.HOW_TO ->
             "TAREFA: responder à pergunta do atleta sobre como executar a sessão, em linguagem de corrida, " +
+                (
+                    if (stage.isStartToRun) {
+                        "Nesta fase fale em caminhada-corrida, sem pace/FC, e use 'conversar' como âncora. " +
+                            "Não diga longão, qualidade, calibração ou 80/20. "
+                    } else {
+                        ""
+                    }
+                    ) +
                 "sem citar pace, FC ou números novos (a referência numérica fica no cartão do motor). " +
                 "Fale com o atleta (você): frases curtas, " +
                 "verbos de ação ('comece', 'segure', 'feche'). Pode usar 'soltinho', 'trotinho', " +
@@ -382,9 +396,9 @@ object CoachSessionAnswer {
     private fun dayLine(input: EngineLines): String =
         "${input.dayLabel} (${input.target.format(DateTimeFormatter.ISO_LOCAL_DATE)})"
 
-    private fun kindName(type: WorkoutType): String = when (type) {
+    private fun kindName(type: WorkoutType, stage: CoachStageContext): String = when (type) {
         WorkoutType.REST -> "descanso"
-        WorkoutType.EASY -> "fácil"
+        WorkoutType.EASY -> if (stage.isStartToRun) "caminhada-corrida" else "fácil"
         WorkoutType.LONG -> "longo"
         WorkoutType.QUALITY -> "forte"
     }
@@ -397,7 +411,8 @@ object CoachSessionAnswer {
 
             PrescriptionAdjustment.REDUCE -> "Reduzido para o dia"
 
-            PrescriptionAdjustment.DOWNGRADE -> "Ajustado para fácil"
+            PrescriptionAdjustment.DOWNGRADE ->
+                if (input.stage.isStartToRun) "Ajustado para caminhada" else "Ajustado para fácil"
 
             PrescriptionAdjustment.REST -> "Descanso prescrito"
 
@@ -405,7 +420,7 @@ object CoachSessionAnswer {
                 if (prescribed?.prescribedType == WorkoutType.REST) {
                     "Descanso fora do plano"
                 } else {
-                    "Fácil conservador"
+                    if (input.stage.isStartToRun) "Começo, sem plano" else "Fácil conservador"
                 }
 
             null -> "Prescrito para hoje"
@@ -428,6 +443,10 @@ object CoachSessionAnswer {
         val session = input.session ?: return ""
         if (session.type == WorkoutType.REST) return " Como executar: descanso é treino — sem rodar para compensar."
         val structure = if (session.structure != null) "com blocos" else "contínuo"
+        if (input.stage.isStartToRun) {
+            return " Como executar: comece caminhando, alterne caminhada e corrida devagar e mantenha um " +
+                "esforço que permita conversar ($structure); se não conseguir, caminhe mais e feche leve."
+        }
         return " Como executar: comece soltinho, sem pressa nos primeiros minutos; " +
             "depois encaixe um ritmo leve, que dê para conversar ($structure); " +
             "se apertar, diminua e feche leve, sem trocar por outro treino."

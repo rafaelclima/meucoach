@@ -36,6 +36,8 @@ internal data class TodayPreviewInput(
     val activities: List<ActivitySummary>,
     val zoneId: ZoneId,
     val dataIncomplete: Boolean,
+    /** Start-phase week (ADR 0087); `null` previews the standard engine. */
+    val startToRunWeek: Int? = null,
 )
 
 internal class TodayPreviewGenerator(private val generator: WeeklyPlanGenerator = WeeklyPlanGenerator()) {
@@ -78,6 +80,7 @@ internal class TodayPreviewGenerator(private val generator: WeeklyPlanGenerator 
                 eventDates = input.events.map { event -> event.targetDate }.toSet(),
                 recovery = recovery,
                 dataIncomplete = input.dataIncomplete,
+                startToRunWeek = input.startToRunWeek,
             ),
         )
     }

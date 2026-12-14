@@ -308,13 +308,20 @@ internal fun payloadMode(payload: String): String? = runCatching {
     Json.parseToJsonElement(payload).jsonObject["mode"]?.jsonPrimitive?.content
 }.getOrNull()?.trim()?.uppercase()
 
-internal fun systemPrompt(kind: String, payload: String = ""): String = when {
-    kind == "free-answer" && payloadMode(payload) == "APPLY" -> CoachSystemPrompts.APPLY_WORKOUT
-    kind == "free-answer" && payloadMode(payload) == "ANALYSIS" -> CoachSystemPrompts.RUN_ANALYSIS
-    kind == "review" -> CoachSystemPrompts.REVIEW
-    kind == "replan-suggest" -> CoachSystemPrompts.REPLAN
-    kind == "free-answer" -> CoachSystemPrompts.FREE_ANSWER
-    else -> CoachSystemPrompts.EXPLAIN
+internal fun payloadStartToRun(payload: String): Boolean = runCatching {
+    Json.parseToJsonElement(payload).jsonObject["trainingStage"]?.jsonPrimitive?.content == "START_TO_RUN"
+}.getOrDefault(false)
+
+internal fun systemPrompt(kind: String, payload: String = ""): String {
+    val start = payloadStartToRun(payload)
+    return when {
+        kind == "free-answer" && payloadMode(payload) == "APPLY" -> CoachSystemPrompts.applyWorkout(start)
+        kind == "free-answer" && payloadMode(payload) == "ANALYSIS" -> CoachSystemPrompts.runAnalysis(start)
+        kind == "review" -> CoachSystemPrompts.review(start)
+        kind == "replan-suggest" -> CoachSystemPrompts.REPLAN
+        kind == "free-answer" -> CoachSystemPrompts.freeAnswer(start)
+        else -> CoachSystemPrompts.explain(start)
+    }
 }
 
 /** Thinking tiers supported by the DeepSeek API for this proxy. */

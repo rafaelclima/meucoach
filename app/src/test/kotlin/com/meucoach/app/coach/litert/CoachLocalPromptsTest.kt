@@ -20,7 +20,9 @@ import com.meucoach.core.domain.coach.CoachReviewReadiness
 import com.meucoach.core.domain.coach.CoachReviewSleep
 import com.meucoach.core.domain.coach.CoachReviewVolume
 import com.meucoach.core.domain.coach.CoachSessionSummary
+import com.meucoach.core.domain.coach.CoachStageContext
 import com.meucoach.core.domain.coach.FreeInputIntent
+import com.meucoach.core.model.TrainingStage
 import org.assertj.core.api.Assertions.assertThat
 import org.json.JSONObject
 import org.junit.Test
@@ -37,6 +39,27 @@ class CoachLocalPromptsTest {
         assertThat(payload.getInt("weeklyMinutes")).isEqualTo(90)
         assertThat(payload.getString("rationale")).isEqualTo("Semana base")
         assertThat(payload.getJSONArray("sessions").length()).isEqualTo(1)
+    }
+
+    @Test
+    fun `start stage appends the appendix and serializes the stage`() {
+        val start = CoachStageContext(TrainingStage.START_TO_RUN, startToRunWeek = 2)
+        val explain = CoachLocalPrompts.explain(prompt().copy(trainingStage = start.stage, startToRunWeek = 2))
+        assertThat(explain.systemInstruction).contains(CoachSystemPrompts.START_TO_RUN_APPENDIX)
+        assertThat(JSONObject(explain.userPrompt).getString("trainingStage")).isEqualTo("START_TO_RUN")
+        assertThat(JSONObject(explain.userPrompt).getInt("startToRunWeek")).isEqualTo(2)
+
+        val chat = CoachLocalPrompts.freeAnswer(
+            freePrompt(CoachAnswerMode.CHAT).copy(trainingStage = start.stage, startToRunWeek = 2),
+        )
+        assertThat(chat.systemInstruction).contains(CoachSystemPrompts.START_TO_RUN_APPENDIX)
+        assertThat(JSONObject(chat.userPrompt).getString("trainingStage")).isEqualTo("START_TO_RUN")
+
+        val review = CoachLocalPrompts.review(
+            reviewPrompt().copy(trainingStage = start.stage, startToRunWeek = 2),
+        )
+        assertThat(review.systemInstruction).contains(CoachSystemPrompts.START_TO_RUN_APPENDIX)
+        assertThat(JSONObject(review.userPrompt).getString("trainingStage")).isEqualTo("START_TO_RUN")
     }
 
     @Test

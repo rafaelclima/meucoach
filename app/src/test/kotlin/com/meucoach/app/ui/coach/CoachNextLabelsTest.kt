@@ -2,6 +2,7 @@ package com.meucoach.app.ui.coach
 
 import com.meucoach.app.coach.CoachNextContext
 import com.meucoach.core.domain.coach.CoachNextSubject
+import com.meucoach.core.domain.coach.CoachStageContext
 import com.meucoach.core.domain.prescription.DailyPrescription
 import com.meucoach.core.domain.prescription.PlannedSession
 import com.meucoach.core.domain.prescription.PrescriptionAdjustment
@@ -67,6 +68,26 @@ class CoachNextLabelsTest {
 
         assertThat(CoachNextLabels.statusLine(context))
             .isEqualTo("A decisão de hoje ainda não saiu.")
+    }
+
+    @Test
+    fun `start phase heat walk and no-plan use Começo copy`() {
+        val start = CoachStageContext(com.meucoach.core.model.TrainingStage.START_TO_RUN, startToRunWeek = 1)
+        val warm = context(
+            subject = CoachNextSubject.Training(session(monday)),
+            prescription = prescription(adjustment = PrescriptionAdjustment.DOWNGRADE),
+            stage = start,
+        )
+        assertThat(CoachNextLabels.motiveLine(warm)).isEqualTo("Caminhada por calor.")
+        assertThat(CoachNextLabels.statusLine(warm)).contains("Caminhada por calor")
+
+        val noPlan = context(
+            subject = CoachNextSubject.Training(session(monday)),
+            prescription = prescription(adjustment = PrescriptionAdjustment.NO_PLAN),
+            stage = start,
+        )
+        assertThat(CoachNextLabels.motiveLine(noPlan)).isEqualTo("Começo, sem plano.")
+        assertThat(CoachNextLabels.statusLine(noPlan)).isEqualTo("Começo, sem plano.")
     }
 
     @Test
@@ -274,6 +295,7 @@ class CoachNextLabelsTest {
         hasProfile: Boolean = true,
         hasCheckIn: Boolean = false,
         sleepMinutes: Int? = null,
+        stage: CoachStageContext = CoachStageContext.STANDARD,
     ) = CoachNextContext(
         subject = subject,
         today = monday,
@@ -283,6 +305,7 @@ class CoachNextLabelsTest {
         readiness = readiness,
         hasCheckIn = hasCheckIn,
         sleepMinutes = sleepMinutes,
+        stage = stage,
     )
 
     private fun session(date: LocalDate) = PlannedSession(

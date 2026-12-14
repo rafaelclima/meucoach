@@ -74,7 +74,12 @@ internal fun CoachProgressCard(
             is CoachProgressUiState.Ready -> {
                 if (state.summary.availableWeeks == 0) {
                     CoachBubble(
-                        text = "Pouco histórico ainda. Importe treinos e monte o plano para ver sua evolução.",
+                        text = if (state.stage.isStartToRun) {
+                            "No Começo, o que conta é sessão concluída, tempo total e esforço; " +
+                                "sem relógio, tudo bem."
+                        } else {
+                            "Pouco histórico ainda. Importe treinos e monte o plano para ver sua evolução."
+                        },
                         testTag = "coach-progress-bubble",
                     )
                 } else {
@@ -111,12 +116,16 @@ internal fun CoachProgressCard(
                                 ProgressRow(text = extra)
                             }
                             McDivider()
-                            ProgressRow(text = CoachProgressLabels.intensityLine(state.summary))
+                            if (!state.stage.isStartToRun) {
+                                ProgressRow(text = CoachProgressLabels.intensityLine(state.summary))
+                            }
                             ProgressRow(text = CoachProgressLabels.readinessLine(state.summary))
                             ProgressRow(text = CoachProgressLabels.sleepLine(state.summary))
-                            ProgressRow(
-                                text = CoachProgressLabels.vdotLine(state.profile, state.today),
-                            )
+                            if (!state.stage.isStartToRun) {
+                                ProgressRow(
+                                    text = CoachProgressLabels.vdotLine(state.profile, state.today),
+                                )
+                            }
                         }
                     }
                 }

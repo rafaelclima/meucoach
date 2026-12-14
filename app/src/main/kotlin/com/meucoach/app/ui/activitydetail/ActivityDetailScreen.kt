@@ -601,7 +601,7 @@ private fun HeroCard(activity: StoredActivity) {
         Spacer(modifier = Modifier.height(16.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
             McStat(
-                label = "Tempo",
+                label = if (imported.movingTimeSec == null) "Tempo total" else "Tempo",
                 value = formatDuration(imported.durationSec),
                 modifier = Modifier.weight(1f),
             )
@@ -610,6 +610,16 @@ private fun HeroCard(activity: StoredActivity) {
                 value = paceLabel(imported.averagePace),
                 unit = if (imported.averagePace != null) "/km" else null,
                 modifier = Modifier.weight(1f),
+            )
+        }
+        if (imported.movingTimeSec == null) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = "Tempo total, incluindo pausas. O ritmo médio usa esse tempo e não é " +
+                    "apresentado como pace de corrida em movimento.",
+                style = McTextStyles.caption,
+                color = colors.textTertiary,
+                modifier = Modifier.testTag("activity-total-time-note"),
             )
         }
     }

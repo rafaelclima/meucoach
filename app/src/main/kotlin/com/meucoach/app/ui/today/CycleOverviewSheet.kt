@@ -154,6 +154,10 @@ private fun FailedContent(message: String, onClose: () -> Unit) {
 
 @Composable
 private fun ReadyContent(overview: CycleOverview, onClose: () -> Unit) {
+    if (overview.startToRunWeek != null) {
+        StartContent(overview, onClose)
+        return
+    }
     val colors = McTheme.colors
     Column(modifier = Modifier.fillMaxWidth()) {
         Text(
@@ -239,6 +243,53 @@ private fun ReadyContent(overview: CycleOverview, onClose: () -> Unit) {
         onClick = onClose,
         trailingArrow = false,
         contentColor = McTheme.colors.textSecondary,
+        modifier = Modifier
+            .heightIn(min = 48.dp)
+            .testTag("cycle-close"),
+    )
+}
+
+@Composable
+private fun StartContent(overview: CycleOverview, onClose: () -> Unit) {
+    val colors = McTheme.colors
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = "CAMINHO DO COMEÇO",
+            style = McTextStyles.overline,
+            color = colors.textTertiary,
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = "Começo · semana ${overview.startToRunWeek} de 12",
+            style = MaterialTheme.typography.headlineSmall,
+            color = colors.textPrimary,
+            modifier = Modifier.testTag("cycle-start-title"),
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = "Caminhada-corrida, 3 vezes por semana, esforço conversável. " +
+                "Sem prova, sem macro, sem treino forte e sem pace/FC inventados.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.textSecondary,
+        )
+    }
+    Spacer(modifier = Modifier.height(12.dp))
+    overview.weeks.forEachIndexed { index, week ->
+        if (index > 0) McDivider(modifier = Modifier.padding(vertical = 10.dp))
+        WeekRow(week)
+    }
+    Spacer(modifier = Modifier.height(12.dp))
+    Text(
+        text = "A formatura acontece com 25 min contínuos conversáveis ou ao completar 12 semanas.",
+        style = McTextStyles.caption,
+        color = colors.textTertiary,
+    )
+    Spacer(modifier = Modifier.height(12.dp))
+    McTextButton(
+        text = "Fechar",
+        onClick = onClose,
+        trailingArrow = false,
+        contentColor = colors.textSecondary,
         modifier = Modifier
             .heightIn(min = 48.dp)
             .testTag("cycle-close"),

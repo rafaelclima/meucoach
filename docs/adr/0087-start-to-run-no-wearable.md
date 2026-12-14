@@ -1,6 +1,6 @@
 # ADR 0087 — Treino sem vestível: fase Começo, evidência por tempo e progressão de iniciante
 
-**Status:** proposto em 14/12/2026 (aguarda aceite do usuário 0). Nenhum código antes do aceite.
+**Status:** aceito em 14/12/2026 pelo usuário 0, com as decisões complementares do Passo 0: persistência em DataStore; triagem informativa (sem bloqueio do plano); calor extremo apenas por self-report `HOT`; distribuição por APK em Drive com assinatura estável; copy de elapsed incluída na Fase A.
 **Data:** 2026-12-14
 **Escopo:** fase Começo (plano walk-run + registro + progressão por tempo), sem GPS/BLE nesta fase.
 **Relacionados:** ADR 0024 (evidência), ADR 0026 (cobertura), ADR 0028 (replanejamento), ADR 0031 (fingerprint), ADR 0038/0050 (progressão de volume), ADR 0039 (sRPE), ADR 0041 (mesociclo), ADR 0042 (graduação), ADR 0045/0067 (longão), ADR 0048 (upgrade), ADR 0072 (visão de ciclo), ADR 0085 (modalidade), `SPORTS_SCIENCE.md` §3/§4/§6/§7/§8/§14.
@@ -33,7 +33,7 @@ Emenda correspondente no §14 (`R-START-01`, `R-PLAN-14`) e citação da exceç�
 
 ### 2.2 Fase Começo (produto + motor, resolve F-01..F-03/F-08)
 
-- `TrainingStage.START_TO_RUN` + `stageStartedOn` no perfil; pergunta funcional no onboarding ("consegue correr 20 min seguidos conversando?"); migração aditiva (Room v29 na Fase B; Fase A sem migração — §2.7).
+- `TrainingStage.START_TO_RUN` + `stageStartedOn` no perfil; pergunta funcional no onboarding ("consegue correr 20 min seguidos conversando?"); migração aditiva (Room v29 na Fase B; Fase A sem migração — §2.7). Na Fase A o estágio e a semana vivem em **DataStore Preferences** (`androidx.datastore`), com chave/default definidos no código, limpeza no reset e export declarado como pendência da Fase B; não há coluna nova no Room.
 - `StartToRunLadder` + gerador dedicado: 3 sessões/semana, 15–35 min, caminhada-corrida, esforço conversável (talk test primário, RPE secundário com âncoras, alvo 48 dp), sem qualidade/longão/strides (`R-PER-02` emendada); repete semana se <2/3; escada §8.2 da análise v1.1 (correndo monotônico, total ≤35, transição declarada sem 8→9, semana 0 fora das 12, formatura aos 25 min contínuos).
 - Formatura: 25 min contínuos conversáveis sem dor, ou 12 semanas; aceite do usuário; plano de iniciante assume. Transição: longo +5 min/semana × 4 (25→30→35→40→45, `R-PLAN-03` emendada).
 - Calibração TT de 30 min só depois da formatura (`R-CAL-04`); gate na UI de calibração (R-08).
@@ -59,14 +59,15 @@ Apenas para volume **fácil** do Começo/pós-Começo imediato: +6% (teto +10 mi
 
 ### 2.6 Segurança, calor, copy (resolve O-8/O-9/F-12/F-09)
 
-- Triagem curta pré-Começo com instrumento nomeado (ex.: PAR-Q+ adaptado), conduta para positivo (encaminhar, sem diagnóstico) e resposta persistida (texto aprovado, O-8).
-- Calor (Natal/RN): previsão pré-preenche check-in; no Começo, calor extremo **troca corrida por caminhada** (regra nova, não só +3% pace); início do dia/sombra como copy (O-9).
+- Triagem curta pré-Começo com instrumento nomeado (PAR-Q+ adaptado, 4 perguntas aprovadas), resposta persistida em DataStore (resultado, data e versão) e **conduta informativa**: qualquer "sim" mostra o aviso "Procure um profissional de saúde antes de começar; o app não faz diagnóstico e não bloqueia seu plano" e recomenda avaliação, **sem bloquear** o opt-in. O usuário 0 é adulto e decide; a triagem pode ser refeita após avaliação (O-8).
+- Calor (Natal/RN): previsão pré-preenche check-in; no Começo, **somente self-report `HOT`** (confirmado pelo atleta no check-in) **troca corrida por caminhada** (regra nova, não só +3% pace). Previsão isolada nunca troca a sessão sozinha; início do dia/sombra como copy (O-9).
 - Modo "sem relógio" (R-07): Tendências/revisão/Saúde/Coach celebram tempo/sessões/maior contínuo/esforço/dor; empty states honestos; tutorial vigente (`strings.xml:96`); copy `MANUAL` corrigida (§2.2/R-06); RPE com âncoras + alvo 48 dp.
+- Detalhe de atividade: quando `movingTimeSec == null`, a tela declara "tempo total" e não apresenta o pace elapsed de walk-run como pace de corrida (auditoria A-09); é copy, sem motor nem schema, e entra na Fase A.
 - IMC: `SPORTS_SCIENCE.md` §9.4 vira copy/conduta, **sem gate por IMC** (divergência doc×código registrada, M-11).
 
 ### 2.7 Fatiamento decidido (resolve M-9/O-12)
 
-**Fase A primeiro (piloto manual, sem migração Room):** template walk-run na `SessionLibrary` + exceção de mínimo 15 min no caminho Começo + escada por adesão (contagem de `MANUAL`/`GUIDED` concluídos, sem base de volume) + copy "sem relógio" + gate de calibração + triagem + guards §2.5 + canal de distribuição (O-5: mesmo debug keystore versionado fora do repo ou APK assinado com chave do projeto; assinatura diferente impede update com dados — declarar antes do F6). Opt-in Começo em DataStore (sem Room v29). Critérios de parada do piloto (O-11): abortar/encaminhar se lesão que interrompa ou abandono na semana 2; lesão definida no protocolo.
+**Fase A primeiro (piloto manual, sem migração Room):** template walk-run na `SessionLibrary` + exceção de mínimo 15 min no caminho Começo + escada por adesão (contagem de `MANUAL`/`GUIDED` concluídos, sem base de volume) + copy "sem relógio" + gate de calibração + triagem informativa + guards §2.5 + canal de distribuição (O-5: APK publicado em Google Drive, sempre assinado com o **mesmo** keystore guardado fora do repo; assinatura diferente impede update com dados — declarar antes do F6). Opt-in Começo em DataStore Preferences (sem Room v29). Critérios de parada do piloto (O-11): lesão = dor que impede treinar por ≥7 dias ou exige avaliação; abortar/encaminhar se ocorrer essa lesão, dor no peito/tontura/falta de ar anormal, ou zero sessões na semana 2. Sucesso: ≥8/12 sessões, sem lesão que interrompa, entende o plano e quer continuar.
 **Depois do piloto (Fase B, informada pelo piloto):** `GUIDED` + `runningSec` (Room v29) + projeção GUIDED + `R-PLAN-14`. **Não implementar agora:** GPS/BLE/`ExerciseSession`, `painScale`/`talkTest` sem reconciliação, promessas de prevenção de lesão (E-05) ou prazo de 5K (hipótese, não estimativa).
 
 ## 3. Alternativas consideradas (da análise v1.1 §7.2 + O-12)
@@ -89,6 +90,6 @@ Apenas para volume **fácil** do Começo/pós-Começo imediato: +6% (teto +10 mi
 
 ## 5. Critérios de aceite
 
-- ADR aceito pelo usuário 0 antes de qualquer código.
-- Fase A: piloto 4 semanas (≥8/12 sessões, sem lesão que interrompa, entende o plano, quer continuar) + guards + distribuição + triagem + calor→caminhada.
+- ADR aceito pelo usuário 0 antes de qualquer código — **cumprido em 14/12/2026**.
+- Fase A: piloto 4 semanas (≥8/12 sessões, sem lesão que interrompa, entende o plano, quer continuar) + guards + distribuição + triagem informativa + calor self-report→caminhada + copy de elapsed.
 - Fase B: timeline GUIDED, FGS tela apagada, pausa/retomada, RPE/talk test, `runningSec`, retomada pós-morte; progressão +6% com teto sem qualidade; goldens `G-START-01/02`; regressão user 0 verde.

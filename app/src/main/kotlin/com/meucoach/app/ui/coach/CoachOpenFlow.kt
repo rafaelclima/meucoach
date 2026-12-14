@@ -55,6 +55,7 @@ internal suspend fun answerOpenContent(
         sleepMinutes = next.sleepMinutes,
         progress = progress.takeIf { it.availableWeeks > 0 },
         lastReview = review,
+        stage = next.stage,
     )
     val answer = CoachOpenAnswer.build(parsed.sanitized, context)
     val forbidden = buildSet {
@@ -84,7 +85,8 @@ internal suspend fun answerOpenContent(
         FreeAnswerRequest(
             parsed = parsed,
             exchangeId = exchangeId,
-            contextHash = "open|${planContext?.inputsHash ?: "none"}|$today|${parsed.sanitized.hashCode()}",
+            contextHash = "open|${planContext?.inputsHash ?: "none"}|$today|" +
+                "${next.stage.stage.name}:${next.stage.startToRunWeek ?: "null"}|${parsed.sanitized.hashCode()}",
             allowedMinutes = answer.allowedMinutes,
             allowedPercents = answer.allowedPercents,
             allowedCounts = answer.allowedCounts,
@@ -93,6 +95,7 @@ internal suspend fun answerOpenContent(
             engineContext = answer.engineContext,
             conditionalReference = reference,
             recentTurns = recentTurns,
+            stage = next.stage,
         ),
     )
 }

@@ -13,6 +13,7 @@ import com.meucoach.core.data.repository.ProfileRepository
 import com.meucoach.core.data.repository.RaceEventRepository
 import com.meucoach.core.data.repository.SessionExecutionRepository
 import com.meucoach.core.data.repository.TrainingPlanRepository
+import com.meucoach.core.data.start.StartToRunStore
 import com.meucoach.core.domain.prescription.WeeklyPlan
 import com.meucoach.core.domain.prescription.WeeklyPlanGenerator
 import com.meucoach.core.domain.prescription.WorkoutType
@@ -76,6 +77,7 @@ class UpgradeWeekOnOpeningTest {
             ),
             raceEvents = RaceEventRepository(database, clock),
             timeProvider = timeProvider,
+            startToRunStore = StartToRunStore(ApplicationProvider.getApplicationContext()),
         )
         upgrade = UpgradeWeekOnOpening(contexts, plans)
         runBlocking {

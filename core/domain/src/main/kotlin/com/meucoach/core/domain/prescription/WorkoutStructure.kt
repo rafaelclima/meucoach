@@ -1,11 +1,14 @@
 package com.meucoach.core.domain.prescription
 
-/** Kind of executable block inside a workout structure (ADR 0047 §2.1). */
+/** Kind of executable block inside a workout structure (ADR 0047 §2.1, ADR 0087). */
 enum class BlockKind {
     WORK,
     RECOVERY,
     STRIDES,
     RACE_PACE,
+
+    /** Walking block of the Start phase; never a quality stimulus. */
+    WALK,
 }
 
 /**
@@ -25,6 +28,11 @@ data class WorkoutBlock(
     val repetitions: Int? = null,
     val workSec: Int? = null,
     val recoverySec: Int? = null,
+    /**
+     * How the recovery interval is executed. `null` keeps the legacy easy-run
+     * recovery; [BlockKind.WALK] is the walk-run recovery of the Start phase.
+     */
+    val recoveryKind: BlockKind? = null,
     val target: String? = null,
     val note: String? = null,
 ) {
@@ -32,6 +40,9 @@ data class WorkoutBlock(
         require(repetitions == null || repetitions > 0) { "Block repetitions must be positive" }
         require(workSec != null && workSec > 0) { "Block work duration must be positive" }
         require(recoverySec == null || recoverySec > 0) { "Block recovery must be positive" }
+        require(recoveryKind == null || recoverySec != null) {
+            "A recovery kind requires a recovery duration"
+        }
         require(kind != BlockKind.RECOVERY || repetitions == null) {
             "A recovery block is a single continuous block"
         }
@@ -100,6 +111,12 @@ data class WorkoutStructure(
     val blocks: List<WorkoutBlock>,
     val cooldownMin: Int,
     val totalMin: Int,
+    /**
+     * 1..12 marks a Start-phase week (ADR 0087); 0 is the optional walk-only
+     * week. `null` means a standard session. It lives in the structure JSON so
+     * no Room migration is needed in Phase A.
+     */
+    val startToRunWeek: Int? = null,
 ) {
     init {
         require(version >= 1) { "Structure version must be positive" }
@@ -107,10 +124,16 @@ data class WorkoutStructure(
         require(cooldownMin >= 0) { "Cool-down must not be negative" }
         require(totalMin > 0) { "Structure total must be positive" }
         require(blocks.isNotEmpty()) { "Structure must have at least one block" }
+        require(startToRunWeek == null || startToRunWeek in 0..12) {
+            "Start week must be between 0 and 12"
+        }
         require(plannedSeconds <= totalMin.toLong() * SECONDS_PER_MINUTE) {
             "Workout must fit in $totalMin min (planned ${plannedSeconds}s)"
         }
     }
+
+    /** True when this structure belongs to the Start phase (ADR 0087). */
+    val isStartToRun: Boolean get() = startToRunWeek != null
 
     /** Warm-up + every block + cool-down, in seconds. */
     val plannedSeconds: Long
@@ -177,14 +200,19 @@ data class WorkoutStructure(
         }
         val remaining = totalMin - plannedMinutes
         if (remaining >= 1) {
-            add("Complete os $remaining min restantes em ritmo leve.")
+            val verb = if (isStartToRun) "Caminhe" else "Complete"
+            val suffix = if (isStartToRun) " em ritmo leve." else " em ritmo leve."
+            add("$verb os $remaining min restantes$suffix")
         }
     }
 
     private fun describeBlock(block: WorkoutBlock): String {
         val work = requireNotNull(block.workSec) { "Block work duration must be positive" }
         val repetitions = block.repetitions
-        val recovery = block.recoverySec?.let { ", com ${durationLabel(it)} leves de recuperação" } ?: ""
+        val recoveryVerb = if (block.recoveryKind == BlockKind.WALK) "caminhada" else "recuperação"
+        val recovery = block.recoverySec?.let {
+            ", com ${durationLabel(it)} de $recoveryVerb após cada um"
+        } ?: ""
         val target = block.target?.let(::targetPhrase)
         return when (block.kind) {
             BlockKind.STRIDES ->
@@ -195,12 +223,16 @@ data class WorkoutStructure(
                     "${target ?: "pace de prova"}$recovery."
 
             BlockKind.WORK -> if (repetitions != null) {
-                "Faça $repetitions × ${durationLabel(work)}${target?.let { " em $it" } ?: ""}$recovery."
+                val running = if (block.recoveryKind == BlockKind.WALK) " correndo" else ""
+                "Faça $repetitions × ${durationLabel(work)}$running" +
+                    "${target?.let { " em $it" } ?: ""}$recovery."
             } else {
                 "Corra ${durationLabel(work)}${target?.let { " em $it" } ?: ""}."
             }
 
             BlockKind.RECOVERY -> "Corra ${durationLabel(work)} em ritmo leve."
+
+            BlockKind.WALK -> "Caminhe ${durationLabel(work)} em ritmo leve."
         }
     }
 

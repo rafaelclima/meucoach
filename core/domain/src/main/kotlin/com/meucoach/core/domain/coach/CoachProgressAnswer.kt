@@ -28,11 +28,12 @@ object CoachProgressAnswer {
      */
     const val EASY_TARGET_PERCENT = 80
 
-    fun build(summary: CoachProgressSummary): ProgressAnswer {
+    fun build(summary: CoachProgressSummary, stage: CoachStageContext = CoachStageContext.STANDARD): ProgressAnswer {
         val adherence = summary.adherencePercent
         val volume = summary.volumePercent
         val easy = summary.easyPercent28d
         val quadro = buildString {
+            if (stage.isStartToRun) append(stage.promptLine()).append(" ")
             append("${summary.availableWeeks} de 4 semanas com dados: ")
             append("${summary.doneSessions} de ${summary.plannedSessions} treinos")
             if (adherence != null) append(" ($adherence%)")
@@ -43,7 +44,9 @@ object CoachProgressAnswer {
             )
             if (volume != null) append(" ($volume%)")
             append(". ")
-            if (easy != null) {
+            if (stage.isStartToRun) {
+                append("No Começo, o que conta é sessão concluída, tempo e esforço; sem pace/FC, tudo bem.")
+            } else if (easy != null) {
                 append("Fácil: $easy% dos últimos 28 dias (alvo ~$EASY_TARGET_PERCENT%).")
             } else {
                 append("Fácil: ainda sem medição nos últimos 28 dias.")
@@ -51,13 +54,19 @@ object CoachProgressAnswer {
         }
         return ProgressAnswer(
             engineContext =
-            "TAREFA: contar a evolução das últimas 4 semanas em linguagem de rua, " +
+            (if (stage.isStartToRun) stage.promptLine() + " " else "") +
+                "TAREFA: contar a evolução das últimas 4 semanas em linguagem de rua, " +
                 "sem citar pace, FC, VDOT ou números novos. Comece pelo feito, sem culpar " +
                 "semana fraca, feche olhando pra frente sem prometer compensação. " +
                 "Feche variando: Bora? / Fechado? / Topa? / Combinado? " +
                 "QUADRO: $quadro",
-            allowedMinutes = setOf(summary.plannedMinutes, summary.executedMinutes, summary.extraMinutes),
-            allowedPercents = setOfNotNull(adherence, volume, easy, EASY_TARGET_PERCENT),
+            allowedMinutes = setOf(summary.plannedMinutes, summary.executedMinutes, summary.extraMinutes) +
+                CoachStagePackBuilder.allowedNumbers(stage).minutes,
+            allowedPercents = if (stage.isStartToRun) {
+                setOfNotNull(adherence, volume)
+            } else {
+                setOfNotNull(adherence, volume, easy, EASY_TARGET_PERCENT)
+            },
             fallback = buildString {
                 if (summary.availableWeeks == 1) {
                     append("Última semana: ")
@@ -69,7 +78,11 @@ object CoachProgressAnswer {
                 append(", ${summary.executedMinutes} de ${summary.plannedMinutes} min feitos")
                 if (volume != null) append(" ($volume%)")
                 append(".")
-                if (easy != null) append(" Fácil em $easy% (alvo ~$EASY_TARGET_PERCENT%).")
+                if (stage.isStartToRun) {
+                    append(" No Começo, tempo e esforço bastam; sem relógio não é defeito.")
+                } else if (easy != null) {
+                    append(" Fácil em $easy% (alvo ~$EASY_TARGET_PERCENT%).")
+                }
             },
         )
     }

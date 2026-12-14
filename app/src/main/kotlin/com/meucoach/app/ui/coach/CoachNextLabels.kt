@@ -81,13 +81,16 @@ object CoachNextLabels {
 
             PrescriptionAdjustment.REDUCE -> "Reduzido para o dia."
 
-            PrescriptionAdjustment.DOWNGRADE -> "Ajustado para fácil."
+            PrescriptionAdjustment.DOWNGRADE ->
+                if (context.stage.isStartToRun) "Caminhada por calor." else "Ajustado para fácil."
 
             PrescriptionAdjustment.REST -> null
 
             PrescriptionAdjustment.NO_PLAN ->
                 if (prescription.prescribedType == WorkoutType.REST) {
                     "Descanso fora do plano."
+                } else if (context.stage.isStartToRun) {
+                    "Começo, sem plano."
                 } else {
                     "Leve conservador."
                 }
@@ -211,13 +214,16 @@ object CoachNextLabels {
 
             PrescriptionAdjustment.REDUCE -> "Reduzido para o dia."
 
-            PrescriptionAdjustment.DOWNGRADE -> "Ajustado para fácil."
+            PrescriptionAdjustment.DOWNGRADE ->
+                if (context.stage.isStartToRun) "Caminhada por calor." else "Ajustado para fácil."
 
             PrescriptionAdjustment.REST -> "Descanso prescrito."
 
             PrescriptionAdjustment.NO_PLAN ->
                 if (prescription.prescribedType == WorkoutType.REST) {
                     "Descanso fora do plano."
+                } else if (context.stage.isStartToRun) {
+                    "Começo, sem plano."
                 } else {
                     "Leve conservador."
                 }

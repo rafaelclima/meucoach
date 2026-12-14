@@ -13,6 +13,7 @@ import com.meucoach.core.data.repository.SessionExecutionRepository
 import com.meucoach.core.data.repository.TrainingPlanRepository
 import com.meucoach.core.domain.coach.CoachApplyWorkoutPackBuilder
 import com.meucoach.core.domain.coach.CoachNextSubject
+import com.meucoach.core.domain.coach.CoachStageContext
 import com.meucoach.core.domain.prescription.BlockKind
 import com.meucoach.core.domain.prescription.DailyPrescription
 import com.meucoach.core.domain.prescription.HeartRateTarget
@@ -137,6 +138,22 @@ class RoomCoachTodayWorkoutSourceTest {
     }
 
     @Test
+    fun `start stage never returns a pace or heart-rate reference`() {
+        val older = runBlocking { saveRun("2026-11-08T10:00:00Z") }
+        runBlocking { recordRun(date = LocalDate.of(2026, 11, 8), activityId = older, rpe = 4) }
+        val start = CoachStageContext(
+            com.meucoach.core.model.TrainingStage.START_TO_RUN,
+            startToRunWeek = 1,
+        )
+        givenToday(prescription = prescription(type = WorkoutType.EASY), stage = start)
+
+        val data = runBlocking { source.load() }
+
+        assertThat(data?.stage).isEqualTo(start)
+        assertThat(data?.reference).isNull()
+    }
+
+    @Test
     fun `uses the latest linked run of the same workout type`(): Unit = runBlocking {
         val older = saveRun("2026-11-08T10:00:00Z")
         val newer = saveRun("2026-11-15T10:00:00Z")
@@ -196,6 +213,7 @@ class RoomCoachTodayWorkoutSourceTest {
     private fun givenToday(
         prescription: DailyPrescription?,
         session: PlannedSession? = prescription?.let { todaySession(it.prescribedType) },
+        stage: CoachStageContext = CoachStageContext.STANDARD,
     ) {
         next.context.value = CoachNextContext(
             subject = session?.let { CoachNextSubject.Training(it) },
@@ -204,6 +222,7 @@ class RoomCoachTodayWorkoutSourceTest {
             hasProfile = true,
             todayPrescription = prescription,
             todaySession = session,
+            stage = stage,
         )
     }
 

@@ -486,7 +486,8 @@ fun TodayScreen(
                 "Não foi possível calcular o caminho.",
             )
 
-            overview?.race != null -> CycleOverviewSheetState.Ready(overview)
+            overview?.race != null || overview?.startToRunWeek != null ->
+                CycleOverviewSheetState.Ready(overview)
 
             overview != null -> CycleOverviewSheetState.Empty(overview.recoveryUntil)
 
@@ -2788,7 +2789,8 @@ private fun CompleteSessionDialog(
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "Sem registro não entra em volume, carga ou zonas — só conta a adesão.",
+                    text = "Sem registro conta para a sequência e para a carga estimada pelo esforço; " +
+                        "não entra em volume, carga medida ou zonas.",
                     style = McTextStyles.caption,
                     color = colors.textTertiary,
                 )
@@ -2829,8 +2831,11 @@ private fun RpeChips(selected: Int?, onSelect: (Int) -> Unit, tagPrefix: String)
                     val isSelected = selected == value
                     Box(
                         modifier = Modifier
-                            .size(38.dp)
+                            .size(48.dp)
                             .testTag("$tagPrefix-$value")
+                            .semantics {
+                                contentDescription = "Esforço $value de 10, ${rpeAnchor(value)}"
+                            }
                             .clip(CircleShape)
                             .background(if (isSelected) colors.accent else colors.surfaceInset)
                             .clickable { onSelect(value) },
@@ -2846,7 +2851,21 @@ private fun RpeChips(selected: Int?, onSelect: (Int) -> Unit, tagPrefix: String)
             }
             Spacer(modifier = Modifier.height(6.dp))
         }
+        Text(
+            text = selected?.let { "$it/10 · ${rpeAnchor(it)}" }
+                ?: "Âncoras: 3–4 conversa completa · 7–8 forte · 9–10 máximo",
+            style = McTextStyles.caption,
+            color = colors.textTertiary,
+        )
     }
+}
+
+private fun rpeAnchor(value: Int): String = when (value) {
+    1, 2 -> "muito leve"
+    3, 4 -> "leve, conversa completa"
+    5, 6 -> "moderado"
+    7, 8 -> "forte"
+    else -> "máximo"
 }
 
 @Composable

@@ -466,6 +466,32 @@ class OnboardingValidatorTest {
         }.isInstanceOf(IllegalArgumentException::class.java)
     }
 
+    @Test
+    fun `start opt-in requires all four triage answers`() {
+        val incomplete = form().copy(startToRunOptIn = true, triageAnswers = TriageAnswers(cardiac = false))
+
+        assertThat(OnboardingValidator.validateStep(0, incomplete, today).errors)
+            .containsKey(OnboardingField.TRIAGE)
+    }
+
+    @Test
+    fun `a positive triage is informative and does not invalidate the start opt-in`() {
+        val positive = form().copy(
+            runAnswer = RunAnswer.CANNOT_RUN_20,
+            startToRunOptIn = true,
+            triageAnswers = TriageAnswers(
+                cardiac = true,
+                symptoms = false,
+                musculoskeletal = false,
+                other = false,
+            ),
+        )
+
+        val validation = OnboardingValidator.validateAll(positive, today)
+
+        assertThat(validation.isValid).isTrue()
+    }
+
     private fun assertInvalid(step: Int, form: OnboardingForm, field: OnboardingField) {
         assertThat(OnboardingValidator.validateStep(step, form, today).errors)
             .containsKey(field)

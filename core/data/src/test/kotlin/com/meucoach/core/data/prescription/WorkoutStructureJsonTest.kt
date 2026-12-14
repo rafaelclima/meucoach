@@ -67,6 +67,34 @@ class WorkoutStructureJsonTest {
     }
 
     @Test
+    fun `round-trips the Start walk-run marker and walking recovery`() {
+        val structure = WorkoutStructure(
+            warmupMin = 0,
+            blocks = listOf(
+                WorkoutBlock(kind = BlockKind.WALK, workSec = 300),
+                WorkoutBlock(
+                    kind = BlockKind.WORK,
+                    repetitions = 6,
+                    workSec = 60,
+                    recoverySec = 120,
+                    recoveryKind = BlockKind.WALK,
+                ),
+                WorkoutBlock(kind = BlockKind.WALK, workSec = 300),
+            ),
+            cooldownMin = 0,
+            totalMin = 28,
+            startToRunWeek = 1,
+        )
+
+        val decoded = WorkoutStructureJson.fromJson(WorkoutStructureJson.toJson(structure))
+
+        assertThat(decoded).isEqualTo(structure)
+        assertThat(decoded?.isStartToRun).isTrue()
+        assertThat(decoded?.blocks?.first()?.kind).isEqualTo(BlockKind.WALK)
+        assertThat(decoded?.blocks?.get(1)?.recoveryKind).isEqualTo(BlockKind.WALK)
+    }
+
+    @Test
     fun `legacy absent or empty structure decodes as null`() {
         assertThat(WorkoutStructureJson.fromJson(null)).isNull()
         assertThat(WorkoutStructureJson.fromJson("")).isNull()

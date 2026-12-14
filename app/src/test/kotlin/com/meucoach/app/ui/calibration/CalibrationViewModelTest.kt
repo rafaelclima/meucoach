@@ -24,6 +24,7 @@ import com.meucoach.core.data.repository.ProfileRepository
 import com.meucoach.core.data.repository.RaceEventRepository
 import com.meucoach.core.data.repository.SessionExecutionRepository
 import com.meucoach.core.data.repository.TrainingPlanRepository
+import com.meucoach.core.data.start.StartToRunStore
 import com.meucoach.core.domain.calibration.CalibrationTier
 import com.meucoach.core.model.ActivityModality
 import com.meucoach.core.model.ActivitySample
@@ -399,6 +400,7 @@ class CalibrationViewModelTest {
             ),
             raceEvents = RaceEventRepository(database, clock),
             timeProvider = timeProvider,
+            startToRunStore = StartToRunStore(ApplicationProvider.getApplicationContext()),
         )
         return CalibrationViewModel(
             profileRepository = profiles,
@@ -406,6 +408,7 @@ class CalibrationViewModelTest {
             timeProvider = timeProvider,
             evaluateReplan = EvaluateReplan(contexts, plans),
             planEvaluationStore = planEvaluationStore,
+            startToRunStore = StartToRunStore(ApplicationProvider.getApplicationContext()),
             savedStateHandle = androidx.lifecycle.SavedStateHandle(
                 activityId?.let { mapOf(CalibrationViewModel.ARG_ACTIVITY_ID to it) }.orEmpty(),
             ),

@@ -41,6 +41,7 @@ class RoomCoachGuardsSource @Inject constructor(
     private val coachSignals: CoachSignalsSource,
     private val time: TimeProvider,
     private val clock: Clock,
+    private val stageSource: CoachStageSource = StandardCoachStageSource,
 ) : CoachGuardsSource {
     @OptIn(ExperimentalCoroutinesApi::class)
     override fun observeGuards(): Flow<CoachGuardsContext> = time.today
@@ -51,8 +52,11 @@ class RoomCoachGuardsSource @Inject constructor(
                 profiles.observeProfile(),
                 plans.observeWeek(weekStart),
                 raceEvents.observeAll(),
-                coachSignals.observeSignals(),
-            ) { profile, _, races, persisted ->
+                combine(coachSignals.observeSignals(), stageSource.stage) { signals, stage ->
+                    signals to stage
+                },
+            ) { profile, _, races, signalsAndStage ->
+                val (persisted, stage) = signalsAndStage
                 if (profile == null) {
                     CoachGuardsContext(emptyList())
                 } else {
@@ -64,6 +68,7 @@ class RoomCoachGuardsSource @Inject constructor(
                                 races = races,
                                 hasAvailability = profile.weeklyAvailability.minutesByDay.isNotEmpty(),
                                 today = today,
+                                stage = stage,
                             ),
                         ),
                     )

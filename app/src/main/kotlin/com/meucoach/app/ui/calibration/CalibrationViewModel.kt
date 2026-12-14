@@ -12,6 +12,7 @@ import com.meucoach.app.ui.common.targetTimeParts
 import com.meucoach.app.ui.common.targetTimeUnitFor
 import com.meucoach.core.data.repository.ActivityRepository
 import com.meucoach.core.data.repository.ProfileRepository
+import com.meucoach.core.data.start.StartToRunStore
 import com.meucoach.core.domain.calibration.CalibrationCalculator
 import com.meucoach.core.domain.calibration.CalibrationCandidate
 import com.meucoach.core.domain.calibration.CalibrationCandidateDetector
@@ -26,6 +27,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.ZoneId
@@ -42,6 +44,8 @@ data class CalibrationUiState(
     val prefilledFrom: CalibrationCandidate? = null,
     val isSaving: Boolean = false,
     val isSaved: Boolean = false,
+    /** ADR 0087/R-CAL-04: no TT is allowed before Start graduation. */
+    val isStartToRun: Boolean = false,
 ) {
     /** The training efforts are the single source of truth for both the count and the estimate. */
     val recentEfforts: Int
@@ -67,6 +71,7 @@ class CalibrationViewModel @Inject constructor(
     private val timeProvider: TimeProvider,
     private val evaluateReplan: EvaluateReplan,
     private val planEvaluationStore: ProfilePlanEvaluationStore,
+    private val startToRunStore: StartToRunStore,
     savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
     private val activityId: String? = savedStateHandle[ARG_ACTIVITY_ID]
@@ -89,6 +94,7 @@ class CalibrationViewModel @Inject constructor(
                 form = candidate?.let { prefillForm(it) } ?: CalibrationForm(),
                 prefilledFrom = candidate,
                 trainingEfforts = efforts,
+                isStartToRun = startToRunStore.state.first().isActive,
             )
         }
     }
@@ -103,6 +109,7 @@ class CalibrationViewModel @Inject constructor(
 
     fun calculate() {
         val state = _uiState.value
+        if (state.isStartToRun) return
         val today = timeProvider.currentDate()
         val errors = CalibrationFormValidator.validate(state.form, today)
         if (!errors.isValid) {
@@ -125,6 +132,7 @@ class CalibrationViewModel @Inject constructor(
      */
     fun estimateFromTraining() {
         val state = _uiState.value
+        if (state.isStartToRun) return
         val result = CalibrationCalculator.calibrate(
             calibrationInput(
                 state = state,
@@ -153,7 +161,8 @@ class CalibrationViewModel @Inject constructor(
 
     fun save() {
         val state = _uiState.value
-        val profile = state.profile ?: return
+        if (state.isStartToRun || state.profile == null) return
+        val profile = requireNotNull(state.profile)
         val result = state.result ?: return
         if (result.vdot == null && result.thresholdPace == null && result.lthr == null) return
         if (state.isSaving) return

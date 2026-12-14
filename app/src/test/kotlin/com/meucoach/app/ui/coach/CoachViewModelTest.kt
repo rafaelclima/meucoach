@@ -28,6 +28,7 @@ import com.meucoach.app.coach.CoachPlanContext
 import com.meucoach.app.coach.CoachPreferences
 import com.meucoach.app.coach.CoachProgressContext
 import com.meucoach.app.coach.CoachSources
+import com.meucoach.app.coach.CoachStageSource
 import com.meucoach.app.coach.CoachTodayWorkoutData
 import com.meucoach.app.coach.CoachTodayWorkoutSource
 import com.meucoach.app.replan.ProfilePlanEvaluationStore
@@ -52,6 +53,7 @@ import com.meucoach.core.data.repository.RaceEventRepository
 import com.meucoach.core.data.repository.SessionExecutionRepository
 import com.meucoach.core.data.repository.StoredActivity
 import com.meucoach.core.data.repository.TrainingPlanRepository
+import com.meucoach.core.data.start.StartToRunStore
 import com.meucoach.core.domain.briefing.SessionBriefingEngine
 import com.meucoach.core.domain.coach.ChatTurn
 import com.meucoach.core.domain.coach.CoachAnswerMode
@@ -61,6 +63,7 @@ import com.meucoach.core.domain.coach.CoachMessageKind
 import com.meucoach.core.domain.coach.CoachNextSubject
 import com.meucoach.core.domain.coach.CoachRawResponse
 import com.meucoach.core.domain.coach.CoachSection
+import com.meucoach.core.domain.coach.CoachStageContext
 import com.meucoach.core.domain.coach.FreeInputIntent
 import com.meucoach.core.domain.feedback.SessionComparisonCalculator
 import com.meucoach.core.domain.prescription.BlockKind
@@ -151,6 +154,7 @@ class CoachViewModelTest {
     private lateinit var progress: MutableStateFlow<CoachProgressContext>
     private lateinit var lastRun: MutableStateFlow<CoachLastRunData?>
     private lateinit var todayWorkout: MutableStateFlow<CoachTodayWorkoutData?>
+    private lateinit var coachStage: MutableStateFlow<CoachStageContext>
     private var requestedDayOffset: Int? = null
     private lateinit var database: MeuCoachDatabase
     private lateinit var memory: CoachMemoryRepository
@@ -202,6 +206,7 @@ class CoachViewModelTest {
         progress = MutableStateFlow(CoachProgressContext(emptyList(), null, 0, null, LocalDate.of(2026, 11, 16)))
         lastRun = MutableStateFlow(null)
         todayWorkout = MutableStateFlow(null)
+        coachStage = MutableStateFlow(CoachStageContext.STANDARD)
         database = Room
             .inMemoryDatabaseBuilder(context, MeuCoachDatabase::class.java)
             .allowMainThreadQueries()
@@ -222,6 +227,7 @@ class CoachViewModelTest {
             ),
             raceEvents = RaceEventRepository(database, clock),
             timeProvider = timeProvider,
+            startToRunStore = StartToRunStore(ApplicationProvider.getApplicationContext()),
         )
         val evaluate = EvaluateReplan(contexts, planRepository)
         replanFactory = ReplanControllerFactory(
@@ -295,6 +301,9 @@ class CoachViewModelTest {
                 },
                 todayWorkout = object : CoachTodayWorkoutSource {
                     override suspend fun load() = todayWorkout.value
+                },
+                stage = object : CoachStageSource {
+                    override val stage = coachStage
                 },
             ),
             api = api,
@@ -1583,6 +1592,29 @@ class CoachViewModelTest {
         assertThat(api.lastFreeAnswerPrompt?.intent).isEqualTo(FreeInputIntent.ASK_SESSION)
         assertThat(api.lastFreeAnswerPrompt?.engineContext).contains("Rodagem")
         assertThat(api.lastFreeAnswerPrompt?.allowedMinutes).contains(40)
+    }
+
+    @Test
+    fun `start stage reaches the session prompt and the engine context`(): Unit = runBlocking {
+        consent.grant()
+        plans.value = CoachPlanContext(sessionWeek(LocalDate.of(2026, 11, 2), LocalDate.of(2026, 11, 5)), "hash-s")
+        next.value = sessionNextContext(LocalDate.of(2026, 11, 5))
+        coachStage.value = CoachStageContext(
+            com.meucoach.core.model.TrainingStage.START_TO_RUN,
+            startToRunWeek = 1,
+        )
+        val api = FakeCoachApi(
+            CoachRawResponse(title = "Amanhã", body = "Amanhã tem caminhada-corrida. Bora?"),
+        )
+        val vm = viewModel(api)
+        vm.sendFreeText("o que tem amanhã?")
+
+        awaitFreeAnswer(vm)
+        assertThat(api.lastFreeAnswerPrompt?.trainingStage)
+            .isEqualTo(com.meucoach.core.model.TrainingStage.START_TO_RUN)
+        assertThat(api.lastFreeAnswerPrompt?.startToRunWeek).isEqualTo(1)
+        assertThat(api.lastFreeAnswerPrompt?.engineContext).contains("FASE ATUAL: Começo")
+        assertThat(api.lastFreeAnswerPrompt?.engineContext).contains("caminhada-corrida")
     }
 
     @Test

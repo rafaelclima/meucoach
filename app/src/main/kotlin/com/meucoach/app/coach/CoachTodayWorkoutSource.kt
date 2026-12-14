@@ -8,6 +8,7 @@ import com.meucoach.core.data.repository.TrainingPlanRepository
 import com.meucoach.core.domain.briefing.SessionBriefing
 import com.meucoach.core.domain.briefing.SessionBriefingEngine
 import com.meucoach.core.domain.coach.CoachApplyReference
+import com.meucoach.core.domain.coach.CoachStageContext
 import com.meucoach.core.domain.prescription.DailyPrescription
 import com.meucoach.core.domain.prescription.PlannedSession
 import com.meucoach.core.domain.prescription.SessionStatus
@@ -33,6 +34,7 @@ data class CoachTodayWorkoutData(
     val briefing: SessionBriefing,
     val reference: CoachApplyReference?,
     val sessionStatus: SessionStatus?,
+    val stage: CoachStageContext = CoachStageContext.STANDARD,
 )
 
 /**
@@ -53,7 +55,7 @@ class RoomCoachTodayWorkoutSource @Inject constructor(
         val prescription = context.todayPrescription ?: return null
         val session = context.todaySession
         val briefing = briefings.brief(prescription, session?.status) ?: return null
-        val reference = if (prescription.isRest) {
+        val reference = if (prescription.isRest || context.stage.isStartToRun) {
             null
         } else {
             findReference(
@@ -68,6 +70,7 @@ class RoomCoachTodayWorkoutSource @Inject constructor(
             briefing = briefing,
             reference = reference,
             sessionStatus = session?.status,
+            stage = context.stage,
         )
     }
 

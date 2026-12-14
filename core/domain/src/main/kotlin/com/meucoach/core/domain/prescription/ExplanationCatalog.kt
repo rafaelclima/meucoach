@@ -135,6 +135,22 @@ object ExplanationCatalog {
             "R-COLD-01",
             "Entrada: com prova recente, o app libera 1 treino forte curto, sem aumentar o volume",
         ),
+        "R-START-01" to RuleExplanation(
+            "R-START-01",
+            "Começo: caminhada-corrida por adesão, sem treino forte, longão ou acelerações",
+        ),
+        "R-START-03" to RuleExplanation(
+            "R-START-03",
+            "Esforço conversável: se não conseguir falar em frases completas, caminhe mais",
+        ),
+        "R-START-04" to RuleExplanation(
+            "R-START-04",
+            "Formatura após 25 min contínuos conversáveis ou 12 semanas; calibração só depois",
+        ),
+        "R-PLAN-14" to RuleExplanation(
+            "R-PLAN-14",
+            "Progressão por tempo no Começo, sempre sem liberar treino forte",
+        ),
         "R-FEEDBACK-01" to RuleExplanation(
             "R-FEEDBACK-01",
             "Planejado × executado descreve a diferença, sem julgar",
@@ -150,6 +166,31 @@ object ExplanationCatalog {
             "EV-SEILER-2010",
             "Distribuição de intensidade",
             "Seiler, IJSPP 2010",
+        ),
+        "EV-ACSM-2018" to EvidenceExplanation(
+            "EV-ACSM-2018",
+            "Progressão inicial de exercício",
+            "ACSM's Guidelines for Exercise Testing and Prescription, 2018",
+        ),
+        "EV-RELPH-2023" to EvidenceExplanation(
+            "EV-RELPH-2023",
+            "Programas couch-to-5k",
+            "Relph et al., IJERPH 2023",
+        ),
+        "EV-OOMS-2013" to EvidenceExplanation(
+            "EV-OOMS-2013",
+            "Start to Run",
+            "Ooms et al., BMC Public Health 2013",
+        ),
+        "EV-BOK-2022" to EvidenceExplanation(
+            "EV-BOK-2022",
+            "Talk test",
+            "Bok et al., Sports Med 2022",
+        ),
+        "EV-ACSM-2023" to EvidenceExplanation(
+            "EV-ACSM-2023",
+            "Segurança no calor",
+            "ACSM Expert Consensus, Curr Sports Med Rep 2023",
         ),
         "EV-DANIELS-2014" to EvidenceExplanation(
             "EV-DANIELS-2014",

@@ -9,7 +9,7 @@ import java.security.MessageDigest
 class CoachContractTest {
     @Test
     fun `version is stable`() {
-        assertThat(CoachSystemPrompts.VERSION).isEqualTo(3)
+        assertThat(CoachSystemPrompts.VERSION).isEqualTo(4)
     }
 
     /**
@@ -37,6 +37,18 @@ class CoachContractTest {
                 assertThat(prompt).contains("2 ou 3 mensagens", "160", "uma ideia por mensagem")
                 assertThat(prompt).contains("pergunta ou ação")
             }
+    }
+
+    @Test
+    fun `start appendix overrides long run and quality framing`() {
+        assertThat(CoachSystemPrompts.explain(false)).isEqualTo(CoachSystemPrompts.EXPLAIN)
+        assertThat(CoachSystemPrompts.explain(true))
+            .contains(CoachSystemPrompts.EXPLAIN, CoachSystemPrompts.START_TO_RUN_APPENDIX)
+        assertThat(CoachSystemPrompts.review(true))
+            .contains("Começo", "Não diga longão nem qualidade", "25 min")
+        assertThat(CoachSystemPrompts.freeAnswer(true)).contains("caminhada-corrida")
+        assertThat(CoachSystemPrompts.runAnalysis(true)).contains("pace ou FC")
+        assertThat(CoachSystemPrompts.applyWorkout(true)).contains("pace ou FC")
     }
 
     @Test
@@ -221,6 +233,6 @@ class CoachContractTest {
 
     private companion object {
         const val EXPECTED_FINGERPRINT =
-            "9bdb6aaea3caeb0fc519edf3fd57852176bdeb60f77f19f00ece5653e52195a1"
+            "1bdef232bb3b5a4a6bfb786b6f9518ce4addd23df2bcfb31cafaad5c00b9012a"
     }
 }

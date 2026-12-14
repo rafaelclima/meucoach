@@ -11,7 +11,35 @@ package com.meucoach.core.coach.contract
  */
 object CoachSystemPrompts {
     /** Contract version; enters the `inputsHash` of local turns. */
-    const val VERSION: Int = 3
+    const val VERSION: Int = 4
+
+    /**
+     * Stage appendix (ADR 0087, Coach Começo). The standard contract stays
+     * byte-identical for every existing athlete; only the Start phase appends
+     * this override, which also supersedes the review instruction to cite the
+     * long run and quality (neither exists in the Começo).
+     */
+    const val START_TO_RUN_APPENDIX =
+        "FASE DO ATLETA: Começo. O plano atual é caminhada-corrida: 3 sessões por semana, " +
+            "15–35 min, em esforço que permita conversar em frases completas. Nesta fase NÃO " +
+            "existem treino forte, longão, acelerações/strides, pace ou FC prescritos, nem " +
+            "calibração ou teste de 30 min; não peça para importar corridas, calibrar, subir de " +
+            "nível nem buscar 80/20. Não diga longão nem qualidade; use 'caminhada-corrida', " +
+            "'Começo', 'sessão concluída', 'tempo total' e 'esforço'. Celebre adesão (sessões " +
+            "concluídas), tempo total, esforço percebido e como o atleta se sentiu. A formatura é " +
+            "25 min contínuos conversáveis ou 12 semanas; depois dela o plano de iniciante assume. " +
+            "Se faltar dado, diga que no Começo tempo e esforço já bastam; nunca trate ausência " +
+            "de pace, FC ou carga como defeito. Isso sobrepõe qualquer instrução anterior de citar " +
+            "longão, qualidade ou intensidade."
+
+    fun explain(startToRun: Boolean = false): String = append(startToRun, EXPLAIN)
+    fun review(startToRun: Boolean = false): String = append(startToRun, REVIEW)
+    fun freeAnswer(startToRun: Boolean = false): String = append(startToRun, FREE_ANSWER)
+    fun runAnalysis(startToRun: Boolean = false): String = append(startToRun, RUN_ANALYSIS)
+    fun applyWorkout(startToRun: Boolean = false): String = append(startToRun, APPLY_WORKOUT)
+
+    private fun append(startToRun: Boolean, prompt: String): String =
+        if (startToRun) prompt + "\n\n" + START_TO_RUN_APPENDIX else prompt
 
     /**
      * Local-only format reminder. The canonical prompt is long and the model

@@ -11,6 +11,7 @@ import com.meucoach.core.domain.coach.CoachNumberAllowList
 import com.meucoach.core.domain.coach.CoachPromptBuilder
 import com.meucoach.core.domain.coach.CoachResponseValidator
 import com.meucoach.core.domain.coach.CoachReviewPromptBuilder
+import com.meucoach.core.domain.coach.CoachStageContext
 import com.meucoach.core.domain.coach.CoachValidationResult
 import com.meucoach.core.domain.review.WeeklyReview
 import kotlinx.coroutines.CoroutineScope
@@ -36,6 +37,7 @@ internal class CoachNarrativeLoader(
     private val consent: StateFlow<Boolean>,
     private val plans: CoachPlanSource,
     private val reviews: CoachReviewSource,
+    private val stage: StateFlow<CoachStageContext>,
     private val api: CoachApi,
     private val memory: CoachMemoryRepository,
     private val scope: CoroutineScope,
@@ -58,6 +60,7 @@ internal class CoachNarrativeLoader(
     private val reviewRequested = MutableStateFlow(false)
     private val reviewRetryTick = MutableStateFlow(0)
     private var lastExplainContext: CoachPlanContext? = null
+    private var lastExplainStage: CoachStageContext? = null
     private var lastExplainRetry = -1
     private var lastReviewHash: String? = null
     private var lastReviewRetry = -1
@@ -69,26 +72,25 @@ internal class CoachNarrativeLoader(
                 plans.observeCurrent(),
                 explainRequested,
                 explainRetryTick,
-            ) { isConsented, context, requested, retry ->
-                ExplainInput(isConsented, context, requested, retry)
+                stage,
+            ) { isConsented, context, requested, retry, stageContext ->
+                ExplainInput(isConsented, context, requested, retry, stageContext)
             }.collect { input ->
                 val context = input.context
                 if (!input.isConsented || !input.requested || context == null) {
                     resetExplanation()
                     return@collect
                 }
-                if (context == lastExplainContext &&
-                    _explanation.value is CoachExplanationState.Ready &&
-                    input.retry == lastExplainRetry
-                ) {
+                if (isSameReadyExplanation(input, context)) {
                     return@collect
                 }
                 lastExplainRetry = input.retry
-                currentExplainHash.value = context.inputsHash
+                val plan = context.plan
+                val prompt = CoachPromptBuilder.build(plan, context.inputsHash, stage = input.stage)
+                val stagedHash = prompt.inputsHash
+                currentExplainHash.value = stagedHash
                 _explanation.value = CoachExplanationState.Loading
                 try {
-                    val plan = context.plan
-                    val prompt = CoachPromptBuilder.build(plan, context.inputsHash)
                     val raw = api.explain(prompt, CoachKind.EXPLAIN)
                     if (!consent.value) return@collect
                     val allowed = CoachPromptBuilder.allowedMinutes(prompt)
@@ -107,7 +109,7 @@ internal class CoachNarrativeLoader(
                             recordSafely {
                                 memory.recordMessage(
                                     kind = CoachMessageKind.EXPLAIN,
-                                    inputsHash = context.inputsHash,
+                                    inputsHash = stagedHash,
                                     title = response.title,
                                     body = response.body,
                                     bullets = response.bullets,
@@ -115,8 +117,9 @@ internal class CoachNarrativeLoader(
                                 )
                             }
                             lastExplainContext = context
-                            currentExplainHash.value = context.inputsHash
-                            android.util.Log.d("Coach", "explain ok hash=${context.inputsHash}")
+                            lastExplainStage = input.stage
+                            currentExplainHash.value = stagedHash
+                            android.util.Log.d("Coach", "explain ok hash=$stagedHash")
                             _explanation.value = CoachExplanationState.Ready(
                                 title = response.title,
                                 body = response.body,
@@ -156,8 +159,9 @@ internal class CoachNarrativeLoader(
                 reviews.observeLastClosedWeek(),
                 reviewRequested,
                 reviewRetryTick,
-            ) { isConsented, review, requested, retry ->
-                ReviewInput(isConsented, review, requested, retry)
+                stage,
+            ) { isConsented, review, requested, retry, stageContext ->
+                ReviewInput(isConsented, review, requested, retry, stageContext)
             }.collect { input ->
                 _review.value = input.review
                 val review = input.review
@@ -165,7 +169,7 @@ internal class CoachNarrativeLoader(
                     resetReview()
                     return@collect
                 }
-                val prompt = CoachReviewPromptBuilder.build(review)
+                val prompt = CoachReviewPromptBuilder.build(review, stage = input.stage)
                 if (prompt.inputsHash == lastReviewHash &&
                     _reviewState.value is CoachReviewState.Ready &&
                     input.retry == lastReviewRetry
@@ -284,8 +288,14 @@ internal class CoachNarrativeLoader(
         resetReview()
     }
 
+    private fun isSameReadyExplanation(input: ExplainInput, context: CoachPlanContext): Boolean {
+        if (context != lastExplainContext || input.stage != lastExplainStage) return false
+        return _explanation.value is CoachExplanationState.Ready && input.retry == lastExplainRetry
+    }
+
     private fun resetExplanation() {
         lastExplainContext = null
+        lastExplainStage = null
         lastExplainRetry = -1
         currentExplainHash.value = null
         _explanation.value = CoachExplanationState.Unavailable
@@ -311,6 +321,7 @@ private data class ExplainInput(
     val context: CoachPlanContext?,
     val requested: Boolean,
     val retry: Int,
+    val stage: CoachStageContext,
 )
 
 /** Combined inputs of the on-demand review narrative request. */
@@ -319,4 +330,5 @@ private data class ReviewInput(
     val review: WeeklyReview?,
     val requested: Boolean,
     val retry: Int,
+    val stage: CoachStageContext,
 )

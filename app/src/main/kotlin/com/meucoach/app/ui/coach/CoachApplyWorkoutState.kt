@@ -5,6 +5,7 @@ import com.meucoach.core.domain.coach.CoachApplyReference
 import com.meucoach.core.domain.coach.CoachFactPack
 import com.meucoach.core.domain.coach.CoachProvenance
 import com.meucoach.core.domain.coach.CoachSection
+import com.meucoach.core.domain.coach.CoachStageContext
 
 /**
  * Deterministic briefing card plus the optional model narrative (ADR 0081).
@@ -27,6 +28,7 @@ sealed interface CoachApplyWorkoutUiState {
         val inputsHash: String,
         val question: String,
         val exchangeId: String? = null,
+        val stage: CoachStageContext = CoachStageContext.STANDARD,
     ) : CoachApplyWorkoutUiState
 
     data class Error(val copy: String, val exchangeId: String? = null) : CoachApplyWorkoutUiState

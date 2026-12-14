@@ -1,5 +1,6 @@
 package com.meucoach.core.domain.coach
 
+import com.meucoach.core.model.TrainingStage
 import java.time.DayOfWeek
 
 /**
@@ -81,6 +82,9 @@ data class CoachFreeAnswerPrompt(
     val recentTurns: List<CoachRecentTurn> = emptyList(),
     val mode: CoachAnswerMode = CoachAnswerMode.CHAT,
     val facts: List<CoachFactPack> = emptyList(),
+    /** Stage context (ADR 0087); standard keeps the existing prompt contract. */
+    val trainingStage: TrainingStage = TrainingStage.STANDARD,
+    val startToRunWeek: Int? = null,
 ) {
     init {
         require(inputsHash.isNotBlank()) { "inputsHash must not be blank" }
@@ -93,6 +97,12 @@ data class CoachFreeAnswerPrompt(
         }
         require(mode == CoachAnswerMode.CHAT || facts.isNotEmpty()) {
             "A structured answer requires at least one fact pack"
+        }
+        require(startToRunWeek == null || trainingStage == TrainingStage.START_TO_RUN) {
+            "A Start week requires the START_TO_RUN stage"
+        }
+        require(startToRunWeek == null || startToRunWeek in 1..12) {
+            "Start week must be between 1 and 12"
         }
     }
 }

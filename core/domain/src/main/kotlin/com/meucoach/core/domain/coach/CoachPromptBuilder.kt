@@ -2,6 +2,7 @@ package com.meucoach.core.domain.coach
 
 import com.meucoach.core.domain.prescription.PlannedSession
 import com.meucoach.core.domain.prescription.WeeklyPlan
+import com.meucoach.core.model.TrainingStage
 import java.time.format.DateTimeFormatter
 import kotlin.math.roundToInt
 
@@ -18,6 +19,9 @@ data class CoachPrompt(
     val rationale: String,
     val ruleIds: List<String>,
     val confidence: String,
+    /** Stage context (ADR 0087); standard keeps the existing prompt cache. */
+    val trainingStage: TrainingStage = TrainingStage.STANDARD,
+    val startToRunWeek: Int? = null,
 )
 
 object CoachPromptBuilder {
@@ -29,11 +33,17 @@ object CoachPromptBuilder {
         executedMinutes: Int? = null,
         adherenceRatio: Double? = null,
         locale: String = "pt-BR",
+        stage: CoachStageContext = CoachStageContext.STANDARD,
     ): CoachPrompt {
         require(inputsHash.isNotBlank()) { "inputsHash must not be blank" }
+        val stagedInputsHash = if (stage.isStartToRun) {
+            "$inputsHash|stage=start:${stage.startToRunWeek ?: 1}"
+        } else {
+            inputsHash
+        }
         return CoachPrompt(
             engineVersion = plan.engineVersion,
-            inputsHash = inputsHash,
+            inputsHash = stagedInputsHash,
             locale = locale,
             weeklyMinutes = plan.weeklyMinutes,
             executedMinutes = executedMinutes,
@@ -42,6 +52,8 @@ object CoachPromptBuilder {
             rationale = plan.rationale,
             ruleIds = plan.ruleIds,
             confidence = plan.confidence.name,
+            trainingStage = stage.stage,
+            startToRunWeek = stage.startToRunWeek,
         )
     }
 
@@ -57,6 +69,7 @@ object CoachPromptBuilder {
         prompt.sessions.groupingBy { it.type }.eachCount().values.forEach(::add)
         prompt.sessions.groupingBy { it.status }.eachCount().values.forEach(::add)
         addAll(rationaleNumbers(prompt.rationale).counts)
+        addAll(stageNumbers(prompt).counts)
     }
 
     /** Minutes the narrative may quote, including every minute in the rationale. */
@@ -65,6 +78,7 @@ object CoachPromptBuilder {
         add(prompt.weeklyMinutes)
         prompt.executedMinutes?.let(::add)
         addAll(rationaleNumbers(prompt.rationale).minutes)
+        addAll(stageNumbers(prompt).minutes)
     }
 
     /** Share the explain narrative may quote, only when the prompt carries it. */
@@ -72,6 +86,10 @@ object CoachPromptBuilder {
         prompt.adherenceRatio?.let { ratio -> add((ratio * 100).roundToInt()) }
         addAll(rationaleNumbers(prompt.rationale).percents)
     }
+
+    private fun stageNumbers(prompt: CoachPrompt): CoachFactNumbers = CoachStagePackBuilder.allowedNumbers(
+        CoachStageContext(prompt.trainingStage, prompt.startToRunWeek),
+    )
 
     private data class RationaleNumbers(
         val minutes: Set<Int> = emptySet(),

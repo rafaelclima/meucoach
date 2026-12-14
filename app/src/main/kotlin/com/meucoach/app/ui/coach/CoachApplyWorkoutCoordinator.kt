@@ -96,6 +96,7 @@ internal class CoachApplyWorkoutCoordinator(
             inputsHash = data.inputsHash,
             question = data.question,
             exchangeId = exchangeId,
+            stage = data.stage,
         )
         host.settle(exchangeId, FreeAnswerUiState.Attached)
     }
@@ -122,5 +123,6 @@ internal class CoachApplyWorkoutCoordinator(
         facts = facts,
         inputsHash = inputsHash,
         question = question,
+        stage = stage,
     )
 }

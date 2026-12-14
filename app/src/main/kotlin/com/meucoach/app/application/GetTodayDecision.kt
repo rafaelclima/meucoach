@@ -29,6 +29,8 @@ data class TodayDecisionRequest(
     val recovery: RecoveryWindow? = null,
     /** Active race for the taper/race-day context. */
     val race: RacePlan? = null,
+    /** Start-phase week (ADR 0087); null outside the Começo. */
+    val startToRunWeek: Int? = null,
 )
 
 /**
@@ -58,6 +60,7 @@ class GetTodayDecision @Inject constructor(
                 plan = request.plan,
                 recovery = request.recovery,
                 race = request.race,
+                startToRunWeek = request.startToRunWeek,
             ),
         )
         return TodayDecisionResolver.resolve(date = request.date, event = null, prescription = prescription)

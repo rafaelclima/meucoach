@@ -16,6 +16,7 @@ import com.meucoach.app.application.OpeningUpgradeResult
 import com.meucoach.app.application.ReplaceManualCompletion
 import com.meucoach.app.application.ReplaceManualCompletionRequest
 import com.meucoach.app.application.ReplaceManualCompletionResult
+import com.meucoach.app.application.StartToRunCoordinator
 import com.meucoach.app.application.TodayDecisionRequest
 import com.meucoach.app.application.UndoRaceAutoCompletion
 import com.meucoach.app.application.UpgradeWeekOnOpening
@@ -63,6 +64,8 @@ import com.meucoach.core.domain.prescription.WeeklyPlanGenerator
 import com.meucoach.core.domain.prescription.WeeklyPlanInput
 import com.meucoach.core.domain.prescription.WorkoutType
 import com.meucoach.core.domain.prescription.hasRestoredQuality
+import com.meucoach.core.domain.prescription.isStartToRun
+import com.meucoach.core.domain.prescription.startToRunWeek
 import com.meucoach.core.domain.readiness.DailyMetricsReadinessBuilder
 import com.meucoach.core.domain.readiness.ReadinessCalculator
 import com.meucoach.core.domain.readiness.ReadinessFlag
@@ -85,6 +88,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
@@ -109,6 +113,14 @@ private data class PlanHistory(
     val weekStart: LocalDate,
 )
 
+private data class PlanResolutionInputs(
+    val context: TodayContext,
+    val plan: WeeklyPlan?,
+    val history: PlanHistory,
+    val events: List<RaceEvent>,
+    val gate: HealthSyncGate,
+)
+
 private data class ResolvedDay(
     val context: TodayContext,
     val plan: WeeklyPlan?,
@@ -123,6 +135,8 @@ private data class ResolvedDay(
     val raceUpdatedOn: LocalDate?,
     val recovery: RecoveryWindow?,
     val dataGate: HealthSyncGate,
+    /** Start-phase week from DataStore (ADR 0087); null outside the Começo. */
+    val startToRunWeek: Int? = null,
 )
 
 /** Weather and modality inputs that can change the day without a plan reload. */
@@ -132,7 +146,8 @@ private data class DayOverrides(
     val treadmillDate: LocalDate?,
 )
 
-@Suppress("LongParameterList") // Today's aggregate ViewModel; grouping dependencies is a separate refactor.
+@Suppress("LongParameterList", "LargeClass")
+// Today's aggregate ViewModel; grouping dependencies is a separate refactor.
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class TodayViewModel @Inject constructor(
@@ -143,6 +158,7 @@ class TodayViewModel @Inject constructor(
     private val planRepository: TrainingPlanRepository,
     private val executionRepository: SessionExecutionRepository,
     private val raceEventRepository: RaceEventRepository,
+    private val startToRunStore: com.meucoach.core.data.start.StartToRunStore,
     private val completeSession: CompleteSession,
     private val replaceManualCompletion: ReplaceManualCompletion,
     private val undoRaceAutoCompletion: UndoRaceAutoCompletion,
@@ -150,6 +166,7 @@ class TodayViewModel @Inject constructor(
     private val getTodayDecision: GetTodayDecision,
     private val healthSyncCoordinator: HealthSyncCoordinator,
     private val upgradeWeekOnOpening: UpgradeWeekOnOpening,
+    private val startToRunCoordinator: StartToRunCoordinator,
     private val prescriptionRepository: DailyPrescriptionRepository,
     private val todayWeather: TodayWeatherState,
     private val treadmillHeatOverride: TreadmillHeatOverrideStore,
@@ -158,6 +175,14 @@ class TodayViewModel @Inject constructor(
     private val previewGenerator = TodayPreviewGenerator()
     private val matcher = SessionMatcher()
     private val completionMessage = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+
+    init {
+        viewModelScope.launch {
+            timeProvider.today.collect { today ->
+                runCatching { startToRunCoordinator.refresh(today) }
+            }
+        }
+    }
 
     /** Offers declined in this session; durable refusals live in the race store. */
     private val declinedRaceOffers = kotlinx.coroutines.flow.MutableStateFlow<Set<String>>(emptySet())
@@ -240,13 +265,15 @@ class TodayViewModel @Inject constructor(
     }
 
     private val resolvedDay =
-        combine(context, storedPlan, planHistory, events, settledGate) {
-                context,
-                plan,
-                history,
-                events,
-                gate,
-            ->
+        combine(context, storedPlan, planHistory, events, settledGate) { context, plan, history, events, gate ->
+            PlanResolutionInputs(context, plan, history, events, gate)
+        }.combine(startToRunStore.state) { inputs, startState ->
+            val context = inputs.context
+            val plan = inputs.plan
+            val history = inputs.history
+            val events = inputs.events
+            val gate = inputs.gate
+            val startToRunWeek = startState.week.takeIf { startState.isActive }
             val weekStart = context.today.weekStart()
             val historyReady = history.isReady && history.weekStart == weekStart
             // ADR 0037: only completed races start a recovery window; the latest one
@@ -266,7 +293,11 @@ class TodayViewModel @Inject constructor(
             val zone = context.profile?.timezone
                 ?.let { runCatching { java.time.ZoneId.of(it) }.getOrNull() }
                 ?: timeProvider.zoneId.value
-            val planned = plan ?: if (historyReady && gateSettled) {
+            // ADR 0087 §2.5: never reuse a standard week while the Começo is
+            // active (or a Começo week after graduation).
+            val stageMismatch = plan != null && plan.isStartToRun != (startToRunWeek != null)
+            val reusablePlan = plan.takeUnless { stageMismatch }
+            val planned = reusablePlan ?: if (historyReady && gateSettled) {
                 context.profile?.let {
                     val eventDates = events.map { event -> event.targetDate }.toSet()
                     val race = plannedRaceEvent?.let(RacePlan::from)
@@ -296,6 +327,7 @@ class TodayViewModel @Inject constructor(
                             eventDates = eventDates,
                             recovery = recovery,
                             dataIncomplete = gate is HealthSyncGate.Failed,
+                            startToRunWeek = startToRunWeek,
                         ),
                     )
                 }
@@ -304,8 +336,9 @@ class TodayViewModel @Inject constructor(
             }
             val nextWeekStart = weekStart.plusWeeks(1)
             val isSunday = context.today.dayOfWeek == DayOfWeek.SUNDAY
+            val nextStartWeek = startToRunWeek?.takeIf { it < 12 }
             val storedNextPreview = if (isSunday) {
-                planRepository.getWeek(nextWeekStart)
+                planRepository.getWeek(nextWeekStart)?.takeIf { it.isStartToRun == (nextStartWeek != null) }
             } else {
                 null
             }
@@ -328,6 +361,7 @@ class TodayViewModel @Inject constructor(
                                 zoneId = runCatching { java.time.ZoneId.of(profile.timezone) }
                                     .getOrNull() ?: timeProvider.zoneId.value,
                                 dataIncomplete = gate is HealthSyncGate.Failed,
+                                startToRunWeek = nextStartWeek,
                             ),
                         )
                     }
@@ -340,7 +374,7 @@ class TodayViewModel @Inject constructor(
             ResolvedDay(
                 context = context,
                 plan = planned,
-                planIsStored = plan != null,
+                planIsStored = reusablePlan != null,
                 nextWeekPlan = storedNextPreview ?: generatedNextPreview,
                 nextWeekIsStored = storedNextPreview != null,
                 events = events,
@@ -348,6 +382,7 @@ class TodayViewModel @Inject constructor(
                 raceUpdatedOn = plannedRaceEvent?.updatedAt?.atZone(zone)?.toLocalDate(),
                 recovery = recovery,
                 dataGate = gate,
+                startToRunWeek = startToRunWeek,
             )
         }
 
@@ -430,6 +465,7 @@ class TodayViewModel @Inject constructor(
                         nextWeekPlan = resolved.nextWeekPlan,
                         references = cycleReferences,
                         recovery = resolved.recovery,
+                        startToRunWeek = resolved.startToRunWeek,
                     ),
                 )
             }
@@ -460,6 +496,7 @@ class TodayViewModel @Inject constructor(
                 plan = effectivePlan,
                 recovery = resolved.recovery,
                 race = cycleRace,
+                startToRunWeek = resolved.startToRunWeek,
             ),
         )
         val prescription = (decision as? TodayDecision.Training)?.prescription
@@ -1068,22 +1105,27 @@ private fun buildPreviewPrescription(
             planConfidence = plan?.confidence,
             recovery = recovery,
             coldStart = com.meucoach.core.domain.prescription.ColdStartAllowance.fromProfile(profile, today),
+            startToRunWeek = plan?.startToRunWeek,
         ),
     )
 }
 
 private fun DailyPrescription.toWorkoutUi() = WorkoutUi(
     title = title,
-    zone = when (prescribedType) {
-        com.meucoach.core.domain.prescription.WorkoutType.EASY,
-        com.meucoach.core.domain.prescription.WorkoutType.LONG,
-        -> "Z2 · leve"
+    zone = if (structure?.isStartToRun == true) {
+        "Começo · conversa"
+    } else {
+        when (prescribedType) {
+            com.meucoach.core.domain.prescription.WorkoutType.EASY,
+            com.meucoach.core.domain.prescription.WorkoutType.LONG,
+            -> "Z2 · leve"
 
-        com.meucoach.core.domain.prescription.WorkoutType.QUALITY -> targets.zone?.let { "Forte · $it" }
-            ?: targets.rpe?.let { "Forte · RPE $it" }
-            ?: "Forte"
+            com.meucoach.core.domain.prescription.WorkoutType.QUALITY -> targets.zone?.let { "Forte · $it" }
+                ?: targets.rpe?.let { "Forte · RPE $it" }
+                ?: "Forte"
 
-        com.meucoach.core.domain.prescription.WorkoutType.REST -> "—"
+            com.meucoach.core.domain.prescription.WorkoutType.REST -> "—"
+        }
     },
     duration = prescribedDurationMin?.toString() ?: "—",
     distance = targets.distanceKm?.let { String.format(PT_BR, "%.1f", it) } ?: "—",

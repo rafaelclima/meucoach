@@ -48,6 +48,7 @@ import com.meucoach.app.ui.replan.ReplanMessageCard
 import com.meucoach.app.ui.replan.ReplanSuggestionCard
 import com.meucoach.app.ui.replan.ReplanUiState
 import com.meucoach.app.ui.replan.ReplanViewModel
+import com.meucoach.app.ui.start.StartToRunCard
 import com.meucoach.app.ui.today.CycleOverviewSheet
 import com.meucoach.app.ui.today.CycleOverviewSheetState
 import com.meucoach.app.ui.today.CycleSummaryRow
@@ -124,6 +125,7 @@ fun ProfileScreen(
         onRaceNoShow = viewModel::noShowRaceEvent,
         onRaceUndoAutoCompletion = viewModel::undoAutoCompletedRace,
         onRaceConsumeMessage = viewModel::consumeRaceMessage,
+        startToRunContent = { StartToRunCard() },
         modifier = modifier,
     )
 }
@@ -155,6 +157,7 @@ internal fun ProfileContent(
     onRaceNoShow: () -> Unit = {},
     onRaceUndoAutoCompletion: (String) -> Unit = {},
     onRaceConsumeMessage: () -> Unit = {},
+    startToRunContent: @Composable () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colors = McTheme.colors
@@ -223,6 +226,7 @@ internal fun ProfileContent(
                 onRaceNoShow = onRaceNoShow,
                 onRaceUndoAutoCompletion = onRaceUndoAutoCompletion,
                 onRaceConsumeMessage = onRaceConsumeMessage,
+                startToRunContent = startToRunContent,
             )
         }
         if (cycleOpen) {
@@ -232,7 +236,8 @@ internal fun ProfileContent(
                     "Não foi possível calcular o caminho.",
                 )
 
-                overview?.race != null -> CycleOverviewSheetState.Ready(overview)
+                overview?.race != null || overview?.startToRunWeek != null ->
+                    CycleOverviewSheetState.Ready(overview)
 
                 overview != null -> CycleOverviewSheetState.Empty(overview.recoveryUntil)
 
@@ -286,6 +291,7 @@ private fun ProfileDetails(
     onRaceNoShow: () -> Unit,
     onRaceUndoAutoCompletion: (String) -> Unit,
     onRaceConsumeMessage: () -> Unit,
+    startToRunContent: @Composable () -> Unit = {},
 ) {
     val colors = McTheme.colors
     LazyColumn(
@@ -325,6 +331,7 @@ private fun ProfileDetails(
                 }
             }
         }
+        item { startToRunContent() }
         if (replan.suggestion != null) {
             item {
                 ReplanSuggestionCard(

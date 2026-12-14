@@ -37,6 +37,7 @@ import com.meucoach.core.data.epoch.DataEpochStore
 import com.meucoach.core.data.epoch.DataWriteMutex
 import com.meucoach.core.data.repository.UserDataDeletion
 import com.meucoach.core.data.repository.UserDataRepository
+import com.meucoach.core.data.start.StartToRunStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -95,6 +96,7 @@ class DataResetCoordinator @Inject constructor(
     private val storyNotifier: StoryNotifier,
     private val weatherOptIn: WeatherOptInStore,
     private val treadmillHeatOverride: TreadmillHeatOverrideStore,
+    private val startToRun: StartToRunStore,
     private val coachModelStore: CoachModelStore,
     private val coachLocalRuntime: CoachLocalRuntime,
     private val coachLocalSettings: CoachLocalSettings,
@@ -130,6 +132,7 @@ class DataResetCoordinator @Inject constructor(
             }?.let(failures::add)
             cleanup("clima local") { weatherOptIn.reset() }?.let(failures::add)
             cleanup("override de esteira") { treadmillHeatOverride.reset() }?.let(failures::add)
+            cleanup("Começo") { startToRun.reset() }?.let(failures::add)
             cleanup("modelo do Coach offline") {
                 coachLocalRuntime.close()
                 coachModelStore.delete()

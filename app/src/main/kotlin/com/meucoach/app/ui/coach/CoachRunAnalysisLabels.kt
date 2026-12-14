@@ -5,6 +5,7 @@ import com.meucoach.core.domain.coach.CoachRunAnalysis
 import com.meucoach.core.domain.coach.CoachRunSplit
 import com.meucoach.core.domain.coach.CoachRunSplitSource
 import com.meucoach.core.domain.coach.CoachSection
+import com.meucoach.core.domain.coach.CoachStageContext
 import com.meucoach.core.domain.feedback.ComparisonVerdict
 import com.meucoach.core.domain.feedback.SessionComparisonKind
 import com.meucoach.core.model.Pace
@@ -38,20 +39,30 @@ internal object CoachRunAnalysisLabels {
 
     fun summaryLine(analysis: CoachRunAnalysis): String = buildList {
         distance(analysis.distanceKm)?.let(::add)
-        add(duration(analysis.durationSec))
-        pace(analysis.averagePace)?.let(::add)
+        if (analysis.stage.isStartToRun || analysis.movingTimeSec == null) {
+            add("tempo total ${duration(analysis.durationSec)}")
+        } else {
+            add(duration(analysis.durationSec))
+            pace(analysis.averagePace)?.let(::add)
+        }
     }.joinToString(" · ")
 
     fun executedRows(analysis: CoachRunAnalysis): List<Pair<String, String>> = buildList {
         distance(analysis.distanceKm)?.let { add("Distância" to it) }
-        add("Tempo" to duration(analysis.durationSec))
-        analysis.movingTimeSec?.let { add("Em movimento" to duration(it)) }
-        pace(analysis.averagePace)?.let { add("Pace médio" to it) }
-        pace(analysis.bestPace)?.let { add("Melhor parcial" to it) }
-        analysis.averageHeartRate?.let { add("FC média" to "$it bpm") }
-        analysis.maxHeartRate?.let { add("FC máxima" to "$it bpm") }
-        analysis.averageCadenceSpm?.let { add("Cadência" to "$it spm") }
-        analysis.elevationGainM?.let { add("Elevação" to "${it.roundToInt()} m") }
+        if (analysis.stage.isStartToRun || analysis.movingTimeSec == null) {
+            add("Tempo total" to duration(analysis.durationSec))
+        } else {
+            add("Tempo" to duration(analysis.durationSec))
+            analysis.movingTimeSec?.let { add("Em movimento" to duration(it)) }
+            pace(analysis.averagePace)?.let { add("Pace médio" to it) }
+            pace(analysis.bestPace)?.let { add("Melhor parcial" to it) }
+        }
+        if (!analysis.stage.isStartToRun) {
+            analysis.averageHeartRate?.let { add("FC média" to "$it bpm") }
+            analysis.maxHeartRate?.let { add("FC máxima" to "$it bpm") }
+            analysis.averageCadenceSpm?.let { add("Cadência" to "$it spm") }
+            analysis.elevationGainM?.let { add("Elevação" to "${it.roundToInt()} m") }
+        }
     }
 
     fun targetLines(analysis: CoachRunAnalysis): List<String> {
@@ -60,17 +71,19 @@ internal object CoachRunAnalysisLabels {
         val plan = comparison.plan ?: return emptyList()
         return buildList {
             plan.durationMin?.let { add("Duração alvo: $it min") }
-            plan.targets.pace?.let { target ->
-                add("Ritmo alvo: ${target.fast.format()}–${target.slow.format()}/km")
-            }
-            plan.targets.heartRate?.let { target ->
-                add(
-                    if (target.maxBpm != null) {
-                        "FC alvo: ${target.minBpm}–${target.maxBpm} bpm"
-                    } else {
-                        "FC alvo: a partir de ${target.minBpm} bpm"
-                    },
-                )
+            if (!analysis.stage.isStartToRun) {
+                plan.targets.pace?.let { target ->
+                    add("Ritmo alvo: ${target.fast.format()}–${target.slow.format()}/km")
+                }
+                plan.targets.heartRate?.let { target ->
+                    add(
+                        if (target.maxBpm != null) {
+                            "FC alvo: ${target.minBpm}–${target.maxBpm} bpm"
+                        } else {
+                            "FC alvo: a partir de ${target.minBpm} bpm"
+                        },
+                    )
+                }
             }
             plan.targets.distanceKm?.let { add("Distância alvo: ${decimal(it)} km") }
             plan.targets.rpe?.let { add("Esforço alvo: $it/10") }
@@ -89,8 +102,10 @@ internal object CoachRunAnalysisLabels {
             comparison.distancePercentOfPlan?.let {
                 add("distância ${verdict(comparison.distanceVerdict)} ($it% do alvo)")
             }
-            add("ritmo ${verdict(comparison.paceVerdict)}")
-            add("FC ${verdict(comparison.heartRateVerdict)}")
+            if (!analysis.stage.isStartToRun) {
+                add("ritmo ${verdict(comparison.paceVerdict)}")
+                add("FC ${verdict(comparison.heartRateVerdict)}")
+            }
             add("esforço ${verdict(comparison.rpeVerdict)}")
         }
         return "Prescrição: ${plan.title}. ${parts.joinToString("; ")}."
@@ -103,14 +118,19 @@ internal object CoachRunAnalysisLabels {
             if (split.source == CoachRunSplitSource.LAP || split.isPartial) {
                 add("${decimal(split.distanceKm)} km")
             }
-            split.pace?.let { add("${it.format()}/km") }
-            split.averageHeartRate?.let { add("FC $it bpm") }
+            if (!analysis.stage.isStartToRun && analysis.movingTimeSec != null) {
+                split.pace?.let { add("${it.format()}/km") }
+            }
+            if (!analysis.stage.isStartToRun) {
+                split.averageHeartRate?.let { add("FC $it bpm") }
+            }
             split.elevationGainM?.let { add("subida ${it.roundToInt()} m") }
             if (split.isPartial) add("parcial")
         }.joinToString(" · ")
     }
 
-    fun missingLine(missing: Set<CoachMissingFact>): String? {
+    fun missingLine(missing: Set<CoachMissingFact>, stage: CoachStageContext = CoachStageContext.STANDARD): String? {
+        if (stage.isStartToRun) return null
         if (missing.isEmpty()) return null
         val labels = buildList {
             if (CoachMissingFact.DISTANCE in missing) add("distância")

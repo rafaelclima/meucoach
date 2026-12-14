@@ -162,6 +162,8 @@ class HttpCoachApi(
         .put("rationale", prompt.rationale)
         .put("ruleIds", prompt.ruleIds)
         .put("confidence", prompt.confidence)
+        .put("trainingStage", prompt.trainingStage.name)
+        .put("startToRunWeek", prompt.startToRunWeek ?: JSONObject.NULL)
         .toString()
 
     private fun payload(prompt: CoachReviewPrompt): String = JSONObject()
@@ -179,6 +181,8 @@ class HttpCoachApi(
         .put("observations", prompt.observations)
         .put("ruleIds", prompt.ruleIds)
         .put("confidence", prompt.confidence)
+        .put("trainingStage", prompt.trainingStage.name)
+        .put("startToRunWeek", prompt.startToRunWeek ?: JSONObject.NULL)
         .toString()
 
     private fun payload(prompt: CoachFreeAnswerPrompt): String = JSONObject()
@@ -200,6 +204,8 @@ class HttpCoachApi(
         )
         .put("question", prompt.question ?: JSONObject.NULL)
         .put("engineContext", prompt.engineContext)
+        .put("trainingStage", prompt.trainingStage.name)
+        .put("startToRunWeek", prompt.startToRunWeek ?: JSONObject.NULL)
         .put(
             "recentTurns",
             prompt.recentTurns.map {

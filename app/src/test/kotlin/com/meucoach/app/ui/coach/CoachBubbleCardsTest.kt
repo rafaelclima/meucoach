@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.meucoach.core.designsystem.theme.McTheme
 import com.meucoach.core.domain.coach.CoachProgressSummary
+import com.meucoach.core.domain.coach.CoachStageContext
 import com.meucoach.core.domain.review.WeeklyAdherence
 import com.meucoach.core.domain.review.WeeklyReview
 import com.meucoach.core.domain.review.WeeklyReviewObservation
@@ -116,6 +117,32 @@ class CoachBubbleCardsTest {
 
         compose.onNodeWithTag("coach-progress-numbers").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("3 de 4 sessões do plano (75%)").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun `progresso do Comeco esconde 80-20 e fala de sessao e tempo`() {
+        setContent {
+            CoachProgressCard(
+                state = CoachProgressUiState.Ready(
+                    summary = progressSummary(),
+                    totalWeeks = 4,
+                    profile = null,
+                    today = LocalDate.of(2026, 11, 19),
+                    stage = CoachStageContext(
+                        com.meucoach.core.model.TrainingStage.START_TO_RUN,
+                        startToRunWeek = 2,
+                    ),
+                ),
+                onRetry = {},
+                onTrends = {},
+            )
+        }
+
+        compose.onNodeWithTag("coach-progress-numbers-toggle").performScrollTo().performClick()
+        compose.onNodeWithTag("coach-progress-numbers").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Fácil", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Índice de aptidão", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("3 de 4 sessões do plano (75%)").assertIsDisplayed()
     }
 
     @Test

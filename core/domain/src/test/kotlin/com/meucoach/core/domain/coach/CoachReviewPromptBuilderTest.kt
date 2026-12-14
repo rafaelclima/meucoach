@@ -128,6 +128,18 @@ class CoachReviewPromptBuilderTest {
     }
 
     @Test
+    fun `start stage enters review prompt and hash`() {
+        val stage = CoachStageContext(com.meucoach.core.model.TrainingStage.START_TO_RUN, startToRunWeek = 3)
+        val prompt = CoachReviewPromptBuilder.build(review(), stage = stage)
+
+        assertTrue(prompt.inputsHash.startsWith(CoachReviewPromptBuilder.SCHEMA))
+        assertEquals(com.meucoach.core.model.TrainingStage.START_TO_RUN, prompt.trainingStage)
+        assertEquals(3, prompt.startToRunWeek)
+        assertTrue(25 in CoachReviewPromptBuilder.allowedMinutes(prompt))
+        assertTrue(12 in CoachReviewPromptBuilder.allowedCounts(prompt))
+    }
+
+    @Test
     fun `hash muda quando um fato muda`() {
         val first = CoachReviewPromptBuilder.build(review())
         val second = CoachReviewPromptBuilder.build(

@@ -11,6 +11,7 @@ import com.meucoach.core.data.repository.StoredActivity
 import com.meucoach.core.data.repository.TrainingPlanRepository
 import com.meucoach.core.domain.coach.CoachNextSubject
 import com.meucoach.core.domain.coach.CoachRunInput
+import com.meucoach.core.domain.coach.CoachStageContext
 import com.meucoach.core.domain.feedback.SessionComparison
 import com.meucoach.core.domain.prescription.DailyPrescription
 import com.meucoach.core.domain.prescription.PlannedSession
@@ -52,6 +53,7 @@ data class CoachLastRunData(
     val checkIn: DailyCheckIn?,
     val nextSession: PlannedSession?,
     val today: LocalDate,
+    val stage: CoachStageContext = CoachStageContext.STANDARD,
 ) {
     /**
      * Maps the persisted aggregate to the pure calculator input. Laps and
@@ -77,6 +79,7 @@ data class CoachLastRunData(
         checkIn = checkIn,
         nextSession = nextSession,
         modality = summary.modality,
+        stage = stage,
     )
 }
 
@@ -116,7 +119,8 @@ class RoomCoachLastRunSource @Inject constructor(
             ?.sessions
             ?.firstOrNull { it.date == localDate }
         val checkIn = persisted.checkInOn(localDate)
-        val nextSession = (next.observeNext().first().subject as? CoachNextSubject.Training)?.session
+        val nextContext = next.observeNext().first()
+        val nextSession = (nextContext.subject as? CoachNextSubject.Training)?.session
         return CoachLastRunData(
             activity = stored,
             summary = chosen,
@@ -129,6 +133,7 @@ class RoomCoachLastRunSource @Inject constructor(
             checkIn = checkIn,
             nextSession = nextSession,
             today = today,
+            stage = nextContext.stage,
         )
     }
 

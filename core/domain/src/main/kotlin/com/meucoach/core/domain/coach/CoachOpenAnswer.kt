@@ -41,6 +41,8 @@ data class CoachOpenContext(
     val sleepMinutes: Int? = null,
     val progress: CoachProgressSummary? = null,
     val lastReview: WeeklyReview? = null,
+    /** Stage context (ADR 0087); standard keeps the existing dossier. */
+    val stage: CoachStageContext = CoachStageContext.STANDARD,
 )
 
 /**
@@ -103,7 +105,7 @@ data class CoachOpenAnswer(
             return CoachOpenAnswer(
                 engineContext = engineContext,
                 allowedMinutes = allowedMinutes(context, plan, prescription, execution, progress, review) +
-                    factNumbers.minutes,
+                    factNumbers.minutes + CoachStagePackBuilder.allowedNumbers(context.stage).minutes,
                 allowedPercents = allowedPercents(progress, review, execution) + factNumbers.percents,
                 allowedDistancesKm = allowedDistances(plan, prescription, execution) + factNumbers.distancesKm,
                 allowedCounts = allowedCounts(
@@ -114,7 +116,7 @@ data class CoachOpenAnswer(
                     readinessScore = context.readiness
                         ?.takeIf { it.components.isNotEmpty() }
                         ?.score,
-                ) + factNumbers.counts,
+                ) + factNumbers.counts + CoachStagePackBuilder.allowedNumbers(context.stage).counts,
             )
         }
 
@@ -257,12 +259,14 @@ data class CoachOpenAnswer(
             val review = context.lastReview?.takeIf { it.status == WeeklyReviewStatus.AVAILABLE }
             appendLine("PERGUNTA DO ATLETA: $question")
             appendLine("HOJE: ${weekday(context.today.dayOfWeek)}.")
+            if (context.stage.isStartToRun) appendLine(context.stage.promptLine())
             appendLine(
                 weekFacts(
                     plan = context.plan,
                     today = context.today,
                     executedSession = context.executedSession,
                     executionPrescription = context.executionPrescription,
+                    stage = context.stage,
                 ),
             )
             prescription?.let { append(prescriptionFacts(it)) }
@@ -277,6 +281,7 @@ data class CoachOpenAnswer(
                         execution = it,
                         today = context.today,
                         hasPrescription = context.executionPrescription != null,
+                        stage = context.stage,
                     ),
                 )
             }
@@ -293,6 +298,7 @@ data class CoachOpenAnswer(
             today: LocalDate,
             executedSession: PlannedSession?,
             executionPrescription: DailyPrescription?,
+            stage: CoachStageContext,
         ): String {
             if (plan == null) return "SEMANA: ainda sem plano gerado."
             return buildString {
@@ -305,16 +311,16 @@ data class CoachOpenAnswer(
                     if (adjusted != null) {
                         append(adjusted.title)
                         append(" · ${duration(adjusted.prescribedDurationMin)}")
-                        append(" · ${kindLabel(adjusted.prescribedType)}")
+                        append(" · ${kindLabel(adjusted.prescribedType, stage)}")
                         append(" · ${statusLabel(session.status)}")
                         append(" · ajustado do plano: ")
                         append(session.title)
                         append(" · ${duration(session.durationMin)}")
-                        append(" · ${kindLabel(session.type)}")
+                        append(" · ${kindLabel(session.type, stage)}")
                     } else {
                         append(session.title)
                         append(" · ${duration(session.durationMin)}")
-                        append(" · ${kindLabel(session.type)}")
+                        append(" · ${kindLabel(session.type, stage)}")
                         append(" · ${statusLabel(session.status)}")
                     }
                     if (session.date == today) append(" · HOJE")
@@ -333,29 +339,35 @@ data class CoachOpenAnswer(
             appendLine("MOTIVO DE HOJE: ${prescription.rationale}")
         }
 
-        private fun executionFacts(execution: CoachExecution, today: LocalDate, hasPrescription: Boolean): String =
-            buildString {
-                append(executionLabel(execution.date, today))
-                append(": ${execution.durationMin} min")
-                execution.distanceKm?.let { append(" · ${formatDistance(it)} km") }
-                execution.rpe?.let { append(" · RPE $it") }
-                execution.evidence?.let { append(" · evidência ${it.label()}") }
-                appendLine(".")
-                val comparison = execution.comparison ?: return@buildString
-                if (comparison.kind == SessionComparisonKind.FREE_RUN) {
-                    appendLine("CORRIDA LIVRE: sem sessão planejada vinculada; não há alvo para comparar.")
-                } else {
-                    val source = if (hasPrescription) "COMPARAÇÃO COM A PRESCRIÇÃO" else "COMPARAÇÃO COM O PLANO"
-                    appendLine(
-                        "$source: " +
-                            "duração ${verdictLabel(comparison.durationVerdict)}; " +
-                            "distância ${verdictLabel(comparison.distanceVerdict)}; " +
-                            "ritmo ${verdictLabel(comparison.paceVerdict)}; " +
-                            "FC ${verdictLabel(comparison.heartRateVerdict)}; " +
-                            "esforço ${verdictLabel(comparison.rpeVerdict)}.",
-                    )
-                }
+        private fun executionFacts(
+            execution: CoachExecution,
+            today: LocalDate,
+            hasPrescription: Boolean,
+            stage: CoachStageContext,
+        ): String = buildString {
+            append(executionLabel(execution.date, today))
+            append(": ${execution.durationMin} min")
+            execution.distanceKm?.let { append(" · ${formatDistance(it)} km") }
+            execution.rpe?.let { append(" · RPE $it") }
+            execution.evidence?.let { append(" · evidência ${it.label()}") }
+            appendLine(".")
+            val comparison = execution.comparison ?: return@buildString
+            if (stage.isStartToRun) {
+                appendLine("COMPARAÇÃO NO COMEÇO: tempo e esforço; sem pace/FC como alvo.")
+            } else if (comparison.kind == SessionComparisonKind.FREE_RUN) {
+                appendLine("CORRIDA LIVRE: sem sessão planejada vinculada; não há alvo para comparar.")
+            } else {
+                val source = if (hasPrescription) "COMPARAÇÃO COM A PRESCRIÇÃO" else "COMPARAÇÃO COM O PLANO"
+                appendLine(
+                    "$source: " +
+                        "duração ${verdictLabel(comparison.durationVerdict)}; " +
+                        "distância ${verdictLabel(comparison.distanceVerdict)}; " +
+                        "ritmo ${verdictLabel(comparison.paceVerdict)}; " +
+                        "FC ${verdictLabel(comparison.heartRateVerdict)}; " +
+                        "esforço ${verdictLabel(comparison.rpeVerdict)}.",
+                )
             }
+        }
 
         /**
          * The execution in the dossier may be today's or the last completed
@@ -417,9 +429,9 @@ data class CoachOpenAnswer(
             DayOfWeek.SUNDAY -> "Domingo"
         }
 
-        private fun kindLabel(type: WorkoutType): String = when (type) {
+        private fun kindLabel(type: WorkoutType, stage: CoachStageContext): String = when (type) {
             WorkoutType.REST -> "descanso"
-            WorkoutType.EASY -> "fácil"
+            WorkoutType.EASY -> if (stage.isStartToRun) "caminhada-corrida" else "fácil"
             WorkoutType.LONG -> "longo"
             WorkoutType.QUALITY -> "forte"
         }
