@@ -35,6 +35,7 @@ Mover treino de dia como exceção semanal, versionada:
   - semana inteira revalidada (máximo 2 fortes, longão único, espaçamento, prova/recovery, disponibilidade com exceção do destino fora da rotina) + teto de volume/qualidade.
 - Persistência pelo `applyReplan` existente, sem schema novo na v1. Revisão, diff, aceite e undo valem. `inputsHash`, `availabilityHash`, fingerprint e contexto temporal revalidados.
 - Semana com `R-PLAN-13` nunca auto-atualiza (`openingUpgradeDue` + `UpgradeWeekOnOpening` retornam “nada a fazer”). O usuário decide em replanejamento explícito. A avaliação automática (`PlanReplanner` com `USER_REQUEST` ausente e intent vazio) também não ressurge `ENGINE_UPGRADE`/`DATA_READY` numa semana movida: o congelamento vale para a abertura e para o card automático do Hoje/Perfil/Coach; só um pedido explícito pode oferecer o upgrade.
+- **Movimento preservado nos replanejamentos seguintes:** o dia escolhido é uma necessidade do usuário, não um detalhe descartável. Em replanejamentos que não são outro `SessionMove` (perfil/calibração T4, sessões perdidas T1, disponibilidade T2, recuperação T5, pedido explícito e upgrade explícito), sessões futuras `PLANNED` com `R-PLAN-13` são preservadas na data de destino, com tipo, título, duração, estrutura e rationale; os alvos são recalculados com o perfil vigente (ex.: nova FC após calibração) e `R-PLAN-13` permanece em `suggestion.ruleIds`/`candidate.ruleIds`. O destino fora da rotina continua permitido na validação. Quando a disponibilidade não mudou, a origem esvaziada pelo movimento não é repovoada pelo gerador — ela segue descanso, sem acrescentar volume. Se o usuário mudar a disponibilidade (T2), o gerador ainda pode usar os dias da nova rotina; a sessão movida continua preservada no destino.
 - Perfil e disponibilidade intactos. Prescrição do dia, adesão, revisão semanal e lembrete enxergam a terça normalmente, porque ela vira `PlannedSession` real.
 
 ## 3. Alternativas rejeitadas
@@ -54,6 +55,7 @@ Mover treino de dia como exceção semanal, versionada:
 
 - `SessionRelocatorTest`: move para dia vazio, troca, mesmo dia, origem ausente, destino protegido.
 - `PlanReplannerMoveTest`: canonical/isEmpty, move quarta→terça fora da rotina, fit exato dentro/fora, sem minutos, passado/hoje, combinação, forte ao lado do longão, hash muda com destino.
+- `PlanReplannerTest`/`EvaluateReplanTest`: mudança de perfil/calibração preserva sessão movida fora da rotina no destino com alvos recalculados pelo perfil atual, mantém `R-PLAN-13`, não repovoa a origem esvaziada e o diff mostra “Muda” (não “Sai”) no dia movido.
 - `ReplanViewModelTest`: move avalia com causa/headline, inválido recusa antes de avaliar.
 - `ReplanCopyTest`: headline/body/requestNote do `DAY_MOVED`.
 - Gates: `:core:domain:test`, `:core:domain:koverVerify`, `spotlessCheck` verdes nesta fatia.

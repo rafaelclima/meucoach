@@ -1,6 +1,26 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 15/12/2026 (limpeza do repositório e correção do card fantasma “Nova versão do treino disponível” em semana com `R-PLAN-13`: avaliação automática respeita o congelamento de upgrade)
+**Atualizado:** 15/12/2026 (movimento manual `R-PLAN-13` preservado em calibração e replanejamentos; limpeza do repositório e correção do card fantasma de upgrade congelado)
+
+## Sessão 2026-12-15 — Movimento manual preservado em calibração e replanejamentos (`R-PLAN-13`)
+
+**Objetivo:** fazer o dia escolhido pelo usuário valer no sistema inteiro: se ele moveu um treino, uma calibração/perfil ou outro replanejamento não pode remover nem devolver a sessão à rotina.
+
+### Causa
+
+- Após a recalibração de 15/12 (LTHR 185→163, ritmo de limiar 376→396 s/km, VDOT 30,83→28,87), o T4 `PROFILE_CHANGED` regenerou o futuro e o diff mostrava **“Sai — Qua — Rodagem · 20 min”**, removendo exatamente a sessão que o usuário havia movido de terça para quarta (fora da rotina), além de atualizar a FC de Qui/Sáb.
+- O `PlanReplanner` preservava apenas hoje/passado/`DONE`/`CLOSED`; sessões futuras com `R-PLAN-13` eram substituídas pelo gerador, que só conhece a disponibilidade oficial. A validação de disponibilidade também só liberava a data fora da rotina durante o próprio `SessionMove`.
+
+### Concluído
+
+- **Domínio (`PlanReplanner`):** no caminho não-move, sessões futuras `PLANNED` com `R-PLAN-13` são preservadas na data de destino (tipo, título, duração, estrutura e rationale), com alvos recalculados via `PrescriptionPolicy.targets` para o perfil efetivo (FC/ritmo/distância, incluindo `RACE_PACE` quando aplicável). A data preservada sai do conjunto gerado; `availabilityFailure` libera destinos fora da rotina com `R-PLAN-13`; com disponibilidade inalterada, dias de disponibilidade sem sessão no plano vigente (origem esvaziada do movimento) não são repovoados. `candidate.ruleIds`/`suggestion.ruleIds` mantêm `R-PLAN-13` (e `R-PLAN-09` em T4).
+- **Efeito no card de Perfil:** a sugestão de recalibração continua legítima e passa a propor **“Muda”** na quarta movida com a nova FC (junto de Qui/Sáb), em vez de “Sai”; o plano só muda após confirmação explícita.
+- **Testes:** `PlanReplannerTest` cobre move para fora da rotina + T4 com preservação da data, alvos novos, `R-PLAN-13` em candidato/sugestão e origem sem novo treino; `EvaluateReplanTest` confirma que o diff de calibração mantém o dia movido como “Muda” (não “Sai”) e preserva `R-PLAN-13`/`R-PLAN-09`.
+- **Docs:** ADR 0083, `ARCHITECTURE` §6.4, `TESTING`, `ROADMAP` e esta entrada.
+
+### Verificação
+
+- `./gradlew check --no-parallel`, `./gradlew :app:assembleDebug` e `./gradlew spotlessCheck` verdes; APK novo instalado no S24U preservando dados e card de Perfil conferido sem “Sai Qua”.
 
 ## Sessão 2026-12-15 — Limpeza do repositório
 

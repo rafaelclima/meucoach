@@ -4,6 +4,7 @@ import com.meucoach.core.domain.load.LoadCoverage
 import com.meucoach.core.domain.load.LoadSnapshot
 import com.meucoach.core.domain.prescription.CompletedRace
 import com.meucoach.core.domain.prescription.PlannedSession
+import com.meucoach.core.domain.prescription.PrescriptionPolicy
 import com.meucoach.core.domain.prescription.PrescriptionTargets
 import com.meucoach.core.domain.prescription.QualityKind
 import com.meucoach.core.domain.prescription.RacePlan
@@ -964,6 +965,83 @@ class PlanReplannerTest {
         assertThat(suggested.suggestion.expectedTemporalContextHash)
             .isEqualTo(PlanningFingerprints.temporalContextHash(changedProfile))
         assertThat(suggested.suggestion.profileSnapshot.treadmillAccess).isTrue()
+    }
+
+    @Test
+    fun `a profile change keeps the moved session on its day and refreshes its targets`() {
+        val availability = mapOf(
+            DayOfWeek.MONDAY to 40,
+            DayOfWeek.WEDNESDAY to 40,
+            DayOfWeek.FRIDAY to 40,
+            DayOfWeek.SUNDAY to 90,
+        )
+        val originalProfile = profile(availability, thresholdPace = 376).copy(lactateThresholdHeartRate = 185)
+        val calibratedProfile = profile(availability, thresholdPace = 396).copy(lactateThresholdHeartRate = 163)
+        val previousWeek = completedPreviousWeek()
+        val generated = generatedPlan(
+            originalProfile,
+            today = monday,
+            previousWeek = previousWeek,
+            race = buildRace(),
+        )
+        val source = generated.sessions.first { it.date == wednesday }
+        val destination = tuesday
+        val moved = SessionRelocator.relocate(
+            generated,
+            source.date,
+            destination,
+        ) as SessionRelocator.RelocateResult.Applied
+        val current = generated.copy(
+            sessions = moved.sessions,
+            ruleIds = (generated.ruleIds + SessionRelocator.MOVE_RULE_ID).distinct(),
+        )
+        val originalFingerprint = PlanningFingerprints.of(originalProfile)
+
+        val result = planner.evaluate(
+            input(
+                current = current,
+                today = monday,
+                profile = calibratedProfile,
+                previousWeek = previousWeek,
+                race = buildRace(),
+                currentAvailabilityHash = PlanReplanner.availabilityHash(
+                    WeeklyAvailability(availability),
+                ),
+                currentEvaluatedFingerprintVersion = originalFingerprint.version,
+                currentEvaluatedFingerprint = originalFingerprint.hash,
+                currentTemporalContextHash = PlanningFingerprints.temporalContextHash(originalProfile),
+            ),
+        )
+
+        val suggested = result as? ReplanResult.Suggest ?: error(
+            "Expected suggestion but got ${(result as ReplanResult.NoChange).reason}; " +
+                "generated=${generated.sessions.map {
+                    it.date to it.type
+                }} source=${source.date to source.type} dest=$destination",
+        )
+        assertThat(suggested.suggestion.trigger).isEqualTo(ReplanTrigger.PROFILE_CHANGED)
+        val preserved = suggested.candidate.sessions.firstOrNull { it.date == destination }
+            ?: error(
+                "Missing moved session on $destination; sessions=${suggested.candidate.sessions.map {
+                    it.date to it.type
+                }}",
+            )
+        assertThat(preserved.type).isEqualTo(source.type)
+        assertThat(preserved.title).isEqualTo(source.title)
+        assertThat(preserved.durationMin).isEqualTo(source.durationMin)
+        assertThat(preserved.ruleIds).contains(SessionRelocator.MOVE_RULE_ID)
+        assertThat(preserved.targets).isEqualTo(
+            PrescriptionPolicy.targets(
+                type = preserved.type,
+                profile = calibratedProfile,
+                durationMin = preserved.durationMin,
+                qualityKind = preserved.qualityKind,
+            ),
+        )
+        assertThat(preserved.targets).isNotEqualTo(source.targets)
+        assertThat(suggested.candidate.sessions.none { it.date == source.date }).isTrue()
+        assertThat(suggested.candidate.ruleIds).contains(SessionRelocator.MOVE_RULE_ID)
+        assertThat(suggested.suggestion.ruleIds).contains(SessionRelocator.MOVE_RULE_ID)
     }
 
     @Test

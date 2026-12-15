@@ -161,14 +161,30 @@ class PlanReplanner(private val generator: WeeklyPlanGenerator = WeeklyPlanGener
         val preserved = input.currentPlan.sessions.filter {
             !it.date.isAfter(input.today) || it.status != SessionStatus.PLANNED
         }
-        val preservedDates = preserved.map { it.date }.toSet()
-        val candidateFuture = generated.sessions.filter {
+        // ADR 0083: keep manually moved sessions through later replans (e.g.
+        // calibration/profile) while refreshing their targets.
+        val carryover = MovedSessionPreserver.preserve(
+            input = input,
+            effectiveProfile = effectiveProfile,
+            raceDates = raceDates,
+            availabilityTriggered = availabilityTriggered,
+        )
+        val refreshedMoved = carryover.sessions
+        val preservedDates = preserved.map { it.date }.toSet() + refreshedMoved.map { it.date }.toSet()
+        val generatedFuture = generated.sessions.filter {
             it.date.isAfter(input.today) &&
                 it.date !in preservedDates &&
+                it.date !in carryover.vacatedDates &&
                 it.date !in raceDates
         }
+        val candidateFuture = (refreshedMoved + generatedFuture).sortedBy { it.date }
         val candidateSessions = (preserved + candidateFuture).sortedBy { it.date }
         val currentFuture = input.currentPlan.sessions.filter { it.date.isAfter(input.today) }
+        val candidateRuleIds = if (refreshedMoved.isNotEmpty()) {
+            (generated.ruleIds + SessionRelocator.MOVE_RULE_ID).distinct()
+        } else {
+            generated.ruleIds
+        }
 
         validationFailure(candidateSessions, candidateFuture, input)?.let { reason ->
             return noChange(reason, input, availabilityHash)
@@ -211,9 +227,9 @@ class PlanReplanner(private val generator: WeeklyPlanGenerator = WeeklyPlanGener
         val trigger = activeTrigger(causes)
         val rationale = rationale(trigger, causes, missed.size, intent)
         val suggestionRules = if (profileChanged || temporalChanged) {
-            (generated.ruleIds + "R-PLAN-09").distinct()
+            (candidateRuleIds + "R-PLAN-09").distinct()
         } else {
-            generated.ruleIds
+            candidateRuleIds
         }
         val candidate = WeeklyPlan(
             weekStart = input.currentPlan.weekStart,
@@ -223,7 +239,7 @@ class PlanReplanner(private val generator: WeeklyPlanGenerator = WeeklyPlanGener
             qualityCount = candidateSessions.count { it.type == WorkoutType.QUALITY },
             rationale = rationale,
             confidence = generated.confidence,
-            ruleIds = generated.ruleIds,
+            ruleIds = candidateRuleIds,
             evidenceIds = generated.evidenceIds,
             createdOn = input.currentPlan.createdOn,
         )
@@ -529,11 +545,12 @@ class PlanReplanner(private val generator: WeeklyPlanGenerator = WeeklyPlanGener
         // A temporary availability must still be a day the athlete has; deriving
         // it here keeps the validation signature (and detekt baseline) stable.
         // A session move may target a day outside the routine with confirmed
-        // minutes for this week only (R-PLAN-13); that date is explicitly allowed.
-        val allowedOutside = input.intent.sessionMove
-            ?.takeIf { it.toDate.dayOfWeek !in input.profile.weeklyAvailability.minutesByDay }
-            ?.let { setOf(it.toDate) }
-            .orEmpty()
+        // minutes for this week only (R-PLAN-13); that date is explicitly allowed,
+        // including when a later replan preserves the moved session.
+        val allowedOutside = buildSet {
+            input.intent.sessionMove?.toDate?.let(::add)
+            future.filter { SessionRelocator.MOVE_RULE_ID in it.ruleIds }.forEach { add(it.date) }
+        }
         return availabilityFailure(future, input, allowedOutside)
     }
 

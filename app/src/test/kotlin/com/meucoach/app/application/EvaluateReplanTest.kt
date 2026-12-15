@@ -14,6 +14,7 @@ import com.meucoach.core.data.repository.RaceEventRepository
 import com.meucoach.core.data.repository.SessionExecutionRepository
 import com.meucoach.core.data.repository.TrainingPlanRepository
 import com.meucoach.core.data.start.StartToRunStore
+import com.meucoach.core.domain.prescription.SessionRelocator
 import com.meucoach.core.domain.prescription.SessionStatus
 import com.meucoach.core.domain.replan.PlanReplanner
 import com.meucoach.core.domain.replan.PlanningFingerprints
@@ -23,6 +24,7 @@ import com.meucoach.core.domain.replan.ReplanTrigger
 import com.meucoach.core.domain.replan.TemporaryAvailability
 import com.meucoach.core.model.CompletionEvidence
 import com.meucoach.core.model.Experience
+import com.meucoach.core.model.Pace
 import kotlinx.coroutines.runBlocking
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.After
@@ -189,6 +191,54 @@ class EvaluateReplanTest {
         assertThat(plans.getWeekRecord(REPLAN_WEEK_START)!!.generatedFromFingerprint).isNull()
         assertThat(plans.getWeekRecord(REPLAN_WEEK_START)!!.lastEvaluatedFingerprint)
             .isEqualTo(PlanningFingerprints.of(replanProfile()).hash)
+    }
+
+    @Test
+    fun `calibration after a manual move keeps the moved day in the diff`(): Unit = runBlocking {
+        val oldProfile = replanProfile().copy(
+            lactateThresholdHeartRate = 185,
+            thresholdPace = Pace.fromSecondsPerKm(376),
+        )
+        val calibratedProfile = oldProfile.copy(
+            lactateThresholdHeartRate = 163,
+            thresholdPace = Pace.fromSecondsPerKm(396),
+        )
+        val friday = REPLAN_WEEK_START.plusDays(4)
+        val thursday = REPLAN_WEEK_START.plusDays(3)
+        profiles.saveProfile(oldProfile)
+        checkIns.save(replanCheckIn())
+        val base = replanPlan(
+            createdOn = REPLAN_TODAY,
+            sessions = listOf(
+                easySession(REPLAN_TODAY, durationMin = 40),
+                qualitySession(friday, durationMin = 30),
+            ),
+        )
+        val relocated = SessionRelocator.relocate(base, friday, thursday) as SessionRelocator.RelocateResult.Applied
+        plans.saveWeek(
+            base.copy(
+                sessions = relocated.sessions,
+                ruleIds = (base.ruleIds + SessionRelocator.MOVE_RULE_ID).distinct(),
+            ),
+        )
+        // First evaluation captures the checkpoint for the original profile.
+        evaluate(explicit = false)
+
+        profiles.saveProfile(calibratedProfile)
+        val result = evaluate(explicit = false)
+
+        val suggestion = result as EvaluateReplanResult.Suggestion
+        assertThat(suggestion.suggestion.causes).contains(ReplanCause.PROFILE_CHANGED)
+        assertThat(suggestion.suggestion.ruleIds).doesNotContain(ReplanCause.PROFILE_CHANGED.name)
+        assertThat(suggestion.suggestion.ruleIds).contains(SessionRelocator.MOVE_RULE_ID)
+        assertThat(suggestion.suggestion.ruleIds).contains("R-PLAN-09")
+        val moved = suggestion.candidate.sessions.first { it.date == thursday }
+        assertThat(moved.type).isEqualTo(qualitySession(thursday).type)
+        assertThat(moved.ruleIds).contains(SessionRelocator.MOVE_RULE_ID)
+        assertThat(suggestion.candidate.sessions.none { it.date == friday }).isTrue()
+        val changed = suggestion.diff.single { it.date == thursday }
+        assertThat(changed.kind).isEqualTo(ReplanChangeKind.MODIFIED)
+        assertThat(suggestion.diff.none { it.date == friday }).isTrue()
     }
 
     @Test
