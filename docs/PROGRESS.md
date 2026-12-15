@@ -1,6 +1,26 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 15/12/2026 (UX-REPLAN-01: fluxos explícitos de replanejamento do Hoje terminam no próprio sheet, com loading, revisão, erro inline e continuidade por snackbar)
+**Atualizado:** 15/12/2026 (correção do card fantasma “Nova versão do treino disponível” em semana com `R-PLAN-13`: avaliação automática respeita o congelamento de upgrade)
+
+## Sessão 2026-12-15 — Upgrade fantasma em semana movida (`R-PLAN-13`)
+
+**Objetivo:** explicar e corrigir o card “AJUSTE DA SEMANA — Nova versão do treino disponível” que aparecia no S24U numa semana em que o usuário havia movido um treino e o gerador persistido estava em `weekly-plan-v14` enquanto o app já rodava `weekly-plan-v15`.
+
+### Causa
+
+- A semana `2026-12-14` foi criada em `weekly-plan-v14`; depois de a Fase A subir o motor para `weekly-plan-v15`, o usuário moveu um treino em 14/12 e a semana passou a carregar `R-PLAN-13` (revisão registrada com v15, mas `weekly_plans.generatorVersion` permaneceu v14, por design do caminho `applyReplan`).
+- `UpgradeWeekOnOpening` já congelava o auto-upgrade de semana com `R-PLAN-13`, mas `ReplanController.refresh()` chamava `PlanReplanner` em modo automático e `engineUpgradeTriggered` continuava comparando v14×v15, exibindo o card automático. A sugestão ainda propunha remover a sessão movida para quarta.
+
+### Concluído
+
+- **Domínio (`PlanReplanner`):** `R-PLAN-13` no plano vigente agora congela também a avaliação automática: sem `USER_REQUEST`/intent explícito, `engineUpgradeTriggered` e `dataReadyTriggered` não disparam; desvios independentes continuam avaliados sem a causa congelada. Pedido explícito (`Replanejar semana`) continua podendo oferecer o upgrade, coerente com ADR 0083/0086.
+- **Sem mudança de UI, schema, regra fisiológica ou versão de motor:** o card deixa de ser gerado automaticamente; a semana movida permanece intacta até o usuário pedir replanejamento explícito.
+- **Testes:** `PlanReplannerTest` (automático silencia `ENGINE_UPGRADE` e `DATA_READY` em semana movida; explícito ainda oferece os dois) e `ReplanViewModelTest` (semana movida com engine antiga não gera sugestão no `refresh()` e gera no `replanNow()`).
+- **Docs:** ADR 0083, `ARCHITECTURE` §6.4, `TESTING`, `ROADMAP` e esta entrada.
+
+### Verificação
+
+- `./gradlew check --no-parallel`, `./gradlew :app:assembleDebug` e `./gradlew spotlessCheck` verdes; APK novo instalado no S24U preservando dados e card confirmado ausente.
 
 ## Sessão 2026-12-15 — UX-REPLAN-01: sugestão no mesmo sheet dos fluxos explícitos do Hoje
 

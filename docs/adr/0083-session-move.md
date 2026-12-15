@@ -34,7 +34,7 @@ Mover treino de dia como exceção semanal, versionada:
   - segunda não recebe forte após longão de domingo; longão não entra em véspera/prova;
   - semana inteira revalidada (máximo 2 fortes, longão único, espaçamento, prova/recovery, disponibilidade com exceção do destino fora da rotina) + teto de volume/qualidade.
 - Persistência pelo `applyReplan` existente, sem schema novo na v1. Revisão, diff, aceite e undo valem. `inputsHash`, `availabilityHash`, fingerprint e contexto temporal revalidados.
-- Semana com `R-PLAN-13` nunca auto-atualiza (`openingUpgradeDue` + `UpgradeWeekOnOpening` retornam “nada a fazer”). O usuário decide em replanejamento explícito.
+- Semana com `R-PLAN-13` nunca auto-atualiza (`openingUpgradeDue` + `UpgradeWeekOnOpening` retornam “nada a fazer”). O usuário decide em replanejamento explícito. A avaliação automática (`PlanReplanner` com `USER_REQUEST` ausente e intent vazio) também não ressurge `ENGINE_UPGRADE`/`DATA_READY` numa semana movida: o congelamento vale para a abertura e para o card automático do Hoje/Perfil/Coach; só um pedido explícito pode oferecer o upgrade.
 - Perfil e disponibilidade intactos. Prescrição do dia, adesão, revisão semanal e lembrete enxergam a terça normalmente, porque ela vira `PlannedSession` real.
 
 ## 3. Alternativas rejeitadas

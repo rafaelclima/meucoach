@@ -32,9 +32,11 @@ import com.meucoach.core.data.repository.RaceEventRepository
 import com.meucoach.core.data.repository.SessionExecutionRepository
 import com.meucoach.core.data.repository.TrainingPlanRepository
 import com.meucoach.core.data.start.StartToRunStore
+import com.meucoach.core.domain.prescription.SessionRelocator
 import com.meucoach.core.domain.replan.PlanReplanner
 import com.meucoach.core.domain.replan.ReplanCause
 import com.meucoach.core.domain.replan.ReplanIntent
+import com.meucoach.core.domain.replan.ReplanTrigger
 import com.meucoach.core.model.SessionDayPreferences
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -308,6 +310,27 @@ class ReplanViewModelTest {
 
         viewModel.replanDayPreferences(SessionDayPreferences(qualityDays = setOf(DayOfWeek.FRIDAY)))
         assertThat(awaitMessage()).contains("treino forte").contains("25 min")
+    }
+
+    @Test
+    fun `a moved stale week hides automatic engine upgrade until explicit replan`(): Unit = runBlocking {
+        seedWithoutMissed()
+        val stored = plans.getWeekRecord(REPLAN_WEEK_START)!!.plan
+        plans.saveWeek(
+            stored.copy(
+                engineVersion = "weekly-plan-v14",
+                ruleIds = (stored.ruleIds + SessionRelocator.MOVE_RULE_ID).distinct(),
+            ),
+        )
+
+        viewModel.refresh()
+        val automatic = awaitIdle()
+        assertThat(automatic.suggestion).isNull()
+        assertThat(automatic.message).isNull()
+
+        viewModel.replanNow()
+        val explicit = awaitSuggestion()
+        assertThat(explicit.suggestion?.trigger).isEqualTo(ReplanTrigger.ENGINE_UPGRADE)
     }
 
     @Test

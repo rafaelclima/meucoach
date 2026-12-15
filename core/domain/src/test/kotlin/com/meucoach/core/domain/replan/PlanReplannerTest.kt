@@ -9,6 +9,7 @@ import com.meucoach.core.domain.prescription.QualityKind
 import com.meucoach.core.domain.prescription.RacePlan
 import com.meucoach.core.domain.prescription.RecoveryWindow
 import com.meucoach.core.domain.prescription.SessionClosureReason
+import com.meucoach.core.domain.prescription.SessionRelocator
 import com.meucoach.core.domain.prescription.SessionStatus
 import com.meucoach.core.domain.prescription.SessionSwapper
 import com.meucoach.core.domain.prescription.SwapResult
@@ -1441,6 +1442,90 @@ class PlanReplannerTest {
             .doesNotContain("motor")
         assertThat(suggested.candidate.sessions.count { it.type == WorkoutType.QUALITY }).isEqualTo(1)
         assertThat(suggested.candidate.engineVersion).isEqualTo(WeeklyPlanGenerator.ENGINE_VERSION)
+    }
+
+    @Test
+    fun `automatically evaluating a moved week does not resurface an engine upgrade`() {
+        val fresh = freshThreeDayWeek()
+        val stored = downgradedToEasy(fresh).copy(
+            engineVersion = "weekly-plan-v6",
+            ruleIds = (fresh.ruleIds + SessionRelocator.MOVE_RULE_ID).distinct(),
+        )
+
+        val result = planner.evaluate(
+            input(
+                current = stored,
+                today = monday,
+                profile = profile(threeDayAvailability()),
+                load = null,
+                volumeReferences = volumeHistory(),
+                allowStructuralQualitySlot = true,
+            ),
+        )
+
+        assertThat(result).isInstanceOf(ReplanResult.NoChange::class.java)
+    }
+
+    @Test
+    fun `explicit replan can still offer the engine upgrade on a moved week`() {
+        val fresh = freshThreeDayWeek()
+        val stored = downgradedToEasy(fresh).copy(
+            engineVersion = "weekly-plan-v6",
+            ruleIds = (fresh.ruleIds + SessionRelocator.MOVE_RULE_ID).distinct(),
+        )
+
+        val result = planner.evaluate(
+            input(
+                current = stored,
+                today = monday,
+                trigger = ReplanTrigger.USER_REQUEST,
+                profile = profile(threeDayAvailability()),
+                load = null,
+                volumeReferences = volumeHistory(),
+                allowStructuralQualitySlot = true,
+            ),
+        )
+
+        val suggested = result as ReplanResult.Suggest
+        assertThat(suggested.suggestion.trigger).isEqualTo(ReplanTrigger.ENGINE_UPGRADE)
+        assertThat(suggested.suggestion.causes).contains(ReplanCause.ENGINE_UPGRADE)
+        assertThat(suggested.candidate.engineVersion).isEqualTo(WeeklyPlanGenerator.ENGINE_VERSION)
+    }
+
+    @Test
+    fun `automatically evaluating a moved incomplete week waits for explicit replan`() {
+        val fresh = freshThreeDayWeek()
+        val stored = downgradedToEasy(fresh).copy(
+            ruleIds = (fresh.ruleIds + "R-DATA-01" + SessionRelocator.MOVE_RULE_ID).distinct(),
+        )
+
+        val automatic = planner.evaluate(
+            input(
+                current = stored,
+                today = monday,
+                profile = profile(threeDayAvailability()),
+                load = null,
+                volumeReferences = volumeHistory(),
+                allowStructuralQualitySlot = true,
+                dataNowComplete = true,
+            ),
+        )
+        val explicit = planner.evaluate(
+            input(
+                current = stored,
+                today = monday,
+                trigger = ReplanTrigger.USER_REQUEST,
+                profile = profile(threeDayAvailability()),
+                load = null,
+                volumeReferences = volumeHistory(),
+                allowStructuralQualitySlot = true,
+                dataNowComplete = true,
+            ),
+        )
+
+        assertThat(automatic).isInstanceOf(ReplanResult.NoChange::class.java)
+        val suggested = explicit as ReplanResult.Suggest
+        assertThat(suggested.suggestion.trigger).isEqualTo(ReplanTrigger.DATA_READY)
     }
 
     @Test
