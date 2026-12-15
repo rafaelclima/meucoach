@@ -208,7 +208,7 @@ class ReplanController(
                 else -> null
             }
             if (reason != null) {
-                mutableState.update { it.copy(message = reason) }
+                publishExplicitMessage(reason)
                 return@launch
             }
             dismissIntent()
@@ -250,7 +250,7 @@ class ReplanController(
                 )
             }
             if (reason != null) {
-                mutableState.update { it.copy(message = reason) }
+                publishExplicitMessage(reason)
                 return@launch
             }
             dismissIntent()
@@ -283,7 +283,7 @@ class ReplanController(
                 )
             }
             if (reason != null) {
-                mutableState.update { it.copy(message = reason) }
+                publishExplicitMessage(reason)
                 return@launch
             }
             dismissIntent()
@@ -603,6 +603,7 @@ class ReplanController(
                         canUndo = canUndo,
                         canCancelAnticipation = canCancelAnticipation,
                         message = null,
+                        explicitResultId = nextExplicitResultId(it, explicit),
                     )
                 }
             }
@@ -618,6 +619,7 @@ class ReplanController(
                         canUndo = canUndo,
                         canCancelAnticipation = canCancelAnticipation,
                         message = if (explicit || surfaceNoChange) result.reason else null,
+                        explicitResultId = nextExplicitResultId(it, explicit),
                     )
                 }
             }
@@ -633,9 +635,22 @@ class ReplanController(
                         canUndo = canUndo,
                         canCancelAnticipation = canCancelAnticipation,
                         message = if (explicit) result.reason else null,
+                        explicitResultId = nextExplicitResultId(it, explicit),
                     )
                 }
             }
+        }
+    }
+
+    private fun nextExplicitResultId(state: ReplanUiState, explicit: Boolean): Long =
+        if (explicit) state.explicitResultId + 1 else state.explicitResultId
+
+    private fun publishExplicitMessage(message: String) {
+        mutableState.update {
+            it.copy(
+                message = message,
+                explicitResultId = it.explicitResultId + 1,
+            )
         }
     }
 
@@ -644,7 +659,12 @@ class ReplanController(
         intent: ReplanIntent = ReplanIntent(),
         surfaceNoChange: Boolean = explicit,
     ) {
-        if (mutableState.value.isApplying || mutableState.value.isUndoing) return
+        if (mutableState.value.isApplying || mutableState.value.isUndoing) {
+            if (explicit) {
+                publishExplicitMessage("Aguarde o ajuste em andamento terminar para pedir outro.")
+            }
+            return
+        }
         if (!queue.begin()) {
             // An explicit request must never be dropped by an automatic evaluation
             // that is just finishing; queue it with its exact intent.
@@ -660,7 +680,10 @@ class ReplanController(
             } catch (error: Exception) {
                 android.util.Log.d("Replan", "evaluation failed: ${error.message}")
                 mutableState.update {
-                    it.copy(message = "Não foi possível avaliar a semana agora. Tente de novo em instantes.")
+                    it.copy(
+                        message = "Não foi possível avaliar a semana agora. Tente de novo em instantes.",
+                        explicitResultId = nextExplicitResultId(it, explicit),
+                    )
                 }
             } finally {
                 val queuedIntent = queue.finish()

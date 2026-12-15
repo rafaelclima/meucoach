@@ -49,12 +49,19 @@ import java.time.LocalDate
 
 /** Invitation card shown after the weekly plan when a revision is available. */
 @Composable
-fun ReplanSuggestionCard(state: ReplanUiState, onAccept: () -> Unit, onDecline: () -> Unit, onSuppress: () -> Unit) {
+fun ReplanSuggestionCard(
+    state: ReplanUiState,
+    onAccept: () -> Unit,
+    onDecline: () -> Unit,
+    onSuppress: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+) {
     val suggestion = state.suggestion ?: return
     val colors = McTheme.colors
+    val suppress = onSuppress
     var menuOpen by rememberSaveable { mutableStateOf(false) }
     var showSuppressDialog by rememberSaveable { mutableStateOf(false) }
-    McCard(modifier = Modifier.testTag("replan-card")) {
+    McCard(modifier = modifier.testTag("replan-card")) {
         Text(
             text = "AJUSTE DA SEMANA",
             style = McTextStyles.overline,
@@ -89,7 +96,13 @@ fun ReplanSuggestionCard(state: ReplanUiState, onAccept: () -> Unit, onDecline: 
         }
         Spacer(modifier = Modifier.height(6.dp))
         Text(
-            text = "O treino de hoje não muda. Sessões já feitas também ficam intactas.",
+            // Anticipation (ADR 0086) deliberately moves a future session to today;
+            // the fixed note must not claim today is untouched in that case.
+            text = if (suggestion.anticipatesToday) {
+                "O dia de origem vira descanso. Sessões já feitas ficam intactas."
+            } else {
+                "O treino de hoje não muda. Sessões já feitas também ficam intactas."
+            },
             style = McTextStyles.caption,
             color = colors.textTertiary,
         )
@@ -134,7 +147,11 @@ fun ReplanSuggestionCard(state: ReplanUiState, onAccept: () -> Unit, onDecline: 
         )
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = if (suppress != null) {
+                Arrangement.SpaceBetween
+            } else {
+                Arrangement.Start
+            },
             verticalAlignment = Alignment.CenterVertically,
         ) {
             McTextButton(
@@ -144,42 +161,44 @@ fun ReplanSuggestionCard(state: ReplanUiState, onAccept: () -> Unit, onDecline: 
                 enabled = !state.isApplying,
                 modifier = Modifier.heightIn(min = 48.dp).testTag("replan-decline"),
             )
-            Box {
-                IconButton(
-                    onClick = { menuOpen = true },
-                    enabled = !state.isApplying,
-                    modifier = Modifier
-                        .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("replan-suppress"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.MoreVert,
-                        contentDescription = "Mais opções",
-                        tint = colors.textSecondary,
-                    )
-                }
-                DropdownMenu(
-                    expanded = menuOpen,
-                    onDismissRequest = { menuOpen = false },
-                    containerColor = colors.surface,
-                ) {
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                text = "Não mostrar este ajuste hoje",
-                                color = colors.textPrimary,
-                            )
-                        },
-                        onClick = {
-                            menuOpen = false
-                            showSuppressDialog = true
-                        },
-                        modifier = Modifier.testTag("replan-suppress-option"),
-                    )
+            if (suppress != null) {
+                Box {
+                    IconButton(
+                        onClick = { menuOpen = true },
+                        enabled = !state.isApplying,
+                        modifier = Modifier
+                            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("replan-suppress"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.MoreVert,
+                            contentDescription = "Mais opções",
+                            tint = colors.textSecondary,
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = menuOpen,
+                        onDismissRequest = { menuOpen = false },
+                        containerColor = colors.surface,
+                    ) {
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = "Não mostrar este ajuste hoje",
+                                    color = colors.textPrimary,
+                                )
+                            },
+                            onClick = {
+                                menuOpen = false
+                                showSuppressDialog = true
+                            },
+                            modifier = Modifier.testTag("replan-suppress-option"),
+                        )
+                    }
                 }
             }
         }
-        if (showSuppressDialog) {
+        if (suppress != null && showSuppressDialog) {
             AlertDialog(
                 onDismissRequest = { showSuppressDialog = false },
                 modifier = Modifier.testTag("replan-suppress-dialog"),
@@ -194,7 +213,7 @@ fun ReplanSuggestionCard(state: ReplanUiState, onAccept: () -> Unit, onDecline: 
                         text = "Não mostrar hoje",
                         onClick = {
                             showSuppressDialog = false
-                            onSuppress()
+                            suppress()
                         },
                         trailingArrow = false,
                         modifier = Modifier.heightIn(min = 48.dp).testTag("replan-suppress-confirm"),

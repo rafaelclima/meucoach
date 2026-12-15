@@ -28,10 +28,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.meucoach.app.ui.replan.ReplanFlowStep
+import com.meucoach.app.ui.replan.ReplanReviewPanel
 import com.meucoach.core.designsystem.component.McDivider
 import com.meucoach.core.designsystem.component.McPrimaryButton
 import com.meucoach.core.designsystem.component.McTextButton
@@ -148,8 +151,9 @@ private fun dayLabel(date: LocalDate, today: LocalDate?): String =
 
 /**
  * Sheet to move one future session to another day of the same week (R-PLAN-13).
- * It never writes the profile; [onSubmit] hands the destination to the replan
- * flow and the caller closes.
+ * It never writes the profile. The sheet stays open through the request: [step]
+ * switches from the picker to loading, then to the suggestion review or to an
+ * inline failure while preserving the selected destination.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -159,8 +163,13 @@ fun MoveSessionSheet(
     availabilityMinutes: Map<DayOfWeek, Int>,
     today: LocalDate,
     eventDates: Set<LocalDate> = emptySet(),
+    step: ReplanFlowStep = ReplanFlowStep.Choosing,
     onDismiss: () -> Unit,
     onSubmit: (toDate: LocalDate, targetMinutes: Int?) -> Unit,
+    onAccept: () -> Unit = {},
+    onDecline: () -> Unit = {},
+    onEditSelection: () -> Unit = {},
+    onSelectionChanged: () -> Unit = {},
 ) {
     val colors = McTheme.colors
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -168,6 +177,9 @@ fun MoveSessionSheet(
     val originDuration = origin?.durationMin
     var selected by remember(fromDate) { mutableStateOf<LocalDate?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
+    val isLoading = step == ReplanFlowStep.Loading
+    val review = step as? ReplanFlowStep.Review
+    val flowError = (step as? ReplanFlowStep.Failed)?.message
 
     val dates = remember(plan, today) {
         (0L..6L).map { plan.weekStart.plusDays(it) }
@@ -182,6 +194,19 @@ fun MoveSessionSheet(
         sheetState = sheetState,
         containerColor = colors.surface,
     ) {
+        if (review != null) {
+            ReplanReviewPanel(
+                state = review.state,
+                onAccept = onAccept,
+                onDecline = onDecline,
+                onEditSelection = {
+                    error = null
+                    onEditSelection()
+                },
+                modifier = Modifier.testTag("move-session-review"),
+            )
+            return@ModalBottomSheet
+        }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -194,6 +219,7 @@ fun MoveSessionSheet(
                 text = "Mudar treino de dia",
                 style = MaterialTheme.typography.headlineSmall,
                 color = colors.textPrimary,
+                modifier = Modifier.semantics { heading() },
             )
             Text(
                 text = "Vale só para esta semana. O treino mantém o mesmo tempo.",
@@ -270,8 +296,9 @@ fun MoveSessionSheet(
                         .semantics(mergeDescendants = true) {
                             contentDescription = "$topLine. $bottomLine. $stateLabel."
                         }
-                        .clickable(enabled = enabled) {
+                        .clickable(enabled = enabled && !isLoading) {
                             error = null
+                            onSelectionChanged()
                             selected = date
                         }
                         .padding(vertical = 8.dp),
@@ -345,10 +372,21 @@ fun MoveSessionSheet(
                     )
                 }
             }
-            if (error != null) {
+            if (isLoading) {
                 Text(
-                    text = error.orEmpty(),
+                    text = "Gerando sugestão…",
                     style = McTextStyles.caption,
+                    color = colors.textSecondary,
+                    modifier = Modifier
+                        .testTag("move-session-loading-status")
+                        .semantics { liveRegion = LiveRegionMode.Polite },
+                )
+            }
+            val errorText = error ?: flowError
+            if (errorText != null) {
+                Text(
+                    text = errorText,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = colors.danger,
                     modifier = Modifier
                         .testTag("move-session-error")
@@ -357,7 +395,7 @@ fun MoveSessionSheet(
             }
             Spacer(modifier = Modifier.height(6.dp))
             McPrimaryButton(
-                text = "Ver sugestão",
+                text = if (isLoading) "Gerando sugestão…" else "Ver sugestão",
                 onClick = {
                     val toDate = selected
                     if (origin == null || originDuration == null) {
@@ -382,7 +420,9 @@ fun MoveSessionSheet(
                         }
                     }
                 },
-                enabled = origin != null && selected != null,
+                enabled = origin != null && selected != null && !isLoading,
+                loading = isLoading,
+                loadingTag = "move-session-loading",
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("move-session-apply"),

@@ -255,6 +255,7 @@ Evidência atual (26/11/2026, após D3–D6, Fatias 1–7 e correção de 200%):
 - `TrainingPlanRepositoryTest` (ADR 0086 F1): antecipação aplica/cancela em transação, substitui descanso ou cria a linha de hoje, recalcula agregados, guarda o snapshot anterior/origem na revisão `SESSION_ANTICIPATED`/`UNDO`, recusa versão/inputs obsoletos, hoje treinável, `DONE`/`CLOSED` e candidato divergente, e o undo genérico não reescreve a antecipação.
 - `ApplyReplanTest`/`ReplanViewModelTest` (ADR 0086 F2): aceite de sábado → hoje pelo replan, prescrição do dia recomputada, mensagem de antecipação, `canUndo` falso e `cancelAnticipation` restaurando o dia de origem.
 - `MoveSessionSheetTest`/`ReplanCopyTest`/`TodayReplanTest` (ADR 0086 F3): Hoje no sheet (disponível/recusado com treino), prévia e submissão, headline/body/request note de antecipação, cancelamento no card do plano e na mensagem; golden `move-session-dark/light` regravado e verificado.
+- `TodayReplanFlowTest`/`MoveSessionSheetTest`/`WeekDayPreferenceSheetTest`/`ReplanViewModelTest` (UX-REPLAN-01, 15/12/2026): “Mudar treino de dia”, “Dias desta semana” e “Replanejar semana” mantêm o mesmo sheet em seleção → loading → revisão “Sugestão pronta” → aceite/recusa/“Escolher outro dia”; falha/`NoChange` inline preserva a seleção; aceite fecha com snackbar; fechar durante o loading mostra “Sugestão pronta.” + “Ver”; `explicitResultId` só avança em pedidos explícitos; copy de antecipação usa a nota correta; inclui `move-session-review-{dark,light}` novos goldens.
 - `TrainingPlanRepositoryTest` (undo 3.3-A): restaura o futuro substituído como nova revisão `UNDO`, recalcula agregados, recusa versão obsoleta, não reescreve sem revisão anterior e aborta diante de sessão futura `DONE`.
 - `ReplanViewModelTest`: sugestão automática, supressão do dia, recusa por proposta, aceite, stale, undo (restaura o futuro e limpa a oferta) e ausência de semana.
 - `ReplanSuggestionStoreTest`: recusa por semana/versão/hash, supressão por dia, clear e reset.
@@ -569,6 +570,8 @@ Goldens de P1-15 (30/11/2026, UX-HOJE-15): `today-plan-dark/light`, `today-plan-
 Goldens de P2-07a A6 (05/12/2026): `today-weather-{dark,light,stale-dark,narrow-200-dark}` capturam o card compacto com previsão fresca, tema claro, cache >3 h e 360 dp/200%. Os demais goldens do Hoje não driftaram porque o estado de teste não liga o opt-in; a linha da data perdeu apenas o sol/temperatura falsos quando havia cidade.
 
 Goldens de P2-07a A7 (05/12/2026): `checkin-heat-prefill-dark` captura o switch ligado e a legenda de hora/fonte quebrando em duas linhas; a captura rola até “Está muito calor?” para o card entrar no viewport. `checkin-dark` e `checkin-light` permaneceram idênticos porque o estado base não tem preenchimento de clima.
+
+Goldens de UX-REPLAN-01 (15/12/2026): novos `move-session-review-{dark,light}` capturam a revisão “Sugestão pronta” dentro do sheet de “Mudar treino de dia” (card de sugestão sem supressão automática + “Escolher outro dia”); os goldens existentes de `MoveSessionScreenshotTest`, `WeekDayPreferenceScreenshotTest`, `TodayScreenshotTest` e `ReplanScreenshotTest` permaneceram bytes-idênticos.
 
 `./gradlew :app:recordRoborazziDebug` atualiza os goldens;
 `./gradlew :app:verifyRoborazziDebug --tests "*ScreenshotTest"` falha se a tela mudar.

@@ -15,6 +15,12 @@ import java.util.Locale
 data class ReplanUiState(
     val isLoading: Boolean = false,
     val isApplying: Boolean = false,
+    /**
+     * Advances when an explicit request (move, day preferences, replan) reaches
+     * its outcome. Sheets use it to bind the result to the request that opened
+     * the flow instead of an older automatic suggestion.
+     */
+    val explicitResultId: Long = 0,
     /** True while an undo request is in flight. */
     val isUndoing: Boolean = false,
     val planVersion: Int = 1,
@@ -54,6 +60,8 @@ data class ReplanSuggestionUi(
     val confidence: DataConfidence,
     /** What the user asked for, when this proposal answers a specific intent. */
     val requestNote: String? = null,
+    /** The proposal anticipates a future session to today (ADR 0086), so today is not immutable. */
+    val anticipatesToday: Boolean = false,
 )
 
 data class ReplanVersionChangeUi(
@@ -84,6 +92,7 @@ internal fun ReplanSuggestion.toUi(changes: List<ReplanChange>, today: LocalDate
         changes = changes.map { it.toUi() },
         confidence = confidence,
         requestNote = requestNote(today),
+        anticipatesToday = today != null && intent.sessionMove?.toDate == today,
     )
 
 private fun ReplanSuggestion.requestNote(today: LocalDate?): String? {

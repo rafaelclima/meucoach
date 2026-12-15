@@ -122,6 +122,24 @@ class ReplanCopyTest {
             .contains("treino não realizado")
             .doesNotContain("motor")
         assertThat(ui.requestNote).contains("antecipar").contains("hoje").contains("mesmo tempo")
+        assertThat(ui.anticipatesToday).isTrue()
+    }
+
+    @Test
+    fun `future moves do not flag anticipation`() {
+        val ui = suggestion(
+            trigger = ReplanTrigger.USER_REQUEST,
+            causes = listOf(ReplanCause.DAY_MOVED),
+            intent = ReplanIntent(
+                sessionMove = com.meucoach.core.domain.replan.SessionMove(
+                    fromDate = LocalDate.of(2026, 11, 4),
+                    toDate = LocalDate.of(2026, 11, 3),
+                    targetMinutes = 40,
+                ),
+            ),
+        ).toUi(emptyList(), LocalDate.of(2026, 11, 4))
+
+        assertThat(ui.anticipatesToday).isFalse()
     }
 
     private fun suggestion(trigger: ReplanTrigger, causes: List<ReplanCause>, intent: ReplanIntent = ReplanIntent()) =

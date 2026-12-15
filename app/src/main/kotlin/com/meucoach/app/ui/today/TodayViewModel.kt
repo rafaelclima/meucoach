@@ -929,6 +929,7 @@ fun TodayRoute(
         availabilityMinutes = state.availabilityMinutes,
         onReplanAccept = replanViewModel::accept,
         onReplanDecline = replanViewModel::decline,
+        onReplanDismissSuggestion = replanViewModel::dismissSuggestion,
         onReplanSuppress = replanViewModel::suppress,
         onReplanConsumeMessage = replanViewModel::consumeMessage,
         onReplanCancelAnticipation = replanViewModel::cancelAnticipation,

@@ -10,11 +10,16 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import com.meucoach.app.ui.replan.ReplanFlowStep
+import com.meucoach.app.ui.replan.ReplanSuggestionUi
+import com.meucoach.app.ui.replan.ReplanUiState
 import com.meucoach.core.designsystem.theme.McTheme
 import com.meucoach.core.domain.prescription.PlannedSession
 import com.meucoach.core.domain.prescription.SessionStatus
 import com.meucoach.core.domain.prescription.WeeklyPlan
 import com.meucoach.core.domain.prescription.WorkoutType
+import com.meucoach.core.domain.replan.ReplanCause
+import com.meucoach.core.domain.replan.ReplanTrigger
 import com.meucoach.core.model.CompletionEvidence
 import com.meucoach.core.model.DataConfidence
 import com.meucoach.core.model.SessionDayPreferences
@@ -542,6 +547,87 @@ class WeekDayPreferenceSheetTest {
     }
 
     @Test
+    fun `loading step keeps the week sheet open with progress and disabled actions`() {
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                WeekDayPreferenceSheet(
+                    plan = weekPlan(withLongOnSunday = true),
+                    availabilityMinutes = availability,
+                    today = today,
+                    initialPreferences = SessionDayPreferences(
+                        longRunDay = DayOfWeek.SUNDAY,
+                        qualityDays = setOf(DayOfWeek.THURSDAY),
+                    ),
+                    onDismiss = {},
+                    onSubmit = {},
+                    step = ReplanFlowStep.Loading,
+                )
+            }
+        }
+
+        compose.onNodeWithTag("week-day-pref-sheet").assertIsDisplayed()
+        compose.onNodeWithTag("week-day-pref-loading-status").assertIsDisplayed()
+        compose.onNodeWithTag("week-day-pref-apply").assertIsNotEnabled()
+        compose.onNodeWithTag("day-pref-long-SATURDAY").assertIsNotEnabled()
+        compose.onNodeWithTag("week-day-pref-default").assertIsNotEnabled()
+    }
+
+    @Test
+    fun `review step shows the suggestion and exposes actions`() {
+        var accepted = false
+        var declined = false
+        var edited = false
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                WeekDayPreferenceSheet(
+                    plan = weekPlan(),
+                    availabilityMinutes = availability,
+                    today = today,
+                    initialPreferences = currentWeekPreferences(weekPlan()),
+                    onDismiss = {},
+                    onSubmit = {},
+                    step = ReplanFlowStep.Review(ReplanUiState(suggestion = dayPreferenceSuggestion())),
+                    onAccept = { accepted = true },
+                    onDecline = { declined = true },
+                    onEditSelection = { edited = true },
+                )
+            }
+        }
+
+        compose.onNodeWithText("Sugestão pronta").assertIsDisplayed()
+        compose.onNodeWithText("Ajustar os dias desta semana?").assertIsDisplayed()
+        compose.onNodeWithTag("replan-suppress").assertDoesNotExist()
+        compose.onNodeWithTag("replan-accept").performScrollTo().performClick()
+        compose.onNodeWithTag("replan-decline").performScrollTo().performClick()
+        compose.onNodeWithTag("replan-edit-selection").performScrollTo().performClick()
+
+        assertThat(accepted).isTrue()
+        assertThat(declined).isTrue()
+        assertThat(edited).isTrue()
+    }
+
+    @Test
+    fun `failed step shows the reason above the sticky actions`() {
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                WeekDayPreferenceSheet(
+                    plan = weekPlan(),
+                    availabilityMinutes = availability,
+                    today = today,
+                    initialPreferences = currentWeekPreferences(weekPlan()),
+                    onDismiss = {},
+                    onSubmit = {},
+                    step = ReplanFlowStep.Failed("O dia escolhido não cabe nesta semana."),
+                )
+            }
+        }
+
+        compose.onNodeWithTag("week-day-pref-flow-error").assertIsDisplayed()
+        compose.onNodeWithText("O dia escolhido não cabe nesta semana.").assertIsDisplayed()
+        compose.onNodeWithTag("week-day-pref-apply").assertIsDisplayed()
+    }
+
+    @Test
     fun `a bigger day warns that volume does not grow midweek`() {
         compose.setContent {
             McTheme(darkTheme = true) {
@@ -562,6 +648,17 @@ class WeekDayPreferenceSheetTest {
                 "A preferência vale para a próxima.",
         ).performScrollTo().assertIsDisplayed()
     }
+
+    private fun dayPreferenceSuggestion() = ReplanSuggestionUi(
+        versionFrom = 1,
+        versionTo = 2,
+        trigger = ReplanTrigger.USER_REQUEST,
+        causes = listOf(ReplanCause.DAY_PREFERENCE_CHANGED),
+        headline = "Ajustar os dias desta semana?",
+        body = "As próximas semanas já usam sua preferência. Posso reorganizar só os próximos dias desta.",
+        changes = emptyList(),
+        confidence = DataConfidence.MEDIUM,
+    )
 
     private fun weekPlan(
         todayType: WorkoutType = WorkoutType.EASY,

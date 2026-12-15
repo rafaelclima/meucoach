@@ -39,6 +39,9 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -48,6 +51,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -73,6 +77,7 @@ import com.meucoach.app.ui.common.readinessLabel
 import com.meucoach.app.ui.firstrun.FirstRunTipCard
 import com.meucoach.app.ui.replan.ReplanChangesSheet
 import com.meucoach.app.ui.replan.ReplanMessageCard
+import com.meucoach.app.ui.replan.ReplanRequestSheet
 import com.meucoach.app.ui.replan.ReplanSuggestionCard
 import com.meucoach.app.ui.replan.ReplanUiState
 import com.meucoach.core.designsystem.component.McCard
@@ -102,6 +107,7 @@ import com.meucoach.core.domain.prescription.WorkoutType
 import com.meucoach.core.model.DataConfidence
 import com.meucoach.core.model.SessionDayPreferences
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
@@ -141,6 +147,7 @@ fun TodayScreen(
     availabilityMinutes: Map<DayOfWeek, Int> = emptyMap(),
     onReplanAccept: () -> Unit = {},
     onReplanDecline: () -> Unit = {},
+    onReplanDismissSuggestion: () -> Unit = {},
     onReplanSuppress: () -> Unit = {},
     onReplanConsumeMessage: () -> Unit = {},
     onReplanCancelAnticipation: () -> Unit = {},
@@ -152,12 +159,136 @@ fun TodayScreen(
     var correctionOpen by remember { mutableStateOf(false) }
     var changesOpen by remember { mutableStateOf(false) }
     var explanationSource by remember { mutableStateOf<ExplanationSource?>(null) }
-    var dayPrefOpen by remember { mutableStateOf(false) }
-    var moveFrom by remember { mutableStateOf<LocalDate?>(null) }
     var briefingOpen by remember { mutableStateOf(false) }
     var cycleOpen by remember { mutableStateOf(false) }
     var weatherHourlyOpen by remember { mutableStateOf(false) }
+    var explicitFlow by remember { mutableStateOf<TodayReplanFlow?>(null) }
+    var pendingDismissed by remember { mutableStateOf<DismissedReplanRequest?>(null) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
     val planExplanation = remember(state.plan) { state.plan?.let(::buildPlanExplanation) }
+    val explicitFlowActive = explicitFlow != null
+
+    fun startExplicitFlow(kind: TodayReplanKind, fromDate: LocalDate? = null) {
+        explicitFlow = TodayReplanFlow(
+            kind = kind,
+            fromDate = fromDate,
+            baselineResultId = replan.explicitResultId,
+            phase = if (kind == TodayReplanKind.REPLAN_WEEK) {
+                TodayReplanPhase.LOADING
+            } else {
+                TodayReplanPhase.CHOOSING
+            },
+        )
+    }
+
+    fun dismissExplicitFlow(flow: TodayReplanFlow) {
+        when (flow.phase) {
+            TodayReplanPhase.LOADING -> {
+                pendingDismissed = DismissedReplanRequest(
+                    kind = flow.kind,
+                    fromDate = flow.fromDate,
+                    baselineResultId = flow.baselineResultId,
+                )
+                explicitFlow = null
+            }
+
+            TodayReplanPhase.REVIEW -> {
+                onReplanDismissSuggestion()
+                onReplanConsumeMessage()
+                explicitFlow = null
+            }
+
+            TodayReplanPhase.CHOOSING, TodayReplanPhase.FAILED -> explicitFlow = null
+        }
+    }
+
+    fun declineExplicitFlow() {
+        onReplanDecline()
+        explicitFlow = null
+    }
+
+    fun editExplicitSelection(flow: TodayReplanFlow) {
+        onReplanDismissSuggestion()
+        onReplanConsumeMessage()
+        explicitFlow = flow.copy(
+            phase = TodayReplanPhase.CHOOSING,
+            errorMessage = null,
+            acceptRequested = false,
+        )
+    }
+
+    fun clearSelectionError(flow: TodayReplanFlow?) {
+        if (flow?.phase == TodayReplanPhase.FAILED) {
+            explicitFlow = flow.copy(phase = TodayReplanPhase.CHOOSING, errorMessage = null)
+        }
+    }
+
+    LaunchedEffect(explicitFlow, replan.explicitResultId) {
+        val flow = explicitFlow ?: return@LaunchedEffect
+        val next = flow.acceptResult(replan)
+        if (next != flow) {
+            if (next.phase == TodayReplanPhase.FAILED) onReplanConsumeMessage()
+            explicitFlow = next
+        }
+    }
+
+    LaunchedEffect(explicitFlow, replan.isApplying, replan.suggestion, replan.message) {
+        val flow = explicitFlow ?: return@LaunchedEffect
+        if (flow.phase != TodayReplanPhase.REVIEW || !flow.acceptRequested || replan.isApplying) {
+            return@LaunchedEffect
+        }
+        // Success clears the proposal and publishes the confirmation message;
+        // stale/rejected outcomes keep the proposal and only show a warning in
+        // the review card, so the sheet stays open for another decision.
+        if (replan.suggestion == null && replan.message != null) {
+            val message = replan.message
+            explicitFlow = null
+            scope.launch { snackbarHostState.showSnackbar(message) }
+        }
+    }
+
+    LaunchedEffect(state.plan, explicitFlow?.kind) {
+        val flow = explicitFlow ?: return@LaunchedEffect
+        if (state.plan == null &&
+            (flow.kind == TodayReplanKind.MOVE_SESSION || flow.kind == TodayReplanKind.DAY_PREFERENCES)
+        ) {
+            explicitFlow = null
+        }
+    }
+
+    LaunchedEffect(pendingDismissed?.baselineResultId, replan.explicitResultId) {
+        val pending = pendingDismissed ?: return@LaunchedEffect
+        if (replan.explicitResultId <= pending.baselineResultId) return@LaunchedEffect
+        val message = replan.message
+        if (message != null) {
+            pendingDismissed = null
+            onReplanConsumeMessage()
+            scope.launch { snackbarHostState.showSnackbar(message) }
+            return@LaunchedEffect
+        }
+        if (replan.suggestion != null) {
+            val result = snackbarHostState.showSnackbar(
+                message = "Sugestão pronta.",
+                actionLabel = "Ver",
+            )
+            pendingDismissed = null
+            if (result == SnackbarResult.ActionPerformed) {
+                explicitFlow = TodayReplanFlow(
+                    kind = pending.kind,
+                    fromDate = pending.fromDate,
+                    baselineResultId = pending.baselineResultId,
+                    phase = TodayReplanPhase.REVIEW,
+                )
+            } else {
+                onReplanDismissSuggestion()
+                onReplanConsumeMessage()
+            }
+        } else {
+            pendingDismissed = null
+        }
+    }
+
     val openExplanation: (ExplanationSource) -> Unit = { source ->
         val available = when (source) {
             ExplanationSource.READINESS -> state.readinessExplanation
@@ -170,344 +301,399 @@ fun TodayScreen(
             onDemoAction("Configure seu perfil para ver a explicação.")
         }
     }
-    LazyColumn(
-        modifier = modifier
-            .fillMaxSize()
-            .background(McTheme.colors.background)
-            .statusBarsPadding()
-            .testTag("today-list"),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        item { Greeting(state = state, onProfileClick = onProfileClick) }
-        state.weather?.let { weather ->
-            item {
-                TodayWeatherCard(
-                    weather = weather,
-                    heatOverrideAvailable = state.treadmillHeatOverrideAvailable,
-                    heatOverridden = state.treadmillHeatOverride,
-                    onTreadmillOverride = onTreadmillHeatOverride,
-                    onHourlyClick = { weatherHourlyOpen = true },
-                )
-            }
-        }
-        if (checklistState.shouldShow) {
-            item {
-                FirstRunChecklistCard(
-                    state = checklistState,
-                    onCheckIn = onCheckInClick,
-                    onImport = onImportClick,
-                    onHealth = onHealthClick,
-                    onDismiss = onChecklistDismiss,
-                )
-            }
-        }
-        if (checklistState.showCheckInTip) {
-            item {
-                FirstRunTipCard(
-                    tipId = FirstRunTipIds.CHECK_IN,
-                    title = stringResource(R.string.first_run_tip_checkin_title),
-                    body = stringResource(R.string.first_run_tip_checkin_body),
-                )
-            }
-        }
-        if (state.isSyncingData) {
-            item {
-                SyncingDataNotice()
-            }
-        }
-        item {
-            ReadinessCard(
-                state = state,
-                onWhyClick = { openExplanation(ExplanationSource.READINESS) },
-                onHealthClick = onHealthClick,
-                onCheckInClick = onCheckInClick,
-            )
-        }
-        val todaySession = state.plan?.sessions?.firstOrNull { it.date == today }
-        val hasPlannedSessionToday = todaySession?.status == SessionStatus.PLANNED
-        val canCorrectManual = todaySession?.status == SessionStatus.DONE &&
-            todaySession.completionEvidence == com.meucoach.core.model.CompletionEvidence.MANUAL &&
-            state.activitySuggestions.isNotEmpty()
-        val raceEvent = state.raceEvent
-        if (raceEvent != null) {
-            item {
-                RaceDayCard(
-                    event = raceEvent,
-                    projection = state.raceProjection,
-                    prediction = state.racePrediction,
-                    activityAvailable = state.raceActivityAvailable,
-                    suggestions = state.activitySuggestions,
-                    completionMessage = state.completionMessage,
-                    onComplete = onCompleteRace,
-                    confirmationOffer = state.raceOffer,
-                    onDeclineConfirmationOffer = onDeclineRaceOffer,
-                    onCancel = onCancelRace,
-                    onNoShow = onNoShowRace,
-                    onUndoAutoCompletion = onUndoAutoRaceCompletion,
-                    onConsumeMessage = onConsumeCompletionMessage,
-                    onActivityClick = onActivityClick,
-                )
-            }
-        } else {
-            item {
-                NextWorkoutCard(
-                    workout = state.workout,
-                    prescription = state.prescription,
-                    briefing = state.briefing,
-                    session = todaySession,
-                    execution = state.todayExecution,
-                    canComplete = hasPlannedSessionToday,
-                    canCorrectManual = canCorrectManual,
-                    completionMessage = state.completionMessage,
-                    qualityRestored = state.qualityRestored,
-                    recovery = state.recovery,
-                    onSwapClick = { swapOpen = true },
-                    onStartClick = { startOpen = true },
-                    onCompleteClick = { completionOpen = true },
-                    onCorrectClick = { correctionOpen = true },
-                    onConsumeMessage = onConsumeCompletionMessage,
-                    onWhyClick = { openExplanation(ExplanationSource.WORKOUT) },
-                    onBriefingClick = { briefingOpen = true },
-                    onActivityClick = onActivityClick,
-                )
-            }
-        }
-        state.plan?.let { plan ->
-            item {
-                PlanWeekCard(
-                    plan = plan,
-                    today = today,
-                    prescription = state.prescription,
-                    prescriptions = state.weekPrescriptions,
-                    replan = replan,
-                    raceEvent = raceEvent,
-                    eventDates = state.eventDates,
-                    recovery = state.recovery,
-                    onSkip = onSkipSession,
-                    onExplain = { openExplanation(ExplanationSource.PLAN) },
-                    onReplan = onReplanRequest,
-                    onAdjustDays = { dayPrefOpen = true },
-                    onMoveRequest = { moveFrom = it },
-                    onShowChanges = { changesOpen = true },
-                    onCancelAnticipation = onReplanCancelAnticipation,
-                    cycleOverview = state.cycleOverview,
-                    onCycleClick = { cycleOpen = true },
-                )
-            }
-            if (replan.suggestion != null) {
+    Box(modifier = modifier.fillMaxSize()) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(McTheme.colors.background)
+                .statusBarsPadding()
+                .testTag("today-list"),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            item { Greeting(state = state, onProfileClick = onProfileClick) }
+            state.weather?.let { weather ->
                 item {
-                    ReplanSuggestionCard(
-                        state = replan,
-                        onAccept = onReplanAccept,
-                        onDecline = onReplanDecline,
-                        onSuppress = onReplanSuppress,
+                    TodayWeatherCard(
+                        weather = weather,
+                        heatOverrideAvailable = state.treadmillHeatOverrideAvailable,
+                        heatOverridden = state.treadmillHeatOverride,
+                        onTreadmillOverride = onTreadmillHeatOverride,
+                        onHourlyClick = { weatherHourlyOpen = true },
+                    )
+                }
+            }
+            if (checklistState.shouldShow) {
+                item {
+                    FirstRunChecklistCard(
+                        state = checklistState,
+                        onCheckIn = onCheckInClick,
+                        onImport = onImportClick,
+                        onHealth = onHealthClick,
+                        onDismiss = onChecklistDismiss,
+                    )
+                }
+            }
+            if (checklistState.showCheckInTip) {
+                item {
+                    FirstRunTipCard(
+                        tipId = FirstRunTipIds.CHECK_IN,
+                        title = stringResource(R.string.first_run_tip_checkin_title),
+                        body = stringResource(R.string.first_run_tip_checkin_body),
+                    )
+                }
+            }
+            if (state.isSyncingData) {
+                item {
+                    SyncingDataNotice()
+                }
+            }
+            item {
+                ReadinessCard(
+                    state = state,
+                    onWhyClick = { openExplanation(ExplanationSource.READINESS) },
+                    onHealthClick = onHealthClick,
+                    onCheckInClick = onCheckInClick,
+                )
+            }
+            val todaySession = state.plan?.sessions?.firstOrNull { it.date == today }
+            val hasPlannedSessionToday = todaySession?.status == SessionStatus.PLANNED
+            val canCorrectManual = todaySession?.status == SessionStatus.DONE &&
+                todaySession.completionEvidence == com.meucoach.core.model.CompletionEvidence.MANUAL &&
+                state.activitySuggestions.isNotEmpty()
+            val raceEvent = state.raceEvent
+            if (raceEvent != null) {
+                item {
+                    RaceDayCard(
+                        event = raceEvent,
+                        projection = state.raceProjection,
+                        prediction = state.racePrediction,
+                        activityAvailable = state.raceActivityAvailable,
+                        suggestions = state.activitySuggestions,
+                        completionMessage = state.completionMessage,
+                        onComplete = onCompleteRace,
+                        confirmationOffer = state.raceOffer,
+                        onDeclineConfirmationOffer = onDeclineRaceOffer,
+                        onCancel = onCancelRace,
+                        onNoShow = onNoShowRace,
+                        onUndoAutoCompletion = onUndoAutoRaceCompletion,
+                        onConsumeMessage = onConsumeCompletionMessage,
+                        onActivityClick = onActivityClick,
                     )
                 }
             } else {
-                replan.message?.let { message ->
-                    item {
-                        ReplanMessageCard(
-                            message = message,
-                            onDismiss = onReplanConsumeMessage,
-                            canCancelAnticipation = replan.canCancelAnticipation,
-                            isUndoing = replan.isUndoing,
-                            onCancelAnticipation = onReplanCancelAnticipation,
-                            onShowChanges = replan.lastChange?.let { { changesOpen = true } },
-                        )
+                item {
+                    NextWorkoutCard(
+                        workout = state.workout,
+                        prescription = state.prescription,
+                        briefing = state.briefing,
+                        session = todaySession,
+                        execution = state.todayExecution,
+                        canComplete = hasPlannedSessionToday,
+                        canCorrectManual = canCorrectManual,
+                        completionMessage = state.completionMessage,
+                        qualityRestored = state.qualityRestored,
+                        recovery = state.recovery,
+                        onSwapClick = { swapOpen = true },
+                        onStartClick = { startOpen = true },
+                        onCompleteClick = { completionOpen = true },
+                        onCorrectClick = { correctionOpen = true },
+                        onConsumeMessage = onConsumeCompletionMessage,
+                        onWhyClick = { openExplanation(ExplanationSource.WORKOUT) },
+                        onBriefingClick = { briefingOpen = true },
+                        onActivityClick = onActivityClick,
+                    )
+                }
+            }
+            state.plan?.let { plan ->
+                item {
+                    PlanWeekCard(
+                        plan = plan,
+                        today = today,
+                        prescription = state.prescription,
+                        prescriptions = state.weekPrescriptions,
+                        replan = replan,
+                        raceEvent = raceEvent,
+                        eventDates = state.eventDates,
+                        recovery = state.recovery,
+                        onSkip = onSkipSession,
+                        onExplain = { openExplanation(ExplanationSource.PLAN) },
+                        onReplan = {
+                            startExplicitFlow(TodayReplanKind.REPLAN_WEEK)
+                            onReplanRequest()
+                        },
+                        onAdjustDays = { startExplicitFlow(TodayReplanKind.DAY_PREFERENCES) },
+                        onMoveRequest = { startExplicitFlow(TodayReplanKind.MOVE_SESSION, it) },
+                        onShowChanges = { changesOpen = true },
+                        onCancelAnticipation = onReplanCancelAnticipation,
+                        cycleOverview = state.cycleOverview,
+                        onCycleClick = { cycleOpen = true },
+                    )
+                }
+                if (!explicitFlowActive) {
+                    if (replan.suggestion != null) {
+                        item {
+                            ReplanSuggestionCard(
+                                state = replan,
+                                onAccept = onReplanAccept,
+                                onDecline = onReplanDecline,
+                                onSuppress = onReplanSuppress,
+                            )
+                        }
+                    } else {
+                        replan.message?.let { message ->
+                            item {
+                                ReplanMessageCard(
+                                    message = message,
+                                    onDismiss = onReplanConsumeMessage,
+                                    canCancelAnticipation = replan.canCancelAnticipation,
+                                    isUndoing = replan.isUndoing,
+                                    onCancelAnticipation = onReplanCancelAnticipation,
+                                    onShowChanges = replan.lastChange?.let { { changesOpen = true } },
+                                )
+                            }
+                        }
                     }
                 }
             }
-        }
-        state.nextWeekPlan?.let { nextPlan ->
+            state.nextWeekPlan?.let { nextPlan ->
+                item {
+                    NextWeekPreviewCard(plan = nextPlan)
+                }
+            }
             item {
-                NextWeekPreviewCard(plan = nextPlan)
+                WeeklyLoadCard(state = state, onTrendsClick = onTrendsClick)
+            }
+            item { CheckInCard(done = state.hasCheckedIn, onCheckInClick = onCheckInClick) }
+            state.recentActivity?.let { activity ->
+                item {
+                    RecentActivityCard(
+                        activity = activity,
+                        onClick = { onActivityClick(activity.id) },
+                    )
+                }
             }
         }
-        item {
-            WeeklyLoadCard(state = state, onTrendsClick = onTrendsClick)
+
+        if (state.raceEvent == null && swapOpen) {
+            SwapSessionDialog(
+                plan = state.plan,
+                today = today,
+                raceDates = state.eventDates,
+                onDismiss = { swapOpen = false },
+                onSwap = { first, second ->
+                    onSwapSession(first, second)
+                    swapOpen = false
+                },
+            )
         }
-        item { CheckInCard(done = state.hasCheckedIn, onCheckInClick = onCheckInClick) }
-        state.recentActivity?.let { activity ->
-            item {
-                RecentActivityCard(
-                    activity = activity,
-                    onClick = { onActivityClick(activity.id) },
+        if (state.raceEvent == null && startOpen) {
+            val hasPlannedSession = state.plan?.sessions?.any {
+                it.date == today && it.status == SessionStatus.PLANNED
+            } == true
+            WorkoutSessionDialog(
+                workout = state.workout,
+                hasPlannedSession = hasPlannedSession,
+                onDismiss = { startOpen = false },
+                onFinish = {
+                    startOpen = false
+                    completionOpen = true
+                },
+            )
+        }
+        if (state.raceEvent == null && completionOpen) {
+            CompleteSessionDialog(
+                date = today,
+                suggestions = state.activitySuggestions,
+                prescribedDurationMin = state.prescription?.prescribedDurationMin,
+                onDismiss = { completionOpen = false },
+                onLinkActivity = { activityId, rpe ->
+                    onCompleteWithActivity(today, activityId, rpe)
+                    completionOpen = false
+                },
+                initialModality = if (state.treadmillHeatOverride) {
+                    com.meucoach.core.model.ActivityModality.TREADMILL
+                } else {
+                    com.meucoach.core.model.ActivityModality.UNKNOWN
+                },
+                onManual = { durationMin, rpe, modality ->
+                    onCompleteManually(today, durationMin, rpe, modality)
+                    completionOpen = false
+                },
+            )
+        }
+        if (state.raceEvent == null && correctionOpen) {
+            ReplaceSessionDialog(
+                suggestions = state.activitySuggestions,
+                onDismiss = { correctionOpen = false },
+                onReplace = { activityId ->
+                    onReplaceWithActivity(today, activityId)
+                    correctionOpen = false
+                },
+            )
+        }
+        explanationSource?.let { source ->
+            val explanation = when (source) {
+                ExplanationSource.READINESS -> state.readinessExplanation
+                ExplanationSource.WORKOUT -> state.explanation
+                ExplanationSource.PLAN -> planExplanation
+            }
+            explanation?.let {
+                ExplanationSheet(
+                    title = when (source) {
+                        ExplanationSource.READINESS -> "Por que esta prontidão?"
+                        ExplanationSource.WORKOUT -> "Por que este treino?"
+                        ExplanationSource.PLAN -> "Por que este plano?"
+                    },
+                    explanation = it,
+                    onDismiss = { explanationSource = null },
+                    confidenceContext = if (source == ExplanationSource.PLAN) "Plano" else null,
+                    planVersion = if (source == ExplanationSource.PLAN) replan.planVersion else null,
+                    onAdjustDays = if (source == ExplanationSource.PLAN &&
+                        state.plan?.sessions?.any { session -> session.date.isAfter(today) } == true
+                    ) {
+                        {
+                            explanationSource = null
+                            startExplicitFlow(TodayReplanKind.DAY_PREFERENCES)
+                        }
+                    } else {
+                        null
+                    },
                 )
             }
         }
-    }
-
-    if (state.raceEvent == null && swapOpen) {
-        SwapSessionDialog(
-            plan = state.plan,
-            today = today,
-            raceDates = state.eventDates,
-            onDismiss = { swapOpen = false },
-            onSwap = { first, second ->
-                onSwapSession(first, second)
-                swapOpen = false
-            },
-        )
-    }
-    if (state.raceEvent == null && startOpen) {
-        val hasPlannedSession = state.plan?.sessions?.any {
-            it.date == today && it.status == SessionStatus.PLANNED
-        } == true
-        WorkoutSessionDialog(
-            workout = state.workout,
-            hasPlannedSession = hasPlannedSession,
-            onDismiss = { startOpen = false },
-            onFinish = {
-                startOpen = false
-                completionOpen = true
-            },
-        )
-    }
-    if (state.raceEvent == null && completionOpen) {
-        CompleteSessionDialog(
-            date = today,
-            suggestions = state.activitySuggestions,
-            prescribedDurationMin = state.prescription?.prescribedDurationMin,
-            onDismiss = { completionOpen = false },
-            onLinkActivity = { activityId, rpe ->
-                onCompleteWithActivity(today, activityId, rpe)
-                completionOpen = false
-            },
-            initialModality = if (state.treadmillHeatOverride) {
-                com.meucoach.core.model.ActivityModality.TREADMILL
-            } else {
-                com.meucoach.core.model.ActivityModality.UNKNOWN
-            },
-            onManual = { durationMin, rpe, modality ->
-                onCompleteManually(today, durationMin, rpe, modality)
-                completionOpen = false
-            },
-        )
-    }
-    if (state.raceEvent == null && correctionOpen) {
-        ReplaceSessionDialog(
-            suggestions = state.activitySuggestions,
-            onDismiss = { correctionOpen = false },
-            onReplace = { activityId ->
-                onReplaceWithActivity(today, activityId)
-                correctionOpen = false
-            },
-        )
-    }
-    explanationSource?.let { source ->
-        val explanation = when (source) {
-            ExplanationSource.READINESS -> state.readinessExplanation
-            ExplanationSource.WORKOUT -> state.explanation
-            ExplanationSource.PLAN -> planExplanation
-        }
-        explanation?.let {
-            ExplanationSheet(
-                title = when (source) {
-                    ExplanationSource.READINESS -> "Por que esta prontidão?"
-                    ExplanationSource.WORKOUT -> "Por que este treino?"
-                    ExplanationSource.PLAN -> "Por que este plano?"
-                },
-                explanation = it,
-                onDismiss = { explanationSource = null },
-                confidenceContext = if (source == ExplanationSource.PLAN) "Plano" else null,
-                planVersion = if (source == ExplanationSource.PLAN) replan.planVersion else null,
-                onAdjustDays = if (source == ExplanationSource.PLAN &&
-                    state.plan?.sessions?.any { session -> session.date.isAfter(today) } == true
-                ) {
-                    {
-                        explanationSource = null
-                        dayPrefOpen = true
+        explicitFlow?.let { flow ->
+            when (flow.kind) {
+                TodayReplanKind.MOVE_SESSION -> {
+                    val fromDate = flow.fromDate
+                    val weekPlan = state.plan
+                    if (fromDate != null && weekPlan != null) {
+                        MoveSessionSheet(
+                            plan = weekPlan,
+                            fromDate = fromDate,
+                            availabilityMinutes = availabilityMinutes,
+                            today = today,
+                            eventDates = state.eventDates,
+                            step = flow.toStep(replan),
+                            onDismiss = { dismissExplicitFlow(flow) },
+                            onSubmit = { toDate, targetMinutes ->
+                                val baseline = replan.explicitResultId
+                                explicitFlow = flow.copy(
+                                    phase = TodayReplanPhase.LOADING,
+                                    baselineResultId = baseline,
+                                    errorMessage = null,
+                                    acceptRequested = false,
+                                )
+                                onMoveSession(fromDate, toDate, targetMinutes)
+                            },
+                            onAccept = {
+                                explicitFlow = explicitFlow?.copy(acceptRequested = true)
+                                onReplanAccept()
+                            },
+                            onDecline = { declineExplicitFlow() },
+                            onEditSelection = { editExplicitSelection(flow) },
+                            onSelectionChanged = { clearSelectionError(explicitFlow) },
+                        )
                     }
-                } else {
-                    null
-                },
+                }
+
+                TodayReplanKind.DAY_PREFERENCES -> {
+                    val weekPlan = state.plan
+                    if (weekPlan != null) {
+                        WeekDayPreferenceSheet(
+                            plan = weekPlan,
+                            availabilityMinutes = availabilityMinutes,
+                            today = today,
+                            initialPreferences = remember(weekPlan) { currentWeekPreferences(weekPlan) },
+                            onDismiss = { dismissExplicitFlow(flow) },
+                            onSubmit = { prefs ->
+                                val baseline = replan.explicitResultId
+                                explicitFlow = flow.copy(
+                                    phase = TodayReplanPhase.LOADING,
+                                    baselineResultId = baseline,
+                                    errorMessage = null,
+                                    acceptRequested = false,
+                                )
+                                onDayPreferences(prefs)
+                            },
+                            onChangeDefault = {
+                                explicitFlow = null
+                                onOpenProfileDayPreferences()
+                            },
+                            step = flow.toStep(replan),
+                            onAccept = {
+                                explicitFlow = explicitFlow?.copy(acceptRequested = true)
+                                onReplanAccept()
+                            },
+                            onDecline = { declineExplicitFlow() },
+                            onEditSelection = { editExplicitSelection(flow) },
+                            onSelectionChanged = { clearSelectionError(explicitFlow) },
+                        )
+                    }
+                }
+
+                TodayReplanKind.REPLAN_WEEK -> {
+                    ReplanRequestSheet(
+                        step = flow.toStep(replan),
+                        onDismiss = { dismissExplicitFlow(flow) },
+                        onAccept = {
+                            explicitFlow = explicitFlow?.copy(acceptRequested = true)
+                            onReplanAccept()
+                        },
+                        onDecline = { declineExplicitFlow() },
+                    )
+                }
+            }
+        }
+        if (changesOpen) {
+            replan.lastChange?.let { change ->
+                ReplanChangesSheet(change = change, onDismiss = { changesOpen = false })
+            }
+        }
+        if (state.raceEvent == null && briefingOpen) {
+            SessionBriefingSheet(
+                state = state.briefing
+                    ?.let { SessionBriefingSheetState.Ready(it) }
+                    ?: SessionBriefingSheetState.Empty,
+                onDismiss = { briefingOpen = false },
             )
         }
-    }
-    if (dayPrefOpen) {
-        val weekPlan = state.plan
-        if (weekPlan != null) {
-            WeekDayPreferenceSheet(
-                plan = weekPlan,
-                availabilityMinutes = availabilityMinutes,
-                today = today,
-                initialPreferences = remember(weekPlan) { currentWeekPreferences(weekPlan) },
-                onDismiss = { dayPrefOpen = false },
-                onSubmit = { prefs ->
-                    dayPrefOpen = false
-                    onDayPreferences(prefs)
-                },
-                onChangeDefault = {
-                    dayPrefOpen = false
-                    onOpenProfileDayPreferences()
-                },
+        if (cycleOpen) {
+            val overview = state.cycleOverview
+            val sheetState = when {
+                state.cycleOverviewError -> CycleOverviewSheetState.Failed(
+                    "Não foi possível calcular o caminho.",
+                )
+
+                overview?.race != null || overview?.startToRunWeek != null ->
+                    CycleOverviewSheetState.Ready(overview)
+
+                overview != null -> CycleOverviewSheetState.Empty(overview.recoveryUntil)
+
+                else -> CycleOverviewSheetState.Loading
+            }
+            CycleOverviewSheet(
+                state = sheetState,
+                onDismiss = { cycleOpen = false },
             )
-        } else {
-            dayPrefOpen = false
         }
-    }
-    moveFrom?.let { fromDate ->
-        val weekPlan = state.plan
-        if (weekPlan != null) {
-            MoveSessionSheet(
-                plan = weekPlan,
-                fromDate = fromDate,
-                availabilityMinutes = availabilityMinutes,
-                today = today,
-                eventDates = state.eventDates,
-                onDismiss = { moveFrom = null },
-                onSubmit = { toDate, targetMinutes ->
-                    moveFrom = null
-                    onMoveSession(fromDate, toDate, targetMinutes)
-                },
-            )
-        } else {
-            moveFrom = null
+        if (weatherHourlyOpen) {
+            val forecast = state.weather as? TodayWeatherUi.Forecast
+            if (forecast != null) {
+                WeatherHourlySheet(
+                    forecast = forecast,
+                    onDismiss = { weatherHourlyOpen = false },
+                )
+            } else {
+                weatherHourlyOpen = false
+            }
         }
-    }
-    if (changesOpen) {
-        replan.lastChange?.let { change ->
-            ReplanChangesSheet(change = change, onDismiss = { changesOpen = false })
-        }
-    }
-    if (state.raceEvent == null && briefingOpen) {
-        SessionBriefingSheet(
-            state = state.briefing
-                ?.let { SessionBriefingSheetState.Ready(it) }
-                ?: SessionBriefingSheetState.Empty,
-            onDismiss = { briefingOpen = false },
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(16.dp),
         )
-    }
-    if (cycleOpen) {
-        val overview = state.cycleOverview
-        val sheetState = when {
-            state.cycleOverviewError -> CycleOverviewSheetState.Failed(
-                "Não foi possível calcular o caminho.",
-            )
-
-            overview?.race != null || overview?.startToRunWeek != null ->
-                CycleOverviewSheetState.Ready(overview)
-
-            overview != null -> CycleOverviewSheetState.Empty(overview.recoveryUntil)
-
-            else -> CycleOverviewSheetState.Loading
-        }
-        CycleOverviewSheet(
-            state = sheetState,
-            onDismiss = { cycleOpen = false },
-        )
-    }
-    if (weatherHourlyOpen) {
-        val forecast = state.weather as? TodayWeatherUi.Forecast
-        if (forecast != null) {
-            WeatherHourlySheet(
-                forecast = forecast,
-                onDismiss = { weatherHourlyOpen = false },
-            )
-        } else {
-            weatherHourlyOpen = false
-        }
     }
 }
 

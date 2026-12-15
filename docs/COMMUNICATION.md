@@ -188,7 +188,9 @@ A revisão é um convite, não uma correção do usuário. O texto informa o que
 | Título (causas múltiplas) | `Vale ajustar o resto da semana?` | Evita atribuir a revisão a um único fator. |
 | Corpo (T4) | `Seu perfil de planejamento mudou. Posso reorganizar só os próximos dias, sem aumentar a carga e sem mexer no que já passou.` | Mudança de input vira convite; hoje/passado protegidos. |
 | Título (T3) | `Reorganizar o resto da semana?` | Devolve a intenção ao usuário. |
-| Nota fixa | `O treino de hoje não muda. Sessões já feitas também ficam intactas.` | Preserva a autoridade do dia e a evidência já registrada. |
+| Nota fixa | `O treino de hoje não muda. Sessões já feitas também ficam intactas.` | Preserva a autoridade do dia e a evidência já registrada. Na antecipação para hoje (ADR 0086) vira `O dia de origem vira descanso. Sessões já feitas ficam intactas.` |
+| Fluxo explícito | `Gerando sugestão…` → `Sugestão pronta` → `Escolher outro dia` / `Agora não` | O pedido feito em “Mudar de dia”, “Ajustar dias” ou “Replanejar semana” termina no próprio sheet, sem rolar o Hoje atrás do resultado. |
+| Continuidade | `Sugestão pronta.` + ação `Ver` | Se o usuário fechar o sheet durante a avaliação, o resultado reaparece como snackbar visível e reabre a revisão sob demanda. |
 | Ação primária | `Ajustar a semana` | Só o futuro muda. |
 | Ação secundária | `Agora não` | Recusa só esta proposta; uma nova versão/inputs pode reaparecer. |
 | Ação terciária | `Não sugerir hoje` | Silencia sugestões automáticas até amanhã; o botão explícito continua. |

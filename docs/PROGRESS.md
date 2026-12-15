@@ -1,6 +1,28 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 14/12/2026 (Fase A do ADR 0087 implementada: Começo manual, sem Room v29; piloto definido; Coach Começo v4; copy de acelerações ajustada)
+**Atualizado:** 15/12/2026 (UX-REPLAN-01: fluxos explícitos de replanejamento do Hoje terminam no próprio sheet, com loading, revisão, erro inline e continuidade por snackbar)
+
+## Sessão 2026-12-15 — UX-REPLAN-01: sugestão no mesmo sheet dos fluxos explícitos do Hoje
+
+**Objetivo:** corrigir a perda de contexto ao tocar “Ver sugestão” em “Mudar de dia” (e nos demais pedidos explícitos do Hoje): o sheet fechava e o card de sugestão nascia abaixo do plano, fora do viewport.
+
+### Concluído
+
+- **Estado correlacionado:** `ReplanUiState.explicitResultId` avança só quando `replanSessionMove`, `replanDayPreferences` ou `replanNow` chegam a sugestão, `NoChange`/`Unavailable` ou recusa de pré-check; `refresh`/avaliação automática não altera o id. `ReplanController` publica recusas de pré-check e o `runEvaluation` bloqueado por applying/undoing por helper único.
+- **Fluxo do Hoje (`TodayReplanFlow.kt`):** `TodayScreen` guarda tipo/origem/id-base/fase e mantém o sheet aberto: seleção → loading → revisão “Sugestão pronta” → aceite/recusa/“Escolher outro dia”; erro inline preserva a seleção; `onSelectionChanged` limpa o erro ao trocar o dia. O card inline do plano fica oculto enquanto o fluxo explícito é dono da sugestão; o resultado de um sheet fechado durante o loading vira snackbar “Sugestão pronta.” com “Ver” (ou a mensagem de recusa) e reabre a revisão sob demanda.
+- **Sheets:** `MoveSessionSheet` e `WeekDayPreferenceSheet` recebem `ReplanFlowStep` (`Choosing`/`Loading`/`Review`/`Failed`), mostram “Gerando sugestão…” com `loading`, bloqueiam seleção/primária durante o pedido e trocam para `ReplanReviewPanel` (`ReplanFlow.kt`) reutilizando `ReplanSuggestionCard` sem o menu de supressão automática (`onSuppress = null`), com “Escolher outro dia” e heading/liveRegion. `ReplanRequestSheet` cobre “Replanejar semana” e a reabertura.
+- **Confirmação acessível:** aceite fecha o sheet e mostra snackbar com a mensagem de sucesso do controller, na posição de rolagem atual; `ReplanMessageCard` e “Cancelar antecipação” continuam no plano. `DayPreferencePicker` ganhou `enabled` para travar chips durante o loading.
+- **Copy de antecipação:** `ReplanSuggestionUi.anticipatesToday` troca a nota fixa “O treino de hoje não muda…” por “O dia de origem vira descanso. Sessões já feitas ficam intactas.” quando o destino é hoje (ADR 0086).
+- **Testes:** `TodayReplanFlowTest` (9 cenários: revisão/aceite no sheet, “Escolher outro dia” preservando seleção, falha inline, stale, ajustar dias, replanejar semana + recusa, dismiss durante loading com “Ver”); novos casos em `MoveSessionSheetTest`, `WeekDayPreferenceSheetTest`, `TodayScreenTest`, `TodayReplanTest`, `ReplanViewModelTest` e `ReplanCopyTest`; `ContentVocabularyUiTest` cobre a nova copy; goldens `move-session-review-{dark,light}` criados; goldens existentes de `MoveSessionScreenshotTest`, `WeekDayPreferenceScreenshotTest`, `TodayScreenshotTest` e `ReplanScreenshotTest` verificados sem drift.
+- **Docs:** `DESIGN_SYSTEM` 2.10 (§11 UX-REPLAN-01), `COMMUNICATION` §6.7, `ARCHITECTURE` §6.4, `TESTING`, `ROADMAP` e esta entrada.
+
+### Verificação
+
+- `./gradlew :app:testDebugUnitTest` focado (Hoje/replan/vocabulário) verde; `:app:verifyRoborazziDebug` focado (MoveSession/WeekDay/Today/Replan) verde; `./gradlew check` e `./gradlew :app:assembleDebug` verdes; `spotlessCheck` verde. Na primeira rodada do `check`, `TodayViewModelPersistTest > upgrades a stale stored week on opening` estourou timeout na suíte completa; passou isolado e no `check` seguinte, sem relação com esta fatia.
+
+### Pendente
+
+- Validação no aparelho: “Mudar de dia” → “Ver sugestão” → revisão no mesmo sheet → aplicar/“Agora não”/“Escolher outro dia”, erro inline, fechar durante loading e “Ver” no snackbar, “Ajustar dias” e “Replanejar semana”, 200% e TalkBack.
 
 ## Sessão 2026-12-14 — Copy de acelerações curtas: “rápido e solto”
 

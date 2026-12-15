@@ -400,9 +400,30 @@ class ContentVocabularyUiTest {
                 "$MOVE_COPY [currentLine]",
                 "Atual: Tempo · 25 min",
             ),
+            CheckedText(
+                "$MOVE_COPY [loading]",
+                "Gerando sugestão…",
+            ),
+            CheckedText(
+                "$REPLAN_FLOW_COPY [reviewTitle]",
+                "Sugestão pronta",
+            ),
+            CheckedText(
+                "$REPLAN_FLOW_COPY [editSelection]",
+                "Escolher outro dia",
+            ),
+            CheckedText(
+                "$REPLAN_FLOW_COPY [loadingBody]",
+                "O app está avaliando os próximos dias desta semana.",
+            ),
+            CheckedText(
+                "$REPLAN_FLOW_COPY [errorTitle]",
+                "Sem sugestão agora",
+            ),
         )
         UiVocabularyGate.assertClean(texts, DAY_PREFERENCE_COPY)
         UiVocabularyGate.assertClean(texts.filter { it.origin.startsWith(MOVE_COPY) }, MOVE_COPY)
+        UiVocabularyGate.assertClean(texts.filter { it.origin.startsWith(REPLAN_FLOW_COPY) }, REPLAN_FLOW_COPY)
     }
 
     @Test
@@ -1008,6 +1029,7 @@ class ContentVocabularyUiTest {
         const val PROFILE_LABELS = "app/src/main/kotlin/com/meucoach/app/ui/profile/ProfileLabels.kt"
         const val DAY_PREFERENCE_COPY = "app/src/main/kotlin/com/meucoach/app/ui/common/DayPreferencePicker.kt"
         const val MOVE_COPY = "app/src/main/kotlin/com/meucoach/app/ui/today/MoveSessionSheet.kt"
+        const val REPLAN_FLOW_COPY = "app/src/main/kotlin/com/meucoach/app/ui/replan/ReplanFlow.kt"
         const val COACH_NEXT_LABELS = "app/src/main/kotlin/com/meucoach/app/ui/coach/CoachNextLabels.kt"
         const val RACE_PREDICTION_BLOCK = "app/src/main/kotlin/com/meucoach/app/ui/common/RacePredictionBlock.kt"
         const val WEEKLY_REVIEW_FORMAT = "app/src/main/kotlin/com/meucoach/app/ui/review/WeeklyReviewFormat.kt"

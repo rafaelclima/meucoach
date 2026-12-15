@@ -77,6 +77,8 @@ fun DayPreferencePicker(
      */
     longUnavailableMessage: String? = null,
     qualityUnavailableMessage: String? = null,
+    /** Disables interaction while an explicit request is being evaluated. */
+    enabled: Boolean = true,
 ) {
     val colors = McTheme.colors
     val orderedDays = DayOfWeek.entries.sortedBy { it.value }
@@ -126,6 +128,7 @@ fun DayPreferencePicker(
                 FilterChip(
                     selected = clearSelected,
                     onClick = onClearLongRun,
+                    enabled = enabled,
                     leadingIcon = selectedCheck(clearSelected),
                     label = { Text(text = "Deixar o app escolher") },
                     modifier = Modifier
@@ -139,7 +142,8 @@ fun DayPreferencePicker(
                 longCandidates.forEach { day ->
                     val minutes = availableMinutes[day] ?: 0
                     val overrideReason = longDisabledReasons[day]
-                    val enabled = minutes >= SessionDayRules.MIN_LONG_MINUTES && overrideReason == null
+                    val availableForLong = minutes >= SessionDayRules.MIN_LONG_MINUTES && overrideReason == null
+                    val chipEnabled = enabled && availableForLong
                     val selected = day == longRunDay
                     val short = shortDayLabel(day)
                     val label = if (overrideReason != null) {
@@ -152,7 +156,7 @@ fun DayPreferencePicker(
                         overrideReason != null ->
                             "$full, $minutes minutos livres, não disponível, $overrideReason"
 
-                        !enabled ->
+                        !availableForLong ->
                             "$full, $minutes minutos livres, não disponível para o longão, precisa de 30 min"
 
                         selected -> "$full, $minutes minutos livres, selecionado para o longão"
@@ -161,8 +165,8 @@ fun DayPreferencePicker(
                     }
                     FilterChip(
                         selected = selected,
-                        onClick = { if (enabled) onLongRunDay(day) },
-                        enabled = enabled,
+                        onClick = { if (chipEnabled) onLongRunDay(day) },
+                        enabled = chipEnabled,
                         leadingIcon = selectedCheck(selected),
                         label = { Text(text = label) },
                         modifier = Modifier
@@ -233,6 +237,7 @@ fun DayPreferencePicker(
                 FilterChip(
                     selected = clearSelected,
                     onClick = onClearQuality,
+                    enabled = enabled,
                     leadingIcon = selectedCheck(clearSelected),
                     label = { Text(text = "Deixar o app escolher") },
                     modifier = Modifier
@@ -249,7 +254,8 @@ fun DayPreferencePicker(
                     val overrideReason = qualityDisabledReasons[day]
                     val selected = day in qualityDays
                     val fullSelection = qualityDays.size >= maxQuality && !selected
-                    val enabled = meetsMinimum && !fullSelection && overrideReason == null
+                    val availableForQuality = meetsMinimum && !fullSelection && overrideReason == null
+                    val chipEnabled = enabled && availableForQuality
                     val short = shortDayLabel(day)
                     val label = when {
                         overrideReason != null -> "$short · $overrideReason"
@@ -275,8 +281,8 @@ fun DayPreferencePicker(
                     }
                     FilterChip(
                         selected = selected,
-                        onClick = { if (enabled) onQualityDay(day) },
-                        enabled = enabled,
+                        onClick = { if (chipEnabled) onQualityDay(day) },
+                        enabled = chipEnabled,
                         leadingIcon = selectedCheck(selected),
                         label = { Text(text = label) },
                         modifier = Modifier

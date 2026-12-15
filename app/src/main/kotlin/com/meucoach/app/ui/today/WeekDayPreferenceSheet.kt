@@ -21,11 +21,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.meucoach.app.ui.common.DayPreferenceMode
 import com.meucoach.app.ui.common.DayPreferencePicker
+import com.meucoach.app.ui.replan.ReplanFlowStep
+import com.meucoach.app.ui.replan.ReplanReviewPanel
 import com.meucoach.core.designsystem.component.McDivider
 import com.meucoach.core.designsystem.component.McPrimaryButton
 import com.meucoach.core.designsystem.component.McTextButton
@@ -239,7 +243,8 @@ internal fun showsWeekVolumeNote(
 
 /**
  * Week-only adjustment sheet (A4b). It never writes the profile; [onSubmit]
- * hands a [SessionDayPreferences] to the replan flow and the caller closes.
+ * hands a [SessionDayPreferences] to the replan flow. The sheet stays open
+ * through [step] so loading, failure and the suggestion review happen in place.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -251,12 +256,20 @@ fun WeekDayPreferenceSheet(
     onDismiss: () -> Unit,
     onSubmit: (SessionDayPreferences) -> Unit,
     onChangeDefault: () -> Unit = {},
+    step: ReplanFlowStep = ReplanFlowStep.Choosing,
+    onAccept: () -> Unit = {},
+    onDecline: () -> Unit = {},
+    onEditSelection: () -> Unit = {},
+    onSelectionChanged: () -> Unit = {},
 ) {
     val colors = McTheme.colors
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var longRunDay by remember(initialPreferences) { mutableStateOf(initialPreferences.longRunDay) }
     var qualityDays by remember(initialPreferences) { mutableStateOf(initialPreferences.qualityDays) }
     var error by remember { mutableStateOf<String?>(null) }
+    val isLoading = step == ReplanFlowStep.Loading
+    val review = step as? ReplanFlowStep.Review
+    val flowError = (step as? ReplanFlowStep.Failed)?.message
 
     val (longDisabled, qualityDisabled) = remember(plan, today, longRunDay, qualityDays) {
         weekGroupDisabledReasons(plan, today, longRunDay, qualityDays)
@@ -286,6 +299,19 @@ fun WeekDayPreferenceSheet(
         sheetState = sheetState,
         containerColor = colors.surface,
     ) {
+        if (review != null) {
+            ReplanReviewPanel(
+                state = review.state,
+                onAccept = onAccept,
+                onDecline = onDecline,
+                onEditSelection = {
+                    error = null
+                    onEditSelection()
+                },
+                modifier = Modifier.testTag("week-day-pref-review"),
+            )
+            return@ModalBottomSheet
+        }
         Column(modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier
@@ -310,6 +336,7 @@ fun WeekDayPreferenceSheet(
                     text = "Mudar o padrão",
                     onClick = onChangeDefault,
                     trailingArrow = true,
+                    enabled = !isLoading,
                     contentColor = colors.textSecondary,
                     modifier = Modifier
                         .heightIn(min = 48.dp)
@@ -326,10 +353,12 @@ fun WeekDayPreferenceSheet(
                     qualityDays = qualityDays,
                     onLongRunDay = { day ->
                         error = null
+                        onSelectionChanged()
                         longRunDay = day
                     },
                     onQualityDay = { day ->
                         error = null
+                        onSelectionChanged()
                         qualityDays = if (day in qualityDays) {
                             qualityDays - day
                         } else if (qualityDays.size >= SessionDayPreferences.MAX_QUALITY_DAYS) {
@@ -340,10 +369,12 @@ fun WeekDayPreferenceSheet(
                     },
                     onClearLongRun = {
                         error = null
+                        onSelectionChanged()
                         longRunDay = null
                     },
                     onClearQuality = {
                         error = null
+                        onSelectionChanged()
                         qualityDays = emptySet()
                     },
                     error = error,
@@ -352,6 +383,7 @@ fun WeekDayPreferenceSheet(
                     qualityDisabledReasons = qualityDisabled,
                     longUnavailableMessage = longMessage,
                     qualityUnavailableMessage = qualityMessage,
+                    enabled = !isLoading,
                 )
                 if (longMessage == null && qualityMessage == null) {
                     Column(
@@ -399,7 +431,29 @@ fun WeekDayPreferenceSheet(
                     .padding(start = 20.dp, end = 20.dp, top = 12.dp)
                     .testTag("week-day-pref-actions"),
             ) {
-                if (unchanged) {
+                if (isLoading) {
+                    Text(
+                        text = "Gerando sugestão…",
+                        style = McTextStyles.caption,
+                        color = colors.textSecondary,
+                        modifier = Modifier
+                            .padding(bottom = 8.dp)
+                            .testTag("week-day-pref-loading-status")
+                            .semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                }
+                if (flowError != null) {
+                    Text(
+                        text = flowError,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.danger,
+                        modifier = Modifier
+                            .padding(bottom = 8.dp)
+                            .testTag("week-day-pref-flow-error")
+                            .semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                }
+                if (unchanged && !isLoading && flowError == null) {
                     Text(
                         text = "A semana já está assim.",
                         style = McTextStyles.caption,
@@ -408,8 +462,9 @@ fun WeekDayPreferenceSheet(
                     )
                 }
                 McPrimaryButton(
-                    text = "Ver sugestão",
+                    text = if (isLoading) "Gerando sugestão…" else "Ver sugestão",
                     onClick = {
+                        error = null
                         val failure = validateWeekSelection(
                             longRunDay = longRunDay,
                             qualityDays = qualityDays,
@@ -423,7 +478,9 @@ fun WeekDayPreferenceSheet(
                             onSubmit(SessionDayPreferences(longRunDay = longRunDay, qualityDays = qualityDays))
                         }
                     },
-                    enabled = !unchanged,
+                    enabled = !unchanged && !isLoading,
+                    loading = isLoading,
+                    loadingTag = "week-day-pref-loading",
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("week-day-pref-apply"),

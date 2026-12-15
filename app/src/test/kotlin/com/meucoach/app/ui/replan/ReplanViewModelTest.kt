@@ -363,6 +363,41 @@ class ReplanViewModelTest {
     }
 
     @Test
+    fun `explicit result id advances on outcome but not on automatic refresh`(): Unit = runBlocking {
+        seedWithoutMissed()
+        assertThat(viewModel.uiState.value.explicitResultId).isZero()
+
+        viewModel.replanSessionMove(
+            com.meucoach.core.domain.replan.SessionMove(
+                fromDate = REPLAN_WEEK_START.plusDays(4),
+                toDate = REPLAN_WEEK_START.plusDays(3),
+                targetMinutes = 30,
+            ),
+        )
+        val moved = awaitSuggestion()
+        assertThat(moved.explicitResultId).isGreaterThan(0L)
+        val afterMove = moved.explicitResultId
+
+        viewModel.consumeMessage()
+        viewModel.refresh()
+        val automatic = awaitIdle()
+        assertThat(automatic.explicitResultId).isEqualTo(afterMove)
+
+        viewModel.consumeMessage()
+        viewModel.replanSessionMove(
+            com.meucoach.core.domain.replan.SessionMove(
+                fromDate = REPLAN_WEEK_START,
+                toDate = REPLAN_WEEK_START.plusDays(4),
+            ),
+        )
+        val refused = withTimeout(5_000) {
+            viewModel.uiState.first { !it.isLoading && it.message != null }
+        }
+        assertThat(refused.message).contains("futuros")
+        assertThat(refused.explicitResultId).isGreaterThan(afterMove)
+    }
+
+    @Test
     fun `an invalid session move is refused before evaluation`(): Unit = runBlocking {
         seedWithoutMissed()
 

@@ -1,6 +1,7 @@
 package com.meucoach.app.ui.today
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -84,7 +85,7 @@ class TodayScreenTest {
     }
 
     @Test
-    fun `submitting the sheet forwards the preference and closes`() {
+    fun `submitting the sheet forwards the preference and keeps the sheet loading`() {
         val submitted = mutableListOf<SessionDayPreferences>()
         compose.setContent {
             McTheme(darkTheme = true) {
@@ -108,7 +109,9 @@ class TodayScreenTest {
                 qualityDays = setOf(DayOfWeek.THURSDAY),
             ),
         )
-        compose.onNodeWithTag("week-day-pref-sheet").assertDoesNotExist()
+        compose.onNodeWithTag("week-day-pref-sheet").assertIsDisplayed()
+        compose.onNodeWithTag("week-day-pref-loading-status").assertIsDisplayed()
+        compose.onNodeWithTag("week-day-pref-apply").assertIsNotEnabled()
     }
 
     @Test
@@ -235,7 +238,7 @@ class TodayScreenTest {
     }
 
     @Test
-    fun `submitting the move sheet forwards the exact duration and closes`() {
+    fun `submitting the move sheet forwards the exact duration and keeps the sheet loading`() {
         val submitted = mutableListOf<Triple<LocalDate, LocalDate, Int?>>()
         compose.setContent {
             McTheme(darkTheme = true) {
@@ -261,7 +264,9 @@ class TodayScreenTest {
         assertThat(submitted).hasSize(1)
         assertThat(submitted.single().first).isEqualTo(thursday)
         assertThat(submitted.single().second).isEqualTo(friday)
-        compose.onNodeWithTag("move-session-sheet").assertDoesNotExist()
+        compose.onNodeWithTag("move-session-sheet").assertIsDisplayed()
+        compose.onNodeWithTag("move-session-loading-status").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("move-session-apply").assertIsNotEnabled()
     }
 
     private fun planWithFuture(): WeeklyPlan {

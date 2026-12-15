@@ -8,11 +8,16 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import com.meucoach.app.ui.replan.ReplanFlowStep
+import com.meucoach.app.ui.replan.ReplanSuggestionUi
+import com.meucoach.app.ui.replan.ReplanUiState
 import com.meucoach.core.designsystem.theme.McTheme
 import com.meucoach.core.domain.prescription.PlannedSession
 import com.meucoach.core.domain.prescription.SessionStatus
 import com.meucoach.core.domain.prescription.WeeklyPlan
 import com.meucoach.core.domain.prescription.WorkoutType
+import com.meucoach.core.domain.replan.ReplanCause
+import com.meucoach.core.domain.replan.ReplanTrigger
 import com.meucoach.core.model.DataConfidence
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.Rule
@@ -328,6 +333,105 @@ class MoveSessionSheetTest {
 
         compose.onNodeWithTag("move-session-race-note").assertIsDisplayed()
     }
+
+    @Test
+    fun `loading step announces progress and blocks a duplicate submit`() {
+        val plan = planOf(
+            session(wednesday, WorkoutType.QUALITY, 40, "Tempo"),
+            session(friday, WorkoutType.EASY, 30, "Rodagem"),
+        )
+        compose.setContent {
+            McTheme {
+                MoveSessionSheet(
+                    plan = plan,
+                    fromDate = wednesday,
+                    availabilityMinutes = availability,
+                    today = today,
+                    eventDates = emptySet(),
+                    step = ReplanFlowStep.Loading,
+                    onDismiss = {},
+                    onSubmit = { _, _ -> },
+                )
+            }
+        }
+
+        compose.onNodeWithTag("move-session-loading-status").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("move-session-apply").performScrollTo().assertIsNotEnabled()
+    }
+
+    @Test
+    fun `review step shows the suggestion without automatic suppression and exposes actions`() {
+        var accepted = false
+        var declined = false
+        var edited = false
+        val plan = planOf(session(wednesday, WorkoutType.QUALITY, 40, "Tempo"))
+        compose.setContent {
+            McTheme {
+                MoveSessionSheet(
+                    plan = plan,
+                    fromDate = wednesday,
+                    availabilityMinutes = availability,
+                    today = today,
+                    eventDates = emptySet(),
+                    step = ReplanFlowStep.Review(ReplanUiState(suggestion = moveSuggestion())),
+                    onDismiss = {},
+                    onSubmit = { _, _ -> },
+                    onAccept = { accepted = true },
+                    onDecline = { declined = true },
+                    onEditSelection = { edited = true },
+                )
+            }
+        }
+
+        compose.onNodeWithText("Sugestão pronta").assertIsDisplayed()
+        compose.onNodeWithText("Mover o treino de dia?").assertIsDisplayed()
+        compose.onNodeWithTag("replan-suppress").assertDoesNotExist()
+        compose.onNodeWithTag("replan-accept").performScrollTo().performClick()
+        compose.onNodeWithTag("replan-decline").performScrollTo().performClick()
+        compose.onNodeWithTag("replan-edit-selection").performScrollTo().performClick()
+
+        assertThat(accepted).isTrue()
+        assertThat(declined).isTrue()
+        assertThat(edited).isTrue()
+    }
+
+    @Test
+    fun `failed step keeps selection and shows the reason inline`() {
+        val plan = planOf(
+            session(wednesday, WorkoutType.QUALITY, 40, "Tempo"),
+            session(friday, WorkoutType.EASY, 30, "Rodagem"),
+        )
+        compose.setContent {
+            McTheme {
+                MoveSessionSheet(
+                    plan = plan,
+                    fromDate = wednesday,
+                    availabilityMinutes = availability,
+                    today = today,
+                    eventDates = emptySet(),
+                    step = ReplanFlowStep.Failed("Esse dia não pode receber o treino: não cabe na origem."),
+                    onDismiss = {},
+                    onSubmit = { _, _ -> },
+                )
+            }
+        }
+
+        compose.onNodeWithTag("move-session-dest-$thursday").performScrollTo().performClick()
+        compose.onNodeWithTag("move-session-preview").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("move-session-error").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Esse dia não pode receber o treino: não cabe na origem.").assertIsDisplayed()
+    }
+
+    private fun moveSuggestion() = ReplanSuggestionUi(
+        versionFrom = 1,
+        versionTo = 2,
+        trigger = ReplanTrigger.USER_REQUEST,
+        causes = listOf(ReplanCause.DAY_MOVED),
+        headline = "Mover o treino de dia?",
+        body = "O treino vai para o novo dia com o mesmo tempo, sem aumentar a carga.",
+        changes = emptyList(),
+        confidence = DataConfidence.MEDIUM,
+    )
 
     private fun planOf(vararg sessions: PlannedSession) = WeeklyPlan(
         weekStart = weekStart,

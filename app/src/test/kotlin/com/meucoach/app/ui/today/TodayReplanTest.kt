@@ -317,6 +317,40 @@ class TodayReplanTest {
     }
 
     @Test
+    fun `anticipation copy does not claim today is unchanged`() {
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                TodayScreen(
+                    onDemoAction = {},
+                    state = demoTodayUiState(today).copy(plan = planWithFuture()),
+                    replan = ReplanUiState(
+                        planVersion = 1,
+                        suggestion = ReplanSuggestionUi(
+                            versionFrom = 1,
+                            versionTo = 2,
+                            trigger = ReplanTrigger.USER_REQUEST,
+                            causes = listOf(ReplanCause.DAY_MOVED),
+                            headline = "Antecipar o treino para hoje?",
+                            body = "O treino vai para hoje com o mesmo tempo. O dia de origem vira descanso; " +
+                                "se você não fizer hoje, hoje conta como treino não realizado.",
+                            changes = listOf(modifiedChange()),
+                            confidence = DataConfidence.MEDIUM,
+                            anticipatesToday = true,
+                        ),
+                    ),
+                )
+            }
+        }
+
+        compose.onNodeWithTag("today-list").performScrollToNode(hasText("AJUSTE DA SEMANA"))
+        compose.onNodeWithText("O dia de origem vira descanso. Sessões já feitas ficam intactas.")
+            .assertIsDisplayed()
+        compose.onNodeWithText(
+            "O treino de hoje não muda. Sessões já feitas também ficam intactas.",
+        ).assertDoesNotExist()
+    }
+
+    @Test
     fun `offers accept decline and suppress for a suggestion`() {
         var accepted = false
         var declined = false
