@@ -3,7 +3,7 @@
 **Status:** **Aceito para implementação** — revisão pós-auditoria independente em 23/11/2026. Validação visual/memória no aparelho é gate de release (F4/F5). **Emendado pelo [ADR 0075](0075-art-no-gps-stacked-and-scrim.md)** em 01/12/2026: scrim opcional (`ArtScrimMode`) e modelo `STACK`; o modo Foto continua JPG e o padrão seguro continua com scrim.
 **Data:** 2026-11-23
 **Responsável:** usuário 0 (decisões de produto) e revisão técnica de implementação
-**Documentos de origem:** [`PRD_ARTE_FOTO_EDITOR.md`](../PRD_ARTE_FOTO_EDITOR.md) v0.3, [`ADR 0058`](0058-art-png-route.md), [`ADR 0059`](0059-min-sdk-31.md), [`ADR 0060`](0060-art-png-9x16-layout.md), `docs/DESIGN_SYSTEM.md`, `docs/SPORTS_SCIENCE.md`
+**Documentos de origem:** [`PRD_ARTE_FOTO_EDITOR.md`](../archive/PRD_ARTE_FOTO_EDITOR.md) v0.3, [`ADR 0058`](0058-art-png-route.md), [`ADR 0059`](0059-min-sdk-31.md), [`ADR 0060`](0060-art-png-9x16-layout.md), `docs/DESIGN_SYSTEM.md`, `docs/SPORTS_SCIENCE.md`
 
 ---
 
@@ -170,10 +170,10 @@ Aceite:
 
 ## 6. Referências
 
-- [`PRD_ARTE_FOTO_EDITOR.md`](../PRD_ARTE_FOTO_EDITOR.md) v0.3
+- [`PRD_ARTE_FOTO_EDITOR.md`](../archive/PRD_ARTE_FOTO_EDITOR.md) v0.3
 - [`ADR 0058`](0058-art-png-route.md) — card transparente
 - [`ADR 0059`](0059-min-sdk-31.md) — Android 12+
 - [`ADR 0060`](0060-art-png-9x16-layout.md) — layout comum + prévia fixa
-- `docs/AUDITORIA_ARTE_PNG_UI_UX.md` — auditoria da arte transparente
+- `docs/archive/AUDITORIA_ARTE_PNG_UI_UX.md` — auditoria da arte transparente
 - `app/story/StoryArtRenderer.kt`, `ArtRecipeCodec.kt`, `ArtRecipeStore.kt`, `CanvasArtPngExporter.kt`, `GalleryImagePublisher.kt`, `StoryFileNames.kt`, `DataResetCoordinator.kt`
 - `core/domain/src/main/kotlin/com/meucoach/core/domain/story/ArtRecipe.kt`

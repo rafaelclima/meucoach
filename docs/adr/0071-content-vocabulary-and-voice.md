@@ -11,13 +11,13 @@ ADR 0034 (revisão semanal), ADR 0041 (mesociclo), ADR 0044 (autoridade do dia),
 ADR 0047 (catálogo de qualidade), ADR 0066 (taper por média de 3 semanas),
 ADR 0070 (janela de planejamento). Documentos: `docs/GLOSSARY.md` (canônico),
 `docs/COMMUNICATION.md` (histórico de copy), `docs/DESIGN_SYSTEM.md` §15,
-`docs/AUDITORIA_UX_WRITING_2026-11.md` (inventário).
+`docs/archive/AUDITORIA_UX_WRITING_2026-11.md` (inventário).
 
 ---
 
 ## 1. Contexto
 
-A varredura de 27/11/2026 (`docs/AUDITORIA_UX_WRITING_2026-11.md`) percorreu todo o
+A varredura de 27/11/2026 (`docs/archive/AUDITORIA_UX_WRITING_2026-11.md`) percorreu todo o
 texto visível do app e encontrou 39 linhas críticas e 80 de melhoria, agrupadas
 por arquivo. A causa não é
 falta de cuidado na camada de apresentação: `COMMUNICATION.md` existe desde

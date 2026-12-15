@@ -4,7 +4,7 @@
 **Data:** 2026-12-05
 **Escopo:** `core:domain` (modo `APPLY`, pacote `DAILY_PRESCRIPTION`, parser e validador), `app` (fonte, fluxo e card) e proxy (`SYSTEM_APPLY_WORKOUT`).
 **Relacionados:** ADR 0078 (leitura ampliada e `factsUsed`), ADR 0057 (perguntas de sessão), ADR 0023 (plano × prescrição), ADR 0033 (planejado × executado), ADR 0047 (estrutura executável).
-**Plano técnico:** `docs/PLANO_COACH_F2_APLICAR_TREINO.md`.
+**Plano técnico:** `docs/archive/PLANO_COACH_F2_APLICAR_TREINO.md`.
 
 ---
 

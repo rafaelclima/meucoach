@@ -1,7 +1,7 @@
 # PRD — Coach como Conversa (chat com treinador)
 
 **Versão:** 0.6 · **Data:** 10/12/2026 · **Status:** v4 + Fase 2 + Fase 3 code implementadas (travas sob demanda, chips ≤3 com sheets, Flash mantido com prompt do turno 1 apertado); DeepSeek upstream live no proxy (redeploy pendente); eval parcial 3/30 + validação no aparelho pendentes; **ADR 0078 (leitura ampliada; F1a de domínio implementada)**; **P1/P2 de UI/conteúdo (10/12/2026): feed curto + “Conversa completa”, apply inline/compacto, chips ociosos, validador de 3 bolhas/160 e prompts de WhatsApp em `VERSION 3` (push publica o proxy; `/health` ok em 10/12/2026).**
-**Base:** `docs/PRD_IA_COACH.md` (contrato IA) + `docs/PRD_EVOLUCAO_COACH.md` (F1–F4) + `docs/VISAO_PRODUTO_IA_COACH_CORRIDA.md` (visão original) + código
+**Base:** `docs/PRD_IA_COACH.md` (contrato IA) + `docs/archive/PRD_EVOLUCAO_COACH.md` (F1–F4) + `docs/archive/VISAO_PRODUTO_IA_COACH_CORRIDA.md` (visão original) + código
 **Fonte verdade:** código + `docs/SPORTS_SCIENCE.md`. Este PRD não muda ciência, motor ou schema. Ele muda **a cara da aba Coach**.
 **Objetivo:** sair de "dashboard que repete o app" para **"conversa no WhatsApp com meu treinador"** — o feeling planejado desde o início.
 
@@ -380,7 +380,7 @@ empilhados. A v2 muda a **hierarquia**, não o motor:
 
 **Próxima revisão (v3):** deduplicar ecos do rodapé (mesmo chip tocado duas vezes),
 deixar um chip “Retrovisor” sempre alcançável, suavizar o fade do último quick reply e
-verificar a acentuação da IA. Spec e prompt em `docs/HANDOFF_COACH_V3.md`.
+verificar a acentuação da IA. Spec e prompt registrados no histórico do Git (handoff Coach v3, 20/11/2026).
 
 ### v4 — conversa mínima (01/12/2026, implementada na Fase 1a)
 
@@ -470,7 +470,7 @@ TalkBack, sem repetição Hoje/Tendências) e os 27/30 restantes do eval.
   sem chamada de IA.
 - O transporte de perguntas abertas é dois passes JSON; tool calling nativo
   fica para reavaliação depois do eval.
-- Plano técnico: `docs/PLANO_COACH_LEITURA_AMPLIADA.md`.
+- Plano técnico: `docs/archive/PLANO_COACH_LEITURA_AMPLIADA.md`.
 
 Fora deste PRD: input livre digitado, memória como contexto de prompt, "quero mais tempo", iniciativa 1/dia, simulador "e se?". Só após F1–F4 validados no aparelho.
 

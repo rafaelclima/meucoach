@@ -8,13 +8,13 @@ serviços”, badge de procedência e privacidade; acessibilidade segue adiada p
 usuário 0. **L5.1 (10/12/2026):** a flag virou default on — modelo instalado +
 switch → local primeiro; sem modelo → proxy/determinístico. `-PcoachLocalRouting=false`
 fica como kill switch e o token continua opcional para o fallback de nuvem.
-**Auditoria:** `docs/AUDITORIA_IA_LOCAL.md` — ledger de alegações (M/P/S/I), tensões,
+**Auditoria:** `docs/archive/AUDITORIA_IA_LOCAL.md` — ledger de alegações (M/P/S/I), tensões,
 experimentos de falsificação e critérios de veredito.
 **Escopo:** `core:model`, `core:domain`, `core:data`, `core:coach-contract`, `app/coach`,
 `app/ui/coach`, `app/ui/data`, `infra/coach-proxy` (prompts compartilhados) e o harness de eval.
 **Relacionados:** ADR 0002 (local-first), ADR 0004 (motor determinístico),
 ADR 0051 (proxy stateless), ADR 0073 (DeepSeek), ADR 0078 (leitura ampliada + `factsUsed`),
-ADR 0081 (aplicar treino), `docs/PRD_IA_COACH.md`, `docs/HANDOFF_IA_COACH.md`.
+ADR 0081 (aplicar treino) e `docs/PRD_IA_COACH.md`.
 **Decisão do usuário 0 (08/12/2026):** alvo é **qualquer Android moderno**; o objetivo é
 oferecer IA local para não pagar token por usuário (e testar se é utilizável), começando
 pelo **probe do Gemini Nano/AICore no S24 Ultra**.
@@ -96,7 +96,7 @@ Features        com.google.android.feature.AICORE_QC
 ## 3. Pesquisa consolidada
 
 > Nota: o ecossistema muda mês a mês. As versões e números abaixo foram coletados em
-> 08/12/2026 e estão classificados em `docs/AUDITORIA_IA_LOCAL.md` por nível de evidência:
+> 08/12/2026 e estão classificados em `docs/archive/AUDITORIA_IA_LOCAL.md` por nível de evidência:
 > **M** = medido neste aparelho, **P** = documentação primária do fornecedor, **S** =
 > fonte secundária (blog/agregador) que **exige reconfirmação**, **I** = inferência/estimativa.
 > Nenhum número **S** sustenta decisão sozinho.
@@ -877,7 +877,7 @@ Decisão: [ ] Nano aprovado  [ ] Nano só chat  [x] Nano indisponível → LiteR
 Este documento é **pesquisa para auditoria**, não decisão. Para permitir que outro modelo
 confronte os achados:
 
-- Toda alegação tem um ID (`C-xx`) e um nível de evidência em `docs/AUDITORIA_IA_LOCAL.md`.
+- Toda alegação tem um ID (`C-xx`) e um nível de evidência em `docs/archive/AUDITORIA_IA_LOCAL.md`.
 - Números medidos no aparelho são reproduzíveis pelos comandos do Anexo B daquele documento.
   Em 09/12/2026 o aparelho não estava conectado (`adb devices` vazio); M1–M5 seguem como
   snapshot de 08/12 até o L0.

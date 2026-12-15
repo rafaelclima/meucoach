@@ -7,7 +7,7 @@
 `previousWeek`/`recentWeeks`, copy do plano, `SPORTS_SCIENCE.md` §8.2/§8.5/§8.8/§14.
 **Relacionados:** ADR 0023 (plano × prescrição), ADR 0044 (oportunidade e autoridade do
 dia), ADR 0045 (longão), ADR 0048 (versões), ADRs 0066/0067/0069 (Fatia 0).
-**PRD:** `docs/PRD_CORRECOES_AUDITORIA_2026-11.md` — D5, ALG-02, §5 (Fatia 0), §6.5.
+**PRD:** `docs/archive/PRD_CORRECOES_AUDITORIA_2026-11.md` — D5, ALG-02, §5 (Fatia 0), §6.5.
 
 ---
 

@@ -8,7 +8,7 @@
 **Relacionados:** ADR 0022 (tempo), ADR 0023 (plano × prescrição), ADR 0024
 (evidência), ADR 0044 (oportunidade de qualidade), ADR 0046 (carga), ADR 0048
 (schema).
-**PRD:** `docs/PRD_TREINO_REAL.md` FR-406, FR-407, §11.5 (Q-02).
+**PRD:** `docs/archive/PRD_TREINO_REAL.md` FR-406, FR-407, §11.5 (Q-02).
 **Decisão do usuário 0:** 16/11/2026.
 
 ---
@@ -263,7 +263,7 @@ Sem migração de schema para este ADR (o `sleepDurationMin=null` já é suporta
 
 ## 9. Referências
 
-- `docs/PRD_TREINO_REAL.md` FR-406/FR-407, §11.5 (Q-02).
+- `docs/archive/PRD_TREINO_REAL.md` FR-406/FR-407, §11.5 (Q-02).
 - `docs/SPORTS_SCIENCE.md` §7.1, §7.3, §7.4.
 - ADR 0022, 0023, 0024, 0044, 0046, 0048.
 - `EV-SAW-2016`, `EV-BUCHHEIT-2014`, `EV-HALSON-2014`, `EV-WALSH-2021`,

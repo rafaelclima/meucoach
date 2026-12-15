@@ -4,7 +4,7 @@
 **Data:** 2026-11-11
 **Escopo:** C3-06, complementa/revoga parcialmente o ADR 0030 e o `PRD_ADAPTACAO_E_BRIEFING_v0.2.md`
 **Relacionados:** ADR 0023 (prescrição diária), ADR 0024 (conclusão/evidência), ADR 0029 (F4), ADR 0030 (evento/taper), ADR 0031 (fingerprint)
-**Plano técnico:** [PLANO_TECNICO_CICLO_3_C3-06.md](PLANO_TECNICO_CICLO_3_C3-06.md)
+**Plano técnico:** [PLANO_TECNICO_CICLO_3_C3-06.md](../archive/PLANO_TECNICO_CICLO_3_C3-06.md)
 
 ---
 

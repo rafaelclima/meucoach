@@ -7,7 +7,7 @@ persistência da proveniência), `app` (forecast no Hoje/refresh, rationale/font
 override de esteira). Sem mudança em carga, prontidão, volume, plano ou payload
 do Coach.
 **Relacionados:** ADR 0004 (motor determinístico), ADR 0023 (plano × prescrição), ADR 0030 (autoridade do dia), ADR 0037 (recuperação pós-prova), ADR 0044 (gate do dia), ADR 0048 (schema/upgrade), ADR 0079 (clima como contexto; P2-07a..c).
-**Plano técnico:** `docs/PLANO_P2_07_CLIMA.md` §9 (B1–B6).
+**Plano técnico:** `docs/archive/PLANO_P2_07_CLIMA.md` §9 (B1–B6).
 
 ---
 

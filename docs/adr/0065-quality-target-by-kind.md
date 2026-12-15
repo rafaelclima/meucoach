@@ -7,7 +7,7 @@
 **Relacionados:** ADR 0023 (plano × prescrição), ADR 0044 (oportunidade),
 ADR 0047 (catálogo de qualidade), ADR 0048 (versões/upgrade),
 ADR 0063/0064 (transparência plano × prescrição).
-**PRD:** `docs/PRD_TREINO_REAL.md` FR-410, `docs/SPORTS_SCIENCE.md` §5.2/§8.4.
+**PRD:** `docs/archive/PRD_TREINO_REAL.md` FR-410, `docs/SPORTS_SCIENCE.md` §5.2/§8.4.
 
 ---
 

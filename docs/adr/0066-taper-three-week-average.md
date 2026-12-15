@@ -6,7 +6,7 @@
 `RacePlan.taperFactor`, `PlanDecision`/rationale, `SPORTS_SCIENCE.md` §8.6/§14.
 **Relacionados:** ADR 0038 (progressão de volume), ADR 0041 (mesociclo), ADR 0045 (longão),
 ADR 0048 (versões e upgrade), ADR 0050 (volume real), ADRs 0067–0069 (Fatia 0).
-**PRD:** `docs/PRD_CORRECOES_AUDITORIA_2026-11.md` — D3, NOVO-SCI-01, §5 (Fatia 0), §6.5.
+**PRD:** `docs/archive/PRD_CORRECOES_AUDITORIA_2026-11.md` — D3, NOVO-SCI-01, §5 (Fatia 0), §6.5.
 
 ---
 

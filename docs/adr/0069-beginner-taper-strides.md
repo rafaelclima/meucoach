@@ -8,7 +8,7 @@ micro-dose/estrutura), `DailyPrescriptionEngine` (preservação da sessão `EASY
 **Relacionados:** ADR 0043 (catálogo/periodização), ADR 0044 (autoridade do dia),
 ADR 0047 (catálogo de qualidade), ADR 0048 (versões), ADR 0053 (rampa), ADRs
 0066/0067/0068 (Fatia 0).
-**PRD:** `docs/PRD_CORRECOES_AUDITORIA_2026-11.md` — D6, SEG-03, ALG-06, §5 (Fatia 0),
+**PRD:** `docs/archive/PRD_CORRECOES_AUDITORIA_2026-11.md` — D6, SEG-03, ALG-06, §5 (Fatia 0),
 §6.5.
 
 ---

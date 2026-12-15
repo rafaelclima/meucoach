@@ -3,7 +3,7 @@
 **Status:** Aceito e implementado em 01/12/2026 — decisão do usuário 0. Requer um Facebook App ID para habilitar em produção; validação no aparelho pendente.
 **Data:** 2026-12-01
 **Responsável:** usuário 0 (decisão de produto) e implementação
-**Documentos de origem:** [`ADR 0058`](0058-art-png-route.md), [`ADR 0075`](0075-art-no-gps-stacked-and-scrim.md), [`PRD_ARTE_PNG_ROTA.md`](../PRD_ARTE_PNG_ROTA.md), [`PRD_ARTE_FOTO_EDITOR.md`](../PRD_ARTE_FOTO_EDITOR.md)
+**Documentos de origem:** [`ADR 0058`](0058-art-png-route.md), [`ADR 0075`](0075-art-no-gps-stacked-and-scrim.md), [`PRD_ARTE_PNG_ROTA.md`](../archive/PRD_ARTE_PNG_ROTA.md), [`PRD_ARTE_FOTO_EDITOR.md`](../archive/PRD_ARTE_FOTO_EDITOR.md)
 
 ---
 

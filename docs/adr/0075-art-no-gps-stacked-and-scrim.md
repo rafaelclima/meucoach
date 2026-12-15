@@ -3,7 +3,7 @@
 **Status:** Aceito e implementado em 01/12/2026 — decisão do usuário 0; validação no aparelho pendente. A composição empilhada foi compactada e a marca passou a ser móvel após revisão do usuário 0.
 **Data:** 2026-12-01
 **Responsável:** usuário 0 (decisão de produto) e implementação
-**Documentos de origem:** [`ADR 0058`](0058-art-png-route.md), [`ADR 0060`](0060-art-png-9x16-layout.md), [`ADR 0061`](0061-art-photo-studio.md), [`PRD_ARTE_PNG_ROTA.md`](../PRD_ARTE_PNG_ROTA.md), [`PRD_ARTE_FOTO_EDITOR.md`](../PRD_ARTE_FOTO_EDITOR.md), `docs/DESIGN_SYSTEM.md`
+**Documentos de origem:** [`ADR 0058`](0058-art-png-route.md), [`ADR 0060`](0060-art-png-9x16-layout.md), [`ADR 0061`](0061-art-photo-studio.md), [`PRD_ARTE_PNG_ROTA.md`](../archive/PRD_ARTE_PNG_ROTA.md), [`PRD_ARTE_FOTO_EDITOR.md`](../archive/PRD_ARTE_FOTO_EDITOR.md), `docs/DESIGN_SYSTEM.md`
 
 ---
 

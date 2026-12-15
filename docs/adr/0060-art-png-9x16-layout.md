@@ -3,8 +3,8 @@
 **Status:** Aceito — implementação em andamento. **Emendado pelo [ADR 0061](0061-art-photo-studio.md)** em 23/11/2026: a proibição de 9:16 full-bleed opaco vale para overlay de mapa/tiles; a imagem final com foto do modo Foto é permitida (com safe area de story). **Emendado pelo [ADR 0075](0075-art-no-gps-stacked-and-scrim.md)** em 01/12/2026: o layout comum ganha o modelo `STACK` (métricas empilhadas, marca no rodapé) e a arte deixa de exigir GPS.
 **Data:** 2026-11-23
 **Responsável:** usuário 0 (decisão de produto) e implementação
-**Documentos de origem:** [`PRD_ARTE_PNG_ROTA.md`](../PRD_ARTE_PNG_ROTA.md),
-[`ADR 0058`](0058-art-png-route.md), [`AUDITORIA_ARTE_PNG_UI_UX.md`](../AUDITORIA_ARTE_PNG_UI_UX.md), `AGENTS.md`
+**Documentos de origem:** [`PRD_ARTE_PNG_ROTA.md`](../archive/PRD_ARTE_PNG_ROTA.md),
+[`ADR 0058`](0058-art-png-route.md), [`AUDITORIA_ARTE_PNG_UI_UX.md`](../archive/AUDITORIA_ARTE_PNG_UI_UX.md), `AGENTS.md`
 
 ---
 

@@ -10,7 +10,7 @@ ADR 0044 (oportunidade), ADR 0048 (persistência).
 **Emenda:** ADR 0065 (25/11/2026) resolve o alvo do bloco pelo `QualityKind`
 (T no contínuo, I/Z5 no intervalado, RPE 8 em fartlek/subidas/strides e pace
 previsto no `RACE_PACE`); o catálogo e a estrutura não mudam.
-**PRD:** `docs/PRD_TREINO_REAL.md` FR-403, FR-404, FR-410, §11.5 (Q-05, Q-12).
+**PRD:** `docs/archive/PRD_TREINO_REAL.md` FR-403, FR-404, FR-410, §11.5 (Q-05, Q-12).
 **Decisão do usuário 0:** 16/11/2026.
 
 ---
@@ -338,7 +338,7 @@ Goldens: `G-PER-05` (5K BUILD/PEAK), matriz de qualidade, estrutura.
 
 ## 9. Referências
 
-- `docs/PRD_TREINO_REAL.md` FR-403/FR-404/FR-410, §11.5 (Q-05, Q-12).
+- `docs/archive/PRD_TREINO_REAL.md` FR-403/FR-404/FR-410, §11.5 (Q-05, Q-12).
 - `docs/SPORTS_SCIENCE.md` §6.4, §8.4, §8.8.
 - ADR 0023, 0024, 0038, 0041, 0042, 0043, 0044.
 - `EV-DANIELS-2014`, `EV-SEILER-2010`, `EV-FOSTER-2001`, `EV-ISSURIN-2010`,

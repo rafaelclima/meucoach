@@ -91,7 +91,7 @@ navegação não refletia isso.
 ## 5. Implementação
 
 O plano detalhado (rotas, arquivos, testes, goldens e critérios de aceite) está
-em [`docs/HEALTH_TOP_LEVEL_PLAN.md`](../HEALTH_TOP_LEVEL_PLAN.md), Fase 1.
+em [`docs/archive/HEALTH_TOP_LEVEL_PLAN.md`](../archive/HEALTH_TOP_LEVEL_PLAN.md), Fase 1.
 
 ## 6. Referências
 

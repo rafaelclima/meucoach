@@ -4,7 +4,7 @@
 **Data:** 2026-11-10
 **Escopo:** C3-G1/F2 do `PRD_ADAPTACAO_E_BRIEFING_v0.2.md`
 **Relacionados:** ADR 0022 (tempo/fuso), ADR 0023 (plano × prescrição), ADR 0024 (conclusão/evidência), ADR 0028 (replanejamento), ADR 0031 (fingerprint)
-**Desenho técnico:** [PLANO_TECNICO_CICLO_3_EVENTO.md](PLANO_TECNICO_CICLO_3_EVENTO.md)
+**Desenho técnico:** [PLANO_TECNICO_CICLO_3_EVENTO.md](../archive/PLANO_TECNICO_CICLO_3_EVENTO.md)
 
 ---
 

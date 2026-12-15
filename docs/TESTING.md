@@ -477,7 +477,7 @@ no expected quando o cenário for auditado.
 ### 7.1 Regressões preparadas para o ciclo 1
 
 A estratégia completa de C1-01 a C1-06 está em
-[`docs/PLANO_TECNICO_CICLO_1.md`](PLANO_TECNICO_CICLO_1.md) §7, com matriz por
+[`docs/archive/PLANO_TECNICO_CICLO_1.md`](archive/PLANO_TECNICO_CICLO_1.md) §7, com matriz por
 tipo (unitário, integração, migração, concorrência, WorkManager, data/fuso,
 exclusão, decisão diária, vínculo e indicadores).
 

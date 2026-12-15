@@ -31,7 +31,7 @@
 progressão e revisão já estão entregues. O PRD (FR-013/BL-022) já define o
 papel do sRPE: *fallback quando TRIMP/rTSS não estiverem disponíveis; nunca
 sobrepor FC confiável*. O desenho completo está em
-`docs/PLANO_FR013_SRPE_CARGA_SUBJETIVA.md` (decisões D1–D9, aprovadas).
+`docs/archive/PLANO_FR013_SRPE_CARGA_SUBJETIVA.md` (decisões D1–D9, aprovadas).
 
 ---
 

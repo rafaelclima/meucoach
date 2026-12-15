@@ -1,7 +1,7 @@
 # PRD — IA Coach de Corrida (MVP)
 
 **Versão:** 0.5 · **Data:** 04/12/2026 · **Status:** MVP + conversa aberta + Coach v4 + Fase 2 (thread do dia, histórico por dia, contexto com consentimento v3, parser SMALL_TALK/ACK) + DeepSeek live no proxy (eval pendente) + ADR 0074 + **ADR 0078 (leitura ampliada, consentimento v4; F1a de domínio implementada)**
-**Visão base:** `docs/VISAO_PRODUTO_IA_COACH_CORRIDA.md` · **Fonte verdade:** código + `SPORTS_SCIENCE.md`
+**Visão base:** `docs/archive/VISAO_PRODUTO_IA_COACH_CORRIDA.md` · **Fonte verdade:** código + `SPORTS_SCIENCE.md`
 **MVP decidido:** 3.1 explicar semana + 3.2 revisão semana anterior + 3.3 replanejar imprevisto
 
 ## 1. Decisões travadas no questionário (18/11/2026)
@@ -192,4 +192,4 @@ treino, carga, pace e plano.
   prompt e ViewModel) e F1c (consentimento v4, card, oferta e toggle de análise
   automática) em 04–05/12/2026; F1d (eval 29/30 válidos + 1 fallback seguro,
   validação no S24 e `dayOffset` de hoje/ontem) em 05/12/2026. Próxima fatia:
-  F2 (Como aplicar o treino). Plano em `docs/PLANO_COACH_LEITURA_AMPLIADA.md`.
+  F2 (Como aplicar o treino). Plano em `docs/archive/PLANO_COACH_LEITURA_AMPLIADA.md`.

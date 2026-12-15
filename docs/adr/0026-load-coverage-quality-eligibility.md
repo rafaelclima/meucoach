@@ -226,11 +226,11 @@ Para iniciantes, a elegibilidade conquistada é o meio-termo entre “nunca” e
 
 ## 11. Referências
 
-- `docs/PRD_COACH_CORRIDA.md` §6 (FR-004, FR-005), §2.1 (BUG-03, BUG-04), §2.3 (N-04, N-07)
-- `docs/REVISAO_E_DIRECIONAMENTO_PRODUTO.md` §5.D4, §7.4, §7.9
+- `docs/archive/PRD_COACH_CORRIDA.md` §6 (FR-004, FR-005), §2.1 (BUG-03, BUG-04), §2.3 (N-04, N-07)
+- `docs/archive/REVISAO_E_DIRECIONAMENTO_PRODUTO.md` §5.D4, §7.4, §7.9
 - `docs/SPORTS_SCIENCE.md` §6.3, §8.3, §8.4
 - `docs/adr/0010-availability-hard-cap-progression.md`
 - `docs/adr/0022-deterministic-time-and-week.md`
 - `docs/adr/0023-weekly-plan-vs-daily-prescription.md`
 - `docs/adr/0024-completion-evidence.md`
-- `docs/PLANO_TECNICO_CICLO_1.md` §6.2 e §7
+- `docs/archive/PLANO_TECNICO_CICLO_1.md` §6.2 e §7

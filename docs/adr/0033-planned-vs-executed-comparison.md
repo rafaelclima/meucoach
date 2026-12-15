@@ -111,7 +111,7 @@ por splits e o card semanal da FR-011.
 
 ## 8. Referências
 
-- `docs/PRD_COACH_CORRIDA.md` §6 (FR-010, FR-011) e §8 (BL-019/BL-020)
+- `docs/archive/PRD_COACH_CORRIDA.md` §6 (FR-010, FR-011) e §8 (BL-019/BL-020)
 - `docs/SPORTS_SCIENCE.md` §14 (`R-FEEDBACK-01`)
 - `docs/COMMUNICATION.md` §6.12
 - `docs/adr/0023-weekly-plan-vs-daily-prescription.md`

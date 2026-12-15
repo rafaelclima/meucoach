@@ -13,7 +13,7 @@ rollout em C4-49.
 **Relacionados:** ADR 0022 (tempo), ADR 0023 (plano × prescrição), ADR 0028
 (replanejamento), ADR 0031 (fingerprint), ADR 0044 (qualidade), ADR 0045 (longão),
 ADR 0046 (carga), ADR 0047 (catálogo).
-**PRD:** `docs/PRD_TREINO_REAL.md` FR-409, FR-413, §11.5 (Q-10).
+**PRD:** `docs/archive/PRD_TREINO_REAL.md` FR-409, FR-413, §11.5 (Q-10).
 **Decisão do usuário 0:** 16/11/2026.
 
 ---
@@ -265,6 +265,6 @@ versão. O `PlanReplanner` inclui a versão no `inputsHash` e na revisão.
 
 ## 9. Referências
 
-- `docs/PRD_TREINO_REAL.md` FR-409/FR-413, §11.5 (Q-10).
+- `docs/archive/PRD_TREINO_REAL.md` FR-409/FR-413, §11.5 (Q-10).
 - ADR 0022, 0023, 0028, 0031, 0044, 0045, 0046, 0047.
 - `docs/ARCHITECTURE.md`, `docs/DATA_MODEL.md`, `docs/TESTING.md`.

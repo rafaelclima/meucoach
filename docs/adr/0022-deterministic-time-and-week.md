@@ -184,9 +184,9 @@ Uma dependência injetável + fluxo de dia resolve o problema na raiz e torna os
 
 ## 10. Referências
 
-- `docs/PRD_COACH_CORRIDA.md` §7 (NFR-001, NFR-005) e §6 (FR-001, FR-009)
+- `docs/archive/PRD_COACH_CORRIDA.md` §7 (NFR-001, NFR-005) e §6 (FR-001, FR-009)
 - `docs/ARCHITECTURE.md` §3, §6 e §7
 - `docs/DATA_MODEL.md` §5 (timezone e dia local)
 - `docs/adr/0004-deterministic-engine.md`
 - `docs/adr/0023-weekly-plan-vs-daily-prescription.md`
-- `docs/PLANO_TECNICO_CICLO_1.md` §6.1 e §7
+- `docs/archive/PLANO_TECNICO_CICLO_1.md` §6.1 e §7

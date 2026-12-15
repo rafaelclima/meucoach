@@ -11,7 +11,7 @@ ciência e sem dependência nova.
 (plano, prescrição, evidência e comparação), ADR 0029 (nutrição),
 ADR 0051 (proxy stateless), ADR 0056/0057/0063/0074 (input livre,
 respostas de sessão, conversa aberta e contexto), ADR 0073 (DeepSeek).
-**Plano técnico:** `docs/PLANO_COACH_LEITURA_AMPLIADA.md`.
+**Plano técnico:** `docs/archive/PLANO_COACH_LEITURA_AMPLIADA.md`.
 
 ---
 
@@ -315,7 +315,7 @@ Cada fatia termina com testes, gates do AGENTS.md e atualização de
 
 ## 7. Referências
 
-- `docs/PLANO_COACH_LEITURA_AMPLIADA.md` — plano da F1.
+- `docs/archive/PLANO_COACH_LEITURA_AMPLIADA.md` — plano da F1.
 - `docs/PRD_IA_COACH.md` — contrato e decisões do Coach.
 - `docs/PRD_COACH_CHAT.md` — UX da conversa.
 - `docs/SPORTS_SCIENCE.md` — regras e evidências que o motor emite.

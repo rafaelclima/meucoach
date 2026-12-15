@@ -9,7 +9,7 @@
 ADR 0025 (exclusão e época de dados), ADR 0029 (hidratação/nutrição),
 ADR 0051 (proxy stateless), ADR 0052 (memória v19), ADR 0054 (timeline v20),
 ADR 0055 (tabela única v21), `docs/PRD_COACH_CHAT.md` §6.4/§9.
-**PRD:** `docs/PRD_COACH_CHAT.md` §6.4 (composer pós-MVP) + `docs/HANDOFF_POS_CHAT_TURNS.md` §4 item 1.
+**PRD:** `docs/PRD_COACH_CHAT.md` §6.4 (composer pós-MVP).
 
 ---
 

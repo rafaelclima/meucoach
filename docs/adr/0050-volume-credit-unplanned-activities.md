@@ -7,7 +7,7 @@
 `SessionCompletionRules`, `TodayViewModel`/`ImportService` (reparo).
 **Relacionados:** ADR 0024 (evidência), ADR 0038 (progressão), ADR 0041
 (mesociclo), ADR 0042 (graduação), ADR 0044 (qualidade), ADR 0046 (carga).
-**PRD:** `docs/PRD_TREINO_REAL.md` FR-404, FR-408, §11.5 (Q-03, Q-09).
+**PRD:** `docs/archive/PRD_TREINO_REAL.md` FR-404, FR-408, §11.5 (Q-03, Q-09).
 **Decisão do usuário 0:** 16/11/2026.
 
 ---
@@ -248,7 +248,7 @@ data class StrongRun(
 
 ## 9. Referências
 
-- `docs/PRD_TREINO_REAL.md` FR-404/FR-408, §11.5 (Q-03, Q-09).
+- `docs/archive/PRD_TREINO_REAL.md` FR-404/FR-408, §11.5 (Q-03, Q-09).
 - `docs/SPORTS_SCIENCE.md` §8.3, §8.11, §8.12.
 - ADR 0024, 0038, 0041, 0042, 0044, 0046.
 - `EV-SEILER-2010`, `EV-PFITZINGER-2008`, `EV-DANIELS-2014`.

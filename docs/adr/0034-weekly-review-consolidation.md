@@ -122,7 +122,7 @@ o card, os dois estados vazios, a ausência de `R-`/`EV-` e a fonte 200%;
 
 ## 8. Referências
 
-- `docs/PRD_COACH_CORRIDA.md` §6 (FR-011) e §8 (BL-020)
+- `docs/archive/PRD_COACH_CORRIDA.md` §6 (FR-011) e §8 (BL-020)
 - `docs/SPORTS_SCIENCE.md` §14 (`R-REVIEW-01`, `R-READY-03`, `R-READY-04`, `R-SAFE-01`, `R-PLAN-06`)
 - `docs/adr/0024-completion-evidence.md`
 - `docs/adr/0026-load-coverage-quality-eligibility.md`

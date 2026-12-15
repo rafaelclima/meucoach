@@ -275,7 +275,7 @@ A primeira versão do mapa usava raster do `tile.openstreetmap.org` em 720×1280
 
 ## 9. Story v2 — Fase A: área segura, câmera e film look (03/11/2026)
 
-A proposta completa está em `docs/STORY_V2.md`. A Fase A entrega a camada visual, sem tocar no motor:
+A proposta completa está em `docs/archive/STORY_V2.md`. A Fase A entrega a camada visual, sem tocar no motor:
 
 - **Área segura:** `StoryLayout` concentra a geometria do frame 9:16 e reserva 13% no topo e 13% na base para a UI do Instagram (≈250 px em 1080×1920). O antigo rodapé com logo ficou dentro dessa área; agora o logo vai para o topo, a atribuição OSM ganha um fundo próprio acima da base e o frame final assina “Seu treino, com contexto.” dentro do card.
 - **Rota e card:** a moldura da rota passou a reservar espaço para o push da câmera (`StoryMotion.MAX_CAMERA_SCALE`), então a linha não invade mais o cabeçalho. O card termina em 84% da altura; a rota pode deslizar por baixo do painel opaco.
@@ -306,7 +306,7 @@ Ao avaliar um tilt nativo (pitch real de 40–55°, "tipo Strava"), verificamos 
 - O snapshotter **não expõe `Projection`, `getMapAsync` nem `getMap()`**; só `addImage`, `getLayer`, `getSource`, `setObserver` e `Options.withPixelRatio`.
 - Sem projeção, o `StoryFrameRenderer` não consegue posicionar a rota animada sobre um snapshot inclinado com a mesma matriz da câmera.
 
-Consequência: tilt nativo exige (a) portar a matemática de câmera do MapLibre para Kotlin puro, validando no aparelho, ou (b) assar a rota no próprio snapshot (`GeoJSON`/`line-gradient`) e revelar por keyframes. Ambas ficam registradas em `docs/STORY_V2.md` §14 como spike separado; a decisão atual mantém o tilt por homografia. Nenhuma coordenada muda de lugar: o snapshot continua local e a única chamada de rede segue sendo o download de tiles.
+Consequência: tilt nativo exige (a) portar a matemática de câmera do MapLibre para Kotlin puro, validando no aparelho, ou (b) assar a rota no próprio snapshot (`GeoJSON`/`line-gradient`) e revelar por keyframes. Ambas ficam registradas em `docs/archive/STORY_V2.md` §14 como spike separado; a decisão atual mantém o tilt por homografia. Nenhuma coordenada muda de lugar: o snapshot continua local e a única chamada de rede segue sendo o download de tiles.
 
 ## Addendum — 2026-11-04: estilo Terreno (hillshade) e atribuição
 

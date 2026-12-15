@@ -179,7 +179,7 @@ Estas metas continuam como objetivo de produto, mas **não são medidas** hoje: 
 
 ## 10. Decisões aprovadas do MVP (06/11/2026)
 
-Estas decisões complementam o escopo acima e orientam o primeiro ciclo. O detalhamento técnico está em `docs/PLANO_TECNICO_CICLO_1.md`.
+Estas decisões complementam o escopo acima e orientam o primeiro ciclo. O detalhamento técnico está em `docs/archive/PLANO_TECNICO_CICLO_1.md`.
 
 | Tema | Decisão aprovada |
 |---|---|

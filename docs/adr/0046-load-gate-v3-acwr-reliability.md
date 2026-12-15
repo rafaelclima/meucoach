@@ -6,7 +6,7 @@
 `DailyPrescriptionEngine`, `WeeklyPlanGenerator`, `WorkoutRecommender`, `VolumeProgression`.
 **Relacionados:** ADR 0026 (cobertura de carga), ADR 0038 (progressão), ADR 0039
 (sRPE), ADR 0044 (qualidade), ADR 0048 (dados).
-**PRD:** `docs/PRD_TREINO_REAL.md` FR-405, §11.5 (Q-06).
+**PRD:** `docs/archive/PRD_TREINO_REAL.md` FR-405, §11.5 (Q-06).
 **Decisão do usuário 0:** 16/11/2026.
 
 ---
@@ -251,7 +251,7 @@ verde; adicionar o caso verde + 1,4 (mantém) e verde + 1,6 (rebaixa).
 
 ## 9. Referências
 
-- `docs/PRD_TREINO_REAL.md` FR-405, §11.5 (Q-06).
+- `docs/archive/PRD_TREINO_REAL.md` FR-405, §11.5 (Q-06).
 - `docs/SPORTS_SCIENCE.md` §6.1, §6.3, §7.2, §8.3.
 - ADR 0026, 0038, 0039, 0044.
 - `EV-GABBETT-2016`, `EV-IMPELLIZZERI-2020`, `EV-FOSTER-2001`.

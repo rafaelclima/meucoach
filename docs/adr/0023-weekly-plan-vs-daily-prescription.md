@@ -228,12 +228,12 @@ Persistir a prescrição é o custo necessário para:
 
 ## 10. Referências
 
-- `docs/PRD_COACH_CORRIDA.md` §6 (FR-001, FR-010), §7 (NFR-001), §2.1 (BUG-01)
-- `docs/REVISAO_E_DIRECIONAMENTO_PRODUTO.md` §5.D3, §6.1–6.6, §7.5
+- `docs/archive/PRD_COACH_CORRIDA.md` §6 (FR-001, FR-010), §7 (NFR-001), §2.1 (BUG-01)
+- `docs/archive/REVISAO_E_DIRECIONAMENTO_PRODUTO.md` §5.D3, §6.1–6.6, §7.5
 - `docs/SPORTS_SCIENCE.md` §8.7–8.9
 - `docs/adr/0010-availability-hard-cap-progression.md`
 - `docs/adr/0013-manual-session-swap.md`
 - `docs/adr/0022-deterministic-time-and-week.md`
 - `docs/adr/0024-completion-evidence.md`
 - `docs/adr/0026-load-coverage-quality-eligibility.md`
-- `docs/PLANO_TECNICO_CICLO_1.md` §6.3 e §7
+- `docs/archive/PLANO_TECNICO_CICLO_1.md` §6.3 e §7

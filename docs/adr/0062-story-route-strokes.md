@@ -3,7 +3,7 @@
 **Status:** Aceito e implementado em 24/11/2026 (validação visual no aparelho pendente)
 **Data:** 2026-11-24
 **Responsável:** usuário 0 (decisão de produto) e implementação
-**Documentos de origem:** [`ADR 0015`](0015-story-video-map.md), [`ADR 0040`](0040-story-v3-recipe-and-map.md), [`ADR 0058`](0058-art-png-route.md), [`ADR 0060`](0060-art-png-9x16-layout.md), [`ADR 0061`](0061-art-photo-studio.md), `docs/DESIGN_SYSTEM.md`, `docs/PRD_ARTE_PNG_ROTA.md`
+**Documentos de origem:** [`ADR 0015`](0015-story-video-map.md), [`ADR 0040`](0040-story-v3-recipe-and-map.md), [`ADR 0058`](0058-art-png-route.md), [`ADR 0060`](0060-art-png-9x16-layout.md), [`ADR 0061`](0061-art-photo-studio.md), `docs/DESIGN_SYSTEM.md`, `docs/archive/PRD_ARTE_PNG_ROTA.md`
 
 ---
 

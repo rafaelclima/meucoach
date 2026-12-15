@@ -8,7 +8,7 @@
 descoberta do Coach e acesso posterior ao guia.
 
 **Fonte operacional atual:** código em `app/src/main/`; este documento substitui
-`docs/TUTORIAL_V2.md` como guia vigente para a próxima evolução.
+`docs/archive/TUTORIAL_V2.md` como guia vigente para a próxima evolução.
 
 > Esta é uma especificação de produto e implementação, não um relato de funcionalidades
 > já entregues. As recomendações abaixo não autorizam mudanças no motor de treino,
@@ -847,7 +847,7 @@ atividade real do usuário.
 
 ### Documento histórico
 
-`docs/TUTORIAL_V2.md` registra a proposta e implementação de novembro de 2026. Ele
+`docs/archive/TUTORIAL_V2.md` registra a proposta e implementação de novembro de 2026. Ele
 é útil como histórico visual, mas possui status/fases e algumas descrições que já
 não refletem o código atual. Use este guia como especificação vigente e consulte
 `docs/ROADMAP.md` para o que estiver efetivamente implementado.

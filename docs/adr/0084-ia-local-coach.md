@@ -11,7 +11,7 @@ por padrão — modelo instalado + switch → aparelho; sem modelo → proxy/det
 nesta decisão (migração 26→27 só no L3, aditiva e testada).
 **Relacionados:** ADR 0002 (local-first), ADR 0004 (motor determinístico), ADR 0051 (proxy stateless),
 ADR 0073 (DeepSeek/upstream), ADR 0078 (leitura ampliada + `factsUsed`), ADR 0081 (aplicar treino),
-`docs/PRD_IA_LOCAL.md` v0.2, `docs/AUDITORIA_IA_LOCAL.md` (veredito: aprovado com ressalvas).
+`docs/PRD_IA_LOCAL.md` v0.2, `docs/archive/AUDITORIA_IA_LOCAL.md` (veredito: aprovado com ressalvas).
 **Decisão do usuário 0 (08/12/2026):** alvo é **qualquer Android moderno**; objetivo é IA local para
 não pagar token por usuário, começando pelo **probe do Gemini Nano/AICore no S24 Ultra**.
 
@@ -276,7 +276,7 @@ dependência de debug; nenhum dado real no diff; fallback determinístico valida
   RNF-01 reavaliado: runtime arm64 20.429.992 B; CPU-only 17.014.584 B; R8
   reduziu o APK total mas crashou no JNI do LiteRT e foi revertido. A flag
   continua default off; acessibilidade segue adiada.
-- Auditoria: `docs/AUDITORIA_IA_LOCAL.md` — C-01..C-45 com fonte/data de acesso; T1–T10 mitigadas;
+- Auditoria: `docs/archive/AUDITORIA_IA_LOCAL.md` — C-01..C-45 com fonte/data de acesso; T1–T10 mitigadas;
   S-claims sem fonte primária removidas da decisão.
 - Fontes primárias (acesso 09/12/2026): ML Kit GenAI + Prompt get-started + Structured Output;
   LiteRT-LM Android + overview (benchmarks S24U/S25U/S26U) + releases 0.20.1; `gallery`,

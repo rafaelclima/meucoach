@@ -124,8 +124,8 @@ do usuário 0 concluída em 11/11/2026 (ver §5).
 
 ## 8. Referências
 
-- `docs/PRD_COACH_CORRIDA.md` §BUG-06 e §FR-006
-- `docs/REVISAO_E_DIRECIONAMENTO_PRODUTO.md` (partição honestidade × algoritmo)
+- `docs/archive/PRD_COACH_CORRIDA.md` §BUG-06 e §FR-006
+- `docs/archive/REVISAO_E_DIRECIONAMENTO_PRODUTO.md` (partição honestidade × algoritmo)
 - `docs/SPORTS_SCIENCE.md` §4.2/§4.3 e §14 (`R-CAL-02`)
 - Friel, *Total Heart Rate Training* (2006/2018): LTHR por esforço de 30 min
 - Daniels, *Daniels' Running Formula* (2014): equações VO2/%VO2max e fração de limiar

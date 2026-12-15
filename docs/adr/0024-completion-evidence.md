@@ -214,13 +214,13 @@ Separar adesão de execução comprovada impede que uma declaração de baixa co
 
 ## 10. Referências
 
-- `docs/PRD_COACH_CORRIDA.md` §6 (FR-002, FR-003), §2.1 (BUG-02), §3 (N-10)
-- `docs/REVISAO_E_DIRECIONAMENTO_PRODUTO.md` §5.D2, §6.2–6.6, §7.6
+- `docs/archive/PRD_COACH_CORRIDA.md` §6 (FR-002, FR-003), §2.1 (BUG-02), §3 (N-10)
+- `docs/archive/REVISAO_E_DIRECIONAMENTO_PRODUTO.md` §5.D2, §6.2–6.6, §7.6
 - `docs/SPORTS_SCIENCE.md` §7 e §8 (recuperação, doença, descanso)
 - `docs/adr/0022-deterministic-time-and-week.md`
 - `docs/adr/0023-weekly-plan-vs-daily-prescription.md`
 - `docs/adr/0025-deletion-retention-reset.md`
-- `docs/PLANO_TECNICO_CICLO_1.md` §6.4 e §7
+- `docs/archive/PLANO_TECNICO_CICLO_1.md` §6.4 e §7
 
 ## 11. Status da implementação (06/11/2026)
 

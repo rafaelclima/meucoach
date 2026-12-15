@@ -9,8 +9,8 @@ Coach de corrida pessoal, **local-first** e baseado em evidências.
 | Item | Estado |
 |---|---|
 | Planejamento de produto, ciência, dados e design | Concluído em 27/10/2026 |
-| Fundação técnica | `check` verde, 1.532 testes, parsers FIT/TCX/GPX/CSV, dedup, Room v17 (perfil/check-in/métricas/planos/revisões versionadas com fingerprint/T4/prescrições/execuções/eventos de prova/origem da conclusão/proveniência), Health Connect, decisão única do dia com `TodayDecision`, plano semanal com progressão de volume a partir do realizado (+6% com guardrails e disponibilidade como teto, FR-004/N-07, ADR 0038), taper/progressão/deload com qualidade coerente na duração e no taper (N-03, `weekly-plan-v4`), replanejamento versionado e sugerido do futuro da semana com aceitar/recusar/suprimir, selo e diff (R-01/R-02/R-03), Hoje com evidência de conclusão e resumo do treino feito, guarda diária de iniciante (C3-01A), fingerprint de planejamento e T4 (C3-01B), avaliação ao salvar Perfil/Calibração com card no Perfil (C3-02), briefing determinístico da prescrição com sheet acessível no Hoje (C3-03/04), dicas educativas de hidratação e alimentação (C3-G2/F4, ADR 0029), evento de prova completo no Perfil/Hoje/Plano, notificação de prova e taper por data (C3-05), auto-conclusão da prova por corrida compatível com auditoria/undo e referência aritmética da meta (pace/faixa/passagens, C3-06), recuperação pós-prova com janela por distância e sugestão de revisão (C3-07, ADR 0037), comparação descritiva planejado × executado no detalhe da atividade com treino livre sem alvo (FR-010, ADR 0033), revisão semanal determinística no domínio e no card de Tendências (FR-011, ADR 0034), histórico de prontidão e check-ins, tendências, importação real com oferta reativa de vínculo e correção de registro manual, detalhe com zonas, onboarding, calibração, carga/PMC, explicabilidade, story de treino, backup/lixeira/reset com época, goldens e screenshots com gráficos Vico síncronos e gate sem flake (12/11/2026), e importação com job sempre terminal, retry só para falha transitória e reconciliação de jobs interrompidos (BUG-11, 12/11/2026), e meta de prova sem data que declara a ausência de redução de volume no Perfil e no plano, com `R-PLAN-11` (BUG-08, 12/11/2026) |
-| Fase atual | **Fase 1 — Coach** (em andamento; ciclo 1 concluído) |
+| Fundação técnica | `check` verde; parsers FIT/TCX/GPX/CSV, dedup, Room v28, Health Connect, decisão única do dia, plano semanal e prescrição versionados, replanejamento com diff/undo, prova e recuperação, Coach IA (nuvem e local), Story/Arte e fase Começo (ADR 0087, Fase A). Detalhes no [ROADMAP](docs/ROADMAP.md) e no [PROGRESS](docs/PROGRESS.md). |
+| Fase atual | **Fase 1 — Coach** (em andamento; ciclos 1–4 concluídos; piloto do Começo pendente) |
 | App | Android nativo — Kotlin + Jetpack Compose + Material 3 |
 | Backend | Fase 2 — Kotlin/Ktor + PostgreSQL + Dokploy |
 | Dados diários | Health Connect (sono já validado) + check-in + CSV |
@@ -33,7 +33,7 @@ Coach de corrida pessoal, **local-first** e baseado em evidências.
 - Room 2.8.5 · Hilt 2.60.1 · DataStore 1.3.0 · WorkManager 2.12.0
 - Health Connect 1.1.0 · Vico 3.3.1
 - Testes: JUnit 4.13.2 · AssertJ 3.27.7 · Robolectric 4.17 · Roborazzi 1.77.0 · Compose UI Test
-- Qualidade: Spotless 8.10.4 · Kover 0.9.9 (gate em `core:domain` + parser FIT); Detekt planejado (T-02)
+- Qualidade: Spotless 8.10.4 · Detekt 1.23.8 · Kover 0.9.9 (gate em `core:domain` + parser FIT)
 
 Versões ficam em `gradle/libs.versions.toml`. Consulte a documentação oficial via Context7 antes de atualizar APIs.
 
@@ -82,7 +82,7 @@ Com duas máquinas de desenvolvimento, use o **mesmo debug keystore** nas duas p
 ├── core/
 │   ├── model/               # tipos puros (distância, pace, FC, atividade, execução)
 │   ├── domain/              # motores: zonas, carga, prontidão, prescrição, parsers
-│   ├── data/                # Room v17, repositórios, import, Health Connect, época
+│   ├── data/                # Room v28, repositórios, import, Health Connect, época
 │   └── designsystem/        # tokens, tema, componentes, gráficos
 ├── docs/                    # produto, arquitetura, ciência, design, testes, roadmap
 ├── design/tokens/           # tokens DTCG
@@ -106,9 +106,12 @@ Com duas máquinas de desenvolvimento, use o **mesmo debug keystore** nas duas p
 - [Testes](docs/TESTING.md)
 - [Roadmap](docs/ROADMAP.md)
 - [Runbook](docs/RUNBOOK.md)
+- [Privacidade](docs/PRIVACY.md)
+- [Piloto do Começo](docs/PILOTO_COMECO.md)
 - [Decisões (ADRs)](docs/DECISIONS.md)
 - [Instruções para agentes](AGENTS.md)
 - [Diário de progresso](docs/PROGRESS.md)
+- [Arquivo histórico](docs/archive/README.md)
 
 ## Dados privados
 

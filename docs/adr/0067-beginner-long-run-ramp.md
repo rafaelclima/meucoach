@@ -6,7 +6,7 @@
 longão no input do gerador, `PlanDecision`/rationale, `SPORTS_SCIENCE.md` §8.5/§8.8/§14.
 **Relacionados:** ADR 0038 (progressão), ADR 0045 (longão), ADR 0048 (versões/upgrade),
 ADR 0050 (volume real), ADRs 0066/0068/0069 (Fatia 0).
-**PRD:** `docs/PRD_CORRECOES_AUDITORIA_2026-11.md` — D4, NOVO-SCI-02, §5 (Fatia 0), §6.5.
+**PRD:** `docs/archive/PRD_CORRECOES_AUDITORIA_2026-11.md` — D4, NOVO-SCI-02, §5 (Fatia 0), §6.5.
 
 ---
 

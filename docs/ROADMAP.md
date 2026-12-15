@@ -243,7 +243,7 @@
 - [x] Carga (CTL/ATL/TSB), km por dia e última atividade do banco.
 - [x] Ações de concluir/pular sessão com motivo persistido.
 - [x] Notificações locais de check-in e treino com deep link.
-- [x] Iniciar (prévia de cronômetro) e trocar treino (com guardrails); sessão guiada persistente constava no ciclo 3 e foi proposta para o ciclo 2, ainda sem aprovação (`docs/PLANO_CICLO_2_GUIADO_E_REPLANEJAMENTO.md` v0.2).
+- [x] Iniciar (prévia de cronômetro) e trocar treino (com guardrails); sessão guiada persistente constava no ciclo 3 e foi proposta para o ciclo 2, ainda sem aprovação (`docs/archive/PLANO_CICLO_2_GUIADO_E_REPLANEJAMENTO.md` v0.2).
 - [x] Histórico de conclusão do plano em Tendências (8 semanas, sem streak).
 - [x] Cards compactos: prontidão em duas linhas por sinal e plano sem pill de tipo redundante.
 - [x] Plano em uma linha por sessão, rationale recolhível e carga vazia sem zeros.
@@ -403,7 +403,7 @@ Fluxo completo com dados reais; 4 semanas de uso; ajuste de pesos e paces.
 - [x] Auditoria de utilidade no aparelho: parser estrito, legado JSON oculto, histórico sem duplicação, explicação compacta, “Desativar” neutro e lixeira discreta.
 - [x] F3-bolhas (20/11/2026): `CoachBubbles` puro (≤140, palavra inteira, pergunta final), explicação/revisão em bolhas, “Ver números” para review/progresso, observações sempre no anexo, fallback sem duplicação, header “motor no comando”, chips com end-padding, histórico sem “Conversa” duplicada e composer de uma linha. 131 testes do Coach + gates verdes.
 - [x] Coach v2 estilo WhatsApp (20/11/2026): feed sem os três cartões grandes, anexo compacto do dia, travas só quando existem, replan via quick replies (card removido), explicação recolhida em 3 bolhas + “Ver detalhes”, retrovisor sob demanda (revisão/evolução no feed, histórico em sheet) e sem avatares repetidos. 133 testes do Coach verdes.
-- [x] Coach v3 (20/11/2026, validada no aparelho via adb): ecos deduplicados, chip “Retrovisor” rolando até o prompt, fade suavizado e acentos da IA após redeploy. Spec em `docs/HANDOFF_COACH_V3.md`.
+- [x] Coach v3 (20/11/2026, validada no aparelho via adb): ecos deduplicados, chip “Retrovisor” rolando até o prompt, fade suavizado e acentos da IA após redeploy. Spec registrada no histórico do Git (handoff Coach v3).
 - [x] Coach v4 — abertura mínima e IA sob demanda (01/12/2026): abertura determinística com nome + check-in + plano do dia, anexo compacto (título + duração + motivo + CTA), `explain`/`review` só ao pedir, zero chamadas de IA no primeiro paint, remoção das linhas de sistema de check-in/treino/importação, status honesto no header e varredura de “15 s”/“motor”/“tudo certo”; testes de abertura, anexo e zero chamadas verdes. Próxima fase: DeepSeek + thread do dia.
 - [x] Upstream DeepSeek (01/12/2026): cadeia DeepSeek → Go → OpenRouter, `deepseek-flash` com thinking desligado por padrão, política por kind (`ASK_COACHING` promovível por env), telemetria de tokens/custo, alerta mensal não bloqueante, `/health` com upstreams e ADR 0073; 7 testes novos do proxy verdes ([ADR 0073](adr/0073-deepseek-coach-upstream.md)).
 - [x] Fase 2 — conversa do dia + contexto (01/12/2026, ADR 0074): thread de hoje (`YOU`+`ANSWER`, ascendente) + "Conversas anteriores" por dia + `recentTurns` (4 do dia) no DeepSeek/OpenRouter + consentimento v3 + `SMALL_TALK`/`ACK` locais e follow-up ("e amanhã?"); teste dos 3 turnos + reabertura verdes.
@@ -514,7 +514,7 @@ correspondem ao consentimento atual.
 ## Ciclo 1 — Correções críticas (concluído em 06/11/2026)
 
 **Status:** concluído — C1-01 a C1-06 implementados e documentados.
-**Plano técnico:** [`docs/PLANO_TECNICO_CICLO_1.md`](PLANO_TECNICO_CICLO_1.md) · **ADRs:** 0022–0026.
+**Plano técnico:** [`docs/archive/PLANO_TECNICO_CICLO_1.md`](archive/PLANO_TECNICO_CICLO_1.md) · **ADRs:** 0022–0026.
 
 | Ordem | ID | Iniciativa | Depende de | Gate | Status |
 |---|---|---|---|---|---|
@@ -535,7 +535,7 @@ correspondem ao consentimento atual.
 
 ### Ciclo 2 — proposta auditada; R-01, R-02 e R-03 implementados (08/11/2026)
 
-**Plano:** [`docs/PLANO_CICLO_2_GUIADO_E_REPLANEJAMENTO.md`](PLANO_CICLO_2_GUIADO_E_REPLANEJAMENTO.md) v0.7. A auditoria técnica foi incorporada; decisões do replanejamento foram registradas. R-01 foi implementado em `core:domain`, R-02 em `core:data` (schema v13) e R-03 no app/UI. O [ADR 0028](adr/0028-versioned-plan-replanning.md) foi extraído e aceito; o ADR 0027 segue proposto e a sessão guiada (G) não foi iniciada.
+**Plano:** [`docs/archive/PLANO_CICLO_2_GUIADO_E_REPLANEJAMENTO.md`](archive/PLANO_CICLO_2_GUIADO_E_REPLANEJAMENTO.md) v0.7. A auditoria técnica foi incorporada; decisões do replanejamento foram registradas. R-01 foi implementado em `core:domain`, R-02 em `core:data` (schema v13) e R-03 no app/UI. O [ADR 0028](adr/0028-versioned-plan-replanning.md) foi extraído e aceito; o ADR 0027 segue proposto e a sessão guiada (G) não foi iniciada.
 
 | Etapa proposta | Escopo | Gate antes de implementar | Estado |
 |---|---|---|---|
@@ -576,7 +576,7 @@ acima (replanejamento R-01..R-03 e sessão guiada G, outro trabalho).
 
 ### Ciclo 4 — Treino real (PRD v1.1 + ADRs 0044–0050) — concluído em 18/11/2026
 
-**Status:** concluído — S0 a S17.1, C4-01 a C4-61 (65 tasks, incluindo C4-61 de copy). **Docs:** [`docs/PRD_TREINO_REAL.md`](PRD_TREINO_REAL.md) v1.1, ADRs 0044–0050 implementados, checklist em [`docs/CICLO_4_TREINO_REAL.md`](CICLO_4_TREINO_REAL.md).
+**Status:** concluído — S0 a S17.1, C4-01 a C4-61 (65 tasks, incluindo C4-61 de copy). **Docs:** [`docs/archive/PRD_TREINO_REAL.md`](archive/PRD_TREINO_REAL.md) v1.1, ADRs 0044–0050 implementados, checklist em [`docs/archive/CICLO_4_TREINO_REAL.md`](archive/CICLO_4_TREINO_REAL.md).
 **Gates de fechamento:** 2.310 testes (1099 domain / 963 app / 208 data / 40 model), 0 falhas; `check -x :app:testDebugUnitTest`, `assembleDebug`, `koverVerify` e `spotlessCheck` verdes; app verde com `--rerun-tasks --no-parallel` (flakes conhecidos abaixo).
 
 | Entrega | Estado |
@@ -596,9 +596,9 @@ acima (replanejamento R-01..R-03 e sessão guiada G, outro trabalho).
 
 ### Ciclo 3 — C3-01A/B, C3-02, C3-03/04, C3-05, C3-06 e C3-G2 implementados; C3-G1 detalhado (11/11/2026)
 
-**Documentos:** [`docs/PRD_ADAPTACAO_E_BRIEFING_v0.2.md`](PRD_ADAPTACAO_E_BRIEFING_v0.2.md),
-[`docs/RELATORIO_ALTERACOES_PRD_CICLO_3_v0.2.md`](RELATORIO_ALTERACOES_PRD_CICLO_3_v0.2.md),
-[`PLANO_TECNICO_CICLO_3_C3-06.md`](PLANO_TECNICO_CICLO_3_C3-06.md),
+**Documentos:** [`docs/archive/PRD_ADAPTACAO_E_BRIEFING_v0.2.md`](archive/PRD_ADAPTACAO_E_BRIEFING_v0.2.md),
+[`docs/archive/RELATORIO_ALTERACOES_PRD_CICLO_3_v0.2.md`](archive/RELATORIO_ALTERACOES_PRD_CICLO_3_v0.2.md),
+[`PLANO_TECNICO_CICLO_3_C3-06.md`](archive/PLANO_TECNICO_CICLO_3_C3-06.md),
 [ADR 0029](adr/0029-f4-hydration-nutrition-copy.md),
 [ADR 0030](adr/0030-race-event-and-weekly-taper.md),
 [ADR 0031](adr/0031-profile-planning-fingerprint.md) e
@@ -611,7 +611,7 @@ acima (replanejamento R-01..R-03 e sessão guiada G, outro trabalho).
 | **C3-01B** | Fingerprint/T4, migração e aceite atômico | **Implementado em 10/11/2026**; schema 14, T4 e compare-and-apply testados |
 | **C3-02** | Avaliação ao salvar Perfil/Calibração e UI da sugestão | **Implementado em 10/11/2026**; card no Perfil e resultado consumido uma vez |
 | **C3-03/04** | Briefing genérico a partir da prescrição e sheet acessível no Hoje | **Implementado em 10/11/2026**; fidelidade, determinismo, RPE sem calibração, downgrade, `DONE`/`CLOSED` sem briefing, goldens e estados de UI testados |
-| **C3-G1** | Contrato Room/migração, `TodayDecision`, vínculo com atividade, taper por data, adesão e testes do evento | **Desenho técnico concluído em 10/11/2026** em [`PLANO_TECNICO_CICLO_3_EVENTO.md`](PLANO_TECNICO_CICLO_3_EVENTO.md); nenhum código/migração implementado |
+| **C3-G1** | Contrato Room/migração, `TodayDecision`, vínculo com atividade, taper por data, adesão e testes do evento | **Desenho técnico concluído em 10/11/2026** em [`PLANO_TECNICO_CICLO_3_EVENTO.md`](archive/PLANO_TECNICO_CICLO_3_EVENTO.md); nenhum código/migração implementado |
 | **C3-05** | Implementação do evento de prova e taper 2A, sem `WorkoutType.RACE` | **Concluído em 10/11/2026:** modelo/domínio, `TodayDecision`, Room 15, repositório, taper/cutoff, adesão, troca, `GetTodayDecision`, notificação e UI de Perfil/Hoje/Plano com goldens |
 | **C3-G2** | Revisão de fontes/copy de F4 | **Concluído e implementado em 10/11/2026:** ADR 0029 aceito (fontes ACSM 2007/NATA 2017/Thomas 2016 revisadas; `EV-NATA-2017` corrige a citação do PRD), copy aprovada em `COMMUNICATION.md` §6.10 e seções de hidratação/alimentação no sheet de briefing com testes de regressão e goldens |
 | **C3-06** | Auto-conclusão da prova e referência da meta (pace/faixa/passagens) | **Concluído em 11/11/2026:** ADR 0032, regra 90–110% com uma única candidata, `completionSource`/Room 16, undo com recusa persistida, referência aritmética no Perfil/Hoje, testes de domínio/dados/app/UI e goldens de prova atualizados |
@@ -658,7 +658,7 @@ comparação por splits seguem pendentes.
 ### FR-013 — Carga subjetiva (sRPE): concluído (13/11/2026)
 
 Decisões D1–D9 **aprovadas pelo usuário 0** em 13/11/2026
-([`docs/PLANO_FR013_SRPE_CARGA_SUBJETIVA.md`](PLANO_FR013_SRPE_CARGA_SUBJETIVA.md));
+([`docs/archive/PLANO_FR013_SRPE_CARGA_SUBJETIVA.md`](archive/PLANO_FR013_SRPE_CARGA_SUBJETIVA.md));
 [ADR 0039](adr/0039-load-from-subjective-srpe.md) registra a decisão.
 
 **Fatia 1 — motor (concluída):** `LoadMetric.SRPE` como 3º nível
@@ -684,7 +684,7 @@ Sem migração.
 
 ### N-06 — Esteira: modalidade declarada, inclinação e calibração modal (backlog, aguardando auditoria)
 
-**Status:** registrado em 11/12/2026 a partir de `docs/AUDITORIA_ESTEIRA.md`; auditoria independente concluída no mesmo dia (APROVADO COM RESSALVAS, correções na v0.2) e **ADR 0085 aceito em 11/12/2026** (`docs/adr/0085-treadmill-modality.md`). **F1–F4 implementadas em 11/12/2026** e verificadas no S24U em 13/12/2026 (modalidade/rota, card, recordes por modalidade, comparação e IA local); F5 (`ExerciseSession` do Health Connect) segue no ciclo 2, junto de N-05/FR-007.
+**Status:** registrado em 11/12/2026 a partir de `docs/archive/AUDITORIA_ESTEIRA.md`; auditoria independente concluída no mesmo dia (APROVADO COM RESSALVAS, correções na v0.2) e **ADR 0085 aceito em 11/12/2026** (`docs/adr/0085-treadmill-modality.md`). **F1–F4 implementadas em 11/12/2026** e verificadas no S24U em 13/12/2026 (modalidade/rota, card, recordes por modalidade, comparação e IA local); F5 (`ExerciseSession` do Health Connect) segue no ciclo 2, junto de N-05/FR-007.
 
 - A auditoria mapeou: sem campo de inclinação no modelo e sem NGP no motor (doc §6.2 promete), dica de qualidade ambígua (5–10% e 1% na mesma frase), sem declaração/correção de modalidade pós-import, dedup quebrando com sport divergente entre formatos e equivalência esteira≡rua implícita em calibração/PRs/prova.
 - Fatias propostas na auditoria: F0 decisão de ciência (regra de equivalência em `SPORTS_SCIENCE.md`), F1 modelo com proveniência/inclinação, F2 parsers+dedup, F3 UI de declaração/correção, F4 domínio (carga/calibração/comparação/PRs), F5 `ExerciseSession` do Health Connect (junto de N-05/FR-007).
@@ -733,7 +733,7 @@ prescrição.
 - P2-05 Mapa interativo (MapLibre/OSM) se necessário.
 - P2-06 Release APK assinado + GitHub Releases.
 - P2-07 Open-Meteo (clima) como contexto ambiental (ADR 0079; plano em
-  `docs/PLANO_P2_07_CLIMA.md`; **A1+A2 em 04/12/2026, A3–A8 em 05/12/2026**):
+  `docs/archive/PLANO_P2_07_CLIMA.md`; **A1+A2 em 04/12/2026, A3–A8 em 05/12/2026**):
   - **P2-07a:** catálogo de cidades/coordenadas, `weather_snapshots` (Room v24),
     cliente Open-Meteo, repositório cache-first (TTL 3/6/24 h), opt-in em
     Dados/privacidade, card do Hoje (loading/available/stale/unavailable,
@@ -770,10 +770,10 @@ A fase **não** é um bloco único: Story e LLM já têm fatias entregues; Zepp,
 
 ### P3-05 · Story de treino ao ar livre (protótipo)
 
-**Proposta de evolução:** `docs/STORY_V2.md` — “O Veredito”. Fases A (área segura, câmera, film look, 30 fps e capa), B (veredito por km, rota por zona) e câmera v2 (zoom por card + pitch/yaw) concluídas em 03/11/2026; fase C (áudio/morph) pendente.
+**Proposta de evolução:** `docs/archive/STORY_V2.md` — “O Veredito”. Fases A (área segura, câmera, film look, 30 fps e capa), B (veredito por km, rota por zona) e câmera v2 (zoom por card + pitch/yaw) concluídas em 03/11/2026; fase C (áudio/morph) pendente.
 
 **Story V3 — Sprint A fechado; Sprint B iniciado em 13/11/2026:** plano em
-`docs/STORY_V3_PLANO_DE_ACAO.md` e decisão em `docs/adr/0040-story-v3-recipe-and-map.md`.
+`docs/archive/STORY_V3_PLANO_DE_ACAO.md` e decisão em `docs/adr/0040-story-v3-recipe-and-map.md`.
 Concluído: D0.1 (ADR 0040), D0.2 (correção do ADR 0015), D0.3 (banners de
 decisão), VIS-01 (safe area de Reels 13/22/5,5, card 62–78%, atribuição no
 canto inferior esquerdo), ENC-01 (BT.709/SDR/limited, H.264 High/4.1 condicional e 16 Mbps
@@ -805,9 +805,9 @@ medição de memória no aparelho (ENC-08) e DEV-07/QA-06.
 - [x] Frame final (3 s) com as três essenciais (`distância`, `ritmo médio`, `tempo total`), até 2 extras e branding `MeuCoach` (`ADR-0015`, entrega 1; `ADR-0040` §2.1).
 - [x] `BoundingBox` geográfico no `StoryPlan` para o mapa (`ADR-0015`).
 - [x] Validar mapa, alinhamento e exportação em aparelho real (`ADR-0015`; S24 Ultra, 13/11/2026).
-- [x] Story v2 — Fase A: área segura do Instagram, câmera com zoom/rotação, film look, 30 fps e capa PNG (`docs/STORY_V2.md`).
+- [x] Story v2 — Fase A: área segura do Instagram, câmera com zoom/rotação, film look, 30 fps e capa PNG (`docs/archive/STORY_V2.md`).
 - [x] Story v2 — Fase B: rota colorida por zona e veredito do coach por km.
-- [x] Story v2 — câmera v2: flyover com follow do corredor, zoom por card, rotação pela direção da rota e pitch/yaw via homografia no mapa e na rota (`docs/STORY_V2.md` §12).
+- [x] Story v2 — câmera v2: flyover com follow do corredor, zoom por card, rotação pela direção da rota e pitch/yaw via homografia no mapa e na rota (`docs/archive/STORY_V2.md` §12).
 - [x] Logo `MeuCoach` no rodapé do story (asset recortado em `core:designsystem`, prévia e vídeo).
 - [ ] Refinar a logo com prompt estruturado (`resposta 3`).
 - [x] Story V3 — D0.1: ADR 0040 com receita, métricas, mapa, safe area e encode.
@@ -902,7 +902,7 @@ Antes de implementar qualquer linha de código ou decidir arquitetura, faremos u
 
 **Status:** concluída em 22/11/2026 (F2–F8 implementadas; spike de alpha e validação básica no aparelho feitos; ajustes finos de layout ficam para a spec visual final). Remediação da auditoria UI/UX em 23/11/2026 (P0–P2) e ADR 0060 (9:16 + layout + prévia fixa) implementados em 23/11/2026; validação no aparelho pendente.
 
-Documentos: [`PRD_ARTE_PNG_ROTA.md`](PRD_ARTE_PNG_ROTA.md), [`ADR 0058`](adr/0058-art-png-route.md) e [`AUDITORIA_ARTE_PNG_UI_UX.md`](AUDITORIA_ARTE_PNG_UI_UX.md).
+Documentos: [`PRD_ARTE_PNG_ROTA.md`](archive/PRD_ARTE_PNG_ROTA.md), [`ADR 0058`](adr/0058-art-png-route.md) e [`AUDITORIA_ARTE_PNG_UI_UX.md`](archive/AUDITORIA_ARTE_PNG_UI_UX.md).
 
 - [x] F1 — bugfix `localDate` no plano do Studio + regressão (22/11/2026).
 - [ ] F0 — spikes: **alpha no Instagram: validado 22/11/2026, alpha preservado**; fontes (`hasGlyph`/`tnum`/700 medidos em Robolectric; no aparelho pendente) e preview 540/debounce (F5); spec visual 4:5/1:1 pendente.
@@ -926,7 +926,7 @@ Documentos: [`PRD_ARTE_PNG_ROTA.md`](PRD_ARTE_PNG_ROTA.md), [`ADR 0058`](adr/005
 
 **Status:** F0–F8 concluídas em 24/11/2026. Validação física/memória no aparelho pendente com o usuário 0.
 
-Documentos: [`PRD_ARTE_FOTO_EDITOR.md`](PRD_ARTE_FOTO_EDITOR.md) v0.3, [`ADR 0061`](adr/0061-art-photo-studio.md), [`ADR 0058`](adr/0058-art-png-route.md) e [`ADR 0060`](adr/0060-art-png-9x16-layout.md).
+Documentos: [`PRD_ARTE_FOTO_EDITOR.md`](archive/PRD_ARTE_FOTO_EDITOR.md) v0.3, [`ADR 0061`](adr/0061-art-photo-studio.md), [`ADR 0058`](adr/0058-art-png-route.md) e [`ADR 0060`](adr/0060-art-png-9x16-layout.md).
 
 - [x] F0 — PRD v0.3 + ADR 0061 + spec de layout/ownership/crop/scrim/9:16 (23/11/2026).
 - [x] F1 — domínio: `ArtPhotoCrop.resolve`, `ArtLayoutSpec`, `ArtPlanFingerprint`, validações e key com fingerprint (23/11/2026; 1.311 testes de domínio, Kover 96,77% de linhas, `assembleDebug`/`spotlessCheck`/detekt verdes).
@@ -1017,7 +1017,7 @@ Itens levantados na verificação visual de 03/11/2026. Não bloqueiam o MVP e f
 **Status:** decisão tomada em 27/11/2026; F1 (gate) concluída em 27/11/2026,
 F2–F9 concluídas; Ciclo 5 encerrado.
 
-A auditoria completa de UX Writing (`docs/AUDITORIA_UX_WRITING_2026-11.md`)
+A auditoria completa de UX Writing (`docs/archive/AUDITORIA_UX_WRITING_2026-11.md`)
 encontrou 39 linhas críticas e 80 de melhoria em todo texto visível. O jargão não
 nasce na UI — nasce no motor: `rationale`, `detail` e `unlockHint` são produced
 pelo motor e exibidos no card do dia e no sheet “Por que este treino?”. Por
@@ -1108,7 +1108,7 @@ desejada, e o produto inteiro fala do mesmo jeito, sem camada de tradução.
 
 Decisões: `docs/adr/0071-content-vocabulary-and-voice.md`. Vocabulário
 canônico: `docs/GLOSSARY.md`. Lista de trabalho com arquivo e linha:
-`docs/AUDITORIA_UX_WRITING_2026-11.md`.
+`docs/archive/AUDITORIA_UX_WRITING_2026-11.md`.
 
 **Fora de escopo desta fase:** nenhuma regra fisiológica, limiar, alvo, volume
 ou critério de qualidade muda. Nenhuma migração de schema: o texto já

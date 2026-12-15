@@ -5,7 +5,7 @@
 - **Status:** proposta reconciliada; **nenhuma mudança de código foi feita**
 - **Commit analisado:** `788d6344` (`feat(plano): UI e cancelamento da antecipação para hoje (ADR 0086 F3)`)
 - **Árvore de trabalho:** `README.md` e `install.sh` tinham modificações não commitadas no momento da v1.0; elas **não** foram analisadas nem alteradas. Em 14/12/2026 essas modificações foram commitadas em `3b078636` (só `README.md`/`install.sh`/`docs/PROGRESS.md`; nenhum símbolo de F-01..F-12 muda). Ver DOC-02 reconciliado abaixo.
-- **Reconciliação:** incorpora `docs/AUDITORIA_ANALISE_INICIANTE_SEM_VESTIVEL.md` com as correções de `docs/REAUDITORIA_AUDITORIA_ANALISE_INICIANTE_SEM_VESTIVEL.md` (F-04/F-05 reescritos, escada §8.2 recomputada, F-12 com fonte vigente, F-09 com 38 dp/âncora, split MODERATE/LIMITED substituído por exceção explícita proposta ao §3, formatura 25 min contínuos, semana 0 fora das 12). O que não mudou continua valendo; onde a reconciliação corrige, o bloco "Reconciliação 14/12/2026" diz o que era e o que passa a valer.
+- **Reconciliação:** incorpora `docs/archive/AUDITORIA_ANALISE_INICIANTE_SEM_VESTIVEL.md` com as correções de `docs/archive/REAUDITORIA_AUDITORIA_ANALISE_INICIANTE_SEM_VESTIVEL.md` (F-04/F-05 reescritos, escada §8.2 recomputada, F-12 com fonte vigente, F-09 com 38 dp/âncora, split MODERATE/LIMITED substituído por exceção explícita proposta ao §3, formatura 25 min contínuos, semana 0 fora das 12). O que não mudou continua valendo; onde a reconciliação corrige, o bloco "Reconciliação 14/12/2026" diz o que era e o que passa a valer.
 - **Autor:** agente de análise (DeepSeek V4.1 Flash) em OpenCode.
 - **Adendo 14/12/2026 (§4.2, E-14..E-16, R-15):** sub-perfil "corre com celular + app genérico" (ex. Strava). Achados F-13..F-15 auditáveis no mesmo padrão. Veredito: o arquivo genérico atual basta para o piloto; leitura de `ExerciseSession` fica para o F7/pós-piloto. **Nenhuma mudança na Fase A do ADR 0087.**
 - **Escopo:** usuário sem relógio/vestível que está começando a correr; produto, motor, dados, UX, ciência e roadmap.
@@ -286,7 +286,7 @@ Se existir um `WorkoutStructure` de caminhada-corrida no caminho padrão do inic
 - `docs/SPORTS_SCIENCE.md:81-89` — tabela dos tiers e o protocolo do TT de 30 min.
 - `docs/PRODUCT.md:69` — “não há player guiado” no MVP.
 - `docs/PRODUCT.md:98` — player guiado do Tier C fora do MVP.
-- `docs/AUDITORIA_GERAL_2026-11.md:720` — sugestão de implementar o TT guiado **ou** rebaixar a promessa no PRODUCT.md.
+- `docs/archive/AUDITORIA_GERAL_2026-11.md:720` — sugestão de implementar o TT guiado **ou** rebaixar a promessa no PRODUCT.md.
 
 **Impacto.** O app pode convidar o irmão a um esforço máximo antes de ele ter base. O teste é opcional, mas a UI/rota de calibração precisa de um gate de estágio.
 
@@ -935,7 +935,7 @@ Se o auditor for implementar algo, os gates completos do `AGENTS.md` se aplicam:
 
 ## Apêndice C — Prompt para auditoria independente
 
-O prompt completo está no arquivo `docs/PROMPT_AUDITORIA_INICIANTE_SEM_VESTIVEL.md`; abaixo está a versão resumida, para referência rápida.
+O prompt completo usado na auditoria está preservado no histórico do Git (`docs/PROMPT_AUDITORIA_INICIANTE_SEM_VESTIVEL.md` até a limpeza de 15/12/2026); abaixo está a versão resumida, para referência rápida.
 
 ```text
 Você é um auditor independente e cético do MeuCoach. Sua tarefa é confrontar a análise em
@@ -954,7 +954,7 @@ ACESSO
 - Você tem o mesmo acesso da sessão que produziu a análise: shell, leitura de arquivos,
   busca, web e Context7.
 - Não altere código. Se o modo permitir, grave apenas o relatório de auditoria em
-  docs/AUDITORIA_ANALISE_INICIANTE_SEM_VESTIVEL.md.
+  docs/archive/AUDITORIA_ANALISE_INICIANTE_SEM_VESTIVEL.md.
 - Não use dados reais de saúde. Não rode comandos destrutivos.
 - Use `git show 788d6344:...` quando precisar do estado exato do commit.
 

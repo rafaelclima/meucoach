@@ -259,13 +259,13 @@ Sugerir em vez de executar alinha o app ao padrão já aceito na oferta de impor
 
 ## 11. Referências
 
-- `docs/PLANO_CICLO_2_GUIADO_E_REPLANEJAMENTO.md` §4 e §5
+- `docs/archive/PLANO_CICLO_2_GUIADO_E_REPLANEJAMENTO.md` §4 e §5
 - `docs/adr/0023-weekly-plan-vs-daily-prescription.md` (§3, §3.6)
 - `docs/adr/0024-completion-evidence.md` (`PLAN_REPLACED`)
 - `docs/adr/0013-manual-session-swap.md` (troca de sessões)
-- `docs/PRD_COACH_CORRIDA.md` §6 (FR-011), §8 (BL-020)
+- `docs/archive/PRD_COACH_CORRIDA.md` §6 (FR-011), §8 (BL-020)
 - `docs/SPORTS_SCIENCE.md` §8.8 (plano semanal conservador e replanejamento)
-- `docs/PLANO_TECNICO_CICLO_1.md` §6.3 (C1-03)
+- `docs/archive/PLANO_TECNICO_CICLO_1.md` §6.3 (C1-03)
 
 ## 12. Addendum 19/11/2026 — longão já concluído suprime o segundo (bug do "Ajustar a semana")
 

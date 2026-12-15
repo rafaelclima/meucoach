@@ -353,7 +353,7 @@ taper/descarga não aparece quando o piso de 25 min impediu a redução.
 ### 6.15 Varredura de UX Writing (27/11/2026)
 
 A varredura completa de todo texto visível (UI, motor, `strings.xml`,
-notificações) está em `docs/AUDITORIA_UX_WRITING_2026-11.md`: 45 itens críticos e
+notificações) está em `docs/archive/AUDITORIA_UX_WRITING_2026-11.md`: 45 itens críticos e
 57 melhorias, com arquivo e linha. As decisões estão no ADR 0071
 (`docs/adr/0071-content-vocabulary-and-voice.md`) e o catálogo canônico em
 `docs/GLOSSARY.md`.

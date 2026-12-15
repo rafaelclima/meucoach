@@ -9,7 +9,7 @@ o motor determinístico **não** muda.
 ADR 0030 (autoridade do dia), ADR 0048 (schema/upgrade), ADR 0064 (lembrete fiel),
 ADR 0070 (horário habitual), ADR 0071 (vocabulário), ADR 0078 (Coach read-only),
 ADR 0029 (hidratação), ADR 0074 (consentimento).
-**Plano técnico:** `docs/PLANO_P2_07_CLIMA.md`.
+**Plano técnico:** `docs/archive/PLANO_P2_07_CLIMA.md`.
 
 ---
 
@@ -386,6 +386,6 @@ WBGT nem prescrição fisiológica individual.
 - Open-Meteo. Weather Forecast API. https://open-meteo.com/en/docs
 - Open-Meteo. Terms & Privacy. https://open-meteo.com/en/terms
 - `docs/SPORTS_SCIENCE.md` §8.9, §13, §16.4.
-- `docs/PRD_COACH_CORRIDA.md` FR-017 / BL-031.
+- `docs/archive/PRD_COACH_CORRIDA.md` FR-017 / BL-031.
 - `docs/ROADMAP.md` P2-07.
-- `docs/PLANO_P2_07_CLIMA.md`.
+- `docs/archive/PLANO_P2_07_CLIMA.md`.

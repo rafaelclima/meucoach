@@ -12,7 +12,7 @@
 > o mapa de enums → rótulos e a voz por contexto. Este arquivo é o catálogo que
 > o ADR referencia.
 >
-> **Inventário dos textos atuais:** `docs/AUDITORIA_UX_WRITING_2026-11.md`.
+> **Inventário dos textos atuais:** `docs/archive/AUDITORIA_UX_WRITING_2026-11.md`.
 > **Histórico de copy por módulo:** `docs/COMMUNICATION.md`.
 
 ---

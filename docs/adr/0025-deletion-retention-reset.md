@@ -222,11 +222,11 @@ Não apagar o Health Connect é deliberado: o app não é dono desses registros.
 
 ## 10. Referências
 
-- `docs/PRD_COACH_CORRIDA.md` §6 (FR-009), §7 (NFR-002, NFR-003), §2.1 (SEC-01, SEC-02)
-- `docs/REVISAO_E_DIRECIONAMENTO_PRODUTO.md` §5.D6, §6.4, §7.7
+- `docs/archive/PRD_COACH_CORRIDA.md` §6 (FR-009), §7 (NFR-002, NFR-003), §2.1 (SEC-01, SEC-02)
+- `docs/archive/REVISAO_E_DIRECIONAMENTO_PRODUTO.md` §5.D6, §6.4, §7.7
 - `docs/DATA_MODEL.md` §1 (soft delete) e §9 (exportação)
 - `docs/adr/0002-local-first.md`
 - `docs/adr/0006-no-sqlcipher.md`
 - `docs/adr/0022-deterministic-time-and-week.md`
 - `docs/adr/0024-completion-evidence.md`
-- `docs/PLANO_TECNICO_CICLO_1.md` §6.5 e §7
+- `docs/archive/PLANO_TECNICO_CICLO_1.md` §6.5 e §7

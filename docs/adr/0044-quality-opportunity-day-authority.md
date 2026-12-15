@@ -7,7 +7,7 @@
 ADR 0024 (evidência de conclusão), ADR 0026 (cobertura de carga), ADR 0028 (replanejamento),
 ADR 0038 (progressão de volume), ADR 0041 (mesociclo), ADR 0042 (graduação),
 ADR 0043 (periodização), ADR 0046 (carga v3), ADR 0049 (prontidão/check-in).
-**PRD:** `docs/PRD_TREINO_REAL.md` FR-401, FR-406, FR-409, §11.5 (Q-01, Q-02, Q-12).
+**PRD:** `docs/archive/PRD_TREINO_REAL.md` FR-401, FR-406, FR-409, §11.5 (Q-01, Q-02, Q-12).
 **Decisão do usuário 0:** 16/11/2026.
 
 ---
@@ -309,7 +309,7 @@ Testes de propriedade:
 
 ## 9. Referências
 
-- `docs/PRD_TREINO_REAL.md` FR-401/FR-406/FR-409, §11.5.
+- `docs/archive/PRD_TREINO_REAL.md` FR-401/FR-406/FR-409, §11.5.
 - `docs/SPORTS_SCIENCE.md` §7.3, §8.4, §8.7, §8.8.
 - ADR 0023, 0024, 0026, 0028, 0038, 0041, 0042, 0043.
 - `EV-SEILER-2010`, `EV-DANIELS-2014`, `EV-FOSTER-2001`.

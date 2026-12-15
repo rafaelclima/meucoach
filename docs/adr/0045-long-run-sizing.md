@@ -6,7 +6,7 @@
 **Relacionados:** ADR 0010 (teto de disponibilidade), ADR 0011 (deload), ADR 0038
 (progressão), ADR 0041 (mesociclo), ADR 0043 (periodização), ADR 0044 (qualidade),
 ADR 0048 (schema/decisão).
-**PRD:** `docs/PRD_TREINO_REAL.md` FR-402, §11.5 (Q-04).
+**PRD:** `docs/archive/PRD_TREINO_REAL.md` FR-402, §11.5 (Q-04).
 **Decisão do usuário 0:** 16/11/2026.
 
 ---
@@ -259,7 +259,7 @@ Atualizar o teste legado `builds a conservative beginner week` de 30 para 45
 
 ## 9. Referências
 
-- `docs/PRD_TREINO_REAL.md` FR-402, §11.5 (Q-04).
+- `docs/archive/PRD_TREINO_REAL.md` FR-402, §11.5 (Q-04).
 - `docs/SPORTS_SCIENCE.md` §8.5, §8.8.
 - ADR 0010, 0011, 0038, 0041, 0043, 0044.
 - `EV-PFITZINGER-2008`, `EV-DANIELS-2014`.

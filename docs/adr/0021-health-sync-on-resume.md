@@ -147,7 +147,7 @@ suspend fun syncNow(): HealthSyncResult // manual
 ## 5. Implementação
 
 O plano detalhado (store, serviço, coordenador, UI, testes e aceite) está em
-[`docs/HEALTH_TOP_LEVEL_PLAN.md`](../HEALTH_TOP_LEVEL_PLAN.md), Fase 2.
+[`docs/archive/HEALTH_TOP_LEVEL_PLAN.md`](../archive/HEALTH_TOP_LEVEL_PLAN.md), Fase 2.
 
 ## 6. Referências
 

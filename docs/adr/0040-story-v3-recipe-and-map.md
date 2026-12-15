@@ -3,8 +3,8 @@
 **Status:** aceito — Sprint A avançou em 13/11/2026 (D0.1, VIS-01, ENC-01, VIS-02 parcial, DOM-01 e DOM-02..DOM-07; renderer consumindo `StoryRenderSpec`); Etapa 1 segue com Story Studio, prévia de 3 frames e receita completa no worker
 **Data:** 2026-11-13
 **Responsável:** usuário 0 (decisões de produto) e implementação
-**Documentos de origem:** [`STORY_V3_PLANO_DE_ACAO.md`](../STORY_V3_PLANO_DE_ACAO.md) e
-[`STORY_V3_ANALISE_E_DIRECIONAMENTO.md`](../STORY_V3_ANALISE_E_DIRECIONAMENTO.md)
+**Documentos de origem:** [`STORY_V3_PLANO_DE_ACAO.md`](../archive/STORY_V3_PLANO_DE_ACAO.md) e
+[`STORY_V3_ANALISE_E_DIRECIONAMENTO.md`](../archive/STORY_V3_ANALISE_E_DIRECIONAMENTO.md)
 
 ---
 
@@ -225,8 +225,8 @@ trilha de áudio, nenhum GPS e nenhum dado real de saúde no diff.
 
 ## 6. Referências
 
-- `docs/STORY_V3_PLANO_DE_ACAO.md` §1, §3, §4, §11.
-- `docs/STORY_V3_ANALISE_E_DIRECIONAMENTO.md` §2, §5–§8.
+- `docs/archive/STORY_V3_PLANO_DE_ACAO.md` §1, §3, §4, §11.
+- `docs/archive/STORY_V3_ANALISE_E_DIRECIONAMENTO.md` §2, §5–§8.
 - `docs/adr/0015-story-video-map.md` — mapa, snapshot e atribuição.
 - `docs/adr/0018-story-export-background.md` — export em segundo plano.
 - `docs/adr/0019-story-camera-projection.md` — câmera e projeção.
