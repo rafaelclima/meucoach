@@ -227,6 +227,42 @@ class TodayScreenshotTest {
     }
 
     @Test
+    fun todayTreadmillHeatOffDark() {
+        capture(
+            darkTheme = true,
+            file = "src/test/screenshots/today-treadmill-heat-off-dark.png",
+            weather = weatherForecast(),
+            treadmillHeatOverrideAvailable = true,
+            scrollTo = "Correr na esteira hoje",
+        )
+    }
+
+    @Test
+    fun todayTreadmillHeatOnLight() {
+        capture(
+            darkTheme = false,
+            file = "src/test/screenshots/today-treadmill-heat-on-light.png",
+            weather = weatherForecast(),
+            treadmillHeatOverrideAvailable = true,
+            treadmillHeatOverride = true,
+            scrollTo = "Correr na esteira hoje",
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-xxhdpi")
+    fun todayTreadmillHeatOffNarrow200Dark() {
+        capture(
+            darkTheme = true,
+            file = "src/test/screenshots/today-treadmill-heat-off-narrow-200-dark.png",
+            weather = weatherForecast(),
+            treadmillHeatOverrideAvailable = true,
+            scrollTo = "Correr na esteira hoje",
+            fontScale = 2f,
+        )
+    }
+
+    @Test
     fun todayNextWeekDark() {
         capture(
             darkTheme = true,
@@ -291,6 +327,8 @@ class TodayScreenshotTest {
         scrollToIndex: Int? = null,
         fontScale: Float = 1f,
         weather: TodayWeatherUi? = null,
+        treadmillHeatOverrideAvailable: Boolean = false,
+        treadmillHeatOverride: Boolean = false,
     ) {
         val today = LocalDate.of(2026, 10, 30)
         val baseState = todayState(
@@ -334,6 +372,8 @@ class TodayScreenshotTest {
             weekPrescriptions = weekPrescriptions,
             weather = weather,
             cityLabel = if (weather != null) "Natal" else raced.cityLabel,
+            treadmillHeatOverrideAvailable = treadmillHeatOverrideAvailable,
+            treadmillHeatOverride = treadmillHeatOverride,
         )
         compose.setContent {
             val density = LocalDensity.current

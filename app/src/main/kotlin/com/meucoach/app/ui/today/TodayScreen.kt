@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -42,6 +43,8 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -316,9 +319,6 @@ fun TodayScreen(
                 item {
                     TodayWeatherCard(
                         weather = weather,
-                        heatOverrideAvailable = state.treadmillHeatOverrideAvailable,
-                        heatOverridden = state.treadmillHeatOverride,
-                        onTreadmillOverride = onTreadmillHeatOverride,
                         onHourlyClick = { weatherHourlyOpen = true },
                     )
                 }
@@ -402,6 +402,11 @@ fun TodayScreen(
                         onWhyClick = { openExplanation(ExplanationSource.WORKOUT) },
                         onBriefingClick = { briefingOpen = true },
                         onActivityClick = onActivityClick,
+                        heatOverrideAvailable = state.treadmillHeatOverrideAvailable,
+                        heatOverridden = state.treadmillHeatOverride,
+                        heatForecastHourLabel = (state.weather as? TodayWeatherUi.Forecast)
+                            ?.targetHourLabel,
+                        onTreadmillOverride = onTreadmillHeatOverride,
                     )
                 }
             }
@@ -763,18 +768,11 @@ private fun Greeting(state: TodayUiState, onProfileClick: () -> Unit) {
 /**
  * Compact weather context (ADR 0079). It is context only: no number is shown
  * when the forecast is missing, and the card never changes the day's decision.
- * When a hot forecast would slow the pace and the athlete has treadmill access,
- * the explicit day override lives next to the attribution, outside the merged
- * card semantics so TalkBack can focus it.
+ * The treadmill day override lives in the workout card, next to the targets it
+ * changes, so this card stays purely informational.
  */
 @Composable
-private fun TodayWeatherCard(
-    weather: TodayWeatherUi,
-    heatOverrideAvailable: Boolean = false,
-    heatOverridden: Boolean = false,
-    onTreadmillOverride: (Boolean) -> Unit = {},
-    onHourlyClick: () -> Unit = {},
-) {
+private fun TodayWeatherCard(weather: TodayWeatherUi, onHourlyClick: () -> Unit = {}) {
     val colors = McTheme.colors
     Column {
         McCard(
@@ -837,27 +835,6 @@ private fun TodayWeatherCard(
                     }
                 }
             }
-        }
-        if (heatOverrideAvailable) {
-            if (heatOverridden) {
-                Text(
-                    text = "Ajuste de calor não aplicado: esteira escolhida.",
-                    style = McTextStyles.caption,
-                    color = colors.textSecondary,
-                    modifier = Modifier
-                        .padding(top = 6.dp)
-                        .testTag("today-heat-override-active"),
-                )
-            }
-            McTextButton(
-                text = if (heatOverridden) "Voltar para rua" else "Vou correr na esteira",
-                onClick = { onTreadmillOverride(!heatOverridden) },
-                trailingArrow = false,
-                contentColor = colors.textSecondary,
-                modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .testTag("today-heat-override"),
-            )
         }
     }
 }
@@ -1053,6 +1030,10 @@ private fun NextWorkoutCard(
     onWhyClick: () -> Unit,
     onBriefingClick: () -> Unit,
     onActivityClick: (String) -> Unit,
+    heatOverrideAvailable: Boolean = false,
+    heatOverridden: Boolean = false,
+    heatForecastHourLabel: String? = null,
+    onTreadmillOverride: (Boolean) -> Unit = {},
 ) {
     val colors = McTheme.colors
     val done = session?.status == SessionStatus.DONE
@@ -1075,7 +1056,7 @@ private fun NextWorkoutCard(
         else -> null
     }
     val zone = workout.zone.takeUnless { it.isBlank() || it == "—" }
-    McCard {
+    McCard(modifier = Modifier.testTag("today-workout-card")) {
         Text(text = "TREINO DE HOJE", style = McTextStyles.overline, color = colors.textTertiary)
         recovery?.let { info ->
             Spacer(modifier = Modifier.height(8.dp))
@@ -1299,6 +1280,15 @@ private fun NextWorkoutCard(
                 )
             }
         }
+        if (heatOverrideAvailable && !done && !closed) {
+            Spacer(modifier = Modifier.height(12.dp))
+            McDivider()
+            TreadmillHeatToggle(
+                checked = heatOverridden,
+                forecastHourLabel = heatForecastHourLabel,
+                onCheckedChange = onTreadmillOverride,
+            )
+        }
         if (done) {
             execution?.activityId?.let { activityId ->
                 Spacer(modifier = Modifier.height(4.dp))
@@ -1337,6 +1327,68 @@ private fun NextWorkoutCard(
             )
         }
     }
+}
+
+/**
+ * Day-level treadmill choice next to the targets it changes. The switch has
+ * explicit on/off state and explains, on first appearance, why it exists and
+ * what stays true (the check-in keeps its authority).
+ */
+@Composable
+private fun TreadmillHeatToggle(checked: Boolean, forecastHourLabel: String?, onCheckedChange: (Boolean) -> Unit) {
+    val colors = McTheme.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .toggleable(
+                value = checked,
+                role = Role.Switch,
+                onValueChange = onCheckedChange,
+            )
+            .semantics(mergeDescendants = true) {}
+            .testTag("today-treadmill-toggle")
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "Correr na esteira hoje",
+                style = MaterialTheme.typography.titleSmall,
+                color = colors.textPrimary,
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = treadmillHeatHelperCopy(checked, forecastHourLabel),
+                style = McTextStyles.caption,
+                color = colors.textSecondary,
+                modifier = Modifier.testTag("today-treadmill-helper"),
+            )
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        Switch(
+            checked = checked,
+            onCheckedChange = null,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = colors.onAccent,
+                checkedTrackColor = colors.accent,
+                uncheckedThumbColor = colors.textTertiary,
+                uncheckedTrackColor = colors.surfaceInset,
+            ),
+        )
+    }
+}
+
+internal fun treadmillHeatHelperCopy(checked: Boolean, forecastHourLabel: String?): String = if (checked) {
+    "Ajuste de calor da previsão não aplicado ao treino de hoje. Seu check-in continua valendo."
+} else {
+    val timing = forecastHourLabel
+        ?.takeIf { it.isNotBlank() }
+        ?.let { " às $it" }
+        .orEmpty()
+    "Calor previsto$timing: o ajuste de calor será aplicado ao treino de hoje. " +
+        "Ative se for correr na esteira."
 }
 
 /**

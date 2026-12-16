@@ -1,6 +1,29 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 15/12/2026 (movimento manual `R-PLAN-13` preservado em calibração e replanejamentos; limpeza do repositório e correção do card fantasma de upgrade congelado)
+**Atualizado:** 16/12/2026 (UX-HOJE-21: override de esteira vira switch contextual no card “Treino de hoje”, fora do card de clima)
+
+## Sessão 2026-12-16 — UX-HOJE-21: override de esteira contextual no card do treino
+
+**Objetivo:** tirar o “Vou correr na esteira” solto no topo da Hoje (sem contexto, afordância de texto e antes do treino) e transformá-lo em um controle explícito junto dos alvos que altera, mantendo a decisão do ADR 0080.
+
+### Concluído
+
+- **Card de clima só contexto:** `TodayWeatherCard` perdeu `heatOverrideAvailable`/`heatOverridden`/`onTreadmillOverride`; nenhum controle de treino vive mais sob o clima.
+- **Switch no card “Treino de hoje”:** novo `TreadmillHeatToggle` depois do bloco POR QUÊ, separado por `McDivider`, com `Role.Switch`, `toggleable` + semântica mesclada, alvo ≥ 48 dp e switch em lima/ink. Rótulo “Correr na esteira hoje”; legenda desligada “Calor previsto às 18h: o ajuste de calor será aplicado ao treino de hoje. Ative se for correr na esteira.” (hora vem da previsão; fallback sem hora omite “às …”); legenda ligada “Ajuste de calor da previsão não aplicado ao treino de hoje. Seu check-in continua valendo.” O card passa a expor `today-workout-card` para a regressão de ancestralidade.
+- **Estados:** o controle só aparece com `treadmillHeatOverrideAvailable` e dia não concluído/encerrado; ligado/desligado usa o mesmo callback do `TodayViewModel`, que já recalcula a prescrição sem `R-PLAN-07` da previsão e mantém o check-in como autoridade. Nenhuma mudança de domínio, schema, motor, store ou payload do Coach.
+- **Testes:** `TodayWeatherCardTest` agora fixa que o card de clima não hospeda o switch; novo `TodayTreadmillHeatToggleTest` cobre posição/ancestralidade dentro de `today-workout-card` após `today-why-open`, estado desligado/ligado, copy e callbacks, alvo de 48 dp, ocultação em dia `DONE`/`CLOSED` e fallback sem hora; `TodayScreenshotTest` ganhou 3 goldens (`today-treadmill-heat-off-dark`, `today-treadmill-heat-on-light`, `today-treadmill-heat-off-narrow-200-dark`).
+- **Docs:** `DESIGN_SYSTEM` 2.11 (§11 UX-HOJE-21), ADR 0080 (status + §2.3), `GLOSSARY`, `ARCHITECTURE` (calor previsto), `TESTING` 1.51, `ROADMAP` 1.145 e esta entrada.
+
+### Verificação
+
+- `./gradlew :app:testDebugUnitTest --tests '*TodayWeatherCardTest' --tests '*TodayTreadmillHeatToggleTest'` verde.
+- `./gradlew :app:verifyRoborazziDebug --tests '*TodayScreenshotTest'` verde (novos goldens e existentes sem drift).
+- `./gradlew check --no-parallel` verde na segunda rodada; a primeira teve timeout isolado preexistente em `TodayViewModelPersistTest > upgrades a stale stored week on opening`, que passou isolado e no `check` seguinte (mesmo flake registrado em 15/12).
+- `./gradlew :app:assembleDebug spotlessCheck --no-parallel` verde; detekt, lint e Kover verdes no `check`.
+
+### Pendente
+
+- Validação no aparelho: conferir o switch “Correr na esteira hoje” desligado/ligado, mudança dos alvos ao ligar, legenda, ocultação em dia concluído, 200% e TalkBack.
 
 ## Sessão 2026-12-15 — Movimento manual preservado em calibração e replanejamentos (`R-PLAN-13`)
 

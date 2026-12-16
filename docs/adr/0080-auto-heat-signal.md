@@ -1,6 +1,6 @@
 # ADR 0080 — Sinal automático de calor no motor
 
-**Status:** Aceito em 05/12/2026; B1–B6 implementadas (domínio `HeatSignal`/`HeatPolicy`, `DailyPrescriptionInput`, `daily-prescription-v10`, schema v25, forecast no Hoje/refresh, override de esteira, testes e docs). Resta a validação interativa no aparelho.
+**Status:** Aceito em 05/12/2026; B1–B6 implementadas (domínio `HeatSignal`/`HeatPolicy`, `DailyPrescriptionInput`, `daily-prescription-v10`, schema v25, forecast no Hoje/refresh, override de esteira, testes e docs). A UI do override foi ajustada em 16/12/2026 (UX-HOJE-21): switch explícito no card “Treino de hoje”, fora do card de clima. Resta a validação interativa no aparelho.
 **Data:** 2026-12-05
 **Escopo:** `core:domain` (sinal, política, input e motor), `core:data` (schema v25 e
 persistência da proveniência), `app` (forecast no Hoje/refresh, rationale/fonte e
@@ -56,11 +56,12 @@ ou plano. O clima não é somado duas vezes (uma como sinal e outra como carga).
 
 Se a modalidade conhecida for esteira, o ajuste outdoor não deve ser aplicado.
 Como o app não sabe a modalidade antes da corrida, o Hoje oferece um override
-explícito por data ("Vou correr na esteira") quando o perfil tem acesso e a
-previsão é `HOT` sem check-in salvo. O override suprime apenas o `FORECAST`; o
-autorreporte continua vencendo, porque é a resposta explícita do atleta. A
-escolha vive em `SharedPreferences` (`TreadmillHeatOverrideStore`), expira por
-data e é limpa no reset.
+explícito por data no card "Treino de hoje" — switch "Correr na esteira hoje",
+com contexto, estado e consequência visíveis ao lado dos alvos que muda
+(UX-HOJE-21) — quando o perfil tem acesso e a previsão é `HOT` sem check-in
+salvo. O override suprime apenas o `FORECAST`; o autorreporte continua vencendo,
+porque é a resposta explícita do atleta. A escolha vive em `SharedPreferences`
+(`TreadmillHeatOverrideStore`), expira por data e é limpa no reset.
 
 ### 2.4 Hash pela classificação
 

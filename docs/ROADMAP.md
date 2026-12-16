@@ -1,6 +1,6 @@
 # ROADMAP.md — MeuCoach
 
-**Versão:** 1.144 · **Data:** 14/12/2026 · **Mudança:** ADR 0087 Fase A do Começo — escada walk-run, onboarding/triagem, guards, calor self-report, copy de tempo total e protocolo do piloto; Fase B/piloto pendentes.
+**Versão:** 1.145 · **Data:** 16/12/2026 · **Mudança:** UX-HOJE-21 — override de esteira vira switch contextual “Correr na esteira hoje” no card “Treino de hoje”, com explicação e consequência; card de clima permanece só contexto.
 
 > Sem prazo. O critério é qualidade e confiança, não velocidade. Cada fase termina com build verde, testes e documentação atualizada.
 
@@ -258,6 +258,7 @@
 - [x] Chips com dia + tempo livre e motivo visível nos dias bloqueados, com o confronto longão × forte impedido nos dois sentidos já na seleção (UX-DIAS-02, 08/12/2026): “é hoje”, “já passou”, “dia do longão”, “ao lado do longão”, “dia do forte”, “ao lado do forte” e “máx. 2 dias” no próprio chip; validação do replanner mantida como rede de segurança. Fatia 4 concluída em 08/12/2026 (UX-DIAS-04): ação “Mudar o padrão →” no sheet fecha e abre `profile/edit/days` no passo de objetivo + dias (`initialStep = 1`, `goToStep` após o load; título “Objetivo e dias” em edição). Fatia 3 concluída em 08/12/2026 (UX-DIAS-03): respiro de 12 dp antes dos títulos, check de seleção (não só cor), títulos com `heading`, erro em 14 sp com `liveRegion` educada, prévia em delta (“+ sábado” / “sem sexta-feira”), cópia revista (“Escolha até 2 dias”, “o treino forte”, “Nada é aplicado antes de você confirmar.”) e golden 200%.
 - [x] Continuidade dos fluxos explícitos de replanejamento no Hoje (UX-REPLAN-01, 15/12/2026): “Mudar de dia”, “Ajustar dias” e “Replanejar semana” mantêm o sheet aberto em seleção → “Gerando sugestão…” → “Sugestão pronta” (revisão no mesmo sheet, sem supressão automática, com “Escolher outro dia” preservando a seleção), erro inline com seleção preservada, aceite com snackbar visível e recuperação por snackbar “Sugestão pronta. · Ver” se o sheet for fechado durante a avaliação; `explicitResultId` no `ReplanUiState` correlaciona o resultado ao pedido explícito e a nota de antecipação deixa de afirmar que hoje não muda; testes `TodayReplanFlowTest`, sheets e goldens `move-session-review-{dark,light}`.
 - [x] Congelamento de upgrade em semana movida (ADR 0083/0086, 15/12/2026): `PlanReplanner` não dispara `ENGINE_UPGRADE`/`DATA_READY` na avaliação automática quando o plano vigente tem `R-PLAN-13`; o card “Nova versão do treino disponível” deixa de reaparecer após atualização do motor em semana com treino movido, enquanto “Replanejar semana” explícito continua podendo oferecer o upgrade. Regressões em `PlanReplannerTest` e `ReplanViewModelTest`.
+- [x] Override de esteira contextual no card do treino (UX-HOJE-21, 16/12/2026): “Vou correr na esteira” solto sob o card de clima vira o switch explícito “Correr na esteira hoje” dentro de “Treino de hoje”, após o POR QUÊ, com estado ligado/desligado, alvo de 48 dp e legenda que explica a hora da previsão, a consequência e que o check-in continua valendo; some em dia concluído/encerrado e o card de clima fica só contexto. Regressões em `TodayWeatherCardTest` e `TodayTreadmillHeatToggleTest` e goldens novos; validação no aparelho pendente.
 - [x] Movimento manual preservado nos replanejamentos (ADR 0083, 15/12/2026): sessões futuras com `R-PLAN-13` mantêm o dia escolhido em mudanças de perfil/calibração e demais replanejamentos, com alvos atualizados para o perfil vigente (ex.: FC após recalibrar), `R-PLAN-13` preservado no candidato/sugestão e origem esvaziada sem novo treino quando a disponibilidade não mudou; regressão em `PlanReplannerTest`.
 - [ ] Follow-up (fora do MVP desta entrega): editor de preferência por semana futura e/ou `dayPreferencesHash` no checkpoint/plano (schema v27) se o produto pedir proveniência exata ou reoferta automática; hoje a trilha é datas + rationale + `R-PLAN-12` + intent/`inputsHash` + perfil/export.
 
@@ -746,7 +747,8 @@ prescrição.
   - **P2-07b:** B1–B6 implementadas (05/12/2026). B3 persiste a proveniência em
     `daily_prescriptions` (v25); B4 lê o forecast no Hoje/refresh com
     precedência do autorreporte, cita fonte/hora e oferece override de esteira
-    por data; B5/B6 fecham testes/docs/gates. Sem
+    por data no card do treino (switch “Correr na esteira hoje”, UX-HOJE-21,
+    16/12/2026); B5/B6 fecham testes/docs/gates. Sem
     carga/prontidão/volume/qualidade; falta a validação interativa no aparelho.
   - **P2-07c:** calibração histórica com Open-Meteo Historical e fato read-only
     no Coach; sem fator automático sem evidência.

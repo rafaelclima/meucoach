@@ -4,6 +4,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -12,7 +14,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Density
 import com.meucoach.core.designsystem.theme.McTheme
-import org.assertj.core.api.Assertions.assertThat
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -119,8 +120,7 @@ class TodayWeatherCardTest {
     }
 
     @Test
-    fun `a hot forecast offers the explicit treadmill override`() {
-        var toggled: Boolean? = null
+    fun `a hot forecast keeps the weather card free of the treadmill toggle`() {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
@@ -130,36 +130,14 @@ class TodayWeatherCardTest {
                         weather = forecast(),
                         treadmillHeatOverrideAvailable = true,
                     ),
-                    onTreadmillHeatOverride = { toggled = it },
                 )
             }
         }
 
-        compose.onNodeWithText("Vou correr na esteira").assertIsDisplayed().performClick()
-        assertThat(toggled).isTrue()
-    }
-
-    @Test
-    fun `an active treadmill override says the heat was not applied and can be undone`() {
-        var toggled: Boolean? = null
-        compose.setContent {
-            McTheme(darkTheme = true) {
-                TodayScreen(
-                    onDemoAction = {},
-                    state = demoTodayUiState(today).copy(
-                        cityLabel = "Natal",
-                        weather = forecast(),
-                        treadmillHeatOverride = true,
-                        treadmillHeatOverrideAvailable = true,
-                    ),
-                    onTreadmillHeatOverride = { toggled = it },
-                )
-            }
-        }
-
-        compose.onNodeWithText("Ajuste de calor não aplicado: esteira escolhida.").assertIsDisplayed()
-        compose.onNodeWithText("Voltar para rua").assertIsDisplayed().performClick()
-        assertThat(toggled).isFalse()
+        compose.onNode(
+            hasTestTag("today-treadmill-toggle") and
+                hasAnyAncestor(hasTestTag("today-weather-card")),
+        ).assertDoesNotExist()
     }
 
     private fun setState(weather: TodayWeatherUi) {

@@ -147,7 +147,7 @@ sem o nome canônico antes.
 | `RHR` | **FC de repouso** | Batimentos por minuto em repouso. Compare com a sua própria base. | `Saúde`, `Hoje` |
 | `WeatherHeat` | **Calor na previsão** | Se a previsão da cidade indica calor no horário do treino, “Está muito calor?” já vem ligado e o dia ajusta o pace; você pode desligar e a escolha é sua. | `Check-in`, `Hoje` |
 | `HeatSignal` | **Calor previsto/informado** | Origem do ajuste de calor: check-in salvo vence a previsão; sem check-in, a previsão pode entrar. A fonte e a hora ficam no “Por quê?”. | `Hoje`, `Coach` |
-| `TreadmillHeatOverride` | **Vou correr na esteira** | Escolha do dia que não aplica o ajuste de calor da previsão outdoor; o check-in continua valendo. | `Hoje` |
+| `TreadmillHeatOverride` | **Correr na esteira hoje** | Switch no card “Treino de hoje” para a escolha do dia que não aplica o ajuste de calor da previsão outdoor; o check-in continua valendo. | `Hoje` |
 
 > **Estado de prontidão tem um nome só.** “Alta / Moderada / Baixa” é a única
 > forma de falar de prontidão no app. “Verde”, “vermelho” e “amarelo” não

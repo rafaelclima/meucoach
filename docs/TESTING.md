@@ -1,6 +1,6 @@
 # TESTING.md — MeuCoach
 
-**Versão:** 1.50 · **Data:** 14/12/2026 · A Fase A do Começo (ADR 0087) adiciona escada/golden G-START-01, guards das três superfícies, DataStore, calor self-report→caminhada, RPE 48 dp e copy de tempo total; sem migração Room.
+**Versão:** 1.51 · **Data:** 16/12/2026 · UX-HOJE-21 move o override de esteira do card de clima para um switch explícito no card “Treino de hoje”, com novos testes de UI e goldens; sem mudança de domínio, schema ou motor.
 
 ## 1. Princípios
 
@@ -297,7 +297,8 @@ Evidência atual (26/11/2026, após D3–D6, Fatias 1–7 e correção de 200%):
 - `WeatherHeatSignalTest` (P2-07b B4): `HOT`/`NONE` preservam hora e valores; cache visual (>6 h), `UNKNOWN` e hora ausente não entram no motor; `TreadmillHeatOverrideStoreTest` cobre default, data e reset.
 - `TodayViewModelPersistTest` (P2-07b B4): forecast `HOT` sem check-in vira `appliedHeat` `FORECAST` no Hoje, check-in `NONE` vence a previsão e o override de esteira remove/restaura o ajuste; `TodayPrescriptionSyncTest` cobre a mesma precedência no refresh em background.
 - `TodayExplanationHeatTest` (P2-07b B3/B6): o “Por quê?” mostra a temperatura e o ponto de orvalho aplicados no forecast, omite valor ausente sem inventar zero, mantém só a fonte sem valores e não mostra `°C` no autorreporte; linha legada sem proveniência conserva “Calor informado”.
-- `TodayWeatherCardTest` (P2-07b B4): “Vou correr na esteira”/“Voltar para rua” e a legenda de ajuste não aplicado.
+- `TodayWeatherCardTest` (P2-07b B4, UX-HOJE-21): o card de clima continua só contexto e nunca hospeda o switch de esteira mesmo com a previsão quente e o override disponível.
+- `TodayTreadmillHeatToggleTest` (UX-HOJE-21): switch “Correr na esteira hoje” dentro de `today-workout-card`, depois de `today-why-open`, alvo ≥ 48 dp e semântica de toggle (desligado/ligado); legenda desligada cita a hora da previsão e a consequência, legenda ligada diz que o ajuste da previsão não foi aplicado e que o check-in continua valendo; callbacks ligam/desligam; dia concluído/encerrado oculta o controle; fallback sem hora da previsão.
 - `WeatherOptInStoreTest` (P2-07a A5): default desligado, `enabled` reativo, persistência entre instâncias e `reset()` voltando ao padrão.
 - `DataManagementViewModelTest` (P2-07a A5): opt-in desligado por default; ligar persiste sem chamar a API (fake conta chamadas); desligar limpa o cache e mantém `WeatherSettings` falso; sem cidade o opt-in é recusado.
 - `DataManagementScreenTest` (P2-07a A5): toggle com content description de TalkBack, CTA “Escolha sua cidade” quando falta cidade, atribuição CC BY 4.0 e link para o guia; scroll da lixeira endurecido para a nova posição do card.
@@ -522,7 +523,7 @@ Ferramentas: Compose UI Test, Robolectric (JVM), Roborazzi (screenshot), Android
 5. Home/back durante o render: cancela com mensagem clara; nenhum MP4 parcial.
 6. Aparelho low-RAM/emulador: “Perseguição 3D” desabilitada no Studio e a Activity recusa com mensagem para usar Aérea.
 
-Screenshots atuais (156 goldens em `app/src/test/screenshots/`, Roborazzi + Robolectric Native Graphics):
+Screenshots atuais (180 goldens em `app/src/test/screenshots/`, Roborazzi + Robolectric Native Graphics):
 
 | Grupo | Arquivos |
 |---|---|
@@ -537,7 +538,7 @@ Screenshots atuais (156 goldens em `app/src/test/screenshots/`, Roborazzi + Robo
 | Onboarding | `onboarding-dark`, `onboarding-light`, `onboarding-goal-dark`, `onboarding-routine-dark` |
 | Perfil | `profile-dark`, `profile-light`, `profile-health-dark`, `profile-health-light`, `profile-race-dark`, `profile-race-light` |
 | Story | `story-frame-dark`, `story-frame-logo-dark`, `story-final-dark`, `story-map-dark`, `story-final-map-dark`, `story-card-verdict-dark`, `story-final-verdict-dark`, `story-avatar-dark` |
-| Hoje | `today-dark`, `today-light`, `today-narrow-dark`, `today-narrow-200-dark`, `today-checklist-dark`, `today-plan-dark`, `today-plan-light`, `today-next-week-dark`, `today-briefing-dark`, `today-briefing-light`, `today-race-dark`, `today-race-light`, `today-race-narrow-dark`, `today-weather-dark`, `today-weather-light`, `today-weather-stale-dark`, `today-weather-narrow-200-dark`, `today-load-header-narrow-200-dark`, `today-load-header-narrow-200-light`, `today-load-chart-narrow-200-dark`, `today-load-chart-narrow-200-light`, `today-load-chart-empty-dark`, `today-load-chart-empty-light` |
+| Hoje | `today-dark`, `today-light`, `today-narrow-dark`, `today-narrow-200-dark`, `today-checklist-dark`, `today-plan-dark`, `today-plan-light`, `today-next-week-dark`, `today-briefing-dark`, `today-briefing-light`, `today-race-dark`, `today-race-light`, `today-race-narrow-dark`, `today-weather-dark`, `today-weather-light`, `today-weather-stale-dark`, `today-weather-narrow-200-dark`, `today-treadmill-heat-off-dark`, `today-treadmill-heat-on-light`, `today-treadmill-heat-off-narrow-200-dark`, `today-load-header-narrow-200-dark`, `today-load-header-narrow-200-light`, `today-load-chart-narrow-200-dark`, `today-load-chart-narrow-200-light`, `today-load-chart-empty-dark`, `today-load-chart-empty-light` |
 | Replanejamento | `replan-dark`, `replan-light` |
 | Tendências | `trends-dark`, `trends-light`, `trends-charts-dark`, `trends-volume-dark`, `trends-efficiency-dark`, `trends-readiness-dark` |
 | Revisão semanal | `trends-weekly-review-dark`, `trends-weekly-review-light`, `trends-weekly-review-narrow-dark` |
@@ -574,6 +575,8 @@ Goldens de P2-07a A6 (05/12/2026): `today-weather-{dark,light,stale-dark,narrow-
 Goldens de P2-07a A7 (05/12/2026): `checkin-heat-prefill-dark` captura o switch ligado e a legenda de hora/fonte quebrando em duas linhas; a captura rola até “Está muito calor?” para o card entrar no viewport. `checkin-dark` e `checkin-light` permaneceram idênticos porque o estado base não tem preenchimento de clima.
 
 Goldens de UX-REPLAN-01 (15/12/2026): novos `move-session-review-{dark,light}` capturam a revisão “Sugestão pronta” dentro do sheet de “Mudar treino de dia” (card de sugestão sem supressão automática + “Escolher outro dia”); os goldens existentes de `MoveSessionScreenshotTest`, `WeekDayPreferenceScreenshotTest`, `TodayScreenshotTest` e `ReplanScreenshotTest` permaneceram bytes-idênticos.
+
+Goldens de UX-HOJE-21 (16/12/2026): novos `today-treadmill-heat-off-dark`, `today-treadmill-heat-on-light` e `today-treadmill-heat-off-narrow-200-dark` capturam o switch “Correr na esteira hoje” no fim do card “Treino de hoje”, desligado no dark, ligado no light e desligado em 360 dp/200%; os goldens de clima existentes permanecem idênticos porque o card de clima não mudou e o estado base dos testes não liga o override.
 
 `./gradlew :app:recordRoborazziDebug` atualiza os goldens;
 `./gradlew :app:verifyRoborazziDebug --tests "*ScreenshotTest"` falha se a tela mudar.
