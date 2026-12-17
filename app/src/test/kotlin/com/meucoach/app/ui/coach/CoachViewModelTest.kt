@@ -100,6 +100,8 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -353,12 +355,9 @@ class CoachViewModelTest {
     private fun awaitSettled(vm: CoachViewModel): CoachExplanationState = runBlocking {
         vm.loadExplanation()
         withTimeout(2000) {
-            var state = vm.explanation.value
-            while (state is CoachExplanationState.Loading || state is CoachExplanationState.Unavailable) {
-                kotlinx.coroutines.delay(1)
-                state = vm.explanation.value
+            vm.explanation.first {
+                it !is CoachExplanationState.Loading && it !is CoachExplanationState.Unavailable
             }
-            state
         }
     }
 
@@ -450,9 +449,7 @@ class CoachViewModelTest {
             }
         }
         withTimeout(2_000) {
-            while (vm.explanation.value !is CoachExplanationState.Ready) {
-                kotlinx.coroutines.delay(1)
-            }
+            vm.explanation.first { it is CoachExplanationState.Ready }
         }
         assertThat(api.calls).isEqualTo(2)
     }
@@ -463,9 +460,7 @@ class CoachViewModelTest {
         val vm = viewModel(FakeCoachApi())
 
         withTimeout(2000) {
-            while (vm.progress.value !is CoachProgressUiState.Ready) {
-                kotlinx.coroutines.delay(1)
-            }
+            vm.progress.first { it is CoachProgressUiState.Ready }
         }
         assertThat(vm.progress.value).isInstanceOf(CoachProgressUiState.Ready::class.java)
     }
@@ -477,9 +472,7 @@ class CoachViewModelTest {
         val vm = viewModel(FakeCoachApi())
 
         withTimeout(2000) {
-            while (vm.progress.value !is CoachProgressUiState.Ready) {
-                kotlinx.coroutines.delay(1)
-            }
+            vm.progress.first { it is CoachProgressUiState.Ready }
         }
         val ready = vm.progress.value as CoachProgressUiState.Ready
         assertThat(ready.summary.availableWeeks).isEqualTo(1)
@@ -517,9 +510,7 @@ class CoachViewModelTest {
         val vm = viewModel(FakeCoachApi())
 
         withTimeout(2000) {
-            while (vm.guards.value !is CoachGuardsUiState.Ready) {
-                kotlinx.coroutines.delay(1)
-            }
+            vm.guards.first { it is CoachGuardsUiState.Ready }
         }
         assertThat(vm.guards.value).isInstanceOf(CoachGuardsUiState.Ready::class.java)
     }
@@ -531,9 +522,7 @@ class CoachViewModelTest {
         val vm = viewModel(FakeCoachApi())
 
         withTimeout(2000) {
-            while (vm.guards.value !is CoachGuardsUiState.Ready) {
-                kotlinx.coroutines.delay(1)
-            }
+            vm.guards.first { it is CoachGuardsUiState.Ready }
         }
         val ready = vm.guards.value as CoachGuardsUiState.Ready
         assertThat(ready.context.guards).hasSize(1)
@@ -551,9 +540,7 @@ class CoachViewModelTest {
         val vm = viewModel(FakeCoachApi())
 
         withTimeout(2000) {
-            while (vm.next.value !is CoachNextUiState.Ready) {
-                kotlinx.coroutines.delay(1)
-            }
+            vm.next.first { it is CoachNextUiState.Ready }
         }
         assertThat(vm.next.value).isInstanceOf(CoachNextUiState.Ready::class.java)
     }
@@ -564,9 +551,7 @@ class CoachViewModelTest {
         val vm = viewModel(FakeCoachApi())
 
         withTimeout(2000) {
-            while (vm.next.value !is CoachNextUiState.Empty) {
-                kotlinx.coroutines.delay(1)
-            }
+            vm.next.first { it is CoachNextUiState.Empty }
         }
         assertThat(vm.next.value).isInstanceOf(CoachNextUiState.Empty::class.java)
     }
@@ -577,9 +562,7 @@ class CoachViewModelTest {
         val vm = viewModel(FakeCoachApi())
 
         withTimeout(2000) {
-            while (vm.next.value !is CoachNextUiState.Onboarding) {
-                kotlinx.coroutines.delay(1)
-            }
+            vm.next.first { it is CoachNextUiState.Onboarding }
         }
         assertThat(vm.next.value).isInstanceOf(CoachNextUiState.Onboarding::class.java)
     }
@@ -591,9 +574,7 @@ class CoachViewModelTest {
         val vm = viewModel(FakeCoachApi())
 
         withTimeout(2000) {
-            while (vm.next.value !is CoachNextUiState.Ready) {
-                kotlinx.coroutines.delay(1)
-            }
+            vm.next.first { it is CoachNextUiState.Ready }
         }
         val ready = vm.next.value as CoachNextUiState.Ready
         val training = ready.context.subject as CoachNextSubject.Training
@@ -607,9 +588,7 @@ class CoachViewModelTest {
         val vm = viewModel(FakeCoachApi())
 
         withTimeout(2000) {
-            while (vm.next.value !is CoachNextUiState.Ready) {
-                kotlinx.coroutines.delay(1)
-            }
+            vm.next.first { it is CoachNextUiState.Ready }
         }
         val ready = vm.next.value as CoachNextUiState.Ready
         assertThat(ready.context.subject).isInstanceOf(CoachNextSubject.Race::class.java)
@@ -1233,12 +1212,9 @@ class CoachViewModelTest {
     private fun awaitReviewSettled(vm: CoachViewModel): CoachReviewState = runBlocking {
         vm.loadReview()
         withTimeout(2000) {
-            var state = vm.reviewState.value
-            while (state is CoachReviewState.Loading || state is CoachReviewState.Unavailable) {
-                kotlinx.coroutines.delay(1)
-                state = vm.reviewState.value
+            vm.reviewState.first {
+                it !is CoachReviewState.Loading && it !is CoachReviewState.Unavailable
             }
-            state
         }
     }
 
@@ -1251,60 +1227,37 @@ class CoachViewModelTest {
         },
     ): CoachHistoryState = runBlocking {
         withTimeout(2_000) {
-            var state = vm.history.value
-            while (!predicate(state)) {
-                kotlinx.coroutines.delay(1)
-                state = vm.history.value
-            }
-            state
+            vm.history.first { predicate(it) }
         }
     }
 
     private fun awaitFreeAnswer(vm: CoachViewModel): FreeAnswerUiState = runBlocking {
         withTimeout(2_000) {
-            var state = vm.freeAnswer.value
-            while (state is FreeAnswerUiState.Idle || state is FreeAnswerUiState.Loading) {
-                kotlinx.coroutines.delay(1)
-                state = vm.freeAnswer.value
+            vm.freeAnswer.first {
+                it !is FreeAnswerUiState.Idle && it !is FreeAnswerUiState.Loading
             }
-            state
         }
     }
 
     private fun awaitApplyWorkout(vm: CoachViewModel): CoachApplyWorkoutUiState.Ready = runBlocking {
         withTimeout(2_000) {
-            var state = vm.applyWorkout.value
-            while (state !is CoachApplyWorkoutUiState.Ready ||
-                state.narrative is CoachApplyWorkoutNarrative.Loading
-            ) {
-                kotlinx.coroutines.delay(1)
-                state = vm.applyWorkout.value
-            }
-            state
+            vm.applyWorkout
+                .filterIsInstance<CoachApplyWorkoutUiState.Ready>()
+                .first { it.narrative !is CoachApplyWorkoutNarrative.Loading }
         }
     }
 
     private fun awaitRunAnalysis(vm: CoachViewModel): CoachRunAnalysisUiState.Ready = runBlocking {
         withTimeout(2_000) {
-            var state = vm.runAnalysis.value
-            while (state !is CoachRunAnalysisUiState.Ready ||
-                state.narrative is CoachRunAnalysisNarrative.Loading
-            ) {
-                kotlinx.coroutines.delay(1)
-                state = vm.runAnalysis.value
-            }
-            state
+            vm.runAnalysis
+                .filterIsInstance<CoachRunAnalysisUiState.Ready>()
+                .first { it.narrative !is CoachRunAnalysisNarrative.Loading }
         }
     }
 
     private fun awaitOffer(vm: CoachViewModel): CoachRunAnalysisOffer = runBlocking {
         withTimeout(2_000) {
-            var offer = vm.runOffer.value
-            while (offer == null) {
-                kotlinx.coroutines.delay(1)
-                offer = vm.runOffer.value
-            }
-            offer
+            vm.runOffer.filterNotNull().first()
         }
     }
 
@@ -1803,11 +1756,8 @@ class CoachViewModelTest {
 
         vm.requestApplyWorkout()
         withTimeout(2_000) {
-            while (
-                vm.exchanges.value.size < 2 ||
-                vm.exchanges.value.last().answer !is FreeAnswerUiState.Attached
-            ) {
-                delay(1)
+            vm.exchanges.first {
+                it.size >= 2 && it.last().answer is FreeAnswerUiState.Attached
             }
         }
 
@@ -2620,9 +2570,7 @@ class CoachViewModelTest {
         assertThat(vm.exchanges.value).isEmpty()
         assertThat(vm.freeAnswer.value).isEqualTo(FreeAnswerUiState.Idle)
         withTimeout(2_000) {
-            while (memory.observeTurns().first().isNotEmpty()) {
-                delay(1)
-            }
+            memory.observeTurns().first { it.isEmpty() }
         }
         assertThat(memory.observeTurns().first()).isEmpty()
     }
@@ -2722,6 +2670,13 @@ class CoachViewModelTest {
         val card = awaitRunAnalysis(vm)
         assertThat(card.automatic).isTrue()
         assertThat(api.freeAnswerCalls).isEqualTo(1)
+        // markAnalyzed() is SharedPreferences.apply(): the Ready emission can
+        // win the race against the async write landing in the test shadow.
+        withTimeout(2_000) {
+            while (newRuns.lastAnalyzedActivityId() == null) {
+                delay(1)
+            }
+        }
         assertThat(newRuns.lastAnalyzedActivityId()).isEqualTo("run-1")
         assertThat(vm.runOffer.value).isNull()
         assertThat(vm.exchanges.value).isEmpty()
@@ -2804,12 +2759,8 @@ class CoachViewModelTest {
 
         vm.sendFreeText("analisa minha última corrida")
         withTimeout(2_000) {
-            while (
-                vm.exchanges.value.singleOrNull()?.answer != FreeAnswerUiState.Attached ||
-                vm.runAnalysis.value !is CoachRunAnalysisUiState.Ready
-            ) {
-                delay(1)
-            }
+            vm.exchanges.first { it.singleOrNull()?.answer == FreeAnswerUiState.Attached }
+            vm.runAnalysis.first { it is CoachRunAnalysisUiState.Ready }
         }
         val card = vm.runAnalysis.value as CoachRunAnalysisUiState.Ready
         assertThat(card.automatic).isFalse()
@@ -2989,12 +2940,7 @@ class CoachViewModelTest {
         assertThat(awaitFreeAnswer(vm)).isInstanceOf(FreeAnswerUiState.Ready::class.java)
 
         val thread = withTimeout(2_000) {
-            var current = vm.todayTurns.value
-            while (current.size < 2) {
-                kotlinx.coroutines.delay(1)
-                current = vm.todayTurns.value
-            }
-            current
+            vm.todayTurns.first { it.size >= 2 }
         }
         assertThat(thread.filterIsInstance<ChatTurn.You>().map { it.body })
             .containsExactly("explica minha semana?")
@@ -3014,19 +2960,12 @@ class CoachViewModelTest {
         first.sendFreeText("explica minha semana?")
         assertThat(awaitFreeAnswer(first)).isInstanceOf(FreeAnswerUiState.Ready::class.java)
         withTimeout(2_000) {
-            while (first.todayTurns.value.size < 2) {
-                kotlinx.coroutines.delay(1)
-            }
+            first.todayTurns.first { it.size >= 2 }
         }
 
         val second = viewModel(api)
         val reopened = withTimeout(2_000) {
-            var current = second.todayTurns.value
-            while (current.size < 2) {
-                kotlinx.coroutines.delay(1)
-                current = second.todayTurns.value
-            }
-            current
+            second.todayTurns.first { it.size >= 2 }
         }
         assertThat(reopened.filterIsInstance<ChatTurn.You>().map { it.body })
             .containsExactly("explica minha semana?")
@@ -3093,12 +3032,7 @@ class CoachViewModelTest {
         assertThat(turns.filterIsInstance<ChatTurn.You>()).hasSize(3)
         val reopened = viewModel(api)
         val thread = withTimeout(2_000) {
-            var current = reopened.todayTurns.value
-            while (current.filterIsInstance<ChatTurn.You>().size < 3) {
-                kotlinx.coroutines.delay(1)
-                current = reopened.todayTurns.value
-            }
-            current
+            reopened.todayTurns.first { it.filterIsInstance<ChatTurn.You>().size >= 3 }
         }
         // Fixed test clock stamps every turn with the same millis; order is
         // proven by the domain test with distinct times. Here we prove the

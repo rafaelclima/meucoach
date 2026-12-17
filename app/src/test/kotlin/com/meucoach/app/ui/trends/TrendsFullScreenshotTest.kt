@@ -98,7 +98,6 @@ class TrendsFullScreenshotTest {
         }
         compose.mainClock.advanceTimeBy(1_000)
         compose.waitForIdle()
-        Thread.sleep(500)
         compose.waitForIdle()
     }
 

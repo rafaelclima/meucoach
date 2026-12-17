@@ -62,9 +62,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.TestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
@@ -87,7 +87,10 @@ import java.time.ZoneOffset
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class TodayViewModelPersistTest {
-    private val dispatcher = UnconfinedTestDispatcher()
+    // Fresh dispatcher (and scheduler) per test: a shared scheduler leaked
+    // advanced virtual time and pending gate timeouts between tests, which
+    // surfaced as the intermittent StateFlow timeout under load (T-06).
+    private lateinit var dispatcher: TestDispatcher
     private lateinit var database: MeuCoachDatabase
     private lateinit var checkIns: CheckInRepository
     private lateinit var metrics: DailyMetricsRepository
@@ -105,6 +108,7 @@ class TodayViewModelPersistTest {
 
     @Before
     fun setUp() {
+        dispatcher = UnconfinedTestDispatcher()
         Dispatchers.setMain(dispatcher)
         shadowOf(Looper.getMainLooper()).idle()
         val context = ApplicationProvider.getApplicationContext<Context>()
@@ -647,12 +651,12 @@ class TodayViewModelPersistTest {
 
         val viewModel = createViewModel()
         viewModel.swapSession(weekStart, weekStart.plusDays(1), today = weekStart)
+        // Event-driven wait on the repository flow instead of polling the
+        // database with a real delay (T-06).
         withTimeout(10_000) {
-            while (
-                plans.getWeek(weekStart)?.sessions?.first { it.date == weekStart }?.type !=
-                com.meucoach.core.domain.prescription.WorkoutType.QUALITY
-            ) {
-                delay(20)
+            plans.observeWeek(weekStart).first { week ->
+                week?.sessions?.firstOrNull { it.date == weekStart }?.type ==
+                    com.meucoach.core.domain.prescription.WorkoutType.QUALITY
             }
         }
 
@@ -965,8 +969,7 @@ class TodayViewModelPersistTest {
 
         val viewModel = createViewModel()
         withTimeout(10_000) { viewModel.uiState.first { it.plan != null } }
-        viewModel.swapSession(today, tomorrow, today)
-        delay(200)
+        withTimeout(10_000) { viewModel.swapSession(today, tomorrow, today).join() }
 
         val stored = plans.getWeek(weekStart)!!
         assertThat(stored.sessions.first { it.date == today }.type)
@@ -1013,8 +1016,7 @@ class TodayViewModelPersistTest {
 
         val viewModel = createViewModel()
         withTimeout(10_000) { viewModel.uiState.first { it.plan != null } }
-        viewModel.swapSession(today, tomorrow, today)
-        delay(200)
+        withTimeout(10_000) { viewModel.swapSession(today, tomorrow, today).join() }
 
         val stored = plans.getWeek(weekStart)!!
         assertThat(stored.sessions.first { it.date == today }.type)

@@ -5,7 +5,6 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performScrollToNode
-import com.github.takahirom.roborazzi.captureRoboImage
 import com.meucoach.app.screenshot.CHART_SETTLE_MILLIS
 import com.meucoach.app.screenshot.captureStableScreenshot
 import com.meucoach.core.designsystem.theme.McTheme
@@ -80,15 +79,14 @@ class TrendsScreenshotTest {
         }
 
         settle()
-        compose.onRoot().captureRoboImage(file)
+        compose.onRoot().captureStableScreenshot(compose, file)
     }
 
-    /** Vico builds the model off the composition; give it a moment before capturing. */
+    /** Charts build synchronously; settle composition/clock, then the stable capture samples until the paint stops changing. */
     private fun settle() {
         compose.waitForIdle()
         compose.mainClock.advanceTimeBy(1_000)
         compose.waitForIdle()
-        Thread.sleep(300)
         compose.waitForIdle()
     }
 

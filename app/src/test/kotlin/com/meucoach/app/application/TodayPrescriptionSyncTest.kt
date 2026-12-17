@@ -37,7 +37,8 @@ import com.meucoach.core.model.weatherLocationKey
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.assertj.core.api.Assertions.assertThat
@@ -215,13 +216,7 @@ class TodayPrescriptionSyncTest {
 
     private suspend fun awaitPrescription(predicate: (DailyPrescription) -> Boolean = { true }): DailyPrescription =
         withTimeout(5_000) {
-            while (true) {
-                val latest = prescriptions.getLatest(today)
-                if (latest != null && predicate(latest)) return@withTimeout latest
-                delay(10)
-            }
-            @Suppress("UNREACHABLE_CODE")
-            throw IllegalStateException("unreachable")
+            prescriptions.observeLatest(today).filterNotNull().first(predicate)
         }
 
     private fun profile() = AthleteProfile(

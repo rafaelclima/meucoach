@@ -2,7 +2,7 @@ package com.meucoach.app.ui.today
 
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollToNode
@@ -83,7 +83,10 @@ class TodayLoadChartScreenshotTest {
                 }
             }
         }
-        compose.onNodeWithTag("today-list").performScrollToNode(hasText("CARGA DA SEMANA"))
+        // Scroll to the chart itself, not the card header: at 200% font the
+        // header + delta above the chart push it below the fold, and Roborazzi
+        // cannot capture a node that is outside the rendered root.
+        compose.onNodeWithTag("today-list").performScrollToNode(hasTestTag("today-load-chart"))
         compose.onNodeWithTag("today-load-chart").captureRoboImage(file)
     }
 

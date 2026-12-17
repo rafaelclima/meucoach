@@ -25,10 +25,22 @@
 | Screenshot | Roborazzi | Regressão visual dark/light | JVM, cada PR |
 | Gráficos | Roborazzi + Vico | Eixos, unidades, lacunas e cores de nível nas telas Tendências e Saúde | JVM, cada PR |
 | Render de gráficos | Compose UI Test + pixels | Série realmente pintada após a composição (linha e barra), sem depender do producer assíncrono | JVM, cada PR |
-| Instrumentado | Compose UI Test + AndroidX Test | Fluxos reais, Health Connect fake | **0 hoje**; só se houver distribuição |
+| Instrumentado | Compose UI Test + AndroidX Test | Boot real do app e Room/SQLite de verdade em emulador | Smoke T-09 (2 testes, managed device Pixel 6/API 35, job `instrumented` no CI); fluxos longos seguem manuais até o piloto |
 | E2E | Fluxo import → hoje | Aceitação do MVP | Manual (P1-12); sem suíte automatizada |
 
 > Kotest, MockK e Turbine **não estão no version catalog**; a suíte usa JUnit 4, AssertJ, fakes próprios, Robolectric, Compose UI Test e Roborazzi. Property-based e instrumentados ficam no backlog técnico (T-04/TEST-01).
+
+### Tempo, corrotinas e esperas nos testes (T-07, 17/12/2026)
+
+A suíte é majoritariamente Robolectric + Room em memória, e o Room executa queries em threads reais de IO. Por isso:
+
+- **`runBlocking` + `UnconfinedTestDispatcher` como `Main` seguem o padrão** para testes com Room/ViewModel: concluir via `first {}`/`join()` dentro de `withTimeout` **real**. Converter esses testes para `runTest` com tempo virtual adianta os `withTimeout` antes de o IO real emitir e **recria flakes** — foi a causa-raiz a evitar na T-06.
+- **`runTest` fica para lógica de corrotina pura** (sem Room/Android IO), onde tempo virtual é determinístico.
+- **Proibido `Thread.sleep` em lógica de teste.** As únicas exceções deliberadas: `ScreenshotStability` (a espera faz parte do mecanismo de captura estável) e os handlers dos servidores HTTP fake do proxy (a latência simulada **é** o objeto sob teste nos testes de corrida/budget).
+- **Proibido polling de `StateFlow.value` com `delay(1)`**: esperar com `flow.first { ... }` (para estado final/`Ready`, `filterIsInstance<...>().first { ... }` quando o retorno precisa do subtipo; `filterNotNull().first()` para ofertas nullable).
+- **Dispatcher fresco por teste/classe**: scheduler compartilhado vaza relógio virtual avançado e timeouts pendentes entre testes (flake da T-06).
+- **Polls residuais aceitos, cada um com sinal não observável em Flow**: contadores de fake API (`api.calls`, `freeAnswerCalls`), `dao.getAll()` após revoke, arquivo em disco (`photoFile.exists()`), notificações no Robolectric shadow, `SharedPreferences.apply()` do `CoachNewRunStore` (a escrita em disco é assíncrona por desenho) e os helpers `awaitValue/awaitUntil` do `CoachSourceReactivityTest` (listas-snapshot, não flows). Ao adicionar um novo, comente o porquê no ponto de uso.
+- Inventário na T-07: `delay(` em `app/src/test` caiu de 43 ocorrências para 13, todas nas categorias acima; `Thread.sleep` direto em telas caiu de 4 para 0 (a captura estável amostra quadros até a pintura parar, sem dormir antes).
 
 ## 3. Estrutura de testes
 
@@ -53,7 +65,7 @@ fixtures/
   private/                    # IGNORADO — dados reais
 ```
 
-Não existe `app/src/androidTest/` hoje. A cobertura de fluxo real é manual (`P1-12` e roteiro do §7.6 do plano do ciclo 1).
+`app/src/androidTest/` existe desde a T-09 (17/12/2026) só com o smoke — boot em onboarding e round-trip save→export→delete no Room real (`./gradlew :app:pixel6api35DebugAndroidTest`). O restante da cobertura de fluxo real continua manual (`P1-12` e roteiro do §7.6 do plano do ciclo 1) até haver aparelho/piloto.
 
 ## 4. Fixtures e privacidade
 

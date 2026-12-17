@@ -29,9 +29,11 @@ import com.meucoach.core.model.ImportedActivity
 import com.meucoach.core.model.Pace
 import com.meucoach.core.model.Sex
 import com.meucoach.core.model.Sport
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
@@ -139,12 +141,14 @@ class CoachProgressSourceTest {
     @Test
     fun `reemite quando o perfil muda`(): Unit = runBlocking {
         val emissions = mutableListOf<CoachProgressContext>()
-        val job = launch { source.observeProgress().take(2).toList(emissions) }
-        withTimeout(2000) {
-            while (emissions.isEmpty()) {
-                kotlinx.coroutines.delay(1)
-            }
+        val firstSeen = CompletableDeferred<Unit>()
+        val job = launch {
+            source.observeProgress()
+                .onEach { if (!firstSeen.isCompleted) firstSeen.complete(Unit) }
+                .take(2)
+                .toList(emissions)
         }
+        withTimeout(2000) { firstSeen.await() }
         profiles.saveProfile(profile())
         withTimeout(5000) { job.join() }
 

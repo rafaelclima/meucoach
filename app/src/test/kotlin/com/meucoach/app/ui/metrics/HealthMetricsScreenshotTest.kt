@@ -181,7 +181,6 @@ class HealthMetricsScreenshotTest {
         compose.mainClock.advanceTimeBy(1_000)
         compose.waitForIdle()
         // Charts are synchronous; give fonts and the rest of the screen a moment.
-        Thread.sleep(300)
         compose.waitForIdle()
     }
 

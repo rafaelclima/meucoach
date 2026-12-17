@@ -85,6 +85,7 @@ import com.meucoach.core.model.SessionExecution
 import com.meucoach.core.model.WeatherHeat
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -834,23 +835,23 @@ class TodayViewModel @Inject constructor(
         }
     }
 
-    fun swapSession(firstDate: LocalDate, secondDate: LocalDate, today: LocalDate) {
-        viewModelScope.launch {
-            val weekStart = firstDate.weekStart()
-            val plan = planRepository.getWeek(weekStart) ?: return@launch
-            // Race dates are looked up across both weeks: when the swap
-            // crosses a week boundary (Sunday into Monday), the second date
-            // falls outside firstDate's week and the race block would never
-            // trigger, swapping a session into a race date.
-            val otherStart = secondDate.weekStart()
-            val raceDates = raceEventRepository.getDatesBetween(
-                minOf(weekStart, otherStart),
-                maxOf(weekStart, otherStart).plusDays(6),
-            )
-            val result = SessionSwapper.swap(plan, firstDate, secondDate, today, raceDates)
-            if (result is SwapResult.Applied) {
-                planRepository.updateSessions(result.plan.weekStart, result.plan.sessions)
-            }
+    // Returns the swap Job so tests can await completion deterministically
+    // instead of sleeping a fixed delay (T-06); the UI ignores the handle.
+    fun swapSession(firstDate: LocalDate, secondDate: LocalDate, today: LocalDate): Job = viewModelScope.launch {
+        val weekStart = firstDate.weekStart()
+        val plan = planRepository.getWeek(weekStart) ?: return@launch
+        // Race dates are looked up across both weeks: when the swap
+        // crosses a week boundary (Sunday into Monday), the second date
+        // falls outside firstDate's week and the race block would never
+        // trigger, swapping a session into a race date.
+        val otherStart = secondDate.weekStart()
+        val raceDates = raceEventRepository.getDatesBetween(
+            minOf(weekStart, otherStart),
+            maxOf(weekStart, otherStart).plusDays(6),
+        )
+        val result = SessionSwapper.swap(plan, firstDate, secondDate, today, raceDates)
+        if (result is SwapResult.Applied) {
+            planRepository.updateSessions(result.plan.weekStart, result.plan.sessions)
         }
     }
 

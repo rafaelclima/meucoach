@@ -85,7 +85,6 @@ class WeeklyReviewScreenshotTest {
         }
         compose.mainClock.advanceTimeBy(1_000)
         compose.waitForIdle()
-        Thread.sleep(300)
         compose.waitForIdle()
     }
 
