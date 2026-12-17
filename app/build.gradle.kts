@@ -101,6 +101,18 @@ android {
 
     testOptions {
         unitTests.isIncludeAndroidResources = true
+        // T-09: one build-managed device for the instrumented smoke suite.
+        // Run with `./gradlew pixel6api35DebugAndroidTest`.
+        managedDevices {
+            localDevices {
+                create("pixel6api35") {
+                    device = "Pixel 6"
+                    apiLevel = 35
+                    systemImageSource = "google"
+                    testedAbi = "x86_64"
+                }
+            }
+        }
     }
 }
 
@@ -162,6 +174,11 @@ dependencies {
     testImplementation(libs.roborazzi)
     testImplementation(libs.roborazzi.compose)
     testImplementation(libs.androidx.work.testing)
+    // T-09: instrumented smoke (real Android runtime, managed device above).
+    androidTestImplementation(libs.androidx.test.junit)
+    androidTestImplementation(libs.androidx.test.core)
+    androidTestImplementation(platform(libs.androidx.compose.bom))
+    androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     // Debug-only eval harness (synthetic scenarios, never in release); the
     // same suites run on the host and on the device with the local CoachApi.

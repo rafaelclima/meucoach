@@ -1,6 +1,101 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 16/12/2026 (UX-HOJE-21: override de esteira vira switch contextual no card “Treino de hoje”, fora do card de clima)
+**Atualizado:** 17/12/2026 (T-01 da reauditoria: Roborazzi completo verde 3×; goldens regenerados após revisão visual dos compares e correção da rolagem narrow-200 do gráfico de carga)
+
+## Sessão 2026-12-17 — T-10 (reauditoria): supply chain (verification, SHA pinning, Dependabot, CodeQL, shellcheck, Netty)
+
+**Objetivo:** executar a T-10 (supply chain/CI hardening da reauditoria).
+
+**Concluído:** (1) **Actions pinadas por SHA** em todos os jobs (`checkout`, `setup-java`, `setup-gradle`, `setup-android`, `upload-artifact` — SHAs dos commits das tags atuais via `ls-remote` com deref de tag anotada, comentário `# vX` preservado; bumps passam pelo Dependabot no diretório `github-actions`). (2) **Dependency verification SHA-256**: `gradle/verification-metadata.xml` com 927 componentes cobrindo compilação, testes, lint, detekt, kover e o `detachedConfiguration` do Spotless — este só resolve na execução da task, então a metadata dele foi gerada isolada (sem arquivo presente) e **mesclada** à principal (46 componentes novos); build separado do proxy tem a sua (137). Builds forçados (`lintDebug+detekt+kover+spotless`, assemble+teste, `cleanTest` do proxy) verdes com verificação ativa. (3) **Dependabot** semanal: Gradle raiz (grupos Kotlin/AGP e AndroidX), Gradle do proxy, GitHub Actions; regra documentada no arquivo: PR que muda versão regenera a metadata no mesmo PR. (4) **CodeQL** `java-kotlin` em workflow próprio pinado, build manual espelhando o setup de SDK do CI. (5) **Shellcheck**: 2 achados reais no `install.sh` corrigidos (SC2337: pipe com `grep -q` sob `pipefail` virou here-string em `is_installed`; SC2086: impressão da lista de aparelhos via `while read`) — script limpo no shellcheck via container oficial + step no CI. (6) **Netty**: BOM pinada na 4.1.142.Final no proxy (última 4.1.x) — o scan Trivy da imagem caiu de **28 HIGH/CRITICAL para 12 HIGH**, todos de imagem-base (pebble/stdlib do Temurin e libc/passwd do Ubuntu 26.04; correção = bump de digest da base quando publicado, não da app).
+
+**Não feito de propósito:** step Trivy no CI (não adicionei action sem SHA verificável — `ls-remote` do trivy-action exigiu credencial aqui; o scan segue executável localmente e o resultado desta sessão está acima) e secret-scanning do GitHub, que é setting do repositório (usuário habilita em Settings → Security; nenhum arquivo de workflow o substitui).
+
+**Verificação:** YAMLs parseados (3 jobs + CodeQL + Dependabot), suíte do proxy verde com Netty novo (67 testes), builds root/proxy verdes com verification ativa, shellcheck limpo, Spotless verde.
+
+## Sessão 2026-12-17 — T-09 (reauditoria): androidTest de fumaça no managed device
+
+**Objetivo:** executar a T-09 — primeiro `androidTest` do projeto (eram 0 arquivos).
+
+**Concluído:** dependências instrumentadas (`androidx.test.ext:junit`, `core`, Compose UI test JUnit4 via BOM; manifest de teste já existia em debug), managed device `pixel6api35` (Pixel 6/API 35/google, `testedAbi = "x86_64"` explícito contra o default que muda no AGP 10) e dois testes de smoke: `LaunchSmokeTest` sobe o `MainActivity` real (grafo Hilt+Room) e espera o onboarding (`onboarding-list`) via `waitUntil`; `RealRoomExportTest` faz save de perfil+corrida importada, export e delete no Room/SQLite **reais** do emulador (a suíte JVM usa o shadow do Robolectric). Job `instrumented` no CI com a flag `swiftshader_indirect` que a doc do Android exige para runners sem GPU, com upload dos relatórios. `TESTING.md` atualizado (pirâmide e §3 não dizem mais "0 hoje"/"não existe"). Escopo honesto do smoke: import via SAF, concluir sessão pela UI e Health Connect real ficam fora — exigem perfil semeado/arquivos no device e seguem no roteiro manual do P1-12 (adiado).
+
+**Verificação:** `:app:assembleDebugAndroidTest` compila; `./gradlew :app:pixel6api35DebugAndroidTest` **BUILD SUCCESSFUL em 2m10s, 2/2 testes** no XML de resultados (`outputs/androidTest-results/managedDevice/debug/pixel6api35/`). A execução do job no GitHub Actions em si é não verificável daqui (sem acesso ao runner) — a configuração segue a doc oficial de managed devices.
+
+## Sessão 2026-12-17 — T-08 (reauditoria): export inclui Começo e estado local (aditivo)
+
+**Objetivo:** executar a T-08 — o export JSON cobrir o que o reset apaga (R-04 da reauditoria): `StartToRunStore` e demais preferências DataStore/SharedPreferences fora do Room.
+
+**Concluído:** `UserDataRepository.exportJson` ganha o parâmetro opcional `localState: JSONObject?` (mesmo precedente do `firstRun`): com ele, o JSON ganha o bloco; sem ele, o shape legado é intocado (teste explícito dos dois lados). O `DataManagementViewModel` monta o bloco dos stores que já injeta via Hilt — `StartToRunStore.state.first()` (estágio, semana, início, triagem+versão, formatura), `CoachConsentStore` (estado + novo `consentVersion()`), `WeatherOptInStore.isEnabled()` e `TutorialStore` (intro feita/versão). Mapa de cobertura conferido: tema segue o sistema (não há preferência), cidade do clima já está no perfil exportado, token do proxy é `BuildConfig` e nunca preferência salva — nada secreto entra no bloco. Restore continua fora (D10), mas export e reset agora têm a mesma cobertura de estado. `DATA_MODEL.md` (parágrafo do estado atual do export) e `PRIVACY.md` (§1) atualizados.
+
+**Verificação:** `UserDataRepositoryTest` (bloco presente/ausente) e `DataManagementViewModelTest` (Começo iniciado com triagem positiva + consentimento concedido + clima ligado + tutorial feito, lidos de volta do arquivo exportado) verdes; compilação Hilt completa verde.
+
+## Sessão 2026-12-17 — T-07 (reauditoria): higiene de esperas nos testes (inventário + política)
+
+**Objetivo:** executar a T-07 — inventariar `runBlocking`/`delay`/`Thread.sleep`, migrar onde há ganho de determinismo e justificar o resto.
+
+**Inventário inicial:** `delay(` em `app/src/test` = 43 ocorrências (CoachViewModelTest 31, Reminder 3, CoachSourceReactivity 3, LiteRt 2, TodayPrescriptionSync 2, ArtPhoto 1, CoachProgressSource 1) + `Thread.sleep` direto em 4 telas de screenshot; `runBlocking` em 83 arquivos (60 app + 23 data) + 3 no proxy.
+
+**Concluído:** (1) screenshots — `Thread.sleep(300/500)` removidos dos `settle()` de Trends/TrendsFull/WeeklyReview/HealthMetrics (a casa da espera real é o `ScreenshotStability`, que amostra quadros até a pintura estabilizar) e o único `captureRoboImage` direto restante (Trends) virou `captureStableScreenshot`; as 4 classes verificam verdes **com os goldens atuais**. (2) `CoachViewModelTest` — 24 polls de `StateFlow.value` viraram `first{}`/`filterIsInstance().first{}`/`filterNotNull().first()` (incl. todos os helpers `await*`); um assert pós-`Ready` precisou de poll bounded porque `CoachNewRunStore.markAnalyzed` é `SharedPreferences.apply()` (o `first{}` retorna na emissão, antes da escrita assíncrona pousar no shadow). (3) `TodayPrescriptionSyncTest.awaitPrescription` virou `observeLatest().filterNotNull().first(predicate)`; `CoachProgressSourceTest` troca o poll de lista por `CompletableDeferred` na primeira emissão. (4) Política registrada em `TESTING.md` §2 ("Tempo, corrotinas e esperas nos testes"): `runBlocking`+`Unconfined` seguem para testes com Room (tempo virtual recriaria o flake da T-06 — decisão fundamentada, não inércia), `runTest` para lógica pura, proibidos `Thread.sleep` em lógica de teste e polling de `StateFlow.value`, dispatcher fresco por teste. Residuais (13 `delay`): contadores de fake API, `dao.getAll()` pós-revoke, arquivo em disco, shadow de notificação, helpers sobre listas-snapshot, latência simulada do fake LiteRT e os sleeps **do lado do servidor** fake do proxy onde a latência é o objeto sob teste.
+
+**Verificação:** classes tocadas verdes (CoachViewModel/ProgressSource/PrescriptionSync + 4 de screenshot); suíte `:app` completa fresca verde em **2m08s** (sem regressão sobre 2m13–2m36 da T-06); `spotlessCheck` verde.
+
+## Sessão 2026-12-17 — T-06 (reauditoria): flake do TodayViewModelPersistTest corrigido na raiz
+
+**Objetivo:** executar a T-06 (eliminar o flake recorrente `upgrades a stale stored week on opening`).
+
+**Diagnóstico:** três mecanismos distintos, nenhum deles o timeout em si — (1) um único `UnconfinedTestDispatcher`/scheduler para a classe inteira: o `advanceTimeBy(DATA_GATE_TIMEOUT_MS)` de um teste avançava o relógio virtual compartilhado e tarefas pendentes (timeouts do gate) vazavam para os testes seguintes, somado à corrida de `Dispatchers.Main` no reset do Robolectric; (2) espera por polling com `delay(20)` sobre o banco; (3) sleeps fixos de `delay(200)` nos dois testes de bloqueio por data de prova, que não provavam que a troca assíncrona tinha rodado.
+
+**Decisão (desvio da letra da tarefa, registrado):** não converter o arquivo para `runTest`/tempo virtual. O Room executa queries em threads reais; com tempo virtual, os `withTimeout(10_000/30_000)` em volta de `uiState.first{}` seriam adiantados pelo scheduler antes da emissão real e o flake **pioraria**. `runBlocking`+`Unconfined` ficam; corrige-se determinismo, não o relógio.
+
+**Concluído:** dispatcher fresco por teste (`lateinit` atribuído no `@Before`, tipo `TestDispatcher` — no coroutines-test 1.10 `UnconfinedTestDispatcher` é factory, não classe); polling substituído por `plans.observeWeek(weekStart).first{...}` (evento, não relógio); `TodayViewModel.swapSession` retorna o `Job` da troca (handle ignorado pela UI) e os testes de bloqueio aguardam `join()` dentro de `withTimeout` — prova real de que a troca rodou e foi bloqueada. Zero `delay` no arquivo.
+
+**Verificação:** classe 31/31; caso do flake **10/10** em execuções isoladas; suíte `:app:testDebugUnitTest` completa e fresca (`cleanTest`+`--no-build-cache`) verde **3× consecutivas** (2m13s/2m33s/2m36s, exit 0); `spotlessCheck` verde (após `spotlessApply` restrito ao arquivo tocado).
+
+## Sessão 2026-12-17 — T-05 (reauditoria): proxy no CI, imagem pinada por digest e non-root
+
+**Objetivo:** executar a T-05 (testes/imagem do proxy no CI, digest, non-root). Contexto: o build Gradle do proxy era separado e invisível ao CI; Dockerfile usava tags mutáveis e rodava como root.
+
+**Concluído:** job `proxy` em `.github/workflows/ci.yml` (`./gradlew -p infra/coach-proxy test` + `docker build` com contexto na raiz, sem push/segredos); bases pinadas por digest (`gradle:9.8.2-jdk17@sha256:55af4a…`, `eclipse-temurin:17-jre@sha256:7b3f93…` — digests do índice multi-arch obtidos via `buildx imagetools`, bump futuro é ato deliberado tag+digest); usuário de sistema `app` (uid 999), `USER app`, `/app/data` pré-criado e owned para o volume nomeado do estado de budget herdar escrita.
+
+**Verificação:** imagem construída localmente (1m03), container sobe com envs dummy: `/health` 200, `docker exec id` → `uid=999(app)`, escrita em `/app/data` OK (container/imagem removidos após o teste). YAML do workflow parseado (jobs `verify`+`proxy`). Scan Trivy local (HIGH/CRITICAL): **28 achados** — Netty transitiva do Ktor 3.1.2 (codec-http/http2/handler, 1 CRITICAL), `pebble`/stdlib da base Temurin e pacotes Ubuntu 26.04. Sem gate bloqueante no CI por ora: corrigir exige bump de Ktor/Netty (tarefa própria, acoplada à T-10 de supply chain); registrar e não mascarar.
+
+## Sessão 2026-12-17 — T-04 (reauditoria): budget persistente, alerta e health com probe
+
+**Objetivo:** executar a T-04 (budget persistente/alertável + `/health` de upstream). Contexto: `CoachBudgetTracker` em memória (resetava no restart/redeploy) e `/health` sem nenhuma checagem.
+
+**Concluído:** tracker persiste `{month, spentUsd, warned80, warned100}` em `COACH_BUDGET_STATE_FILE` (escrita temporária + move atômico; arquivo de outro mês é ignorado; corrompido recomeça do zero com log, sem derrubar o proxy); cruzamentos de 80%/100% disparam uma vez por mês também via `onAlert` → webhook `COACH_BUDGET_ALERT_WEBHOOK_URL` (POST `{"text": ...}`, thread daemon, nenhum payload de conversa); bloqueio opt-in `COACH_BUDGET_BLOCKING=true` responde `503 budget_exhausted` (default desligado preserva a política never-block documentada). `/health`: corpo lista a cadeia configurada (formato inicial `ok upstreams=...` mantido) e só sonda upstream (GET com deadline de 2s, qualquer resposta HTTP = alcançável) quando `?probe=true` — healthcheck do Docker segue raso e não oscila com outage de terceiro; nada de gasto/segredo no endpoint público. Compose: envs novas + volume `coach-budget-data:/app/data`. Detalhe de compatibilidade: o relógio `now` continua **último** parâmetro do construtor — um teste existente passava o relógio como trailing lambda e a reordenação inicial quebrou esse teste (`DeepSeekProxyTest`), corrigida restaurando a ordem.
+
+**Verificação:** `CoachBudgetTrackerTest` (alerta único 80/100, persistência entre instâncias sem re-disparar, virada de mês, arquivo corrompido, `healthReport` degradado/probe) — suíte do proxy **67/67** verde; smoke com estado semeado estourado + `BLOCKING=true`: `/health` OK, `?probe=true` → `reachable=true`, requisição autorizada → `503 budget_exhausted` sem chamar upstream.
+
+## Sessão 2026-12-17 — T-03 (reauditoria): proxy com teto de corpo e rate limit
+
+**Objetivo:** executar a T-03 (limite de corpo + rate limit no proxy). Contexto: `receiveText()` sem limite lia o corpo inteiro em memória; nenhum rate limit existia. O plugin `RateLimit` documentado é do Ktor 3.2 — o artefato 3.1.2 em uso não o traz (conferido no jar) — então a implementação é código próprio testável, sem dependência nova.
+
+**Concluído:** `RequestLimits.kt` — `readTextWithLimit` em streaming via `ByteReadChannel.readAvailable` (desiste ao estourar o teto, conta bytes, nunca bufferiza payload oversized) e `RateLimiter` token-bucket por chave com relógio injetável/`Retry-After`. Handler: autenticação → rate limit por IP (primeiro hop do `X-Forwarded-For` atrás do Traefik, senão `remoteHost`) → pré-checagem de `Content-Length` → leitura limitada; respostas `429 too_many_requests`/`413 payload_too_large` sem payload em log. Envs novas com defaults (256 KB; 30 req/60 s) documentadas no `.env.example` e no compose.
+
+**Verificação:** `ProxyRequestLimitsTest` (burst+refill, chaves independentes, retry-after, configuração inválida, corpo no limite/1 byte acima/vazio, contagem em bytes UTF-8) — suíte do proxy **62/62** verde; smoke subindo o processo com limites reduzidos: `/health` 200, sem token 401, corpo de 200 B com teto de 64 B → 413 (×2), terceira requisição → `429` com `Retry-After: 30`.
+
+## Sessão 2026-12-17 — T-02 (reauditoria): proxy exige token mínimo de 32 caracteres
+
+**Objetivo:** executar a T-02 de `docs/TAREFAS_REAUDITORIA_2026-12-17.md` (fail-fast de autenticação do proxy).
+
+**Correção de registro:** a reauditoria afirmou que token vazio seria fail-open; conferindo o código, já havia `require(proxyToken.isNotBlank())` em `Main.kt` desde `c90281f8` (18/11/2026). O texto do R-06 foi corrigido no relatório. O resíduo real era: token curto aceito, comparação comum (`!=`) e guarda sem teste.
+
+**Concluído:** `requireProxyToken` (mínimo de 32 caracteres, mensagem orientando `openssl rand -hex 32`) e `isAuthorized` com `MessageDigest.isEqual` extraídos no topo de `Main.kt` e usados no lugar do `require` inline e da comparação direta; `ProxyAuthTest` novo (vazio/branco rejeita, <32 rejeita, ≥32 aceita, autorização exige igualdade exata); `.env.example` com a instrução de geração/tamanho. Nenhum valor de segredo tocado.
+
+**Verificação:** `infra/coach-proxy test` verde — **57 testes** (53+4), 0 falhas; smoke real subindo o processo: sem token → `IllegalArgumentException: COACH_PROXY_TOKEN required`; com token curto → `...must be at least 32 characters...`; `spotlessCheck` verde. O usuário confirmou em 17/12/2026 que o token de produção tem bem mais de 32 caracteres — nenhuma rotação necessária antes do próximo deploy.
+
+## Sessão 2026-12-17 — T-01 (reauditoria): gate Roborazzi completo verde
+
+**Objetivo:** executar a tarefa T-01 de `docs/TAREFAS_REAUDITORIA_2026-12-17.md` — zerar o gate de screenshots que estava vermelho no snapshot `f4e3c8a5` (16/181 falhas).
+
+**Causa:** (1) goldens de Perfil/Detalhe da atividade/`CoachRunAnalysis` parados desde `ffef695d` (14/12), que mudou as telas sem atualizar nenhum PNG; (2) `today-load-header-narrow-200-*` parado desde a política de links UX-HOJE-10 (`e4fd601e`: "Ver tendências" neutro `textSecondary`, não mais lima); (3) `TodayLoadChartScreenshotTest` rolava até o cabeçalho "CARGA DA SEMANA" — a 200% o gráfico ficava abaixo da dobra e o Roborazzi lançava `IllegalStateException` ao capturar nó fora da raiz renderizada; (4) `coachRunAnalysis200Dark` estourou heap só na suíte completa (isolado vira "changed" normal).
+
+**Concluído:**
+- Compares `_compare.png` revisados um a um antes de regenerar: diferenças são as mudanças intencionais já commitadas (Perfil: deslocamento de layout sem mudança de conteúdo; Detalhe: rótulo/nota "Tempo total" do Começo; análise: seções colapsadas atrás de "Ver detalhes"; carga: link neutro da UX-HOJE-10).
+- 14 goldens regenerados com `recordRoborazziDebug` **filtrado por classe** (6 Profile, 3 ActivityDetail, 3 CoachRunAnalysis, 2 TodayLoad header). Nenhum golden de tela que passava foi tocado.
+- `TodayLoadChartScreenshotTest`: rolagem agora mira o próprio `today-load-chart` (com comentário do porquê); os 4 goldens passam **inalterados**.
+
+**Verificação:** `verifyRoborazziDebug --tests "*ScreenshotTest*"` completo verde em **3 execuções forçadas** (`cleanTestDebugUnitTest` + `--no-build-cache`, 1m28–1m34 cada, 181/181, sem OOM); suíte lógica `:app:testDebugUnitTest` completa verde (2m30s, fresca); `spotlessCheck` verde. Diff: 1 arquivo de teste + 14 PNGs; nenhum código de produção alterado.
 
 ## Sessão 2026-12-16 — UX-HOJE-21: override de esteira contextual no card do treino
 

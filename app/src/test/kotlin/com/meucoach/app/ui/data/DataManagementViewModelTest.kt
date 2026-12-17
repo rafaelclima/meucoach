@@ -4,11 +4,13 @@ import android.content.Context
 import android.net.Uri
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.meucoach.app.coach.CoachConsentStore
 import com.meucoach.app.data.DataResetResult
 import com.meucoach.app.data.DataResetter
 import com.meucoach.app.firstrun.FirstRunMetricsStore
 import com.meucoach.app.importer.ImportStaging
 import com.meucoach.app.time.FakeTimeProvider
+import com.meucoach.app.ui.tutorial.TutorialStore
 import com.meucoach.app.weather.WeatherOptInStore
 import com.meucoach.core.data.db.MeuCoachDatabase
 import com.meucoach.core.data.db.entity.ChatTurnEntity
@@ -17,6 +19,7 @@ import com.meucoach.core.data.health.HealthSyncStore
 import com.meucoach.core.data.repository.ActivityRepository
 import com.meucoach.core.data.repository.ProfileRepository
 import com.meucoach.core.data.repository.UserDataRepository
+import com.meucoach.core.data.start.StartToRunStore
 import com.meucoach.core.data.weather.WeatherApi
 import com.meucoach.core.data.weather.WeatherFetchResult
 import com.meucoach.core.data.weather.WeatherRepository
@@ -27,6 +30,7 @@ import com.meucoach.core.model.ImportedActivity
 import com.meucoach.core.model.Pace
 import com.meucoach.core.model.Sex
 import com.meucoach.core.model.Sport
+import com.meucoach.core.model.TriageResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -64,6 +68,9 @@ class DataManagementViewModelTest {
     private lateinit var weatherApi: CountingWeatherApi
     private lateinit var staging: ImportStaging
     private lateinit var firstRunMetrics: FirstRunMetricsStore
+    private lateinit var startToRun: StartToRunStore
+    private lateinit var coachConsent: CoachConsentStore
+    private lateinit var tutorial: TutorialStore
     private lateinit var viewModel: DataManagementViewModel
     private val clock = Clock.fixed(Instant.parse("2026-11-03T12:00:00Z"), ZoneOffset.UTC)
 
@@ -97,6 +104,17 @@ class DataManagementViewModelTest {
         weatherApi = CountingWeatherApi()
         weatherRepository = WeatherRepository(weatherApi, database.weatherSnapshotDao(), weatherOptIn, clock)
         staging = ImportStaging(context)
+        startToRun = StartToRunStore(context)
+        runBlocking { startToRun.reset() }
+        coachConsent = CoachConsentStore(
+            context,
+            prefsName = "data-management-consent-${System.nanoTime()}",
+        )
+        tutorial = TutorialStore(
+            context,
+            clock = clock,
+            prefsName = "data-management-tutorial-${System.nanoTime()}",
+        )
         viewModel = DataManagementViewModel(
             userData = userData,
             activities = activities,
@@ -111,6 +129,9 @@ class DataManagementViewModelTest {
                 )
             },
             firstRunMetrics = firstRunMetrics,
+            startToRun = startToRun,
+            coachConsent = coachConsent,
+            tutorial = tutorial,
             context = context,
             timeProvider = FakeTimeProvider(clock.instant(), ZoneOffset.UTC),
         )
@@ -136,6 +157,33 @@ class DataManagementViewModelTest {
         assertThat(export.getJSONArray("activities").length()).isEqualTo(1)
         assertThat(export.getJSONObject("profile").getString("id")).isEqualTo("athlete-1")
         assertThat(export.has("firstRun")).isTrue()
+    }
+
+    @Test
+    fun `export includes the start phase and local preferences`(): Unit = runBlocking {
+        seedProfileAndActivity()
+        startToRun.start(LocalDate.of(2026, 11, 2), TriageResult.POSITIVE)
+        coachConsent.grant()
+        weatherOptIn.setEnabled(true)
+        tutorial.markIntroDone()
+        val file = File(context.cacheDir, "backup-local-state.json").apply { delete() }
+
+        viewModel.export(Uri.fromFile(file))
+
+        val state = viewModel.uiState.first { !it.isExporting }
+        assertThat(state.error).isNull()
+        val localState = JSONObject(file.readText()).getJSONObject("localState")
+        val start = localState.getJSONObject("startToRun")
+        assertThat(start.getString("stage")).isEqualTo("START_TO_RUN")
+        assertThat(start.getInt("week")).isEqualTo(1)
+        assertThat(start.getString("weekStartedOn")).isEqualTo("2026-11-02")
+        assertThat(start.getString("triageResult")).isEqualTo("POSITIVE")
+        assertThat(start.getBoolean("graduated")).isFalse()
+        val consent = localState.getJSONObject("coachConsent")
+        assertThat(consent.getBoolean("consented")).isTrue()
+        assertThat(consent.getInt("version")).isEqualTo(CoachConsentStore.CONSENT_VERSION)
+        assertThat(localState.getJSONObject("weather").getBoolean("enabled")).isTrue()
+        assertThat(localState.getJSONObject("tutorial").getBoolean("introDone")).isTrue()
     }
 
     @Test

@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.meucoach.app.coach.CoachConsentStore
 import com.meucoach.app.data.DataResetResult
 import com.meucoach.app.data.DataResetter
 import com.meucoach.app.firstrun.FirstRunMetricsStore
@@ -13,12 +14,14 @@ import com.meucoach.app.ui.activities.formatDateTime
 import com.meucoach.app.ui.activities.formatDistance
 import com.meucoach.app.ui.activities.formatDuration
 import com.meucoach.app.ui.activities.sportLabel
+import com.meucoach.app.ui.tutorial.TutorialStore
 import com.meucoach.app.weather.WeatherOptInStore
 import com.meucoach.core.data.repository.ActivityRepository
 import com.meucoach.core.data.repository.ProfileRepository
 import com.meucoach.core.data.repository.TrashedActivity
 import com.meucoach.core.data.repository.UserDataDeletion
 import com.meucoach.core.data.repository.UserDataRepository
+import com.meucoach.core.data.start.StartToRunStore
 import com.meucoach.core.data.weather.WeatherRepository
 import com.meucoach.core.domain.retention.TrashPolicy
 import com.meucoach.core.model.weatherCoordinates
@@ -31,9 +34,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
 import javax.inject.Inject
 
 data class TrashItemUi(val id: String, val title: String, val detail: String, val daysRemaining: Int)
@@ -67,6 +72,9 @@ class DataManagementViewModel @Inject constructor(
     private val staging: ImportStaging,
     private val resetCoordinator: DataResetter,
     private val firstRunMetrics: FirstRunMetricsStore,
+    private val startToRun: StartToRunStore,
+    private val coachConsent: CoachConsentStore,
+    private val tutorial: TutorialStore,
     @ApplicationContext private val context: Context,
     private val timeProvider: TimeProvider,
 ) : ViewModel() {
@@ -103,6 +111,43 @@ class DataManagementViewModel @Inject constructor(
 
     fun toggleIncludeTrash() {
         _uiState.update { it.copy(includeTrash = !it.includeTrash) }
+    }
+
+    /**
+     * App-layer local state that Room does not hold (T-08): Start phase,
+     * coach consent, weather opt-in and tutorial progress. The weather city
+     * already travels inside the exported profile. No secrets live here:
+     * the proxy token is build config, never a stored preference. Export is
+     * still not a restore (MVP decision D10) — this only stops the reset
+     * from silently covering more than the backup.
+     */
+    private suspend fun localStateJson(): JSONObject {
+        val start = startToRun.state.first()
+        return JSONObject()
+            .put(
+                "startToRun",
+                JSONObject()
+                    .put("stage", start.stage.name)
+                    .put("week", start.week)
+                    .put("weekStartedOn", start.weekStartedOn?.toString() ?: JSONObject.NULL)
+                    .put("triageResult", start.triageResult.name)
+                    .put("triageAnsweredOn", start.triageAnsweredOn?.toString() ?: JSONObject.NULL)
+                    .put("triageVersion", start.triageVersion)
+                    .put("graduated", start.graduated),
+            )
+            .put(
+                "coachConsent",
+                JSONObject()
+                    .put("consented", coachConsent.isConsented())
+                    .put("version", coachConsent.consentVersion()),
+            )
+            .put("weather", JSONObject().put("enabled", weatherOptIn.isEnabled()))
+            .put(
+                "tutorial",
+                JSONObject()
+                    .put("introDone", tutorial.isIntroDone())
+                    .put("introVersion", tutorial.introVersion()),
+            )
     }
 
     /**
@@ -143,6 +188,7 @@ class DataManagementViewModel @Inject constructor(
                 val json = userData.exportJson(
                     firstRun = firstRunMetrics.toJson(),
                     includeTrash = state.includeTrash,
+                    localState = localStateJson(),
                 )
                 withContext(Dispatchers.IO) {
                     val stream = context.contentResolver.openOutputStream(uri)

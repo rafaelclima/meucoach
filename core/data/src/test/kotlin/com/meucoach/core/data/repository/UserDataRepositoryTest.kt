@@ -220,6 +220,23 @@ class UserDataRepositoryTest {
     }
 
     @Test
+    fun `export includes local state only when provided`(): Unit = runBlocking {
+        val localState = JSONObject().put(
+            "startToRun",
+            JSONObject().put("stage", "START_TO_RUN").put("week", 3),
+        )
+
+        val withState = JSONObject(userData.exportJson(localState = localState))
+        assertThat(
+            withState.getJSONObject("localState").getJSONObject("startToRun").getInt("week"),
+        ).isEqualTo(3)
+
+        // Legacy shape is unchanged when the caller provides nothing.
+        val legacy = JSONObject(userData.exportJson())
+        assertThat(legacy.has("localState")).isFalse()
+    }
+
+    @Test
     fun `export includes you turns with null origin`(): Unit = runBlocking {
         database.chatTurnDao().insert(
             ChatTurnEntity(

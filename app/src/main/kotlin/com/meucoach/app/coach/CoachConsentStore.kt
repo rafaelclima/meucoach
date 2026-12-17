@@ -14,6 +14,9 @@ class CoachConsentStore(context: Context, prefsName: String = PREFS_NAME) {
     fun isConsented(): Boolean =
         prefs.getBoolean(KEY_CONSENTED, false) && prefs.getInt(KEY_VERSION, 0) >= CONSENT_VERSION
 
+    /** Stored grant version (0 when never granted); exported with the backup (T-08). */
+    fun consentVersion(): Int = prefs.getInt(KEY_VERSION, 0)
+
     fun grant() {
         prefs.edit()
             .putBoolean(KEY_CONSENTED, true)

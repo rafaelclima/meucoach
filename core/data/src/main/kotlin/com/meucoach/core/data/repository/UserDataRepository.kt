@@ -53,7 +53,14 @@ class UserDataRepository(
     private val healthSyncStore: HealthSyncStore,
     private val clock: Clock = Clock.systemUTC(),
 ) {
-    suspend fun exportJson(firstRun: JSONObject? = null, includeTrash: Boolean = false): String =
+    suspend fun exportJson(
+        firstRun: JSONObject? = null,
+        includeTrash: Boolean = false,
+        // App-layer local state (Start phase, opt-ins, consent, tutorial)
+        // assembled by the caller (T-08); additive and optional so exports
+        // without it keep the exact legacy shape. Never put secrets here.
+        localState: JSONObject? = null,
+    ): String =
         database.withTransaction {
             val trashedIds = if (includeTrash) emptySet() else database.activityDao().getDeletedIds().toSet()
             val root = JSONObject()
@@ -78,6 +85,7 @@ class UserDataRepository(
                         .toJsonArray { it.toJson() },
                 )
             firstRun?.let { root.put("firstRun", it) }
+            localState?.let { root.put("localState", it) }
             root.toString(2)
         }
 

@@ -18,6 +18,7 @@ ações explícitas.
 - Modelo do Coach offline (`.litertlm`), em `filesDir/coach/models/<id>/`, fora
   do backup e apagável por modelo.
 - Export JSON e arquivos de story/arte só existem depois de uma ação do usuário.
+- O export JSON inclui o estado local não relacional no bloco `localState` (fase Começo, consentimento do Coach, opt-in de clima, tutorial). Ele não contém segredos — o token do proxy é configuração de build, nunca preferência salva — e ainda não reconstrói o app sozinho: restore continua fora do MVP.
 
 ## 2. O que pode sair do aparelho
 
