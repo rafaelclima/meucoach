@@ -6,6 +6,7 @@ import io.ktor.client.engine.cio.CIO
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.timeout
+import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
@@ -17,7 +18,7 @@ import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.application.call
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.netty.Netty
-import io.ktor.server.request.receiveText
+import io.ktor.server.request.receiveChannel
 import io.ktor.server.response.respondText
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
@@ -25,8 +26,10 @@ import io.ktor.server.routing.routing
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -36,7 +39,56 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
+import java.nio.file.Path
+import java.security.MessageDigest
 import kotlin.coroutines.cancellation.CancellationException
+
+/** Minimum accepted proxy token length (T-02): shorter secrets are brute-forceable. */
+internal const val MIN_PROXY_TOKEN_LENGTH = 32
+
+internal fun requireProxyToken(token: String) {
+    require(token.isNotBlank()) { "COACH_PROXY_TOKEN required" }
+    require(token.length >= MIN_PROXY_TOKEN_LENGTH) {
+        "COACH_PROXY_TOKEN must be at least $MIN_PROXY_TOKEN_LENGTH characters (rotate it: openssl rand -hex 32)"
+    }
+}
+
+internal fun isAuthorized(provided: String?, expected: String): Boolean {
+    if (provided.isNullOrEmpty()) return false
+    return MessageDigest.isEqual(
+        provided.toByteArray(Charsets.UTF_8),
+        expected.toByteArray(Charsets.UTF_8),
+    )
+}
+
+/**
+ * Health payload (T-04). The default (no probe) only reports what the process
+ * itself knows — the configured chain — so the Docker healthcheck can never
+ * flap on a third-party outage. Reachability is included only when the caller
+ * asked for a probe. No spend/secret data ever leaves here (unauthenticated).
+ */
+internal fun healthReport(
+    labels: List<String>,
+    reachability: Map<String, Boolean>? = null,
+): Pair<HttpStatusCode, String> {
+    if (labels.isEmpty()) {
+        return HttpStatusCode.ServiceUnavailable to "degraded upstreams=none"
+    }
+    val lines = mutableListOf("ok upstreams=${labels.joinToString(",")}")
+    for (label in labels) {
+        val suffix = if (reachability == null) {
+            "configured"
+        } else {
+            "configured reachable=${reachability[label] == true}"
+        }
+        lines += "upstream $label $suffix"
+    }
+    return HttpStatusCode.OK to lines.joinToString("\n")
+}
+
+/** Any HTTP response within the deadline counts as reachable; errors/timeouts do not. */
+internal suspend fun probeUpstream(client: HttpClient, url: String): Boolean =
+    withTimeoutOrNull(2_000) { runCatching { client.get(url) }.isSuccess } ?: false
 
 fun main() {
     val port = System.getenv("PORT")?.toIntOrNull() ?: 8080
@@ -73,7 +125,7 @@ fun main() {
     require(openRouterKey.isNotBlank() || goKey.isNotBlank() || deepSeekKey.isNotBlank()) {
         "DEEPSEEK_API_KEY, OPENROUTER_API_KEY or COACH_GO_API_KEY required"
     }
-    require(proxyToken.isNotBlank()) { "COACH_PROXY_TOKEN required" }
+    requireProxyToken(proxyToken)
     val chain = buildChain(
         openRouterKey = openRouterKey,
         openRouterModels = models,
@@ -92,7 +144,8 @@ fun main() {
             "deepseekOpenThinking=${deepSeekPolicy.openThinking.name.lowercase()}",
     )
     val monthlyBudgetUsd = System.getenv("COACH_MONTHLY_BUDGET_USD")?.toDoubleOrNull() ?: 10.0
-    val budget = monthlyBudgetUsd.takeIf { it > 0.0 }?.let(::CoachBudgetTracker)
+    // The budget tracker is created after the upstream client (T-04): its
+    // alert webhook reuses that client.
     val upstreamTimeoutMs = System.getenv("COACH_UPSTREAM_TIMEOUT_MS")?.toLongOrNull()
         ?: System.getenv("OPENROUTER_TIMEOUT_MS")?.toLongOrNull()
         ?: 15_000
@@ -102,6 +155,22 @@ fun main() {
     val freeAnswerBudgetMs = System.getenv("COACH_FREE_ANSWER_BUDGET_MS")?.toLongOrNull()
         ?.takeIf { it > 0 }
         ?: FREE_ANSWER_BUDGET_MS
+    // T-03: abuse ceilings. Defaults fit the fact-pack payloads the app sends
+    // (tens of KB) and a single-tenant proxy behind Dokploy/Traefik.
+    val maxBodyBytes = System.getenv("COACH_MAX_BODY_BYTES")?.toIntOrNull()
+        ?.takeIf { it > 0 }
+        ?: DEFAULT_MAX_BODY_BYTES
+    val rateLimit = System.getenv("COACH_RATE_LIMIT")?.toIntOrNull()
+        ?.takeIf { it > 0 }
+        ?: DEFAULT_RATE_LIMIT
+    val rateWindowSeconds = System.getenv("COACH_RATE_WINDOW_SECONDS")?.toLongOrNull()
+        ?.takeIf { it > 0 }
+        ?: DEFAULT_RATE_WINDOW_SECONDS
+    val rateLimiter = RateLimiter(
+        limit = rateLimit,
+        refillPeriodMs = rateWindowSeconds * 1000,
+    )
+    println("coach limits maxBodyBytes=$maxBodyBytes rateLimit=$rateLimit rateWindowSeconds=$rateWindowSeconds")
 
     val upstream = HttpClient(CIO) {
         install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) }
@@ -110,21 +179,98 @@ fun main() {
         }
     }
 
+    // T-04: persistent monthly budget (state file + optional webhook alert).
+    // Blocking stays opt-in (COACH_BUDGET_BLOCKING=true); default preserves
+    // the quality-first, never-block policy documented in CoachBudgetTracker.
+    val budgetStateFile = System.getenv("COACH_BUDGET_STATE_FILE")
+        ?.takeIf { it.isNotBlank() }
+        ?.let(Path::of)
+    val budgetAlertWebhookUrl = System.getenv("COACH_BUDGET_ALERT_WEBHOOK_URL")
+        ?.takeIf { it.isNotBlank() }
+    val budgetBlocking = System.getenv("COACH_BUDGET_BLOCKING")
+        ?.equals("true", ignoreCase = true) ?: false
+    val budget = monthlyBudgetUsd.takeIf { it > 0.0 }?.let { limit ->
+        CoachBudgetTracker(
+            limitUsd = limit,
+            stateFile = budgetStateFile,
+            onAlert = { message ->
+                val webhook = budgetAlertWebhookUrl
+                if (webhook != null) {
+                    Thread {
+                        runBlocking {
+                            runCatching {
+                                upstream.post(webhook) {
+                                    header(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+                                    setBody(buildJsonObject { put("text", message) }.toString())
+                                }
+                            }.onFailure { println("coach budget alert webhook failed: ${it.message}") }
+                        }
+                    }.apply { isDaemon = true }.start()
+                }
+            },
+        )
+    }
+
     embeddedServer(Netty, port = port) {
         routing {
             get("/health") {
-                call.respondText(
-                    "ok upstreams=${chain.joinToString(",") { it.label }}",
-                    ContentType.Text.Plain,
-                )
+                val reachability = if (call.request.queryParameters["probe"] == "true") {
+                    chain.associate { it.label to probeUpstream(upstream, it.url) }
+                } else {
+                    null
+                }
+                val (status, body) = healthReport(chain.map { it.label }, reachability)
+                call.respondText(body, ContentType.Text.Plain, status = status)
             }
             post("/api/v1/coach/{kind}") {
-                if (call.request.headers["X-Coach-Token"] != proxyToken) {
+                if (!isAuthorized(call.request.headers["X-Coach-Token"], proxyToken)) {
                     call.respondText("unauthorized", status = HttpStatusCode.Unauthorized)
                     return@post
                 }
                 val kind = call.parameters["kind"] ?: "explain"
-                val payload = call.receiveText()
+                // T-04: opt-in budget blocking (default off, see tracker doc).
+                if (budgetBlocking && budget?.exhausted() == true) {
+                    call.respondText(
+                        "budget_exhausted",
+                        status = HttpStatusCode.ServiceUnavailable,
+                    )
+                    return@post
+                }
+                // T-03: per-key rate limit (first forwarded hop when behind the
+                // Dokploy/Traefik proxy, else the peer address), then the body
+                // ceiling: declared length first, then while streaming.
+                val rateKey = call.request.headers["X-Forwarded-For"]
+                    ?.substringBefore(',')
+                    ?.trim()
+                    ?.takeIf { it.isNotBlank() }
+                    ?: call.request.local.remoteHost
+                if (!rateLimiter.tryAcquire(rateKey)) {
+                    call.response.headers.append(
+                        HttpHeaders.RetryAfter,
+                        rateLimiter.retryAfterSeconds(rateKey).toString(),
+                    )
+                    call.respondText(
+                        "too_many_requests",
+                        status = HttpStatusCode.TooManyRequests,
+                    )
+                    return@post
+                }
+                val declaredLength = call.request.headers[HttpHeaders.ContentLength]?.toLongOrNull()
+                if (declaredLength != null && declaredLength > maxBodyBytes) {
+                    call.respondText(
+                        "payload_too_large",
+                        status = HttpStatusCode.PayloadTooLarge,
+                    )
+                    return@post
+                }
+                val payload = call.request.receiveChannel().readTextWithLimit(maxBodyBytes)
+                if (payload == null) {
+                    call.respondText(
+                        "payload_too_large",
+                        status = HttpStatusCode.PayloadTooLarge,
+                    )
+                    return@post
+                }
                 // F1: repasse mínimo com system prompt de guardrails.
                 // Sem log de payload (só status/latência no Dokploy).
                 val started = System.currentTimeMillis()

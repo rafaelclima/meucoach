@@ -26,5 +26,18 @@ services:
       COACH_UPSTREAM_TIMEOUT_MS: ${COACH_UPSTREAM_TIMEOUT_MS:-15000}
       COACH_FREE_ANSWER_TIMEOUT_MS: ${COACH_FREE_ANSWER_TIMEOUT_MS:-18000}
       COACH_FREE_ANSWER_BUDGET_MS: ${COACH_FREE_ANSWER_BUDGET_MS:-20000}
+      # T-03: teto de corpo (413) e rate limit por IP (429). Defaults dos binários quando ausentes.
+      COACH_MAX_BODY_BYTES: ${COACH_MAX_BODY_BYTES:-262144}
+      COACH_RATE_LIMIT: ${COACH_RATE_LIMIT:-30}
+      COACH_RATE_WINDOW_SECONDS: ${COACH_RATE_WINDOW_SECONDS:-60}
+      # T-04: orçamento mensal persistente (volume abaixo) + alerta/bloqueio opcionais.
+      COACH_BUDGET_STATE_FILE: ${COACH_BUDGET_STATE_FILE:-/app/data/coach-budget.json}
+      COACH_BUDGET_BLOCKING: ${COACH_BUDGET_BLOCKING:-false}
+      COACH_BUDGET_ALERT_WEBHOOK_URL: ${COACH_BUDGET_ALERT_WEBHOOK_URL:-}
+    volumes:
+      - coach-budget-data:/app/data
     # Dokploy: aponte o domínio (ex.: coach.sua-vps) para este serviço;
     # o TLS é terminado pelo Traefik do Dokploy, sem config extra aqui.
+
+volumes:
+  coach-budget-data:

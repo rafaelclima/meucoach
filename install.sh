@@ -150,7 +150,9 @@ find_adb() {
 }
 
 is_installed() {
-    "$ADB_BIN" shell pm list packages 2>/dev/null | grep -qx "package:$PKG"
+    # Here-string instead of a pipe: under `set -o pipefail`, grep -q closing
+    # the pipe early can race adb's exit code (SC2337).
+    grep -qx "package:$PKG" <<< "$("$ADB_BIN" shell pm list packages 2>/dev/null)"
 }
 
 is_debuggable() {
@@ -510,7 +512,9 @@ if ! "$ADB_BIN" get-state </dev/null >/dev/null 2>&1; then
     DEVICES="$("$ADB_BIN" devices </dev/null | awk 'NR > 1 && $2 == "device" { print $1 }')"
     if [[ -n "$DEVICES" ]] && [[ "$(printf '%s\n' "$DEVICES" | wc -l)" -gt 1 ]]; then
         echo "Mais de um aparelho conectado. Escolha um com ANDROID_SERIAL=<serial>:" >&2
-        printf '  %s\n' $DEVICES >&2
+        while IFS= read -r device_serial; do
+            printf '  %s\n' "$device_serial" >&2
+        done <<< "$DEVICES"
     else
         echo "Nenhum aparelho conectado e autorizado para depuração USB." >&2
     fi

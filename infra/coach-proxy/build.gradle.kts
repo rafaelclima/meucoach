@@ -8,6 +8,9 @@ repositories {
 }
 
 dependencies {
+    // T-10: force the latest Netty 4.1.x patch — the Netty line shipped with
+    // Ktor 3.1.2 carries HIGH/CRITICAL CVEs in the image scan (T-05).
+    implementation(platform("io.netty:netty-bom:4.1.142.Final"))
     implementation("io.ktor:ktor-server-core:3.1.2")
     implementation("io.ktor:ktor-server-netty:3.1.2")
     implementation("io.ktor:ktor-server-content-negotiation:3.1.2")

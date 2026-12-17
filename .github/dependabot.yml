@@ -1,0 +1,30 @@
+# T-10: dependency updates as small, reviewable PRs. Gradle verification
+# metadata must be regenerated in the same PR when a version changes
+# (./gradlew dependencies --write-verification-metadata sha256).
+version: 2
+updates:
+  - package-ecosystem: "gradle"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    groups:
+      kotlin-and-agp:
+        patterns:
+          - "org.jetbrains.kotlin*"
+          - "com.android*"
+          - "com.google.dagger*"
+          - "com.google.devtools.ksp*"
+      androidx:
+        patterns:
+          - "androidx.*"
+  - package-ecosystem: "gradle"
+    directory: "/infra/coach-proxy"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 3
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 3
