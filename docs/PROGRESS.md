@@ -2,6 +2,14 @@
 
 **Atualizado:** 17/12/2026 (T-01 da reauditoria: Roborazzi completo verde 3×; goldens regenerados após revisão visual dos compares e correção da rolagem narrow-200 do gráfico de carga)
 
+## Sessão 2026-12-17 — T-11 (reauditoria): drift documental corrigido + gate automático de docs
+
+**Objetivo:** executar a T-11 (corrigir o drift da F-07 e automatizar a checagem).
+
+**Concluído:** `ARCHITECTURE.md` (diagrama `Room v25`→v28, `MeuCoachDatabase` v27→v28, "motor atual grava `weekly-plan-v9`"→v15); `DATA_MODEL.md` (ER sem `COACH_MESSAGE`/`COACH_SUMMARY`, com `CHAT_TURNS` — tabelas removidas na v21/ADR 0055 — e motor v15 nos dois pontos); `SPORTS_SCIENCE.md` (§6.2: inclinação declarada é registrada em `inclinePercent` na v28, parsers não capturam de arquivo, F2–F4 implementadas; §8.9: entrada autorreportada era a do MVP, clima automático P2-07b já implementado logo abaixo no mesmo item); `TESTING.md` (bloco "Evidência atual" consolidado: 4.590 `@Test` no escopo canônico app/test+core+proxy + 2 instrumentados, com os totais de 05/12 marcados como históricos); `ROADMAP.md` (eval de 30 cenários marcado concluído com a validação no aparelho virando item próprio aberto — os outros `[ ]` foram conferidos um a um e são pendências reais: P1-12, piloto, widget, logo etc.). Novo `tools/check_docs.py` (stdlib) no job `verify`: schema/motor contra as constantes (`MeuCoachDatabase.VERSION`, `WeeklyPlanGenerator.ENGINE_VERSION`), ER sem entidades removidas e com `CHAT_TURNS`, total `@Test` presente no `TESTING.md` e links locais de `README.md`+docs de topo resolvendo.
+
+**Verificação:** `python3 tools/check_docs.py` verde (`Room v28, weekly-plan-v15, 4590 @Test`); prova negativa executada — trocar o diagrama para `Room v25` derruba o gate com a mensagem certa e restaurar volta ao verde; YAML do workflow parseado; `spotlessCheck` verde.
+
 ## Sessão 2026-12-17 — T-10 (reauditoria): supply chain (verification, SHA pinning, Dependabot, CodeQL, shellcheck, Netty)
 
 **Objetivo:** executar a T-10 (supply chain/CI hardening da reauditoria).

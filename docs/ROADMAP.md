@@ -1,6 +1,6 @@
 # ROADMAP.md — MeuCoach
 
-**Versão:** 1.145 · **Data:** 16/12/2026 · **Mudança:** UX-HOJE-21 — override de esteira vira switch contextual “Correr na esteira hoje” no card “Treino de hoje”, com explicação e consequência; card de clima permanece só contexto.
+**Versão:** 1.146 · **Data:** 17/12/2026 · **Mudança:** T-11 — item do eval de 30 cenários marcado como concluído (F1d/F2d) com a validação no aparelho permanecendo aberta em item próprio; demais `[ ]` auditados um a um e mantidos por serem pendências reais. **Versão anterior:** 1.145 · **Data:** 16/12/2026 · **Mudança:** UX-HOJE-21 — override de esteira vira switch contextual “Correr na esteira hoje” no card “Treino de hoje”, com explicação e consequência; card de clima permanece só contexto.
 
 > Sem prazo. O critério é qualidade e confiança, não velocidade. Cada fase termina com build verde, testes e documentação atualizada.
 
@@ -412,7 +412,8 @@ Fluxo completo com dados reais; 4 semanas de uso; ajuste de pesos e paces.
 - [x] Fase 3 code — travas sob demanda + chips ≤3 (01/12/2026): `shouldShowGuards` (só dia ajustado/bloqueado), `Por quê?`/`Ajustar`/`Olhar pra trás` com sheets (`CoachChipsSheetsTest`: heading, ≥48 dp, claro + 200%), sem eco-órfão, sem repetir Hoje/Tendências no corpo.
 - [x] Flash mantido (01/12/2026, preliminar 3/30): `deepseek-flash` + thinking off para tudo incl. `ASK_COACHING`; turno 1 parcial tratado como prompt (motivo em 1 frase + fecha com pergunta, `OpenRouterBodyTest`); custo é desempate.
 - [x] Redeploy + validação no aparelho (01/12/2026, usuário 0): proxy com prompt apertado no ar; roteiro Por quê?/Ajustar/Olhar pra trás ok (dark/light, 200%, TalkBack, sem repetição).
-- [ ] Eval de 30 cenários (Fase 0/2) e validação da Fase 2 no aparelho (teste dos 3 turnos + reabertura).
+- [x] Eval de 30 cenários (Fase 0/2) concluído — F1d 29 válidos + 1 fallback seguro e F2d 30/30 (ver status da fase Coach acima).
+- [ ] Validação da Fase 2 no aparelho com token (teste dos 3 turnos + reabertura) — segue no roteiro manual com P1-12.
 - [ ] Validação visual do card Ready/histórico real no build com token; depois, pós-MVP (input livre, memória em prompt, “quero mais tempo”).
 - [x] ADR 0056 proposto (21/11/2026): input livre digitado com parser determinístico local, validador estendido, `You` persistido em `chat_turns` v22 futura e `System` efêmero ([ADR 0056](adr/0056-coach-free-input.md)).
 - [x] ADR 0056 fatia 2 (21/11/2026): `FreeInputParser` puro em `core:domain` (7 intents, slots dia/minutos, escopo antes de slot, `ASK_CLARIFY` em ambíguo/sem-número, 20 testes verdes, `check` + `spotlessCheck` verdes).

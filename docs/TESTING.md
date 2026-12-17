@@ -1,6 +1,6 @@
 # TESTING.md — MeuCoach
 
-**Versão:** 1.51 · **Data:** 16/12/2026 · UX-HOJE-21 move o override de esteira do card de clima para um switch explícito no card “Treino de hoje”, com novos testes de UI e goldens; sem mudança de domínio, schema ou motor.
+**Versão:** 1.52 · **Data:** 17/12/2026 · T-11: evidência consolidada refeita (4.590 `@Test` JVM no escopo canônico + 2 instrumentados) e checagem automática de versão/contagem/links em CI (`tools/check_docs.py`). **Versão anterior:** 1.51 · **Data:** 16/12/2026 · UX-HOJE-21 move o override de esteira do card de clima para um switch explícito no card “Treino de hoje”, com novos testes de UI e goldens; sem mudança de domínio, schema ou motor.
 
 ## 1. Princípios
 
@@ -41,6 +41,8 @@ A suíte é majoritariamente Robolectric + Room em memória, e o Room executa qu
 - **Dispatcher fresco por teste/classe**: scheduler compartilhado vaza relógio virtual avançado e timeouts pendentes entre testes (flake da T-06).
 - **Polls residuais aceitos, cada um com sinal não observável em Flow**: contadores de fake API (`api.calls`, `freeAnswerCalls`), `dao.getAll()` após revoke, arquivo em disco (`photoFile.exists()`), notificações no Robolectric shadow, `SharedPreferences.apply()` do `CoachNewRunStore` (a escrita em disco é assíncrona por desenho) e os helpers `awaitValue/awaitUntil` do `CoachSourceReactivityTest` (listas-snapshot, não flows). Ao adicionar um novo, comente o porquê no ponto de uso.
 - Inventário na T-07: `delay(` em `app/src/test` caiu de 43 ocorrências para 13, todas nas categorias acima; `Thread.sleep` direto em telas caiu de 4 para 0 (a captura estável amostra quadros até a pintura parar, sem dormir antes).
+
+- **Evidência atual (17/12/2026, T-11):** 4.590 testes `@Test` no escopo canônico (`app/src/test` 2.378, `core:domain` 1.716, `core:data` 345, `core:model` 70, `core:coach-contract` 14, proxy 67) + 2 instrumentados em `app/src/androidTest`. Gates verdes à época: `check`, Roborazzi completo (181/181, 3×), proxy 67/67, managed device 2/2. Os totais de 05/12 acima (3.953/3.957) são históricos e não devem ser citados como atuais; `tools/check_docs.py` no CI exige que o total vigente esteja neste documento.
 
 ## 3. Estrutura de testes
 

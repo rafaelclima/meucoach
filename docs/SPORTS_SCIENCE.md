@@ -1,6 +1,8 @@
 # SPORTS_SCIENCE.md — MeuCoach
 
-**Versão:** 1.30 · **Data:** 14/12/2026 · **Modelo:** `engine 1.0.0` · **Evidências:** `evidence 1.2.0`
+**Versão:** 1.31 · **Data:** 17/12/2026 · **Modelo:** `engine 1.0.0` · **Evidências:** `evidence 1.2.0`
+> Revisão 1.31 (17/12/2026, T-11): §6.2 e §8.9 alinhados ao implementado (inclinação declarada registrada na v28; clima automático P2-07b vigente). Sem mudança de regra ou motor.
+
 > Revisão 1.26 (11/12/2026, ADR 0085 aceito, implementação F1–F4 pendente): §6.2 deixa de prometer inclinação capturada (hoje o código usa pace bruto também na esteira e não registra inclinação — divergência T1 da auditoria de esteira). Decidido: modalidade com proveniência, `R-MOD-01` (dose conta igual, pace não mistura, sem fator de conversão), calibração só outdoor e prova em esteira só com confirmação; catálogo §13/§14 atualizado nas fatias de implementação.
 
 > Revisão 1.27 (11/12/2026, ADR 0085 F4.1 — só catálogo): §13 ganha `EV-JONES-1996`, `EV-MILLER-2019`, `EV-SHAHIDI-2026` e `EV-VANHOOREN-2020`; §14 ganha `R-MOD-01` (`LIMITED`: dose conta igual, pace não mistura, sem fator de conversão) e emendas a `R-CAL-02` (só esforços `OUTDOOR` calibram), `R-RACE-01` (esteira/`UNKNOWN` só com confirmação) e `R-PLAN-08` (um regime por vez). O comportamento entra nas fatias seguintes (F4.2 calibração, F4.4 prova, F4.5 dica por kind), que também alinham a prosa de §4.3/§8.9; nenhum código de domínio muda nesta revisão além das entradas do `ExplanationCatalog`.
@@ -201,7 +203,7 @@ Ambos são expressos em **pontos de carga** na mesma ordem de grandeza: 100 pont
 
 - Sem elevação confiável: pace bruto.
 - Com elevação: ajuste por grade (grade-adjusted pace) em versão futura; no MVP, marcar confiança média.
-- Treadmill: pace da esteira **bruto** hoje — a inclinação informada **ainda não é capturada** (nem modelo nem parsers a registram). A direção está decidida no ADR 0085 (modalidade com proveniência, inclinação só declarada pelo usuário, sem fator de conversão rua×esteira); a implementação é das fatias F1–F4 daquele ADR. Até lá, vale o primeiro bullet (pace bruto) também na esteira, e o pace de esteira **não** calibra pace de rua quando a separação do ADR 0085 entrar (F4).
+- Treadmill: pace da esteira **bruto** (sem fator de conversão rua×esteira). A inclinação **declarada pelo usuário** é registrada (`inclinePercent`, schema v28, ADR 0085 F1 — detalhe da atividade e registro manual); parsers de arquivo não capturam inclinação. Modalidade tem proveniência (`R-MOD-01`: dose conta igual, pace não mistura), calibração de pace é só outdoor e prova em esteira exige confirmação (F2–F4 implementadas).
 
 ### 6.3 ACWR com ressalvas (flag soft + monotonia/strain como permissão)
 
@@ -466,7 +468,7 @@ segunda→domingo:
 ### 8.9 Calor e umidade
 
 - Natal/RN: calor úmido quase o ano todo.
-- Entrada do MVP é **autorreportada** no check-in ("está muito calor?"), não uma temperatura medida; clima automático fica para a Fase 2 (P2-07).
+- A entrada original do MVP é **autorreportada** no check-in ("está muito calor?"); o clima automático via opt-in (P2-07/ADR 0079, implementado abaixo) só pré-preenche/entra sem check-in salvo — o autorreporte continua a autoridade.
 - Ajuste de pace conservador (+3 a +8%) quando temperatura > 26 °C ou ponto de orvalho > 20 °C; usar FC e RPE como guia principal.
 - O autorreporte usa o extremo conservador da faixa (**+3%**) e reduz a confiança em um nível. É uma **estimativa**, não uma lei (`R-PLAN-07`, `EV-ELY-2007`).
 - **P2-07/ADR 0079 (P2-07a implementada; P2-07b B1–B4):** clima é contexto, não carga. Com opt-in, a previsão na janela do treino pode pré-preencher o autorreporte (P2-07a): só `HOT`, só com cache ≤ 6 h e só sem check-in salvo; a legenda nomeia a hora e a fonte, e o valor salvo/override do usuário vence. No motor (P2-07b), o `HeatSignal` resolve a precedência — autorreporte salvo vence, forecast `HOT` só entra sem check-in — e aplica o mesmo `R-PLAN-07`; `daily-prescription-v10` e hash só pela classe (`NONE`/`HOT`). A proveniência aplicada (fonte, hora, temperatura e ponto de orvalho) fica na prescrição; o override “vou correr na esteira” suprime só o ajuste outdoor da previsão, porque o clima da cidade não representa a esteira. Open-Meteo, cidade em centroide, sem GPS; sem WBGT calculado no v1. `EV-MANTZIOS-2022` reforça a direção/magnitude, mas a regra segue `LIMITED`.

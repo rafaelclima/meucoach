@@ -199,6 +199,10 @@ scan de vulnerabilidades da imagem do proxy.
 
 ## T-11 — Drift documental + checagem automática
 
+**Status:** ✅ concluída em 17/12/2026 — drifts corrigidos em `ARCHITECTURE.md` (Room v25/v27→v28, `weekly-plan-v9`→v15), `DATA_MODEL.md` (diagrama sem `COACH_MESSAGE/SUMMARY`, com `CHAT_TURNS`; motor v15), `SPORTS_SCIENCE.md` (§6.2 inclinação registrada na v28; §8.9 clima automático implementado), `TESTING.md` (evidência consolidada 4.590 `@Test` no escopo canônico + 2 instrumentados) e `ROADMAP.md` (eval 30 marcado concluído; validação no aparelho segue item próprio aberto — os outros 14 `[ ]` foram auditados e são pendências reais). Novo `tools/check_docs.py` no CI (job `verify`): versão de schema/motor contra as constantes do código, entidades removidas fora do ER, total `@Test` presente no `TESTING.md` e links locais dos docs de topo resolvíveis. Prova negativa executada (adulterar `Room v28`→`v25` derruba o gate; restaurado, volta a verde).
+
+**Quando:** Após os P0s · **Quem:** Agent · **Depende de:** nada
+
 **Quando:** Após os P0s · **Quem:** Agent · **Depende de:** nada
 **Contexto (F-07, verificado):** `ARCHITECTURE.md:25,293,319` (Room v25/v27, weekly-plan-v9),
 `DATA_MODEL.md:34-47,210` (`COACH_MESSAGE/SUMMARY`, v9), `SPORTS_SCIENCE.md:204,469` (inclinação "não capturada"
