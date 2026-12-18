@@ -18,6 +18,14 @@
 
 **Verificação:** compilação verde; `TodayScreenTest`/`TodayReplanFlowTest`/`TodayReplanTest` verdes; `TodayScreenshotTest` sem drift; `:app:detekt` verde com o baseline renomeado; suíte `:app` completa verde na rerun (2.381 testes — a primeira rodada completa caiu nos dois flakes já conhecidos sob carga, `CycleOverviewTodayTest` por poluição e o caso clássico `TodayViewModelPersistTest > upgrades a stale stored week on opening` da T-06, ambos verdes isolados/rerun e sem relação com a extração); `:core:domain:test` (com o teste de arquitetura, forçado via `cleanTest`) e `spotlessCheck` verdes; `check_docs` OK.
 
+## Sessão 2026-12-18 — T-17 fatia 4 (reauditoria): grupo de qualidade sai do WeeklyPlanGenerator
+
+**Objetivo:** primeira decomposição do motor — extrair um grupo coeso de helpers do `WeeklyPlanGenerator` sem mudar comportamento, com a suíte do domínio como rede.
+
+**Concluído:** grupo de qualidade (seleção de dias fortes, strides de taper, pace de prova, decisão/bloqueio de progressão, rationale/copy — 13 funções + `TaperStridesContext`) movido para o novo `prescription/WeeklyPlanQuality.kt` (363 linhas, mesmo pacote; `private` → `internal`, único ajuste). Dependências mapeadas antes do corte: o grupo só é chamado pelo `generate()` (+ `adjacentDays` pelo `qualityPreferenceReason`, que fica) e não chama nada de fora. As 5 constantes do companion que o grupo usava (`MICRO_DOSE_*`, `MIN_TAPER_STRIDES_MIN`, `RACE_EVE_DAYS`, `PROGRESSION_COMPLETION`) e o enum `QualityReduction` foram junto como `internal` top-level — as duas também usadas pelo `generate()` seguem resolvendo pelo nome simples no mesmo pacote, zero alteração em call sites. `WeeklyPlanGenerator.kt`: 2.362 → **2.027 linhas**. Nenhuma entrada de baseline do domínio apontava para o grupo (as 8 do gerador são do `generate()`/`LargeClass`/helpers de volume que ficam) — baseline intacto (43).
+
+**Verificação:** `:core:domain:check` completo verde (testes do gerador/replanejador + detekt + koverVerify) sobre o corte verbatim; `spotlessCheck` verde; `check_docs` OK (4.595). Resta da T-17: split das 27 migrações do `MeuCoachDatabase` (957 linhas) por faixa — com isso, nenhum arquivo crítico acima de 2.500 linhas (hoje: `TodayScreen` 2.476, gerador 2.027, `CoachViewModel` 1.480, proxy `Main.kt` 920).
+
 ## Sessão 2026-12-18 — T-17 fatia 1 (reauditoria): teste de arquitetura + baseline só decresce
 
 **Objetivo:** abrir a T-17 pela fatia de menor risco — travar a pureza dos módulos `core` e a regra "baseline do detekt só decresce" **antes** das extrações dos hotspots (uma tarefa pequena por sessão, como combinado).
