@@ -20,6 +20,7 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.assertj)
+    testImplementation(libs.kotest.property)
     testImplementation(libs.json)
 }
 

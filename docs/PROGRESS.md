@@ -42,6 +42,14 @@
 
 **Verificação:** adversarial 23/23 verde após os fixes; as 4 suítes existentes do validador (93 testes) verdes sem falso positivo; `:core:domain:check` completo verde (detekt + Kover); `spotlessCheck` verde; `check_docs` OK (**4.641** `@Test`, domain 1.766). **T-18 concluída (2/2 fatias):** fuzz de parsers + adversarial no `check`; os 2 escapes da fatia 1 e os 9 da fatia 2 viraram regressão nomeada.
 
+## Sessão 2026-12-18 — T-19 (reauditoria): property-based no domínio (Kotest Property) — 1 inconsistência de motor corrigida
+
+**Objetivo:** executar a T-19 — Kotest Property justificado no catálogo (§11 já o previa) e invariantes do §11 sobre `WeeklyPlanGenerator`/`Load`/`Readiness`, verdes no `check` sem queda de Kover.
+
+**Concluído:** dependência nova **só** `io.kotest:kotest-property:6.3.0` (testImplementation do `:core:domain`, sem runner — `checkAll` com `PropTestConfig(seed=20261218)` dentro dos `@Test` JUnit4; a API 6.3 é suspend/`Arb.boolean()`/`orNull()`, conferida no jar). Metadata de verificação regenerada por mesclagem, como na T-10: +30 componentes da árvore do Kotest e o sha do `.jar` do `kotlinx-coroutines-test` que a nova resolução passou a pedir — diff só aditivo, verificado com builds forçados. Três suítes (5 propriedades): **gerador** — determinismo; datas dentro da semana e ordenadas, treinos só em dias disponíveis com duração cabendo na disponibilidade, `weeklyMinutes`/`qualityCount`/`longRunMinutes` batendo com as sessões, paces positivos, regimes de esteira nunca misturados (`R-MOD-01`); **carga** — tudo finito ≥ 0, `ctl/atl` = pontas das séries, `tsb = ctl − atl`, ACWR/monotonia/strain finitos ou nulos, agregados de cobertura consistentes, determinismo; **prontidão** — score sempre 0..100 (e componentes), `GREEN ⇒ ≥70`, `RED ⇒ ≤39`, flags implicadas (`NO_QUALITY`, `SHORT_SLEEP`). **Achado real:** com todos os componentes nulos + sinal de doença, o `ReadinessCalculator` retornava AMBER 50 ignorando o sinal (retorno antecipado anterior ao processamento de sinais) — corrigido no retorno antecipado (doença ⇒ RED 29 + flags `ILLNESS_OR_INJURY`/`NO_QUALITY`; sinal de FC elevada ⇒ flag correspondente), com a propriedade como regressão. `TESTING.md` §2 atualizado (Kotest Property deixa de ser "planejado").
+
+**Verificação:** as 3 suítes verdes (gerador 250 iterações × 2, carga 200 × 2, prontidão 300); suítes existentes de readiness/load/gerador verdes com o fix; `:core:domain:check` completo verde (detekt + Kover sem queda); `spotlessCheck` verde; `check_docs` OK (**4.646** `@Test`, domain 1.771).
+
 ## Sessão 2026-12-18 — T-17 fatia 5 (reauditoria): migrações divididas por faixa — T-17 concluída
 
 **Objetivo:** última fatia da T-17 — dividir as 27 migrações do `MeuCoachDatabase` (957 linhas) por faixa de versão, sem mudar schema nem a API `MIGRATION_*`.

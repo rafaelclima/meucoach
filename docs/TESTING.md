@@ -17,7 +17,7 @@
 | Camada | Ferramenta | O que cobre | Onde roda |
 |---|---|---|---|
 | Unitário | JUnit 4 + AssertJ | Fórmulas, zonas, parser, regras, validações | JVM, cada PR |
-| Property-based | Kotest Property (planejado, não configurado) | Invariantes (monotonicidade, limites) | — |
+| Property-based | Kotest Property 6.3.0 (`io.kotest:kotest-property`, só o módulo de propriedades, seed fixa) | Invariantes (monotonicidade, limites) | `WeeklyPlanGeneratorPropertyTest`, `TrainingLoadPropertyTest`, `ReadinessPropertyTest` |
 | Golden | JUnit + JSON | Cenários completos de carga/prontidão | JVM, cada PR |
 | Parser de referência | Python `fitdecode` (script) | Validação cruzada do parser FIT | Local/CI opcional |
 | Banco | Room `MigrationTestHelper` | Migrações e queries | JVM (Robolectric) |
@@ -28,7 +28,7 @@
 | Instrumentado | Compose UI Test + AndroidX Test | Boot real do app e Room/SQLite de verdade em emulador | Smoke T-09 (2 testes, managed device Pixel 6/API 35, job `instrumented` no CI); fluxos longos seguem manuais até o piloto |
 | E2E | Fluxo import → hoje | Aceitação do MVP | Manual (P1-12); sem suíte automatizada |
 
-> Kotest, MockK e Turbine **não estão no version catalog**; a suíte usa JUnit 4, AssertJ, fakes próprios, Robolectric, Compose UI Test e Roborazzi. Property-based e instrumentados ficam no backlog técnico (T-04/TEST-01).
+> MockK e Turbine **não estão no version catalog**; a suíte usa JUnit 4, AssertJ, fakes próprios, Robolectric, Compose UI Test e Roborazzi. O Kotest entra **só** pelo `kotest-property` (T-19), rodando `checkAll` com seed fixa dentro dos `@Test` JUnit4 — sem o runner do Kotest e sem migrar a suíte. Instrumentados seguem no backlog técnico (T-04/TEST-01).
 
 ### Tempo, corrotinas e esperas nos testes (T-07, 17/12/2026)
 
@@ -42,7 +42,7 @@ A suíte é majoritariamente Robolectric + Room em memória, e o Room executa qu
 - **Polls residuais aceitos, cada um com sinal não observável em Flow**: contadores de fake API (`api.calls`, `freeAnswerCalls`), `dao.getAll()` após revoke, arquivo em disco (`photoFile.exists()`), notificações no Robolectric shadow, `SharedPreferences.apply()` do `CoachNewRunStore` (a escrita em disco é assíncrona por desenho) e os helpers `awaitValue/awaitUntil` do `CoachSourceReactivityTest` (listas-snapshot, não flows). Ao adicionar um novo, comente o porquê no ponto de uso.
 - Inventário na T-07: `delay(` em `app/src/test` caiu de 43 ocorrências para 13, todas nas categorias acima; `Thread.sleep` direto em telas caiu de 4 para 0 (a captura estável amostra quadros até a pintura parar, sem dormir antes).
 
-- **Evidência atual (18/12/2026, T-18 concluída):** 4.641 testes `@Test` no escopo canônico (`app/src/test` 2.379, `core:domain` 1.766, `core:data` 345, `core:model` 70, `core:coach-contract` 14, proxy 67) + 2 instrumentados em `app/src/androidTest`. (Era 4.590 na T-11; +2 da T-12, +1 da T-13, +2 do teste de arquitetura da T-17, +22 do fuzz de parsers e +24 do adversarial/GPX de borda da T-18 — o gate `tools/check_docs.py` pega a defasagem.) Gates verdes à época: `check`, Roborazzi completo (181/181, 3×), proxy 67/67, managed device 2/2. Os totais de 05/12 acima (3.953/3.957) são históricos e não devem ser citados como atuais; `tools/check_docs.py` no CI exige que o total vigente esteja neste documento.
+- **Evidência atual (18/12/2026, T-19):** 4.646 testes `@Test` no escopo canônico (`app/src/test` 2.379, `core:domain` 1.771, `core:data` 345, `core:model` 70, `core:coach-contract` 14, proxy 67) + 2 instrumentados em `app/src/androidTest`. (Era 4.590 na T-11; +2 da T-12, +1 da T-13, +2 do teste de arquitetura da T-17, +22 do fuzz de parsers, +24 do adversarial/GPX da T-18 e +5 das properties da T-19 — o gate `tools/check_docs.py` pega a defasagem.) Gates verdes à época: `check`, Roborazzi completo (181/181, 3×), proxy 67/67, managed device 2/2. Os totais de 05/12 acima (3.953/3.957) são históricos e não devem ser citados como atuais; `tools/check_docs.py` no CI exige que o total vigente esteja neste documento.
 
 ## 3. Estrutura de testes
 

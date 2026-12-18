@@ -34,15 +34,25 @@ object ReadinessCalculator {
 
         val allComponents = ReadinessComponent.entries.toSet()
         if (components.isEmpty()) {
+            // Signals still apply with no components: an illness report must
+            // land RED even when there is nothing to score (T-19 property).
+            val ill = signals.illnessOrInjury
             return ReadinessResult(
-                score = 50,
-                level = ReadinessLevel.AMBER,
+                score = if (ill) 29 else 50,
+                level = if (ill) ReadinessLevel.RED else ReadinessLevel.AMBER,
                 confidence = DataConfidence.LOW,
                 components = components,
                 missing = allComponents,
                 flags = buildSet {
                     add(ReadinessFlag.INSUFFICIENT_DATA)
                     if (checkIn == null) add(ReadinessFlag.SUBJECTIVE_MISSING)
+                    if (ill) {
+                        add(ReadinessFlag.ILLNESS_OR_INJURY)
+                        add(ReadinessFlag.NO_QUALITY)
+                    }
+                    if (signals.restingHeartRateElevatedTwoDays) {
+                        add(ReadinessFlag.RESTING_HEART_RATE_ELEVATED)
+                    }
                 },
             )
         }

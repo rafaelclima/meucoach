@@ -293,6 +293,8 @@ prescrição indireta, vocabulário médico, confusão de formato); fixtures GPX
 
 ## T-19 — Property-based no domínio
 
+**Status:** ✅ concluída em 18/12/2026 — `io.kotest:kotest-property:6.3.0` justificado no catálogo (só o módulo de propriedades, seed fixa, dentro dos `@Test` JUnit4; metadata de verificação mesclada +30 componentes). Propriedades verdes no `check` do domínio: gerador (restrições da semana, agregados, dose de esteira sem misturar regimes, determinismo), carga (finito/não-negativo, consistência ctl/atl/tsb e cobertura) e prontidão (score 0..100, bandas de nível, implicações de flags). Um achado real corrigido: prontidão sem componentes ignorava o sinal de doença — retorno antecipado agora aplica os sinais. Kover do domínio sem queda. Detalhe em `docs/PROGRESS.md` (sessão 2026-12-18, T-19).
+
 **Quando:** Backlog P2 · **Quem:** Agent
 **Contexto:** `SPORTS_SCIENCE.md` §11 prevê Kotest Property; `TESTING.md` §2: "planejado, não configurado".
 **Faz:** adicionar Kotest Property justificado no catálogo; invariantes do §11 (monotonicidade, limites, sem NaN/negativo,
