@@ -5,6 +5,7 @@ import com.meucoach.core.domain.calibration.CalibrationTier
 import com.meucoach.core.domain.readiness.ReadinessComponent
 import com.meucoach.core.domain.readiness.ReadinessFlag
 import com.meucoach.core.domain.readiness.ReadinessResult
+import com.meucoach.core.model.ActivityModality
 import com.meucoach.core.model.ActivitySource
 import com.meucoach.core.model.AthleteProfile
 import com.meucoach.core.model.CompletionEvidence
@@ -69,6 +70,36 @@ class LevelGraduationEngineTest {
         assertThat(suggest.confidence).isEqualTo(DataConfidence.MEDIUM)
         assertThat(suggest.reasons).isNotEmpty()
         assertThat(suggest.inputsHash).isNotBlank()
+    }
+
+    @Test
+    fun `R-LVL-01 treadmill efforts count as dose`() {
+        // Decisão T-13: o critério dos 3 esforços é dose (duração+FC), não
+        // medição de pace — esteira e UNKNOWN contam (R-MOD-01), ao contrário
+        // da estimativa de pace da calibração Tier B (R-CAL-02). A calibração
+        // aqui é Tier A, o cenário em que a modalidade dos esforços decide.
+        val weeks = listOf(
+            strongWeek(monday.minusWeeks(6)),
+            strongWeek(monday.minusWeeks(5)),
+            weakWeek(monday.minusWeeks(4)),
+            strongWeek(monday.minusWeeks(3)),
+            strongWeek(monday.minusWeeks(2), longRunMin = 65),
+            weakWeek(monday.minusWeeks(1)),
+        )
+        val input = baseInput(weeks).copy(
+            efforts = listOf(
+                effort(daysAgo = 30, modality = ActivityModality.TREADMILL),
+                effort(daysAgo = 20, modality = ActivityModality.TREADMILL),
+                effort(daysAgo = 10, modality = ActivityModality.TREADMILL),
+            ),
+        )
+
+        val result = LevelGraduationEngine.evaluate(input)
+
+        assertThat(result).isInstanceOf(LevelGraduationResult.SuggestUpgrade::class.java)
+        val suggest = result as LevelGraduationResult.SuggestUpgrade
+        assertThat(suggest.ruleIds).containsExactly("R-LVL-01")
+        assertThat(suggest.reasons).anyMatch { it.contains("3 esforços") }
     }
 
     @Test
@@ -436,11 +467,16 @@ class LevelGraduationEngineTest {
         flags = emptySet(),
     )
 
-    private fun effort(daysAgo: Long, averageHeartRate: Int? = 170) = CalibrationPerformance(
+    private fun effort(
+        daysAgo: Long,
+        averageHeartRate: Int? = 170,
+        modality: ActivityModality = ActivityModality.UNKNOWN,
+    ) = CalibrationPerformance(
         distanceM = 5_000.0,
         durationSec = 1_500,
         date = today.minusDays(daysAgo),
         averageHeartRate = averageHeartRate,
+        modality = modality,
     )
 
     private fun strongRunsFrom(weeks: List<WeeklyPlan>): List<StrongRun> = weeks.flatMap { plan ->

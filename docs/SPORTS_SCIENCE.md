@@ -1,6 +1,8 @@
 # SPORTS_SCIENCE.md — MeuCoach
 
-**Versão:** 1.31 · **Data:** 17/12/2026 · **Modelo:** `engine 1.0.0` · **Evidências:** `evidence 1.2.0`
+**Versão:** 1.32 · **Data:** 18/12/2026 · **Modelo:** `engine 1.0.0` · **Evidências:** `evidence 1.2.0`
+> Revisão 1.32 (18/12/2026, T-13): `R-LVL-01` explicita a modalidade nos 3 esforços sustentados — decisão do usuário: **não filtrar** (critério de dose duração+FC, conta igual rua/esteira/`UNKNOWN`, `R-MOD-01`, como o longão real); a restrição `OUTDOOR` permanece só na estimativa de pace/LTHR da calibração (`R-CAL-02`), critério separado da graduação. Sem mudança de comportamento ou motor; teste nomeado por regra em `LevelGraduationEngineTest`.
+
 > Revisão 1.31 (17/12/2026, T-11): §6.2 e §8.9 alinhados ao implementado (inclinação declarada registrada na v28; clima automático P2-07b vigente). Sem mudança de regra ou motor.
 
 > Revisão 1.26 (11/12/2026, ADR 0085 aceito, implementação F1–F4 pendente): §6.2 deixa de prometer inclinação capturada (hoje o código usa pace bruto também na esteira e não registra inclinação — divergência T1 da auditoria de esteira). Decidido: modalidade com proveniência, `R-MOD-01` (dose conta igual, pace não mistura, sem fator de conversão), calibração só outdoor e prova em esteira só com confirmação; catálogo §13/§14 atualizado nas fatias de implementação.
@@ -546,7 +548,12 @@ O nível controla volume, frequência e complexidade — nunca o direito ao est�
 colinas sem precisar virar avançado. A graduação continua exigente e com aceite,
 sem downgrade automático. O critério de longão usa a **duração real** de corridas
 fortes (`StrongRun`), planejadas ou não: 60 min para `BEGINNER → INTERMEDIATE`,
-90 min para `INTERMEDIATE → ADVANCED`. A duração apenas planejada não basta, e
+90 min para `INTERMEDIATE → ADVANCED`. Os 3 esforços sustentados de 20–35 min
+com FC da `R-LVL-01` contam como **dose em qualquer modalidade** (rua, esteira
+ou sem modalidade declarada, decisão T-13): o filtro não lê pace, e a
+restrição `OUTDOOR` é da estimativa de pace da calibração (`R-CAL-02`), não
+deste critério — mesma lógica do longão real, que também conta qualquer
+modalidade. A duração apenas planejada não basta, e
 `LEGACY_UNVERIFIED` sem atividade não conta. As semanas fortes da graduação
 continuam medidas pela adesão planejada (`strongCompletionRatio`): treino extra
 não infla adesão. A rampa do longão planejado do iniciante (ADR 0067) não altera
@@ -738,7 +745,7 @@ A UI mostra um resumo no card e o detalhe em "Por que este treino?". O bottom sh
 | `R-RACE-02` | Pace médio, faixa ±3% e passagens por km derivados aritmeticamente de `targetTimeSec`; sem meta, nada é inventado | ADR 0032; aritmética declarada | LIMITED — referência, não prescrição |
 | `R-RACE-03` | Tempo de prova previsto pelo VDOT calibrado (inversão de Daniels), com faixa ±3% (prova/TT) ou ±5% (treinos) e Riegel apenas como checagem 5k–meia; sem VDOT/calibração recente, sem número | DANIELS, RIEGEL; ADR 0036 | LIMITED — referência, nunca promessa |
 | `R-RACE-04` | Após prova concluída, janela por distância (5k 3, 10k 5, meia 10, maratona 16 dias) sem treino forte e sem longão, com sessões fáceis de até 30 min (45 nos dias 6–10 da meia; 60 nos dias 8–16 da maratona); retorno exige check-in sem dor e sem prontidão vermelha; sem progressão na semana seguinte; `CANCELLED`/`NO_SHOW` não iniciam | ADR 0037 revisto Ciclo 2 proposto; heurística de produto derivada de `SPORTS_SCIENCE` §8.10 | LIMITED — convenção conservadora de produto, sem alegação fisiológica |
-| `R-LVL-01` | `BEGINNER → INTERMEDIATE` só com 4/6 semanas ≥80% forte + 3 esforços 20–35 min + calibração válida + sem doença + longão **real** 60 min (planejado ou não; duração planejada não basta); sugestão com aceite, nunca automática | DANIELS, FRIEL, SEILER; ADR 0042 (domínio); ADR 0050 | LIMITED — convenção de produto |
+| `R-LVL-01` | `BEGINNER → INTERMEDIATE` só com 4/6 semanas ≥80% forte + 3 esforços 20–35 min + calibração válida + sem doença + longão **real** 60 min (planejado ou não; duração planejada não basta); sugestão com aceite, nunca automática. Esforços contam como dose em qualquer modalidade (rua, esteira, `UNKNOWN` — `R-MOD-01`, decisão T-13); só a estimativa de pace/LTHR da calibração é `OUTDOOR` (`R-CAL-02`, critério separado) | DANIELS, FRIEL, SEILER; ADR 0042 (domínio); ADR 0050; `R-MOD-01` | LIMITED — convenção de produto |
 | `R-LVL-02` | `INTERMEDIATE → ADVANCED` exige `R-LVL-01` + CTL estável 4 sem + longão **real** 90 min + prova/TT + monotonia <2,0; sugestão com aceite | DANIELS, SEILER, FOSTER; ADR 0042 (domínio); ADR 0050 | LIMITED — convenção de produto |
 | `R-LVL-03` | Nível controla volume/frequência/complexidade, não o direito ao estímulo; longão real conta para a graduação (60/90 via `StrongRun`, planejado ou não; duração planejada não basta; `LEGACY` sem atividade não conta); semanas fortes continuam medidas pela adesão planejada | DANIELS, FRIEL, SEILER; ADR 0042 (graduação); ADR 0050 | LIMITED — convenção de produto |
 | `R-FEEDBACK-01` | Comparação planejado × executado é descritiva: usa o alvo prescrito do dia, tolera 10% em duração/distância e 1 ponto de RPE, mostra dado ausente como ausente e não julga qualidade nem prescreve; treino livre não inventa alvo | ADR 0033; DANIELS, FRIEL | STRONG como política de produto/copy |

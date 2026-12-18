@@ -2,6 +2,16 @@
 
 **Atualizado:** 17/12/2026 (T-01 da reauditoria: Roborazzi completo verde 3×; goldens regenerados após revisão visual dos compares e correção da rolagem narrow-200 do gráfico de carga)
 
+## Sessão 2026-12-18 — T-13 (reauditoria): decisão R-LVL-01 — esforços contam como dose, sem filtro de modalidade
+
+**Objetivo:** executar a T-13 (decidir se `LevelGraduationEngine.validEfforts` deve filtrar esteira) com a decisão do usuário.
+
+**Decisão (usuário, 18/12/2026): não filtrar.** Os 3 esforços sustentados de 20–35 min com FC são critério de **dose** (duração+FC; o pace nem entra no filtro) e dose conta igual em qualquer modalidade (`R-MOD-01`) — mesma lógica do longão real de 60/90 min, que já conta qualquer modalidade. A restrição a `OUTDOOR` permanece onde pertence: na estimativa de pace/LTHR da calibração Tier B (`R-CAL-02`), critério separado que a graduação não tira dos esforços. **Sem mudança de comportamento, motor ou schema** — a tarefa explicita e trava a decisão que estava aberta desde a F4 do ADR 0085 (pendência registrada em 11/12).
+
+**Concluído:** teste nomeado por regra `R-LVL-01 treadmill efforts count as dose` em `LevelGraduationEngineTest` (factory `effort()` ganha `modality`, default `UNKNOWN` preservado; o caso usa calibração Tier A + 3 esforços de esteira e exige `SuggestUpgrade` citando `R-LVL-01`); KDoc do motor e de `LevelGraduationInput` alinhados (a lista é a mesma do Tier B, o filtro não — com aviso para não "corrigir" `validEfforts` para OUTDOOR); `SPORTS_SCIENCE` revisão **1.32** (cabeçalho + §8.12 + linha `R-LVL-01` do §14 com a cláusula de dose). Impacto conferido antes da pergunta: em produção a lista já chega sem filtro (`recentEffortActivities` não olha modalidade) e a diferença prática só apareceria com Tier A + esforços só de esteira; goldens intactos (nenhum muda), `ENGINE_VERSION`/`inputsHash` intocados. Bônus de higiene: o gate `tools/check_docs.py` pegou o total de `@Test` defasado desde a T-12 — `TESTING.md` atualizado para **4.593** (app 2.379, domain 1.718).
+
+**Verificação:** `LevelGraduationEngineTest` + `ExplanationCatalogTest` verdes; suíte `:core:domain:test` completa verde; `python3 tools/check_docs.py` OK (Room v28, weekly-plan-v15, 4593 @Test); `spotlessCheck` verde.
+
 ## Sessão 2026-12-18 — T-12 (reauditoria): higiene menor de código/tooling
 
 **Objetivo:** executar a T-12 (eliminar os `!!` guardados, tratar o lint trivial do `:app` e identificar a fonte do aviso "incompatible with Gradle 10").

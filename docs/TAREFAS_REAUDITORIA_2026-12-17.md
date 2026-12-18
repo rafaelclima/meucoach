@@ -226,6 +226,8 @@ investigar o aviso "Deprecated Gradle features incompatible with Gradle 10" de t
 
 ## T-13 — Decisão `R-LVL-01`: modalidade na graduação de nível
 
+**Status:** ✅ concluída em 18/12/2026 — decisão do usuário: **não filtrar** modalidade em `validEfforts` (critério de dose duração+FC, `R-MOD-01`, como o longão real; a restrição `OUTDOOR` é da estimativa de pace/LTHR da calibração `R-CAL-02`). Sem mudança de comportamento: teste nomeado `R-LVL-01 treadmill efforts count as dose`, KDoc do motor alinhado e `SPORTS_SCIENCE` rev. 1.32 (§8.12 + §14). Bônus: total de `@Test` do `TESTING.md` corrigido para 4.593 (o gate pegou a defasagem da T-12). Detalhe em `docs/PROGRESS.md` (sessão 2026-12-18, T-13).
+
 **Quando:** Após os P0s · **Quem:** Agent · **Decisão sua:** sim/não filtrar esteira em `validEfforts`
 **Contexto:** `LevelGraduationEngine.validEfforts` (`core/domain/.../LevelGraduationEngine.kt:233`) conta esforços
 20–35 min com FC independentemente da modalidade; pendência registrada em `PROGRESS.md:445,527`.

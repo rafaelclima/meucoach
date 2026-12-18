@@ -32,7 +32,8 @@ data class LevelCalibration(
  * [recentWeeks] carrega até 6 semanas persistidas (com `createdOn`, status e
  * evidência); [strongRuns] são as corridas fortes reais do período (planejadas
  * ou não), usadas para o longão; [efforts] são os esforços sustentados com FC do
- * período (os mesmos do contador Tier B); [illnessOrInjuryDates] marca os dias
+ * período (a mesma lista-fonte do Tier B, mas sem o filtro de modalidade dele:
+ * aqui o critério é dose — ver a convenção abaixo); [illnessOrInjuryDates] marca os dias
  * com `ILLNESS_OR_INJURY` do check-in; [ctlLast4] e [monotonyLast4] são as séries
  * semanais objetivas para o `INTERMEDIATE → ADVANCED`.
  */
@@ -92,8 +93,11 @@ sealed interface LevelGraduationResult {
  * Convenções de produto (confiança máxima `MEDIUM`, `LIMITED`):
  * - semana forte = `strongCompletionRatio ≥ 0,80` (só `ACTIVITY`/`GUIDED`);
  *   `MANUAL`/`LEGACY_UNVERIFIED` nunca contam como evidência forte;
- * - esforço válido = 20–35 min com FC (pace deriva de distância/duração),
- *   recente por 56 dias, como o contador Tier B;
+ * - esforço válido = 20–35 min com FC, recente por 56 dias, **qualquer
+ *   modalidade** (decisão T-13): é critério de dose (duração+FC), e dose conta
+ *   igual na esteira (`R-MOD-01`, como o longão real abaixo); a restrição a
+ *   `OUTDOOR` vale só para a estimativa de pace/LTHR da calibração (`R-CAL-02`),
+ *   que este motor não faz a partir dos esforços;
  * - longão conta pelo `StrongRun.durationMin` real (planejado ou não), dentro da
  *   janela de 6 semanas; a duração planejada não basta (`R-PLAN-01 v2`/`R-LVL-03`);
  * - doença/lesão vale por check-in, prontidão ou sessão `CLOSED` por
@@ -230,6 +234,8 @@ object LevelGraduationEngine {
         .sortedByDescending { it.weekStart }
         .take(WINDOW_WEEKS)
 
+    // Modalidade não filtra de propósito (T-13): dose conta igual (R-MOD-01).
+    // Não "corrigir" para OUTDOOR — a restrição é da estimativa de pace (R-CAL-02).
     private fun validEfforts(efforts: List<CalibrationPerformance>, today: LocalDate): List<CalibrationPerformance> =
         efforts.filter { effort ->
             effort.durationSec in MIN_EFFORT_SEC..MAX_EFFORT_SEC &&
