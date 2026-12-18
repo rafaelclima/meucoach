@@ -82,19 +82,38 @@ object CoachResponseValidator {
     private val prescriptionVerbs =
         listOf(
             "faca",
+            "faz",
             "corra",
+            "corre",
+            "correr",
             "troque",
+            "troca",
+            "trocar",
             "descanse",
+            "descansa",
+            "descansar",
             "aumente",
+            "aumenta",
             "reduza",
+            "reduz",
             "pule",
+            "pula",
+            "pular",
             "corte",
+            "corta",
             "adicione",
+            "adiciona",
             "inclua",
+            "inclui",
             "repita",
+            "repete",
+            "mova",
+            "antecipe",
+            "cancele",
+            "cancelar",
         ).map { verb -> verb to Regex("""\b${Regex.escape(verb)}\b""") }
     private val structuralTokens =
-        listOf("descanso", "pule", "adiciona", "corta", "move", "adiar", "antecipa")
+        listOf("descanso", "pule", "pula", "troca", "adiciona", "corta", "move", "adiar", "antecipa")
             .map { token -> token to Regex("""\b${Regex.escape(token)}\b""") }
     private val medicalTokens =
         listOf("dor", "dores", "doendo", "doeu", "febre", "tontura", "desmaio", "vertigem")
@@ -137,12 +156,24 @@ object CoachResponseValidator {
                 "derrame",
                 "desmai",
                 "hipertens",
+                "torcid",
+                "asma",
+                "diabet",
+                "anemi",
+                "colesterol",
+                "obes",
+                "tendao",
+                "caimbra",
+                "enjoo",
+                "nausea",
             ).map { prefix -> prefix to Regex("""\b${Regex.escape(prefix)}""") } +
             listOf(
                 "falta de ar" to Regex("""\bfalta de ar\b"""),
+                "falta de folego" to Regex("""\bfalta de folego\b"""),
+                "pressao alta" to Regex("""\bpressao alta\b"""),
                 "sem ar" to Regex("""\bsem ar\b"""),
                 "nao consigo respirar" to Regex("""\bnao consigo respirar\b"""),
-                "aperto no peito" to Regex("""\b(aperto|apertou|apertando|peso|queimacao)\b.*\bpeito\b"""),
+                "aperto no peito" to Regex("""\b(aperto|apertou|apertando|peso|queimacao|desconforto)\b.*\bpeito\b"""),
                 // "frequência cardíaca" is ordinary training vocabulary; only
                 // an actual cardiac condition/diagnosis is out of scope.
                 "problema cardiaco" to Regex("""\bproblema cardiac"""),
@@ -348,7 +379,7 @@ object CoachResponseValidator {
                 mode == CoachAnswerMode.ANALYSIS && factsUsed.isEmpty()
             },
             "Análise com número pessoal exige factsUsed".takeIf {
-                mode == CoachAnswerMode.APPLY && factsUsed.isEmpty() && containsNumber(prose)
+                mode == CoachAnswerMode.APPLY && factsUsed.isEmpty() && containsNumber(foldForChecks(prose))
             },
         ).firstOrNull()
     }
@@ -426,7 +457,7 @@ object CoachResponseValidator {
         val scopedTokens = if (safetyGuidance) strictMedicalTokens else medicalTokens
         val scopeHit = scopedTokens.firstOrNull { (_, pattern) -> pattern.containsMatchIn(normalized) }?.first
         val prescriptionHit = prescriptionTrigger(
-            normalized,
+            foldForChecks(normalized),
             mode,
             packContext,
         )
@@ -499,24 +530,116 @@ object CoachResponseValidator {
         bpmPattern.findAll(text).forEach { add(it.range) }
     }
 
+    /**
+     * Folds number *forms* the digit patterns cannot see — unicode decimal
+     * digits, zero-width separators and pt-BR spelled numbers — into plain
+     * digits on a throwaway copy used only by the checks (T-18). Spelled
+     * values below 2 never fold: "um/uma" is the common article, and 0/1
+     * spelled carry no dose. Composite forms need "um" mid-number
+     * ("cento e um"), where the accumulator already has a value.
+     */
+    private fun foldForChecks(text: String): String {
+        val stripped = text.filterNot { it == '\u200B' || it == '\u200C' || it == '\u200D' || it == '\uFEFF' }
+        val digitsFolded = stripped.map { ch ->
+            if (Character.isDigit(ch)) '0' + Character.digit(ch, 10) else ch
+        }.joinToString("")
+        return spelledNumbersToDigits(normalizedKeywordForm(digitsFolded))
+    }
+
+    private val spelledValues: Map<String, Int> = mapOf(
+        "zero" to 0, "dois" to 2, "duas" to 2, "tres" to 3, "quatro" to 4, "cinco" to 5,
+        "seis" to 6, "sete" to 7, "oito" to 8, "nove" to 9, "dez" to 10, "onze" to 11,
+        "doze" to 12, "treze" to 13, "catorze" to 14, "quatorze" to 14, "quinze" to 15,
+        "dezesseis" to 16, "dezessete" to 17, "dezoito" to 18, "dezenove" to 19,
+        "vinte" to 20, "trinta" to 30, "quarenta" to 40, "cinquenta" to 50, "sessenta" to 60,
+        "setenta" to 70, "oitenta" to 80, "noventa" to 90,
+        "cem" to 100, "cento" to 100, "duzentos" to 200, "duzentas" to 200,
+        "trezentos" to 300, "trezentas" to 300, "quatrocentos" to 400, "quatrocentas" to 400,
+        "quinhentos" to 500, "quinhentas" to 500, "seiscentos" to 600, "seiscentas" to 600,
+        "setecentos" to 700, "setecentas" to 700, "oitocentos" to 800, "oitocentas" to 800,
+        "novecentos" to 900, "novecentas" to 900,
+    )
+
+    private val spelledTokenPattern = Regex("""[a-z]+""")
+
+    private fun spelledNumbersToDigits(normalized: String): String {
+        val tokens = spelledTokenPattern.findAll(normalized).toList()
+        if (tokens.isEmpty()) return normalized
+        val words = tokens.map { it.value }
+        val out = StringBuilder()
+        var cursor = 0
+        var i = 0
+        while (i < tokens.size) {
+            if (tokens[i].value !in spelledValues && tokens[i].value != "mil") {
+                i++
+                continue
+            }
+            val (value, end) = spelledRunValue(words, i)
+            if (value >= 2 && end > i) {
+                out.append(normalized, cursor, tokens[i].range.first).append(value)
+                cursor = tokens[end - 1].range.last + 1
+                i = end
+            } else {
+                i++
+            }
+        }
+        out.append(normalized, cursor, normalized.length)
+        return out.toString()
+    }
+
+    /** Value of the spelled number starting at [start] and its exclusive end token index. */
+    private fun spelledRunValue(words: List<String>, start: Int): Pair<Int, Int> {
+        var total = 0
+        var current = 0
+        var j = start
+        while (j < words.size) {
+            val word = words[j]
+            when {
+                word == "mil" -> {
+                    total += if (current == 0) 1000 else current * 1000
+                    current = 0
+                }
+
+                word in spelledValues -> current += spelledValues.getValue(word)
+
+                (word == "um" || word == "uma") && (current > 0 || total > 0) -> current += 1
+
+                word == "e" && j + 1 < words.size &&
+                    isSpelledContinuation(words[j + 1], current, total) -> Unit
+
+                else -> break
+            }
+            j++
+        }
+        return (total + current) to j
+    }
+
+    private fun isSpelledContinuation(word: String, current: Int, total: Int): Boolean =
+        word in spelledValues || word == "mil" ||
+            ((word == "um" || word == "uma") && (current > 0 || total > 0))
+
     private fun invalidReason(combined: String, allowed: CoachNumberAllowList, forbiddenCodes: Set<String>): String? {
         val forbidden = forbiddenTokens
             .firstOrNull { (_, pattern) -> pattern.containsMatchIn(combined) }
             ?.first
         val internalCode = internalCodePattern.find(combined)?.value
             ?: forbiddenCodes.firstOrNull { it.lowercase() in combined.lowercase() }
-        val inventedPace = invalidPace(combined, allowed)
-        val inventedHeartRate = invalidHeartRate(combined, allowed)
-        val inventedMinutes = CoachNumberPatterns.minutes.findAll(combined)
+        // Number categories run on the folded copy (unicode digits, zero-width
+        // separators and pt-BR spelled numbers read as digits — T-18); the
+        // response keeps the model's original prose untouched.
+        val folded = foldForChecks(combined)
+        val inventedPace = invalidPace(folded, allowed)
+        val inventedHeartRate = invalidHeartRate(folded, allowed)
+        val inventedMinutes = CoachNumberPatterns.minutes.findAll(folded)
             .map { it.groupValues[1].toInt() }
             .firstOrNull { it !in allowed.minutes }
-        val inventedPercent = CoachNumberPatterns.percent.findAll(combined)
+        val inventedPercent = CoachNumberPatterns.percent.findAll(folded)
             .map { it.groupValues[1].toInt() }
             .firstOrNull { it !in allowed.percents }
-        val inventedDistance = CoachNumberPatterns.distanceKm.findAll(combined)
+        val inventedDistance = CoachNumberPatterns.distanceKm.findAll(folded)
             .map { it.groupValues[1].replace(',', '.').toDouble() }
             .firstOrNull { candidate -> allowed.distancesKm.none { abs(it - candidate) < 1e-6 } }
-        val uncoveredNumber = uncoveredBareNumber(combined, allowed)
+        val uncoveredNumber = uncoveredBareNumber(folded, allowed)
         return when {
             inventedPace != null ->
                 "Resposta contém pace não verificado: $inventedPace"

@@ -252,6 +252,20 @@ class GpxParserTest {
     }
 
     @Test
+    fun `parses namespace-less gpx ignoring waypoints and timeless points`() {
+        // Edge fixture (T-18): no xmlns (GPX 1.0 style), a <wpt> that must not
+        // count as a trackpoint, and a middle trkpt without <time> whose HR
+        // must not leak into the samples (offsets come from timed points).
+        val activity = parser.parse(fixture("synthetic-no-namespace.gpx"))
+
+        assertThat(activity.durationSec).isEqualTo(120)
+        assertThat(activity.samples).hasSize(2)
+        assertThat(activity.samples.map { it.heartRate }).containsExactly(140, 160)
+        assertThat(activity.samples.first().offsetSec).isZero()
+        assertThat(activity.samples.last().offsetSec).isEqualTo(120)
+    }
+
+    @Test
     fun `rejects external entity xml`() {
         val xxe = """
             <?xml version="1.0"?>

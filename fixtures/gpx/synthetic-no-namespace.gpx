@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.0" creator="example.invalid">
+  <wpt lat="-23.55" lon="-46.63">
+    <time>2026-01-01T09:59:00Z</time>
+    <name>not-a-trackpoint</name>
+  </wpt>
+  <trk>
+    <trkseg>
+      <trkpt lat="0.0" lon="0.0">
+        <time>2026-01-01T10:00:00Z</time>
+        <extensions>
+          <hr>140</hr>
+        </extensions>
+      </trkpt>
+      <trkpt lat="0.0001" lon="0.0">
+        <extensions>
+          <hr>150</hr>
+        </extensions>
+      </trkpt>
+      <trkpt lat="0.0002" lon="0.0">
+        <time>2026-01-01T10:02:00Z</time>
+        <extensions>
+          <hr>160</hr>
+        </extensions>
+      </trkpt>
+    </trkseg>
+  </trk>
+</gpx>
