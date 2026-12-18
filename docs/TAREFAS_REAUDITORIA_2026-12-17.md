@@ -215,6 +215,8 @@ job leve no CI: links locais, menções a `Room v<NN>`/`weekly-plan-v<NN>` contr
 
 ## T-12 — Higiene menor de código/tooling
 
+**Status:** ✅ concluída em 18/12/2026 — 0 `!!` em produção (`ActivityTrendsCalculator` via `mapNotNull`, `WeekDayPreferenceSheet.longPreviewLine` via smart cast; 2 testes mínimos novos nos ramos antes sem cobertura). Lint do `:app`: **209 → 131 warnings, 0 erros** — política de log registrada em `app/lint.xml` (`LogNotTimber` suprimido: `android.util.Log` aceitável, local-first sem envio remoto; reavaliar na T-20), `ApplySharedPref` suprimido pontualmente nos dois `persist()` (o `commit()` é durabilidade intencional documentada nos stores), `PluralsCandidate` corrigido de verdade em `tutorial_scene_1_week_meta` (virou `<plurals>`, renderizava "1 treinos") e suprimido em `checklist_a11y` (total fixo = 2, falso positivo), `UseTomlInstead` zerado movendo o ML Kit GenAI ao catálogo (mesmas versões). `UseKtx` (76) e bumps de versão ficam como dívida registrada. Aviso do Gradle 10: causa única identificada — plugin detekt 1.23.8 usa `ReportingExtension.file` (removido no Gradle 10); correção só no detekt 2.x (`dev.detekt`, ainda alpha/JDK 25 na tabela consultada), fora do escopo de higiene; os demais avisos (`setVisible`) são de AGP/KSP/Kover e só quebram no Gradle 11. Detalhe em `docs/PROGRESS.md` (sessão 2026-12-18, T-12).
+
 **Quando:** Após os P0s · **Quem:** Agent · **Depende de:** nada
 **Faz:** eliminar os 3 `!!` (hoje guardados — estilo, `ActivityTrendsCalculator` + `WeekDayPreferenceSheet`);
 tratar os warnings triviais do lint (207: `UseKtx` 76, `LogNotTimber` ~71 — decidir política: Timber ou supressão justificada);

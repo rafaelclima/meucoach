@@ -185,9 +185,9 @@ dependencies {
     debugImplementation(libs.assertj)
     // L0 — probe do Gemini Nano (debug only, fora do release). Schema + compiler
     // exigidos pela Structured Output API (@Generable/@Guide, KSP >= 2.3.6).
-    debugImplementation("com.google.mlkit:genai-prompt:1.0.0")
-    debugImplementation("com.google.mlkit:genai-schema:1.0.0")
-    kspDebug("com.google.mlkit:genai-schema-compiler:1.0.0")
+    debugImplementation(libs.mlkit.genai.prompt)
+    debugImplementation(libs.mlkit.genai.schema)
+    kspDebug(libs.mlkit.genai.schema.compiler)
 }
 
 // Gate: line coverage never regresses below the value measured when the gate was

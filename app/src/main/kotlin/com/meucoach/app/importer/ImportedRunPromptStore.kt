@@ -1,5 +1,6 @@
 package com.meucoach.app.importer
 
+import android.annotation.SuppressLint
 import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -44,6 +45,8 @@ class ImportedRunPromptStore(context: Context, prefsName: String = PREFS_NAME) {
 
     private fun read(): Set<String> = prefs.getStringSet(KEY_PENDING, emptySet())?.toSet() ?: emptySet()
 
+    // commit() (not apply()) is intentional durability here — see below (T-12).
+    @SuppressLint("ApplySharedPref")
     private fun persist(ids: Set<String>) {
         // commit() instead of apply(): the import worker may be killed right
         // after the import finishes, and the prompt must survive that.

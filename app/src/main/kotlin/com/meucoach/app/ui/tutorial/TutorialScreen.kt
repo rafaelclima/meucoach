@@ -49,6 +49,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
@@ -452,8 +453,9 @@ private fun PlanVisual(state: TutorialUiState, onRetry: () -> Unit, onOpenProfil
                         modifier = Modifier.weight(1f),
                     )
                     McPill(
-                        text = stringResource(
-                            R.string.tutorial_scene_1_week_meta,
+                        text = pluralStringResource(
+                            R.plurals.tutorial_scene_1_week_meta,
+                            plan.sessions.size,
                             plan.sessions.size,
                             plan.weeklyMinutes,
                         ),

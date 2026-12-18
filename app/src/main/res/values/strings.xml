@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_name">MeuCoach</string>
 
     <!-- Onboarding -->
@@ -74,7 +74,10 @@
     <string name="tutorial_scene_1_error_title">Não consegui carregar seu plano agora.</string>
     <string name="tutorial_scene_1_error_body">Você pode seguir para Hoje e tentar de novo.</string>
     <string name="tutorial_scene_1_week">SUA SEMANA</string>
-    <string name="tutorial_scene_1_week_meta">%1$d treinos · %2$d min</string>
+    <plurals name="tutorial_scene_1_week_meta">
+        <item quantity="one">%1$d treino · %2$d min</item>
+        <item quantity="other">%1$d treinos · %2$d min</item>
+    </plurals>
     <string name="tutorial_scene_1_no_sessions">Sem sessões nesta semana.</string>
 
     <string name="tutorial_scene_2_visual">O PORQUÊ</string>
@@ -117,7 +120,8 @@
     <!-- Checklist de primeiro uso -->
     <string name="checklist_title">COMPLETE SEU SETUP</string>
     <string name="checklist_progress">%1$d de %2$d</string>
-    <string name="checklist_a11y">%1$d de %2$d passos concluídos</string>
+    <!-- "passos" concorda com o total (fixo em 2 no FirstRunChecklistState), não com o concluído: PluralsCandidate é falso positivo aqui (T-12). -->
+    <string name="checklist_a11y" tools:ignore="PluralsCandidate">%1$d de %2$d passos concluídos</string>
     <string name="checklist_checkin">Fazer check-in</string>
     <string name="checklist_import">Importar uma corrida</string>
     <string name="checklist_health">Conectar Health Connect</string>

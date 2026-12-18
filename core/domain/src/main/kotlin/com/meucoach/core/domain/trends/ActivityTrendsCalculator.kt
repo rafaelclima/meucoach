@@ -109,13 +109,14 @@ class ActivityTrendsCalculator {
             consistencyDays = consistencyDays,
         )
         val pacePoints = consistencyActivities
-            .filter { it.averagePace != null && it.averageHeartRate != null }
             .sortedBy { it.startTime }
-            .map {
+            .mapNotNull { activity ->
+                val pace = activity.averagePace ?: return@mapNotNull null
+                val heartRate = activity.averageHeartRate ?: return@mapNotNull null
                 PaceHeartRatePoint(
-                    date = it.startTime.atZone(zoneId).toLocalDate(),
-                    pace = it.averagePace!!,
-                    heartRate = it.averageHeartRate!!,
+                    date = activity.startTime.atZone(zoneId).toLocalDate(),
+                    pace = pace,
+                    heartRate = heartRate,
                 )
             }
         val records = records(activities = activities, zoneId = zoneId)

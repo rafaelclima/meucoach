@@ -57,6 +57,19 @@ class ActivityTrendsCalculatorTest {
     }
 
     @Test
+    fun `omits pace points without pace`() {
+        val activities = listOf(
+            activity(today.minusDays(1), km = 5.0, pace = 360, hr = 150).copy(averagePace = null),
+            activity(today.minusDays(2), km = 5.0, pace = 360, hr = 150),
+        )
+
+        val trends = calculator.calculate(activities, today, zone)
+
+        assertThat(trends.paceHeartRate).hasSize(1)
+        assertThat(trends.paceHeartRate.single().pace).isEqualTo(Pace.fromSecondsPerKm(360))
+    }
+
+    @Test
     fun `ignores activities outside the consistency window`() {
         val activities = listOf(
             activity(today.minusDays(60), km = 5.0, pace = 360, hr = 150),

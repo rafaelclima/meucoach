@@ -4,4 +4,15 @@
     <issue id="ObsoleteSdkInt">
         <ignore path="src/main/res/mipmap-anydpi-v26" />
     </issue>
+    <!--
+      Política de log (T-12, 18/12/2026): android.util.Log é aceitável neste app.
+      O app é local-first, sem analytics nem crash-reporting: nenhum log sai do
+      aparelho (não há envio remoto). As mensagens carregam só erros tipados,
+      contadores e hashes do Coach — nunca payload de saúde/conversa, disciplina
+      já seguida nos call sites. Migrar ~71 pontos para Timber viraria cosmética
+      e adicionaria dependência sem benefício (AGENTS §3.8); reavaliar junto da
+      T-20 (observabilidade opt-in) ou antes de qualquer distribuição com
+      log shipping. Os 76 UseKtx restantes seguem como dívida registrada.
+    -->
+    <issue id="LogNotTimber" severity="ignore" />
 </lint>

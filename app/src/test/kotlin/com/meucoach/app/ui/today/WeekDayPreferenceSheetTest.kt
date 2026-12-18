@@ -163,6 +163,26 @@ class WeekDayPreferenceSheetTest {
     }
 
     @Test
+    fun `preview falls back to the app choice when nothing is selected`() {
+        assertThat(
+            longPreviewLine(
+                current = DayOfWeek.SATURDAY,
+                currentDurationMin = 90,
+                selected = null,
+                availabilityMinutes = availability,
+            ),
+        ).isEqualTo("Longão: sábado → o app escolhe")
+        assertThat(
+            longPreviewLine(
+                current = null,
+                currentDurationMin = null,
+                selected = null,
+                availabilityMinutes = availability,
+            ),
+        ).isNull()
+    }
+
+    @Test
     fun `preview names the move with available minutes`() {
         val line = longPreviewLine(
             current = DayOfWeek.SATURDAY,
