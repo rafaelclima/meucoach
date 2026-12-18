@@ -10,7 +10,7 @@
     <ID>CyclomaticComplexMethod:TodayViewModel.kt$private fun buildSignals( checkIn: DailyCheckIn?, inputs: com.meucoach.core.domain.readiness.ReadinessInputs, warning: Boolean, illness: Boolean, ): List&lt;ReadinessSignalUi&gt;</ID>
     <ID>CyclomaticComplexMethod:WeeklyReviewFormat.kt$WeeklyReviewFormat$fun observationText(review: WeeklyReview, observation: WeeklyReviewObservation): String</ID>
     <ID>ForEachOnRange:CheckInScreen.kt$1..5</ID>
-    <ID>ForEachOnRange:TodayScreen.kt$(1..10).chunked(5)</ID>
+    <ID>ForEachOnRange:TodaySessionDialogs.kt$(1..10).chunked(5)</ID>
     <ID>FunctionOnlyReturningConstant:StoryNotifier.kt$StoryNotification$fun completed(): String</ID>
     <ID>FunctionOnlyReturningConstant:WeeklyReviewFormat.kt$WeeklyReviewFormat$fun emptyDescription(): String</ID>
     <ID>LargeClass:StoryFrameRenderer.kt$StoryFrameRenderer</ID>

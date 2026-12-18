@@ -10,6 +10,14 @@
 
 **Verificação:** `:app:compileDebugKotlin` verde de primeira; `TodayLoadDeltaCopyTest`, `TodayTabularFiguresTest`, `TodayScreenTest`, `WeekDayPreferenceSheetTest` verdes; `TodayScreenshotTest` + `TodayLoadChartScreenshotTest` + `WeekDayPreferenceScreenshotTest` sem drift de golden; suíte `:app:testDebugUnitTest` completa verde (2.381 testes; uma primeira rodada caiu no flake de poluição `CycleOverviewTodayTest > no race hides the cycle entry` sob carga — verde isolado e na rerun completa, sem relação com a extração); `:app:detekt` e `spotlessCheck` verdes.
 
+## Sessão 2026-12-18 — T-17 fatia 3 (reauditoria): diálogos de sessão saem do TodayScreen — arquivo abaixo do teto de 2.500
+
+**Objetivo:** segunda extração do `TodayScreen` — os diálogos de sessão (`Swap`/`Replace`/`Complete`/`WorkoutSessionDialog` + `RpeChips`), fechando o arquivo abaixo do teto de 2.500 linhas do critério de saída da T-17.
+
+**Concluído:** bloco de diálogos (516 linhas) + `formatElapsed` (uso exclusivo do bloco) movidos para o novo `app/ui/today/TodaySessionDialogs.kt` (649 linhas com imports; mesmo pacote; os 4 diálogos de `private` para `internal`, único ajuste de visibilidade além de `formatPlanDay` `private → internal` no arquivo de origem, pois é usado dos dois lados). `TodayScreen.kt`: 3.004 → **2.476 linhas**. A entrada `ForEachOnRange` do baseline detekt referenciava o código movido (`RpeChips`): renomeada para o arquivo novo — **contagem inalterada (34)**, teto do teste de arquitetura intacto. Nenhuma mudança de comportamento (corte verbatim conferido por diff).
+
+**Verificação:** compilação verde; `TodayScreenTest`/`TodayReplanFlowTest`/`TodayReplanTest` verdes; `TodayScreenshotTest` sem drift; `:app:detekt` verde com o baseline renomeado; suíte `:app` completa verde na rerun (2.381 testes — a primeira rodada completa caiu nos dois flakes já conhecidos sob carga, `CycleOverviewTodayTest` por poluição e o caso clássico `TodayViewModelPersistTest > upgrades a stale stored week on opening` da T-06, ambos verdes isolados/rerun e sem relação com a extração); `:core:domain:test` (com o teste de arquitetura, forçado via `cleanTest`) e `spotlessCheck` verdes; `check_docs` OK.
+
 ## Sessão 2026-12-18 — T-17 fatia 1 (reauditoria): teste de arquitetura + baseline só decresce
 
 **Objetivo:** abrir a T-17 pela fatia de menor risco — travar a pureza dos módulos `core` e a regra "baseline do detekt só decresce" **antes** das extrações dos hotspots (uma tarefa pequena por sessão, como combinado).
