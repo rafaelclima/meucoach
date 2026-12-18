@@ -2,6 +2,14 @@
 
 **Atualizado:** 17/12/2026 (T-01 da reauditoria: Roborazzi completo verde 3×; goldens regenerados após revisão visual dos compares e correção da rolagem narrow-200 do gráfico de carga)
 
+## Sessão 2026-12-18 — T-17 fatia 2 (reauditoria): seção de carga semanal sai do TodayScreen
+
+**Objetivo:** primeira extração da T-17 — mover uma seção coesa do `TodayScreen` (3.398 linhas) para arquivo próprio, sem mudar comportamento, com os goldens como rede.
+
+**Concluído:** bloco de carga semanal (`WeeklyLoadCard`, `WeeklyLoadHeader`, `WeeklyLoadChart`, `RowScope.LoadDayBars`, tipos/`loadDeltaCopy`/`loadChartDescription`, estilos tabulares do gráfico e os helpers `formatDecimal`/`formatTwoDecimals`/`NO_VALUE`, que só esse bloco usava) movido para o novo `app/ui/today/WeeklyLoadSection.kt` (515 linhas, mesmo pacote; único ajuste de visibilidade: `WeeklyLoadCard` de `private` para `internal`, exigido pela troca de arquivo). `TodayScreen.kt`: 3.398 → **3.004 linhas** (−394). Fronteiras conferidas antes do corte: `WorkoutMetric`/`workoutZone*`/`PlanDurationTextStyle` ficam (usados fora do bloco), e a entrada `ForEachOnRange` do baseline é da área de diálogos — baseline intocado (34). **Correção colateral honesta:** o `:app:detekt` (não rodado na T-12) pegou `ReturnCount` 5 > 4 no `longPreviewLine` reestruturado na T-12; corrigido com `current?.let` no ramo sem seleção — mesmo comportamento (os testes da T-12, incl. ambos-nulos, seguem verdes), sem tocar o baseline.
+
+**Verificação:** `:app:compileDebugKotlin` verde de primeira; `TodayLoadDeltaCopyTest`, `TodayTabularFiguresTest`, `TodayScreenTest`, `WeekDayPreferenceSheetTest` verdes; `TodayScreenshotTest` + `TodayLoadChartScreenshotTest` + `WeekDayPreferenceScreenshotTest` sem drift de golden; suíte `:app:testDebugUnitTest` completa verde (2.381 testes; uma primeira rodada caiu no flake de poluição `CycleOverviewTodayTest > no race hides the cycle entry` sob carga — verde isolado e na rerun completa, sem relação com a extração); `:app:detekt` e `spotlessCheck` verdes.
+
 ## Sessão 2026-12-18 — T-17 fatia 1 (reauditoria): teste de arquitetura + baseline só decresce
 
 **Objetivo:** abrir a T-17 pela fatia de menor risco — travar a pureza dos módulos `core` e a regra "baseline do detekt só decresce" **antes** das extrações dos hotspots (uma tarefa pequena por sessão, como combinado).

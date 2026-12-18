@@ -268,7 +268,7 @@ conversão dos achados em testes de regressão/`androidTest`. Execução física
 
 ## T-17 — Hotspots e teste de arquitetura
 
-**Status:** 🚧 em andamento — **fatia 1/4 concluída em 18/12/2026:** `CoreArchitectureTest` em `:core:domain` trava a pureza de `core:model|domain|coach-contract` (sem imports Android/Room/Compose/Hilt/DI/rede; prova negativa executada) e a regra "baseline do detekt só decresce" (tetos atuais: app 34, domain 43, data 13). Restam, uma extração por sessão: `TodayScreen` (3.398 linhas; único acima do teto de 2.500 do critério de saída), fases do `WeeklyPlanGenerator` (2.362) e split de migrações do `MeuCoachDatabase` (957 linhas, 27 migrações). Detalhe em `docs/PROGRESS.md` (sessão 2026-12-18, T-17 fatia 1).
+**Status:** 🚧 em andamento — **fatias 1–2/4 concluídas em 18/12/2026:** (1) `CoreArchitectureTest` em `:core:domain` trava a pureza de `core:model|domain|coach-contract` (sem imports Android/Room/Compose/Hilt/DI/rede; prova negativa executada) e a regra "baseline do detekt só decresce" (tetos atuais: app 34, domain 43, data 13); (2) seção de carga semanal extraída do `TodayScreen` para `WeeklyLoadSection.kt` (3.398 → 3.004 linhas, goldens sem drift; no caminho, corrigido um `ReturnCount` que a T-12 introduzira sem rodar o detekt do `:app`). Restam, uma extração por sessão: continuar o `TodayScreen` (3.004 linhas, ainda acima do teto de 2.500 do critério de saída), fases do `WeeklyPlanGenerator` (2.362) e split de migrações do `MeuCoachDatabase` (957 linhas, 27 migrações). Detalhe em `docs/PROGRESS.md` (sessões 2026-12-18, T-17 fatias 1–2).
 
 **Quando:** Backlog P2 · **Quem:** Agent
 **Contexto:** `TodayScreen.kt` 3.398, `WeeklyPlanGenerator.kt` 2.362, `CoachViewModel.kt` 1.480,

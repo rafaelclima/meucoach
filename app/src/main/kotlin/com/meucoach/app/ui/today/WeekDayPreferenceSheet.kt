@@ -192,8 +192,8 @@ internal fun longPreviewLine(
     availabilityMinutes: Map<DayOfWeek, Int>,
 ): String? {
     if (selected == null) {
-        if (current == null) return null
-        return "Longão: ${fullDayLabel(current).lowercase(PT_BR)} → o app escolhe"
+        // current?.let covers both-null too: no current day, no preview line.
+        return current?.let { "Longão: ${fullDayLabel(it).lowercase(PT_BR)} → o app escolhe" }
     }
     if (current == null) {
         val minutes = availabilityMinutes[selected] ?: 0
