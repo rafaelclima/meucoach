@@ -2,6 +2,14 @@
 
 **Atualizado:** 17/12/2026 (T-01 da reauditoria: Roborazzi completo verde 3×; goldens regenerados após revisão visual dos compares e correção da rolagem narrow-200 do gráfico de carga)
 
+## Sessão 2026-12-18 — T-17 fatia 1 (reauditoria): teste de arquitetura + baseline só decresce
+
+**Objetivo:** abrir a T-17 pela fatia de menor risco — travar a pureza dos módulos `core` e a regra "baseline do detekt só decresce" **antes** das extrações dos hotspots (uma tarefa pequena por sessão, como combinado).
+
+**Concluído:** novo `CoreArchitectureTest` em `:core:domain` (2 testes, sem dependência nova — só stdlib `java.io` + AssertJ já presente): (1) pureza — varre `src/main` de `core:model`, `core:domain` e `core:coach-contract` e proíbe imports `android.*`, `androidx.compose.*`, `androidx.room.*`, `androidx.hilt.*`, `dagger.*`, `javax.inject.*`, `io.ktor.*`, `okhttp3.*` (AGENTS §3.1), com arquivo:linha na falha e guarda anti-vacuidade (módulo vazio falha); (2) baseline — teto por arquivo igual à contagem atual de entradas `<ID>`: `app` 34, `core:domain` 43, `core:data` 13 (total 90; `ManuallySuppressedIssues` vazio nos três). A raiz do repo é descoberta subindo de `user.dir` até `settings.gradle.kts`+`core/domain`, então roda igual no CI e local. **Prova negativa executada nos dois testes:** import `android.util.Log` injetado no domínio derruba o build (nem compila — pureza também pelo classpath) e uma `<ID>` fake no baseline do domínio falha com `[detekt baseline growth] … has 44 baseline entries, ceiling is 43`; mutações revertidas, verde de novo. `TESTING.md`: evidência para **4.595** `@Test` (domain 1.720). Restam da T-17: decompor o `TodayScreen` (3.398 linhas, único acima do teto de 2.500 do critério de saída), fases do `WeeklyPlanGenerator` (2.362) e split de migrações do `MeuCoachDatabase` (957, 27 migrações) — uma extração por sessão, com os 181 goldens como rede.
+
+**Verificação:** prova negativa dos dois testes (acima); `:core:domain:check` verde (testes + detekt + koverVerify); `python3 tools/check_docs.py` OK (4.595); `spotlessCheck` verde.
+
 ## Sessão 2026-12-18 — T-13 (reauditoria): decisão R-LVL-01 — esforços contam como dose, sem filtro de modalidade
 
 **Objetivo:** executar a T-13 (decidir se `LevelGraduationEngine.validEfforts` deve filtrar esteira) com a decisão do usuário.

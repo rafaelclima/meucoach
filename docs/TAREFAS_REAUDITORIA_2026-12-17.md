@@ -268,6 +268,8 @@ conversão dos achados em testes de regressão/`androidTest`. Execução física
 
 ## T-17 — Hotspots e teste de arquitetura
 
+**Status:** 🚧 em andamento — **fatia 1/4 concluída em 18/12/2026:** `CoreArchitectureTest` em `:core:domain` trava a pureza de `core:model|domain|coach-contract` (sem imports Android/Room/Compose/Hilt/DI/rede; prova negativa executada) e a regra "baseline do detekt só decresce" (tetos atuais: app 34, domain 43, data 13). Restam, uma extração por sessão: `TodayScreen` (3.398 linhas; único acima do teto de 2.500 do critério de saída), fases do `WeeklyPlanGenerator` (2.362) e split de migrações do `MeuCoachDatabase` (957 linhas, 27 migrações). Detalhe em `docs/PROGRESS.md` (sessão 2026-12-18, T-17 fatia 1).
+
 **Quando:** Backlog P2 · **Quem:** Agent
 **Contexto:** `TodayScreen.kt` 3.398, `WeeklyPlanGenerator.kt` 2.362, `CoachViewModel.kt` 1.480,
 `MeuCoachDatabase.kt` 957 (27 migrações num arquivo), proxy `Main.kt` 774; detekt ignora erros de
