@@ -26,6 +26,16 @@
 
 **Verificação:** `:core:domain:check` completo verde (testes do gerador/replanejador + detekt + koverVerify) sobre o corte verbatim; `spotlessCheck` verde; `check_docs` OK (4.595). Resta da T-17: split das 27 migrações do `MeuCoachDatabase` (957 linhas) por faixa — com isso, nenhum arquivo crítico acima de 2.500 linhas (hoje: `TodayScreen` 2.476, gerador 2.027, `CoachViewModel` 1.480, proxy `Main.kt` 920).
 
+## Sessão 2026-12-18 — T-17 fatia 5 (reauditoria): migrações divididas por faixa — T-17 concluída
+
+**Objetivo:** última fatia da T-17 — dividir as 27 migrações do `MeuCoachDatabase` (957 linhas) por faixa de versão, sem mudar schema nem a API `MIGRATION_*`.
+
+**Concluído:** corpos das 27 migrações movidos carbono-a-carbono (com seus KDocs) para três arquivos `internal object` no mesmo pacote — `DatabaseMigrationsV1ToV9` (1→9, 213 linhas), `DatabaseMigrationsV10ToV18` (291) e `DatabaseMigrationsV19ToV28` (346). O companion mantém 27 delegações de 1 linha (`val MIGRATION_1_2: Migration = DatabaseMigrationsV1ToV9.MIGRATION_1_2`, …) preservando a API histórica que os testes de migração usam — zero mudança em testes e no `create()`/`addMigrations`. `MeuCoachDatabase.kt`: 957 → **187 linhas** (declaração Room + DAOs + delegações + builder). Schemas exportados (`schemas/*.json`) **byte-idênticos** no git — prova de que nada de schema mudou. Um tropeço de script no meio do caminho (caminhada do KDoc parava antes do `/**`) foi detectado pela compilação, corrigido e rerodado do original restaurado.
+
+**T-17 concluída (5/5 fatias, 18/12/2026):** critério de saída cumprido — pureza de `core:model|domain|coach-contract` travada por teste com prova negativa; baselines do detekt só decrescem (app 34, domain 43, data 13, intocados em todas as fatias); nenhum arquivo crítico acima de 2.500 linhas (`TodayScreen` 2.476, `WeeklyPlanGenerator` 2.027, `CoachViewModel` 1.480, proxy `Main.kt` 920, `MeuCoachDatabase` 187 + migrações ≤346/arquivo); `check`/Kover dos módulos tocados verdes em cada fatia, goldens sem drift nas duas extrações de UI.
+
+**Verificação:** `:core:data:check` verde (cadeia completa de migrações 1→28 no `MeuCoachDatabaseMigrationTest` + detekt) com schemas exportados inalterados; `:core:domain:test` com o teste de arquitetura forçado via `cleanTest`; `:app:compileDebugKotlin` verde; `spotlessCheck` verde; `check_docs` OK (4.595).
+
 ## Sessão 2026-12-18 — T-17 fatia 1 (reauditoria): teste de arquitetura + baseline só decresce
 
 **Objetivo:** abrir a T-17 pela fatia de menor risco — travar a pureza dos módulos `core` e a regra "baseline do detekt só decresce" **antes** das extrações dos hotspots (uma tarefa pequena por sessão, como combinado).
