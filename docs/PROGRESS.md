@@ -26,6 +26,14 @@
 
 **Verificação:** `:core:domain:check` completo verde (testes do gerador/replanejador + detekt + koverVerify) sobre o corte verbatim; `spotlessCheck` verde; `check_docs` OK (4.595). Resta da T-17: split das 27 migrações do `MeuCoachDatabase` (957 linhas) por faixa — com isso, nenhum arquivo crítico acima de 2.500 linhas (hoje: `TodayScreen` 2.476, gerador 2.027, `CoachViewModel` 1.480, proxy `Main.kt` 920).
 
+## Sessão 2026-12-18 — T-18 fatia 1 (reauditoria): fuzz determinístico de TCX/GPX/CSV — 2 escapes reais corrigidos
+
+**Objetivo:** abrir a T-18 pela metade de maior risco — fuzz determinístico dos parsers de entrada (TCX/GPX/CSV) no molde do `FitParserFuzzTest`, contrato "aceita ou exceção tipada, nunca crash". A suíte adversarial do `CoachResponseValidator` fica para a fatia 2.
+
+**Concluído:** 3 suítes novas em `:core:domain` (22 testes, sem dependência nova): `TcxParserFuzzTest` (mutações seedadas ×3 fixtures reais sanitizados, lixo aleatório, XXE/billion-laughs, aninhamento 20k, números extremos, 10k trackpoints, determinismo), `GpxParserFuzzTest` (espelho ×2 fixtures sintéticos) e `DailyMetricsCsvParserFuzzTest` (mutações de template, lixo unicode/NUL, extremos numéricos como erro de linha, 5k duplicatas). **O fuzz achou 2 escapes reais, corrigidos na raiz:** (1) TCX com `DistanceMeters=1e309` — `Infinity` passava no `takeIf { it > 0.0 }` e explodiu a invariante do `ActivityLap` com `IllegalArgumentException` cru; agora valores não-finitos são tratados como dado ausente em `lapDistance`/`lapDuration` (a distância declarada inválida cai para o cálculo por pontos). (2) Extensões `hr`/`cad`/`power`/`Watts` com texto `NaN` — `roundToInt()` lançava `IllegalArgumentException: Cannot round NaN value` antes do filtro de faixa; guarda `isFinite()` antes de arredondar nos dois parsers. Os testes de números extremos das suítes são a regressão nomeada dos dois achados. XXE, billion-laughs e aninhamento de 20 mil níveis já eram rejeitados como erro tipado (`SecureXml` + Xerces) — o fuzz confirma e trava.
+
+**Verificação:** as 3 suítes verdes (TCX 180 mutações + 150 lixos em ~8s de build; GPX 300 mutações; CSV 500 rodadas); testes pré-existentes dos parsers verdes com os fixes; `:core:domain:check` completo verde (detekt + Kover); `spotlessCheck` verde; `check_docs` OK (**4.617** `@Test`, domain 1.742).
+
 ## Sessão 2026-12-18 — T-17 fatia 5 (reauditoria): migrações divididas por faixa — T-17 concluída
 
 **Objetivo:** última fatia da T-17 — dividir as 27 migrações do `MeuCoachDatabase` (957 linhas) por faixa de versão, sem mudar schema nem a API `MIGRATION_*`.

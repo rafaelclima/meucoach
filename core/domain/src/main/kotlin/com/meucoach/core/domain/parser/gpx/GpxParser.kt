@@ -106,7 +106,8 @@ class GpxParser {
                 speedMps = extensionDouble(point, "speed")?.takeIf { it in 0.0..30.0 },
                 heartRate = extensionInt(point, "hr")?.takeIf { it in 30..250 },
                 cadenceSpm = cadence?.takeIf { it in 0..300 },
-                powerW = extensionDouble(point, "power")?.roundToInt()?.takeIf { it in 0..2500 },
+                powerW = extensionDouble(point, "power")?.takeIf { it.isFinite() }?.roundToInt()
+                    ?.takeIf { it in 0..2500 },
             )
         }.sortedBy { it.offsetSec }
     }
@@ -114,7 +115,9 @@ class GpxParser {
     private fun extensionDouble(point: Element, name: String): Double? =
         point.elements(name).firstOrNull()?.textContent?.trim()?.toDoubleOrNull()
 
-    private fun extensionInt(point: Element, name: String): Int? = extensionDouble(point, name)?.roundToInt()
+    // roundToInt() throws on NaN/Infinity: non-finite extension text is absent data (T-18 fuzz).
+    private fun extensionInt(point: Element, name: String): Int? =
+        extensionDouble(point, name)?.takeIf { it.isFinite() }?.roundToInt()
 
     private fun distanceFromPoints(points: List<Element>): Double {
         var distance = 0.0

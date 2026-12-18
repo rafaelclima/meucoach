@@ -281,6 +281,8 @@ como rede; split de migrações por faixa; teste de arquitetura no CI proibindo 
 
 ## T-18 — Fuzz e adversarial para TCX/GPX/CSV/validador
 
+**Status:** 🚧 em andamento — **fatia 1/2 concluída em 18/12/2026:** fuzz determinístico (molde `FitParserFuzzTest`, sem dependência nova) de TCX (×3 fixtures reais), GPX (×2 sintéticos) e CSV — 22 testes novos, contrato "modelo ou exceção tipada, nunca crash" (mutações seedadas, XXE/billion-laughs, aninhamento 20k, números extremos, 10k trackpoints/linhas, determinismo). O fuzz achou e corrigiu 2 escapes reais: distância `Infinity` do TCX furando a invariante do `ActivityLap`, e `roundToInt(NaN)` nas extensões de FC/cadência/potência dos dois parsers — números não-finitos agora são dado ausente. Resta a fatia 2: suíte adversarial do `CoachResponseValidator` (números inventados, prescrição indireta, vocabulário médico, confusão de formato) + fixtures GPX sintéticas extras de borda. Detalhe em `docs/PROGRESS.md` (sessão 2026-12-18, T-18 fatia 1).
+
 **Quando:** Backlog P2 · **Quem:** Agent
 **Contexto:** fuzz dedicado só no FIT (`FitParserFuzzTest`, gate 93,01% branches verde);
 `SecureXml` protege TCX/GPX; CSV em `DailyMetricsCsvParser.kt`; nenhum teste anti prompt-injection localizado.

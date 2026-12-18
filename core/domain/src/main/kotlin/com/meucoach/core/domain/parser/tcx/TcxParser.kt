@@ -164,16 +164,20 @@ class TcxParser {
                 speedMps = extensionDouble(point, "Speed")?.takeIf { it in 0.0..30.0 },
                 heartRate = heartRate(point, "HeartRateBpm"),
                 cadenceSpm = cadence?.takeIf { it in 0..300 },
-                powerW = extensionDouble(point, "Watts")?.roundToInt()?.takeIf { it in 0..2500 },
+                powerW = extensionDouble(point, "Watts")?.takeIf { it.isFinite() }?.roundToInt()
+                    ?.takeIf { it in 0..2500 },
             )
         }.sortedBy { it.offsetSec }
     }
 
-    private fun lapDuration(lap: Element): Int = lap.double("TotalTimeSeconds")?.takeIf { it > 0.0 }?.roundToInt()
-        ?: pointSpan(lap.elements("Trackpoint"))
+    // Non-finite XML numbers (1e309, Infinity) are absent data, never measurements:
+    // they must not reach model invariants (T-18 fuzz regression).
+    private fun lapDuration(lap: Element): Int =
+        lap.double("TotalTimeSeconds")?.takeIf { it > 0.0 && it.isFinite() }?.roundToInt()
+            ?: pointSpan(lap.elements("Trackpoint"))
 
     private fun lapDistance(lap: Element): Double {
-        val declared = lap.double("DistanceMeters")?.takeIf { it > 0.0 }
+        val declared = lap.double("DistanceMeters")?.takeIf { it > 0.0 && it.isFinite() }
         if (declared != null) return declared
         val points = lap.elements("Trackpoint")
         val fromPoints = distanceFromPoints(points)
