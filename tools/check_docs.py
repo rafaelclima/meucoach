@@ -11,12 +11,18 @@ Checks, all against the working tree:
 4. The @Test total in TESTING.md equals a fresh count over the canonical
    unit-test scope (app/src/test + core/*/src/test + infra/coach-proxy/src/test).
 5. Local Markdown links in top-level docs/ and README.md resolve to files.
+6. Every DOI in SPORTS_SCIENCE.md §13 has offline metadata in
+   tools/evidence_metadata.json (DOI -> title/year) and the printed reference
+   carries that title and year. No network access.
 
 Exit 1 with one line per failure. Stdlib only; run from anywhere.
 """
 
+import html
+import json
 import re
 import sys
+import unicodedata
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -111,11 +117,96 @@ def check_links() -> None:
                 fail(f"{doc.relative_to(ROOT)}: broken local link -> {target}")
 
 
+def normalize_title(text: str) -> str:
+    text = html.unescape(re.sub(r"<[^>]+>", "", text)).replace("\u00a0", " ")
+    text = unicodedata.normalize("NFKD", text)
+    return " ".join(re.findall(r"[a-z0-9]+", text.lower()))
+
+
+def contains_title(reference: str, title: str) -> bool:
+    expected = normalize_title(title).split()
+    printed = normalize_title(reference).split()
+    if not expected:
+        return False
+    return any(
+        printed[index : index + len(expected)] == expected
+        for index in range(len(printed) - len(expected) + 1)
+    )
+
+
+def check_evidence_metadata() -> int:
+    text = read("docs/SPORTS_SCIENCE.md")
+    section = text.split("## 13. Registro de evidências", 1)[1].split("## 14.", 1)[0]
+    rows = []
+    for line in section.splitlines():
+        if not line.startswith("| `EV-"):
+            continue
+        cells = [cell.strip() for cell in line.split("|")]
+        if len(cells) < 3:
+            continue
+        evidence_id = cells[1].strip("`")
+        reference = cells[2]
+        doi_match = re.search(r"doi:\s*([^\s|]+)", reference)
+        doi = doi_match.group(1).rstrip(".,;") if doi_match else None
+        rows.append((evidence_id, reference, doi))
+
+    try:
+        fixture = json.loads(read("tools/evidence_metadata.json"))
+    except (OSError, json.JSONDecodeError) as error:
+        fail(f"tools/evidence_metadata.json: cannot read fixture ({error})")
+        return 0
+    entries = fixture.get("entries")
+    if not isinstance(entries, dict):
+        fail("tools/evidence_metadata.json: missing 'entries' object")
+        return 0
+    by_doi = {str(doi).lower(): (doi, entry) for doi, entry in entries.items()}
+
+    seen = set()
+    checked = 0
+    for evidence_id, reference, doi in rows:
+        if doi is None:
+            continue
+        checked += 1
+        found = by_doi.get(doi.lower())
+        if found is None:
+            fail(
+                f"SPORTS_SCIENCE.md §13 {evidence_id}: DOI {doi} is missing from "
+                "tools/evidence_metadata.json"
+            )
+            continue
+        canonical_doi, entry = found
+        seen.add(canonical_doi.lower())
+        if entry.get("evidenceId") != evidence_id:
+            fail(
+                f"SPORTS_SCIENCE.md §13 {evidence_id}: fixture maps DOI {doi} "
+                f"to {entry.get('evidenceId')}"
+            )
+        title = str(entry.get("title", ""))
+        if not contains_title(reference, title):
+            fail(
+                f"SPORTS_SCIENCE.md §13 {evidence_id}: title does not match metadata "
+                f"for DOI {doi} ({title})"
+            )
+        year = entry.get("year")
+        if not isinstance(year, int) or not re.search(rf"(?<!\d){year}(?!\d)", reference):
+            fail(
+                f"SPORTS_SCIENCE.md §13 {evidence_id}: year {year} not printed for DOI {doi}"
+            )
+    for key, (canonical_doi, entry) in by_doi.items():
+        if key not in seen:
+            fail(
+                f"tools/evidence_metadata.json: DOI {canonical_doi} "
+                f"({entry.get('evidenceId')}) is not used by SPORTS_SCIENCE.md §13"
+            )
+    return checked
+
+
 def main() -> int:
     check_schema_and_engine()
     check_er_diagram()
     check_test_total()
     check_links()
+    evidence_dois = check_evidence_metadata()
     if FAILURES:
         print("docs consistency: FAILED")
         for failure in FAILURES:
@@ -123,7 +214,7 @@ def main() -> int:
         return 1
     print(
         f"docs consistency: OK (Room v{schema_version()}, {weekly_engine()}, "
-        f"{count_tests()} @Test, links resolved)"
+        f"{count_tests()} @Test, links resolved, {evidence_dois} evidence DOIs)"
     )
     return 0
 

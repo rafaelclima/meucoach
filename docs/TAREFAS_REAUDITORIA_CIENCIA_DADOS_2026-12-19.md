@@ -216,7 +216,7 @@ O fator +3% **permanece** (piso declarado da faixa 3–8%; sem evidência para c
 
 ## T-31 — Catálogo de evidências §13 e drift documental (F-08)
 
-**Status:** ⏳ pendente.
+**Status:** ✅ concluída em 19/12/2026 (T-31/F-08) — `SPORTS_SCIENCE.md` 1.39 (`evidence 1.2.1`) com DOIs corrigidos de Impellizzeri (`10.1007/s40279-020-01378-6`; *Sports Med* 51(3):581–592, 2021 online 2020), Gabbett (`10.1136/bjsports-2015-095788`), Walsh (`10.1136/bjsports-2020-102025`) e ACSM 2007 (`10.1249/mss.0b013e31802ca597`, PubMed PMID 17277604); títulos completos/desenho de Relph (coorte observacional, mantendo 64,5% de desistência e 19% de lesão), Ooms (estudo controlado, não RCT), Bok, Gabbett, Plews, Saw, Watson, Schubert, Injury 2015 e NATA 2017 (todos conferidos na tabela §3 da reauditoria e no Crossref em 19/12/2026). Errata datada em `PROGRESS.md` para o par LTHR/pace/VDOT de 15/12 (164/376/30,83, não 163/396/28,87), sem reescrever o histórico. Checagem offline nova: `tools/evidence_metadata.json` (DOI→título/ano, 23 EV-* com DOI do §13) conferida por `tools/check_docs.py` sem rede; falhou antes com 17 achados (13 no catálogo: títulos/DOIs/anos; 4 DOIs corretos ainda não usados) e passou depois. Sem troca de evidências, regra, motor, schema ou dado de saúde.
 
 **Quando:** Após P0s · **Quem:** Agent · **Depende de:** nada
 **Contexto:** revalidação Crossref/PMC da reauditoria: DOIs de Impellizzeri, Gabbett e

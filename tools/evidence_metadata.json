@@ -1,0 +1,121 @@
+{
+  "verifiedOn": "2026-12-19",
+  "source": "Crossref REST API (api.crossref.org/works/<doi>), consultado em 19/12/2026; EV-ACSM-2007 também confirmado no PubMed PMID 17277604; EV-BOSQUET-2007 título completo confirmado no PubMed PMID 17762369.",
+  "entries": {
+    "10.3390/ijerph20176682": {
+      "evidenceId": "EV-RELPH-2023",
+      "title": "“Couch-to-5k or Couch to Ouch to Couch!?” Who Takes Part in Beginner Runner Programmes in the UK and Is Non-Completion Linked to Musculoskeletal Injury?",
+      "year": 2023
+    },
+    "10.1186/1471-2458-13-697": {
+      "evidenceId": "EV-OOMS-2013",
+      "title": "Effectiveness of Start to Run, a 6-week training program for novice runners, on increasing health-enhancing physical activity: a controlled study",
+      "year": 2013
+    },
+    "10.1007/s40279-022-01690-3": {
+      "evidenceId": "EV-BOK-2022",
+      "title": "An Examination and Critique of Subjective Methods to Determine Exercise Intensity: The Talk Test, Feeling Scale, and Rating of Perceived Exertion",
+      "year": 2022
+    },
+    "10.2165/00007256-200838030-00004": {
+      "evidenceId": "EV-ABBISS-2008",
+      "title": "Describing and Understanding Pacing Strategies during Athletic Competition",
+      "year": 2008
+    },
+    "10.1123/ijspp.5.3.276": {
+      "evidenceId": "EV-SEILER-2010",
+      "title": "What is Best Practice for Training Intensity and Duration Distribution in Endurance Athletes?",
+      "year": 2010
+    },
+    "10.1152/jappl.1990.69.3.1171": {
+      "evidenceId": "EV-MORTON-1990",
+      "title": "Modeling human performance in running",
+      "year": 1990
+    },
+    "10.1519/00124278-200102000-00019": {
+      "evidenceId": "EV-FOSTER-2001",
+      "title": "A New Approach to Monitoring Exercise Training",
+      "year": 2001
+    },
+    "10.1136/bjsports-2015-095788": {
+      "evidenceId": "EV-GABBETT-2016",
+      "title": "The training—injury prevention paradox: should athletes be training smarter and harder?",
+      "year": 2016
+    },
+    "10.1007/s40279-020-01378-6": {
+      "evidenceId": "EV-IMPELLIZZERI-2020",
+      "title": "What Role Do Chronic Workloads Play in the Acute to Chronic Workload Ratio? Time to Dismiss ACWR and Its Underlying Theory",
+      "year": 2021
+    },
+    "10.1007/s40279-013-0071-8": {
+      "evidenceId": "EV-PLEWS-2013",
+      "title": "Training Adaptation and Heart Rate Variability in Elite Endurance Athletes: Opening the Door to Effective Monitoring",
+      "year": 2013
+    },
+    "10.3389/fphys.2014.00073": {
+      "evidenceId": "EV-BUCHHEIT-2014",
+      "title": "Monitoring training status with HR measures: do all roads lead to Rome?",
+      "year": 2014
+    },
+    "10.1136/bjsports-2015-094758": {
+      "evidenceId": "EV-SAW-2016",
+      "title": "Monitoring the athlete training response: subjective self-reported measures trump commonly used objective measures: a systematic review",
+      "year": 2016
+    },
+    "10.1249/mss.0b013e31806010e0": {
+      "evidenceId": "EV-BOSQUET-2007",
+      "title": "Effects of Tapering on Performance: A Meta-Analysis",
+      "year": 2007
+    },
+    "10.1249/MSS.0000000000002769": {
+      "evidenceId": "EV-MANTZIOS-2022",
+      "title": "Effects of Weather Parameters on Endurance Running Performance: Discipline-specific Analysis of 1258 Races",
+      "year": 2022
+    },
+    "10.1249/JSR.0000000000001058": {
+      "evidenceId": "EV-ACSM-2023",
+      "title": "ACSM Expert Consensus Statement on Exertional Heat Illness: Recognition, Management, and Return to Activity",
+      "year": 2023
+    },
+    "10.1007/s40279-014-0147-0": {
+      "evidenceId": "EV-HALSON-2014",
+      "title": "Sleep in Elite Athletes and Nutritional Interventions to Enhance Sleep",
+      "year": 2014
+    },
+    "10.1136/bjsports-2020-102025": {
+      "evidenceId": "EV-WALSH-2021",
+      "title": "Sleep and the athlete: narrative review and 2021 expert consensus recommendations",
+      "year": 2021
+    },
+    "10.5665/sleep.4716": {
+      "evidenceId": "EV-WATSON-2015",
+      "title": "Recommended Amount of Sleep for a Healthy Adult: A Joint Consensus Statement of the American Academy of Sleep Medicine and Sleep Research Society",
+      "year": 2015
+    },
+    "10.1177/1941738113508544": {
+      "evidenceId": "EV-SCHUBERT-2014",
+      "title": "Influence of Stride Frequency and Length on Running Mechanics: A Systematic Review",
+      "year": 2014
+    },
+    "10.1007/s40279-015-0333-8": {
+      "evidenceId": "EV-INJURY-2015",
+      "title": "Incidence of Running-Related Injuries Per 1000 h of running in Different Types of Runners: A Systematic Review and Meta-Analysis",
+      "year": 2015
+    },
+    "10.1249/mss.0b013e31802ca597": {
+      "evidenceId": "EV-ACSM-2007",
+      "title": "Exercise and Fluid Replacement",
+      "year": 2007
+    },
+    "10.4085/1062-6050-52.9.02": {
+      "evidenceId": "EV-NATA-2017",
+      "title": "National Athletic Trainers' Association Position Statement: Fluid Replacement for the Physically Active",
+      "year": 2017
+    },
+    "10.1249/MSS.0000000000000852": {
+      "evidenceId": "EV-THOMAS-2016",
+      "title": "Nutrition and Athletic Performance",
+      "year": 2016
+    }
+  }
+}
