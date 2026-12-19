@@ -124,7 +124,7 @@ mencionar o mecanismo novo (atualizar §8.6 na mesma tarefa).
 
 ## T-26 — Composição da semana da prova (F-02, código)
 
-**Status:** ⏳ pendente.
+**Status:** ✅ concluída em 19/12/2026 (T-26) — `RacePlan.allowsLongRun`/`allowsMicroDose` e `longCandidateDays` sem `LONG` na semana civil da prova nem no corte conservador (10 dias 5K/10K, 14 meia/maratona; onde o longão cairia, o dia vira `EASY`/descanso); micro-dose ≤25 min escolhida por `selectMicroDoseDay` na janela preferencial 7–10/10–14 (mais perto do fim), com fallback nomeado em copy e nunca nas 48 h finais/véspera/dia/depois; véspera só 1 shakeout `EASY` ≤20 min sem estrutura/qualidade (alvo só RPE; descanso sem agenda); strides do iniciante também fora das 48 h finais; `PlanReplanner` rejeita `LONG` no corte/semana, ativação nas 48 h e sessão que não seja shakeout na véspera. Motor `weekly-plan-v17`; testes novos em `RaceWeekCompositionTest` (10), `RacePlanTest` (+2) e `PlanReplannerMoveTest` (+3); goldens `G-TAPER-01`/`G-BEGINNER-TAPER-01` sem mudança de valor; sem schema/migração. ADR 0088 implementado, `SPORTS_SCIENCE` 1.35, ADR 0030 §9 e `DECISIONS` 2.25 alinhados.
 
 **Quando:** Após T-23 · **Quem:** Agent · **Depende de:** T-23
 **Contexto:** vigente a decisão "`SPORTS_SCIENCE` vence". Hoje `longCandidateDays`

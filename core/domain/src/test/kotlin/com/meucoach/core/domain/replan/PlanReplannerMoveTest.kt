@@ -5,6 +5,7 @@ import com.meucoach.core.domain.load.LoadSnapshot
 import com.meucoach.core.domain.prescription.CompletedRace
 import com.meucoach.core.domain.prescription.PlannedSession
 import com.meucoach.core.domain.prescription.PrescriptionTargets
+import com.meucoach.core.domain.prescription.QualityKind
 import com.meucoach.core.domain.prescription.RacePlan
 import com.meucoach.core.domain.prescription.RecoveryWindow
 import com.meucoach.core.domain.prescription.SessionClosureReason
@@ -531,6 +532,71 @@ class PlanReplannerMoveTest {
             ),
         ) as ReplanResult.NoChange
         assertThat(recovery.reason).contains("Recuperação")
+    }
+
+    @Test
+    fun `move rejects a long run inside the race week`() {
+        val availability = mapOf(DayOfWeek.THURSDAY to 40, DayOfWeek.FRIDAY to 40)
+        val current = planOf(
+            session(thursday, WorkoutType.LONG, 40, "Longão"),
+            session(friday, WorkoutType.EASY, 40),
+        )
+
+        val result = planner.evaluate(
+            input(
+                current = current,
+                today = monday,
+                profile = profile(availability),
+                intent = ReplanIntent(sessionMove = SessionMove(thursday, friday)),
+                race = RacePlan("race-1", RaceDistance.FIVE_K, sunday),
+                eventDates = setOf(sunday),
+            ),
+        ) as ReplanResult.NoChange
+        assertThat(result.reason).contains("longão")
+    }
+
+    @Test
+    fun `move rejects a micro-dose in the final forty eight hours`() {
+        val availability = mapOf(DayOfWeek.THURSDAY to 40, DayOfWeek.FRIDAY to 40)
+        val current = planOf(
+            session(thursday, WorkoutType.QUALITY, 25, "Acelerações curtas").copy(
+                qualityKind = QualityKind.STRIDES_ONLY,
+            ),
+            session(friday, WorkoutType.EASY, 25),
+        )
+
+        val result = planner.evaluate(
+            input(
+                current = current,
+                today = monday,
+                profile = profile(availability),
+                intent = ReplanIntent(sessionMove = SessionMove(thursday, friday)),
+                race = RacePlan("race-1", RaceDistance.FIVE_K, sunday),
+                eventDates = setOf(sunday),
+            ),
+        ) as ReplanResult.NoChange
+        assertThat(result.reason).contains("treino forte")
+    }
+
+    @Test
+    fun `move rejects a non shakeout session on the race eve`() {
+        val availability = mapOf(DayOfWeek.THURSDAY to 40, DayOfWeek.SATURDAY to 40)
+        val current = planOf(
+            session(thursday, WorkoutType.EASY, 40),
+            session(saturday, WorkoutType.EASY, 25),
+        )
+
+        val result = planner.evaluate(
+            input(
+                current = current,
+                today = monday,
+                profile = profile(availability),
+                intent = ReplanIntent(sessionMove = SessionMove(thursday, saturday)),
+                race = RacePlan("race-1", RaceDistance.FIVE_K, sunday),
+                eventDates = setOf(sunday),
+            ),
+        ) as ReplanResult.NoChange
+        assertThat(result.reason).contains("Véspera da prova")
     }
 
     @Test

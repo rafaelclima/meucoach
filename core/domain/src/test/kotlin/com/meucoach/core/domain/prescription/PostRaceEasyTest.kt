@@ -49,9 +49,10 @@ class PostRaceEasyTest {
 
         val plan = generator.generate(input(race = race))
 
-        assertThat(plan.sessions.filter { it.type == WorkoutType.LONG }).hasSize(1)
-        assertThat(plan.sessions.single { it.type == WorkoutType.LONG }.date)
-            .isBefore(race.targetDate)
+        // ADR 0088: no LONG in any day of the civil race week, before or after.
+        assertThat(plan.sessions.none { it.type == WorkoutType.LONG }).isTrue()
+        assertThat(plan.sessions.none { it.type == WorkoutType.LONG && it.date.isAfter(race.targetDate) })
+            .isTrue()
     }
 
     @Test
@@ -60,9 +61,9 @@ class PostRaceEasyTest {
 
         val plan = generator.generate(input(race = race))
 
-        assertThat(plan.sessions.map { it.type }).contains(WorkoutType.LONG)
-        assertThat(plan.sessions.filter { it.type == WorkoutType.LONG }.single().date)
-            .isBefore(race.targetDate)
+        // ADR 0088: race week has no LONG; no post-race session follows Sunday.
+        assertThat(plan.sessions.map { it.type }).doesNotContain(WorkoutType.LONG)
+        assertThat(plan.sessions.any { it.date.isBefore(race.targetDate) }).isTrue()
         assertThat(plan.rationale).doesNotContain("Após a prova")
     }
 

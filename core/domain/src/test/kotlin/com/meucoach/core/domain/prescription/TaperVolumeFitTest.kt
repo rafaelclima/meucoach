@@ -51,7 +51,7 @@ class TaperVolumeFitTest {
             ),
         )
 
-        assertThat(taperWeek.weeklyMinutes).isEqualTo(55)
+        assertThat(taperWeek.weeklyMinutes).isEqualTo(59)
         assertThat(raceWeek.weeklyMinutes)
             .withFailMessage(
                 "race week ${raceWeek.weeklyMinutes} min should be below taper week " +
@@ -73,7 +73,7 @@ class TaperVolumeFitTest {
         val plan = generate(
             weekStart = LocalDate.of(2026, 12, 14),
             availability = mapOf(
-                DayOfWeek.MONDAY to 20,
+                DayOfWeek.MONDAY to 25,
                 DayOfWeek.SATURDAY to 30,
             ),
             references = tinyHistory,

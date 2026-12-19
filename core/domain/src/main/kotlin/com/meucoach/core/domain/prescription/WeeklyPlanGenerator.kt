@@ -268,6 +268,7 @@ class WeeklyPlanGenerator {
         // plans; only the event projection can define a race from now on.
         val race = input.race ?: RacePlan.from(input.profile.goal)
             .takeIf { input.eventDates.isEmpty() }
+        val raceEve = race?.targetDate?.minusDays(1)
         // ADR 0069: the beginner taper window (or the race week fallback).
         val taperStridesWindowPresent = race != null &&
             input.profile.experience == Experience.BEGINNER &&
@@ -341,13 +342,13 @@ class WeeklyPlanGenerator {
         // A completed long run suppresses a second one: the week keeps a
         // single longão (ADR 0028 addendum 19/11/2026). A slot below the long
         // minimum is not a long run: the day stays easy instead.
-        // A race day never receives a long run; neither does the day before it
-        // (ADR 0030 §3.4: no session 24–48 h before). Earlier race-week days
-        // keep the reduced plan (ADR 0043 §3.3: "antes da prova, nada muda").
+        // ADR 0088/R-PLAN-10: no LONG in any day of the civil race week nor
+        // inside the conservative cutoff (10 days 5K/10K, 14 half/marathon).
+        // Where the long run used to fall, the day becomes easy or rest.
         val longCandidateDays = days.filter { day ->
             val date = weekStart.plusDays((day.value - 1).toLong())
             availability.getValue(day) >= SessionDayRules.MIN_LONG_MINUTES &&
-                (race == null || date < race.targetDate.minusDays(1))
+                (race == null || race.allowsLongRun(date))
         }
         val longDay = if (input.longAlreadyDone) {
             null
@@ -454,9 +455,7 @@ class WeeklyPlanGenerator {
             availability.getValue(day) >= MICRO_DOSE_MIN &&
                 (recovery?.allowsQuality(date) ?: true) &&
                 race != null &&
-                race.isInTaperWindow(date) &&
-                !race.allowsQuality(date) &&
-                !race.isRaceDayOrLater(date)
+                race.allowsMicroDose(date)
         }
         // ADR 0044 §2.1–2.3: the first opportunity is structural. Level, days,
         // phase, race week and a safe day decide it; readiness and load of the
@@ -536,11 +535,17 @@ class WeeklyPlanGenerator {
             null
         }
         val microDoseDays = if (microDoseTemplate != null) {
-            selectQualityDays(
-                days = microDoseCandidateDays,
-                longDay = longDay,
-                maxQualities = 1,
-                previousSundayLong = previousSundayLong,
+            setOfNotNull(
+                selectMicroDoseDay(
+                    MicroDoseContext(
+                        race = requireNotNull(race) { "A micro-dose requires an active race" },
+                        weekStart = weekStart,
+                        candidates = microDoseCandidateDays,
+                        longDay = longDay,
+                        qualityDays = qualityDays,
+                        previousSundayLong = previousSundayLong,
+                    ),
+                ),
             )
         } else {
             emptySet()
@@ -627,6 +632,7 @@ class WeeklyPlanGenerator {
                         taperStridesDay = taperStridesDay,
                         postRaceDays = postRaceDays,
                         recovery = recovery,
+                        raceEve = raceEve,
                     ),
                 )
             }
@@ -670,6 +676,23 @@ class WeeklyPlanGenerator {
                             type = WorkoutType.EASY,
                             profile = input.profile,
                             durationMin = duration,
+                        ),
+                    )
+                }
+
+                date == raceEve -> {
+                    val duration = durationByDay.getValue(day)
+                    PlannedSession(
+                        date = date,
+                        type = WorkoutType.EASY,
+                        title = easyTemplate(SessionRole.EASY_RUN)?.title ?: "Rodagem",
+                        durationMin = duration,
+                        rationale = "Véspera da prova: trote leve de soltura, até 20 min, sem treino forte.",
+                        ruleIds = listOf("R-ZONE-01", "R-PLAN-06", "R-PLAN-10"),
+                        evidenceIds = listOf("EV-SEILER-2010", "EV-DANIELS-2014"),
+                        targets = PrescriptionTargets(
+                            rpe = PrescriptionPolicy.EASY_RPE,
+                            primary = TargetKind.RPE,
                         ),
                     )
                 }
@@ -735,13 +758,13 @@ class WeeklyPlanGenerator {
                     val template = requireNotNull(microDoseTemplate) {
                         "A micro-dose day requires a taper template"
                     }
+                    val structure = requireNotNull(template.structure).fittedTo(duration)
                     PlannedSession(
                         date = date,
                         type = WorkoutType.QUALITY,
                         title = template.title,
                         durationMin = duration,
-                        rationale = "Semana de prova: dose pequena para manter o estímulo, sem fadiga. " +
-                            describeStructure(requireNotNull(template.structure).fittedTo(duration)),
+                        rationale = microDoseRationale(requireNotNull(race), date, structure),
                         ruleIds = buildList {
                             addAll(template.ruleIds)
                             add("R-PLAN-06")
@@ -757,7 +780,7 @@ class WeeklyPlanGenerator {
                             "Micro-dose ${template.title} must carry a kind"
                         },
                         planDecision = qualityPlanDecision(template),
-                        structure = requireNotNull(template.structure).fittedTo(duration),
+                        structure = structure,
                     )
                 }
 
@@ -969,7 +992,7 @@ class WeeklyPlanGenerator {
             session
                 .withQualityCopy(input.profile, race, deload, originalDurations[session.date], racePacePlan)
                 .withFittedEasyStructure()
-                .withTargetsForDuration(input.profile, racePacePlan)
+                .withTargetsForDuration(input.profile, racePacePlan, race)
         }
         val weeklyMinutes = adjusted.sumOf { it.durationMin ?: 0 }
         val longMinutes = adjusted.firstOrNull { it.type == WorkoutType.LONG }?.durationMin
@@ -1310,6 +1333,8 @@ class WeeklyPlanGenerator {
      * these durations (ADR 0045 §2.2).
      */
     private fun plannedDuration(day: DayOfWeek, date: LocalDate, available: Int, plan: DurationPlan): Int = when {
+        date == plan.raceEve -> minOf(available, RACE_EVE_SHAKEOUT_MAX_MIN)
+
         day in plan.postRaceDays -> {
             val cap = plan.recovery?.maxSessionMinutes(date)
             minOf(available, POST_RACE_EASY_MAX_MIN).let { if (cap != null) minOf(it, cap) else it }
@@ -1336,6 +1361,7 @@ class WeeklyPlanGenerator {
         val taperStridesDay: DayOfWeek?,
         val postRaceDays: List<DayOfWeek>,
         val recovery: RecoveryWindow?,
+        val raceEve: LocalDate? = null,
     )
 
     /** Product floor: 45 min for beginner/intermediate, 60 for advanced (FR-402). */
@@ -1505,6 +1531,22 @@ class WeeklyPlanGenerator {
         return LongRunCopy(title = LONG_RUN_TITLE, rationale = rationale, decision = null)
     }
 
+    /**
+     * ADR 0088/R-PLAN-10: the micro-dose prefers the 7–10 (5K/10K) or 10–14
+     * (half/marathon) window; outside it the copy names the fallback instead
+     * of implying the preferred window was honored.
+     */
+    private fun microDoseRationale(race: RacePlan, date: LocalDate, structure: WorkoutStructure): String {
+        val window = race.stridesWindowDays()
+        val prefix = if (race.daysTo(date) in window) {
+            "Semana de prova: dose pequena para manter o estímulo, sem fadiga. "
+        } else {
+            "Sem dia seguro na janela preferencial de ${window.first}–${window.last} dias antes da prova; " +
+                "dose pequena para manter o estímulo, sem fadiga. "
+        }
+        return prefix + describeStructure(structure)
+    }
+
     private fun dayLabel(day: DayOfWeek): String = when (day) {
         DayOfWeek.MONDAY -> "segunda-feira"
         DayOfWeek.TUESDAY -> "terça-feira"
@@ -1635,14 +1677,19 @@ class WeeklyPlanGenerator {
     private fun PlannedSession.withTargetsForDuration(
         profile: AthleteProfile,
         racePacePlan: RacePacePlan?,
+        race: RacePlan?,
     ): PlannedSession = copy(
-        targets = PrescriptionPolicy.targets(
-            type = type,
-            profile = profile,
-            durationMin = durationMin,
-            racePace = racePacePlan.takeIf { qualityKind == QualityKind.RACE_PACE },
-            qualityKind = qualityKind,
-        ),
+        targets = if (race != null && race.daysTo(date) == 1L) {
+            PrescriptionTargets(rpe = PrescriptionPolicy.EASY_RPE, primary = TargetKind.RPE)
+        } else {
+            PrescriptionPolicy.targets(
+                type = type,
+                profile = profile,
+                durationMin = durationMin,
+                racePace = racePacePlan.takeIf { qualityKind == QualityKind.RACE_PACE },
+                qualityKind = qualityKind,
+            )
+        },
     )
 
     /** Volume-only reduction; intensity is preserved by keeping the session type. */
@@ -2075,7 +2122,7 @@ class WeeklyPlanGenerator {
 
     companion object {
         /** Version of the weekly generation rules; persisted with each plan revision. */
-        const val ENGINE_VERSION = "weekly-plan-v16"
+        const val ENGINE_VERSION = "weekly-plan-v17"
 
         private const val RECOVERY_TITLE = "Recuperação: fácil e curto"
         private const val LONG_RUN_TITLE = "Longão"

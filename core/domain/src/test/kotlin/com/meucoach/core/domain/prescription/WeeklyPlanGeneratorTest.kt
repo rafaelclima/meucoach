@@ -37,10 +37,10 @@ class WeeklyPlanGeneratorTest {
     }
 
     @Test
-    fun `weekly engine version is weekly-plan-v16`() {
+    fun `weekly engine version is weekly-plan-v17`() {
         // ADR 0087: the Start-path generator joins the same persisted engine
         // version so the standard upgrade path can detect stale weeks.
-        assertThat(WeeklyPlanGenerator.ENGINE_VERSION).isEqualTo("weekly-plan-v16")
+        assertThat(WeeklyPlanGenerator.ENGINE_VERSION).isEqualTo("weekly-plan-v17")
     }
 
     @Test
@@ -910,7 +910,7 @@ class WeeklyPlanGeneratorTest {
     }
 
     @Test
-    fun `race week never puts a long run on the eve of the race`() {
+    fun `race week never puts a long run in the civil race week`() {
         val raceDay = monday.plusDays(6) // Sunday
         val raceWeekProfile = profile(
             experience = Experience.INTERMEDIATE,
@@ -931,10 +931,9 @@ class WeeklyPlanGeneratorTest {
             ),
         )
 
+        // ADR 0088: no LONG in any day of the civil race week (including D-1).
+        assertThat(plan.sessions.none { it.type == WorkoutType.LONG }).isTrue()
         assertThat(plan.sessions.none { it.date == raceDay.minusDays(1) && it.type == WorkoutType.LONG })
-            .isTrue()
-        // Earlier race-week days keep the plan before the race (ADR 0043 §3.3).
-        assertThat(plan.sessions.any { it.type == WorkoutType.LONG && it.date < raceDay.minusDays(1) })
             .isTrue()
     }
 
@@ -2296,27 +2295,24 @@ class WeeklyPlanGeneratorTest {
     fun `a full taper week without history keeps the reduced floor`() {
         val profile = profile(
             experience = Experience.BEGINNER,
-            availability = mapOf(
-                DayOfWeek.MONDAY to 40,
-                DayOfWeek.WEDNESDAY to 40,
-                DayOfWeek.SATURDAY to 90,
-            ),
+            availability = mapOf(DayOfWeek.MONDAY to 40),
         )
         val plan = generator.generate(
             input(
                 profile = profile,
                 readiness = readiness(ReadinessLevel.GREEN),
-                race = RacePlan("race-1", RaceDistance.TEN_K, monday.plusDays(9)),
+                race = RacePlan("race-1", RaceDistance.TEN_K, monday.plusDays(14)),
             ),
         )
 
-        val mondaySession = plan.sessions.first { it.date == monday }
-        val wednesdaySession = plan.sessions.first { it.date == monday.plusDays(2) }
+        // Monday is D-14 (inside taper, outside the 10-day cutoff): the long
+        // run keeps the reduced floor of 30 min and says the floor is reduced.
+        val mondaySession = plan.sessions.single()
+        assertThat(mondaySession.type).isEqualTo(WorkoutType.LONG)
         assertThat(mondaySession.durationMin).isEqualTo(30)
-        // ADR 0069: the beginner's taper strides occupy the 7–10 day window.
-        assertThat(wednesdaySession.title).isEqualTo("Acelerações curtas")
-        assertThat(wednesdaySession.type).isEqualTo(WorkoutType.EASY)
-        assertThat(wednesdaySession.durationMin).isEqualTo(25)
+        assertThat(mondaySession.title).isEqualTo("Corrida mais longa")
+        assertThat(mondaySession.rationale)
+            .contains("semana reduzida encurta a sessão para 30 min", "piso de 45 min volta")
         assertThat(plan.rationale).contains("Semana de prova sem histórico")
         assertThat(plan.rationale).doesNotContain("média das 3 semanas")
     }

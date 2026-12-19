@@ -1,6 +1,6 @@
 # ADR 0088 — Governança da semana da prova: sem `LONG`, micro-dose e shakeout
 
-**Status:** Aceito em 2026-12-19 (decisão do usuário 0; T-23, documental). Implementação no motor pendente na T-26. Emenda parcialmente o ADR 0030 (§2, §3.4, §6 e §8); sem código, schema ou migração nesta sessão.
+**Status:** Aceito e implementado em 2026-12-19 (decisão do usuário 0; T-23 documental + T-26 no motor e no replanejador, `weekly-plan-v17`). Emenda parcialmente o ADR 0030 (§2, §3.4, §6 e §8); sem schema ou migração.
 **Data:** 2026-12-19
 **Escopo:** Governança documental de `SPORTS_SCIENCE.md` (§8.6, §8.8 e §14 `R-PLAN-05 v2`/`R-PLAN-10`), ADR 0030 (emenda parcial), ADR 0043 §3.3 e ADR 0069 onde conflitarem.
 **Relacionados:** ADR 0030 (evento de prova e taper; emendado parcialmente), ADR 0043 (periodização), ADR 0066 (baseline do taper), ADR 0069 (strides do iniciante), `R-PLAN-05 v2`, `R-PLAN-10`.
@@ -90,10 +90,13 @@ vence** e que a véspera pode ter um shakeout `EASY` curto de até 20 min.
   emenda do ADR 0030 alinham a documentação a ela; onde ADR 0030 §2/§3.4/§6/§8,
   ADR 0043 §3.3 ou ADR 0069 conflitarem com este ADR, prevalece este ADR
   (interpretado por `SPORTS_SCIENCE.md`).
-- O código do `WeeklyPlanGenerator` e do `PlanReplanner` **não** muda nesta
-  tarefa (T-23 é documental). Até a T-26, o motor ainda reflete o ADR 0030 §8
-  antigo e está divergente da fonte; a T-26 implementa este ADR com testes e
-  bump de `ENGINE_VERSION` se a saída mudar, revisando goldens afetados um a um.
+- O código do `WeeklyPlanGenerator` e do `PlanReplanner` não mudou na T-23
+  (documental). A T-26 (19/12/2026) implementou este ADR no gerador
+  (`weekly-plan-v17`: `longCandidateDays` sem `LONG` na semana civil/corte,
+  micro-dose na janela 7–10/10–14 com fallback nomeado, véspera só shakeout
+  `EASY` ≤20 min, strides do iniciante fora das 48 h finais) e no `PlanReplanner`
+  (rejeita `LONG` no corte/semana, ativação nas 48 h e sessão que não seja
+  shakeout na véspera), com testes e sem regenerar goldens.
 - Sem migração de schema ou dependência nova.
 
 ## 3. Alternativas avaliadas
@@ -126,10 +129,12 @@ vence** e que a véspera pode ter um shakeout `EASY` curto de até 20 min.
   (`date < race.targetDate.minusDays(1)`) é substituído pela proibição ampla, e
   §2/§3.4/§6 ganham a leitura da micro-dose como exceção expressa dentro do
   corte/semana, fora das 48 h finais.
-- A T-26 implementará no gerador: exclusão de `LONG` na semana civil/corte,
-  preferência de janela da micro-dose e véspera com shakeout `EASY` ≤20 min (ou
-  descanso sem agenda), com testes nomeados e revisão de goldens.
-- Sem mudança de código, schema, migração ou dependência nesta sessão.
+- A T-26 implementou no gerador: exclusão de `LONG` na semana civil/corte,
+  preferência de janela da micro-dose (7–10/10–14) com fallback nomeado em copy
+  e véspera com shakeout `EASY` ≤20 min (ou descanso sem agenda), com testes
+  nomeados; o `PlanReplanner` ganhou as mesmas guardas para movimentos/sessões
+  futuras. Nenhum golden mudou de valor (`G-TAPER-01` mantém 65/45, 75, 220).
+- Sem mudança de schema, migração ou dependência.
 
 ## 6. Critérios de verificação documental
 

@@ -6,6 +6,8 @@ import com.meucoach.core.domain.prescription.MesoCycle
 import com.meucoach.core.domain.prescription.PlannedSession
 import com.meucoach.core.domain.prescription.PrescriptionTargets
 import com.meucoach.core.domain.prescription.QualityKind
+import com.meucoach.core.domain.prescription.RACE_EVE_SHAKEOUT_MAX_MIN
+import com.meucoach.core.domain.prescription.RacePlan
 import com.meucoach.core.domain.prescription.SessionRelocator
 import com.meucoach.core.domain.prescription.SessionStatus
 import com.meucoach.core.domain.prescription.VolumeReference
@@ -502,16 +504,13 @@ class PlanReplanner(private val generator: WeeklyPlanGenerator = WeeklyPlanGener
         input: ReplanInput,
     ): String? {
         val raceDates = input.eventDates + listOfNotNull(input.race?.targetDate)
+        val race = input.race
+        val raceEve = race?.targetDate?.minusDays(1)
         future.forEach { session ->
             if (session.date in raceDates) {
                 return "Dia de prova não recebe sessão de treino."
             }
-            if (session.type == WorkoutType.QUALITY &&
-                input.race?.allowsQuality(session.date) == false &&
-                !session.isTaperMicroDose()
-            ) {
-                return "Sem treino forte na semana da prova nem dentro do corte conservador."
-            }
+            raceWeekFailure(session, race, raceEve)?.let { return it }
             if (input.recovery != null &&
                 input.recovery.blocks(session.type, session.date, session.durationMin)
             ) {
@@ -569,14 +568,6 @@ class PlanReplanner(private val generator: WeeklyPlanGenerator = WeeklyPlanGener
         }
         return null
     }
-
-    /**
-     * ADR 0069/R-PLAN-10: the taper micro-dose is a `QUALITY` session by design
-     * and is allowed inside the conservative cutoff and the race week. The
-     * replanner must not reject the very session the generator created to keep
-     * the stimulus without adding load.
-     */
-    private fun PlannedSession.isTaperMicroDose(): Boolean = qualityKind == QualityKind.STRIDES_ONLY
 
     /**
      * A revision never compensates missed work: future volume and the number of
@@ -792,6 +783,49 @@ class PlanReplanner(private val generator: WeeklyPlanGenerator = WeeklyPlanGener
         fun inputsHash(input: ReplanInput): String = sha256(input.canonical())
     }
 }
+
+/** ADR 0088: race-week/cutoff LONG, activation and shakeout guardrails. */
+private fun raceWeekFailure(session: PlannedSession, race: RacePlan?, raceEve: LocalDate?): String? {
+    if (race == null) return null
+    if (session.type == WorkoutType.LONG && !race.allowsLongRun(session.date)) {
+        return "Sem longão na semana da prova nem dentro do corte conservador."
+    }
+    if (session.type == WorkoutType.QUALITY &&
+        !race.allowsQuality(session.date) &&
+        !session.isTaperMicroDose(race)
+    ) {
+        return "Sem treino forte na semana da prova nem dentro do corte conservador."
+    }
+    if (session.date == raceEve && !session.isRaceEveShakeout()) {
+        return "Véspera da prova: no máximo 1 trote fácil de até 20 min, sem estrutura."
+    }
+    if (race.daysTo(session.date) in 1L..2L && session.isActivation()) {
+        return "Sem ativação nas 48 h finais antes da prova."
+    }
+    return null
+}
+
+/**
+ * ADR 0069/R-PLAN-10: the taper micro-dose is a `QUALITY` session by design
+ * and is allowed inside the conservative cutoff and the race week, never in
+ * the final 48 h (ADR 0088). The replanner must not reject the very session
+ * the generator created to keep the stimulus without adding load.
+ */
+private fun PlannedSession.isTaperMicroDose(race: RacePlan?): Boolean =
+    qualityKind == QualityKind.STRIDES_ONLY && race?.allowsMicroDose(date) == true
+
+/** ADR 0088: the eve allows at most one plain EASY of up to 20 min. */
+private fun PlannedSession.isRaceEveShakeout(): Boolean = type == WorkoutType.EASY &&
+    structure == null &&
+    qualityKind == null &&
+    durationMin != null &&
+    durationMin <= RACE_EVE_SHAKEOUT_MAX_MIN
+
+/** ADR 0088: no strong or structured stimulus in D-2/D-1. */
+private fun PlannedSession.isActivation(): Boolean = type == WorkoutType.QUALITY ||
+    type == WorkoutType.LONG ||
+    structure != null ||
+    qualityKind != null
 
 private data class SessionProjection(
     val date: LocalDate,

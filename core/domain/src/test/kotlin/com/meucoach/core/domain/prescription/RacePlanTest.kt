@@ -74,6 +74,41 @@ class RacePlanTest {
     }
 
     @Test
+    fun `no long run in the civil race week or conservative cutoff`() {
+        val fiveK = race(RaceDistance.FIVE_K, target = monday.plusDays(20))
+
+        assertThat(fiveK.allowsLongRun(monday.plusDays(10))).isFalse()
+        assertThat(fiveK.allowsLongRun(monday.plusDays(9))).isTrue()
+
+        val half = race(RaceDistance.HALF_MARATHON, target = monday.plusDays(30))
+
+        assertThat(half.allowsLongRun(monday.plusDays(16))).isFalse()
+        assertThat(half.allowsLongRun(monday.plusDays(15))).isTrue()
+
+        val raceWeek = race(RaceDistance.FIVE_K, target = monday.plusDays(6))
+
+        assertThat(raceWeek.allowsLongRun(monday)).isFalse()
+        assertThat(raceWeek.allowsLongRun(monday.plusDays(6))).isFalse()
+        assertThat(raceWeek.allowsLongRun(monday.plusDays(7))).isTrue()
+    }
+
+    @Test
+    fun `micro dose stays out of the final 48 hours and race day or later`() {
+        val fiveK = race(RaceDistance.FIVE_K, target = monday.plusDays(20))
+
+        assertThat(fiveK.allowsMicroDose(monday.plusDays(10))).isTrue()
+        assertThat(fiveK.allowsMicroDose(monday.plusDays(9))).isFalse()
+
+        val near = race(RaceDistance.FIVE_K, target = monday.plusDays(10))
+
+        assertThat(near.allowsMicroDose(monday.plusDays(7))).isTrue()
+        assertThat(near.allowsMicroDose(monday.plusDays(8))).isFalse()
+        assertThat(near.allowsMicroDose(monday.plusDays(9))).isFalse()
+        assertThat(near.allowsMicroDose(monday.plusDays(10))).isFalse()
+        assertThat(near.allowsMicroDose(monday.plusDays(11))).isFalse()
+    }
+
+    @Test
     fun `deep cut applies inside the last seven days`() {
         val plan = race(RaceDistance.TEN_K, target = monday.plusDays(20))
 

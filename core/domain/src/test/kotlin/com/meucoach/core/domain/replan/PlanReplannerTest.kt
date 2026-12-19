@@ -1268,9 +1268,11 @@ class PlanReplannerTest {
 
         assertThat(result).isInstanceOf(ReplanResult.Suggest::class.java)
         val candidate = (result as ReplanResult.Suggest).candidate
-        // Só 1 dia futuro disponível (qua) após excluir o sábado de prova:
-        // sem dias suficientes para qualidade ou micro-dose (mínimo 3).
-        assertThat(candidate.sessions.filter { it.type == WorkoutType.QUALITY }).isEmpty()
+        // ADR 0088: a qualidade normal legada sai; a micro-dose ≤25 min pode
+        // ficar no dia seguro futuro (qua, D-3) como última sessão intensa.
+        val qualities = candidate.sessions.filter { it.type == WorkoutType.QUALITY }
+        assertThat(qualities.none { it.qualityKind != QualityKind.STRIDES_ONLY }).isTrue()
+        assertThat(qualities.all { (it.durationMin ?: 0) <= 25 }).isTrue()
         assertThat(candidate.sessions.map { it.date }).doesNotContain(monday.plusDays(5))
     }
 

@@ -86,7 +86,7 @@ internal fun selectTaperStridesDay(context: TaperStridesContext): DayOfWeek? = w
             day !in qualityDays &&
             day !in microDoseDays &&
             availability.getValue(day) >= MIN_TAPER_STRIDES_MIN &&
-            race.daysTo(date) >= RACE_EVE_DAYS &&
+            race.daysTo(date) >= FINAL_48H_MIN_DAYS &&
             recovery?.isActive(date) != true &&
             !previousStrong
     }
@@ -356,8 +356,52 @@ internal fun adjacentDays(a: DayOfWeek, b: DayOfWeek): Boolean {
 }
 
 internal enum class QualityReduction { TAPER, DELOAD }
+
+/**
+ * ADR 0088/R-PLAN-10: the micro-dose is the last intense session, preferring
+ * the 7–10 (5K/10K) or 10–14 (half/marathon) window, closest to its end. When
+ * no safe day fits the window, a safe day before the final 48 h is the named
+ * fallback; D-2, D-1, race day and later are never candidates. Spacing follows
+ * [selectQualityDays] so the micro-dose stays away from the long run and the
+ * previous Sunday long.
+ */
+internal data class MicroDoseContext(
+    val race: RacePlan,
+    val weekStart: LocalDate,
+    val candidates: List<DayOfWeek>,
+    val longDay: DayOfWeek?,
+    val qualityDays: Set<DayOfWeek>,
+    val previousSundayLong: PlannedSession?,
+)
+
+internal fun selectMicroDoseDay(context: MicroDoseContext): DayOfWeek? = with(context) {
+    val safe = candidates.filter { day ->
+        val date = weekStart.plusDays((day.value - 1).toLong())
+        day != longDay &&
+            (longDay == null || !adjacentDays(day, longDay)) &&
+            day !in qualityDays &&
+            qualityDays.none { adjacentDays(it, day) } &&
+            !(day == DayOfWeek.MONDAY && previousSundayLong != null) &&
+            race.allowsMicroDose(date)
+    }
+    val window = race.stridesWindowDays()
+    val preferred = safe.filter { day ->
+        race.daysTo(weekStart.plusDays((day.value - 1).toLong())) in window
+    }
+    val pool = preferred.ifEmpty { safe }
+    pool.minWithOrNull(
+        compareBy(
+            { day -> race.daysTo(weekStart.plusDays((day.value - 1).toLong())) },
+            { it.value },
+        ),
+    )
+}
+
 internal const val MICRO_DOSE_TITLE = "Acelerações curtas"
 internal const val MICRO_DOSE_MIN = 25
 internal const val MIN_TAPER_STRIDES_MIN = 20
-internal const val RACE_EVE_DAYS = 2L
+
+/** ADR 0088: D-2, D-1, race day and later are inside the final 48 h window. */
+internal const val FINAL_48H_MIN_DAYS = RacePlan.MIN_MICRO_DOSE_DAYS
+internal const val RACE_EVE_SHAKEOUT_MAX_MIN = 20
 internal const val PROGRESSION_COMPLETION = 0.80

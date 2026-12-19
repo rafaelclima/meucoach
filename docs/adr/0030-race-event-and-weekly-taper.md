@@ -1,6 +1,6 @@
 # ADR 0030 — Evento de prova e taper semanal
 
-**Status:** Aceito em princípios de produto/autoridade diária em 2026-11-10; desenho técnico C3-G1 concluído e implementação C3-05 concluída em 2026-11-10. Revisto parcialmente pelo ADR 0032 em 2026-11-11 (auto-conclusão e referência aritmética da meta). Emendado parcialmente pelo ADR 0088 em 2026-12-19 (governança da semana da prova: sem `LONG` na semana civil/corte, micro-dose como última sessão intensa, shakeout `EASY` ≤20 min na véspera e definição de ativação 24–48 h).
+**Status:** Aceito em princípios de produto/autoridade diária em 2026-11-10; desenho técnico C3-G1 concluído e implementação C3-05 concluída em 2026-11-10. Revisto parcialmente pelo ADR 0032 em 2026-11-11 (auto-conclusão e referência aritmética da meta). Emendado parcialmente pelo ADR 0088 em 2026-12-19 (governança da semana da prova: sem `LONG` na semana civil/corte, micro-dose como última sessão intensa, shakeout `EASY` ≤20 min na véspera e definição de ativação 24–48 h), implementado na T-26 (`weekly-plan-v17`).
 **Data:** 2026-11-10
 **Escopo:** C3-G1/F2 do `PRD_ADAPTACAO_E_BRIEFING_v0.2.md`
 **Relacionados:** ADR 0022 (tempo/fuso), ADR 0023 (plano × prescrição), ADR 0024 (conclusão/evidência), ADR 0028 (replanejamento), ADR 0031 (fingerprint)
@@ -300,4 +300,5 @@ parcialmente emendado nos pontos que conflitavam com a fonte:
   descanso) permanece válido.
 - Os números 10/14, a janela 7–10/10–14 e o teto de 20 min do shakeout são convenção
   conservadora de produto (`LIMITED`), não consenso científico. Sem código, schema ou
-  motor nesta sessão; a implementação no gerador é a T-26.
+  motor na T-23; a implementação no gerador e no replanejador foi feita na T-26
+  (`weekly-plan-v17`), sem schema ou migração.

@@ -49,6 +49,29 @@ data class RacePlan(val eventId: String, val distance: RaceDistance, val targetD
         return days > qualityCutoffDays
     }
 
+    /**
+     * ADR 0088/R-PLAN-10: no LONG in any day of the local civil race week
+     * (Monday..Sunday, including days after the race) nor inside the
+     * conservative cutoff (10 days 5K/10K, 14 days half/marathon, inclusive).
+     */
+    fun allowsLongRun(date: LocalDate): Boolean {
+        if (weekStart(date) == weekStart(targetDate)) return false
+        val days = daysTo(date)
+        return days < 0 || days > qualityCutoffDays
+    }
+
+    /**
+     * ADR 0088/R-PLAN-10: inside the civil race week or the conservative
+     * cutoff, the only intense session is 1 micro-dose ≤25 min, never in the
+     * final 48 h (D-2/D-1), on race day or after it.
+     */
+    fun allowsMicroDose(date: LocalDate): Boolean {
+        val days = daysTo(date)
+        if (days < MIN_MICRO_DOSE_DAYS) return false
+        if (weekStart(date) == weekStart(targetDate)) return true
+        return days <= qualityCutoffDays
+    }
+
     fun taperFactor(date: LocalDate): Double = if (daysTo(date) <= DEEP_CUT_DAYS) DEEP_CUT_FACTOR else TAPER_FACTOR
 
     companion object {
@@ -57,6 +80,7 @@ data class RacePlan(val eventId: String, val distance: RaceDistance, val targetD
         const val SHORT_RACE_QUALITY_CUTOFF_DAYS = 10
         const val LONG_RACE_QUALITY_CUTOFF_DAYS = 14
         const val DEEP_CUT_DAYS = 7L
+        const val MIN_MICRO_DOSE_DAYS = 3L
         const val TAPER_FACTOR = 0.55
         const val DEEP_CUT_FACTOR = 0.45
 
