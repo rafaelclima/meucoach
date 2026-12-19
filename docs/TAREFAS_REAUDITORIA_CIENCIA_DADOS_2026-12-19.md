@@ -174,7 +174,7 @@ perfil real intocado sem confirmação explícita do usuário.
 
 ## T-28 — Sono: ausente = `null` e legado implausível fora das leituras (F-05)
 
-**Status:** ⏳ pendente. Decisão do usuário (19/12/2026): sono ausente = `null`, sem herança de ontem.
+**Status:** ✅ concluída em 19/12/2026 (T-28/F-05) — decisão do usuário 0 aplicada: sono ausente hoje = `null` (sem herdar `today−1`; o sono pertence à data de acordar) e pesos renormalizam. `DailyMetricsReadinessBuilder` usa só o sono de hoje e ignora fora de 180–840; `ReadinessCalculator` e `WeeklyReviewCalculator` tratam fora da faixa como ausente (nunca `SHORT_SLEEP`). Migração `MIGRATION_28_29` (schema v29, testada em `MigrationTestHelper`, sem `fallbackToDestructiveMigration`) anula apenas `daily_metrics.sleepDurationMin` fora da faixa (linhas legadas 26/36/37 entre outras), preservando valores plausíveis e as demais métricas. Faixa 180–840, `SleepNightValidator` e motor (`weekly-plan-v17`) intactos; sem re-sync do Health Connect. Testes novos (7): `DailyMetricsReadinessBuilderTest` (+3: `missing sleep today is not replaced by yesterday`, `stored implausible sleep is ignored by readiness`, limites 180/840), `ReadinessCalculatorTest` (+1), `WeeklyReviewCalculatorTest` (+2) e `MeuCoachDatabaseMigrationTest` (+1, 28→29). `SPORTS_SCIENCE.md` 1.37, ADR 0049 §11, `ARCHITECTURE`/`DATA_MODEL`/`TESTING`/`DECISIONS`/`ROADMAP` atualizados.
 
 **Quando:** Agora · **Quem:** Agent · **Depende de:** nada
 **Contexto:** `DailyMetricsReadiness.kt:27-33` aceita sono de `today−1` quando o de hoje

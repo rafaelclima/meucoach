@@ -1,5 +1,6 @@
 package com.meucoach.core.domain.review
 
+import com.meucoach.core.domain.health.SleepNightValidator
 import com.meucoach.core.domain.prescription.PlanCompletionWeek
 import com.meucoach.core.domain.readiness.ReadinessHistoryDay
 import com.meucoach.core.domain.trends.WeeklyIntensity
@@ -255,7 +256,10 @@ class WeeklyReviewCalculator {
         // The last entry wins when the same date arrives twice; repositories
         // return one merged row per day, so this only guards a duplicated input.
         val sleepMinutes = metrics
-            .filter { it.date.inWeek() && it.sleepDurationMin != null }
+            .filter { row ->
+                val minutes = row.sleepDurationMin
+                row.date.inWeek() && minutes != null && minutes in PLAUSIBLE_SLEEP_MINUTES
+            }
             .associateBy { it.date }
             .values
             .mapNotNull { it.sleepDurationMin }
@@ -472,6 +476,10 @@ class WeeklyReviewCalculator {
 
         /** Days/nights needed to treat a section as covered rather than anecdotal. */
         const val MIN_COVERAGE_DAYS = 3
+
+        /** R-DATA-02: a night outside this range is absent, never short sleep. */
+        private val PLAUSIBLE_SLEEP_MINUTES =
+            SleepNightValidator.MIN_VALID_MINUTES..SleepNightValidator.MAX_VALID_MINUTES
 
         private val ILLNESS_EVIDENCE = listOf("EV-SAW-2016")
         private val SLEEP_EVIDENCE = listOf("EV-WALSH-2021", "EV-WATSON-2015")

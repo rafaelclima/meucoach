@@ -63,4 +63,4 @@ Não medir peso, pace ou distância como critério. A formatura pode ocorrer com
 
 ## 8. Encerramento
 
-Ao fim das 4 semanas, registrar em `docs/PROGRESS.md`: adesão, lesões, compreensão, intenção de continuar e respostas às 5 perguntas (sem dados identificáveis). Só então avaliar a Fase B (`GUIDED`/`runningSec`/Room v29) com nova decisão explícita.
+Ao fim das 4 semanas, registrar em `docs/PROGRESS.md`: adesão, lesões, compreensão, intenção de continuar e respostas às 5 perguntas (sem dados identificáveis). Só então avaliar a Fase B (`GUIDED`/`runningSec`/Room v30 — o v29 foi consumido pela limpeza de sono legado da T-28) com nova decisão explícita.

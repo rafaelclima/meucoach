@@ -1,6 +1,6 @@
 # ROADMAP.md — MeuCoach
 
-**Versão:** 1.146 · **Data:** 17/12/2026 · **Mudança:** T-11 — item do eval de 30 cenários marcado como concluído (F1d/F2d) com a validação no aparelho permanecendo aberta em item próprio; demais `[ ]` auditados um a um e mantidos por serem pendências reais. **Versão anterior:** 1.145 · **Data:** 16/12/2026 · **Mudança:** UX-HOJE-21 — override de esteira vira switch contextual “Correr na esteira hoje” no card “Treino de hoje”, com explicação e consequência; card de clima permanece só contexto.
+**Versão:** 1.147 · **Data:** 19/12/2026 · **Mudança:** T-28/F-05 — nota de que o schema v29 foi consumido pela migração de limpeza de sono legado (`daily_metrics.sleepDurationMin` fora de 180–840 min → `NULL`), então a Fase B do Começo usa o próximo schema livre (v30). **Versão anterior:** 1.146 · **Data:** 17/12/2026 · **Mudança:** T-11 — item do eval de 30 cenários marcado como concluído (F1d/F2d) com a validação no aparelho permanecendo aberta em item próprio; demais `[ ]` auditados um a um e mantidos por serem pendências reais. **Versão anterior:** 1.145 · **Data:** 16/12/2026 · **Mudança:** UX-HOJE-21 — override de esteira vira switch contextual “Correr na esteira hoje” no card “Treino de hoje”, com explicação e consequência; card de clima permanece só contexto.
 
 > Sem prazo. O critério é qualidade e confiança, não velocidade. Cada fase termina com build verde, testes e documentação atualizada.
 
@@ -1129,7 +1129,7 @@ persistido mantém a redação antiga (ADR 0071 §2.7).
 - [x] **A7 · Coach Começo:** contexto de estágio (DataStore), fato `TRAINING_STAGE`, prompts versionados (v4), guards/progresso/revisão/apply/análise sem longão/qualidade/calibração/pace/FC, “tempo total” para elapsed e testes.
 - [ ] **Piloto de 4 semanas:** ≥8/12 sessões, sem lesão que interrompa, entende o plano e quer continuar; decisão de Fase B só depois.
 
-**Fora da Fase A:** `GUIDED`/FGS/TTS/`runningSec`/Room v29/projeção GUIDED, `ExerciseSession`/GPS/BLE, OAuth/backend por app e a guarda elapsed × `runningSec` (Fase B, auditoria A-01).
+**Fora da Fase A:** `GUIDED`/FGS/TTS/`runningSec`/Room v30 (o v29 foi consumido pela limpeza de sono legado da T-28)/projeção GUIDED, `ExerciseSession`/GPS/BLE, OAuth/backend por app e a guarda elapsed × `runningSec` (Fase B, auditoria A-01).
 
 ## Backlog técnico
 

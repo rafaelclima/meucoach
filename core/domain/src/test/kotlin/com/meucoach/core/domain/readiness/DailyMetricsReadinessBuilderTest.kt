@@ -149,6 +149,61 @@ class DailyMetricsReadinessBuilderTest {
     }
 
     @Test
+    fun `missing sleep today is not replaced by yesterday`() {
+        val metrics = listOf(
+            daily(daysAgo = 1, sleep = 461),
+            daily(daysAgo = 0, sleep = null),
+        )
+
+        val inputs = DailyMetricsReadinessBuilder.build(metrics, today)
+        val result = ReadinessCalculator.calculate(
+            checkIn = SubjectiveCheckIn(sleepQuality = 4, fatigue = 2, soreness = 2, stress = 2),
+            sleep = inputs.sleep,
+            hrv = null,
+            restingHeartRate = null,
+        )
+
+        assertThat(inputs.sleep).isNull()
+        assertThat(result.components).containsOnlyKeys(ReadinessComponent.SUBJECTIVE)
+        assertThat(result.score).isEqualTo(75)
+        assertThat(result.flags).doesNotContain(ReadinessFlag.SHORT_SLEEP)
+    }
+
+    @Test
+    fun `stored implausible sleep is ignored by readiness`() {
+        val inputs = DailyMetricsReadinessBuilder.build(
+            listOf(daily(daysAgo = 0, sleep = 36)),
+            today,
+        )
+        val result = ReadinessCalculator.calculate(
+            checkIn = SubjectiveCheckIn(sleepQuality = 4, fatigue = 2, soreness = 2, stress = 2),
+            sleep = inputs.sleep,
+            hrv = null,
+            restingHeartRate = null,
+        )
+
+        assertThat(inputs.sleep).isNull()
+        assertThat(result.components).doesNotContainKey(ReadinessComponent.SLEEP)
+        assertThat(result.flags).doesNotContain(ReadinessFlag.SHORT_SLEEP)
+        assertThat(result.score).isEqualTo(75)
+        assertThat(
+            listOf(179, 841).map { minutes ->
+                DailyMetricsReadinessBuilder.build(listOf(daily(daysAgo = 0, sleep = minutes)), today).sleep
+            },
+        ).containsOnlyNulls()
+    }
+
+    @Test
+    fun `keeps sleep at plausible boundaries`() {
+        val boundaries = listOf(180, 840).map { minutes ->
+            DailyMetricsReadinessBuilder.build(listOf(daily(daysAgo = 0, sleep = minutes)), today)
+                .sleep?.durationMin
+        }
+
+        assertThat(boundaries).containsExactly(180, 840)
+    }
+
+    @Test
     fun `ignores future rows`() {
         val metrics = listOf(daily(daysAgo = -1, sleep = 450, hrv = 60.0))
 

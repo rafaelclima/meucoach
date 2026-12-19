@@ -321,6 +321,24 @@ class WeeklyReviewCalculatorTest {
     }
 
     @Test
+    fun `weekly review ignores sleep outside 180–840`() {
+        val review = review(metrics = sleepNights(listOf(26, 36, 37, 179, 180, 840, 841)))
+
+        assertThat(review.sleep?.measuredNights).isEqualTo(2)
+        assertThat(review.sleep?.averageMinutes).isEqualTo(510)
+        assertThat(review.sleep?.shortNights).isEqualTo(1)
+        assertThat(review.observations.map { it.kind }).doesNotContain(WeeklyReviewObservationKind.SHORT_SLEEP)
+    }
+
+    @Test
+    fun `weekly review has no sleep section when every night is implausible`() {
+        val review = review(metrics = sleepNights(listOf(26, 36, 37)))
+
+        assertThat(review.sleep).isNull()
+        assertThat(review.observations.map { it.kind }).doesNotContain(WeeklyReviewObservationKind.SHORT_SLEEP)
+    }
+
+    @Test
     fun `deduplicates repeated daily metrics by date`() {
         val review = calculator.calculate(
             weekStart = weekStart,

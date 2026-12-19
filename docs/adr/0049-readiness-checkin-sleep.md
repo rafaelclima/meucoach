@@ -300,3 +300,20 @@ Sem migração de schema para este ADR (o `sleepDurationMin=null` já é suporta
   fragmentada 4 h + gap 3 h → maior bloco 240 min `SHORT_SLEEP` (bloqueia).
   `SleepNightsGoldenTest` (1). Docs `R-DATA-02` (`SPORTS_SCIENCE` §9.3/§14).
   ADR 0049 implementado por completo.
+
+## 11. Emenda T-28 (19/12/2026) — sono ausente hoje e legado implausível
+
+Decisão do usuário 0 (19/12/2026): sono ausente hoje é `null`, sem herança do
+sono de `today−1`; pesos renormalizados (§2.1, `SPORTS_SCIENCE` §7.1). A
+tolerância `today−1` sai do `DailyMetricsReadinessBuilder`: o agregador já
+atribui a noite à data de acordar, então herdar ontem contaria a mesma noite
+duas vezes.
+
+`DailyMetricsReadinessBuilder`, `ReadinessCalculator` e
+`WeeklyReviewCalculator` tratam duração fora de 180–840 min como ausente
+(`R-DATA-02`), nunca como noite curta nem `SHORT_SLEEP`. Para as linhas já
+persistidas antes do `SleepNightValidator`, a migração `MIGRATION_28_29`
+(schema v29) anula apenas `sleepDurationMin` fora da faixa plausível, com teste
+de migração dedicado e sem `fallbackToDestructiveMigration`; valores plausíveis
+e as demais métricas ficam intactos. O `SleepNightValidator`, a faixa 180–840,
+o schema lógico e o motor (`weekly-plan-v17`) não mudam.

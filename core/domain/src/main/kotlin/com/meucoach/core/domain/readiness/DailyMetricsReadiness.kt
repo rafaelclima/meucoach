@@ -1,5 +1,6 @@
 package com.meucoach.core.domain.readiness
 
+import com.meucoach.core.domain.health.SleepNightValidator
 import com.meucoach.core.model.DailyMetrics
 import java.time.LocalDate
 import kotlin.math.ln
@@ -15,8 +16,12 @@ data class ReadinessInputs(
 /**
  * Aggregates persisted daily metrics into the calculator inputs.
  *
- * HRV needs at least 4 valid nights plus a 7-day baseline; RHR needs a 30-day
- * baseline. Missing windows produce null instead of a neutral zero.
+ * Sleep is the night assigned to the local wake date: without a plausible
+ * value for `today` the input stays null, never yesterday's night (ADR 0049
+ * T-28). Values outside 180..840 minutes are absent (R-DATA-02), never a
+ * short night. HRV needs at least 4 valid nights plus a 7-day baseline; RHR
+ * needs a 30-day baseline. Missing windows produce null instead of a neutral
+ * zero.
  */
 object DailyMetricsReadinessBuilder {
     private const val MIN_HRV_NIGHTS = 4
@@ -25,11 +30,9 @@ object DailyMetricsReadinessBuilder {
     fun build(metrics: List<DailyMetrics>, today: LocalDate): ReadinessInputs {
         val ordered = metrics.filter { !it.date.isAfter(today) }.sortedBy { it.date }
         val sleep = ordered
-            .lastOrNull { row ->
-                val minutes = row.sleepDurationMin
-                !row.date.isBefore(today.minusDays(1)) && minutes != null && minutes > 0
-            }
+            .lastOrNull { it.date == today }
             ?.sleepDurationMin
+            ?.takeIf { it in SleepNightValidator.MIN_VALID_MINUTES..SleepNightValidator.MAX_VALID_MINUTES }
             ?.let(::SleepMetrics)
 
         val last7 = ordered.filter { it.date.isAfter(today.minusDays(7)) }

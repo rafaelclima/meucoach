@@ -1,6 +1,7 @@
 # SPORTS_SCIENCE.md — MeuCoach
 
-**Versão:** 1.36 · **Data:** 19/12/2026 · **Modelo:** `engine 1.0.0` · **Evidências:** `evidence 1.2.0`
+**Versão:** 1.37 · **Data:** 19/12/2026 · **Modelo:** `engine 1.0.0` · **Evidências:** `evidence 1.2.0`
+> Revisão 1.37 (19/12/2026, T-28/F-05): sono ausente hoje = ausente (`null`), sem herdar a noite de ontem — o sono pertence à data de acordar e os pesos renormalizam (§7.1); prontidão e revisão semanal tratam duração fora de 180–840 min como ausente (`R-DATA-02`), nunca `SHORT_SLEEP`; migração v28→v29 limpa o `sleepDurationMin` legado implausível (`NULL`), sem tocar em valores plausíveis nem nas demais métricas. Faixa 180–840, `SleepNightValidator` e motor (`weekly-plan-v17`) inalterados; ADR 0049 §11.
 > Revisão 1.36 (19/12/2026, T-27/F-03): calibração Tier B exclui esforços ligados a sessão planejada estruturada (`QUALITY`/`LONG`, `R-CAL-02`): o vínculo `planned_sessions.activityId` (tipo/`qualityKind`) viaja em `CalibrationPerformance`/`CalibrationCandidate`; esforços estruturados ficam fora do candidato sustentado e são contados na tela junto das exclusões por modalidade; sem candidato elegível, Tier B segue sem números. O pré-preenchimento sinaliza candidato ligado a `QUALITY`/`LONG` e mantém a confirmação explícita de TT contínuo; nada grava o perfil sem ação do usuário. Sem filtro por variabilidade de pace, sem mudança de equações, schema, migração ou motor (`weekly-plan-v17`); ADR 0035 §9 emendado.
 > Revisão 1.35 (19/12/2026, T-26/F-02, implementação): o gerador e o replanejador aplicam a regra da revisão 1.33/ADR 0088 — semana civil da prova e corte sem `LONG`, micro-dose escolhida na janela preferencial 7–10 (5K/10K) ou 10–14 (meia/maratona) com fallback nomeado em copy, sem ativação nas 48 h finais, véspera só shakeout `EASY` ≤20 min sem estrutura/qualidade (ou descanso sem agenda) e strides do iniciante fora das 48 h finais; motor `weekly-plan-v17`, sem schema/migração.
 > Revisão 1.34 (19/12/2026, T-25/F-01): taper sem inversão — quando os pisos por sessão (fácil 20 / qualidade 25 / longão 30) excedem o alvo semanal, o motor descarta dias opcionais de volume (`EASY` sem estrutura e `LONG`; nunca o micro-estímulo, a qualidade estrutural nem a recuperação pós-prova) até caber no alvo ou restar 1 estímulo; a copy “semana mínima” só aparece quando o piso do estímulo obrigatório ainda excede o alvo, nomeando esse piso. Fatores 0,55/0,45 e pisos por sessão intactos; ADR 0066 emendado (§7); motor `weekly-plan-v16`.
@@ -263,7 +264,7 @@ Ambos são expressos em **pontos de carga** na mesma ordem de grandeza: 100 pont
 | HRV (ln rMSSD, média 7d vs baseline 60d) | 25% | z-score −2..+2 → 0..100; SWC = 0,5 × SD |
 | FC de repouso (7d vs 30d) | 15% | −5 bpm = melhor; +7 bpm = pior |
 
-Quando falta uma entrada, os pesos são **renormalizados** e a confiança cai. Nunca preencher ausência com valor neutro silencioso.
+Quando falta uma entrada, os pesos são **renormalizados** e a confiança cai. Nunca preencher ausência com valor neutro silencioso. O sono utilizado é o da **data de acordar**: sem sono de hoje (`null`), a entrada é ausente — nunca herda o sono de ontem — e os pesos renormalizam; duração fora de 180–840 min também é ausente (`R-DATA-02`), nunca noite curta.
 
 ### 7.2 Níveis
 
@@ -596,7 +597,7 @@ o critério de longão real de 60/90 min da graduação.
 - Média < 6,5 h por 3 noites ⇒ não aumentar volume; < 6 h ⇒ sem qualidade.
 - Sono é tratado como **limitador de treino**, não como métrica de culpa.
 
-**Sono plausível (`R-DATA-02`, HALSON/WALSH/WATSON, MODERATE):** só a janela noturna local 18:00–12:00 conta para a noite; sessões com gap ≤ 120 min são unidas sem contar o intervalo; blocos separados usam só o maior (noite fragmentada, sem soma); fora de 180–840 min a noite é `SUSPECT` e vira `null` (ausente), nunca `SHORT_SLEEP`. O diagnóstico de sync conta noites suspeitas/fragmentadas ("1 noite ignorada por dados implausíveis de sono"), sem valor bruto.
+**Sono plausível (`R-DATA-02`, HALSON/WALSH/WATSON, MODERATE):** só a janela noturna local 18:00–12:00 conta para a noite; sessões com gap ≤ 120 min são unidas sem contar o intervalo; blocos separados usam só o maior (noite fragmentada, sem soma); fora de 180–840 min a noite é `SUSPECT` e vira `null` (ausente), nunca `SHORT_SLEEP`. O diagnóstico de sync conta noites suspeitas/fragmentadas ("1 noite ignorada por dados implausíveis de sono"), sem valor bruto. As leituras de prontidão e da revisão semanal aplicam a mesma faixa (fora de 180–840 min = ausente) e a migração v28→v29 limpa o `sleepDurationMin` legado implausível para `NULL`.
 
 **Caso canônico (`G-DATA-02`, `fixtures/golden/sleep-nights/`):** 36 min → suspeita/`null`, prontidão 75 verde só com o subjetivo e qualidade mantida (`R-PER-03`); 6 h + cochilo 30 min → 360 min válidos (cochilo fora da janela), prontidão 60 âmbar e gate `LOW_READINESS`/`R-READY-03`; 5h30 → 330 min, `SHORT_SLEEP`, qualidade bloqueada (`R-READY-04`); fragmentada (4 h + gap 3 h) → maior bloco 240 min, `SHORT_SLEEP`, qualidade bloqueada.
 
@@ -771,7 +772,7 @@ A UI mostra um resumo no card e o detalhe em "Por que este treino?". O bottom sh
 | `R-SAFE-03` | Sem prescrição de peso/nutrição; única exceção é a copy educativa de hidratação do ADR 0029 (sem números) | Escopo; ADR 0029 | STRONG |
 | `R-EXPL-01` | Toda recomendação cita regra + evidência + confiança | Produto | STRONG |
 | `R-DATA-01` | Dado ausente não preenche valor neutro silencioso; cobertura/frescor de carga são declaradas | Produto | STRONG |
-| `R-DATA-02` | Sono implausível (<3 h ou sessão parcial) é ausente (`null`), não curto; noite válida <6 h bloqueia qualidade (golden `G-DATA-02`) | HALSON, WALSH, WATSON | MODERATE |
+| `R-DATA-02` | Sono implausível (<3 h ou sessão parcial) é ausente (`null`), não curto; noite válida <6 h bloqueia qualidade (golden `G-DATA-02`); leituras de prontidão/revisão e migração v29 tratam fora de 180–840 min como ausente | HALSON, WALSH, WATSON | MODERATE |
 | `R-PRESC-01` | A prescrição do dia parte da sessão planejada e a mantém quando os guardrails permitem | ADR 0023; R-PLAN/R-READY | MODERATE |
 | `R-PRESC-02` | Ajuste do dia só reduz (duração/tipo/intensidade) com os mesmos inputs; com inputs novos (check-in, sono, carga) antes do `DONE`, a qualidade planejada pode ser restaurada em nova versão, sem reescrever o histórico | ADR 0023/0044; R-READY/R-DATA | STRONG |
 | `R-PRESC-03` | Uma decisão por dia, versionada e a mesma em todas as telas | ADR 0023; Produto | STRONG |

@@ -1,5 +1,6 @@
 package com.meucoach.core.domain.readiness
 
+import com.meucoach.core.domain.health.SleepNightValidator
 import com.meucoach.core.model.DataConfidence
 import com.meucoach.core.model.ReadinessLevel
 import kotlin.math.roundToInt
@@ -16,6 +17,9 @@ object ReadinessCalculator {
             ReadinessComponent.RESTING_HEART_RATE to 0.15,
         )
 
+    private val plausibleSleepMinutes =
+        SleepNightValidator.MIN_VALID_MINUTES..SleepNightValidator.MAX_VALID_MINUTES
+
     fun calculate(
         checkIn: SubjectiveCheckIn?,
         sleep: SleepMetrics?,
@@ -26,7 +30,8 @@ object ReadinessCalculator {
         val components = linkedMapOf<ReadinessComponent, Int>()
 
         checkIn?.let { components[ReadinessComponent.SUBJECTIVE] = subjectiveScore(it) }
-        sleep?.let { components[ReadinessComponent.SLEEP] = sleepScore(it.durationMin) }
+        val plausibleSleep = sleep?.takeIf { it.durationMin in plausibleSleepMinutes }
+        plausibleSleep?.let { components[ReadinessComponent.SLEEP] = sleepScore(it.durationMin) }
         hrvScore(hrv)?.let { components[ReadinessComponent.HRV] = it }
         restingHeartRateScore(restingHeartRate)?.let {
             components[ReadinessComponent.RESTING_HEART_RATE] = it
@@ -70,7 +75,7 @@ object ReadinessCalculator {
         // may stay green for display; the quality gate reads the flag.
         if (checkIn == null) flags += ReadinessFlag.SUBJECTIVE_MISSING
 
-        if (sleep != null && sleep.durationMin < SHORT_SLEEP_MINUTES) {
+        if (plausibleSleep != null && plausibleSleep.durationMin < SHORT_SLEEP_MINUTES) {
             flags += ReadinessFlag.SHORT_SLEEP
             if (level == ReadinessLevel.GREEN) {
                 level = ReadinessLevel.AMBER

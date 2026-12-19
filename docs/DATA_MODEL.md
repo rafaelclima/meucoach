@@ -1,6 +1,6 @@
 # DATA_MODEL.md — MeuCoach
 
-**Versão:** 2.10 · **Data:** 19/12/2026 · T-26/F-02: motor atual `weekly-plan-v17` (composição da semana da prova, ADR 0088); sem mudança de schema. **Versão anterior:** 2.9 · **Data:** 19/12/2026 · T-25/F-01: motor atual `weekly-plan-v16` (taper sem inversão, ADR 0066 §7); sem mudança de schema. **Versão anterior:** 2.8 · **Data:** 17/12/2026 · T-11: diagrama ER sem as tabelas removidas na v21 (memória em `chat_turns`) e motor atual `weekly-plan-v15`; checagem automática em CI (`tools/check_docs.py`). **Versão anterior:** 2.7 · **Data:** 11/12/2026 · ADR 0085 F1: `modality`/`modalitySource`/`inclinePercent` em `activities` (schema v28, backfill só do declarado; resto `UNKNOWN`), modalidade em alternates/execuções, export aditivo. L3/ADR 0084: `transport`/`model` nullable em `chat_turns` (schema v27; legado `NULL` = proveniência desconhecida), export aditivo; a migração 26→27 é aditiva e testada. Mantém `dayPreferencesJson` (v26, ADR 0082), a proveniência do calor (v25, ADR 0080), o forecast/opt-in do clima e a distinção entre persistido e derivado.
+**Versão:** 2.11 · **Data:** 19/12/2026 · T-28/F-05: schema v29 (`MIGRATION_28_29`) limpa `daily_metrics.sleepDurationMin` legado fora de 180–840 min para `NULL`, sem mudança de schema lógico; sono ausente hoje = ausente e leituras de prontidão/revisão aplicam a faixa; motor atual segue `weekly-plan-v17`. **Versão anterior:** 2.10 · **Data:** 19/12/2026 · T-26/F-02: motor atual `weekly-plan-v17` (composição da semana da prova, ADR 0088); sem mudança de schema. **Versão anterior:** 2.9 · **Data:** 19/12/2026 · T-25/F-01: motor atual `weekly-plan-v16` (taper sem inversão, ADR 0066 §7); sem mudança de schema. **Versão anterior:** 2.8 · **Data:** 17/12/2026 · T-11: diagrama ER sem as tabelas removidas na v21 (memória em `chat_turns`) e motor atual `weekly-plan-v15`; checagem automática em CI (`tools/check_docs.py`). **Versão anterior:** 2.7 · **Data:** 11/12/2026 · ADR 0085 F1: `modality`/`modalitySource`/`inclinePercent` em `activities` (schema v28, backfill só do declarado; resto `UNKNOWN`), modalidade em alternates/execuções, export aditivo. L3/ADR 0084: `transport`/`model` nullable em `chat_turns` (schema v27; legado `NULL` = proveniência desconhecida), export aditivo; a migração 26→27 é aditiva e testada. Mantém `dayPreferencesJson` (v26, ADR 0082), a proveniência do calor (v25, ADR 0080), o forecast/opt-in do clima e a distinção entre persistido e derivado.
 
 ## 1. Convenções
 
@@ -172,7 +172,9 @@ Séries de 1 Hz podem gerar milhões de pontos. Estratégia:
 Campos planejados (eficiência do sono, estágios, passos, estresse) ainda não
 foram implementados; ausentes ficam `null`, nunca `0`. Um dia pode reunir
 campos de mais de uma fonte: a mescla por campo segue o `ADR-0016`, e `source`
-guarda a fonte dominante (`MANUAL` > `HEALTH_CONNECT` > `CSV`).
+guarda a fonte dominante (`MANUAL` > `HEALTH_CONNECT` > `CSV`). O sono pertence
+à data local de acordar; duração fora de 180–840 min é lida como ausente
+(`ADR 0049` §11/`R-DATA-02`) e a migração `28→29` anula o legado fora da faixa.
 
 ### 3.6 `CheckIn`
 
@@ -442,7 +444,7 @@ Regras: ler apenas o intervalo desde `lastSync`; deduplicar por `metadata.id`/`d
 ## 7. Migrações
 
 - Room com `exportSchema = true`, schemas em `core/data/schemas/`.
-- Estado atual: banco **v28**; migrações 1→2 até 27→28 testadas em Robolectric.
+- Estado atual: banco **v29**; migrações 1→2 até 28→29 testadas em Robolectric.
 - `7→8` grava status/motivo da sessão; `8→9` adiciona calor no check-in e acesso a esteira; `9→10` adiciona nome e avatar do perfil.
 - `10→11` cria `daily_prescriptions` e adiciona `createdOn`/`targetsJson`.
 - `11→12` cria `session_executions`, adiciona as colunas de evidência/vínculo/encerramento e faz backfill explícito: `DONE → LEGACY_UNVERIFIED`; `SKIPPED → CLOSED/USER_SKIPPED`. Status, `completedAt`, planos e sessões são preservados.
@@ -462,6 +464,7 @@ Regras: ler apenas o intervalo desde `lastSync`; deduplicar por `metadata.id`/`d
 - `25→26` (ADR 0082/A1) adiciona `dayPreferencesJson` nullable a `athlete_profile`; o legado permanece `NULL` (app escolhe) e o `ProfileMapper` sanitiza a preferência para os dias presentes em `weeklyAvailability`. Formato: `{"longRunDay":"SATURDAY","qualityDays":["TUESDAY","THURSDAY"]}`; encode retorna `NULL` quando vazio e decode é tolerante (null/JSON inválido/dia desconhecido → vazio).
 - `26→27` (ADR 0084/L3) adiciona `transport` e `model` nullable a `chat_turns`; nenhuma linha é reescrita e o legado permanece `NULL` (proveniência desconhecida). O export inclui os dois campos; turnos remotos e `YOU` também ficam `NULL`.
 - `27→28` (ADR 0085 F1) adiciona `modality`/`modalitySource`/`inclinePercent` a `activities`, `modality`/`modalitySource` a `activity_alternates` (sem backfill: a tabela não tem sport) e `modality` a `session_executions`, com defaults `UNKNOWN`/`null`; o backfill de `activities` só afirma o que `sport`/`subSport` já gravados declaram (esteira/token → `TREADMILL/PARSER`; `RUNNING`+street/track/trail → `OUTDOOR/PARSER`; resto `UNKNOWN`). O export inclui os campos novos em atividades, alternates e execuções.
+- `28→29` (T-28/F-05, ADR 0049 §11) limpa somente dados: `daily_metrics.sleepDurationMin` fora de 180–840 min vira `NULL` (ausente, nunca noite curta); durações plausíveis e as demais métricas ficam intactas. Sem mudança de schema lógico e sem `fallbackToDestructiveMigration`.
 - Migrações explícitas testadas com `MigrationTestHelper` em Robolectric; os schemas são assets de teste.
 - Nunca `fallbackToDestructiveMigration` em produção.
 - Ao mudar o modelo de samples, versionar o `encoding` do blob e manter leitura da versão anterior por pelo menos uma release.

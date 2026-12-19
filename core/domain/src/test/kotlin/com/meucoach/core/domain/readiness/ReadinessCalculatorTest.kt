@@ -189,6 +189,20 @@ class ReadinessCalculatorTest {
     }
 
     @Test
+    fun `ignores implausible sleep duration as missing`() {
+        val result = ReadinessCalculator.calculate(
+            checkIn = goodCheckIn,
+            sleep = SleepMetrics(durationMin = 36),
+            hrv = null,
+            restingHeartRate = null,
+        )
+
+        assertThat(result.components).containsOnlyKeys(ReadinessComponent.SUBJECTIVE)
+        assertThat(result.missing).contains(ReadinessComponent.SLEEP)
+        assertThat(result.flags).doesNotContain(ReadinessFlag.SHORT_SLEEP)
+    }
+
+    @Test
     fun `poor inputs return red with high confidence`() {
         val result =
             ReadinessCalculator.calculate(

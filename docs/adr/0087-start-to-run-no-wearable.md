@@ -6,6 +6,8 @@
 **Relacionados:** ADR 0024 (evidência), ADR 0026 (cobertura), ADR 0028 (replanejamento), ADR 0031 (fingerprint), ADR 0038/0050 (progressão de volume), ADR 0039 (sRPE), ADR 0041 (mesociclo), ADR 0042 (graduação), ADR 0045/0067 (longão), ADR 0048 (upgrade), ADR 0072 (visão de ciclo), ADR 0085 (modalidade), `SPORTS_SCIENCE.md` §3/§4/§6/§7/§8/§14.
 **Origem:** `docs/ANALISE_INICIANTE_SEM_VESTIVEL.md` v1.1 (reconciliada) + auditoria + re-auditoria (`docs/archive/REAUDITORIA_AUDITORIA_ANALISE_INICIANTE_SEM_VESTIVEL.md`).
 
+> **Nota (19/12/2026, T-28/F-05):** o schema v29 foi consumido pela limpeza de sono legado (`MIGRATION_28_29`, `daily_metrics.sleepDurationMin` fora de 180–840 min → `NULL`); a Fase B usará o próximo schema livre (v30). A decisão de Fase A/B e o restante deste ADR não mudam.
+
 ---
 
 ## 1. Contexto
