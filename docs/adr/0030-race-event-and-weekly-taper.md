@@ -1,6 +1,6 @@
 # ADR 0030 — Evento de prova e taper semanal
 
-**Status:** Aceito em princípios de produto/autoridade diária em 2026-11-10; desenho técnico C3-G1 concluído e implementação C3-05 concluída em 2026-11-10. Revisto parcialmente pelo ADR 0032 em 2026-11-11 (auto-conclusão e referência aritmética da meta).
+**Status:** Aceito em princípios de produto/autoridade diária em 2026-11-10; desenho técnico C3-G1 concluído e implementação C3-05 concluída em 2026-11-10. Revisto parcialmente pelo ADR 0032 em 2026-11-11 (auto-conclusão e referência aritmética da meta). Emendado parcialmente pelo ADR 0088 em 2026-12-19 (governança da semana da prova: sem `LONG` na semana civil/corte, micro-dose como última sessão intensa, shakeout `EASY` ≤20 min na véspera e definição de ativação 24–48 h).
 **Data:** 2026-11-10
 **Escopo:** C3-G1/F2 do `PRD_ADAPTACAO_E_BRIEFING_v0.2.md`
 **Relacionados:** ADR 0022 (tempo/fuso), ADR 0023 (plano × prescrição), ADR 0024 (conclusão/evidência), ADR 0028 (replanejamento), ADR 0031 (fingerprint)
@@ -30,7 +30,7 @@ dia da prova.
 - É possível associar o evento a uma atividade registrada; associação não automática.
 - Distâncias v1 são as quatro opções de prova existentes. `CUSTOM` não cria evento.
 - `targetTimeSec` é meta declarada, nunca pace prescrito, faixa de ritmo ou previsão.
-- Não planejar `QUALITY` na semana local da prova; sem sessão de ativação 24–48 h.
+- Não planejar `QUALITY` na semana local da prova; sem sessão de ativação 24–48 h. *(Emendado pelo ADR 0088 §2.3: ativação 24–48 h é qualquer estímulo forte/estruturado, inclusive micro-dose/strides; o shakeout `EASY` de até 20 min na véspera é permitido, sem estrutura/qualidade; ver §9.)*
 - Não automatizar recuperação pós-prova no Ciclo 3 v0.2.
 
 ## 3. Direção aceita; detalhes de persistência permanecem como gate
@@ -120,6 +120,7 @@ As sessões de hoje/passadas e `DONE`/`CLOSED` continuam protegidas pelo ADR 002
 Regras da tabela:
 
 1. Não gerar `QUALITY` na semana civil local que contém a prova; não criar ativação.
+   *(Parcialmente revisto pelo ADR 0088 §2.2: a micro-dose ≤25 min é a única exceção de estímulo no corte/semana da prova, fora das 48 h finais e da véspera; ver §9.)*
 2. O cutoff significa que nenhuma `QUALITY` planejada pode ocorrer dentro dos
    últimos 10/14 dias, inclusive na semana da prova. Para um empate exato, a última
    `QUALITY` pode estar em `targetDate - N`; isso precisa ficar fixo nos testes.
@@ -224,7 +225,9 @@ estavam em aberto, sem implementar código:
   zera o vínculo. Unicidade cruzada com `session_executions` é transacional.
 - **Adesão:** sessões em datas de evento (qualquer estado) saem do denominador.
 - **Taper:** por `targetDate - session.date`, sem `QUALITY` na semana da prova,
-  cutoff inclusivo 10/14 e nova regra `R-PLAN-10` classificada `LIMITED`.
+  cutoff inclusivo 10/14 e nova regra `R-PLAN-10` classificada `LIMITED`
+  *(parcialmente revisto pelo ADR 0088: 1 micro-dose ≤25 min é a única exceção,
+  fora das 48 h finais, e não há `LONG` na semana civil nem no corte; ver §9)*.
 - **Sequência:** model/domínio → Room 15 → casos de uso → gerador/replanejamento/
   notificação → UI/goldens → documentação.
 
@@ -262,7 +265,9 @@ disponibilidade nova com sábado:
   o longão não pode cair no dia anterior à prova (nem no dia da prova); o candidato é
   filtrado por `date < race.targetDate.minusDays(1)`. Dias anteriores da semana da prova
   seguem o plano reduzido (ADR 0043 §3.3). Teste de regressão com prova no domingo e
-  sábado disponível.
+  sábado disponível. **(Revogado parcialmente pelo ADR 0088 em 2026-12-19: o filtro
+  `date < race.targetDate.minusDays(1)` é substituído — não há `LONG` em nenhum dia da
+  semana civil da prova nem dentro do corte; ver §9.)**
 - `PlanReplanner` rejeitava qualquer `QUALITY` dentro do corte, inclusive a micro-dose
   `STRIDES_ONLY` que o próprio gerador cria (ADR 0069/R-PLAN-10). Isso fazia o T2 de
   disponibilidade terminar em `NoChange` e o card de ajuste não aparecer. Correção: a
@@ -274,3 +279,25 @@ disponibilidade nova com sábado:
   rodagem cheia de até 60 min. O motor diário recebe a corrida ativa, inclui a corrida
   no `inputsHash` e sobe para `daily-prescription-v11`; a copy permite uma corrida
   leve curta sem prescrevê-la.
+
+## 9. Emenda 2026-12-19 — governança da semana da prova (ADR 0088)
+
+Por decisão do usuário 0 em 19/12/2026 (T-23), `SPORTS_SCIENCE.md` v1.33 é a fonte
+única e o [ADR 0088](0088-race-week-governance.md) registra a decisão. Este ADR fica
+parcialmente emendado nos pontos que conflitavam com a fonte:
+
+- **§2/§3.4/§6 (sem `QUALITY`/ativação na semana da prova):** continua proibida
+  `QUALITY` longa/normal na semana civil e no corte, e proibida qualquer ativação ou
+  estímulo forte nas 48 h finais (dias `targetDate − 2` e `targetDate − 1`, inclusive
+  micro-dose/strides). A exceção expressa é **1 micro-dose ≤25 min** como última sessão
+  intensa, preferencialmente 7–10 dias (5K/10K) ou 10–14 dias (meia/maratona) antes,
+  fora das 48 h finais. Na véspera (`targetDate − 1`) é permitido somente **1 shakeout
+  `EASY` ≤20 min**, sem estrutura e sem `QUALITY`. Ver ADR 0088 §2.2–2.3.
+- **§8 (longão na semana da prova):** o filtro `date < race.targetDate.minusDays(1)` é
+  **revogado** por `R-PLAN-10`/ADR 0088: não há `LONG` em nenhum dia da semana civil da
+  prova nem dentro do corte de 10 dias (5K/10K) ou 14 dias (meia/maratona). O restante
+  do §8 (aceite da micro-dose `STRIDES_ONLY` no replanejamento e fallback `NO_PLAN` como
+  descanso) permanece válido.
+- Os números 10/14, a janela 7–10/10–14 e o teto de 20 min do shakeout são convenção
+  conservadora de produto (`LIMITED`), não consenso científico. Sem código, schema ou
+  motor nesta sessão; a implementação no gerador é a T-26.

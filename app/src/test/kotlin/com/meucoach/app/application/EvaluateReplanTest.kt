@@ -455,4 +455,24 @@ class EvaluateReplanTest {
         assertThat(context.input.volumeReferences?.map { it.weekStart }).containsExactly(previousStart)
         assertThat(context.input.volumeReferences?.single()?.strongMinutes).isZero()
     }
+
+    @Test
+    fun `history window reads up to twelve weeks without duplicating previous week`(): Unit = runBlocking {
+        profiles.saveProfile(replanProfile())
+        checkIns.save(replanCheckIn())
+        plans.saveWeek(replanPlan())
+        val weekStarts = (1L..13L).map { REPLAN_WEEK_START.minusWeeks(it) }
+        weekStarts.forEach { start ->
+            plans.saveWeek(replanPlan(weekStart = start, createdOn = start))
+        }
+
+        val context = contexts.build(explicit = true)!!
+
+        assertThat(context.input.recentWeeks.map { it.weekStart })
+            .containsExactlyElementsOf(weekStarts.take(12))
+        assertThat(context.input.previousWeek?.weekStart).isEqualTo(REPLAN_WEEK_START.minusWeeks(1))
+        assertThat(context.input.volumeReferences?.map { it.weekStart })
+            .containsExactlyElementsOf(weekStarts.take(12).reversed())
+        assertThat(context.input.volumeReferences?.map { it.weekStart }).doesNotHaveDuplicates()
+    }
 }

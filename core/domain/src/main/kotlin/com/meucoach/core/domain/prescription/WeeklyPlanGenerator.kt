@@ -935,7 +935,12 @@ class WeeklyPlanGenerator {
             taperWithoutHistory -> availabilityCeiling
             else -> volumeDecision.minutes
         }
-        val volumeAdjusted = fitToVolume(sessions, volumeTarget, longFloor)
+        val volumeAdjusted = fitToVolume(
+            sessions = sessions,
+            targetMinutes = volumeTarget,
+            longFloor = longFloor,
+            dropOptionalForTaper = taperTarget != null,
+        )
         val originalDurations = volumeAdjusted.sessions.associate { it.date to it.durationMin }
         val scaled = volumeAdjusted.sessions.map { session ->
             when {
@@ -1025,10 +1030,16 @@ class WeeklyPlanGenerator {
             today = input.today,
         )
         val preferredLongDay = input.profile.dayPreferences.longRunDay
-        val preferenceLongNote = if (preferredLongDay == null || input.longAlreadyDone || longDay == null) {
-            null
+        val preferenceLongNote = if (preferredLongDay != null && !input.longAlreadyDone) {
+            val day = longDay
+            val title = longTitle
+            if (day == null || title == null) {
+                null
+            } else {
+                longPreferenceNote(preferredLongDay, day, title, preferenceContext)
+            }
         } else {
-            longPreferenceNote(preferredLongDay, longDay, longTitle, preferenceContext)
+            null
         }
         val preferenceQualityNote = if (
             input.profile.dayPreferences.qualityDays.isEmpty() ||
@@ -1087,7 +1098,7 @@ class WeeklyPlanGenerator {
                 volumeRationale(
                     volumeDecision,
                     weeklyMinutes,
-                    weeklyMinutes > volumeDecision.minutes,
+                    taperTarget == null && weeklyMinutes > volumeDecision.minutes,
                     extraTrainingNote(volumeDecision, volumeReferences, combinedReferences),
                 ),
             )
@@ -1653,8 +1664,18 @@ class WeeklyPlanGenerator {
      * minute from sessions above their floors, never by dropping a whole
      * session. If the floors prevent reaching the target, the week stays above
      * it and the rationale declares a minimal week (ADR 0045 §2.4).
+     *
+     * Taper weeks (ADR 0066) additionally discard optional easy-volume days
+     * (plain EASY and LONG) when the per-session floors still keep the week
+     * above the taper target. The micro-stimulus and structural quality are
+     * never discarded, and at least one stimulus is kept.
      */
-    internal fun fitToVolume(sessions: List<PlannedSession>, targetMinutes: Int, longFloor: Int): FittedVolume {
+    internal fun fitToVolume(
+        sessions: List<PlannedSession>,
+        targetMinutes: Int,
+        longFloor: Int,
+        dropOptionalForTaper: Boolean = false,
+    ): FittedVolume {
         val current = sessions.sumOf { it.durationMin ?: 0 }
         if (current == 0 || targetMinutes >= current) {
             return FittedVolume(sessions)
@@ -1672,8 +1693,82 @@ class WeeklyPlanGenerator {
         }
         val scaled = sessions.map { session -> scaleToVolume(session, longMinutes, otherFactor) }
         val balanced = fillToTarget(scaled, sessions, targetMinutes)
-        return FittedVolume(trimToTarget(balanced, targetMinutes, longFloor).sortedBy { it.date })
+        val trimmed = trimToTarget(balanced, targetMinutes, longFloor)
+        val fitted = if (dropOptionalForTaper) {
+            dropOptionalForTaper(trimmed, targetMinutes)
+        } else {
+            trimmed
+        }
+        return FittedVolume(fitted.sortedBy { it.date })
     }
+
+    /**
+     * F-01/T-25: when the floors leave the taper week above its target, keep
+     * every protected stimulus and the largest set of optional volume days
+     * (plain EASY and LONG) whose sum still fits the target. QUALITY of any
+     * kind, EASY with an executable structure (beginner strides) and post-race
+     * recovery are never dropped. When no optional subset fits, only the
+     * protected stimulus remains; if its own floor exceeds the target, the week
+     * stays minimal and the rationale names the real floor.
+     */
+    private fun dropOptionalForTaper(sessions: List<PlannedSession>, targetMinutes: Int): List<PlannedSession> {
+        val protected = sessions.filter { it.isProtectedTaperSession() }
+        val optional = sessions.filterNot { it.isProtectedTaperSession() }.sortedBy { it.date }
+        val protectedMinutes = protected.sumOf { it.durationMin ?: 0 }
+        val keptOptional = bestOptionalSubset(
+            optional = optional,
+            budget = targetMinutes - protectedMinutes,
+            requireOne = protected.isEmpty(),
+        )
+        return when {
+            keptOptional != null -> (protected + keptOptional).sortedBy { it.date }
+
+            protected.isNotEmpty() -> protected.sortedBy { it.date }
+
+            else -> listOf(
+                optional.minWith(
+                    compareBy<PlannedSession> { it.durationMin ?: 0 }.thenBy { it.date },
+                ),
+            )
+        }
+    }
+
+    private fun bestOptionalSubset(
+        optional: List<PlannedSession>,
+        budget: Int,
+        requireOne: Boolean,
+    ): List<PlannedSession>? {
+        if (budget < 0) return null
+        val count = optional.size
+        var bestIndices: List<Int>? = null
+        var bestMinutes = -1
+        for (mask in 0 until (1 shl count)) {
+            val indices = (0 until count).filter { mask and (1 shl it) != 0 }
+            if (requireOne && indices.isEmpty()) continue
+            val minutes = indices.sumOf { optional[it].durationMin ?: 0 }
+            if (minutes > budget) continue
+            if (minutes > bestMinutes || (minutes == bestMinutes && earlierTieBreak(indices, bestIndices))) {
+                bestIndices = indices
+                bestMinutes = minutes
+            }
+        }
+        return bestIndices?.map { optional[it] }
+    }
+
+    private fun earlierTieBreak(candidate: List<Int>, current: List<Int>?): Boolean {
+        if (current == null) return true
+        val last = maxOf(candidate.lastOrNull() ?: -1, current.lastOrNull() ?: -1)
+        for (index in 0..last) {
+            val candidateKeeps = index in candidate
+            val currentKeeps = index in current
+            if (candidateKeeps != currentKeeps) return candidateKeeps
+        }
+        return false
+    }
+
+    private fun PlannedSession.isProtectedTaperSession(): Boolean = type == WorkoutType.QUALITY ||
+        (type == WorkoutType.EASY && structure != null) ||
+        "R-RACE-04" in ruleIds
 
     /**
      * Rounding can leave the scaled week a few minutes below the target. Add
@@ -1857,8 +1952,9 @@ class WeeklyPlanGenerator {
                 " A agenda limita esta semana a $availabilityCeiling min."
 
             deliveredMinutes > target ->
-                " Alvo desta semana: $target min. Semana mínima: o piso por sessão " +
-                    "impede o corte completo; o estímulo obrigatório foi mantido."
+                " Alvo desta semana: $target min. Semana mínima: o piso mínimo executável " +
+                    "soma $deliveredMinutes min e impede o corte completo; o estímulo obrigatório " +
+                    "foi mantido."
 
             else -> " Alvo desta semana: $target min."
         }
@@ -1979,7 +2075,7 @@ class WeeklyPlanGenerator {
 
     companion object {
         /** Version of the weekly generation rules; persisted with each plan revision. */
-        const val ENGINE_VERSION = "weekly-plan-v15"
+        const val ENGINE_VERSION = "weekly-plan-v16"
 
         private const val RECOVERY_TITLE = "Recuperação: fácil e curto"
         private const val LONG_RUN_TITLE = "Longão"

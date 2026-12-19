@@ -1,0 +1,347 @@
+# Tarefas executáveis — Reauditoria de ciência e dados (19/12/2026)
+
+Backlog derivado de `docs/private/REAUDITORIA_CIENCIA_DADOS_2026-12-19.md` (reauditoria
+adversarial da auditoria `docs/private/AUDITORIA_CIENCIA_DADOS_2026-12-19.md`),
+fatiado para **uma tarefa por sessão de agent de IA**, seguindo a numeração global
+(`T-01…T-22` = `docs/TAREFAS_REAUDITORIA_2026-12-17.md`).
+Cada tarefa é autônoma: objetivo, contexto/evidência, escopo (faz/não faz), passos,
+comandos de verificação e critério de saída mensurável. A evidência numérica completa
+(banco real) está nos relatórios privados; aqui os cenários são **sintéticos calibrados
+pelo caso auditado** — nenhum dado de saúde real entra em teste, fixture ou commit.
+
+## Decisões do usuário (19/12/2026)
+
+| Bloco | Decisão |
+|---|---|
+| Semana da prova (F-02) | **`SPORTS_SCIENCE.md` vence**: sem `LONG` na semana civil da prova nem no corte; micro-dose ≤25 min como última sessão intensa (preferencialmente 7–10/10–14 dias); ADR 0030 §2/§8 emendado (T-23). Shakeout `EASY` ≤20 min na véspera decidido pelo usuário 0 em 19/12/2026 (ADR 0088) |
+| Sono ausente hoje (F-05) | **Ausente = `null`**: sem herança do sono de ontem; pesos renormalizados (§7.1/R-DATA-02). A tolerância `today−1` sai do builder (T-28) |
+| Severidades | Valem as **corrigidas** da reauditoria: F-01/F-03 ALTO; F-02/F-04/F-08 MÉDIO; F-05/F-06/F-07/F-09/F-10/F-11/N-01 BAIXO |
+| Execução | Uma tarefa por sessão; T-23 (decisão documental) é o portão das de código da semana da prova (T-25/T-26); T-24/T-27/T-28/T-30 podem correr em paralelo à decisão |
+
+## Como usar (instrução para o agent, colar no início de cada sessão)
+
+```text
+Leia AGENTS.md, docs/PROGRESS.md e docs/TAREFAS_REAUDITORIA_CIENCIA_DADOS_2026-12-19.md.
+Execute SOMENTE a primeira tarefa pendente da fila indicada no prompt da sessão.
+Não mude escopo, não commite, não altere código fora do "Faz" da tarefa.
+TDD quando aplicável: escreva o teste que falha antes do código.
+Context7 antes de afirmar contrato de biblioteca (Room, Health Connect).
+Ao fim: rode os comandos do "Critério de saída", atualize docs/PROGRESS.md
+(e ROADMAP.md se a tarefa mexer nele) e reporte o que faltou.
+Nunca use dado de saúde real em teste, log ou commit — cenários sintéticos.
+```
+
+## Fila de execução (resumo)
+
+| Ordem | ID | Título | Origem | Quando | Quem |
+|---|---|---|---|---|---|
+| 1 | T-23 | Governança da semana da prova: ADR emenda fonte única (`SPORTS_SCIENCE` vence) | F-02 | Agora (portão) | Agent + decisão sua (shakeout) |
+| 2 | T-24 | Janela histórica do preview/replanner ancorada na semana-alvo | F-04 | Agora | Agent |
+| 3 | T-25 | Taper: `fitToVolume` pode descartar `EASY` opcional em vez de estourar o alvo | F-01 | Após T-23/T-24 | Agent |
+| 4 | T-26 | Semana da prova sem `LONG`; micro-dose na janela 7–10/10–14 | F-02 | Após T-23 | Agent |
+| 5 | T-27 | Calibração Tier B nunca usa sessão `QUALITY` ligada como esforço sustentado | F-03 | Agora | Agent |
+| 6 | T-28 | Sono ausente = `null`; linhas legadas implausíveis ignoradas/limpas | F-05 | Agora | Agent |
+| 7 | T-30 | Calor: `withHeat` recalcula `distanceKm` | F-07 | Agora | Agent |
+| 8 | T-31 | Catálogo §13: DOIs/títulos corrigidos + checagem offline de metadados | F-08 | Após P0s | Agent |
+| 9 | T-32 | Prontidão: alinhar sono >9h, curva de RHR e confiança×cobertura | F-10 | Após P0s | Agent (+ decisão doc×código por item) |
+| 10 | T-33 | Carga/zonas: TRIMP `OTHER`, rTSS×NGP/confiança, aproximação das pace zones | F-10 | Após P0s | Agent |
+| 11 | T-34 | `REDUCE` no piso de 20 min: copy honesta | F-09 | Após P0s | Agent |
+| 12 | T-35 | Perfil em sincronia: `maxHrObserved`, RHR e proveniência de edição LTHR×pace | F-11/N-01 | Após P0s | Agent |
+| 13 | T-29 | Health Connect: confirmar contrato de `stages` e (se aplicável) subtrair `AWAKE` | F-06 | Por último (gate externo) | Agent |
+
+> Nota de numeração: T-29 ficou propositalmente por último apesar do ID menor —
+> depende de confirmar a API 1.1.0 do Health Connect (Context7 não a indexa).
+
+---
+
+## T-23 — Governança da semana da prova: fonte única (F-02)
+
+**Status:** ✅ concluída em 19/12/2026 (T-23, docs-only) — decisão do usuário 0: `SPORTS_SCIENCE.md` vence e shakeout `EASY` ≤20 min na véspera; ADR 0088 criado, ADR 0030 emendado parcialmente, `SPORTS_SCIENCE.md` v1.33 e `DECISIONS.md` 2.23 alinhados. Implementação no gerador fica na T-26.
+
+**Quando:** Agora (portão de T-25/T-26) · **Quem:** Agent + decisão sua · **Depende de:** nada
+**Contexto:** o código segue ADR 0030 §8 (só barra `LONG` na véspera/dia da prova) e
+`SPORTS_SCIENCE.md` §8.6/`R-PLAN-10` dizem "dentro do corte e na semana da prova não há
+`QUALITY` longa nem `LONG`". Decisão do usuário (19/12): vale o `SPORTS_SCIENCE.md`.
+**Faz:**
+1. Perguntar ao usuário (uma pergunta, via ferramenta de decisão) se `EASY` curto de
+   shakeout na véspera é permitido e com que teto; registrar a resposta.
+2. Criar ADR novo (próximo número livre em `docs/adr/`) ou emendar ADR 0030 §2/§8:
+   sem `LONG` na semana civil da prova nem dentro do corte; micro-dose ≤25 min como
+   última sessão intensa, preferencialmente 7–10d (5K/10K) / 10–14d (meia/maratona);
+   definição explícita do que é "ativação" 24–48h vs shakeout fácil.
+3. Alinhar `SPORTS_SCIENCE.md` §8.6, §8.8 (bullet do taper) e §14 (`R-PLAN-10`, `R-PLAN-05 v2`)
+   ao ADR; emendar ADR 0030 §8 marcando a revogação parcial; atualizar `docs/DECISIONS.md`.
+**Não faz:** mudar código do gerador (é T-26); reescrever o ADR 0030 inteiro.
+**Critério de saída:** grep por "sem `LONG`"/"semana da prova" sem contradição entre
+`SPORTS_SCIENCE.md`, ADR 0030 (emendado) e o ADR novo; `python3 tools/check_docs.py` verde (se o gate cobrir links).
+**Comandos:** `python3 tools/check_docs.py` · revisão manual dos trechos citados.
+
+## T-24 — Janela histórica ancorada na semana-alvo (F-04)
+
+**Status:** ✅ concluída em 19/12/2026 (T-24) — janela histórica ampliada para `MesoCycle.MAX_HISTORY_WEEKS` (12 semanas) em `TodayViewModel`/`ReplanContextBuilder` via `PlanHistoryWindow`; preview de domingo consulta semanas relativas a `nextWeekStart` e o `TodayPreviewGenerator` normaliza a janela ancorada na semana-alvo sem duplicar a semana corrente. Testes de regressão: `sunday preview resolves taper baseline anchored at target week` (05 semanas sintéticas: 3 elegíveis além de 4 → média 108, não fallback 127) e `history window reads up to twelve weeks without duplicating previous week`. Sem mudança de elegibilidade (`TaperBaseline.kt`), fatores de taper, schema, engine version ou ADR; T-26 não foi tocada.
+
+**Quando:** Agora · **Quem:** Agent · **Depende de:** nada
+**Contexto:** `TodayViewModel.kt:196` e `ReplanContextBuilder.kt:86` buscam só 4 semanas
+relativas à semana corrente; `TodayPreviewGenerator.kt:58` monta referências dessa janela.
+No caso auditado o preview da semana da prova perdeu a 3ª semana elegível do baseline de
+taper (média de 3 virou fallback "maior semana") só pela âncora móvel.
+`TaperBaselineResolver` está correto — quem limita é a busca (ADR 0066 §2.1 manda "caminhar
+para trás até reunir 3 elegíveis ou esgotar o histórico"; `MesoCycle.MAX_HISTORY_WEEKS=12`).
+**Faz (TDD primeiro):**
+1. Teste que falha: `sunday preview resolves taper baseline anchored at target week`
+   (cenário sintético com 5 semanas: 3 elegíveis só alcançáveis caminhando além de 4).
+2. Buscar semanas relativas a `nextWeekStart` no preview e ampliar a janela em
+   `TodayViewModel`/`ReplanContextBuilder` (até 3 elegíveis, teto 12).
+3. Manter `previousWeek`/volumeReferences coerentes (sem duplicar a semana corrente).
+**Não faz:** mudar elegibilidade (`TaperBaseline.kt`) nem fatores de taper (0,55/0,45).
+**Critério de saída:** teste novo verde + suítes `TodayPreview*`/`Replan*` afetadas verdes;
+`./gradlew :core:domain:test :app:testDebugUnitTest` (classes tocadas) e `spotlessCheck` verdes.
+**Comandos:** `./gradlew :app:testDebugUnitTest --tests "*TodayPreview*" --tests "*Replan*"` · `./gradlew spotlessCheck`
+
+## T-25 — Taper sem inversão: descartar `EASY` opcional (F-01)
+
+**Status:** ✅ concluída em 19/12/2026 (T-25) — `fitToVolume` com `dropOptionalForTaper` descarta dias opcionais de volume (`EASY` sem estrutura e `LONG`) quando os pisos excedem o alvo de taper, preservando micro-estímulo/qualidade estrutural/recuperação; mantém o maior subconjunto que cabe no alvo (ou mínimo com 1 estímulo), declara “semana mínima” só quando o piso do estímulo excede o alvo nomeando o piso real. Testes de regressão: `race week volume is below taper week` (caso sintético auditado: 95→45 vs taper 55) e `taper minimal copy names the stimulus floor when only stimulus exceeds target`; golden `G-TAPER-01` revisado; ADR 0066 §7, `SPORTS_SCIENCE` 1.34, `weekly-plan-v16`, sem schema/migração.
+
+**Quando:** Após T-23/T-24 · **Quem:** Agent · **Depende de:** T-23, T-24
+**Contexto:** semana da prova planejada (95 min) maior que a semana anterior de taper
+(55 min), ambas acima dos alvos (57/49 min): `fitToVolume` (`WeeklyPlanGenerator.kt:1657+`)
+respeita pisos (EASY 20 / QUALITY 25 / LONG 30) e nunca descarta sessão — com 4 dias,
+os pisos somam o volume inteiro. O ADR 0066 permite "semana mínima" quando os pisos
+impedem a faixa, mas não prevê semana 2 > semana 1.
+**Faz (TDD primeiro):**
+1. Teste que falha: `race week volume is below taper week` com fixture sintética do caso
+   auditado (4 dias, slots 20–60 min, baselines do cenário) — deve falhar hoje (95 > 55).
+2. Quando pisos > alvo de taper: descartar dias `EASY` opcionais (nunca o micro-estímulo
+   nem a qualidade estrutural) até caber no alvo ou no mínimo com 1 estímulo; manter a
+   copy "semana mínima" só quando nem isso couber, nomeando o motivo real.
+3. Se a saída do gerador mudar para cenários existentes, subir `ENGINE_VERSION`
+   (conferir o valor atual em `WeeklyPlanGenerator`) e atualizar goldens afetados com
+   revisão visual dos compares.
+**Não faz:** baixar pisos por sessão (20/25/30 são contrato de produto); mudar fatores 0,55/0,45.
+**Critério de saída:** teste novo verde; suíte do gerador verde; `check_docs` OK se `SPORTS_SCIENCE`
+mencionar o mecanismo novo (atualizar §8.6 na mesma tarefa).
+**Comandos:** `./gradlew :core:domain:test --tests "*WeeklyPlan*"` · `./gradlew check spotlessCheck`
+
+## T-26 — Composição da semana da prova (F-02, código)
+
+**Status:** ⏳ pendente.
+
+**Quando:** Após T-23 · **Quem:** Agent · **Depende de:** T-23
+**Contexto:** vigente a decisão "`SPORTS_SCIENCE` vence". Hoje `longCandidateDays`
+(`WeeklyPlanGenerator.kt:347-351`) só barra véspera/dia; `microDoseCandidateDays`
+(`:452-460`) não aplica janela; para iniciante já existe janela em
+`selectTaperStridesDay` (`WeeklyPlanQuality.kt:71-111`).
+**Faz (TDD primeiro):**
+1. Testes que falham: `race week never schedules LONG` (5K e meia/maratona, inclusive
+   agenda de 4 dias); `last intense micro-dose prefers 7..10d window`;
+   comportamento da véspera conforme o ADR da T-23.
+2. Ajustar `longCandidateDays` (excluir semana civil da prova/corte) e a seleção da
+   micro-dose (preferência de janela com fallback nomeado na copy), reaproveitando o
+   padrão de `selectTaperStridesDay` sem quebrar o iniciante (ADR 0069).
+3. Bump de `ENGINE_VERSION` se a saída mudar; goldens revisados um a um.
+**Não faz:** mudar a janela do iniciante além do necessário; inventar janela nova sem ADR.
+**Critério de saída:** testes novos verdes; suíte do gerador + `WeeklyPlanQuality` verdes;
+nenhum golden regenerado sem revisão do compare.
+**Comandos:** `./gradlew :core:domain:test --tests "*WeeklyPlan*"` · `./gradlew check spotlessCheck`
+
+## T-27 — Calibração: `QUALITY` ligada nunca é "esforço sustentado" (F-03)
+
+**Status:** ⏳ pendente.
+
+**Quando:** Agora · **Quem:** Agent · **Depende de:** nada
+**Contexto:** no caso auditado, uma sessão planejada `QUALITY/RACE_PACE` intervalada
+(2×4 min + recuperações, razão P90/P10 de velocidade 1,38) foi escolhida como melhor
+esforço sustentado e gerou o par LTHR/pace do perfil. `CalibrationCalculator.kt:241-248`
+escolhe o menor pace médio entre OUTDOOR 20–35 min com FC, sem olhar a sessão ligada;
+`CalibrationCandidateDetector` aceita (spread FC ≤30 bpm não separa intervalado de
+contínuo — no caso, 29). Alternativa ingênua recusada pela reauditoria: filtrar por
+variabilidade de pace também rejeitaria o candidato "contínuo" do caso (LONG com razão
+1,32). O separador confiável é o **vínculo com a sessão planejada**.
+**Faz (TDD primeiro):**
+1. Testes que falham: `interval race-pace session linked to QUALITY is rejected as Tier-B candidate`;
+   `steady outdoor run is accepted (with user confirmation)`; `planned LONG does not silently become threshold TT`;
+   `treadmill and UNKNOWN remain excluded`.
+2. Plumbear o vínculo (tipo/`qualityKind` da sessão ligada a `CalibrationPerformance`/
+   candidato e/ou parâmetro no detector — menor mudança que cubra Calculator **e** form),
+   mantendo as contagens de exclusão visíveis na tela.
+3. Copy da calibração: sinalizar quando o candidato for sessão estruturada (e exigir a
+   confirmação de TT contínuo já existente na tela, `CalibrationScreen.kt`).
+**Não faz:** recalibrar automaticamente o perfil do usuário real; mudar as equações de
+VDOT/limiar; filtrar por variabilidade de pace como critério único.
+**Critério de saída:** testes novos verdes; suítes `Calibration*` (domain+app) verdes;
+perfil real intocado sem confirmação explícita do usuário.
+**Comandos:** `./gradlew :core:domain:test :app:testDebugUnitTest --tests "*Calibration*"` · `./gradlew spotlessCheck`
+
+## T-28 — Sono: ausente = `null` e legado implausível fora das leituras (F-05)
+
+**Status:** ⏳ pendente. Decisão do usuário (19/12/2026): sono ausente = `null`, sem herança de ontem.
+
+**Quando:** Agora · **Quem:** Agent · **Depende de:** nada
+**Contexto:** `DailyMetricsReadiness.kt:27-33` aceita sono de `today−1` quando o de hoje
+é nulo (no caso auditado inflou o score de 57→68, mesma faixa); linhas legadas de
+26/36/37 min (anteriores ao `SleepNightValidator`, commit `66781651`) persistem porque o
+sync incremental (`HealthSyncService.kt:109-110`) nunca revisita o passado, e
+`WeeklyReview.kt:258-266` lê bruto sem validar 180–840 min (`R-DATA-02`).
+**Faz (TDD primeiro):**
+1. Testes que falham: `missing sleep today is not replaced by yesterday` (builder →
+   `sleep=null`, pesos renormalizados); `stored implausible sleep is ignored by readiness`;
+   `weekly review ignores sleep outside 180..840`.
+2. Builder: só o sono do dia (data = data de acordar, como já atribui o agregador).
+3. Leitura defensiva: readiness e revisão tratam fora de 180–840 como ausente.
+4. Limpeza das linhas já persistidas: **primeiro** leitura defensiva; migração/backfill
+   de dados só com teste de migração dedicado e sem `fallbackToDestructiveMigration`;
+   não apagar dado de saúde sem passo explícito e testado.
+**Não faz:** mudar a faixa 180–840 nem o `SleepNightValidator`; re-sincronizar Health Connect inteiro.
+**Critério de saída:** testes novos verdes; suítes `DailyMetricsReadiness*`, `WeeklyReview*`,
+`HealthSync*` verdes; `koverVerify` se a tarefa for de `:core:domain`.
+**Comandos:** `./gradlew :core:domain:test --tests "*Readiness*" --tests "*WeeklyReview*"` · `./gradlew :core:data:test` (se tocar sync)
+
+## T-30 — Calor: `distanceKm` coerente com o pace ajustado (F-07)
+
+**Status:** ⏳ pendente.
+
+**Quando:** Agora · **Quem:** Agent · **Depende de:** nada
+**Contexto:** `PrescriptionTargets.kt`: `forDuration()` (l.52-58) calcula `distanceKm` com
+o pace pré-calor; `withHeat()` (l.60-73) só altera `pace`/`rpe`. No caso auditado, cards
+HOT mostravam pace 484–541 s/km com a distância do pace 470–526 (erro ~0,1 km em 20–30 min).
+O fator +3% **permanece** (piso declarado da faixa 3–8%; sem evidência para cravar outro valor para 5K).
+**Faz (TDD primeiro):**
+1. Teste que falha: `withHeat recomputes distanceKm from adjusted pace` (20 e 30 min,
+   pace E de um perfil sintético calibrado).
+2. Recalcular a distância a partir do pace já ajustado, preservando arredondamento (0,1 km)
+   e o ramo sem pace (RPE).
+**Não faz:** inventar WBGT, novo percentual de calor ou fator por distância.
+**Critério de saída:** teste novo verde; suítes de targets/prescription verdes; nenhum golden muda sem motivo.
+**Comandos:** `./gradlew :core:domain:test --tests "*Prescription*"` · `./gradlew spotlessCheck`
+
+## T-31 — Catálogo de evidências §13 e drift documental (F-08)
+
+**Status:** ⏳ pendente.
+
+**Quando:** Após P0s · **Quem:** Agent · **Depende de:** nada
+**Contexto:** revalidação Crossref/PMC da reauditoria: DOIs de Impellizzeri, Gabbett e
+Walsh apontam para outros artigos (ou 404); títulos abreviados de Bok/Ooms/Relph divergem
+do registro. Detalhe completo na tabela da reauditoria §3 — **incluindo as duas correções
+à correção anterior**: Relph mantém 64,5%/19% (confirmados no texto completo; corrige-se
+título/desenho para coorte observacional) e Ooms é "a controlled study" no Crossref.
+**Faz:**
+1. Corrigir `SPORTS_SCIENCE.md` §13: Impellizzeri `10.1007/s40279-020-01378-6`;
+   Gabbett `10.1136/bjsports-2015-095788`; Walsh `10.1136/bjsports-2020-102025`;
+   títulos completos de Bok, Ooms e Relph (com desenho correto); manter os números de Relph.
+2. Corrigir a frase de drift em `docs/PROGRESS.md` (par LTHR/pace/VDOT da recalibração
+   citada) como errata datada — não reescrever o histórico silenciosamente.
+3. Checagem offline de metadados: fixture local DOI→título/ano conferida por teste ou
+   extensão de `tools/check_docs.py` (sem rede no CI), cobrindo os `EV-*` do §13.
+**Não faz:** trocar evidências por outras sem ADR; afirmar metadado sem fonte Crossref/PubMed.
+**Critério de saída:** cada DOI do §13 resolve para o título/ano impressos (verificação
+registrada na tarefa); `python3 tools/check_docs.py` verde; suíte tocada verde.
+**Comandos:** `python3 tools/check_docs.py` · `./gradlew spotlessCheck`
+
+## T-32 — Prontidão: desvios doc×código (F-10, parte prontidão)
+
+**Status:** ⏳ pendente.
+
+**Quando:** Após P0s · **Quem:** Agent (decisão doc×código por item, registrada) · **Depende de:** T-28
+**Contexto:** três divergências silenciosas em `ReadinessCalculator.kt`: sono >540 min → 90
+(o doc do §7.1 diz 7–9h = 100); score de RHR `50−10Δ` satura em Δ=+5 (doc: +7 = pior);
+confiança alta conta componentes sem exigir cobertura ≥80% (§7.3).
+**Faz (TDD primeiro):**
+1. Testes de tabela que falham para os três pontos (incl. sono de 560 min do caso auditado,
+   como fixture sintética).
+2. Para cada item: alinhar código **ou** doc, com justificativa de uma linha no PR/diário —
+   default recomendado: corrigir o código onde o doc é a promessa ao usuário (sono >9h,
+   cobertura), documentar a curva de RHR se for mantida.
+**Não faz:** recalibrar pesos 35/25/25/15 nem cortes 70/40 (são convenção de produto registrada).
+**Critério de saída:** tabela de testes verde nos três pontos; §7.1/§7.3 e código dizendo o mesmo.
+**Comandos:** `./gradlew :core:domain:test --tests "*Readiness*"` · `python3 tools/check_docs.py`
+
+## T-33 — Carga/zonas: documentar ou corrigir os limites (F-10, resto)
+
+**Status:** ⏳ pendente.
+
+**Quando:** Após P0s · **Quem:** Agent · **Depende de:** nada
+**Contexto:** TRIMP `OTHER/UNSPECIFIED` 0,75/1,80 sem fonte (`TrainingLoadCalculator.kt:27-30`);
+rTSS com pace médio sem NGP e sem rebaixar confiança como promete §6.2; pace zones por
+multiplicadores fixos (`PaceZoneCalculator.kt:25-32`) que são aproximação, não inversão
+exata de %VO2max de Daniels. Nenhum mordeu o caso auditado (perfil masculino, todas as
+atividades com FC) — é dívida de honestidade documental.
+**Faz:**
+1. rTSS: sem elevação confiável, usar pace bruto **com confiança rebaixada** (teste novo);
+   se NGP entrar um dia, é feature própria fora desta tarefa.
+2. TRIMP `OTHER/UNSPECIFIED`: documentar a fonte dos coeficientes no §6.1 ou remover o ramo
+   com erro claro — decidir pelo menor risco de regressão silenciosa.
+3. Pace zones: registrar no §5/§6 que são multiplicadores sobre o pace de limiar
+   (aproximação de Daniels), com teste ligando as faixas a um VDOT sintético conhecido.
+**Não faz:** implementar NGP; trocar multiplicadores por tabela nova sem evidência.
+**Critério de saída:** testes novos verdes; doc e código coerentes nos três pontos.
+**Comandos:** `./gradlew :core:domain:test --tests "*TrainingLoad*" --tests "*PaceZone*"` · `./gradlew spotlessCheck`
+
+## T-34 — `REDUCE` no piso: copy honesta (F-09)
+
+**Status:** ⏳ pendente.
+
+**Quando:** Após P0s · **Quem:** Agent · **Depende de:** nada
+**Contexto:** em sessão `EASY` planejada de 20 min com prontidão âmbar, o motor persiste
+ajuste `REDUCE` sem reduzir nada (`reducedDuration` = `max(20, round(20×0,8))` =
+20; `DailyPrescriptionEngine.kt:827-832`). Dano é só de copy honesta.
+**Faz (TDD primeiro):**
+1. Teste que falha: `amber easy at floor does not claim reduction` (20 min planejados,
+   âmbar → duração 20 com ajuste/copy que nomeia o piso ou `KEEP` com motivo).
+2. Ajustar rótulo/racional no ramo de redução quando `prescribed == planned` por piso.
+**Não faz:** furar o piso de 20 min nem transformar redução de volume em redução de intensidade disfarçada.
+**Critério de saída:** teste novo verde; suíte `DailyPrescription*` verde; copy revista em pt-BR.
+**Comandos:** `./gradlew :core:domain:test --tests "*DailyPrescription*"` · `./gradlew spotlessCheck`
+
+## T-35 — Perfil em sincronia com os dados observados (F-11/N-01)
+
+**Status:** ⏳ pendente.
+
+**Quando:** Após P0s · **Quem:** Agent · **Depende de:** T-27 (proveniência de calibração)
+**Contexto:** no caso auditado, `maxHeartRateObserved=185` com atividade de pico 186 já
+importada; RHR do perfil (55) dessincronizado das médias recentes (~49–50 Health Connect);
+e o par LTHR×pace oscilou (164/376 → 185/376 → 164/376) sem registro de proveniência nas
+edições manuais. Efeito numérico pequeno hoje; o risco é o perfil virar fonte silenciosa de erro.
+**Faz (TDD primeiro):**
+1. Testes: atividade importada com pico > `maxHrObserved` gera oferta/aviso de atualização
+   (nunca alteração silenciosa); edição manual de LTHR/pace divergente do candidato
+   calculado pede confirmação e grava proveniência (`vdotSource`/data coerentes).
+2. RHR do perfil: mostrar conferir/atualizar a partir da média recente quando houver
+   divergência material (proposta na tela de perfil, confirmação do usuário).
+**Não faz:** sobrescrever perfil automaticamente a partir de importação ou do Health Connect.
+**Critério de saída:** testes novos verdes; nenhum caminho grava LTHR/pace/`maxHrObserved`
+sem ação explícita do usuário.
+**Comandos:** `./gradlew :core:domain:test :app:testDebugUnitTest --tests "*Profile*"` · `./gradlew spotlessCheck`
+
+## T-29 — Health Connect: contrato de `stages` (F-06)
+
+**Status:** ⏳ pendente — **hipótese** da reauditoria (NÃO VERIFICÁVEL no backup): o impacto
+só existe se o provedor escrever sessões com `AWAKE` dentro de `start..end`. Severidade BAIXO.
+
+**Quando:** Por último (gate externo) · **Quem:** Agent · **Depende de:** confirmar a API 1.1.0
+**Contexto:** `HealthConnectDailySource.kt:108` mapeia só `start/end` e descarta `stages`.
+Context7 confirma que `SleepSessionRecord.stages` existe (8 tipos, incluindo `AWAKE`,
+`AWAKE_IN_BED`, `OUT_OF_BED`) e que escrever estágios é **opcional**; a versão 1.1.0 exata
+não está indexada no Context7.
+**Faz:**
+1. Confirmar no artefato/schema do Health Connect 1.1.0 e na doc oficial como o provedor
+   em uso escreve `stages` (sessão já é só-sleep ou inclui acordado?).
+2. Se houver `AWAKE` dentro da sessão: teste com fake (`SleepSessionRecord` com estágio
+   acordado de X min → sono = total − X) e propagar estágios por `HealthSleepSession`
+   até o `SleepNightValidator`, sem estágios mantendo o comportamento atual.
+3. Se não for confirmável: fechar como limitação documentada em `SPORTS_SCIENCE.md`
+   (R-DATA-02) com teste que trava o comportamento atual — não inventar subtração.
+**Não faz:** assumir `AWAKE` sem evidência do provedor; mudar a faixa 180–840.
+**Critério de saída:** ou teste novo com estágios verde, ou limitação documentada +
+teste de regressão do comportamento atual; decisão registrada em `PROGRESS.md`.
+**Comandos:** Context7 (Health Connect) antes de afirmar qualquer contrato ·
+`./gradlew :core:data:test :core:domain:test --tests "*Health*"` · `./gradlew spotlessCheck`
+
+---
+
+## Fora de escopo desta fila
+
+- Recalibrar o perfil real do usuário 0 (só com confirmação dele, via T-27/T-35).
+- Novo percentual de calor, NGP, WBGT (sem evidência nova).
+- Itens adosados das auditorias anteriores já cobertos por T-01…T-22 ou pelo roadmap.
+- Qualquer migração de schema não exigida acima; se uma tarefa concluir que precisa,
+  parar e registrar ADR + teste de migração na própria tarefa antes de codar.

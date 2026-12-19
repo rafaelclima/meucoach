@@ -82,10 +82,10 @@ class ReplanContextBuilder @Inject constructor(
         val signalsSnapshot = signals.snapshot(profile, today, now)
         val readiness = signalsSnapshot.readiness
         val load = signalsSnapshot.load
-        val previousWeek = plans.getWeek(weekStart.minusWeeks(1))
-        val recentWeeks = plans.getWeeks((1L..4L).map { weekStart.minusWeeks(it) })
+        val recentWeeks = PlanHistoryWindow.load(plans, weekStart)
+        val previousWeek = recentWeeks.firstOrNull { it.weekStart == weekStart.minusWeeks(1) }
         val volumeReferences = VolumeReferenceProjection.build(
-            plans = recentWeeks + listOfNotNull(previousWeek),
+            plans = recentWeeks,
             activities = signalsSnapshot.activities,
             zoneId = zoneId,
         ).references

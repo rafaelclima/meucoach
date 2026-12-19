@@ -1,6 +1,6 @@
 # ADR 0066 — Baseline do taper pela média das 3 semanas pré-taper
 
-**Status:** Aceito e implementado em 26/11/2026 (Fatia 1; `weekly-plan-v9`).
+**Status:** Aceito e implementado em 26/11/2026 (Fatia 1; `weekly-plan-v9`). Emendado em 2026-12-19 (T-25/F-01): descarte de dias opcionais de volume (`EASY` sem estrutura/`LONG`) quando os pisos excedem o alvo de taper; `weekly-plan-v16` (§7).
 **Data:** 2026-11-26
 **Escopo:** `WeeklyPlanGenerator` (volume de taper e copy), `VolumeProgression`/`VolumeReference`,
 `RacePlan.taperFactor`, `PlanDecision`/rationale, `SPORTS_SCIENCE.md` §8.6/§14.
@@ -187,3 +187,35 @@ O cenário A prova a mudança contra o motor v8: a referência deixa de ser a ma
 
 **Implementação:** `TaperBaselineResolver` no domínio, alvo semanal em
 `WeeklyPlanGenerator`, copy de fonte/mínimo e golden `TaperGoldenTest`; `weekly-plan-v9`.
+
+## 7. Emenda 2026-12-19 — taper sem inversão (T-25/F-01)
+
+A reauditoria de 19/12/2026 (F-01) reproduziu uma semana da prova com 95 min
+(4 dias: micro-dose 25 + `EASY` 20 + `LONG` 30 + `EASY` 20) maior que a semana
+anterior de taper com 55 min, porque `fitToVolume` respeitava os pisos
+(20/25/30) e nunca descartava sessão; com 4 dias os pisos somam o volume
+inteiro e ambas as semanas declaravam “semana mínima”. A regra do §2.2 que
+mantinha todos os dias acima do alvo fica **parcialmente substituída** para
+semanas com alvo de taper:
+
+- Quando os pisos executáveis superam o alvo semanal de taper, o motor
+  descarta dias opcionais de volume — `EASY` sem estrutura e `LONG` — até o
+  total caber no alvo ou restar o mínimo com 1 estímulo.
+- Nunca são descartados o micro-estímulo (`QUALITY` `STRIDES_ONLY` ou strides
+  `EASY` com estrutura do iniciante), a qualidade estrutural (`QUALITY`) nem a
+  recuperação pós-prova (`R-RACE-04`). Entre subconjuntos que cabem no alvo,
+  mantém o maior total (mais próximo do alvo sem ultrapassá-lo; empate fica
+  com o dia mais cedo).
+- A copy “semana mínima” só é declarada quando nem o piso do estímulo
+  obrigatório cabe no alvo, nomeando o piso mínimo executável real; quando os
+  dias opcionais são descartados e o alvo fecha, a copy não fala em semana
+  mínima.
+- Pisos por sessão (20/25/30), fatores (`0,55`/`0,45`), baseline/fallback e
+  regras da semana da prova (ADR 0088, implementação na T-26) não mudam.
+
+`fitToVolume` ganha o modo `dropOptionalForTaper` (só para alvo de taper); o
+golden `G-TAPER-01` é revisado: cenário A passa a entregar 65 min na primeira
+semana de taper e 45 min na semana da prova (sem “Semana mínima”); cenário B
+entrega 75 min; cenário C permanece sem percentual. `SPORTS_SCIENCE.md` §8.6 e
+§14 (`R-PLAN-05 v2`) acompanham; motor `weekly-plan-v16` (planos antigos sobem
+pelo `PlanUpgrade`). Sem schema, migração ou dependência nova.

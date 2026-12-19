@@ -46,16 +46,18 @@ class TaperGoldenTest {
         val taper = generate(weekStart = monday, references = references)
         val raceWeek = generate(weekStart = monday.plusWeeks(1), references = references)
 
+        // T-25/F-01: os dias opcionais de volume cabem no alvo; a semana
+        // mínima só aparece quando nem o estímulo obrigatório cabe.
         assertThat(taper.rationale)
             .contains("média das 3 semanas", "120 min", "Alvo desta semana: 66 min")
-            .contains("Semana mínima")
-        assertThat(taper.weeklyMinutes).isEqualTo(115)
+            .doesNotContain("Semana mínima")
+        assertThat(taper.weeklyMinutes).isEqualTo(65)
         assertCeiling(taper, fiveSixty)
 
         assertThat(raceWeek.rationale)
             .contains("média das 3 semanas", "120 min", "Alvo desta semana: 54 min")
-            .contains("Semana mínima")
-        assertThat(raceWeek.weeklyMinutes).isEqualTo(115)
+            .doesNotContain("Semana mínima")
+        assertThat(raceWeek.weeklyMinutes).isEqualTo(45)
         assertCeiling(raceWeek, fiveSixty)
     }
 
@@ -70,8 +72,8 @@ class TaperGoldenTest {
 
         assertThat(taper.rationale)
             .contains("maior semana forte recente", "140 min", "Alvo desta semana: 77 min")
-            .doesNotContain("média das 3 semanas")
-        assertThat(taper.weeklyMinutes).isEqualTo(115)
+            .doesNotContain("média das 3 semanas", "Semana mínima")
+        assertThat(taper.weeklyMinutes).isEqualTo(75)
         assertCeiling(taper, fiveSixty)
     }
 

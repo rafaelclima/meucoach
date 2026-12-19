@@ -3,6 +3,7 @@ package com.meucoach.app.ui.today
 import com.meucoach.app.application.VolumeReferenceProjection
 import com.meucoach.core.domain.load.LoadSnapshot
 import com.meucoach.core.domain.prescription.CompletedRace
+import com.meucoach.core.domain.prescription.MesoCycle
 import com.meucoach.core.domain.prescription.RacePlan
 import com.meucoach.core.domain.prescription.RecoveryWindow
 import com.meucoach.core.domain.prescription.WeeklyPlan
@@ -54,8 +55,13 @@ internal class TodayPreviewGenerator(private val generator: WeeklyPlanGenerator 
         } else {
             input.profile.goal?.targetTimeSec
         }
+        val recentWeeks = input.recentWeeks
+            .filter { it.weekStart.isBefore(input.weekStart) }
+            .filter { !it.weekStart.isBefore(input.weekStart.minusWeeks(MesoCycle.MAX_HISTORY_WEEKS.toLong())) }
+            .filterNot { it.weekStart == input.currentPlan.weekStart }
+            .distinctBy { it.weekStart }
         val volumeReferences = VolumeReferenceProjection.build(
-            plans = input.recentWeeks + input.currentPlan,
+            plans = recentWeeks + input.currentPlan,
             activities = input.activities,
             zoneId = input.zoneId,
         ).references
@@ -72,7 +78,7 @@ internal class TodayPreviewGenerator(private val generator: WeeklyPlanGenerator 
                 weekStart = input.weekStart,
                 today = input.today,
                 previousWeek = input.currentPlan,
-                recentWeeks = input.recentWeeks,
+                recentWeeks = recentWeeks,
                 volumeReferences = volumeReferences,
                 weekNumberInBlock = input.weekNumberInBlock,
                 race = race,

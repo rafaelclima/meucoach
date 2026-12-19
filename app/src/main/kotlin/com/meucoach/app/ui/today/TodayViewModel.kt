@@ -13,6 +13,7 @@ import com.meucoach.app.application.CompleteSessionRequest
 import com.meucoach.app.application.CompleteSessionResult
 import com.meucoach.app.application.GetTodayDecision
 import com.meucoach.app.application.OpeningUpgradeResult
+import com.meucoach.app.application.PlanHistoryWindow
 import com.meucoach.app.application.ReplaceManualCompletion
 import com.meucoach.app.application.ReplaceManualCompletionRequest
 import com.meucoach.app.application.ReplaceManualCompletionResult
@@ -193,7 +194,7 @@ class TodayViewModel @Inject constructor(
         .distinctUntilChanged()
         .flatMapLatest { weekStart ->
             flow {
-                val recentWeeks = planRepository.getWeeks((1L..4L).map { weekStart.minusWeeks(it) })
+                val recentWeeks = PlanHistoryWindow.load(planRepository, weekStart)
                 emit(
                     PlanHistory(
                         previousWeek = recentWeeks.firstOrNull { it.weekStart == weekStart.minusWeeks(1) },
@@ -308,7 +309,7 @@ class TodayViewModel @Inject constructor(
                         it.goal?.targetTimeSec
                     }
                     val volumeReferences = VolumeReferenceProjection.build(
-                        plans = history.recentWeeks + listOfNotNull(history.previousWeek),
+                        plans = history.recentWeeks,
                         activities = context.activities,
                         zoneId = zone,
                     ).references
@@ -347,6 +348,8 @@ class TodayViewModel @Inject constructor(
                 val currentPlan = planned
                 if (currentPlan != null && historyReady && gateSettled) {
                     context.profile?.let { profile ->
+                        val previewWeeks = PlanHistoryWindow.load(planRepository, nextWeekStart)
+                            .filterNot { it.weekStart == currentPlan.weekStart }
                         previewGenerator.generate(
                             TodayPreviewInput(
                                 profile = profile,
@@ -355,7 +358,7 @@ class TodayViewModel @Inject constructor(
                                 today = context.today,
                                 weekStart = nextWeekStart,
                                 currentPlan = currentPlan,
-                                recentWeeks = history.recentWeeks,
+                                recentWeeks = previewWeeks,
                                 weekNumberInBlock = history.weekNumberInBlock + 1,
                                 events = events,
                                 activities = context.activities,

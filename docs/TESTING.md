@@ -42,7 +42,7 @@ A suíte é majoritariamente Robolectric + Room em memória, e o Room executa qu
 - **Polls residuais aceitos, cada um com sinal não observável em Flow**: contadores de fake API (`api.calls`, `freeAnswerCalls`), `dao.getAll()` após revoke, arquivo em disco (`photoFile.exists()`), notificações no Robolectric shadow, `SharedPreferences.apply()` do `CoachNewRunStore` (a escrita em disco é assíncrona por desenho) e os helpers `awaitValue/awaitUntil` do `CoachSourceReactivityTest` (listas-snapshot, não flows). Ao adicionar um novo, comente o porquê no ponto de uso.
 - Inventário na T-07: `delay(` em `app/src/test` caiu de 43 ocorrências para 13, todas nas categorias acima; `Thread.sleep` direto em telas caiu de 4 para 0 (a captura estável amostra quadros até a pintura parar, sem dormir antes).
 
-- **Evidência atual (18/12/2026, T-19):** 4.646 testes `@Test` no escopo canônico (`app/src/test` 2.379, `core:domain` 1.771, `core:data` 345, `core:model` 70, `core:coach-contract` 14, proxy 67) + 2 instrumentados em `app/src/androidTest`. (Era 4.590 na T-11; +2 da T-12, +1 da T-13, +2 do teste de arquitetura da T-17, +22 do fuzz de parsers, +24 do adversarial/GPX da T-18 e +5 das properties da T-19 — o gate `tools/check_docs.py` pega a defasagem.) Gates verdes à época: `check`, Roborazzi completo (181/181, 3×), proxy 67/67, managed device 2/2. Os totais de 05/12 acima (3.953/3.957) são históricos e não devem ser citados como atuais; `tools/check_docs.py` no CI exige que o total vigente esteja neste documento.
+- **Evidência atual (19/12/2026, T-25):** 4.650 testes `@Test` no escopo canônico (`app/src/test` 2.381, `core:domain` 1.773, `core:data` 345, `core:model` 70, `core:coach-contract` 14, proxy 67) + 2 instrumentados em `app/src/androidTest`. (Era 4.590 na T-11; +2 da T-12, +1 da T-13, +2 do teste de arquitetura da T-17, +22 do fuzz de parsers, +24 do adversarial/GPX da T-18, +5 das properties da T-19, +2 da T-24 e +2 da T-25 — o gate `tools/check_docs.py` pega a defasagem.) Gates verdes à época: `check`, Roborazzi completo (181/181, 3×), proxy 67/67, managed device 2/2. Os totais de 05/12 acima (3.953/3.957) são históricos e não devem ser citados como atuais; `tools/check_docs.py` no CI exige que o total vigente esteja neste documento.
 
 ## 3. Estrutura de testes
 
@@ -462,7 +462,7 @@ Cenários implementados hoje:
 | `G-PER-06` | 5K a 26 semanas: general BUILD com qualidade, bloco específico de 12 semanas (1 PEAK) e PEAK no pace previsto, com gap da meta ambiciosa |
 | `G-UPGRADE-01` | Upgrade v6→v7: terça `DONE` preservada, sexta vira oportunidade, volume intacto |
 | `G-VOL-02` | Treino extra de 28 min entra na base real (142 → alvo 151), adesão 3/3, copy "treino extra contou"; `LEGACY` 33 não infla a base |
-| `G-TAPER-01` | Taper pela média de 3 semanas (120 → alvo 66/54), fallback nomeado (140 → 77) e sem histórico sem percentual; pisos declaram semana mínima |
+| `G-TAPER-01` | Taper pela média de 3 semanas (120 → alvo 66/54; dias opcionais cabem em 65/45), fallback nomeado (140 → 75) e sem histórico sem percentual; semana mínima só quando o piso do estímulo excede o alvo |
 | `G-LONG-RUN-RAMP-01` | Longão do iniciante 45 → 55 (+10), agenda 50, sem referência → 45 e piso vencendo um último longão de 30 |
 | `G-QUALITY-ADJACENCY-01` | Longão de domingo bloqueia qualidade na segunda; qualidade movida, omitida sem dia seguro ou mantida sem plano anterior |
 | `G-BEGINNER-TAPER-01` | Iniciante em taper/prova com 1 strides `EASY` ≤25 min e estrutura, zero `QUALITY`; sem dia seguro, omissão com copy |
