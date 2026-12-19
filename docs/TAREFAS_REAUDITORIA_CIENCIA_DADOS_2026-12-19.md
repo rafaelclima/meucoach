@@ -146,7 +146,7 @@ nenhum golden regenerado sem revisão do compare.
 
 ## T-27 — Calibração: `QUALITY` ligada nunca é "esforço sustentado" (F-03)
 
-**Status:** ⏳ pendente.
+**Status:** ✅ concluída em 19/12/2026 (T-27) — vínculo `planned_sessions.activityId` lido em lote (`getSessionsByActivityIds`/`getLinkedSessionsByActivityId`) e propagado (tipo/`qualityKind`) em `CalibrationPerformance` e `CalibrationCandidate`; `CalibrationCalculator` exclui do candidato Tier B esforços ligados a sessão planejada `QUALITY`/`LONG`, conta `excludedStructuredEfforts` ao lado das exclusões de modalidade e mantém Tier B sem números quando não há candidato; `CalibrationCandidateDetector` leva o vínculo e a tela sinaliza sessão estruturada no pré-preenchimento mantendo a confirmação explícita de TT contínuo; nenhuma gravação sem ação explícita. Sem filtro por variabilidade de pace, mudança de equações, schema, migração ou motor; ADR 0035 §9, `SPORTS_SCIENCE` 1.36, `DECISIONS` 2.26. Testes novos: `CalibrationCalculatorTest` (5), `CalibrationCandidateDetectorTest` (2), `CalibrationFormTest` (3), `CalibrationViewModelTest` (4), `CalibrationScreenTest` (2), `TrainingPlanRepositoryTest` (1); 2 testes de integração falharam antes (376/VDOT 30,8318 em vez de 409 no contínuo; histórico só estruturado ainda virava estimativa).
 
 **Quando:** Agora · **Quem:** Agent · **Depende de:** nada
 **Contexto:** no caso auditado, uma sessão planejada `QUALITY/RACE_PACE` intervalada

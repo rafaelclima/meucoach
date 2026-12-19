@@ -27,6 +27,9 @@ interface TrainingPlanDao {
     @Query("SELECT * FROM planned_sessions WHERE activityId = :activityId LIMIT 1")
     suspend fun getSessionByActivityId(activityId: String): PlannedSessionEntity?
 
+    @Query("SELECT * FROM planned_sessions WHERE activityId IN (:activityIds)")
+    suspend fun getSessionsByActivityIds(activityIds: List<String>): List<PlannedSessionEntity>
+
     @Query("SELECT activityId FROM planned_sessions WHERE activityId IS NOT NULL")
     fun observeLinkedActivityIds(): Flow<List<String>>
 

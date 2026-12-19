@@ -1,6 +1,6 @@
 # ADR 0035 — Estimativas de calibração Tier B (BUG-06)
 
-**Status:** Aceito em 2026-11-11; fatias 1 (domínio) e 2 (app) implementadas na mesma data
+**Status:** Aceito em 2026-11-11; fatias 1 (domínio) e 2 (app) implementadas na mesma data; emendado em 2026-12-19 (T-27/F-03, §12: sessões planejadas estruturadas `QUALITY`/`LONG` ligadas a um esforço ficam fora do Tier B estimado e são sinalizadas no pré-preenchimento)
 **Data:** 2026-11-11
 **Escopo:** BUG-06/FR-006 (BL-006), `CalibrationCalculator` em `core:domain`; sem migração, sem dependência nova
 **Relacionados:** ADR 0025 (contexto de calibração, se aplicável), PRD §BUG-06/§FR-006, `SPORTS_SCIENCE.md` §4.2/§4.3, `R-CAL-02`
@@ -129,3 +129,53 @@ do usuário 0 concluída em 11/11/2026 (ver §5).
 - `docs/SPORTS_SCIENCE.md` §4.2/§4.3 e §14 (`R-CAL-02`)
 - Friel, *Total Heart Rate Training* (2006/2018): LTHR por esforço de 30 min
 - Daniels, *Daniels' Running Formula* (2014): equações VO2/%VO2max e fração de limiar
+
+## 9. Emenda de 2026-12-19 — T-27/F-03: sessão planejada estruturada nunca é esforço sustentado
+
+**Origem:** achado F-03 da reauditoria de ciência e dados (2026-12-19), reproduzido
+com cenário sintético calibrado pelo caso auditado: uma sessão planejada
+`QUALITY/RACE_PACE` intervalada (2×4 min + recuperações; razão P90/P10 de
+velocidade 1,38; spread de FC p10–p90 de 29 bpm; pace médio 376 s/km) foi
+selecionada pelo menor pace entre os esforços `OUTDOOR` de 20–35 min e virou
+LTHR/pace/VDOT do perfil. O `LONG` planejado de 30 min (396 s/km, razão 1,32)
+também não é esforço sustentado validado, e nenhum filtro de variabilidade de
+pace separa os dois (1,38 × 1,32; spread de FC 29 × 20 bpm). O separador
+confiável é o vínculo já persistido `planned_sessions.activityId` (ADR 0024).
+
+**Decisão:**
+
+- `CalibrationPerformance` ganha `linkedSession: CalibrationSessionLink?`
+  (`type` + `qualityKind`, default `null`); o app o preenche a partir do vínculo
+  existente via leitura em lote (`TrainingPlanDao.getSessionsByActivityIds` /
+  `TrainingPlanRepository.getLinkedSessionsByActivityId`). Sem schema nova,
+  migração ou escrita no plano.
+- No Tier B, o candidato "melhor esforço sustentado" continua sendo o menor pace
+  `OUTDOOR` de 20–35 min com FC, **exceto** esforços ligados a sessão planejada
+  estruturada (`QUALITY` ou `LONG`): eles são excluídos e contados em
+  `excludedStructuredEfforts`, ao lado das contagens por modalidade já visíveis
+  na tela (`excludedTreadmillEfforts`/`excludedUnknownEfforts`), que permanecem.
+  O gate (`≥ 3` esforços `OUTDOOR` recentes com FC) não muda. `EASY` e esforços
+  sem vínculo continuam elegíveis; não há filtro por variabilidade de pace.
+- Sem candidato elegível (inclusive histórico só de sessões estruturadas), o
+  Tier B permanece rotulado sem números e com `NO_SUSTAINED_EFFORT`.
+- No pré-preenchimento por corrida importada (`CalibrationCandidateDetector`),
+  o vínculo viaja em `CalibrationCandidate.linkedSession`; a tela de calibração
+  sinaliza quando o candidato vem de sessão estruturada (`QUALITY`/`LONG`) e
+  mantém a confirmação explícita de que foi um esforço máximo e contínuo de
+  25–35 min. Nada é salvo automaticamente: o perfil só muda com ação explícita
+  do usuário (`Calcular` + `Salvar no perfil`).
+- Equações de VDOT/limiar, janelas 20–35/25–35 min, fatores e o restante do ADR
+  ficam intactos. A calibração não tem versão de engine própria
+  (`SPORTS_SCIENCE.md` rev. 1.28); `weekly-plan-v17` e goldens de plano não
+  mudam. Sem dependência nova.
+
+**Testes de regressão:** `CalibrationCalculatorTest` (`interval race-pace session
+linked to QUALITY is rejected as Tier-B candidate`, `planned LONG does not
+silently become threshold TT`, `structured-only efforts keep tier B without
+numbers`, `treadmill and UNKNOWN remain excluded`), `CalibrationCandidateDetectorTest`
+(o vínculo viaja no candidato), `CalibrationFormTest` (mapeamento e copy de
+exclusão/alerta), `CalibrationViewModelTest` (fluxo real Room: exclusão das
+sessões ligadas, Tier B sem números, corrida contínua aceita e gravação só após
+confirmação explícita, pré-preenchimento estruturado sinalizado e não salvo) e
+`CalibrationScreenTest` (alerta + confirmação contínua e contagens visíveis).
+`SPORTS_SCIENCE.md` rev. 1.36 alinha §4.2/§4.3/§14 (`R-CAL-02`).

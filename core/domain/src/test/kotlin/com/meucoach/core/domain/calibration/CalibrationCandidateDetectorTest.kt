@@ -1,5 +1,7 @@
 package com.meucoach.core.domain.calibration
 
+import com.meucoach.core.domain.prescription.QualityKind
+import com.meucoach.core.domain.prescription.WorkoutType
 import com.meucoach.core.model.ActivityModality
 import com.meucoach.core.model.ActivitySample
 import com.meucoach.core.model.ActivitySource
@@ -112,6 +114,41 @@ class CalibrationCandidateDetectorTest {
     @Test
     fun `rejects short distances even inside the duration window`() {
         assertThat(CalibrationCandidateDetector.detect(activity(distanceM = 700.0), date, today)).isNull()
+    }
+
+    @Test
+    fun `carries a linked planned quality session so the screen can signal it`() {
+        val link = CalibrationSessionLink(
+            type = WorkoutType.QUALITY,
+            qualityKind = QualityKind.RACE_PACE,
+        )
+
+        val candidate = CalibrationCandidateDetector.detect(
+            activity = activity(),
+            date = date,
+            today = today,
+            linkedSession = link,
+        )
+
+        assertThat(candidate).isNotNull
+        assertThat(candidate?.linkedSession).isEqualTo(link)
+        assertThat(candidate?.linkedSession?.isStructured).isTrue()
+    }
+
+    @Test
+    fun `carries a linked planned long run so the screen can signal it`() {
+        val link = CalibrationSessionLink(type = WorkoutType.LONG)
+
+        val candidate = CalibrationCandidateDetector.detect(
+            activity = activity(),
+            date = date,
+            today = today,
+            linkedSession = link,
+        )
+
+        assertThat(candidate).isNotNull
+        assertThat(candidate?.linkedSession).isEqualTo(link)
+        assertThat(candidate?.linkedSession?.isStructured).isTrue()
     }
 
     private fun activity(

@@ -1,5 +1,7 @@
 package com.meucoach.core.domain.calibration
 
+import com.meucoach.core.domain.prescription.QualityKind
+import com.meucoach.core.domain.prescription.WorkoutType
 import com.meucoach.core.model.ActivityModality
 import com.meucoach.core.model.AthleteProfile
 import com.meucoach.core.model.DataConfidence
@@ -356,6 +358,192 @@ class CalibrationCalculatorTest {
         assertThat(result.lthr).isEqualTo(174)
     }
 
+    @Test
+    fun `interval race-pace session linked to QUALITY is rejected as Tier-B candidate`() {
+        val result = CalibrationCalculator.calibrate(
+            input(
+                trainingEfforts = listOf(
+                    effort(
+                        distanceM = 4_793.0,
+                        durationSec = 1_800,
+                        date = LocalDate.of(2026, 10, 26),
+                        averageHeartRate = 164,
+                        linkedSession = CalibrationSessionLink(
+                            type = WorkoutType.QUALITY,
+                            qualityKind = QualityKind.RACE_PACE,
+                        ),
+                    ),
+                    effort(
+                        distanceM = 4_400.0,
+                        durationSec = 1_800,
+                        date = LocalDate.of(2026, 10, 25),
+                        averageHeartRate = 168,
+                    ),
+                    effort(
+                        distanceM = 3_950.0,
+                        durationSec = 1_800,
+                        date = LocalDate.of(2026, 10, 24),
+                        averageHeartRate = 150,
+                    ),
+                ),
+            ),
+        )
+
+        assertThat(result.tier).isEqualTo(CalibrationTier.B)
+        assertThat(result.thresholdPace?.secondsPerKm).isEqualTo(409)
+        assertThat(result.lthr).isEqualTo(168)
+        assertThat(result.vdot).isNotNull
+        assertThat(result.excludedStructuredEfforts).isEqualTo(1)
+        assertThat(result.warnings).doesNotContain(CalibrationWarning.NO_SUSTAINED_EFFORT)
+    }
+
+    @Test
+    fun `planned LONG does not silently become threshold TT`() {
+        val result = CalibrationCalculator.calibrate(
+            input(
+                trainingEfforts = listOf(
+                    effort(
+                        distanceM = 4_550.0,
+                        durationSec = 1_802,
+                        date = LocalDate.of(2026, 10, 26),
+                        averageHeartRate = 163,
+                        linkedSession = CalibrationSessionLink(WorkoutType.LONG),
+                    ),
+                    effort(
+                        distanceM = 4_400.0,
+                        durationSec = 1_800,
+                        date = LocalDate.of(2026, 10, 25),
+                        averageHeartRate = 168,
+                    ),
+                    effort(
+                        distanceM = 3_950.0,
+                        durationSec = 1_800,
+                        date = LocalDate.of(2026, 10, 24),
+                        averageHeartRate = 150,
+                    ),
+                ),
+            ),
+        )
+
+        assertThat(result.tier).isEqualTo(CalibrationTier.B)
+        assertThat(result.thresholdPace?.secondsPerKm).isEqualTo(409)
+        assertThat(result.lthr).isEqualTo(168)
+        assertThat(result.excludedStructuredEfforts).isEqualTo(1)
+    }
+
+    @Test
+    fun `structured-only efforts keep tier B without numbers`() {
+        val result = CalibrationCalculator.calibrate(
+            input(
+                trainingEfforts = listOf(
+                    effort(
+                        distanceM = 4_793.0,
+                        durationSec = 1_800,
+                        averageHeartRate = 164,
+                        linkedSession = CalibrationSessionLink(
+                            type = WorkoutType.QUALITY,
+                            qualityKind = QualityKind.RACE_PACE,
+                        ),
+                    ),
+                    effort(
+                        distanceM = 4_550.0,
+                        durationSec = 1_802,
+                        averageHeartRate = 163,
+                        linkedSession = CalibrationSessionLink(WorkoutType.LONG),
+                    ),
+                    effort(
+                        distanceM = 4_400.0,
+                        durationSec = 1_800,
+                        averageHeartRate = 168,
+                        linkedSession = CalibrationSessionLink(
+                            type = WorkoutType.QUALITY,
+                            qualityKind = QualityKind.INTERVALS,
+                        ),
+                    ),
+                ),
+            ),
+        )
+
+        assertThat(result.tier).isEqualTo(CalibrationTier.B)
+        assertThat(result.vdot).isNull()
+        assertThat(result.thresholdPace).isNull()
+        assertThat(result.lthr).isNull()
+        assertThat(result.excludedStructuredEfforts).isEqualTo(3)
+        assertThat(result.warnings).contains(CalibrationWarning.NO_SUSTAINED_EFFORT)
+    }
+
+    @Test
+    fun `treadmill and UNKNOWN remain excluded`() {
+        val result = CalibrationCalculator.calibrate(
+            input(
+                trainingEfforts = listOf(
+                    effort(
+                        distanceM = 6_000.0,
+                        durationSec = 1_680,
+                        averageHeartRate = 180,
+                        modality = ActivityModality.TREADMILL,
+                    ),
+                    effort(
+                        distanceM = 5_950.0,
+                        durationSec = 1_680,
+                        averageHeartRate = 185,
+                        modality = ActivityModality.UNKNOWN,
+                    ),
+                    effort(
+                        distanceM = 4_793.0,
+                        durationSec = 1_800,
+                        averageHeartRate = 164,
+                        linkedSession = CalibrationSessionLink(
+                            type = WorkoutType.QUALITY,
+                            qualityKind = QualityKind.RACE_PACE,
+                        ),
+                    ),
+                    effort(
+                        distanceM = 4_550.0,
+                        durationSec = 1_802,
+                        averageHeartRate = 163,
+                        linkedSession = CalibrationSessionLink(WorkoutType.LONG),
+                    ),
+                    effort(
+                        distanceM = 4_400.0,
+                        durationSec = 1_800,
+                        averageHeartRate = 168,
+                    ),
+                ),
+            ),
+        )
+
+        assertThat(result.tier).isEqualTo(CalibrationTier.B)
+        assertThat(result.thresholdPace?.secondsPerKm).isEqualTo(409)
+        assertThat(result.lthr).isEqualTo(168)
+        assertThat(result.excludedTreadmillEfforts).isEqualTo(1)
+        assertThat(result.excludedUnknownEfforts).isEqualTo(1)
+        assertThat(result.excludedStructuredEfforts).isEqualTo(2)
+    }
+
+    @Test
+    fun `steady effort linked to an easy session still estimates`() {
+        val result = CalibrationCalculator.calibrate(
+            input(
+                trainingEfforts = listOf(
+                    effort(
+                        distanceM = 5_600.0,
+                        durationSec = 1_680,
+                        averageHeartRate = 174,
+                        linkedSession = CalibrationSessionLink(WorkoutType.EASY),
+                    ),
+                    effort(distanceM = 6_000.0, durationSec = 1_920, averageHeartRate = 168),
+                    effort(distanceM = 9_000.0, durationSec = 3_600, averageHeartRate = 150),
+                ),
+            ),
+        )
+
+        assertThat(result.tier).isEqualTo(CalibrationTier.B)
+        assertThat(result.thresholdPace?.secondsPerKm).isEqualTo(300)
+        assertThat(result.lthr).isEqualTo(174)
+        assertThat(result.excludedStructuredEfforts).isEqualTo(0)
+    }
+
     private fun input(
         profile: AthleteProfile = profile(),
         performance: CalibrationPerformance? = null,
@@ -375,12 +563,14 @@ class CalibrationCalculatorTest {
         date: LocalDate = LocalDate.of(2026, 10, 26),
         averageHeartRate: Int? = 172,
         modality: ActivityModality = ActivityModality.OUTDOOR,
+        linkedSession: CalibrationSessionLink? = null,
     ) = CalibrationPerformance(
         distanceM = distanceM,
         durationSec = durationSec,
         date = date,
         averageHeartRate = averageHeartRate,
         modality = modality,
+        linkedSession = linkedSession,
     )
 
     private fun race() = CalibrationPerformance(

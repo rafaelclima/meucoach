@@ -142,6 +142,20 @@ class TrainingPlanRepository(private val database: MeuCoachDatabase, private val
         )
     }
 
+    /**
+     * Sessions linked to the given imported activities (`planned_sessions.activityId`).
+     * Read-only lookup used by calibration to know whether an effort belongs to a
+     * structured planned session (`QUALITY`/`LONG`) without touching the plan.
+     */
+    suspend fun getLinkedSessionsByActivityId(activityIds: Collection<String>): Map<String, PlannedSession> {
+        if (activityIds.isEmpty()) return emptyMap()
+        return database.withTransaction {
+            dao.getSessionsByActivityIds(activityIds.toList())
+                .mapNotNull { row -> row.activityId?.let { id -> id to row.toModel() } }
+                .toMap()
+        }
+    }
+
     /** Updates only session content, preserving status, skip reason and completedAt. */
     suspend fun updateSessions(weekStart: LocalDate, sessions: List<PlannedSession>): Boolean =
         database.withTransaction {

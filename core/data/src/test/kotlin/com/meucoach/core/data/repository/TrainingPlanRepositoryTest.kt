@@ -23,6 +23,7 @@ import com.meucoach.core.domain.replan.ReplanSuggestion
 import com.meucoach.core.domain.replan.ReplanTrigger
 import com.meucoach.core.domain.replan.SessionMove
 import com.meucoach.core.model.AthleteProfile
+import com.meucoach.core.model.CompletionEvidence
 import com.meucoach.core.model.DataConfidence
 import com.meucoach.core.model.Experience
 import com.meucoach.core.model.Pace
@@ -80,6 +81,28 @@ class TrainingPlanRepositoryTest {
 
         assertThat(repository.getWeek(monday)).isEqualTo(plan())
         assertThat(repository.observeWeek(monday).first()).isEqualTo(plan())
+    }
+
+    @Test
+    fun `reads linked sessions by activity id`(): Unit = runBlocking {
+        val linked = plan().sessions.mapIndexed { index, session ->
+            session.copy(
+                status = SessionStatus.DONE,
+                completionEvidence = CompletionEvidence.ACTIVITY,
+                activityId = "activity-$index",
+            )
+        }
+        repository.saveWeek(plan().copy(sessions = linked))
+
+        val found = repository.getLinkedSessionsByActivityId(
+            listOf("activity-0", "activity-1", "missing"),
+        )
+
+        assertThat(found.keys).containsExactlyInAnyOrder("activity-0", "activity-1")
+        assertThat(found["activity-0"]?.type).isEqualTo(WorkoutType.EASY)
+        assertThat(found["activity-1"]?.type).isEqualTo(WorkoutType.LONG)
+        assertThat(found["activity-1"]?.activityId).isEqualTo("activity-1")
+        assertThat(repository.getLinkedSessionsByActivityId(emptyList())).isEmpty()
     }
 
     @Test

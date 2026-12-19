@@ -2,6 +2,10 @@ package com.meucoach.app.ui.calibration
 
 import com.meucoach.app.ui.common.TargetTimeParts
 import com.meucoach.app.ui.common.TargetTimeUnit
+import com.meucoach.core.domain.calibration.CalibrationSessionLink
+import com.meucoach.core.domain.prescription.PlannedSession
+import com.meucoach.core.domain.prescription.QualityKind
+import com.meucoach.core.domain.prescription.WorkoutType
 import com.meucoach.core.model.ActivityModality
 import com.meucoach.core.model.ActivitySource
 import com.meucoach.core.model.ActivitySummary
@@ -193,6 +197,58 @@ class CalibrationFormTest {
             "2 treinos recentes ficaram fora da estimativa: 2 sem modalidade declarada.",
         )
         assertThat(modalityExclusionText(treadmill = 0, unknown = 0)).isNull()
+    }
+
+    @Test
+    fun `maps the linked planned session into the calibration effort`() {
+        val zoneId = ZoneId.of("America/Sao_Paulo")
+        val summary = activity(daysAgo = 10, heartRate = 164, pace = 376)
+        val planned = PlannedSession(
+            date = today.minusDays(10),
+            type = WorkoutType.QUALITY,
+            title = "Pace de prova 5K",
+            durationMin = 30,
+            rationale = "Qualidade planejada.",
+            ruleIds = listOf("R-PER-03"),
+            evidenceIds = listOf("EV-DANIELS-2014"),
+            qualityKind = QualityKind.RACE_PACE,
+        )
+
+        val effort = listOf(summary)
+            .toCalibrationEfforts(zoneId, mapOf(summary.id to planned))
+            .single()
+
+        assertThat(effort.linkedSession?.type).isEqualTo(WorkoutType.QUALITY)
+        assertThat(effort.linkedSession?.qualityKind).isEqualTo(QualityKind.RACE_PACE)
+        assertThat(effort.linkedSession?.isStructured).isTrue()
+    }
+
+    @Test
+    fun `formats structured exclusion copy with pluralization`() {
+        assertThat(structuredExclusionText(0)).isNull()
+        assertThat(structuredExclusionText(1)).isEqualTo(
+            "1 treino recente ligado a uma sessão planejada de qualidade ou longão ficou fora da estimativa.",
+        )
+        assertThat(structuredExclusionText(2)).isEqualTo(
+            "2 treinos recentes ligados a sessões planejadas de qualidade ou longão ficaram fora da estimativa.",
+        )
+    }
+
+    @Test
+    fun `formats structured prefill warnings from the linked session`() {
+        assertThat(structuredPrefillWarning(null)).isNull()
+        assertThat(structuredPrefillWarning(CalibrationSessionLink(WorkoutType.EASY))).isNull()
+
+        val quality = structuredPrefillWarning(
+            CalibrationSessionLink(WorkoutType.QUALITY, QualityKind.RACE_PACE),
+        )
+        val long = structuredPrefillWarning(CalibrationSessionLink(WorkoutType.LONG))
+
+        assertThat(quality).contains("treino planejado de qualidade (ritmo de prova)")
+        assertThat(quality).contains("não é um teste contínuo")
+        assertThat(quality).contains("esforço máximo e contínuo de 25 a 35 min")
+        assertThat(long).contains("longão planejado")
+        assertThat(long).contains("não é um teste contínuo")
     }
 
     private fun activity(

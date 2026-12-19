@@ -12,6 +12,7 @@ import com.meucoach.app.ui.common.targetTimeParts
 import com.meucoach.app.ui.common.targetTimeUnitFor
 import com.meucoach.core.data.repository.ActivityRepository
 import com.meucoach.core.data.repository.ProfileRepository
+import com.meucoach.core.data.repository.TrainingPlanRepository
 import com.meucoach.core.data.start.StartToRunStore
 import com.meucoach.core.domain.calibration.CalibrationCalculator
 import com.meucoach.core.domain.calibration.CalibrationCandidate
@@ -62,12 +63,20 @@ data class CalibrationUiState(
     /** Recent efforts kept out of the estimate for having UNKNOWN modality (R-MOD-01). */
     val excludedUnknownEfforts: Int
         get() = trainingEfforts.count { it.modality == ActivityModality.UNKNOWN }
+
+    /** Recent outdoor efforts kept out of Tier B for being linked to QUALITY/LONG sessions. */
+    val excludedStructuredEfforts: Int
+        get() = trainingEfforts.count {
+            it.modality == ActivityModality.OUTDOOR && it.linkedSession?.isStructured == true
+        }
 }
 
 @HiltViewModel
+@Suppress("LongParameterList") // 8 deps + the read-only plan link lookup (T-27/F-03).
 class CalibrationViewModel @Inject constructor(
     private val profileRepository: ProfileRepository,
     private val activityRepository: ActivityRepository,
+    private val plans: TrainingPlanRepository,
     private val timeProvider: TimeProvider,
     private val evaluateReplan: EvaluateReplan,
     private val planEvaluationStore: ProfilePlanEvaluationStore,
@@ -84,10 +93,21 @@ class CalibrationViewModel @Inject constructor(
             val summaries = activityRepository.listActivitySummaries()
             val zone = timeProvider.zoneId.value
             val today = timeProvider.currentDate()
-            val efforts = recentEffortActivities(summaries, zone, today).toCalibrationEfforts(zone)
+            val recent = recentEffortActivities(summaries, zone, today)
+            val linkedSessions = plans.getLinkedSessionsByActivityId(
+                (recent.map { it.id } + listOfNotNull(activityId)).distinct(),
+            )
+            val efforts = recent.toCalibrationEfforts(zone, linkedSessions)
             val candidate = activityId
                 ?.let { activityRepository.openActivity(it) }
-                ?.let { CalibrationCandidateDetector.detect(it.imported, it.localDate, today) }
+                ?.let { stored ->
+                    CalibrationCandidateDetector.detect(
+                        activity = stored.imported,
+                        date = stored.localDate,
+                        today = today,
+                        linkedSession = linkedSessions[stored.id]?.toCalibrationLink(),
+                    )
+                }
             _uiState.value = _uiState.value.copy(
                 isLoading = false,
                 profile = profile,

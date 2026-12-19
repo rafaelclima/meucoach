@@ -22,14 +22,20 @@ import com.meucoach.core.data.repository.CheckInRepository
 import com.meucoach.core.data.repository.DailyMetricsRepository
 import com.meucoach.core.data.repository.ProfileRepository
 import com.meucoach.core.data.repository.RaceEventRepository
+import com.meucoach.core.data.repository.SaveActivityResult
 import com.meucoach.core.data.repository.SessionExecutionRepository
 import com.meucoach.core.data.repository.TrainingPlanRepository
 import com.meucoach.core.data.start.StartToRunStore
 import com.meucoach.core.domain.calibration.CalibrationTier
+import com.meucoach.core.domain.prescription.PlannedSession
+import com.meucoach.core.domain.prescription.QualityKind
+import com.meucoach.core.domain.prescription.SessionStatus
+import com.meucoach.core.domain.prescription.WorkoutType
 import com.meucoach.core.model.ActivityModality
 import com.meucoach.core.model.ActivitySample
 import com.meucoach.core.model.ActivitySource
 import com.meucoach.core.model.AthleteProfile
+import com.meucoach.core.model.CompletionEvidence
 import com.meucoach.core.model.ImportedActivity
 import com.meucoach.core.model.ModalitySource
 import com.meucoach.core.model.Pace
@@ -369,6 +375,226 @@ class CalibrationViewModelTest {
     }
 
     @Test
+    fun `linked structured efforts are excluded from the training estimate`(): Unit = runBlocking {
+        val timeProvider = FakeTimeProvider(
+            Instant.parse("2026-12-19T12:00:00Z"),
+            ZoneOffset.UTC,
+        )
+        profiles.saveProfile(profile())
+        val interval = saveSustained(
+            start = Instant.parse("2026-12-01T10:00:00Z"),
+            distanceM = 4_793.0,
+            durationSec = 1_800,
+            heartRate = 164,
+        )
+        val long = saveSustained(
+            start = Instant.parse("2026-12-06T10:00:00Z"),
+            distanceM = 4_550.0,
+            durationSec = 1_802,
+            heartRate = 163,
+        )
+        saveSustained(
+            start = Instant.parse("2026-12-08T10:00:00Z"),
+            distanceM = 4_400.0,
+            durationSec = 1_800,
+            heartRate = 168,
+        )
+        saveSustained(
+            start = Instant.parse("2026-12-04T10:00:00Z"),
+            distanceM = 3_950.0,
+            durationSec = 1_800,
+            heartRate = 150,
+        )
+        val weekStart = LocalDate.of(2026, 11, 30)
+        plans.saveWeek(
+            replanPlan(
+                weekStart = weekStart,
+                createdOn = weekStart,
+                sessions = listOf(
+                    linkedSession(
+                        date = LocalDate.of(2026, 12, 1),
+                        activityId = interval,
+                        type = WorkoutType.QUALITY,
+                        qualityKind = QualityKind.RACE_PACE,
+                    ),
+                    linkedSession(
+                        date = LocalDate.of(2026, 12, 6),
+                        activityId = long,
+                        type = WorkoutType.LONG,
+                    ),
+                ),
+            ),
+        )
+
+        val viewModel = viewModel(timeProvider = timeProvider)
+        val loaded = viewModel.uiState.first { !it.isLoading }
+        assertThat(loaded.excludedStructuredEfforts).isEqualTo(2)
+        viewModel.estimateFromTraining()
+
+        val result = viewModel.uiState.value.result
+        assertThat(result?.tier).isEqualTo(CalibrationTier.B)
+        assertThat(result?.thresholdPace?.secondsPerKm).isEqualTo(409)
+        assertThat(result?.lthr).isEqualTo(168)
+        assertThat(result?.vdot).isNotNull
+        assertThat(result?.excludedStructuredEfforts).isEqualTo(2)
+    }
+
+    @Test
+    fun `structured-only history keeps tier B without threshold numbers`(): Unit = runBlocking {
+        val timeProvider = FakeTimeProvider(
+            Instant.parse("2026-12-19T12:00:00Z"),
+            ZoneOffset.UTC,
+        )
+        profiles.saveProfile(profile())
+        val quality = saveSustained(
+            start = Instant.parse("2026-12-01T10:00:00Z"),
+            distanceM = 4_793.0,
+            durationSec = 1_800,
+            heartRate = 164,
+        )
+        val long = saveSustained(
+            start = Instant.parse("2026-12-06T10:00:00Z"),
+            distanceM = 4_550.0,
+            durationSec = 1_802,
+            heartRate = 163,
+        )
+        val quality2 = saveSustained(
+            start = Instant.parse("2026-12-08T10:00:00Z"),
+            distanceM = 4_400.0,
+            durationSec = 1_800,
+            heartRate = 168,
+        )
+        val weekStart = LocalDate.of(2026, 11, 30)
+        plans.saveWeek(
+            replanPlan(
+                weekStart = weekStart,
+                createdOn = weekStart,
+                sessions = listOf(
+                    linkedSession(
+                        date = LocalDate.of(2026, 12, 1),
+                        activityId = quality,
+                        type = WorkoutType.QUALITY,
+                        qualityKind = QualityKind.RACE_PACE,
+                    ),
+                    linkedSession(
+                        date = LocalDate.of(2026, 12, 6),
+                        activityId = long,
+                        type = WorkoutType.LONG,
+                    ),
+                    linkedSession(
+                        date = LocalDate.of(2026, 12, 8),
+                        activityId = quality2,
+                        type = WorkoutType.QUALITY,
+                        qualityKind = QualityKind.INTERVALS,
+                    ),
+                ),
+            ),
+        )
+
+        val viewModel = viewModel(timeProvider = timeProvider)
+        viewModel.uiState.first { !it.isLoading }
+        viewModel.estimateFromTraining()
+
+        val result = viewModel.uiState.value.result
+        assertThat(result?.tier).isEqualTo(CalibrationTier.B)
+        assertThat(result?.vdot).isNull()
+        assertThat(result?.lthr).isNull()
+        assertThat(result?.thresholdPace).isNull()
+        assertThat(result?.excludedStructuredEfforts).isEqualTo(3)
+        assertThat(result?.warnings)
+            .contains(com.meucoach.core.domain.calibration.CalibrationWarning.NO_SUSTAINED_EFFORT)
+    }
+
+    @Test
+    fun `steady outdoor run is accepted (with user confirmation)`(): Unit = runBlocking {
+        val timeProvider = FakeTimeProvider(
+            Instant.parse("2026-12-19T12:00:00Z"),
+            ZoneOffset.UTC,
+        )
+        profiles.saveProfile(profile())
+        saveSustained(
+            start = Instant.parse("2026-12-16T10:00:00Z"),
+            distanceM = 5_600.0,
+            durationSec = 1_680,
+            heartRate = 174,
+        )
+        saveSustained(
+            start = Instant.parse("2026-12-13T10:00:00Z"),
+            distanceM = 6_000.0,
+            durationSec = 1_920,
+            heartRate = 168,
+        )
+        saveSustained(
+            start = Instant.parse("2026-12-09T10:00:00Z"),
+            distanceM = 9_000.0,
+            durationSec = 3_600,
+            heartRate = 150,
+        )
+
+        val viewModel = viewModel(timeProvider = timeProvider)
+        viewModel.uiState.first { !it.isLoading }
+        viewModel.estimateFromTraining()
+
+        val result = viewModel.uiState.value.result
+        assertThat(result?.tier).isEqualTo(CalibrationTier.B)
+        assertThat(result?.thresholdPace?.secondsPerKm).isEqualTo(300)
+        assertThat(result?.lthr).isEqualTo(174)
+        assertThat(result?.excludedStructuredEfforts).isEqualTo(0)
+
+        val beforeConfirmation = profiles.getProfile()
+        assertThat(beforeConfirmation?.lactateThresholdHeartRate).isNull()
+        assertThat(beforeConfirmation?.thresholdPace).isNull()
+        assertThat(beforeConfirmation?.vdot).isNull()
+
+        viewModel.save()
+        withTimeout(5_000) { viewModel.uiState.first { it.isSaved } }
+
+        val saved = profiles.getProfile()
+        assertThat(saved?.lactateThresholdHeartRate).isEqualTo(174)
+        assertThat(saved?.thresholdPace?.secondsPerKm).isEqualTo(300)
+        assertThat(saved?.vdot).isNotNull
+    }
+
+    @Test
+    fun `prefilled structured run is flagged and not saved before explicit action`(): Unit = runBlocking {
+        val timeProvider = FakeTimeProvider(
+            Instant.parse("2026-12-19T12:00:00Z"),
+            ZoneOffset.UTC,
+        )
+        profiles.saveProfile(profile())
+        val runId = saveSustained(
+            start = Instant.parse("2026-12-16T10:00:00Z"),
+            distanceM = 4_793.0,
+            durationSec = 1_800,
+            heartRate = 164,
+        )
+        val planned = PlannedSession(
+            date = LocalDate.of(2026, 12, 16),
+            type = WorkoutType.QUALITY,
+            title = "Pace de prova 5K",
+            durationMin = 30,
+            rationale = "Sintético.",
+            ruleIds = listOf("R-PER-03"),
+            evidenceIds = listOf("EV-DANIELS-2014"),
+            status = SessionStatus.DONE,
+            completionEvidence = CompletionEvidence.ACTIVITY,
+            activityId = runId,
+            qualityKind = QualityKind.RACE_PACE,
+        )
+        val weekStart = LocalDate.of(2026, 12, 14)
+        plans.saveWeek(replanPlan(weekStart = weekStart, createdOn = weekStart, sessions = listOf(planned)))
+
+        val viewModel = viewModel(activityId = runId, timeProvider = timeProvider)
+        val state = viewModel.uiState.first { !it.isLoading }
+
+        assertThat(state.prefilledFrom?.linkedSession?.type).isEqualTo(WorkoutType.QUALITY)
+        assertThat(state.prefilledFrom?.linkedSession?.qualityKind).isEqualTo(QualityKind.RACE_PACE)
+        assertThat(state.result).isNull()
+        assertThat(profiles.getProfile()?.lactateThresholdHeartRate).isNull()
+        assertThat(profiles.getProfile()?.thresholdPace).isNull()
+    }
+
+    @Test
     fun `does not prefill from a treadmill effort`(): Unit = runBlocking {
         profiles.saveProfile(profile())
         activities.saveImportedActivity(
@@ -382,6 +608,49 @@ class CalibrationViewModelTest {
         assertThat(state.prefilledFrom).isNull()
         assertThat(state.form.averageHeartRate).isEmpty()
     }
+
+    private suspend fun saveSustained(start: Instant, distanceM: Double, durationSec: Int, heartRate: Int): String {
+        val saved = activities.saveImportedActivity(
+            ImportedActivity(
+                source = ActivitySource.TCX,
+                sport = Sport.RUNNING,
+                startTime = start,
+                durationSec = durationSec,
+                distanceM = distanceM,
+                averageHeartRate = heartRate,
+                averagePace = Pace.fromSecondsPerKm((durationSec / (distanceM / 1_000.0)).toInt()),
+                modality = ActivityModality.OUTDOOR,
+                modalitySource = ModalitySource.PARSER,
+                samples = (0..59).map { index ->
+                    ActivitySample(
+                        offsetSec = index * 30,
+                        heartRate = heartRate + (if (index % 3 == 0) 1 else 0),
+                    )
+                },
+            ),
+            "sha-${start.toEpochMilli()}",
+        )
+        return (saved as SaveActivityResult.Saved).id
+    }
+
+    private fun linkedSession(
+        date: LocalDate,
+        activityId: String,
+        type: WorkoutType,
+        qualityKind: QualityKind? = null,
+    ) = PlannedSession(
+        date = date,
+        type = type,
+        title = if (type == WorkoutType.QUALITY) "Pace de prova 5K" else "Longão",
+        durationMin = 30,
+        rationale = "Sintético.",
+        ruleIds = listOf("R-ZONE-01"),
+        evidenceIds = listOf("EV-SEILER-2010"),
+        status = SessionStatus.DONE,
+        completionEvidence = CompletionEvidence.ACTIVITY,
+        activityId = activityId,
+        qualityKind = qualityKind,
+    )
 
     private fun viewModel(
         activityId: String? = null,
@@ -405,6 +674,7 @@ class CalibrationViewModelTest {
         return CalibrationViewModel(
             profileRepository = profiles,
             activityRepository = activities,
+            plans = plans,
             timeProvider = timeProvider,
             evaluateReplan = EvaluateReplan(contexts, plans),
             planEvaluationStore = planEvaluationStore,

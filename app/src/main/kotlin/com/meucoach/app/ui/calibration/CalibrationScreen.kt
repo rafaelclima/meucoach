@@ -208,6 +208,14 @@ internal fun CalibrationContent(
                                 color = colors.textTertiary,
                             )
                         }
+                        structuredExclusionText(state.excludedStructuredEfforts)?.let { exclusion ->
+                            Text(
+                                text = exclusion,
+                                style = McTextStyles.caption,
+                                color = colors.textTertiary,
+                                modifier = Modifier.testTag("calibration-structured-exclusions"),
+                            )
+                        }
                     }
                 }
                 state.prefilledFrom?.let { candidate ->
@@ -221,6 +229,15 @@ internal fun CalibrationContent(
                                 style = MaterialTheme.typography.titleMedium,
                                 color = colors.textPrimary,
                             )
+                            structuredPrefillWarning(candidate.linkedSession)?.let { warning ->
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text(
+                                    text = warning,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = colors.warning,
+                                    modifier = Modifier.testTag("calibration-prefill-structured"),
+                                )
+                            }
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
                                 text = "Preenchido com a corrida de " +
@@ -385,6 +402,15 @@ private fun CalibrationResultCard(result: CalibrationResult) {
                 color = colors.textTertiary,
             )
         }
+        structuredExclusionText(result.excludedStructuredEfforts)?.let { exclusion ->
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = exclusion,
+                style = McTextStyles.caption,
+                color = colors.textTertiary,
+                modifier = Modifier.testTag("calibration-result-structured-exclusions"),
+            )
+        }
         Spacer(modifier = Modifier.height(16.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             McStat(
@@ -519,7 +545,8 @@ private fun warningLabel(warning: CalibrationWarning): String = when (warning) {
         "A performance está fora da faixa válida (1–100 km, 8–180 min)."
 
     CalibrationWarning.NO_SUSTAINED_EFFORT ->
-        "Nenhum treino recente de 20–35 min com FC pôde estimar o limite; faça um teste de 30 min."
+        "Nenhum treino contínuo recente de 20–35 min com FC pôde estimar o limite; " +
+            "treinos planejados de qualidade ou longão ficam fora. Faça um teste de 30 min."
 
     CalibrationWarning.EFFORT_PACE_OUT_OF_RANGE ->
         "O treino sustentado tem ritmo fora da faixa válida; nada foi estimado."

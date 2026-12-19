@@ -1,6 +1,6 @@
 # TESTING.md — MeuCoach
 
-**Versão:** 1.53 · **Data:** 19/12/2026 · T-26/F-02: evidência atualizada para 4.665 `@Test` no escopo canônico (`core:domain` 1.788) e validação da semana da prova (ADR 0088). **Versão anterior:** 1.52 · **Data:** 17/12/2026 · T-11: evidência consolidada refeita (4.590 `@Test` JVM no escopo canônico + 2 instrumentados) e checagem automática de versão/contagem/links em CI (`tools/check_docs.py`). **Versão anterior:** 1.51 · **Data:** 16/12/2026 · UX-HOJE-21 move o override de esteira do card de clima para um switch explícito no card “Treino de hoje”, com novos testes de UI e goldens; sem mudança de domínio, schema ou motor.
+**Versão:** 1.54 · **Data:** 19/12/2026 · T-27/F-03: evidência atualizada para 4.682 `@Test` no escopo canônico (`app` 2.390, `core:domain` 1.795, `core:data` 346) e teste de regressão da calibração Tier B (sessões planejadas `QUALITY`/`LONG` ligadas ficam fora do esforço sustentado e são sinalizadas no pré-preenchimento). **Versão anterior:** 1.53 · **Data:** 19/12/2026 · T-26/F-02: evidência atualizada para 4.665 `@Test` no escopo canônico (`core:domain` 1.788) e validação da semana da prova (ADR 0088). **Versão anterior:** 1.52 · **Data:** 17/12/2026 · T-11: evidência consolidada refeita (4.590 `@Test` JVM no escopo canônico + 2 instrumentados) e checagem automática de versão/contagem/links em CI (`tools/check_docs.py`). **Versão anterior:** 1.51 · **Data:** 16/12/2026 · UX-HOJE-21 move o override de esteira do card de clima para um switch explícito no card “Treino de hoje”, com novos testes de UI e goldens; sem mudança de domínio, schema ou motor.
 
 ## 1. Princípios
 
@@ -42,7 +42,7 @@ A suíte é majoritariamente Robolectric + Room em memória, e o Room executa qu
 - **Polls residuais aceitos, cada um com sinal não observável em Flow**: contadores de fake API (`api.calls`, `freeAnswerCalls`), `dao.getAll()` após revoke, arquivo em disco (`photoFile.exists()`), notificações no Robolectric shadow, `SharedPreferences.apply()` do `CoachNewRunStore` (a escrita em disco é assíncrona por desenho) e os helpers `awaitValue/awaitUntil` do `CoachSourceReactivityTest` (listas-snapshot, não flows). Ao adicionar um novo, comente o porquê no ponto de uso.
 - Inventário na T-07: `delay(` em `app/src/test` caiu de 43 ocorrências para 13, todas nas categorias acima; `Thread.sleep` direto em telas caiu de 4 para 0 (a captura estável amostra quadros até a pintura parar, sem dormir antes).
 
-- **Evidência atual (19/12/2026, T-26):** 4.665 testes `@Test` no escopo canônico (`app/src/test` 2.381, `core:domain` 1.788, `core:data` 345, `core:model` 70, `core:coach-contract` 14, proxy 67) + 2 instrumentados em `app/src/androidTest`. (Era 4.590 na T-11; +2 da T-12, +1 da T-13, +2 do teste de arquitetura da T-17, +22 do fuzz de parsers, +24 do adversarial/GPX da T-18, +5 das properties da T-19, +2 da T-24, +2 da T-25 e +15 da T-26 — o gate `tools/check_docs.py` pega a defasagem.) Gates verdes à época: `check`, Roborazzi completo (181/181, 3×), proxy 67/67, managed device 2/2. Os totais de 05/12 acima (3.953/3.957) são históricos e não devem ser citados como atuais; `tools/check_docs.py` no CI exige que o total vigente esteja neste documento.
+- **Evidência atual (19/12/2026, T-27):** 4.682 testes `@Test` no escopo canônico (`app/src/test` 2.390, `core:domain` 1.795, `core:data` 346, `core:model` 70, `core:coach-contract` 14, proxy 67) + 2 instrumentados em `app/src/androidTest`. (Era 4.590 na T-11; +2 da T-12, +1 da T-13, +2 do teste de arquitetura da T-17, +22 do fuzz de parsers, +24 do adversarial/GPX da T-18, +5 das properties da T-19, +2 da T-24, +2 da T-25, +15 da T-26 e +17 da T-27 — o gate `tools/check_docs.py` pega a defasagem.) Gates verdes à época: `check`, Roborazzi completo (181/181, 3×), proxy 67/67, managed device 2/2. Os totais de 05/12 acima (3.953/3.957) são históricos e não devem ser citados como atuais; `tools/check_docs.py` no CI exige que o total vigente esteja neste documento.
 
 ## 3. Estrutura de testes
 
@@ -168,10 +168,10 @@ Evidência atual (26/11/2026, após D3–D6, Fatias 1–7 e correção de 200%):
 
 ## 5.4 Testes de calibração e zonas
 
-- `CalibrationCalculatorTest`: VDOT, pace de limiar, tier A/B/C, LTHR, performance antiga/inválida, aviso de maxHR.
-- `CalibrationFormTest`: distância, tempos `mm:ss`/`h:mm:ss`, data estrita, FC e contagem de esforços recentes.
-- `CalibrationViewModelTest`: carregamento, cálculo, invalidação ao editar e salvamento no perfil.
-- `CalibrationScreenTest`: formulário, resultado, ausência de métricas, erros e ação de salvar.
+- `CalibrationCalculatorTest`: VDOT, pace de limiar, tier A/B/C, LTHR, performance antiga/inválida, aviso de maxHR; Tier B exclui esforço ligado a sessão planejada `QUALITY`/`LONG` (T-27/F-03), mantém o contínuo outdoor e as exclusões por modalidade, sem filtrar por variabilidade de pace.
+- `CalibrationFormTest`: distância, tempos `mm:ss`/`h:mm:ss`, data estrita, FC e contagem de esforços recentes; mapeia o vínculo da sessão planejada para o esforço e formata copy de exclusão/alerta de sessão estruturada.
+- `CalibrationViewModelTest`: carregamento, cálculo, invalidação ao editar e salvamento no perfil; integração Room do vínculo (sessões `QUALITY`/`LONG` fora da estimativa, contagem visível, histórico só estruturado sem números), corrida contínua aceita e gravação só após confirmação explícita, pré-preenchimento estruturado sinalizado sem salvar.
+- `CalibrationScreenTest`: formulário, resultado, ausência de métricas, erros e ação de salvar; alerta de candidato estruturado com a confirmação de TT contínuo e contagens de exclusão por modalidade e por sessão estruturada.
 - `HrZoneDistributionCalculatorTest`: alocação por zona, ordenação, intervalos sem FC e LTHR inválido.
 - `TrainingLoadEngineTest`: TRIMP vs rTSS, CTL/ATL/TSB, ACWR, monotonia, janela, dias ausentes e burn-in de 180 dias (histórico anterior à janela alimenta as EMAs; sem histórico, a série começa em zero; aquecimento não entra em cobertura nem em `lastActivityAt`).
 - `LoadEngineGoldenTest`: cenário `G-LOAD-02` de 28 dias.
@@ -616,7 +616,7 @@ Goldens de C3-07: **nenhum golden novo**. A recuperação só aparece quando exi
 
 Gráficos síncronos (12/11/2026): `McLineChart`/`McBarChart` montam um `CartesianChartModel` com `LineCartesianLayerModel.build`/`ColumnCartesianLayerModel.build` e passam `model` ao `CartesianChartHost`. O Vico renderiza esse caminho de forma síncrona; o antigo `CartesianChartModelProducer` aplicava o modelo em outro dispatcher e o Roborazzi podia capturar eixos sem série (`health-charts-dark`, `health-recovery-dark`). O componente não expõe mais `mc-chart-loading`: `mc-chart-ready` está presente desde a primeira composição. `ChartRenderTest` compõe linha e barra com uma cor exclusiva e exige pixels dessa cor após `waitForIdle`, travando a regressão.
 
-Goldens de calibração: `calibration-{dark,light}` cobrem a tela com a ação “Estimar pelos meus treinos” e o resultado Tier A; `calibration-tier-b-{dark,light}` rolam até o resultado Tier B e capturam o rótulo de estimativa, a copy honesta, VDOT/LTHR/ritmo e o salvamento explícito.
+Goldens de calibração: `calibration-{dark,light}` cobrem a tela com a ação “Estimar pelos meus treinos” e o resultado Tier A; `calibration-tier-b-{dark,light}` rolam até o resultado Tier B e capturam o rótulo de estimativa, a copy honesta, VDOT/LTHR/ritmo e o salvamento explícito. T-27/F-03: o alerta de candidato estruturado e a contagem de exclusão só aparecem quando há vínculo/sessão estruturada, então esses goldens não mudam; os ramos novos são cobertos por `CalibrationScreenTest`.
 
 `McLineChart`/`McBarChart` expõem `mc-chart-ready` desde a primeira composição; testes de
 screenshot podem esperar pela tag para garantir que o gráfico entrou na árvore. O gate visual

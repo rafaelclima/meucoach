@@ -1,6 +1,7 @@
 # SPORTS_SCIENCE.md — MeuCoach
 
-**Versão:** 1.35 · **Data:** 19/12/2026 · **Modelo:** `engine 1.0.0` · **Evidências:** `evidence 1.2.0`
+**Versão:** 1.36 · **Data:** 19/12/2026 · **Modelo:** `engine 1.0.0` · **Evidências:** `evidence 1.2.0`
+> Revisão 1.36 (19/12/2026, T-27/F-03): calibração Tier B exclui esforços ligados a sessão planejada estruturada (`QUALITY`/`LONG`, `R-CAL-02`): o vínculo `planned_sessions.activityId` (tipo/`qualityKind`) viaja em `CalibrationPerformance`/`CalibrationCandidate`; esforços estruturados ficam fora do candidato sustentado e são contados na tela junto das exclusões por modalidade; sem candidato elegível, Tier B segue sem números. O pré-preenchimento sinaliza candidato ligado a `QUALITY`/`LONG` e mantém a confirmação explícita de TT contínuo; nada grava o perfil sem ação do usuário. Sem filtro por variabilidade de pace, sem mudança de equações, schema, migração ou motor (`weekly-plan-v17`); ADR 0035 §9 emendado.
 > Revisão 1.35 (19/12/2026, T-26/F-02, implementação): o gerador e o replanejador aplicam a regra da revisão 1.33/ADR 0088 — semana civil da prova e corte sem `LONG`, micro-dose escolhida na janela preferencial 7–10 (5K/10K) ou 10–14 (meia/maratona) com fallback nomeado em copy, sem ativação nas 48 h finais, véspera só shakeout `EASY` ≤20 min sem estrutura/qualidade (ou descanso sem agenda) e strides do iniciante fora das 48 h finais; motor `weekly-plan-v17`, sem schema/migração.
 > Revisão 1.34 (19/12/2026, T-25/F-01): taper sem inversão — quando os pisos por sessão (fácil 20 / qualidade 25 / longão 30) excedem o alvo semanal, o motor descarta dias opcionais de volume (`EASY` sem estrutura e `LONG`; nunca o micro-estímulo, a qualidade estrutural nem a recuperação pós-prova) até caber no alvo ou restar 1 estímulo; a copy “semana mínima” só aparece quando o piso do estímulo obrigatório ainda excede o alvo, nomeando esse piso. Fatores 0,55/0,45 e pisos por sessão intactos; ADR 0066 emendado (§7); motor `weekly-plan-v16`.
 > Revisão 1.33 (19/12/2026, T-23/ADR 0088, docs-only): semana da prova com fonte única — sem `LONG` em nenhum dia da semana civil da prova nem dentro do corte (10 dias 5K/10K, 14 dias meia/maratona); 1 micro-dose ≤25 min como última sessão intensa, preferencialmente 7–10 dias (5K/10K) ou 10–14 dias (meia/maratona) antes; ativação 24–48 h proibida; na véspera só shakeout `EASY` de até 20 min, sem estrutura/qualidade (decisão do usuário 0 em 19/12/2026). Código do gerador fica para a T-26; ADR 0030 emendado parcialmente.
@@ -93,7 +94,7 @@ Cada regra declara `strength` (`STRONG`, `MODERATE`, `LIMITED`) e as evidências
 | Tier | Condição | Método | Confiança |
 |---|---|---|---|
 | **A** | Prova ou TT ≤ 8 semanas | VDOT pela performance; LTHR pela FC média do esforço de 30 min | Alta |
-| **B** | ≥ 3 treinos **na rua** (`OUTDOOR`) com FC + pace, sem prova recente | Pace de limiar pelo melhor esforço sustentado de 20–35 min com FC; VDOT derivado (a 88%); LTHR só na janela 25–35 min | Média; confirmação com teste de 30 min |
+| **B** | ≥ 3 treinos **na rua** (`OUTDOOR`) com FC + pace, sem prova recente | Pace de limiar pelo melhor esforço sustentado de 20–35 min com FC, excluindo esforços ligados a sessão planejada estruturada (`QUALITY`/`LONG`); VDOT derivado (a 88%); LTHR só na janela 25–35 min | Média; confirmação com teste de 30 min |
 | **C** | Iniciante ou < 3 treinos | 2 semanas de base + teste de 30 min guiado | Baixa → Alta após teste |
 
 **TT de 30 min (protocolo):** 10 min de aquecimento fácil + 30 min em esforço forte e constante (não sprint) + 10 min de desaquecimento. LTHR = FC média do esforço (ou dos últimos 20 min). Pace de limiar = pace médio do esforço (ou dos últimos 20 min). Não fazer se doente, lesionado ou com sono < 6 h.
@@ -114,8 +115,14 @@ Cada regra declara `strength` (`STRONG`, `MODERATE`, `LIMITED`) e as evidências
   média e confirmação explícita no salvamento. Só esforços com modalidade
   `OUTDOOR` contam (`R-MOD-01`/`R-CAL-02`, ADR 0085 F4.2): esteira e
   `UNKNOWN` não estimam pace de limiar nem LTHR na v1, e a tela de calibração
-  informa quantos esforços ficaram fora por modalidade. A regressão pace×FC com
-  remoção de outliers fica para uma evolução com seleção de treinos por tipo.
+  informa quantos esforços ficaram fora por modalidade. Esforços ligados a
+  sessão planejada estruturada (`QUALITY` ou `LONG`, via
+  `planned_sessions.activityId`) também ficam fora do candidato sustentado
+  (T-27/F-03): a média de uma sessão intervalada ou de um longão não é esforço
+  contínuo validado; a tela informa quantos ficaram fora por esse motivo. O
+  filtro é pelo vínculo, nunca por variabilidade de pace como critério único.
+  A regressão pace×FC com remoção de outliers fica para uma evolução com
+  seleção de treinos por tipo.
 - LTHR = FC média de um esforço de 25–35 min (TT de 30 min ou prova curta); fora
   dessa janela não há LTHR estimada.
 - O LTHR pode ser informado manualmente no perfil (100–230 bpm, acima da FC de
@@ -128,7 +135,11 @@ Cada regra declara `strength` (`STRONG`, `MODERATE`, `LIMITED`) e as evidências
   nenhuma pausa > 2 min.
   Mesmo assim o app exige confirmação explícita de que foi um esforço máximo e
   contínuo; nada é salvo automaticamente. Longões, treinos leves, intervalados e
-  arquivos com perda de sinal continuam sendo apenas atividades.
+  arquivos com perda de sinal continuam sendo apenas atividades. Se a corrida
+  pré-preenchida estiver ligada a uma sessão planejada estruturada
+  (`QUALITY`/`LONG`), a tela sinaliza o vínculo ao lado da mesma confirmação de
+  TT contínuo (T-27/F-03); o salvamento continua exigindo ação explícita do
+  usuário.
 - Se não houver performance válida, o motor não inventa VDOT: usa zonas de FC e RPE até o teste.
 - Performance é "recente" por 8 semanas (56 dias). Depois disso, voltar para Tier B/C.
 - Recalibrar a cada 6–8 semanas, após prova ou mudança relevante de volume.
@@ -704,7 +715,7 @@ A UI mostra um resumo no card e o detalhe em "Por que este treino?". O bottom sh
 | ID | Regra | Evidências | Força |
 |---|---|---|---|
 | `R-CAL-01` | Prova/TT ≤ 8 semanas define VDOT e LTHR (Tier A) | DANIELS, FRIEL | STRONG |
-| `R-CAL-02` | Sem prova, ≥ 3 treinos com FC+pace permitem Tier B; senão Tier C. Tier B estima pace de limiar pelo melhor esforço sustentado de 20–35 min (VDOT derivado a 88%; LTHR só na janela 25–35 min), com confiança média e confirmação explícita. Só esforços com modalidade **OUTDOOR** contam: esteira e `UNKNOWN` ficam fora da calibração de pace de rua e da LTHR estimada na v1 (`R-MOD-01`); a tela informa quantos esforços foram excluídos por modalidade. LTHR informado manualmente no perfil permanece | DANIELS, FRIEL; ADR 0085 (`R-MOD-01`) | LIMITED |
+| `R-CAL-02` | Sem prova, ≥ 3 treinos com FC+pace permitem Tier B; senão Tier C. Tier B estima pace de limiar pelo melhor esforço sustentado de 20–35 min (VDOT derivado a 88%; LTHR só na janela 25–35 min), com confiança média e confirmação explícita. Só esforços com modalidade **OUTDOOR** contam: esteira e `UNKNOWN` ficam fora da calibração de pace de rua e da LTHR estimada na v1 (`R-MOD-01`); a tela informa quantos esforços foram excluídos por modalidade. Esforços ligados a sessão planejada estruturada (`QUALITY`/`LONG`, `planned_sessions.activityId`) também ficam fora do candidato sustentado e são contados na tela; pré-preenchimento de corrida ligada a `QUALITY`/`LONG` é sinalizado e exige a confirmação explícita de TT contínuo (T-27/F-03). Sem candidato elegível, Tier B segue sem números. LTHR informado manualmente no perfil permanece | DANIELS, FRIEL; ADR 0085 (`R-MOD-01`); ADR 0035 §9 | LIMITED |
 | `R-CAL-03` | Nunca estimar FC máxima por 220−idade | FRIEL, BUCHHEIT | STRONG |
 | `R-START-01` | Fase Começo: 3×/semana, 15–35 min, caminhada-corrida, esforço conversável; sem qualidade/longão/strides; 10–12 semanas (+ semana 0 opcional fora da conta); repete se <2/3; avança só por adesão, nunca por volume/elapsed | ACSM-2018, RELPH-2023, OOMS-2013, BOK-2022; ADR 0087 (exceção escopada ao §3) | LIMITED — exceção explícita só para duração easy |
 | `R-START-02` | Dor ≥3/10, alteração da passada ou piora no dia seguinte: parar/reduzir; não correr por cima | Consenso; `R-SAFE-01`/§9.2 | STRONG (segurança) |

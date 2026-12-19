@@ -5,6 +5,10 @@ import com.meucoach.app.ui.common.TargetTimeParts
 import com.meucoach.app.ui.common.TargetTimeUnit
 import com.meucoach.app.ui.common.totalSeconds
 import com.meucoach.core.domain.calibration.CalibrationPerformance
+import com.meucoach.core.domain.calibration.CalibrationSessionLink
+import com.meucoach.core.domain.prescription.PlannedSession
+import com.meucoach.core.domain.prescription.QualityKind
+import com.meucoach.core.domain.prescription.WorkoutType
 import com.meucoach.core.model.ActivitySummary
 import java.time.LocalDate
 import java.time.ZoneId
@@ -126,8 +130,14 @@ fun recentEffortCount(activities: List<ActivitySummary>, zoneId: ZoneId, today: 
  * defaulted to zero. The declared modality travels with each effort: the
  * domain calculator keeps non-outdoor efforts out of Tier B (R-MOD-01) and
  * reports how many were excluded, so the counts never diverge from the list.
+ * The linked planned session also travels (when the caller loaded it) so the
+ * calculator excludes structured `QUALITY`/`LONG` sessions from Tier B and the
+ * screen can explain the exclusions.
  */
-fun List<ActivitySummary>.toCalibrationEfforts(zoneId: ZoneId): List<CalibrationPerformance> = mapNotNull { activity ->
+fun List<ActivitySummary>.toCalibrationEfforts(
+    zoneId: ZoneId,
+    linkedSessions: Map<String, PlannedSession> = emptyMap(),
+): List<CalibrationPerformance> = mapNotNull { activity ->
     val distanceM = activity.distance.meters
     if (distanceM <= 0.0) {
         null
@@ -138,7 +148,50 @@ fun List<ActivitySummary>.toCalibrationEfforts(zoneId: ZoneId): List<Calibration
             date = activity.startTime.atZone(zoneId).toLocalDate(),
             averageHeartRate = activity.averageHeartRate,
             modality = activity.modality,
+            linkedSession = linkedSessions[activity.id]?.toCalibrationLink(),
         )
+    }
+}
+
+/** Plan identity of a linked session; only type and quality kind matter to calibration. */
+fun PlannedSession.toCalibrationLink(): CalibrationSessionLink =
+    CalibrationSessionLink(type = type, qualityKind = qualityKind)
+
+/**
+ * Sentence warning that a pre-filled candidate came from a structured planned
+ * session (`QUALITY`/`LONG`); null for unlinked or easy runs. The screen keeps
+ * the explicit continuous time-trial confirmation next to it either way.
+ */
+fun structuredPrefillWarning(link: CalibrationSessionLink?): String? {
+    if (link == null || !link.isStructured) return null
+    val planned = when (link.type) {
+        WorkoutType.QUALITY -> when (link.qualityKind) {
+            QualityKind.STRIDES_ONLY -> "treino planejado de qualidade (acelerações)"
+            QualityKind.CONTINUOUS -> "treino planejado de qualidade (ritmo contínuo)"
+            QualityKind.INTERVALS -> "treino planejado de qualidade (intervalado)"
+            QualityKind.FARTLEK -> "treino planejado de qualidade (fartlek)"
+            QualityKind.HILLS -> "treino planejado de qualidade (subidas)"
+            QualityKind.RACE_PACE -> "treino planejado de qualidade (ritmo de prova)"
+            null -> "treino planejado de qualidade"
+        }
+
+        WorkoutType.LONG -> "longão planejado"
+
+        else -> return null
+    }
+    return "Esta corrida está ligada a um $planned — não é um teste contínuo. " +
+        "Só use se foi um esforço máximo e contínuo de 25 a 35 min."
+}
+
+/** Sentence telling how many recent efforts stayed out of the estimate for being a linked structured session. */
+fun structuredExclusionText(structured: Int): String? {
+    require(structured >= 0) { "Excluded structured effort count must not be negative" }
+    if (structured == 0) return null
+    return if (structured == 1) {
+        "1 treino recente ligado a uma sessão planejada de qualidade ou longão ficou fora da estimativa."
+    } else {
+        "$structured treinos recentes ligados a sessões planejadas de qualidade ou longão " +
+            "ficaram fora da estimativa."
     }
 }
 

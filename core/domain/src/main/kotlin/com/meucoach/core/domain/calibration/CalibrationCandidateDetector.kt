@@ -19,6 +19,12 @@ data class CalibrationCandidate(
     val date: LocalDate,
     val averageHeartRate: Int,
     val heartRateCoverage: Double,
+    /**
+     * Planned session linked to the activity, when any (ADR 0035/0085).
+     * `QUALITY`/`LONG` are structured: the screen must signal it and keep the
+     * explicit continuous time-trial confirmation before saving.
+     */
+    val linkedSession: CalibrationSessionLink? = null,
 )
 
 /**
@@ -33,6 +39,9 @@ data class CalibrationCandidate(
  * not offer calibration. Since ADR 0085 (R-MOD-01/R-CAL-02) the modality must
  * be declared OUTDOOR: treadmill and UNKNOWN efforts never pre-fill street
  * calibration, while a user correction to OUTDOOR wins over the file sport.
+ * The planned-session link travels in the candidate so the screen can flag a
+ * structured session (`QUALITY`/`LONG`) and demand the explicit continuous TT
+ * confirmation; the Tier B estimate itself never uses structured efforts.
  */
 object CalibrationCandidateDetector {
     const val MIN_DURATION_SEC = 25 * 60
@@ -46,7 +55,12 @@ object CalibrationCandidateDetector {
     private const val MAX_SAMPLE_GAP_SEC = 120
     private val ELIGIBLE_SPORTS = setOf(Sport.RUNNING, Sport.TREADMILL)
 
-    fun detect(activity: ImportedActivity, date: LocalDate, today: LocalDate): CalibrationCandidate? {
+    fun detect(
+        activity: ImportedActivity,
+        date: LocalDate,
+        today: LocalDate,
+        linkedSession: CalibrationSessionLink? = null,
+    ): CalibrationCandidate? {
         if (activity.sport !in ELIGIBLE_SPORTS) return null
         if (activity.modality != ActivityModality.OUTDOOR) return null
         if (!isRecent(date, today)) return null
@@ -70,6 +84,7 @@ object CalibrationCandidateDetector {
             date = date,
             averageHeartRate = averageHeartRate,
             heartRateCoverage = coverage,
+            linkedSession = linkedSession,
         )
     }
 

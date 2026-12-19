@@ -22,7 +22,11 @@ import com.meucoach.core.designsystem.theme.McTheme
 import com.meucoach.core.domain.calibration.CalibrationCandidate
 import com.meucoach.core.domain.calibration.CalibrationPerformance
 import com.meucoach.core.domain.calibration.CalibrationResult
+import com.meucoach.core.domain.calibration.CalibrationSessionLink
 import com.meucoach.core.domain.calibration.CalibrationTier
+import com.meucoach.core.domain.calibration.CalibrationWarning
+import com.meucoach.core.domain.prescription.QualityKind
+import com.meucoach.core.domain.prescription.WorkoutType
 import com.meucoach.core.model.ActivityModality
 import com.meucoach.core.model.AthleteProfile
 import com.meucoach.core.model.DataConfidence
@@ -116,6 +120,61 @@ class CalibrationScreenTest {
             .performScrollToNode(hasText("Confirme se foi um esforço máximo", substring = true))
         compose.onNodeWithText("Dados da corrida").assertIsDisplayed()
         compose.onNodeWithText("Confirme se foi um esforço máximo", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun `signals a structured prefill candidate and keeps the continuous test confirmation`() {
+        setContent(
+            state = loadedState().copy(
+                prefilledFrom = CalibrationCandidate(
+                    distanceM = 4_793.0,
+                    durationSec = 1_800,
+                    date = java.time.LocalDate.parse("2026-12-01"),
+                    averageHeartRate = 164,
+                    heartRateCoverage = 1.0,
+                    linkedSession = CalibrationSessionLink(
+                        type = WorkoutType.QUALITY,
+                        qualityKind = QualityKind.RACE_PACE,
+                    ),
+                ),
+            ),
+        )
+
+        compose.onNodeWithTag("calibration-list")
+            .performScrollToNode(hasText("treino planejado de qualidade", substring = true))
+        compose.onNodeWithTag("calibration-prefill-structured").assertIsDisplayed()
+        compose.onNodeWithText("treino planejado de qualidade (ritmo de prova)", substring = true)
+            .assertIsDisplayed()
+        compose.onNodeWithText("não é um teste contínuo", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Confirme se foi um esforço máximo e contínuo", substring = true)
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun `reports structured effort exclusions next to modality exclusions`() {
+        setContent(
+            state = loadedState().copy(
+                trainingEfforts = efforts(count = 2) + listOf(
+                    efforts(count = 1).single().copy(
+                        linkedSession = CalibrationSessionLink(
+                            type = WorkoutType.QUALITY,
+                            qualityKind = QualityKind.RACE_PACE,
+                        ),
+                    ),
+                    efforts(count = 1, modality = ActivityModality.TREADMILL).single(),
+                    efforts(count = 1, modality = ActivityModality.UNKNOWN).single(),
+                ),
+            ),
+        )
+
+        compose.onNodeWithTag("calibration-list")
+            .performScrollToNode(hasText("ficaram fora da estimativa", substring = true))
+        compose.onNodeWithText(
+            "1 treino recente ligado a uma sessão planejada de qualidade ou longão ficou fora da estimativa.",
+        ).assertIsDisplayed()
+        compose.onNodeWithText(
+            "2 treinos recentes ficaram fora da estimativa: 1 de esteira e 1 sem modalidade declarada.",
+        ).assertIsDisplayed()
     }
 
     @Test
