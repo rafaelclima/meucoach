@@ -317,3 +317,26 @@ persistidas antes do `SleepNightValidator`, a migração `MIGRATION_28_29`
 de migração dedicado e sem `fallbackToDestructiveMigration`; valores plausíveis
 e as demais métricas ficam intactos. O `SleepNightValidator`, a faixa 180–840,
 o schema lógico e o motor (`weekly-plan-v17`) não mudam.
+
+## 12. Emenda T-32 (19/12/2026) — alinhamento doc×código da prontidão (F-10)
+
+Três divergências silenciosas entre `ReadinessCalculator` e `SPORTS_SCIENCE`
+§7.1/§7.3 foram decididas item a item:
+
+- **Sono >9 h:** o código volta a dar 100 para qualquer duração plausível
+  ≥ 7 h (antes caía para 90 acima de 540 min), porque o §7.1 promete 7–9 h = 100
+  e a penalidade acima de 9 h era uma regra não documentada; o caso sintético
+  de 560 min (9h20) passa a valer 100.
+- **Curva de RHR:** a curva `50 − 10×Δ` (Δ = média 7d − baseline 30d), limitada
+  a 0–100, é mantida — evita recalibrar o score sem evidência nova; o §7.1 agora
+  explicita a fórmula e a saturação em +5 bpm (0), separando o override de
+  segurança de +7 bpm por 2 dias (`R-READY-05`, no mínimo âmbar).
+- **Confiança × cobertura:** `confidenceFor` passa a calcular a cobertura como
+  soma dos pesos das entradas presentes (35/25/25/15) e exige ≥ 80% para Alta
+  (≥ 40% ou 2 entradas para Média); o §7.3 define cobertura — com os pesos
+  atuais, Alta continua exigindo as quatro entradas (100%), mas a regra deixa de
+  ser apenas uma coincidência da contagem de componentes.
+
+Pesos 35/25/25/15, cortes 70/40, schema, motor e goldens não mudam. Testes de
+tabela em `ReadinessCalculatorTest` cobrem sono (incl. 560/600/840 min = 100),
+a curva de RHR (de −7 a +7 bpm) e a matriz de confiança/cobertura.

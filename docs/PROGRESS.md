@@ -1,6 +1,16 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 19/12/2026 (T-31 da reauditoria de ciência e dados: catálogo §13 corrigido contra Crossref/PubMed e checagem offline de metadados)
+**Atualizado:** 19/12/2026 (T-32 da reauditoria de ciência e dados: prontidão alinhada ao §7.1/§7.3 — sono >9 h, curva de RHR e cobertura da confiança)
+
+## Sessão 2026-12-19 — T-32 (reauditoria ciência e dados): prontidão alinhada ao §7.1/§7.3 (F-10)
+
+**Objetivo:** executar a T-32 (F-10, parte prontidão): alinhar doc e código nos três desvios de `ReadinessCalculator` — sono >9 h, curva de RHR e confiança × cobertura ≥80% — com testes de tabela, sem recalibrar pesos 35/25/25/15 nem cortes 70/40.
+
+**Causa:** o código dava 90 ao sono acima de 540 min enquanto o §7.1 promete 7–9 h = 100 (caso sintético de 560 min); a curva de RHR `50−10Δ` satura em Δ=+5 mas o §7.1 só dizia “−5 bpm = melhor; +7 bpm = pior”, sem documentar a fórmula/saturação nem separar o override `R-READY-05` de +7 bpm por 2 dias; `confidenceFor` só contava componentes, sem calcular a cobertura ≥80% prometida no §7.3.
+
+**Concluído:** sono ≥7 h passa a valer 100 em `ReadinessCalculator.sleepScore` (patamar 420..840 min sem queda para 90; 560/600/840 min = 100) — justificativa: o §7.1 promete 7–9 h = 100 e o 90 acima de 9 h era regra não documentada. A curva de RHR foi mantida (`50 − 10×Δ`, clamp 0–100; Δ=−5 → 100, 0 → 50, +5 → 0) — justificativa: não recalibrar score sem evidência nova; o §7.1 agora explicita a fórmula e a saturação em +5 bpm, separando o override de segurança de +7 bpm por 2 dias (`R-READY-05`, âmbar). `confidenceFor` passou a calcular a cobertura como soma dos pesos das entradas presentes (35/25/25/15) e exige ≥80% para Alta (≥40% ou 2 entradas para Média) — justificativa: explicitar o contrato do §7.3; com os pesos atuais, Alta continua exigindo as quatro entradas (100% de cobertura), agora sem depender só da contagem. O §7.3 define cobertura como soma dos pesos presentes. Testes de tabela em `ReadinessCalculatorTest` (+2 `@Test`, tabela de sono ampliada): `sleep score table covers all duration bands including above nine hours` (falhou antes em 560/600/840 = 90; verde com 100), `resting heart rate score table follows the documented linear curve` (Δ de −7 a +7 bpm) e `confidence table requires eighty percent coverage for high confidence` (matriz 100%/85%/75%/65%/60%/50%/35%/25%). Docs: `SPORTS_SCIENCE.md` 1.40 (§7.1/§7.3), ADR 0049 §12, `TESTING.md` 1.57 (4.692 `@Test`, app 2.390/domain 1.804/data 347), backlog T-32 concluído. Pesos 35/25/25/15, cortes 70/40, schema v29, motores `weekly-plan-v17`/`daily-prescription-v12` e goldens intactos; nenhum dado de saúde real usado (560 min sintético).
+
+**Verificação:** `./gradlew :core:domain:test --tests "*Readiness*"` verde (53 testes); `python3 tools/check_docs.py` OK (Room v29, weekly-plan-v17, 4692 @Test, links resolved, 23 evidence DOIs); `./gradlew spotlessCheck -x spotlessMiscCheck` verde; `./gradlew check -x spotlessMiscCheck --no-parallel` verde (2m18s; Kover/detekt/lint/testes do domínio, data e app verdes). O `spotlessMiscCheck` completo só acusa o pré-existente `docs/private/AUDITORIA_CIENCIA_DADOS_2026-12-19.md` com espaços finais (arquivo privado gitignored, não editado). Nenhum dado de saúde real no diff.
 
 ## Sessão 2026-12-19 — T-31 (reauditoria ciência e dados): catálogo de evidências §13 e drift documental (F-08)
 

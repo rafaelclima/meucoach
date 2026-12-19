@@ -239,7 +239,7 @@ registrada na tarefa); `python3 tools/check_docs.py` verde; suíte tocada verde.
 
 ## T-32 — Prontidão: desvios doc×código (F-10, parte prontidão)
 
-**Status:** ⏳ pendente.
+**Status:** ✅ concluída em 19/12/2026 (T-32/F-10) — sono ≥7 h = 100 (incl. 560/600/840 min; removida a queda não documentada para 90 acima de 540); curva de RHR `50−10Δ` mantida e documentada no §7.1 (clamp 0–100, saturação em +5; +7 bpm por 2 dias segue override `R-READY-05`); `confidenceFor` passou a calcular cobertura pela soma dos pesos 35/25/25/15 e exige ≥80% para Alta (≥40% ou 2 entradas para Média), com §7.3 definindo cobertura (com os pesos atuais Alta = 4 entradas = 100%). Testes de tabela em `ReadinessCalculatorTest` (+2 métodos, tabela de sono ampliada): sono 560/600/840 = 100, curva RHR de −7 a +7 bpm e matriz de confiança × cobertura. Pesos 35/25/25/15, cortes 70/40, schema, motores e goldens intactos; `SPORTS_SCIENCE.md` 1.40, ADR 0049 §12, `TESTING.md` 1.57 (4.692 `@Test`). Justificativas por item: sono — o §7.1 promete 7–9 h = 100 e o 90 acima de 9 h era regra não documentada; RHR — curva mantida para não recalibrar score sem evidência, agora com fórmula/saturação explícitas e override de +7 separado; cobertura — o código passou a exigir explicitamente o ≥80% prometido no §7.3 e o doc definiu cobertura como soma dos pesos.
 
 **Quando:** Após P0s · **Quem:** Agent (decisão doc×código por item, registrada) · **Depende de:** T-28
 **Contexto:** três divergências silenciosas em `ReadinessCalculator.kt`: sono >540 min → 90

@@ -1,6 +1,7 @@
 # SPORTS_SCIENCE.md — MeuCoach
 
-**Versão:** 1.39 · **Data:** 19/12/2026 · **Modelo:** `engine 1.0.0` · **Evidências:** `evidence 1.2.1`
+**Versão:** 1.40 · **Data:** 19/12/2026 · **Modelo:** `engine 1.0.0` · **Evidências:** `evidence 1.2.1`
+> Revisão 1.40 (19/12/2026, T-32/F-10): prontidão alinhada ao §7.1/§7.3 — sono >9 h deixa de cair para 90 e vale 100 como 7–9 h; a curva de RHR `50−10Δ` (clamp 0–100, saturação em +5 bpm) fica explícita no §7.1 e o override de +7 bpm por 2 dias (`R-READY-05`) segue separado; confiança Alta passa a exigir cobertura ≥80% além de 3 entradas objetivas + check-in, com cobertura definida como soma dos pesos presentes. Pesos 35/25/25/15, cortes 70/40, schema e motores inalterados; ADR 0049 §12.
 > Revisão 1.39 (19/12/2026, T-31/F-08): catálogo §13 corrigido contra Crossref/PubMed — DOI de Impellizzeri (`10.1007/s40279-020-01378-6`; *Sports Med* 51(3):581–592, 2021 online 2020), Gabbett (`10.1136/bjsports-2015-095788`), Walsh (`10.1136/bjsports-2020-102025`) e ACSM 2007 (`10.1249/mss.0b013e31802ca597`); títulos completos/desenho de Relph (coorte observacional, mantendo 64,5% de desistência e 19% de lesão), Ooms (estudo controlado, não RCT), Bok, Gabbett, Plews, Saw, Watson, Schubert, Injury 2015 e NATA 2017. Metadados offline em `tools/evidence_metadata.json` conferidos por `tools/check_docs.py`, sem rede no CI. Nenhuma regra, motor, schema ou golden muda; `evidence 1.2.1` (mesmos IDs).
 > Revisão 1.38 (19/12/2026, T-30/F-07): o ajuste de calor continua em +3% no pace e o alvo de distância (`distanceKm`) passa a ser recalculado a partir do pace já ajustado, com arredondamento de 0,1 km; sem pace (RPE) a distância segue `null`. Nenhum WBGT, percentual novo ou fator por distância; motor `daily-prescription-v12` inalterado.
 > Revisão 1.37 (19/12/2026, T-28/F-05): sono ausente hoje = ausente (`null`), sem herdar a noite de ontem — o sono pertence à data de acordar e os pesos renormalizam (§7.1); prontidão e revisão semanal tratam duração fora de 180–840 min como ausente (`R-DATA-02`), nunca `SHORT_SLEEP`; migração v28→v29 limpa o `sleepDurationMin` legado implausível (`NULL`), sem tocar em valores plausíveis nem nas demais métricas. Faixa 180–840, `SleepNightValidator` e motor (`weekly-plan-v17`) inalterados; ADR 0049 §11.
@@ -262,9 +263,9 @@ Ambos são expressos em **pontos de carga** na mesma ordem de grandeza: 100 pont
 | Entrada | Peso (completo) | Normalização |
 |---|---|---|
 | Check-in subjetivo (Hooper: sono, fadiga, dor, stress) | 35% | soma invertida, 4–20 → 0–100 |
-| Sono (duração + qualidade) | 25% | 7–9 h = 100; 6 h ≈ 40; < 5 h = 0 |
+| Sono (duração + qualidade) | 25% | ≥ 7 h = 100 (sem penalidade acima de 9 h); 6 h ≈ 40; < 5 h = 0 |
 | HRV (ln rMSSD, média 7d vs baseline 60d) | 25% | z-score −2..+2 → 0..100; SWC = 0,5 × SD |
-| FC de repouso (7d vs 30d) | 15% | −5 bpm = melhor; +7 bpm = pior |
+| FC de repouso (7d vs 30d) | 15% | score = 50 − 10×Δ (Δ = média 7d − baseline 30d), limitado a 0–100: −5 bpm = melhor (100); +7 bpm = pior (0); a curva satura em +5 (0) e o override de 2 dias a +7 é âmbar (`R-READY-05`) |
 
 Quando falta uma entrada, os pesos são **renormalizados** e a confiança cai. Nunca preencher ausência com valor neutro silencioso. O sono utilizado é o da **data de acordar**: sem sono de hoje (`null`), a entrada é ausente — nunca herda o sono de ontem — e os pesos renormalizam; duração fora de 180–840 min também é ausente (`R-DATA-02`), nunca noite curta.
 
@@ -294,7 +295,7 @@ No app, o texto visível é **Alta / Moderada / Baixa**; a cor acompanha o mesmo
 | **Média** | 2 entradas ou cobertura 40–80% |
 | **Baixa** | 1 entrada ou apenas subjetivo; sem HRV/RHR |
 
-A UI mostra os contribuintes e o que falta. "Sem dados" não é "recuperação ruim".
+A cobertura é a soma dos pesos das entradas presentes (§7.1, 0–100%): as quatro entradas = 100%; faltar qualquer uma impede a confiança Alta (na prática, Alta exige sono + HRV + RHR + check-in). A UI mostra os contribuintes e o que falta. "Sem dados" não é "recuperação ruim".
 
 **Check-in sem inversão (`R-READY-06`, SAW/BUCHHEIT, LIMITED):** sem check-in, a prontidão pode ser exibida como verde "com dados parciais" (pesos renormalizados), mas `qualityEligibleByReadiness=false` e o `QualityGate` rebaixa com `SUBJECTIVE_MISSING`; o "Por quê?" da prontidão cita a regra e pede o check-in. 3/3/3/3 não é default: o formulário abre sem seleção (ou com o último check-in ≤7 dias como rascunho a confirmar) e o salvar exige as quatro respostas. Um check-in tardio, antes do `DONE`, pode restaurar a qualidade planejada em nova versão da prescrição (`R-PRESC-02` emendada).
 

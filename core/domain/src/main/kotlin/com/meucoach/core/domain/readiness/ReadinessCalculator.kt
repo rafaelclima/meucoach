@@ -8,6 +8,8 @@ import kotlin.math.roundToInt
 object ReadinessCalculator {
     private const val MIN_HRV_NIGHTS = 4
     private const val SHORT_SLEEP_MINUTES = 360
+    private const val HIGH_CONFIDENCE_COVERAGE = 0.8
+    private const val MEDIUM_CONFIDENCE_COVERAGE = 0.4
 
     private val weights =
         mapOf(
@@ -116,14 +118,15 @@ object ReadinessCalculator {
     private fun subjectiveScore(checkIn: SubjectiveCheckIn): Int =
         ((20 - checkIn.hooperSum) / 16.0 * 100.0).roundToInt().coerceIn(0, 100)
 
+    // SPORTS_SCIENCE §7.1: 7 h or more is a full score; longer sleep has no
+    // undocumented penalty (duration outside 180..840 min is absent earlier).
     private fun sleepScore(durationMin: Int): Int {
         val score =
             when {
                 durationMin <= 300 -> 0.0
                 durationMin < SHORT_SLEEP_MINUTES -> lerp(0.0, 40.0, (durationMin - 300) / 60.0)
                 durationMin < 420 -> lerp(40.0, 100.0, (durationMin - SHORT_SLEEP_MINUTES) / 60.0)
-                durationMin <= 540 -> 100.0
-                else -> 90.0
+                else -> 100.0
             }
         return score.roundToInt().coerceIn(0, 100)
     }
@@ -133,6 +136,10 @@ object ReadinessCalculator {
         return (50.0 + 25.0 * hrv.zScore).roundToInt().coerceIn(0, 100)
     }
 
+    // SPORTS_SCIENCE §7.1: score = 50 - 10*delta, clamped to 0..100, where
+    // delta is the 7-day average minus the 30-day baseline. It saturates at
+    // -5 bpm (100) and +5 bpm (0); the +7 bpm two-day amber override is the
+    // safety flag R-READY-05, not a breakpoint of this curve.
     private fun restingHeartRateScore(metrics: RestingHeartRateMetrics?): Int? {
         if (metrics == null) return null
         val delta = metrics.average7dBpm - metrics.baseline30dBpm
@@ -142,9 +149,14 @@ object ReadinessCalculator {
     private fun confidenceFor(components: Map<ReadinessComponent, Int>): DataConfidence {
         val objectiveCount = components.keys.count { it != ReadinessComponent.SUBJECTIVE }
         val hasSubjective = ReadinessComponent.SUBJECTIVE in components
+        val coverage = components.keys.sumOf { weights.getValue(it) }
         return when {
-            objectiveCount >= 3 && hasSubjective -> DataConfidence.HIGH
-            objectiveCount >= 2 || (objectiveCount >= 1 && hasSubjective) -> DataConfidence.MEDIUM
+            objectiveCount >= 3 && hasSubjective && coverage >= HIGH_CONFIDENCE_COVERAGE ->
+                DataConfidence.HIGH
+
+            components.size >= 2 || coverage >= MEDIUM_CONFIDENCE_COVERAGE ->
+                DataConfidence.MEDIUM
+
             else -> DataConfidence.LOW
         }
     }

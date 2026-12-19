@@ -233,19 +233,88 @@ class ReadinessCalculatorTest {
     }
 
     @Test
-    fun `sleep score covers all duration bands`() {
+    fun `sleep score table covers all duration bands including above nine hours`() {
         fun scoreFor(minutes: Int): Int = ReadinessCalculator
             .calculate(null, SleepMetrics(minutes), null, null)
             .components
             .getValue(ReadinessComponent.SLEEP)
 
-        assertThat(scoreFor(300)).isEqualTo(0)
-        assertThat(scoreFor(330)).isEqualTo(20)
-        assertThat(scoreFor(360)).isEqualTo(40)
-        assertThat(scoreFor(390)).isEqualTo(70)
-        assertThat(scoreFor(420)).isEqualTo(100)
-        assertThat(scoreFor(540)).isEqualTo(100)
-        assertThat(scoreFor(600)).isEqualTo(90)
+        val table = listOf(
+            300 to 0,
+            330 to 20,
+            360 to 40,
+            390 to 70,
+            420 to 100,
+            540 to 100,
+            560 to 100,
+            600 to 100,
+            840 to 100,
+        )
+        table.forEach { (minutes, expected) ->
+            assertThat(scoreFor(minutes)).`as`("$minutes min").isEqualTo(expected)
+        }
+    }
+
+    @Test
+    fun `resting heart rate score table follows the documented linear curve`() {
+        fun scoreFor(delta: Double): Int = ReadinessCalculator
+            .calculate(
+                checkIn = null,
+                sleep = null,
+                hrv = null,
+                restingHeartRate = RestingHeartRateMetrics(
+                    average7dBpm = 58.0 + delta,
+                    baseline30dBpm = 58.0,
+                ),
+            )
+            .components
+            .getValue(ReadinessComponent.RESTING_HEART_RATE)
+
+        val table = listOf(
+            "below best (-7) clamps to 100" to (-7.0 to 100),
+            "best (-5) = 100" to (-5.0 to 100),
+            "neutral (0) = 50" to (0.0 to 50),
+            "elevated (+1.5) = 35" to (1.5 to 35),
+            "saturates at +5 = 0" to (5.0 to 0),
+            "worst +7 remains 0" to (7.0 to 0),
+        )
+        table.forEach { (label, pair) ->
+            val (delta, expected) = pair
+            assertThat(scoreFor(delta)).`as`(label).isEqualTo(expected)
+        }
+    }
+
+    @Test
+    fun `confidence table requires eighty percent coverage for high confidence`() {
+        data class Case(
+            val label: String,
+            val checkIn: Boolean,
+            val sleep: Boolean,
+            val hrv: Boolean,
+            val rhr: Boolean,
+            val expected: DataConfidence,
+        )
+
+        val table = listOf(
+            Case("all four inputs = 100% coverage", true, true, true, true, DataConfidence.HIGH),
+            Case("missing check-in = 65% coverage", false, true, true, true, DataConfidence.MEDIUM),
+            Case("missing sleep = 75% coverage", true, false, true, true, DataConfidence.MEDIUM),
+            Case("missing HRV = 75% coverage", true, true, false, true, DataConfidence.MEDIUM),
+            Case("missing RHR = 85% coverage but 2 objective inputs", true, true, true, false, DataConfidence.MEDIUM),
+            Case("check-in + sleep = 60% coverage", true, true, false, false, DataConfidence.MEDIUM),
+            Case("sleep + HRV = 50% coverage", false, true, true, false, DataConfidence.MEDIUM),
+            Case("check-in only = 35% coverage", true, false, false, false, DataConfidence.LOW),
+            Case("sleep only = 25% coverage", false, true, false, false, DataConfidence.LOW),
+        )
+        table.forEach { case ->
+            val result = ReadinessCalculator.calculate(
+                checkIn = if (case.checkIn) goodCheckIn else null,
+                sleep = if (case.sleep) goodSleep else null,
+                hrv = if (case.hrv) goodHrv else null,
+                restingHeartRate = if (case.rhr) goodRestingHr else null,
+            )
+            assertThat(result.confidence).`as`(case.label).isEqualTo(case.expected)
+        }
     }
 
     @Test
