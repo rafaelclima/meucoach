@@ -1,6 +1,7 @@
 package com.meucoach.core.domain.load
 
 import com.meucoach.core.model.AthleteProfile
+import com.meucoach.core.model.DataConfidence
 import com.meucoach.core.model.Pace
 import java.time.Duration
 import java.time.Instant
@@ -12,6 +13,7 @@ data class LoadActivity(
     val date: LocalDate,
     val durationSec: Int,
     val averageHeartRate: Int? = null,
+    /** Average pace; used raw by rTSS until elevation NGP exists (SPORTS_SCIENCE §6.2). */
     val averagePace: Pace? = null,
     /** Start instant, used only to report the most recent activity in the coverage window. */
     val startTime: Instant? = null,
@@ -126,7 +128,17 @@ data class LoadCoverage(
     }
 }
 
-data class DailyLoad(val date: LocalDate, val load: Double, val metric: LoadMetric?)
+data class DailyLoad(
+    val date: LocalDate,
+    val load: Double,
+    val metric: LoadMetric?,
+    /**
+     * Confidence of the day's metric when a documented limitation lowers it
+     * (SPORTS_SCIENCE §6.2). rTSS from raw average pace (no elevation NGP yet)
+     * is [DataConfidence.MEDIUM]; null when no metric-specific caveat applies.
+     */
+    val confidence: DataConfidence? = null,
+)
 
 data class LoadSnapshot(
     val daily: List<DailyLoad>,
@@ -488,7 +500,7 @@ class TrainingLoadEngine {
                     runCatching {
                         TrainingLoadCalculator.rTss(
                             durationSec = activity.durationSec,
-                            normalizedPaceSecPerKm = pace.secondsPerKm,
+                            paceSecPerKm = pace.secondsPerKm,
                             thresholdPaceSecPerKm = thresholdPace.secondsPerKm,
                         )
                     }.getOrNull()
@@ -496,7 +508,10 @@ class TrainingLoadEngine {
                 .takeIf { it.isNotEmpty() }
                 ?.sum()
         }
-        if (rtss != null) return DailyLoad(date, rtss, LoadMetric.RTSS)
+        if (rtss != null) {
+            // MVP: raw average pace without elevation NGP — §6.2 marks the day MEDIUM.
+            return DailyLoad(date, rtss, LoadMetric.RTSS, confidence = DataConfidence.MEDIUM)
+        }
 
         // Third tier (ADR 0039): perceived effort fills the day only when no
         // objective metric does — never on top of TRIMP/rTSS (R-LOAD-01).

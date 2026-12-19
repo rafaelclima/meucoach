@@ -5,6 +5,7 @@ import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.assertj.core.api.Assertions.within
 import org.junit.Test
+import kotlin.math.exp
 
 class TrainingLoadCalculatorTest {
     @Test
@@ -43,6 +44,17 @@ class TrainingLoadCalculatorTest {
 
         assertThat(female).isCloseTo(60.543_276_087_197_74, within(1e-9))
         assertThat(neutral).isCloseTo(57.928_669_190_657_42, within(1e-9))
+    }
+
+    @Test
+    fun `uses the documented neutral midpoint coefficients for other and unspecified sex`() {
+        val x = (150.0 - 58.0) / (187.0 - 58.0)
+        val expected = 30.0 * x * 0.75 * exp(1.80 * x)
+
+        assertThat(TrainingLoadCalculator.trimp(1_800, 150, 58, 187, Sex.OTHER))
+            .isCloseTo(expected, within(1e-9))
+        assertThat(TrainingLoadCalculator.trimp(1_800, 150, 58, 187, Sex.UNSPECIFIED))
+            .isCloseTo(expected, within(1e-9))
     }
 
     @Test

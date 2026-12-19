@@ -257,7 +257,7 @@ confiança alta conta componentes sem exigir cobertura ≥80% (§7.3).
 
 ## T-33 — Carga/zonas: documentar ou corrigir os limites (F-10, resto)
 
-**Status:** ⏳ pendente.
+**Status:** ✅ concluída em 19/12/2026 (T-33/F-10) — (1) rTSS sem NGP usa o pace médio bruto e o dia passa a carregar `DailyLoad.confidence = MEDIUM` (teste novo `marks rtss from raw pace with medium confidence`, que falhou antes com `confidence` nulo); NGP fica para feature futura própria. (2) Decisão do usuário 0: TRIMP `OTHER`/`UNSPECIFIED` mantém `0,75`/`1,80`, documentado no §6.1 como ponto médio neutro dos coeficientes masculino/feminino (convenção de produto declarada, sem evidência específica), com teste de regressão dos dois sexos. (3) §5.2 documenta que as pace zones são multiplicadores fixos sobre o pace de limiar (aproximação de Daniels, não inversão exata de `%VO2max`); §6.2 alinhado; `PaceZoneCalculatorTest` liga as faixas ao VDOT sintético 30,82 (5K 30:00 → limiar 376 s/km → E 470–526, M 414–432, T 376–387, I 346–357, R 320–338). `SPORTS_SCIENCE.md` 1.41 (`R-ZONE-01 v2` esclarecida), `TESTING.md` 1.58 (4.695 `@Test`); sem mudança de schema, motores, goldens, prontidão, calor ou dados de saúde.
 
 **Quando:** Após P0s · **Quem:** Agent · **Depende de:** nada
 **Contexto:** TRIMP `OTHER/UNSPECIFIED` 0,75/1,80 sem fonte (`TrainingLoadCalculator.kt:27-30`);

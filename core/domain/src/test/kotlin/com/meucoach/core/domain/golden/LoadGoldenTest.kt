@@ -27,7 +27,7 @@ class LoadGoldenTest {
             expected.getDouble("rTss"),
             TrainingLoadCalculator.rTss(
                 durationSec = rtss.getInt("durationSec"),
-                normalizedPaceSecPerKm = rtss.getInt("normalizedPaceSecPerKm"),
+                paceSecPerKm = rtss.getInt("normalizedPaceSecPerKm"),
                 thresholdPaceSecPerKm = rtss.getInt("thresholdPaceSecPerKm"),
             ),
             "rTss",

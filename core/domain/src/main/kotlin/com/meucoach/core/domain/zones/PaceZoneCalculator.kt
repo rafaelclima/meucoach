@@ -14,6 +14,12 @@ data class PaceZoneRange(val zone: PaceZone, val minSecPerKm: Int, val maxSecPer
     fun contains(secondsPerKm: Int): Boolean = secondsPerKm in minSecPerKm..maxSecPerKm
 }
 
+/**
+ * Pace zones as fixed multipliers over the calibrated threshold pace
+ * (SPORTS_SCIENCE §5.2): a Daniels-inspired approximation, not an exact
+ * inversion of `%VO2max` per zone. At or slower than threshold: E 1.25–1.40×,
+ * M 1.10–1.15×, T 1.00–1.03×; faster: I 0.92–0.95×, R 0.85–0.90×.
+ */
 object PaceZoneCalculator {
     private data class ZoneSpec(
         val zone: PaceZone,

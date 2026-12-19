@@ -1,6 +1,7 @@
 package com.meucoach.core.domain.load
 
 import com.meucoach.core.model.AthleteProfile
+import com.meucoach.core.model.DataConfidence
 import com.meucoach.core.model.Pace
 import com.meucoach.core.model.Sex
 import org.assertj.core.api.Assertions.assertThat
@@ -88,6 +89,27 @@ class TrainingLoadEngineTest {
 
         assertThat(snapshot.daily.last().metric).isEqualTo(LoadMetric.RTSS)
         assertThat(snapshot.daily.last().load).isCloseTo(100.0, within(1e-6))
+    }
+
+    @Test
+    fun `marks rtss from raw pace with medium confidence`() {
+        val snapshot = engine.calculate(
+            activities = listOf(
+                LoadActivity(
+                    date = today,
+                    durationSec = 3_600,
+                    averagePace = Pace.fromSecondsPerKm(360),
+                ),
+            ),
+            profile = profile(),
+            today = today,
+            sourceStatus = source(),
+            days = 28,
+        )
+
+        val day = snapshot.daily.last()
+        assertThat(day.metric).isEqualTo(LoadMetric.RTSS)
+        assertThat(day.confidence).isEqualTo(DataConfidence.MEDIUM)
     }
 
     @Test

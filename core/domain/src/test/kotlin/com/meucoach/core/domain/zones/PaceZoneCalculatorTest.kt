@@ -1,9 +1,11 @@
 package com.meucoach.core.domain.zones
 
+import com.meucoach.core.domain.calibration.CalibrationCalculator
 import com.meucoach.core.model.Pace
 import com.meucoach.core.model.PaceZone
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.assertj.core.api.Assertions.within
 import org.junit.Test
 
 class PaceZoneCalculatorTest {
@@ -23,6 +25,27 @@ class PaceZoneCalculatorTest {
         assertThat(ranges.getValue(PaceZone.I).maxSecPerKm).isEqualTo(346)
         assertThat(ranges.getValue(PaceZone.R).minSecPerKm).isEqualTo(309)
         assertThat(ranges.getValue(PaceZone.R).maxSecPerKm).isEqualTo(328)
+    }
+
+    @Test
+    fun `approximates daniels zones with fixed multipliers for a known synthetic vdot`() {
+        val vdot = CalibrationCalculator.vdot(distanceM = 5_000.0, durationSec = 1_800)
+            ?: error("synthetic 5K performance must produce a VDOT")
+        val thresholdPace = CalibrationCalculator.thresholdPaceForVdot(vdot)
+
+        assertThat(vdot).isCloseTo(30.822, within(0.001))
+        assertThat(thresholdPace.secondsPerKm).isEqualTo(376)
+        val ranges = PaceZoneCalculator.ranges(thresholdPace).associateBy { it.zone }
+        assertThat(ranges.getValue(PaceZone.E).minSecPerKm).isEqualTo(470)
+        assertThat(ranges.getValue(PaceZone.E).maxSecPerKm).isEqualTo(526)
+        assertThat(ranges.getValue(PaceZone.M).minSecPerKm).isEqualTo(414)
+        assertThat(ranges.getValue(PaceZone.M).maxSecPerKm).isEqualTo(432)
+        assertThat(ranges.getValue(PaceZone.T).minSecPerKm).isEqualTo(376)
+        assertThat(ranges.getValue(PaceZone.T).maxSecPerKm).isEqualTo(387)
+        assertThat(ranges.getValue(PaceZone.I).minSecPerKm).isEqualTo(346)
+        assertThat(ranges.getValue(PaceZone.I).maxSecPerKm).isEqualTo(357)
+        assertThat(ranges.getValue(PaceZone.R).minSecPerKm).isEqualTo(320)
+        assertThat(ranges.getValue(PaceZone.R).maxSecPerKm).isEqualTo(338)
     }
 
     @Test

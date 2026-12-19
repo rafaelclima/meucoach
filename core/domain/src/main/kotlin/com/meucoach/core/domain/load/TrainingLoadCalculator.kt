@@ -7,6 +7,12 @@ import kotlin.math.sqrt
 object TrainingLoadCalculator {
     private const val SECONDS_PER_HOUR = 3_600.0
 
+    /**
+     * Banister's TRIMP per minute of effort. Male/female use the published
+     * coefficients; `OTHER`/`UNSPECIFIED` use the documented neutral midpoint
+     * `0.75`/`1.80` (mean of both coefficient sets, SPORTS_SCIENCE §6.1) — a
+     * declared product convention, not a sex-specific validated equation.
+     */
     fun trimp(
         durationSec: Int,
         averageHeartRateBpm: Int,
@@ -34,12 +40,18 @@ object TrainingLoadCalculator {
         return durationMin * x * coefficient * exp(exponent * x)
     }
 
-    fun rTss(durationSec: Int, normalizedPaceSecPerKm: Int, thresholdPaceSecPerKm: Int): Double {
+    /**
+     * rTSS from the working pace [paceSecPerKm] and threshold pace. Until
+     * elevation NGP is implemented, the engine passes the raw average pace and
+     * marks the day with `MEDIUM` confidence (SPORTS_SCIENCE §6.2); NGP is a
+     * separate future feature, never computed here.
+     */
+    fun rTss(durationSec: Int, paceSecPerKm: Int, thresholdPaceSecPerKm: Int): Double {
         require(durationSec > 0) { "Duration must be positive" }
-        require(normalizedPaceSecPerKm > 0) { "Normalized pace must be positive" }
+        require(paceSecPerKm > 0) { "Pace must be positive" }
         require(thresholdPaceSecPerKm > 0) { "Threshold pace must be positive" }
 
-        val intensity = thresholdPaceSecPerKm.toDouble() / normalizedPaceSecPerKm
+        val intensity = thresholdPaceSecPerKm.toDouble() / paceSecPerKm
         return durationSec * intensity * intensity * 100.0 / SECONDS_PER_HOUR
     }
 

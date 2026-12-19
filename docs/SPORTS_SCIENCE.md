@@ -1,6 +1,7 @@
 # SPORTS_SCIENCE.md — MeuCoach
 
-**Versão:** 1.40 · **Data:** 19/12/2026 · **Modelo:** `engine 1.0.0` · **Evidências:** `evidence 1.2.1`
+**Versão:** 1.41 · **Data:** 19/12/2026 · **Modelo:** `engine 1.0.0` · **Evidências:** `evidence 1.2.1`
+> Revisão 1.41 (19/12/2026, T-33/F-10): carga/zonas alinhadas ao doc — (1) rTSS sem NGP usa pace médio bruto e o dia fica marcado com confiança média (`DailyLoad.confidence = MEDIUM`, §6.2); NGP fica para feature futura própria; (2) TRIMP `OTHER`/`UNSPECIFIED` mantém o ponto médio neutro `0,75`/`1,80` (média dos coeficientes masculino/feminino, §6.1), declarado convenção de produto sem evidência específica; (3) §5.2 documenta que as pace zones são multiplicadores fixos sobre o pace de limiar (aproximação de Daniels, não inversão exata de `%VO2max`), com teste ligado ao VDOT sintético 30,82 (5K 30:00). Sem mudança de schema, motores, goldens, prontidão, calor ou dados de saúde; `R-ZONE-01 v2` esclarece a aproximação.
 > Revisão 1.40 (19/12/2026, T-32/F-10): prontidão alinhada ao §7.1/§7.3 — sono >9 h deixa de cair para 90 e vale 100 como 7–9 h; a curva de RHR `50−10Δ` (clamp 0–100, saturação em +5 bpm) fica explícita no §7.1 e o override de +7 bpm por 2 dias (`R-READY-05`) segue separado; confiança Alta passa a exigir cobertura ≥80% além de 3 entradas objetivas + check-in, com cobertura definida como soma dos pesos presentes. Pesos 35/25/25/15, cortes 70/40, schema e motores inalterados; ADR 0049 §12.
 > Revisão 1.39 (19/12/2026, T-31/F-08): catálogo §13 corrigido contra Crossref/PubMed — DOI de Impellizzeri (`10.1007/s40279-020-01378-6`; *Sports Med* 51(3):581–592, 2021 online 2020), Gabbett (`10.1136/bjsports-2015-095788`), Walsh (`10.1136/bjsports-2020-102025`) e ACSM 2007 (`10.1249/mss.0b013e31802ca597`); títulos completos/desenho de Relph (coorte observacional, mantendo 64,5% de desistência e 19% de lesão), Ooms (estudo controlado, não RCT), Bok, Gabbett, Plews, Saw, Watson, Schubert, Injury 2015 e NATA 2017. Metadados offline em `tools/evidence_metadata.json` conferidos por `tools/check_docs.py`, sem rede no CI. Nenhuma regra, motor, schema ou golden muda; `evidence 1.2.1` (mesmos IDs).
 > Revisão 1.38 (19/12/2026, T-30/F-07): o ajuste de calor continua em +3% no pace e o alvo de distância (`distanceKm`) passa a ser recalculado a partir do pace já ajustado, com arredondamento de 0,1 km; sem pace (RPE) a distância segue `null`. Nenhum WBGT, percentual novo ou fator por distância; motor `daily-prescription-v12` inalterado.
@@ -176,6 +177,8 @@ Cada regra declara `strength` (`STRONG`, `MODERATE`, `LIMITED`) e as evidências
 | I | Interval | 3–5 min por repetição, VO2max |
 | R | Repetition | 200–400 m, velocidade/economia |
 
+**Implementação (aproximação):** o app não faz a inversão exata de `%VO2max` por zona; calcula as cinco faixas com multiplicadores fixos sobre o pace de limiar (T), arredondados ao segundo: E 1,25–1,40×; M 1,10–1,15×; T 1,00–1,03×; I 0,92–0,95×; R 0,85–0,90× (o primeiro valor é o pace mais rápido da faixa). É uma aproximação inspirada em Daniels (`EV-DANIELS-2014`), não uma tabela exata: para o VDOT sintético 30,82 (5K em 30:00; pace de limiar 376 s/km) resulta em E 7:50–8:46/km, M 6:54–7:12/km, T 6:16–6:27/km, I 5:46–5:57/km, R 5:20–5:38/km, travado por `PaceZoneCalculatorTest`. Trocar os multiplicadores por tabela nova ou inversão exata exige evidência própria. O rTSS também usa aproximação sem NGP (§6.2).
+
 ### 5.3 Classificação polarizada (3 zonas)
 
 - **Fácil:** Z1–Z2 (FC) / E–M (pace).
@@ -213,6 +216,8 @@ O app exibe 5 zonas, mas mede a distribuição em 3 para o alvo 80/20.
 | **Monotonia** | `média diária / desvio-padrão` | Semana monótona = risco |
 | **Strain** | `carga semanal × monotonia` | Combinação de volume e monotonia |
 
+**TRIMP por sexo:** Banister (1991) publica os coeficientes masculino (`0,64`/`1,92`) e feminino (`0,86`/`1,67`). Para `Sex.OTHER`/`UNSPECIFIED` o app usa o ponto médio neutro `0,75`/`1,80` (média dos dois conjuntos: `(0,64+0,86)/2 = 0,75`; `(1,92+1,67)/2 = 1,795`, arredondado a `1,80`) — convenção de produto declarada, sem evidência específica para essas categorias; mantém a carga por FC em vez de descartá-la (decisão do usuário 0 em 19/12/2026, T-33).
+
 **Importante:** TRIMP e rTSS medem coisas diferentes e não são somados. O app mostra os dois e usa TRIMP como principal quando a FC é confiável; rTSS quando só o pace é confiável. Na série diária do PMC, cada dia recebe um único métrico: TRIMP se houver FC válida; caso contrário, rTSS; caso contrário, **sRPE de Foster (`RPE × minutos`, `R-LOAD-04`, `EV-FOSTER-2001`, ADR 0039)** quando houver execução com RPE registrada e nenhuma métrica objetiva no dia; sem nenhum, o dia fica sem carga (não vira zero silencioso). A carga sRPE é **subjetiva**: conserva (alimenta ACWR e guardrails de redução), mas nunca libera aumento de volume ou qualidade — essas decisões exigem carga objetiva (`objectiveDataState`), e a fração subjetiva da janela de 28 dias é declarada (`subjectiveDaysInWindow`).
 
 Ambos são expressos em **pontos de carga** na mesma ordem de grandeza: 100 pontos ≈ 1 hora no limiar para o rTSS; no TRIMP, uma hora fácil rende menos e uma hora forte rende mais. O número serve para comparar o atleta com ele mesmo ao longo do tempo, nunca entre pessoas diferentes.
@@ -221,8 +226,8 @@ Ambos são expressos em **pontos de carga** na mesma ordem de grandeza: 100 pont
 
 ### 6.2 Normalização de NGP
 
-- Sem elevação confiável: pace bruto.
-- Com elevação: ajuste por grade (grade-adjusted pace) em versão futura; no MVP, marcar confiança média.
+- Sem elevação confiável: pace bruto, **com confiança média no dia** (`DailyLoad.confidence = MEDIUM`).
+- Com elevação: o ajuste por grade (grade-adjusted pace/NGP) fica para feature futura própria; no MVP o motor não calcula NGP e usa o pace médio bruto em qualquer terreno, marcando todo dia rTSS com confiança média (`MEDIUM`).
 - Treadmill: pace da esteira **bruto** (sem fator de conversão rua×esteira). A inclinação **declarada pelo usuário** é registrada (`inclinePercent`, schema v28, ADR 0085 F1 — detalhe da atividade e registro manual); parsers de arquivo não capturam inclinação. Modalidade tem proveniência (`R-MOD-01`: dose conta igual, pace não mistura), calibração de pace é só outdoor e prova em esteira exige confirmação (F2–F4 implementadas).
 
 ### 6.3 ACWR com ressalvas (flag soft + monotonia/strain como permissão)
@@ -729,7 +734,7 @@ A UI mostra um resumo no card e o detalhe em "Por que este treino?". O bottom sh
 | `R-CAL-04` | Sem TT de 30 min antes da formatura do Começo; sem FC/pace, RPE/tempo continuam válidos | ACSM-2018, BOK-2022; ADR 0087 | LIMITED |
 | `R-RACE-05` | Prova durante o Começo é meta de conclusão, sem previsão de tempo/pace e sem taper agressivo; criar prova é só data-alvo sem macro, e macro/taper/recuperação passam a valer na transição Começo→macro ao graduar | ADR 0087; convenção de produto | LIMITED |
 | `R-PLAN-14` | Progressão por tempo no Começo/pós-Começo imediato: +6%, teto +10 min/semana, ≥80% adesão, RPE ≤6/talk test, sem dor; nunca libera qualidade; sem `objectiveDataState` como pré-requisito | ACSM-2018, BOK-2022; ADR 0087 (mesma exceção escopada) | LIMITED |
-| `R-ZONE-01 v2` | Zonas de FC por LTHR; paces por VDOT; no fácil/longo, FC/RPE é principal e pace é referência; na qualidade, pace do bloco é principal e FC é guarda-corpo | FRIEL, DANIELS | STRONG |
+| `R-ZONE-01 v2` | Zonas de FC por LTHR; paces por VDOT (faixas calculadas como multiplicadores fixos sobre o pace de limiar — aproximação de Daniels, §5.2); no fácil/longo, FC/RPE é principal e pace é referência; na qualidade, pace do bloco é principal e FC é guarda-corpo | FRIEL, DANIELS | STRONG |
 | `R-ZONE-02` | Distribuição medida em 3 zonas; alvo ~80/20 por tempo | SEILER | MODERATE |
 | `R-ACT-01` | Comparar metades: ritmo constante/negative split é positivo; queda > 3% é sinal de fadiga | ABBISS, DANIELS | MODERATE |
 | `R-ACT-02` | Deriva cardíaca: FC ≥ +5% com pace estável sugere fadiga/calor; não é diagnóstico | FRIEL | LIMITED |
