@@ -178,6 +178,27 @@ class TargetPrecedenceTest {
     }
 
     @Test
+    fun `withHeat recomputes distanceKm from adjusted pace`() {
+        val profile = profile(thresholdPace = Pace.fromSecondsPerKm(376), lthr = 164)
+        val neutral20 = PrescriptionPolicy.targets(WorkoutType.EASY, profile, 20)
+        val neutral30 = PrescriptionPolicy.targets(WorkoutType.EASY, profile, 30)
+        val hot20 = neutral20.withHeat(HeatLevel.HOT)
+        val hot30 = neutral30.withHeat(HeatLevel.HOT)
+
+        assertThat(neutral20.distanceKm).isEqualTo(2.4)
+        assertThat(neutral30.distanceKm).isEqualTo(3.6)
+        assertThat(hot20.pace?.fast?.secondsPerKm).isEqualTo(484)
+        assertThat(hot20.pace?.slow?.secondsPerKm).isEqualTo(541)
+        assertThat(hot20.distanceKm).isEqualTo(2.3)
+        assertThat(hot30.distanceKm).isEqualTo(3.5)
+
+        val rpeHot = PrescriptionPolicy.targets(WorkoutType.EASY, uncalibrated(), 20, heat = HeatLevel.HOT)
+        assertThat(rpeHot.rpe).isEqualTo(5)
+        assertThat(rpeHot.pace).isNull()
+        assertThat(rpeHot.distanceKm).isNull()
+    }
+
+    @Test
     fun `easy briefing leads with heart rate and keeps pace as reference`() {
         val briefing = brief(
             type = WorkoutType.EASY,

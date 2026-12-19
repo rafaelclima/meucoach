@@ -1,6 +1,16 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 19/12/2026 (T-28 da reauditoria de ciência e dados: sono ausente hoje = `null` sem herdar ontem e legado implausível fora das leituras, com migração v28→v29 de limpeza)
+**Atualizado:** 19/12/2026 (T-30 da reauditoria de ciência e dados: calor recalcula `distanceKm` a partir do pace ajustado, mantendo +3% e o ramo RPE)
+
+## Sessão 2026-12-19 — T-30 (reauditoria ciência e dados): calor recalcula `distanceKm` do pace ajustado (F-07)
+
+**Objetivo:** executar a T-30 (F-07): corrigir a inconsistência entre o pace exibido no calor e a distância alvo, recalculando `distanceKm` a partir do pace já ajustado (+3%) com arredondamento de 0,1 km e preservando o ramo sem pace (RPE).
+
+**Causa:** `PrescriptionTargets.forDuration()` calculava `distanceKm` com o pace pré-calor (no perfil sintético calibrado, E 470–526 s/km: 2,4 km em 20 min e 3,6 km em 30 min) e `withHeat()` só alterava `pace`/`rpe` (HOT 484–541 s/km), deixando a distância antiga (~0,1 km acima). O fator +3% é o piso conservador declarado da faixa 3–8% (`R-PLAN-07`) e permanece, sem novo percentual, WBGT ou fator por distância.
+
+**Concluído:** `PrescriptionTargets.withHeat` recalcula `distanceKm` quando há pace e distância, pela razão entre o pace médio ajustado e o anterior, arredondando a 0,1 km pelo mesmo helper (`roundDistance`) de `forDuration`; sem pace (RPE) mantém o ramo de RPE (`+1`, teto 10) e não inventa distância (`distanceKm` segue `null`). `PrescriptionPolicy.targets` e `DailyPrescriptionEngine.plannedTargets` aplicam `withHeat` antes de `forDuration`, derivando a distância direto da duração e do pace ajustado (sem arredondar duas vezes). Teste novo (1): `TargetPrecedenceTest > withHeat recomputes distanceKm from adjusted pace` (20 e 30 min com pace E do perfil sintético calibrado: 470–526 → HOT 484–541; distância 2,4→2,3 km e 3,6→3,5 km; RPE HOT 4→5 sem pace/distância). Falhou antes em `hot20.distanceKm` (2,4 em vez de 2,3) e passou depois. Docs: `SPORTS_SCIENCE.md` 1.38 (§8.9/§14 `R-PLAN-07`), ADR 0080 §2.3, `TESTING.md` 1.56 (4.690 `@Test`, app 2.390/domain 1.802/data 347), backlog T-30 concluído. Motor `daily-prescription-v12`, `weekly-plan-v17`, schema v29 e goldens intactos; nenhum dado de saúde real usado (cenários sintéticos).
+
+**Verificação:** `./gradlew :core:domain:test --tests "com.meucoach.core.domain.prescription.TargetPrecedenceTest"` falhou antes (2,4 em vez de 2,3) e passou depois; `./gradlew :core:domain:test --tests "*Prescription*" --tests "*TargetPrecedence*" --no-parallel` verde; `./gradlew :core:domain:test` completo verde (1.802); `./gradlew check -x spotlessMiscCheck --no-parallel` verde na rerun final (Kover/detekt/lint verdes; `:app:testDebugUnitTest` 2.392 casos, 2 skipped; sob carga apareceram o flake conhecido `CycleOverviewSheetTest` e, numa outra rodada, `ActivityDetailViewModelTest` com `TestMainDispatcher`, ambos passaram isolados e na rerun final, sem alteração de teste); `./gradlew spotlessCheck -x spotlessMiscCheck` verde; `python3 tools/check_docs.py` OK (Room v29, weekly-plan-v17, 4690 @Test, links resolvidos). O `spotlessCheck` completo só acusa o pré-existente `docs/private/AUDITORIA_CIENCIA_DADOS_2026-12-19.md` com espaços finais (arquivo privado gitignored, não editado). Nenhum dado de saúde real no diff.
 
 ## Sessão 2026-12-19 — T-28 (reauditoria ciência e dados): sono ausente = `null` e legado implausível fora das leituras (F-05)
 

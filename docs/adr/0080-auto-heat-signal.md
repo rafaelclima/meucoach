@@ -51,6 +51,8 @@ propriedade calculada, não um campo independente.
 `HOT` vindo de `FORECAST` aplica exatamente o mesmo caminho da P2-07a:
 `R-PLAN-07`, `+3%` no pace, `+1` RPE sem pace, redução de um nível de
 confiança, `EV-ELY-2007` e alternativa de esteira quando `treadmillAccess`.
+A distância alvo (`distanceKm`) é derivada do pace já ajustado e arredondada
+a 0,1 km; sem pace, a sessão segue em RPE e sem distância.
 Nada entra em `TrainingLoadEngine`, `ReadinessCalculator`, volume, qualidade
 ou plano. O clima não é somado duas vezes (uma como sinal e outra como carga).
 

@@ -198,7 +198,7 @@ sync incremental (`HealthSyncService.kt:109-110`) nunca revisita o passado, e
 
 ## T-30 — Calor: `distanceKm` coerente com o pace ajustado (F-07)
 
-**Status:** ⏳ pendente.
+**Status:** ✅ concluída em 19/12/2026 (T-30/F-07) — `PrescriptionTargets.withHeat` recalcula `distanceKm` a partir do pace já ajustado, preservando o arredondamento a 0,1 km e o ramo sem pace (RPE, distância `null`); `PrescriptionPolicy.targets` e `DailyPrescriptionEngine` aplicam o calor antes de `forDuration`, derivando a distância do pace ajustado. Fator +3% mantido (piso conservador da faixa 3–8%); sem WBGT, percentual novo ou fator por distância; motor `daily-prescription-v12`, schema e goldens intactos. Teste de regressão `withHeat recomputes distanceKm from adjusted pace` em `TargetPrecedenceTest` (perfil sintético calibrado: pace E 470–526 → HOT 484–541; 20 min 2,4→2,3 km, 30 min 3,6→3,5 km; RPE HOT 4→5 sem pace/distância). `SPORTS_SCIENCE.md` 1.38 (§8.9/§14 `R-PLAN-07`), ADR 0080 §2.3; `TESTING.md` 1.56 (4.690 `@Test`).
 
 **Quando:** Agora · **Quem:** Agent · **Depende de:** nada
 **Contexto:** `PrescriptionTargets.kt`: `forDuration()` (l.52-58) calcula `distanceKm` com

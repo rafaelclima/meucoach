@@ -716,7 +716,7 @@ class DailyPrescriptionEngine {
         } else {
             planned.targets
         }
-        return base.forDuration(durationMin).withHeat(input.heatLevel)
+        return base.withHeat(input.heatLevel).forDuration(durationMin)
     }
 
     private fun heatHint(

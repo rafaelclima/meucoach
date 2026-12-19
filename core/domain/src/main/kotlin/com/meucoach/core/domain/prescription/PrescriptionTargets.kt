@@ -52,25 +52,33 @@ data class PrescriptionTargets(
     fun forDuration(durationMin: Int?): PrescriptionTargets {
         if (durationMin == null || durationMin <= 0) return copy(distanceKm = null)
         val target = pace ?: return copy(distanceKm = null)
-        val averageSecondsPerKm = (target.fast.secondsPerKm + target.slow.secondsPerKm) / 2.0
+        val averageSecondsPerKm = averageSecondsPerKm(target)
         val distance = durationMin * 60.0 / averageSecondsPerKm
-        return copy(distanceKm = (distance * 10).roundToInt() / 10.0)
+        return copy(distanceKm = roundDistance(distance))
     }
 
     fun withHeat(heat: HeatLevel): PrescriptionTargets {
         if (heat != HeatLevel.HOT) return this
-        val slowed = pace?.let { target ->
-            PaceTarget(
+        val target = pace
+        if (target != null) {
+            val slowed = PaceTarget(
                 fast = Pace.fromSecondsPerKm((target.fast.secondsPerKm * PrescriptionPolicy.HEAT_PACE_FACTOR).toInt()),
                 slow = Pace.fromSecondsPerKm((target.slow.secondsPerKm * PrescriptionPolicy.HEAT_PACE_FACTOR).toInt()),
             )
+            return copy(
+                pace = slowed,
+                distanceKm = distanceKm?.let { current ->
+                    roundDistance(current * averageSecondsPerKm(target) / averageSecondsPerKm(slowed))
+                },
+            )
         }
-        return when {
-            slowed != null -> copy(pace = slowed)
-            rpe != null -> copy(rpe = (rpe + PrescriptionPolicy.HEAT_RPE_STEP).coerceAtMost(10))
-            else -> this
-        }
+        return if (rpe != null) copy(rpe = (rpe + PrescriptionPolicy.HEAT_RPE_STEP).coerceAtMost(10)) else this
     }
+
+    private fun averageSecondsPerKm(target: PaceTarget): Double =
+        (target.fast.secondsPerKm + target.slow.secondsPerKm) / 2.0
+
+    private fun roundDistance(distanceKm: Double): Double = (distanceKm * 10).roundToInt() / 10.0
 }
 
 /**
@@ -109,7 +117,7 @@ internal object PrescriptionPolicy {
             type == WorkoutType.LONG || type == WorkoutType.EASY -> easyTargets(type, profile)
             else -> PrescriptionTargets(primary = TargetKind.RPE)
         }
-        return base.forDuration(durationMin).withHeat(heat)
+        return base.withHeat(heat).forDuration(durationMin)
     }
 
     /**
