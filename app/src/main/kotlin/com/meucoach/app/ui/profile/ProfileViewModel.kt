@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.meucoach.app.application.UndoRaceAutoCompletion
 import com.meucoach.app.application.VolumeReferenceProjection
+import com.meucoach.app.firstrun.FirstRunMetricsStore
 import com.meucoach.app.time.TimeProvider
 import com.meucoach.app.ui.tutorial.TutorialStore
 import com.meucoach.core.data.health.HealthConnectStatus
@@ -47,18 +48,37 @@ import java.time.ZoneId
 import java.time.temporal.TemporalAdjusters
 import javax.inject.Inject
 
-data class ProfileGateUiState(val isLoading: Boolean = true, val profile: AthleteProfile? = null)
+data class ProfileGateUiState(
+    val isLoading: Boolean = true,
+    val profile: AthleteProfile? = null,
+    /** Layer 1 of the first-run tour was already shown on this install. */
+    val welcomeSeen: Boolean = false,
+)
 
 @HiltViewModel
-class ProfileGateViewModel @Inject constructor(repository: ProfileRepository) : ViewModel() {
-    val uiState: StateFlow<ProfileGateUiState> = repository
-        .observeProfile()
-        .map { profile -> ProfileGateUiState(isLoading = false, profile = profile) }
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
-            initialValue = ProfileGateUiState(),
-        )
+class ProfileGateViewModel @Inject constructor(
+    repository: ProfileRepository,
+    private val tutorialStore: TutorialStore,
+    private val firstRunMetrics: FirstRunMetricsStore,
+) : ViewModel() {
+    private val welcomeSeenState = MutableStateFlow(tutorialStore.isWelcomeSeen())
+
+    val uiState: StateFlow<ProfileGateUiState> = combine(
+        repository.observeProfile(),
+        welcomeSeenState,
+    ) { profile, welcomeSeen ->
+        ProfileGateUiState(isLoading = false, profile = profile, welcomeSeen = welcomeSeen)
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+        initialValue = ProfileGateUiState(welcomeSeen = tutorialStore.isWelcomeSeen()),
+    )
+
+    fun markWelcomeSeen() {
+        tutorialStore.markWelcomeSeen()
+        runCatching { firstRunMetrics.markWelcomeSeen() }
+        welcomeSeenState.value = true
+    }
 
     private companion object {
         const val STOP_TIMEOUT_MILLIS = 5_000L

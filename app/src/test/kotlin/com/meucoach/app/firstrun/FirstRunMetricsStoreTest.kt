@@ -66,6 +66,41 @@ class FirstRunMetricsStoreTest {
             .isEqualTo("2026-11-05T12:00:00Z")
     }
 
+    @Test
+    fun `records tour v4 milestones once`() {
+        val store = store()
+
+        store.markWelcomeSeen()
+        store.markTourVersionReached(4)
+        store.markTourVersionReached(3)
+        store.markTourSkippedAtScene(2)
+        store.markTourSkippedAtScene(5)
+        store.markSpotlightCompleted()
+        store.markSpotlightCompleted()
+
+        val json = store.toJson()
+        assertThat(json.getString(FirstRunMetricsStore.KEY_WELCOME_SEEN_AT))
+            .isEqualTo("2026-11-05T12:00:00Z")
+        assertThat(json.getInt(FirstRunMetricsStore.KEY_TOUR_VERSION_REACHED)).isEqualTo(4)
+        assertThat(json.getInt(FirstRunMetricsStore.KEY_TOUR_SKIPPED_AT_SCENE)).isEqualTo(2)
+        assertThat(json.getString(FirstRunMetricsStore.KEY_SPOTLIGHT_COMPLETED_AT))
+            .isEqualTo("2026-11-05T12:00:00Z")
+        assertThat(json.isNull(FirstRunMetricsStore.KEY_SPOTLIGHT_SKIPPED_AT)).isTrue()
+    }
+
+    @Test
+    fun `records spotlight skip step once`() {
+        val store = store()
+
+        store.markSpotlightSkippedAt(1)
+        store.markSpotlightSkippedAt(3)
+
+        val json = store.toJson()
+        assertThat(json.getString(FirstRunMetricsStore.KEY_SPOTLIGHT_SKIPPED_AT))
+            .isEqualTo("2026-11-05T12:00:00Z")
+        assertThat(json.getInt(FirstRunMetricsStore.KEY_SPOTLIGHT_SKIPPED_AT_STEP)).isEqualTo(1)
+    }
+
     private fun store() = FirstRunMetricsStore(
         context = context,
         clock = clock,

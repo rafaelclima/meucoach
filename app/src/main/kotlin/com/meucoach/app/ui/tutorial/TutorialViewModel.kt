@@ -24,6 +24,7 @@ import com.meucoach.core.data.repository.TrainingPlanRepository
 import com.meucoach.core.domain.prescription.DailyPrescription
 import com.meucoach.core.domain.prescription.WeeklyPlan
 import com.meucoach.core.domain.prescription.WorkoutType
+import com.meucoach.core.domain.prescription.isStartToRun
 import com.meucoach.core.domain.today.TodayDecision
 import com.meucoach.core.domain.today.TodayDecisionResolver
 import com.meucoach.core.model.AthleteProfile
@@ -66,9 +67,19 @@ data class TutorialReadinessPreview(
     val confidence: DataConfidence,
 )
 
+/** Pager pages of the v4 tour: plan, how it decides, tab map, who decides, first action. */
+const val TOUR_PAGE_COUNT = 5
+
+enum class TourSpotlightState { NOT_SHOWN, RUNNING, DONE, SKIPPED }
+
 data class TutorialUiState(
     val seen: Boolean = false,
+    /** Derived back-compat view of [scene] (1-based) kept for existing callers/tests. */
     val step: Int = 1,
+    /** 0-based pager index into the v4 tour, restored from [TutorialStore]. */
+    val scene: Int = 0,
+    val isStartToRun: Boolean = false,
+    val spotlightState: TourSpotlightState = TourSpotlightState.NOT_SHOWN,
     val isLoading: Boolean = true,
     val name: String? = null,
     val goalLabel: String? = null,
@@ -106,11 +117,18 @@ class TutorialViewModel @Inject constructor(
     private val timeProvider: TimeProvider,
     private val healthSyncCoordinator: HealthSyncCoordinator,
 ) : ViewModel() {
-    private val _uiState = MutableStateFlow(TutorialUiState(seen = store.isIntroDone()))
+    private val _uiState = MutableStateFlow(
+        TutorialUiState(
+            seen = store.isIntroDone(),
+            scene = store.tourLastScene().coerceIn(0, TOUR_PAGE_COUNT - 1),
+            step = store.tourLastScene().coerceIn(0, TOUR_PAGE_COUNT - 1) + 1,
+        ),
+    )
     val uiState: StateFlow<TutorialUiState> = _uiState.asStateFlow()
 
     init {
         if (!store.isIntroDone()) metrics.markTutorialStarted()
+        metrics.markTourVersionReached(TutorialStore.CURRENT_INTRO_VERSION)
         observeDay()
         refreshHealth()
     }
@@ -118,18 +136,28 @@ class TutorialViewModel @Inject constructor(
     fun markSeen() {
         store.markIntroDone()
         metrics.markTutorialCompleted()
+        metrics.markTourVersionReached(TutorialStore.CURRENT_INTRO_VERSION)
         _uiState.update { it.copy(seen = true) }
     }
 
     fun markSkipped() {
+        metrics.markTourSkippedAtScene(_uiState.value.scene)
         store.markIntroDone()
         metrics.markTutorialSkipped()
+        metrics.markTourVersionReached(TutorialStore.CURRENT_INTRO_VERSION)
         _uiState.update { it.copy(seen = true) }
     }
 
+    fun onSceneChanged(scene: Int) {
+        val clamped = scene.coerceIn(0, TOUR_PAGE_COUNT - 1)
+        store.setTourLastScene(clamped)
+        metrics.markTutorialStep(clamped + 1)
+        metrics.markTourVersionReached(TutorialStore.CURRENT_INTRO_VERSION)
+        _uiState.update { it.copy(scene = clamped, step = clamped + 1) }
+    }
+
     fun onStepChanged(step: Int) {
-        metrics.markTutorialStep(step)
-        _uiState.update { it.copy(step = step.coerceIn(1, 3)) }
+        onSceneChanged(step - 1)
     }
 
     fun retry() {
@@ -209,6 +237,7 @@ class TutorialViewModel @Inject constructor(
                         workoutPreview = null,
                         readinessPreview = null,
                         isCompetitionDay = isCompetitionDay,
+                        isStartToRun = plan.isStartToRun,
                     )
             }
             return
@@ -240,6 +269,7 @@ class TutorialViewModel @Inject constructor(
                     confidence = todayUi.readinessConfidence,
                 ),
                 isCompetitionDay = isCompetitionDay,
+                isStartToRun = plan.isStartToRun,
                 error = null,
             )
         }
@@ -255,6 +285,7 @@ class TutorialViewModel @Inject constructor(
                     workoutPreview = null,
                     readinessPreview = null,
                     isCompetitionDay = false,
+                    isStartToRun = false,
                 )
             }
             return
@@ -278,6 +309,7 @@ class TutorialViewModel @Inject constructor(
                     confidence = readiness.confidence,
                 ),
                 isCompetitionDay = false,
+                isStartToRun = false,
                 error = null,
             )
         }

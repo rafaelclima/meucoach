@@ -29,14 +29,14 @@ class NavigationTest {
     val compose = createComposeRule()
 
     @Test
-    fun `first-run tutorial overlays only today and never after it is seen`() {
-        assertThat(shouldShowFirstRunTutorial(seen = false, currentRoute = AppDestination.Today.route)).isTrue()
-        assertThat(shouldShowFirstRunTutorial(seen = false, currentRoute = "check-in")).isFalse()
-        assertThat(shouldShowFirstRunTutorial(seen = false, currentRoute = AppDestination.Activities.route))
+    fun `first-run tour auto-opens only from today and never after it is seen`() {
+        assertThat(shouldAutoOpenFirstRunTour(seen = false, currentRoute = AppDestination.Today.route)).isTrue()
+        assertThat(shouldAutoOpenFirstRunTour(seen = false, currentRoute = "check-in")).isFalse()
+        assertThat(shouldAutoOpenFirstRunTour(seen = false, currentRoute = AppDestination.Activities.route))
             .isFalse()
-        assertThat(shouldShowFirstRunTutorial(seen = false, currentRoute = AppDestination.Health.route))
+        assertThat(shouldAutoOpenFirstRunTour(seen = false, currentRoute = AppDestination.Health.route))
             .isFalse()
-        assertThat(shouldShowFirstRunTutorial(seen = true, currentRoute = AppDestination.Today.route)).isFalse()
+        assertThat(shouldAutoOpenFirstRunTour(seen = true, currentRoute = AppDestination.Today.route)).isFalse()
     }
 
     @Test

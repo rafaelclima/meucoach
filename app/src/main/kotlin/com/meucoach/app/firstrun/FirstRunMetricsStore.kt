@@ -42,6 +42,37 @@ class FirstRunMetricsStore(
         }
     }
 
+    fun markWelcomeSeen() {
+        putOnce(KEY_WELCOME_SEEN_AT, clock.instant().toString())
+    }
+
+    fun markTourVersionReached(version: Int) {
+        require(version > 0) { "Tour version must be positive" }
+        val current = prefs.getInt(KEY_TOUR_VERSION_REACHED, 0)
+        if (version > current) {
+            prefs.edit { putInt(KEY_TOUR_VERSION_REACHED, version) }
+        }
+    }
+
+    fun markTourSkippedAtScene(scene: Int) {
+        require(scene >= 0) { "Tour scene must not be negative" }
+        if (prefs.contains(KEY_TOUR_SKIPPED_AT_SCENE)) return
+        prefs.edit { putInt(KEY_TOUR_SKIPPED_AT_SCENE, scene) }
+    }
+
+    fun markSpotlightCompleted() {
+        putOnce(KEY_SPOTLIGHT_COMPLETED_AT, clock.instant().toString())
+    }
+
+    fun markSpotlightSkippedAt(step: Int) {
+        require(step >= 0) { "Spotlight step must not be negative" }
+        if (prefs.contains(KEY_SPOTLIGHT_SKIPPED_AT)) return
+        prefs.edit {
+            putString(KEY_SPOTLIGHT_SKIPPED_AT, clock.instant().toString())
+            putInt(KEY_SPOTLIGHT_SKIPPED_AT_STEP, step)
+        }
+    }
+
     fun markFirstAction(type: FirstActionType) {
         if (prefs.contains(KEY_FIRST_ACTION_AT)) return
         prefs.edit {
@@ -67,6 +98,12 @@ class FirstRunMetricsStore(
         putNullable(KEY_FIRST_ACTION_AT, prefs.getString(KEY_FIRST_ACTION_AT, null))
         putNullable(KEY_CHECKLIST_DISMISSED, prefs.getString(KEY_CHECKLIST_DISMISSED, null))
         putNullable(KEY_CHECKLIST_COMPLETED, prefs.getString(KEY_CHECKLIST_COMPLETED, null))
+        putNullable(KEY_WELCOME_SEEN_AT, prefs.getString(KEY_WELCOME_SEEN_AT, null))
+        put(KEY_TOUR_VERSION_REACHED, prefs.getInt(KEY_TOUR_VERSION_REACHED, 0))
+        put(KEY_TOUR_SKIPPED_AT_SCENE, prefs.getInt(KEY_TOUR_SKIPPED_AT_SCENE, -1))
+        putNullable(KEY_SPOTLIGHT_COMPLETED_AT, prefs.getString(KEY_SPOTLIGHT_COMPLETED_AT, null))
+        putNullable(KEY_SPOTLIGHT_SKIPPED_AT, prefs.getString(KEY_SPOTLIGHT_SKIPPED_AT, null))
+        put(KEY_SPOTLIGHT_SKIPPED_AT_STEP, prefs.getInt(KEY_SPOTLIGHT_SKIPPED_AT_STEP, -1))
     }
 
     /** Removes activation timestamps together with the rest of the local data. */
@@ -93,5 +130,11 @@ class FirstRunMetricsStore(
         const val KEY_FIRST_ACTION_AT = "firstActionAt"
         const val KEY_CHECKLIST_DISMISSED = "checklistDismissedAt"
         const val KEY_CHECKLIST_COMPLETED = "checklistCompletedAt"
+        const val KEY_WELCOME_SEEN_AT = "welcomeSeenAt"
+        const val KEY_TOUR_VERSION_REACHED = "tourVersionReached"
+        const val KEY_TOUR_SKIPPED_AT_SCENE = "tourSkippedAtScene"
+        const val KEY_SPOTLIGHT_COMPLETED_AT = "spotlightCompletedAt"
+        const val KEY_SPOTLIGHT_SKIPPED_AT = "spotlightSkippedAt"
+        const val KEY_SPOTLIGHT_SKIPPED_AT_STEP = "spotlightSkippedAtStep"
     }
 }

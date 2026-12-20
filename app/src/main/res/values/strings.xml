@@ -117,6 +117,40 @@
     <string name="tutorial_scene_3_health_done_meta">Conectado</string>
     <string name="tutorial_scene_3_health_done_body">Seus dados de recuperação já entram na prontidão.</string>
 
+    <!-- Tour de primeiro acesso v4 (PLANO_TOUR_PRIMEIRO_ACESSO) -->
+    <string name="tour_welcome_title">Seu treino, com um porquê.</string>
+    <string name="tour_welcome_body">O MeuCoach monta sua semana com os dias da sua rotina e ajusta o treino de hoje com o que você registra. Comece sem relógio, Health Connect ou IA.</string>
+    <string name="tour_welcome_cta">Começar</string>
+    <string name="tour_welcome_hero_a11y">Rota de corrida desenhada em verde-lima</string>
+    <string name="tour_welcome_data_link">Como usamos seus dados</string>
+    <string name="tour_scene_3_overline">MAPA DO APP</string>
+    <string name="tour_scene_3_title">Cinco lugares, um por pergunta.</string>
+    <string name="tour_scene_3_body">Hoje: o que faço agora. Corridas: o que eu fiz. Coach: por que assim. Tendências: estou evoluindo? Saúde: como recupero?</string>
+    <string name="tour_scene_3_today">Hoje · O que faço agora?</string>
+    <string name="tour_scene_3_runs">Corridas · O que eu fiz?</string>
+    <string name="tour_scene_3_coach">Coach · Por que assim?</string>
+    <string name="tour_scene_3_trends">Tendências · Estou evoluindo?</string>
+    <string name="tour_scene_3_health">Saúde · Como recupero?</string>
+    <string name="tour_scene_3_profile_note">O Perfil fica no avatar, fora da barra: objetivo, prova, calibração e seus dados.</string>
+    <string name="tour_scene_4_overline">QUEM DECIDE</string>
+    <string name="tour_scene_4_title">Quem decide é o plano. A IA só explica.</string>
+    <string name="tour_scene_4_body">O plano é calculado no aparelho. Se você ativar a IA, ela recebe só pergunta e resumo — sem nome nem mapa — e nunca escolhe carga, ritmo ou sessão.</string>
+    <string name="tour_scene_4_step_1_title">Você pergunta</string>
+    <string name="tour_scene_4_step_1_body">No Coach, com suas palavras.</string>
+    <string name="tour_scene_4_step_2_title">O Coach explica</string>
+    <string name="tour_scene_4_step_2_body">Só com os fatos do plano — nunca escolhe o treino.</string>
+    <string name="tour_scene_2_start_body">Caminhada e corrida leves, no seu ritmo de conversa.</string>
+    <string name="tour_spotlight_readiness_body">Sua prontidão de hoje, com o que faltou. Dado ausente não é recuperação ruim.</string>
+    <string name="tour_spotlight_workout_body">Treino de hoje, com o porquê. Toque em Por quê para auditar a decisão.</string>
+    <string name="tour_spotlight_plan_body">A semana é intenção; o dia é a autoridade. Aqui você ajusta dias sem reescrever o passado.</string>
+    <string name="tour_spotlight_tabs_body">Suas cinco áreas ficam aqui. O Perfil fica no avatar, lá em cima.</string>
+    <string name="tour_spotlight_understood">Entendi</string>
+    <string name="tour_tip_first_import_body">Corrida importada. Abra o detalhe para ver trechos, zonas e o planejado × executado.</string>
+    <string name="tour_tip_run_detail_story_body">Aqui dá para gerar Story e Arte da corrida. A arte funciona offline.</string>
+    <string name="tour_tip_health_connected_body">Conectado. Sono e recuperação já entram na prontidão — sem você precisar abrir nada.</string>
+    <string name="tour_tip_coach_first_open_body">O Coach explica a semana com os fatos do plano. A IA é opcional e nunca decide o treino.</string>
+    <string name="tour_tip_calibration_hint_body">Com esse esforço dá para calibrar ritmo e zonas. É opcional — sem calibrar, uso o esforço percebido.</string>
+
     <!-- Checklist de primeiro uso -->
     <string name="checklist_title">COMPLETE SEU SETUP</string>
     <string name="checklist_progress">%1$d de %2$d</string>

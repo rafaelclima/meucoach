@@ -1,9 +1,7 @@
 package com.meucoach.app.ui.tutorial
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,9 +23,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.DirectionsRun
+import androidx.compose.material.icons.automirrored.outlined.ShowChart
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Favorite
+import androidx.compose.material.icons.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.MonitorHeart
+import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -36,22 +40,20 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -59,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.meucoach.app.R
+import com.meucoach.core.designsystem.component.McBottomBarItem
 import com.meucoach.core.designsystem.component.McCard
 import com.meucoach.core.designsystem.component.McCardVariant
 import com.meucoach.core.designsystem.component.McDivider
@@ -66,13 +69,13 @@ import com.meucoach.core.designsystem.component.McPill
 import com.meucoach.core.designsystem.component.McPrimaryButton
 import com.meucoach.core.designsystem.component.McSecondaryButton
 import com.meucoach.core.designsystem.component.McTextButton
+import com.meucoach.core.designsystem.component.TourPhoneFrame
+import com.meucoach.core.designsystem.component.TourTabMap
 import com.meucoach.core.designsystem.component.TutorialActionCard
 import com.meucoach.core.designsystem.component.TutorialProgress
 import com.meucoach.core.designsystem.theme.McTextStyles
 import com.meucoach.core.designsystem.theme.McTheme
 import kotlinx.coroutines.launch
-
-private const val TUTORIAL_STEPS = 3
 
 /** Runs the intro walkthrough and reports completion (or dismissal) to the caller. */
 @Composable
@@ -88,7 +91,7 @@ fun TutorialScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     TutorialContent(
         state = state,
-        initialPage = state.step - 1,
+        initialPage = state.scene,
         onFinish = {
             viewModel.markSeen()
             onDone()
@@ -107,7 +110,7 @@ fun TutorialScreen(
             onOpenProfile()
         },
         onRetry = viewModel::retry,
-        onStepChanged = viewModel::onStepChanged,
+        onSceneChanged = viewModel::onSceneChanged,
         modifier = modifier,
     )
 }
@@ -123,20 +126,20 @@ internal fun TutorialContent(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
     initialPage: Int = 0,
-    onStepChanged: (Int) -> Unit = {},
+    onSceneChanged: (Int) -> Unit = {},
     onOpenProfile: () -> Unit = {},
 ) {
     val colors = McTheme.colors
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
     val pagerState = rememberPagerState(
-        initialPage = initialPage.coerceIn(0, TUTORIAL_STEPS - 1),
-        pageCount = { TUTORIAL_STEPS },
+        initialPage = initialPage.coerceIn(0, TOUR_PAGE_COUNT - 1),
+        pageCount = { TOUR_PAGE_COUNT },
     )
     val currentPage = pagerState.currentPage
     val goNext: () -> Unit = {
         scope.launch {
-            pagerState.animateScrollToPage((currentPage + 1).coerceAtMost(TUTORIAL_STEPS - 1))
+            pagerState.animateScrollToPage((currentPage + 1).coerceAtMost(TOUR_PAGE_COUNT - 1))
         }
     }
     val goBack: () -> Unit = {
@@ -146,7 +149,7 @@ internal fun TutorialContent(
     }
 
     LaunchedEffect(currentPage) {
-        onStepChanged(currentPage + 1)
+        onSceneChanged(currentPage)
         if (currentPage > 0) {
             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         }
@@ -157,17 +160,15 @@ internal fun TutorialContent(
     }
 
     val cta = when (currentPage) {
-        0 -> TutorialCta(stringResource(R.string.tutorial_continue), goNext)
-
-        1 -> TutorialCta(stringResource(R.string.tutorial_scene_2_cta), goNext)
-
-        else -> firstActionCta(
+        TOUR_PAGE_COUNT - 1 -> firstActionCta(
             state = state,
             onCheckIn = onCheckIn,
             onImport = onImport,
             onHealth = onHealth,
             onFinish = onFinish,
         )
+
+        else -> TutorialCta(stringResource(R.string.tutorial_continue), goNext)
     }
 
     Box(
@@ -185,17 +186,17 @@ internal fun TutorialContent(
         ) {
             TutorialTopBar(
                 currentPage = currentPage,
-                totalPages = TUTORIAL_STEPS,
+                totalPages = TOUR_PAGE_COUNT,
                 onBack = goBack,
                 onSkip = onDismiss,
             )
             TutorialProgress(
                 currentStep = currentPage,
-                totalSteps = TUTORIAL_STEPS,
+                totalSteps = TOUR_PAGE_COUNT,
                 contentDescription = stringResource(
                     R.string.tutorial_step_a11y,
                     currentPage + 1,
-                    TUTORIAL_STEPS,
+                    TOUR_PAGE_COUNT,
                 ),
                 modifier = Modifier
                     .padding(horizontal = 20.dp)
@@ -217,6 +218,10 @@ internal fun TutorialContent(
                     )
 
                     1 -> CoachScene(state = state)
+
+                    2 -> TabMapScene()
+
+                    3 -> WhoDecidesScene()
 
                     else -> FirstActionScene(
                         state = state,
@@ -316,7 +321,7 @@ private fun PlanScene(state: TutorialUiState, onRetry: () -> Unit, onOpenProfile
             .semantics { paneTitle = title }
             .testTag("tutorial-page-1"),
     ) {
-        TutorialVisualPanel(
+        TourPhoneFrame(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(0.9f)
@@ -380,139 +385,137 @@ private fun PlanScene(state: TutorialUiState, onRetry: () -> Unit, onOpenProfile
 private fun PlanVisual(state: TutorialUiState, onRetry: () -> Unit, onOpenProfile: () -> Unit) {
     val colors = McTheme.colors
     val plan = state.planPreview
-    McCard(variant = McCardVariant.ELEVATED, modifier = Modifier.fillMaxWidth()) {
-        when {
-            state.isLoading -> {
+    when {
+        state.isLoading -> {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(18.dp),
+                    color = colors.accent,
+                    strokeWidth = 2.dp,
+                )
+                Text(
+                    text = stringResource(R.string.tutorial_scene_1_loading),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.textSecondary,
+                )
+            }
+        }
+
+        state.error != null -> {
+            Text(
+                text = stringResource(R.string.tutorial_scene_1_error_title),
+                style = MaterialTheme.typography.titleMedium,
+                color = colors.textPrimary,
+            )
+            Spacer(modifier = Modifier.size(4.dp))
+            Text(
+                text = stringResource(R.string.tutorial_scene_1_error_body),
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.textSecondary,
+            )
+            McTextButton(
+                text = "Tentar de novo",
+                onClick = onRetry,
+                trailingArrow = false,
+                contentColor = colors.accentText,
+                modifier = Modifier.testTag("tutorial-retry"),
+            )
+        }
+
+        plan == null || plan.sessions.isEmpty() -> {
+            Text(
+                text = stringResource(R.string.tutorial_scene_1_empty_title),
+                style = MaterialTheme.typography.titleMedium,
+                color = colors.textPrimary,
+            )
+            Spacer(modifier = Modifier.size(4.dp))
+            Text(
+                text = stringResource(R.string.tutorial_scene_1_empty_body),
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.textSecondary,
+            )
+            Spacer(modifier = Modifier.size(8.dp))
+            McSecondaryButton(
+                text = stringResource(R.string.tutorial_scene_1_action_profile),
+                onClick = onOpenProfile,
+                modifier = Modifier.testTag("tutorial-open-profile"),
+            )
+        }
+
+        else -> {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.tutorial_scene_1_week),
+                    style = McTextStyles.overline,
+                    color = colors.textTertiary,
+                    modifier = Modifier.weight(1f),
+                )
+                McPill(
+                    text = pluralStringResource(
+                        R.plurals.tutorial_scene_1_week_meta,
+                        plan.sessions.size,
+                        plan.sessions.size,
+                        plan.weeklyMinutes,
+                    ),
+                    containerColor = colors.accentSoft,
+                    contentColor = colors.accentText,
+                )
+            }
+            val goal = state.goalLabel
+            val availability = state.availabilityLabel
+            if (!goal.isNullOrBlank() || !availability.isNullOrBlank()) {
+                Spacer(modifier = Modifier.size(4.dp))
+                Text(
+                    text = listOfNotNull(goal, availability).joinToString(" · "),
+                    style = McTextStyles.caption,
+                    color = colors.textTertiary,
+                )
+            }
+            Spacer(modifier = Modifier.size(8.dp))
+            plan.sessions.take(3).forEachIndexed { index, session ->
+                if (index > 0) McDivider(modifier = Modifier.padding(vertical = 5.dp))
                 Row(
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        color = colors.accent,
-                        strokeWidth = 2.dp,
+                    Text(
+                        text = session.dayLabel.uppercase(),
+                        style = McTextStyles.overline,
+                        color = colors.textTertiary,
+                        modifier = Modifier.widthIn(min = 30.dp),
                     )
                     Text(
-                        text = stringResource(R.string.tutorial_scene_1_loading),
-                        style = MaterialTheme.typography.bodyMedium,
+                        text = session.title,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = colors.textPrimary,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = session.durationMin?.let { "$it min" } ?: "—",
+                        style = McTextStyles.caption,
                         color = colors.textSecondary,
                     )
                 }
             }
-
-            state.error != null -> {
+            state.workoutPreview?.let { workout ->
+                Spacer(modifier = Modifier.size(8.dp))
                 Text(
-                    text = stringResource(R.string.tutorial_scene_1_error_title),
-                    style = MaterialTheme.typography.titleMedium,
+                    text = "PRÓXIMO TREINO",
+                    style = McTextStyles.overline,
+                    color = colors.textTertiary,
+                )
+                Text(
+                    text = workout.title,
+                    style = MaterialTheme.typography.titleSmall,
                     color = colors.textPrimary,
                 )
-                Spacer(modifier = Modifier.size(4.dp))
-                Text(
-                    text = stringResource(R.string.tutorial_scene_1_error_body),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.textSecondary,
-                )
-                McTextButton(
-                    text = "Tentar de novo",
-                    onClick = onRetry,
-                    trailingArrow = false,
-                    contentColor = colors.accentText,
-                    modifier = Modifier.testTag("tutorial-retry"),
-                )
-            }
-
-            plan == null || plan.sessions.isEmpty() -> {
-                Text(
-                    text = stringResource(R.string.tutorial_scene_1_empty_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = colors.textPrimary,
-                )
-                Spacer(modifier = Modifier.size(4.dp))
-                Text(
-                    text = stringResource(R.string.tutorial_scene_1_empty_body),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.textSecondary,
-                )
-                Spacer(modifier = Modifier.size(8.dp))
-                McSecondaryButton(
-                    text = stringResource(R.string.tutorial_scene_1_action_profile),
-                    onClick = onOpenProfile,
-                    modifier = Modifier.testTag("tutorial-open-profile"),
-                )
-            }
-
-            else -> {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = stringResource(R.string.tutorial_scene_1_week),
-                        style = McTextStyles.overline,
-                        color = colors.textTertiary,
-                        modifier = Modifier.weight(1f),
-                    )
-                    McPill(
-                        text = pluralStringResource(
-                            R.plurals.tutorial_scene_1_week_meta,
-                            plan.sessions.size,
-                            plan.sessions.size,
-                            plan.weeklyMinutes,
-                        ),
-                        containerColor = colors.accentSoft,
-                        contentColor = colors.accentText,
-                    )
-                }
-                val goal = state.goalLabel
-                val availability = state.availabilityLabel
-                if (!goal.isNullOrBlank() || !availability.isNullOrBlank()) {
-                    Spacer(modifier = Modifier.size(4.dp))
-                    Text(
-                        text = listOfNotNull(goal, availability).joinToString(" · "),
-                        style = McTextStyles.caption,
-                        color = colors.textTertiary,
-                    )
-                }
-                Spacer(modifier = Modifier.size(8.dp))
-                plan.sessions.take(3).forEachIndexed { index, session ->
-                    if (index > 0) McDivider(modifier = Modifier.padding(vertical = 5.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Text(
-                            text = session.dayLabel.uppercase(),
-                            style = McTextStyles.overline,
-                            color = colors.textTertiary,
-                            modifier = Modifier.widthIn(min = 30.dp),
-                        )
-                        Text(
-                            text = session.title,
-                            style = MaterialTheme.typography.titleSmall,
-                            color = colors.textPrimary,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Text(
-                            text = session.durationMin?.let { "$it min" } ?: "—",
-                            style = McTextStyles.caption,
-                            color = colors.textSecondary,
-                        )
-                    }
-                }
-                state.workoutPreview?.let { workout ->
-                    Spacer(modifier = Modifier.size(8.dp))
-                    Text(
-                        text = "PRÓXIMO TREINO",
-                        style = McTextStyles.overline,
-                        color = colors.textTertiary,
-                    )
-                    Text(
-                        text = workout.title,
-                        style = MaterialTheme.typography.titleSmall,
-                        color = colors.textPrimary,
-                    )
-                }
             }
         }
     }
@@ -530,7 +533,7 @@ private fun CoachScene(state: TutorialUiState) {
             .semantics { paneTitle = title }
             .testTag("tutorial-page-2"),
     ) {
-        TutorialVisualPanel(
+        TourPhoneFrame(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(0.9f)
@@ -561,7 +564,13 @@ private fun CoachScene(state: TutorialUiState) {
                         modifier = Modifier.semantics { heading() },
                     )
                     Text(
-                        text = stringResource(R.string.tutorial_scene_2_body),
+                        text = stringResource(
+                            if (state.isStartToRun) {
+                                R.string.tour_scene_2_start_body
+                            } else {
+                                R.string.tutorial_scene_2_body
+                            },
+                        ),
                         style = MaterialTheme.typography.bodyLarge,
                         color = colors.textSecondary,
                     )
@@ -574,7 +583,7 @@ private fun CoachScene(state: TutorialUiState) {
 @Composable
 private fun LoopVisual(state: TutorialUiState) {
     val colors = McTheme.colors
-    McCard(variant = McCardVariant.ELEVATED, modifier = Modifier.fillMaxWidth()) {
+    Column(modifier = Modifier.fillMaxWidth()) {
         Text(
             text = "SEU DIA A DIA",
             style = McTextStyles.overline,
@@ -667,6 +676,156 @@ private fun LoopDivider() {
 }
 
 @Composable
+private fun TabMapScene() {
+    val colors = McTheme.colors
+    var selectedRoute by rememberSaveable { mutableStateOf("today") }
+    val title = stringResource(R.string.tour_scene_3_title)
+    val description = stringResource(
+        when (selectedRoute) {
+            "activities" -> R.string.tour_scene_3_runs
+            "coach" -> R.string.tour_scene_3_coach
+            "trends" -> R.string.tour_scene_3_trends
+            "health" -> R.string.tour_scene_3_health
+            else -> R.string.tour_scene_3_today
+        },
+    )
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 20.dp)
+            .semantics { paneTitle = title }
+            .testTag("tutorial-page-3"),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Column(
+            modifier = Modifier.padding(top = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.tour_scene_3_overline),
+                style = McTextStyles.overline,
+                color = colors.textTertiary,
+            )
+            Text(
+                text = title,
+                style = MaterialTheme.typography.headlineLarge,
+                color = colors.textPrimary,
+                modifier = Modifier.semantics { heading() },
+            )
+            Text(
+                text = stringResource(R.string.tour_scene_3_body),
+                style = MaterialTheme.typography.bodyLarge,
+                color = colors.textSecondary,
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(0.9f),
+            contentAlignment = Alignment.Center,
+        ) {
+            TourPhoneFrame {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    TourTabMap(
+                        items = tourTabItems(),
+                        selectedRoute = selectedRoute,
+                        onSelect = { selectedRoute = it },
+                    )
+                    Text(
+                        text = description,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = colors.accentText,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("tour-tab-description")
+                            .semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                    Text(
+                        text = stringResource(R.string.tour_scene_3_profile_note),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.textTertiary,
+                    )
+                }
+            }
+        }
+        Spacer(modifier = Modifier.weight(1.1f))
+    }
+}
+
+private fun tourTabItems() = listOf(
+    McBottomBarItem("today", "Hoje", Icons.Outlined.WbSunny),
+    McBottomBarItem("activities", "Corridas", Icons.AutoMirrored.Outlined.DirectionsRun),
+    McBottomBarItem("coach", "Coach", Icons.Outlined.AutoAwesome),
+    McBottomBarItem("trends", "Tendências", Icons.AutoMirrored.Outlined.ShowChart),
+    McBottomBarItem("health", "Saúde", Icons.Outlined.MonitorHeart),
+)
+
+@Composable
+private fun WhoDecidesScene() {
+    val colors = McTheme.colors
+    val title = stringResource(R.string.tour_scene_4_title)
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 20.dp)
+            .semantics { paneTitle = title }
+            .testTag("tutorial-page-4"),
+    ) {
+        TourPhoneFrame(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(0.9f)
+                .padding(top = 16.dp),
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                LoopStep(
+                    icon = Icons.Outlined.HelpOutline,
+                    title = stringResource(R.string.tour_scene_4_step_1_title),
+                    body = stringResource(R.string.tour_scene_4_step_1_body),
+                )
+                LoopDivider()
+                LoopStep(
+                    icon = Icons.Outlined.ChatBubbleOutline,
+                    title = stringResource(R.string.tour_scene_4_step_2_title),
+                    body = stringResource(R.string.tour_scene_4_step_2_body),
+                )
+            }
+        }
+        LazyColumn(
+            modifier = Modifier
+                .weight(1.1f)
+                .fillMaxWidth()
+                .testTag("tutorial-page-list-4"),
+            contentPadding = PaddingValues(top = 16.dp, bottom = 8.dp),
+            verticalArrangement = Arrangement.Top,
+        ) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = stringResource(R.string.tour_scene_4_overline),
+                        style = McTextStyles.overline,
+                        color = colors.textTertiary,
+                    )
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.headlineLarge,
+                        color = colors.textPrimary,
+                        modifier = Modifier.semantics { heading() },
+                    )
+                    Text(
+                        text = stringResource(R.string.tour_scene_4_body),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = colors.textSecondary,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun FirstActionScene(
     state: TutorialUiState,
     onCheckIn: () -> Unit,
@@ -683,7 +842,7 @@ private fun FirstActionScene(
             .fillMaxSize()
             .padding(horizontal = 20.dp)
             .semantics { paneTitle = title }
-            .testTag("tutorial-page-3"),
+            .testTag("tutorial-page-5"),
         contentPadding = PaddingValues(top = 20.dp, bottom = 8.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -809,61 +968,4 @@ private fun firstActionCta(
         label = stringResource(R.string.tutorial_finish),
         onClick = onFinish,
     )
-}
-
-@Composable
-private fun TutorialVisualPanel(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    val colors = McTheme.colors
-    val shape = RoundedCornerShape(28.dp)
-    Box(
-        modifier = modifier
-            .clip(shape)
-            .background(Brush.linearGradient(listOf(colors.surfaceElevated, colors.surfaceInset)))
-            .border(1.dp, colors.borderSubtle, shape),
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .background(
-                    Brush.radialGradient(
-                        listOf(colors.accent.copy(alpha = 0.10f), Color.Transparent),
-                    ),
-                ),
-        )
-        Canvas(modifier = Modifier.matchParentSize()) {
-            val route = Path().apply {
-                moveTo(size.width * 0.08f, size.height * 0.86f)
-                cubicTo(
-                    size.width * 0.22f,
-                    size.height * 0.62f,
-                    size.width * 0.34f,
-                    size.height * 0.92f,
-                    size.width * 0.48f,
-                    size.height * 0.66f,
-                )
-                cubicTo(
-                    size.width * 0.60f,
-                    size.height * 0.42f,
-                    size.width * 0.70f,
-                    size.height * 0.56f,
-                    size.width * 0.84f,
-                    size.height * 0.24f,
-                )
-            }
-            drawPath(
-                path = route,
-                color = colors.borderStrong.copy(alpha = 0.65f),
-                style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round),
-            )
-            drawCircle(
-                color = colors.accent,
-                radius = 3.5.dp.toPx(),
-                center = Offset(size.width * 0.08f, size.height * 0.86f),
-            )
-        }
-        Box(modifier = Modifier.padding(16.dp)) {
-            content()
-        }
-    }
 }

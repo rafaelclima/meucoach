@@ -62,6 +62,7 @@ import com.meucoach.app.ui.today.TodayRoute
 import com.meucoach.app.ui.trends.TrendsScreen
 import com.meucoach.app.ui.tutorial.TutorialScreen
 import com.meucoach.app.ui.tutorial.TutorialViewModel
+import com.meucoach.app.ui.tutorial.WelcomeScreen
 import com.meucoach.core.designsystem.component.McBottomBar
 import com.meucoach.core.designsystem.component.McBottomBarItem
 import com.meucoach.core.designsystem.theme.McTheme
@@ -136,6 +137,8 @@ fun MeuCoachApp(gateViewModel: ProfileGateViewModel = hiltViewModel()) {
             }
         }
 
+        gate.profile == null && !gate.welcomeSeen -> WelcomeScreen(onStart = gateViewModel::markWelcomeSeen)
+
         gate.profile == null -> OnboardingScreen(onDone = {})
 
         else -> MainContent()
@@ -143,11 +146,12 @@ fun MeuCoachApp(gateViewModel: ProfileGateViewModel = hiltViewModel()) {
 }
 
 /**
- * The first-run tutorial overlays the app only while Today is the visible
- * destination. Action screens (check-in, import, health) are pushed on top and
- * must stay usable; returning to Today shows the same tutorial step again.
+ * ADR 0094: the tutorial route owns the first-run flow. It auto-opens once
+ * from Today while unseen; action screens stack on top of the route and
+ * return to the saved scene. `seen` is shared through the outer ViewModel so
+ * finishing/skipping in the route updates this gate without a loop.
  */
-internal fun shouldShowFirstRunTutorial(seen: Boolean, currentRoute: String): Boolean =
+internal fun shouldAutoOpenFirstRunTour(seen: Boolean, currentRoute: String): Boolean =
     !seen && currentRoute == AppDestination.Today.route
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -182,6 +186,11 @@ private fun MainContent() {
     val context = LocalContext.current
     val showDemoMessage: (String) -> Unit = { message ->
         Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+    }
+    LaunchedEffect(tutorialState.seen, currentRoute) {
+        if (shouldAutoOpenFirstRunTour(tutorialState.seen, currentRoute)) {
+            navController.navigate(TUTORIAL_ROUTE) { launchSingleTop = true }
+        }
     }
     val requestedRoute by NotificationNavigation.route.collectAsStateWithLifecycle()
     LaunchedEffect(requestedRoute) {
@@ -332,7 +341,8 @@ private fun MainContent() {
                         onCheckIn = { navController.navigate(CHECK_IN_ROUTE) },
                         onImport = { navController.navigateToTab(AppDestination.Activities.route) },
                         onHealth = { navController.navigateToTab(AppDestination.Health.route) },
-                        onOpenProfile = { navController.popBackStack() },
+                        onOpenProfile = { navController.navigateToTab(AppDestination.Profile.route) },
+                        viewModel = tutorialViewModel,
                     )
                 }
                 composable(PROFILE_EDIT_ROUTE) {
@@ -364,16 +374,6 @@ private fun MainContent() {
                     )
                 }
             }
-        }
-        if (shouldShowFirstRunTutorial(tutorialState.seen, currentRoute)) {
-            TutorialScreen(
-                onDone = {},
-                onCheckIn = { navController.navigate(CHECK_IN_ROUTE) },
-                onImport = { navController.navigateToTab(AppDestination.Activities.route) },
-                onHealth = { navController.navigateToTab(AppDestination.Health.route) },
-                onOpenProfile = { navController.navigate(AppDestination.Profile.route) },
-                viewModel = tutorialViewModel,
-            )
         }
         if (showGear) {
             IconButton(

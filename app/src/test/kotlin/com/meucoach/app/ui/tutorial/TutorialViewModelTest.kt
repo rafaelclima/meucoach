@@ -167,6 +167,39 @@ class TutorialViewModelTest {
     }
 
     @Test
+    fun `restores the last scene from the store`() {
+        store.setTourLastScene(2)
+        val viewModel = viewModel()
+        awaitLoaded(viewModel)
+
+        assertThat(viewModel.uiState.value.scene).isEqualTo(2)
+        assertThat(viewModel.uiState.value.step).isEqualTo(3)
+    }
+
+    @Test
+    fun `scene changes clamp persist and derive the step`() {
+        val viewModel = viewModel()
+        awaitLoaded(viewModel)
+
+        viewModel.onSceneChanged(9)
+
+        assertThat(viewModel.uiState.value.scene).isEqualTo(4)
+        assertThat(viewModel.uiState.value.step).isEqualTo(5)
+        assertThat(store.tourLastScene()).isEqualTo(4)
+    }
+
+    @Test
+    fun `skipping records the scene in local metrics`() {
+        val viewModel = viewModel()
+        awaitLoaded(viewModel)
+        viewModel.onSceneChanged(2)
+
+        viewModel.markSkipped()
+
+        assertThat(metrics.toJson().getInt(FirstRunMetricsStore.KEY_TOUR_SKIPPED_AT_SCENE)).isEqualTo(2)
+    }
+
+    @Test
     fun `marking seen persists the flag`() {
         val viewModel = viewModel()
         awaitLoaded(viewModel)

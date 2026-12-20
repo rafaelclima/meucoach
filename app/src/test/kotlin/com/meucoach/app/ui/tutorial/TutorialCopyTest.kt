@@ -42,8 +42,76 @@ class TutorialCopyTest {
         assertThat(context.getString(R.string.tutorial_scene_3_health_meta)).isEqualTo("Opcional")
     }
 
+    @Test
+    fun `tour v4 copy has no fixed duration, jargon or long bodies`() {
+        TOUR_V4_STRINGS.forEach { id ->
+            val text = context.getString(id)
+            val name = context.resources.getResourceEntryName(id)
+            assertThat(FIXED_DURATION.containsMatchIn(text))
+                .describedAs("%s has a fixed duration: %s", name, text)
+                .isFalse()
+            FORBIDDEN_JARGON.forEach { term ->
+                assertThat(text.contains(term, ignoreCase = true))
+                    .describedAs("%s contains forbidden term %s: %s", name, term, text)
+                    .isFalse()
+            }
+        }
+        TOUR_BODY_STRINGS.forEach { id ->
+            val text = context.getString(id)
+            assertThat(text.split(Regex("\\s+")).filter { it.isNotBlank() }.size)
+                .describedAs("%s exceeds 30 words: %s", context.resources.getResourceEntryName(id), text)
+                .isLessThanOrEqualTo(30)
+        }
+    }
+
+    @Test
+    fun `tour v4 privacy copy keeps the ai exception explicit`() {
+        assertThat(context.getString(R.string.tour_scene_4_body))
+            .contains("nunca escolhe")
+        assertThat(context.getString(R.string.tour_scene_4_body))
+            .doesNotContain("nada é enviado")
+    }
+
     private companion object {
         val FIXED_DURATION = Regex("""\b\d+\s*(s|seg|segundos?|min|minutos?)\b""", RegexOption.IGNORE_CASE)
+        val FORBIDDEN_JARGON = listOf("TRIMP", "ACWR", "VDOT", "LTHR", "taper", "qualidade", "motor", "R-", "EV-")
+        val TOUR_V4_STRINGS = listOf(
+            R.string.tour_welcome_title,
+            R.string.tour_welcome_body,
+            R.string.tour_scene_3_title,
+            R.string.tour_scene_3_body,
+            R.string.tour_scene_3_today,
+            R.string.tour_scene_3_runs,
+            R.string.tour_scene_3_coach,
+            R.string.tour_scene_3_trends,
+            R.string.tour_scene_3_health,
+            R.string.tour_scene_3_profile_note,
+            R.string.tour_scene_4_title,
+            R.string.tour_scene_4_body,
+            R.string.tour_scene_4_step_1_title,
+            R.string.tour_scene_4_step_1_body,
+            R.string.tour_scene_4_step_2_title,
+            R.string.tour_scene_4_step_2_body,
+            R.string.tour_scene_2_start_body,
+            R.string.tour_spotlight_readiness_body,
+            R.string.tour_spotlight_workout_body,
+            R.string.tour_spotlight_plan_body,
+            R.string.tour_spotlight_tabs_body,
+            R.string.tour_tip_first_import_body,
+            R.string.tour_tip_run_detail_story_body,
+            R.string.tour_tip_health_connected_body,
+            R.string.tour_tip_coach_first_open_body,
+            R.string.tour_tip_calibration_hint_body,
+        )
+        val TOUR_BODY_STRINGS = listOf(
+            R.string.tour_welcome_body,
+            R.string.tour_scene_3_body,
+            R.string.tour_scene_4_body,
+            R.string.tour_spotlight_readiness_body,
+            R.string.tour_spotlight_workout_body,
+            R.string.tour_spotlight_plan_body,
+            R.string.tour_spotlight_tabs_body,
+        )
         val FIRST_ACTION_STRINGS = listOf(
             R.string.tutorial_scene_3_title,
             R.string.tutorial_scene_3_body,

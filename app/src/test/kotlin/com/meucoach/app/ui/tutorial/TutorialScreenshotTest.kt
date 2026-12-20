@@ -49,6 +49,26 @@ class TutorialScreenshotTest {
     }
 
     @Test
+    fun tutorialPage4Dark() {
+        capture(darkTheme = true, page = 3, file = "src/test/screenshots/tutorial-4-dark.png")
+    }
+
+    @Test
+    fun tutorialPage4Light() {
+        capture(darkTheme = false, page = 3, file = "src/test/screenshots/tutorial-4-light.png")
+    }
+
+    @Test
+    fun tutorialPage5Dark() {
+        capture(darkTheme = true, page = 4, file = "src/test/screenshots/tutorial-5-dark.png")
+    }
+
+    @Test
+    fun tutorialPage5Light() {
+        capture(darkTheme = false, page = 4, file = "src/test/screenshots/tutorial-5-light.png")
+    }
+
+    @Test
     fun tutorialEmptyDark() {
         capture(
             darkTheme = true,

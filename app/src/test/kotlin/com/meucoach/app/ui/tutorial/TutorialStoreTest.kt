@@ -43,7 +43,7 @@ class TutorialStoreTest {
 
     @Test
     fun `legacy completed intro versions offer only a non-blocking update`() {
-        listOf(1, 2).forEach { version ->
+        listOf(1, 2, 3).forEach { version ->
             seedIntro(done = true, version = version)
             val store = TutorialStore(context)
 
@@ -72,6 +72,29 @@ class TutorialStoreTest {
         assertThat(store.isIntroDone()).isFalse()
         assertThat(store.introVersion()).isEqualTo(1)
         assertThat(store.isIntroUpdateAvailable()).isFalse()
+    }
+
+    @Test
+    fun `welcome seen and tour position persist and clear on intro done`() {
+        val store = TutorialStore(context)
+
+        assertThat(store.isWelcomeSeen()).isFalse()
+        assertThat(store.tourLastScene()).isEqualTo(0)
+        assertThat(store.spotlightStep()).isNull()
+
+        store.markWelcomeSeen()
+        store.setTourLastScene(3)
+        store.setSpotlightStep(1)
+
+        val restored = TutorialStore(context)
+        assertThat(restored.isWelcomeSeen()).isTrue()
+        assertThat(restored.tourLastScene()).isEqualTo(3)
+        assertThat(restored.spotlightStep()).isEqualTo(1)
+
+        restored.markIntroDone()
+
+        assertThat(restored.tourLastScene()).isEqualTo(0)
+        assertThat(restored.spotlightStep()).isNull()
     }
 
     @Test

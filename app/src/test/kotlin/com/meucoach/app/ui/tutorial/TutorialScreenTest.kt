@@ -34,7 +34,7 @@ class TutorialScreenTest {
     val compose = createComposeRule()
 
     @Test
-    fun `walks through the three scenes and reaches the first action`() {
+    fun `walks through the five scenes and reaches the first action`() {
         var checkedIn = false
         setContent(onCheckIn = { checkedIn = true })
 
@@ -42,6 +42,14 @@ class TutorialScreenTest {
 
         compose.onNodeWithTag("tutorial-next").performClick()
         compose.onNodeWithText("Você corre. Eu ajusto.").assertIsDisplayed()
+
+        compose.onNodeWithTag("tutorial-next").performClick()
+        compose.onNodeWithText("Cinco lugares, um por pergunta.").assertIsDisplayed()
+        compose.onNodeWithTag("tour-tab-coach").performClick()
+        compose.onNodeWithText("Coach · Por que assim?").assertIsDisplayed()
+
+        compose.onNodeWithTag("tutorial-next").performClick()
+        compose.onNodeWithText("Quem decide é o plano. A IA só explica.").assertIsDisplayed()
 
         compose.onNodeWithTag("tutorial-next").performClick()
         compose.onNodeWithText("Comece com um check-in rápido.").assertIsDisplayed()
@@ -63,11 +71,11 @@ class TutorialScreenTest {
     fun `shows a readable step progress`() {
         setContent()
 
-        compose.onNodeWithTag("tutorial-progress").assertContentDescriptionEquals("Passo 1 de 3")
+        compose.onNodeWithTag("tutorial-progress").assertContentDescriptionEquals("Passo 1 de 5")
 
         compose.onNodeWithTag("tutorial-next").performClick()
 
-        compose.onNodeWithTag("tutorial-progress").assertContentDescriptionEquals("Passo 2 de 3")
+        compose.onNodeWithTag("tutorial-progress").assertContentDescriptionEquals("Passo 2 de 5")
     }
 
     @Test
@@ -172,9 +180,8 @@ class TutorialScreenTest {
         }
 
         compose.onNodeWithTag("tutorial-next").assertIsDisplayed()
-        compose.onNodeWithTag("tutorial-next").performClick()
-        compose.onNodeWithTag("tutorial-next").performClick()
-        compose.onNodeWithTag("tutorial-page-3")
+        repeat(4) { compose.onNodeWithTag("tutorial-next").performClick() }
+        compose.onNodeWithTag("tutorial-page-5")
             .performScrollToNode(hasText("Conectar Health Connect"))
         compose.onNodeWithTag("tutorial-next").assertTextEquals("Conectar Health Connect")
     }
@@ -225,8 +232,7 @@ class TutorialScreenTest {
     }
 
     private fun goToFirstAction() {
-        compose.onNodeWithTag("tutorial-next").performClick()
-        compose.onNodeWithTag("tutorial-next").performClick()
+        repeat(4) { compose.onNodeWithTag("tutorial-next").performClick() }
     }
 
     private fun setContent(

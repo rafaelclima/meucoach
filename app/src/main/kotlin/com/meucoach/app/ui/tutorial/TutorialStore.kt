@@ -25,10 +25,39 @@ class TutorialStore(context: Context, private val clock: Clock = Clock.systemUTC
         prefs.edit {
             putBoolean(KEY_INTRO_DONE, true)
             putInt(KEY_INTRO_VERSION, CURRENT_INTRO_VERSION)
+            remove(KEY_TOUR_LAST_SCENE)
+            remove(KEY_SPOTLIGHT_STEP)
         }
     }
 
     fun introVersion(): Int = prefs.getInt(KEY_INTRO_VERSION, 1)
+
+    /** Layer 1 (welcome before the form) is seen once per install; reset clears it. */
+    fun isWelcomeSeen(): Boolean = prefs.getBoolean(KEY_WELCOME_SEEN, false)
+
+    fun markWelcomeSeen() {
+        prefs.edit { putBoolean(KEY_WELCOME_SEEN, true) }
+    }
+
+    fun tourLastScene(): Int = prefs.getInt(KEY_TOUR_LAST_SCENE, 0)
+
+    fun setTourLastScene(scene: Int) {
+        require(scene >= 0) { "Tour scene must not be negative" }
+        prefs.edit { putInt(KEY_TOUR_LAST_SCENE, scene) }
+    }
+
+    fun spotlightStep(): Int? = if (prefs.contains(KEY_SPOTLIGHT_STEP)) prefs.getInt(KEY_SPOTLIGHT_STEP, 0) else null
+
+    fun setSpotlightStep(step: Int?) {
+        prefs.edit {
+            if (step == null) {
+                remove(KEY_SPOTLIGHT_STEP)
+            } else {
+                require(step >= 0) { "Spotlight step must not be negative" }
+                putInt(KEY_SPOTLIGHT_STEP, step)
+            }
+        }
+    }
 
     fun isChecklistDismissed(nowMillis: Long = clock.millis()): Boolean =
         prefs.getLong(KEY_CHECKLIST_DISMISSED_UNTIL, 0L) > nowMillis
@@ -89,7 +118,10 @@ class TutorialStore(context: Context, private val clock: Clock = Clock.systemUTC
         private const val KEY_CHECKLIST_STARTED = "checklistStarted"
         private const val KEY_CHECKLIST_COMPLETED = "checklistCompleted"
         private const val KEY_CHECKLIST_REOPENED = "checklistReopened"
-        const val CURRENT_INTRO_VERSION = 3
+        private const val KEY_WELCOME_SEEN = "welcomeSeen"
+        private const val KEY_TOUR_LAST_SCENE = "tourLastScene"
+        private const val KEY_SPOTLIGHT_STEP = "spotlightStep"
+        const val CURRENT_INTRO_VERSION = 4
         private const val MILLIS_PER_DAY = 24 * 60 * 60 * 1000L
     }
 }

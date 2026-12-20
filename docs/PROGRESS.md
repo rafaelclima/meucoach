@@ -1,6 +1,22 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 20/12/2026 (T-44 do plano de peso corporal: histórico de lesão prévia como contexto/copy `R-SAFE-04` + copy de baixo peso honesta, ADR 0093 aceito, schema v32 — P1-4)
+**Atualizado:** 20/12/2026 (Tour de primeiro acesso — Fases 0+2 do `PLANO_TOUR_PRIMEIRO_ACESSO` concluídas: boas-vindas, pager v4 de 5 cenas e rota `tutorial` dona (ADR 0094); Fase 3 spotlights pendente)
+
+## Sessão 2026-12-20 — Tour de primeiro acesso (Fase 2, T07–T13): pager v4 de 5 cenas e rota dona
+
+**Objetivo:** continuar o `PLANO_TOUR_PRIMEIRO_ACESSO` após a Fase 0 + Camada 1: máquina de estado v4, cenas reais nas molduras, mapa das abas, cena motor×IA e a rota `tutorial` como dona do fluxo (ADR 0094).
+
+**Concluído:** T07 — `TutorialUiState.scene` (0–4) + `step` derivado, `isStartToRun` do plano persistido, `TourSpotlightState` reservado, persistência de `tourLastScene` e métricas de skip/versão (testes de restauração/clamp/skip). T08 — cenas do plano e do loop dentro de `TourPhoneFrame` (painel genérico removido; moldura única, sem card aninhado). T09 — cena 3 “Cinco lugares, um por pergunta” com `TourTabMap` interativo (5 abas reais + nota do Perfil no avatar), descrição selecionada com live region educada. T10 — cena 4 “Quem decide é o plano. A IA só explica.” (a palavra vedada em tela segue proibida; o gate de vocabulário pegou e a copy foi corrigida). T11 — primeira ação reusada como cena 5, CTA contextual e ramos loading/erro/sem plano/prova intactos. T12 — pager de 5 páginas com progresso “Passo X de 5”, voltar/pular/back idênticos ao contrato atual. T13 — **ADR 0094**: primeira vez e replay pela rota `tutorial` (ViewModel externo compartilhado para o gate `seen`), overlay removido de `MainContent`, ações empilham e voltam à cena salva; `shouldShowFirstRunTutorial` → `shouldAutoOpenFirstRunTour` em `NavigationTest`. Goldens do tutorial re-gravados (páginas 1–5 dark/light) após revisão visual dos compares (cenas 3/4 novas, moldura única).
+
+**Verificação:** suíte direcionada do tour + `PrivacyPromiseTest` verde; `verifyRoborazziDebug` (tutorial/welcome/componentes) verde; `./gradlew check` + `spotlessCheck` verdes; `check_docs.py` OK (4.841 `@Test`). **Pendências:** Fase 3 (spotlights T14–T16), Camada 3 (T17–T18), replay/Guia (T19–T20) e piloto em aparelho (T21); nada commitado.
+
+## Sessão 2026-12-20 — Tour de primeiro acesso (Fase 0 + T05): fundações e boas-vindas
+
+**Objetivo:** iniciar o upgrade do tour de primeiro acesso conforme `docs/PLANO_TOUR_PRIMEIRO_ACESSO.md` (derivado do roteiro de apresentação do app): Fase 0 completa (T01–T04) e a Camada 1 (T05/T06), sem trocar as cenas atuais do tutorial.
+
+**Concluído:** T01 — strings `tour_*` (boas-vindas, cena 3 das 5 abas, cena 4 motor×IA, spotlights S1–S4, 5 dicas da Camada 3) + `TutorialCopyTest` travando duração fixa, jargão proibido (TRIMP/ACWR/VDOT/LTHR/taper/qualidade/IDs) e corpo ≤ 30 palavras. T02 — `CURRENT_INTRO_VERSION` 3 → 4 (hint não-bloqueante; legado v3 coberto em `TutorialStoreTest`) + campos aditivos em `TutorialStore` (`welcomeSeen`, `tourLastScene`, `spotlightStep`; `markIntroDone` limpa posição). T03 — `FirstRunMetricsStore` ganha `welcomeSeenAt`, `tourVersionReached`, `tourSkippedAtScene`, `spotlightCompletedAt`, `spotlightSkippedAt(+Step)` no export/reset existentes. T04 — `TourHeroRoute` (rota desenhada 1× em 320 ms, reduced-motion estática), `TourPhoneFrame` e `TourTabMap` (mock interativo da barra real) em `core:designsystem`, com previews e goldens dark/light. T05 — `WelcomeScreen` (cena 0) no gate: `profile == null && !welcomeSeen` mostra a promessa antes do formulário; `ProfileGateViewModel` injeta `TutorialStore`/`FirstRunMetricsStore` e expõe `markWelcomeSeen()`; link "Como usamos seus dados" expande inline o capítulo de dados do Guia (as abas do Guia exigem perfil). T06 — confirmado por inspeção + teste existente (`CheckInViewModelTest`: falha não marca, sucesso marca `CHECK_IN` e arma a dica; import/health idem nos seus pontos de sucesso).
+
+**Verificação:** testes novos falharam antes (refs inexistentes) e passaram depois; suíte direcionada do tour (Welcome/TourComponents/Tutorial*/FirstRun*/DataManagement) verde; `verifyRoborazziDebug` dos goldens novos verde após revisão visual dos compares; `spotlessApply` verde. **Pendências:** T07+ (pager v4, rota dona do fluxo com ADR, spotlights, dicas da Camada 3) conforme o plano; nada commitado.
 
 ## Sessão 2026-12-20 — T-44 (plano de peso corporal): histórico de lesão prévia como contexto + copy de baixo peso (P1-4)
 
