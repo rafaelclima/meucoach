@@ -225,6 +225,7 @@ class TimeDrivenStateTest {
             StartToRunCoordinator(
                 StartToRunStore(ApplicationProvider.getApplicationContext()),
                 plans,
+                checkIns,
             ),
             prescriptions,
             TodayWeatherState(weather, weatherOptIn),

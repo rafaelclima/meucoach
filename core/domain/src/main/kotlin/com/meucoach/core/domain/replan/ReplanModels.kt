@@ -326,6 +326,12 @@ data class ReplanInput(
      * bridge.
      */
     val graduatedOn: LocalDate? = null,
+    /**
+     * A check-in in the last 7 days triggered R-START-02 (ADR 0091/T-40).
+     * Rides the canonical inputs hash like [graduatedOn]: a suggestion built
+     * without the trigger is stale once the signal appears or clears.
+     */
+    val recentPainToleranceTriggered: Boolean = false,
 ) {
     init {
         require(currentVersion >= 1) { "Current plan version must be >= 1" }

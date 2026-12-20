@@ -37,12 +37,12 @@ class WeeklyPlanGeneratorTest {
     }
 
     @Test
-    fun `weekly engine version is weekly-plan-v19`() {
+    fun `weekly engine version is weekly-plan-v20`() {
         // ADR 0087: the Start-path generator joins the same persisted engine
         // version so the standard upgrade path can detect stale weeks.
         // ADR 0090/T-37: the initial-dose ceiling for NO_HISTORY joins v18.
         // ADR 0090/T-38: the post-Start bridge joins v19.
-        assertThat(WeeklyPlanGenerator.ENGINE_VERSION).isEqualTo("weekly-plan-v19")
+        assertThat(WeeklyPlanGenerator.ENGINE_VERSION).isEqualTo("weekly-plan-v20")
     }
 
     @Test

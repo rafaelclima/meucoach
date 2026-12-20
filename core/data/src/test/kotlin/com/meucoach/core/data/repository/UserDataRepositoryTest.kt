@@ -99,6 +99,9 @@ class UserDataRepositoryTest {
             .isEqualTo("GENERAL_FITNESS")
         assertThat(export.getJSONObject("profile").isNull("dayPreferences")).isTrue()
         assertThat(export.getJSONArray("checkIns").getJSONObject(0).getInt("sleepQuality")).isEqualTo(4)
+        assertThat(export.getJSONArray("checkIns").getJSONObject(0).isNull("painLevel0to10")).isTrue()
+        assertThat(export.getJSONArray("checkIns").getJSONObject(0).isNull("gaitAltered")).isTrue()
+        assertThat(export.getJSONArray("checkIns").getJSONObject(0).isNull("painWorseNextDay")).isTrue()
         assertThat(export.getJSONArray("dailyMetrics").getJSONObject(0).getInt("sleepDurationMin"))
             .isEqualTo(450)
         val plan = export.getJSONArray("weeklyPlans").getJSONObject(0)
@@ -403,6 +406,32 @@ class UserDataRepositoryTest {
         userData.deleteAllData()
 
         assertThat(healthStore.lastSyncedDate()).isNull()
+    }
+
+    @Test
+    fun `export carries the answered pain report and reset removes it`(): Unit = runBlocking {
+        checkIns.save(
+            DailyCheckIn(
+                date = monday,
+                sleepQuality = 4,
+                fatigue = 2,
+                soreness = 2,
+                stress = 2,
+                painLevel0to10 = 7,
+                gaitAltered = true,
+                painWorseNextDay = false,
+            ),
+        )
+
+        val exported = JSONObject(userData.exportJson())
+            .getJSONArray("checkIns").getJSONObject(0)
+        assertThat(exported.getInt("painLevel0to10")).isEqualTo(7)
+        assertThat(exported.getBoolean("gaitAltered")).isTrue()
+        assertThat(exported.getBoolean("painWorseNextDay")).isFalse()
+
+        val deletion = userData.deleteAllData()
+        assertThat(deletion.checkIns).isEqualTo(1)
+        assertThat(JSONObject(userData.exportJson()).getJSONArray("checkIns").length()).isZero()
     }
 
     @Test

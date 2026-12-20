@@ -159,6 +159,15 @@ class ExplanationCatalogTest {
     }
 
     @Test
+    fun `catalogues R-START-02 now that the engine emits it`() {
+        // ADR 0091/T-40: the rule enters the active catalog together with
+        // its emitter (QualityGate/engine/volume), citing EV-SAW-2016.
+        assertThat(ExplanationCatalog.hasRule("R-START-02")).isTrue()
+        assertThat(ExplanationCatalog.rule("R-START-02").title).contains("Dor em um ponto")
+        assertThat(ExplanationCatalog.hasEvidence("EV-SAW-2016")).isTrue()
+    }
+
+    @Test
     fun `keeps the raw id when an entry is not catalogued`() {
         assertThat(ExplanationCatalog.rule("R-UNKNOWN")).isEqualTo(
             RuleExplanation(id = "R-UNKNOWN", title = "R-UNKNOWN"),

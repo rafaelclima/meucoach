@@ -263,6 +263,9 @@ private fun DailyCheckInEntity.toJson(): JSONObject = JSONObject().apply {
     put("stress", stress)
     put("illnessOrInjury", illnessOrInjury)
     put("heatLevel", heatLevel.name)
+    putNullable("painLevel0to10", painLevel0to10)
+    putNullable("gaitAltered", gaitAltered)
+    putNullable("painWorseNextDay", painWorseNextDay)
     put("createdAt", Instant.ofEpochMilli(createdAt).toString())
     put("updatedAt", Instant.ofEpochMilli(updatedAt).toString())
 }

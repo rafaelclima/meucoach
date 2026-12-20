@@ -138,6 +138,9 @@ class ReplanContextBuilder @Inject constructor(
             today = today,
             startToRunWeek = startState.week.takeIf { startState.isActive },
             graduatedOn = startState.graduatedOn.takeIf { startState.graduated },
+            recentPainToleranceTriggered =
+            com.meucoach.core.domain.prescription.PainToleranceEvaluator
+                .recentlyTriggered(checkIns.getAll(), today),
         )
         return ReplanContext(today = today, record = record, input = input)
     }

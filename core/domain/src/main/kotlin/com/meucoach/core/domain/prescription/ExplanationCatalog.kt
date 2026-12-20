@@ -139,6 +139,10 @@ object ExplanationCatalog {
             "R-START-01",
             "Começo: caminhada-corrida por adesão, sem treino forte, longão ou acelerações",
         ),
+        "R-START-02" to RuleExplanation(
+            "R-START-02",
+            "Dor em um ponto, passada alterada ou piora no dia seguinte: reduzir ou descansar",
+        ),
         "R-START-03" to RuleExplanation(
             "R-START-03",
             "Esforço conversável: se não conseguir falar em frases completas, caminhe mais",

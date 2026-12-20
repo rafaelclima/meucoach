@@ -3,6 +3,7 @@ package com.meucoach.app.application
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.meucoach.core.data.db.MeuCoachDatabase
+import com.meucoach.core.data.repository.CheckInRepository
 import com.meucoach.core.data.repository.TrainingPlanRepository
 import com.meucoach.core.data.start.StartToRunStore
 import com.meucoach.core.domain.prescription.PlannedSession
@@ -10,6 +11,7 @@ import com.meucoach.core.domain.prescription.SessionStatus
 import com.meucoach.core.domain.prescription.WeeklyPlan
 import com.meucoach.core.domain.prescription.WorkoutType
 import com.meucoach.core.model.CompletionEvidence
+import com.meucoach.core.model.DailyCheckIn
 import com.meucoach.core.model.DataConfidence
 import com.meucoach.core.model.TrainingStage
 import com.meucoach.core.model.TriageResult
@@ -30,6 +32,7 @@ class StartToRunCoordinatorTest {
     private lateinit var database: MeuCoachDatabase
     private lateinit var store: StartToRunStore
     private lateinit var plans: TrainingPlanRepository
+    private lateinit var checkIns: CheckInRepository
     private lateinit var coordinator: StartToRunCoordinator
 
     @Before
@@ -41,7 +44,8 @@ class StartToRunCoordinatorTest {
             .allowMainThreadQueries()
             .build()
         plans = TrainingPlanRepository(database)
-        coordinator = StartToRunCoordinator(store, plans)
+        checkIns = CheckInRepository(database)
+        coordinator = StartToRunCoordinator(store, plans, checkIns)
     }
 
     @After
@@ -104,6 +108,48 @@ class StartToRunCoordinatorTest {
     }
 
     @Test
+    fun `a pain trigger in the previous week repeats it instead of graduating week twelve`(): Unit = runBlocking {
+        val week12Start = LocalDate.of(2026, 11, 23)
+        store.start(week12Start.minusWeeks(11), TriageResult.CLEAR)
+        store.advanceWeek(12, week12Start)
+        saveWeek(week12Start, week = 12, completed = 3)
+        checkIns.save(painCheckIn(week12Start.plusDays(2), painLevel0to10 = 5))
+
+        val state = coordinator.refresh(week12Start.plusWeeks(1).plusDays(1))
+
+        assertThat(state.stage).isEqualTo(TrainingStage.START_TO_RUN)
+        assertThat(state.graduated).isFalse()
+        assertThat(state.week).isEqualTo(12)
+        assertThat(state.weekStartedOn).isEqualTo(week12Start.plusWeeks(1))
+    }
+
+    @Test
+    fun `a pain trigger repeats a mid ladder week even with full adherence`(): Unit = runBlocking {
+        val weekStart = LocalDate.of(2026, 11, 23)
+        store.start(weekStart.minusWeeks(2), TriageResult.CLEAR)
+        store.advanceWeek(3, weekStart)
+        saveWeek(weekStart, week = 3, completed = 3)
+        checkIns.save(painCheckIn(weekStart.plusDays(1), gaitAltered = true))
+
+        val state = coordinator.refresh(weekStart.plusWeeks(1))
+
+        assertThat(state.week).isEqualTo(3)
+        assertThat(state.graduated).isFalse()
+    }
+
+    @Test
+    fun `continuous graduation is barred while the current week has a pain trigger`(): Unit = runBlocking {
+        val today = LocalDate.of(2026, 12, 16)
+        store.start(today.minusWeeks(6), TriageResult.CLEAR)
+        checkIns.save(painCheckIn(today, painWorseNextDay = true))
+
+        val state = coordinator.graduateByContinuousRun(today)
+
+        assertThat(state.graduated).isFalse()
+        assertThat(state.graduatedOn).isNull()
+    }
+
+    @Test
     fun `leaving the start phase is not a graduation`(): Unit = runBlocking {
         val today = LocalDate.of(2026, 12, 14)
         store.start(today, TriageResult.CLEAR)
@@ -113,4 +159,49 @@ class StartToRunCoordinatorTest {
         assertThat(state.graduated).isFalse()
         assertThat(state.graduatedOn).isNull()
     }
+
+    private suspend fun saveWeek(weekStart: LocalDate, week: Int, completed: Int) {
+        plans.saveWeek(
+            WeeklyPlan(
+                weekStart = weekStart,
+                sessions = (0..2).map { index ->
+                    PlannedSession(
+                        date = weekStart.plusDays(index.toLong() * 2),
+                        type = WorkoutType.EASY,
+                        title = "Caminhada-corrida",
+                        durationMin = 35,
+                        rationale = "Começo semana $week.",
+                        ruleIds = listOf("R-START-01"),
+                        evidenceIds = listOf("EV-OOMS-2013"),
+                        status = if (index < completed) SessionStatus.DONE else SessionStatus.PLANNED,
+                        completionEvidence = if (index < completed) CompletionEvidence.MANUAL else null,
+                    )
+                },
+                weeklyMinutes = 105,
+                longRunMinutes = null,
+                qualityCount = 0,
+                rationale = "Começo semana $week.",
+                confidence = DataConfidence.LOW,
+                ruleIds = listOf("R-START-01"),
+                evidenceIds = listOf("EV-OOMS-2013"),
+                createdOn = weekStart,
+            ),
+        )
+    }
+
+    private fun painCheckIn(
+        date: LocalDate,
+        painLevel0to10: Int? = null,
+        gaitAltered: Boolean? = null,
+        painWorseNextDay: Boolean? = null,
+    ) = DailyCheckIn(
+        date = date,
+        sleepQuality = 4,
+        fatigue = 2,
+        soreness = 2,
+        stress = 2,
+        painLevel0to10 = painLevel0to10,
+        gaitAltered = gaitAltered,
+        painWorseNextDay = painWorseNextDay,
+    )
 }

@@ -98,6 +98,31 @@ class CheckInRepositoryTest {
     }
 
     @Test
+    fun `round-trips the optional pain report in both directions`(): Unit = runBlocking {
+        repository.save(
+            checkIn().copy(painLevel0to10 = 6, gaitAltered = true, painWorseNextDay = false),
+        )
+
+        val loaded = repository.get(date)
+        assertThat(loaded?.painLevel0to10).isEqualTo(6)
+        assertThat(loaded?.gaitAltered).isTrue()
+        assertThat(loaded?.painWorseNextDay).isFalse()
+        val entity = database.dailyCheckInDao().get(date.toString())
+        assertThat(entity?.painLevel0to10).isEqualTo(6)
+        assertThat(entity?.gaitAltered).isTrue()
+        assertThat(entity?.painWorseNextDay).isFalse()
+    }
+
+    @Test
+    fun `unanswered pain stays null through the repository`(): Unit = runBlocking {
+        repository.save(checkIn())
+
+        assertThat(repository.get(date)?.painLevel0to10).isNull()
+        assertThat(repository.get(date)?.gaitAltered).isNull()
+        assertThat(database.dailyCheckInDao().get(date.toString())?.painWorseNextDay).isNull()
+    }
+
+    @Test
     fun `starts empty`(): Unit = runBlocking {
         assertThat(repository.get(date)).isNull()
         assertThat(repository.observeAll().first()).isEmpty()

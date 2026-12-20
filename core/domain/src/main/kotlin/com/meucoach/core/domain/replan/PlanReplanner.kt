@@ -159,6 +159,7 @@ class PlanReplanner(private val generator: WeeklyPlanGenerator = WeeklyPlanGener
                 },
                 startToRunWeek = input.startToRunWeek,
                 graduatedOn = input.graduatedOn,
+                recentPainToleranceTriggered = input.recentPainToleranceTriggered,
             ),
         )
         val raceDates = input.eventDates + listOfNotNull(input.race?.targetDate)
@@ -931,6 +932,7 @@ private fun ReplanInput.canonical(): String = buildString {
     append(";bridgeWeek=").append(
         PostStartBridgePolicy.resolve(graduatedOn, currentPlan.weekStart)?.week?.toString() ?: "null",
     )
+    append(";recentPain=").append(recentPainToleranceTriggered)
     append(";intent=").append(intent.canonical)
     append(";sessions=").append(currentPlan.sessions.joinToString("|") { it.canonical() })
 }

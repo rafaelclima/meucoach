@@ -114,6 +114,7 @@ class QualityOpportunityTest {
     fun `quality block reason covers every day gate reason`() {
         assertThat(QualityBlockReason.entries).containsExactly(
             QualityBlockReason.ILLNESS_OR_RED_READINESS,
+            QualityBlockReason.PAIN_TOLERANCE,
             QualityBlockReason.BEGINNER_GUARD,
             QualityBlockReason.SUBJECTIVE_MISSING,
             QualityBlockReason.SHORT_SLEEP,

@@ -1385,6 +1385,20 @@ class PlanReplannerTest {
     }
 
     @Test
+    fun `inputs hash changes when the recent pain trigger appears or clears`() {
+        // ADR 0091/T-40: the trigger rides the canonical inputs, so a
+        // suggestion evaluated without it goes stale when it appears.
+        val current = planOf(session(monday, WorkoutType.EASY, 40))
+
+        val clear = PlanReplanner.inputsHash(input(current = current, today = monday))
+        val triggered = PlanReplanner.inputsHash(
+            input(current = current, today = monday, recentPainToleranceTriggered = true),
+        )
+
+        assertThat(triggered).isNotEqualTo(clear)
+    }
+
+    @Test
     fun `the candidate week respects the completed volume base`() {
         val availability = mapOf(
             DayOfWeek.MONDAY to 60,
@@ -2489,6 +2503,7 @@ class PlanReplannerTest {
         dataNowComplete: Boolean = false,
         intent: ReplanIntent = ReplanIntent(),
         graduatedOn: LocalDate? = null,
+        recentPainToleranceTriggered: Boolean = false,
     ) = ReplanInput(
         currentPlan = current,
         currentVersion = currentVersion,
@@ -2515,6 +2530,7 @@ class PlanReplannerTest {
         dataNowComplete = dataNowComplete,
         intent = intent,
         graduatedOn = graduatedOn,
+        recentPainToleranceTriggered = recentPainToleranceTriggered,
     )
 
     private fun generatedPlan(

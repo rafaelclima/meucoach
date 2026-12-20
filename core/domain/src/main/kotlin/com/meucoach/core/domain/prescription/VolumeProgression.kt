@@ -16,6 +16,9 @@ enum class VolumeGrowthBlock {
     RACE_WEEK,
     RECOVERY,
     READINESS,
+
+    /** R-START-02: a recent focal-pain trigger blocks growth (ADR 0091). */
+    PAIN_TOLERANCE,
     LOAD_UNKNOWN,
     ACWR_UNRELIABLE,
     ACWR_OUT_OF_RANGE,
@@ -35,6 +38,8 @@ data class VolumeGates(
     /** The week being planned is a deload/taper/race/recovery week and never grows. */
     val targetWeekBlock: VolumeGrowthBlock = VolumeGrowthBlock.NONE,
     val readinessGreen: Boolean = true,
+    /** False when a check-in in the last 7 days triggered R-START-02 (ADR 0091). */
+    val painToleranceClear: Boolean = true,
     val loadKnown: Boolean = true,
     /** The 28-day window is fully covered and the ACWR can decide. */
     val acwrReliable: Boolean = true,
@@ -115,6 +120,11 @@ class VolumeProgression {
                 VolumeGrowthBlock.PREVIOUS_WEEK_BELOW_80
 
             !gates.readinessGreen -> VolumeGrowthBlock.READINESS
+
+            // ADR 0091 §2.4: safety after readiness. This gate only ever runs
+            // on a demonstrated base: NO_HISTORY returned above, so the
+            // initial dose (T-37) and the post-Start bridge (T-38) are intact.
+            !gates.painToleranceClear -> VolumeGrowthBlock.PAIN_TOLERANCE
 
             !gates.loadKnown -> VolumeGrowthBlock.LOAD_UNKNOWN
 

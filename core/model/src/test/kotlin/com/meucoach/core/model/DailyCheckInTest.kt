@@ -25,6 +25,33 @@ class DailyCheckInTest {
             .isInstanceOf(IllegalArgumentException::class.java)
     }
 
+    @Test
+    fun `pain fields are optional and bounded`() {
+        assertThat(checkIn().painLevel0to10).isNull()
+        assertThat(checkIn().gaitAltered).isNull()
+        assertThat(checkIn().painWorseNextDay).isNull()
+        assertThatThrownBy {
+            DailyCheckIn(
+                date = LocalDate.of(2026, 10, 30),
+                sleepQuality = 3,
+                fatigue = 3,
+                soreness = 3,
+                stress = 3,
+                painLevel0to10 = -1,
+            )
+        }.isInstanceOf(IllegalArgumentException::class.java)
+        assertThatThrownBy {
+            DailyCheckIn(
+                date = LocalDate.of(2026, 10, 30),
+                sleepQuality = 3,
+                fatigue = 3,
+                soreness = 3,
+                stress = 3,
+                painLevel0to10 = 11,
+            )
+        }.isInstanceOf(IllegalArgumentException::class.java)
+    }
+
     private fun checkIn(sleepQuality: Int = 3, fatigue: Int = 3, soreness: Int = 3, stress: Int = 3) = DailyCheckIn(
         date = LocalDate.of(2026, 10, 30),
         sleepQuality = sleepQuality,

@@ -4,9 +4,12 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -97,7 +100,7 @@ class CheckInScreenTest {
         )
 
         val list = compose.onNodeWithTag("checkin-list")
-        list.performScrollToNode(hasText("Está muito calor?"))
+        list.performScrollToNode(hasText("Calor pré-preenchido", substring = true))
         compose.onNodeWithText(
             "Calor pré-preenchido pela previsão de 18h (Open-Meteo). Ajuste se necessário.",
         ).assertIsDisplayed()
@@ -168,6 +171,85 @@ class CheckInScreenTest {
         compose.onNodeWithText("Calor").assertIsDisplayed()
         compose.onAllNodesWithText("menor é melhor").assertCountEquals(2)
         compose.onAllNodesWithText("Hooper").assertCountEquals(0)
+    }
+
+    @Test
+    fun `shows the optional pain section and saves without it`() {
+        var saved = false
+        setContent(loadedState(), onSave = { saved = true })
+
+        val list = compose.onNodeWithTag("checkin-list")
+        list.performScrollToNode(hasText("Dor em um ponto (opcional)"))
+        compose.onNodeWithText("Dor em um ponto (opcional)").assertIsDisplayed()
+        compose.onNodeWithText("Está mancando ou mudando a passada por causa da dor?")
+            .assertIsDisplayed()
+        compose.onNodeWithContentDescription("Passada alterada: não respondi").assertIsSelected()
+        compose.onNodeWithContentDescription("Dor em um ponto: 4 de 10").assertExists()
+        compose.onNodeWithTag("checkin-save").assertIsEnabled()
+        compose.onNodeWithTag("checkin-save").performClick()
+
+        assertThat(saved).isTrue()
+    }
+
+    @Test
+    fun `selecting pain and gait updates the form`() {
+        var updated: CheckInForm? = null
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                CheckInContent(
+                    state = loadedState(),
+                    onUpdate = { transform -> updated = transform(updated ?: loadedState().form) },
+                    onSave = {},
+                    onBack = {},
+                )
+            }
+        }
+
+        val list = compose.onNodeWithTag("checkin-list")
+        list.performScrollToNode(hasText("Dor em um ponto (opcional)"))
+        compose.onNodeWithContentDescription("Dor em um ponto: 6 de 10").performClick()
+        assertThat(updated?.painLevel0to10).isEqualTo(6)
+
+        compose.onNodeWithContentDescription("Passada alterada: sim").performClick()
+        assertThat(updated?.gaitAltered).isTrue()
+
+        list.performScrollToNode(hasContentDescription("Piora no dia seguinte: não"))
+        compose.onNodeWithContentDescription("Piora no dia seguinte: não").performClick()
+        assertThat(updated?.painWorseNextDay).isFalse()
+    }
+
+    @Test
+    fun `history only shows the pain that was answered`() {
+        val today = LocalDate.of(2026, 11, 6)
+        setContent(
+            loadedState().copy(
+                history = listOf(
+                    DailyCheckIn(
+                        date = today.minusDays(1),
+                        sleepQuality = 4,
+                        fatigue = 2,
+                        soreness = 1,
+                        stress = 2,
+                        painLevel0to10 = 4,
+                        gaitAltered = true,
+                    ),
+                    DailyCheckIn(
+                        date = today.minusDays(2),
+                        sleepQuality = 3,
+                        fatigue = 3,
+                        soreness = 2,
+                        stress = 3,
+                    ),
+                ),
+            ),
+        )
+
+        val list = compose.onNodeWithTag("checkin-list")
+        list.performScrollToNode(hasText("Dor em um ponto 4/10"))
+        compose.onNodeWithText("Dor em um ponto 4/10").assertIsDisplayed()
+        list.performScrollToNode(hasText("Passada alterada"))
+        compose.onNodeWithText("Passada alterada").assertIsDisplayed()
+        compose.onAllNodesWithText("Dor em um ponto 0/10").assertCountEquals(0)
     }
 
     @Test

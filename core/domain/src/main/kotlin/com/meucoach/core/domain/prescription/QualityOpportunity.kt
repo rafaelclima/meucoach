@@ -39,6 +39,7 @@ data class PlanDecision(val reason: PlanDecisionReason, val detail: String? = nu
  */
 fun QualityBlockReason.cardTitle(): String = when (this) {
     QualityBlockReason.ILLNESS_OR_RED_READINESS -> "Hoje é descanso"
+    QualityBlockReason.PAIN_TOLERANCE -> "Dor em um ponto: hoje é fácil"
     QualityBlockReason.BEGINNER_GUARD -> "Base primeiro"
     QualityBlockReason.SUBJECTIVE_MISSING -> "Qualidade a confirmar"
     QualityBlockReason.SHORT_SLEEP -> "Hoje é fácil"
@@ -102,6 +103,9 @@ data class QualityOpportunity(
  */
 enum class QualityBlockReason {
     ILLNESS_OR_RED_READINESS,
+
+    /** R-START-02: focal pain report asks to reduce today (ADR 0091). */
+    PAIN_TOLERANCE,
     BEGINNER_GUARD,
     SUBJECTIVE_MISSING,
     SHORT_SLEEP,

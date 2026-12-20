@@ -19,7 +19,8 @@ import java.util.Locale
  * wins, so the output is deterministic and auditable:
  *
  * 1. illness/injury or red readiness;
- * 2. beginner guard;
+ * 2. focal pain report (R-START-02, ADR 0091);
+ * 3. beginner guard;
  * 3. missing subjective check-in;
  * 4. short sleep;
  * 5. non-green readiness (amber: partial recovery);
@@ -46,6 +47,10 @@ object QualityGate {
         phase: MesoPhase? = null,
         raceWeek: Boolean = false,
         coldStart: ColdStartAllowance? = null,
+        painTolerance: PainTolerance = PainTolerance.CLEAR,
+        painLevel0to10: Int? = null,
+        gaitAltered: Boolean? = null,
+        painWorseNextDay: Boolean? = null,
     ): QualityEligibility {
         require(plannedSession.type == WorkoutType.QUALITY) {
             "QualityGate only evaluates a QUALITY session"
@@ -62,8 +67,15 @@ object QualityGate {
             date = date,
             plan = PlanDayContext(phase = phase, raceWeek = raceWeek),
             coldStart = coldStart,
+            pain = PainGateContext(
+                level = painTolerance,
+                painLevel0to10 = painLevel0to10,
+                gaitAltered = gaitAltered,
+                painWorseNextDay = painWorseNextDay,
+            ),
         )
         val firstBlock = readinessBlock(context)
+            ?: painBlock(context)
             ?: beginnerBlock(context)
             ?: subjectiveBlock(context)
             ?: sleepBlock(context)
@@ -103,6 +115,34 @@ object QualityGate {
             } else {
                 "Faça o check-in quando a prontidão não estiver vermelha."
             },
+        )
+    }
+
+    /**
+     * ADR 0091 §2.4: the focal-pain signal is safety, so it blocks right after
+     * illness/red readiness and before every other gate. The detail names the
+     * report that fired; a level-only caller falls back to a generic reason.
+     */
+    private fun painBlock(context: GateContext): QualityEligibility? {
+        val pain = context.pain
+        if (pain.level == PainTolerance.CLEAR) return null
+        val reasons = PainToleranceEvaluator.reasons(
+            painLevel0to10 = pain.painLevel0to10,
+            gaitAltered = pain.gaitAltered,
+            painWorseNextDay = pain.painWorseNextDay,
+        )
+        val detail = if (reasons.isEmpty()) {
+            "dor em um ponto que pede reduzir hoje"
+        } else {
+            reasons.joinToString("; ")
+        }
+        return blocked(
+            reason = QualityBlockReason.PAIN_TOLERANCE,
+            detail = detail,
+            ruleId = "R-START-02",
+            evidenceIds = listOf("EV-SAW-2016"),
+            unlockHint = "Quando a dor em um ponto passar e a passada voltar ao normal, " +
+                "o treino forte pode voltar.",
         )
     }
 
@@ -332,9 +372,17 @@ object QualityGate {
         val date: LocalDate,
         val plan: PlanDayContext,
         val coldStart: ColdStartAllowance? = null,
+        val pain: PainGateContext = PainGateContext(),
     ) {
         val microDose: Boolean = plannedSession.qualityKind == QualityKind.STRIDES_ONLY
     }
+
+    private data class PainGateContext(
+        val level: PainTolerance = PainTolerance.CLEAR,
+        val painLevel0to10: Int? = null,
+        val gaitAltered: Boolean? = null,
+        val painWorseNextDay: Boolean? = null,
+    )
 
     private data class PlanDayContext(val phase: MesoPhase?, val raceWeek: Boolean)
 

@@ -353,6 +353,7 @@ class TodayPreviewTest {
             StartToRunCoordinator(
                 StartToRunStore(ApplicationProvider.getApplicationContext()),
                 plans,
+                checkIns,
             ),
             prescriptions,
             TodayWeatherState(weatherRepository, weatherOptIn),

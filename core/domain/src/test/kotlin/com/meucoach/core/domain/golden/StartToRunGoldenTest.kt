@@ -122,7 +122,7 @@ class StartToRunGoldenTest {
         assertThat(plans.first().ruleIds).contains("R-PLAN-03", "R-PLAN-15")
         assertThat(plans.first().ruleIds).doesNotContain("R-PLAN-14")
         assertThat(plans.first().rationale).contains("ponte")
-        assertThat(plans.first().engineVersion).isEqualTo("weekly-plan-v19")
+        assertThat(plans.first().engineVersion).isEqualTo("weekly-plan-v20")
     }
 
     private fun profile() = AthleteProfile(

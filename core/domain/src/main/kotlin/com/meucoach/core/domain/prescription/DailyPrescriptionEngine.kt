@@ -57,7 +57,23 @@ data class DailyPrescriptionInput(
      * intermediate keep one short quality (≤30 min) without 8 load days.
      */
     val coldStart: ColdStartAllowance? = null,
+    /**
+     * Focal-pain report of today's check-in (ADR 0091/R-START-02). Orthogonal
+     * to readiness, like heat: [painTolerance] is the evaluated level and the
+     * three nullable values are the canonical report behind it (`null` = not
+     * answered). Legacy callers keep the [PainTolerance.CLEAR] default.
+     */
+    val painTolerance: PainTolerance = PainTolerance.CLEAR,
+    val painLevel0to10: Int? = null,
+    val gaitAltered: Boolean? = null,
+    val painWorseNextDay: Boolean? = null,
 ) {
+    init {
+        require(painLevel0to10 == null || painLevel0to10 in 0..10) {
+            "Focal pain must be between 0 and 10"
+        }
+    }
+
     /**
      * Engine-facing class. Source and raw forecast values never change this;
      * `UNKNOWN` from a forecast is already normalized by [HeatPolicy].
@@ -93,6 +109,14 @@ class DailyPrescriptionEngine {
             sessionStatus != SessionStatus.PLANNED
         // ADR 0044 §2.4: the day gate is the single authority for keeping or
         // downgrading a planned opportunity. History bypasses it entirely.
+        // ADR 0091 §2.4: the pain signal is orthogonal to readiness, but a
+        // finished day is still history and is never rewritten by it.
+        val finishedDay = planned != null && sessionStatus != null &&
+            sessionStatus != SessionStatus.PLANNED
+        val painLevel = if (finishedDay) PainTolerance.CLEAR else input.painTolerance
+        val painReasons = if (finishedDay) emptyList() else painReasonsOf(input)
+        val painReduced = painLevel == PainTolerance.REDUCED
+        val painRest = painLevel == PainTolerance.REST
         val qualityGate = if (openQuality) {
             QualityGate.evaluate(
                 plannedSession = planned,
@@ -104,6 +128,10 @@ class DailyPrescriptionEngine {
                 phase = input.phase,
                 raceWeek = input.raceWeek,
                 coldStart = input.coldStart,
+                painTolerance = painLevel,
+                painLevel0to10 = input.painLevel0to10,
+                gaitAltered = input.gaitAltered,
+                painWorseNextDay = input.painWorseNextDay,
             )
         } else {
             null
@@ -115,6 +143,9 @@ class DailyPrescriptionEngine {
         }
         if (illness || readiness.level == ReadinessLevel.RED) {
             return rest(input, illness = illness, gate = qualityGate)
+        }
+        if (painRest) {
+            return rest(input, illness = false, gate = qualityGate, painReasons = painReasons)
         }
         if (planned == null) {
             return noPlan(input)
@@ -148,7 +179,13 @@ class DailyPrescriptionEngine {
         val recoveryReason = activeRecovery?.let {
             "recuperação após a prova (dia ${it.dayOfWindow(input.date)} de ${it.totalDays})"
         }
-        val safetyReasons = safetyReasons(input, shortSleep, negativeReadiness, absenceOnly)
+        val safetyReasons = safetyReasons(
+            input,
+            shortSleep,
+            negativeReadiness,
+            absenceOnly,
+            if (painReduced) painReasons else emptyList(),
+        )
         val qualityReasons = qualityReasons(
             loadState,
             loadTrusted,
@@ -220,7 +257,8 @@ class DailyPrescriptionEngine {
                         rationale = "Planejado: ${planned.title} (${planned.durationMin ?: "—"} min). " +
                             "Hoje: fácil, ${duration ?: "—"} min. Motivo: $reason. " +
                             "${gate.unlockHint} Treino forte não foi prescrito hoje.",
-                        rules = rules + "R-PRESC-02" + gateRules,
+                        rules = rules + "R-PRESC-02" + gateRules +
+                            if (painReduced) listOf("R-SAFE-01") else emptyList(),
                         evidence = evidence + gateEvidence,
                         confidence = baseConfidence,
                         gate = gate,
@@ -230,7 +268,8 @@ class DailyPrescriptionEngine {
             }
 
             WorkoutType.LONG -> {
-                if (safetyReduce || acwrHigh || recoveryActive) {
+                val longDowngrade = safetyReduce || acwrHigh || recoveryActive
+                if (longDowngrade || painReduced) {
                     val reduced = reducedDuration(planned.durationMin, PrescriptionPolicy.DOWNGRADE_FACTOR)
                     val duration = if (recoveryActive && recoveryCap != null) {
                         reduced?.let { minOf(it, recoveryCap) }
@@ -259,9 +298,11 @@ class DailyPrescriptionEngine {
                             "O longão fica para quando a recuperação permitir.",
                         rules = rules + "R-PRESC-02" + recoveryRules(recoveryActive) +
                             readinessRules(negativeReadiness, shortSleep) +
-                            (if (acwrHigh) listOf("R-LOAD-03") else emptyList()),
+                            (if (acwrHigh) listOf("R-LOAD-03") else emptyList()) +
+                            painRules(painReduced),
                         evidence = evidence + readinessEvidence(shortSleep, negativeReadiness) +
-                            (if (acwrHigh) listOf("EV-GABBETT-2016") else emptyList()),
+                            (if (acwrHigh) listOf("EV-GABBETT-2016") else emptyList()) +
+                            painEvidence(painReduced),
                         confidence = baseConfidence,
                     )
                 }
@@ -285,9 +326,23 @@ class DailyPrescriptionEngine {
                 if (planned.isStartToRun && input.heatSignal.source == HeatSource.SELF_REPORT &&
                     input.heatSignal.appliesHeat
                 ) {
-                    return startToRunHeatWalk(input, planned)
+                    // ADR 0091 §2.4: with REDUCED pain the walk replaces the run
+                    // in the already-reduced duration, never stacked upward.
+                    val walkDuration = if (painReduced) {
+                        reducedDuration(planned.durationMin, PrescriptionPolicy.REDUCE_FACTOR)
+                            ?: planned.durationMin ?: 20
+                    } else {
+                        planned.durationMin ?: planned.structure?.totalMin ?: 20
+                    }
+                    return startToRunHeatWalk(
+                        input,
+                        planned,
+                        durationMin = walkDuration,
+                        painReasons = if (painReduced) painReasons else emptyList(),
+                    )
                 }
-                val reduced = if (safetyReduce) {
+                val effectiveSafetyReduce = safetyReduce || painReduced
+                val reduced = if (effectiveSafetyReduce) {
                     reducedDuration(planned.durationMin, PrescriptionPolicy.REDUCE_FACTOR)
                 } else {
                     planned.durationMin
@@ -302,7 +357,7 @@ class DailyPrescriptionEngine {
                 val recoveryReduced = recoveryActive && duration != planned.durationMin
                 // F-09: a floor that prevents any cut is not a REDUCE. The day
                 // stays KEEP and the copy names the floor and the safety reason.
-                val keptAtFloor = safetyReduce && planned.durationMin != null &&
+                val keptAtFloor = effectiveSafetyReduce && planned.durationMin != null &&
                     duration == planned.durationMin
                 if (keptAtFloor) {
                     val reason = (safetyReasons + listOfNotNull(recoveryReason))
@@ -324,12 +379,13 @@ class DailyPrescriptionEngine {
                         rationale = "Plano mantido: ${planned.title}, ${planned.durationMin} min. " +
                             "Motivo: $reason; $floorNote, então a duração não diminui.",
                         rules = rules + "R-PRESC-01" + recoveryRules(recoveryActive) +
-                            readinessRules(negativeReadiness, shortSleep),
-                        evidence = evidence + readinessEvidence(shortSleep, negativeReadiness),
+                            readinessRules(negativeReadiness, shortSleep) + painRules(painReduced),
+                        evidence = evidence + readinessEvidence(shortSleep, negativeReadiness) +
+                            painEvidence(painReduced),
                         confidence = baseConfidence,
                     ).copy(structure = fittedStructure(planned, duration))
                 }
-                if (safetyReduce || recoveryReduced) {
+                if (effectiveSafetyReduce || recoveryReduced) {
                     val reason = (safetyReasons + listOfNotNull(recoveryReason))
                         .distinct()
                         .joinToString("; ")
@@ -344,8 +400,9 @@ class DailyPrescriptionEngine {
                         rationale = "Planejado: ${planned.title} (${planned.durationMin ?: "—"} min). " +
                             "Hoje: fácil, ${duration ?: "—"} min. Motivo: $reason.",
                         rules = rules + "R-PRESC-02" + recoveryRules(recoveryActive) +
-                            readinessRules(negativeReadiness, shortSleep),
-                        evidence = evidence + readinessEvidence(shortSleep, negativeReadiness),
+                            readinessRules(negativeReadiness, shortSleep) + painRules(painReduced),
+                        evidence = evidence + readinessEvidence(shortSleep, negativeReadiness) +
+                            painEvidence(painReduced),
                         confidence = baseConfidence,
                     ).copy(structure = fittedStructure(planned, duration))
                 }
@@ -369,7 +426,12 @@ class DailyPrescriptionEngine {
         }
     }
 
-    private fun rest(input: DailyPrescriptionInput, illness: Boolean, gate: QualityEligibility?): DailyPrescription {
+    private fun rest(
+        input: DailyPrescriptionInput,
+        illness: Boolean,
+        gate: QualityEligibility?,
+        painReasons: List<String> = emptyList(),
+    ): DailyPrescription {
         val planned = input.plannedSession
         val plannedNote = planned?.let {
             "Planejado: ${it.title} (${it.durationMin ?: "—"} min). "
@@ -379,6 +441,7 @@ class DailyPrescriptionEngine {
         } else {
             listOf("R-READY-03")
         }
+        val painRules = if (painReasons.isNotEmpty()) listOf("R-START-02", "R-SAFE-01") else emptyList()
         return build(
             input = input,
             planned = planned,
@@ -387,12 +450,18 @@ class DailyPrescriptionEngine {
             durationMin = null,
             targets = PrescriptionTargets(primary = TargetKind.RPE),
             adjustment = PrescriptionAdjustment.REST,
-            rationale = plannedNote + if (illness) {
-                "Sinal de doença ou lesão: sem treino hoje. Se persistir, procure avaliação."
-            } else {
-                "Prontidão baixa: o corpo pede descanso. Não reponha o treino de outra forma."
+            rationale = plannedNote + when {
+                painReasons.isNotEmpty() ->
+                    "Motivo: ${painReasons.joinToString("; ")}: sem treino hoje. " +
+                        "Não corra por cima da dor; se persistir, procure avaliação."
+
+                illness ->
+                    "Sinal de doença ou lesão: sem treino hoje. Se persistir, procure avaliação."
+
+                else ->
+                    "Prontidão baixa: o corpo pede descanso. Não reponha o treino de outra forma."
             },
-            rules = (planned?.ruleIds.orEmpty() + gateRules + "R-PRESC-02").distinct(),
+            rules = (planned?.ruleIds.orEmpty() + gateRules + painRules + "R-PRESC-02").distinct(),
             evidence = (planned?.evidenceIds.orEmpty() + gate?.evidenceIds.orEmpty() + "EV-SAW-2016").distinct(),
             confidence = DataConfidence.HIGH,
             gate = gate,
@@ -460,6 +529,9 @@ class DailyPrescriptionEngine {
         if (race != null && race.isInTaperWindow(input.date)) {
             return noPlanTaperRest(input, race)
         }
+        if (effectivePainLevel(input) == PainTolerance.REDUCED) {
+            return noPlanPainReduced(input)
+        }
         val recommendation = WorkoutRecommender().recommend(
             PrescriptionInput(
                 profile = input.profile,
@@ -514,13 +586,63 @@ class DailyPrescriptionEngine {
     }
 
     /**
+     * ADR 0091 §2.4: without a plan, REDUCED pain never invents quality or a
+     * long run — a short easy day at the floor, with the heat adjustment
+     * still applied to its targets.
+     */
+    private fun noPlanPainReduced(input: DailyPrescriptionInput): DailyPrescription {
+        val duration = PrescriptionPolicy.MIN_EASY_MINUTES
+        val targets = PrescriptionPolicy.targets(
+            type = WorkoutType.EASY,
+            profile = input.profile,
+            durationMin = duration,
+            heat = input.heatLevel,
+        )
+        val reason = painReasonsOf(input).joinToString("; ")
+        return DailyPrescription(
+            date = input.date,
+            plannedSessionId = null,
+            plannedType = null,
+            plannedTitle = null,
+            plannedDurationMin = null,
+            prescribedType = WorkoutType.EASY,
+            title = "Rodagem leve",
+            prescribedDurationMin = duration,
+            targets = targets,
+            adjustment = PrescriptionAdjustment.NO_PLAN,
+            rationale = "Sem plano para hoje: $reason pede um dia leve e curto, " +
+                "sem treino forte e sem aumentar a carga. O app não inventa alvos " +
+                "de um treino que não foi planejado." +
+                if (input.heatLevel == HeatLevel.HOT) {
+                    " No calor, use a FC como guia e reduza o ritmo."
+                } else {
+                    ""
+                },
+            ruleIds = (listOf("R-START-02", "R-SAFE-01", "R-PRESC-03") + targetRules(targets)).distinct(),
+            evidenceIds = (
+                listOf("EV-SAW-2016") + targetEvidence(targets) +
+                    if (input.heatLevel == HeatLevel.HOT) listOf("EV-ELY-2007") else emptyList()
+                ).distinct(),
+            confidence = DataConfidence.LOW,
+            engineVersion = PrescriptionPolicy.ENGINE_VERSION,
+            inputsHash = inputsHash(input),
+            appliedHeat = input.heatSignal.takeIf { it.appliesHeat },
+        )
+    }
+
+    /**
      * ADR 0087: self-reported heat replaces running with walking in the Start
      * phase. Forecast alone never changes the session; it only pre-fills the
      * check-in. The total time is kept, so the dose is walking, not a shorter
      * invented session.
      */
-    private fun startToRunHeatWalk(input: DailyPrescriptionInput, planned: PlannedSession): DailyPrescription {
-        val duration = planned.durationMin ?: planned.structure?.totalMin ?: 20
+    private fun startToRunHeatWalk(
+        input: DailyPrescriptionInput,
+        planned: PlannedSession,
+        durationMin: Int? = null,
+        painReasons: List<String> = emptyList(),
+    ): DailyPrescription {
+        val duration = durationMin ?: planned.durationMin ?: planned.structure?.totalMin ?: 20
         val structure = WorkoutStructure(
             warmupMin = 0,
             blocks = listOf(
@@ -545,11 +667,24 @@ class DailyPrescriptionEngine {
             prescribedDurationMin = duration,
             targets = PrescriptionTargets(rpe = 3, primary = TargetKind.RPE),
             adjustment = PrescriptionAdjustment.DOWNGRADE,
-            rationale = "Calor informado no check-in: hoje a corrida vira caminhada, " +
-                "mantendo o tempo total. Prefira sombra ou o início do dia e beba água. " +
-                "A previsão sozinha não muda a sessão; quem confirma é você.",
-            ruleIds = (planned.ruleIds + listOf("R-START-01", "R-PLAN-07")).distinct(),
-            evidenceIds = (planned.evidenceIds + listOf("EV-ELY-2007", "EV-ACSM-2023")).distinct(),
+            rationale = buildString {
+                append("Calor informado no check-in: hoje a corrida vira caminhada")
+                if (painReasons.isNotEmpty()) {
+                    append(", na duração já reduzida pelo motivo: ${painReasons.joinToString("; ")}")
+                } else {
+                    append(", mantendo o tempo total")
+                }
+                append(". Prefira sombra ou o início do dia e beba água. ")
+                append("A previsão sozinha não muda a sessão; quem confirma é você.")
+            },
+            ruleIds = (
+                planned.ruleIds + listOf("R-START-01", "R-PLAN-07") +
+                    painRules(painReasons.isNotEmpty())
+                ).distinct(),
+            evidenceIds = (
+                planned.evidenceIds + listOf("EV-ELY-2007", "EV-ACSM-2023") +
+                    painEvidence(painReasons.isNotEmpty())
+                ).distinct(),
             confidence = DataConfidence.LOW,
             engineVersion = PrescriptionPolicy.ENGINE_VERSION,
             inputsHash = inputsHash(input),
@@ -570,14 +705,23 @@ class DailyPrescriptionEngine {
             ?: StartToRunLadder.structure(0, available)
             ?: return noPlanRest(input)
         val heatWalk = input.heatSignal.source == HeatSource.SELF_REPORT && input.heatSignal.appliesHeat
+        val painReduced = effectivePainLevel(input) == PainTolerance.REDUCED
+        val painReasons = if (painReduced) painReasonsOf(input) else emptyList()
+        val reducedTotal = if (painReduced) {
+            reducedDuration(base.totalMin, PrescriptionPolicy.REDUCE_FACTOR) ?: base.totalMin
+        } else {
+            base.totalMin
+        }
         val structure = if (heatWalk) {
             WorkoutStructure(
                 warmupMin = 0,
-                blocks = listOf(WorkoutBlock(kind = BlockKind.WALK, workSec = base.totalMin * 60)),
+                blocks = listOf(WorkoutBlock(kind = BlockKind.WALK, workSec = reducedTotal * 60)),
                 cooldownMin = 0,
-                totalMin = base.totalMin,
+                totalMin = reducedTotal,
                 startToRunWeek = week,
             )
+        } else if (painReduced) {
+            StartToRunLadder.structure(week, reducedTotal) ?: base
         } else {
             base
         }
@@ -592,11 +736,25 @@ class DailyPrescriptionEngine {
             prescribedDurationMin = structure.totalMin,
             targets = PrescriptionTargets(rpe = StartToRunLadder.TARGET_RPE, primary = TargetKind.RPE),
             adjustment = PrescriptionAdjustment.NO_PLAN,
-            rationale = "Sem plano para hoje: o Começo prescreve caminhada-corrida, " +
-                "com esforço conversável, em vez de corrida contínua. O app não inventa " +
-                "pace nem FC." + if (heatWalk) " Calor informado no check-in: hoje é caminhada." else "",
-            ruleIds = listOf("R-START-01", "R-START-03", "R-PRESC-03", "R-PLAN-07").distinct(),
-            evidenceIds = listOf("EV-ACSM-2018", "EV-OOMS-2013", "EV-ELY-2007").distinct(),
+            rationale = buildString {
+                append(
+                    "Sem plano para hoje: o Começo prescreve caminhada-corrida, " +
+                        "com esforço conversável, em vez de corrida contínua. O app não inventa " +
+                        "pace nem FC.",
+                )
+                if (heatWalk) append(" Calor informado no check-in: hoje é caminhada.")
+                if (painReasons.isNotEmpty()) {
+                    append(" Motivo: ${painReasons.joinToString("; ")}: hoje é caminhada-corrida reduzida.")
+                }
+            },
+            ruleIds = (
+                listOf("R-START-01", "R-START-03", "R-PRESC-03", "R-PLAN-07") +
+                    painRules(painReduced)
+                ).distinct(),
+            evidenceIds = (
+                listOf("EV-ACSM-2018", "EV-OOMS-2013", "EV-ELY-2007") +
+                    painEvidence(painReduced)
+                ).distinct(),
             confidence = DataConfidence.LOW,
             engineVersion = PrescriptionPolicy.ENGINE_VERSION,
             inputsHash = inputsHash(input),
@@ -787,15 +945,44 @@ class DailyPrescriptionEngine {
         return confidence
     }
 
+    /** ADR 0091: a finished day is history; its pain report never rewrites it. */
+    private fun effectivePainLevel(input: DailyPrescriptionInput): PainTolerance {
+        val planned = input.plannedSession
+        val status = input.sessionStatus ?: planned?.status
+        val finishedDay = planned != null && status != null && status != SessionStatus.PLANNED
+        return if (finishedDay) PainTolerance.CLEAR else input.painTolerance
+    }
+
+    private fun painReasonsOf(input: DailyPrescriptionInput): List<String> {
+        val reasons = PainToleranceEvaluator.reasons(
+            painLevel0to10 = input.painLevel0to10,
+            gaitAltered = input.gaitAltered,
+            painWorseNextDay = input.painWorseNextDay,
+        )
+        if (reasons.isNotEmpty()) return reasons
+        return when (effectivePainLevel(input)) {
+            PainTolerance.REDUCED -> listOf("dor em um ponto que pede reduzir hoje")
+            PainTolerance.REST -> listOf("sinal de dor que pede descanso hoje")
+            PainTolerance.CLEAR -> emptyList()
+        }
+    }
+
+    private fun painRules(triggered: Boolean): List<String> =
+        if (triggered) listOf("R-START-02", "R-SAFE-01") else emptyList()
+
+    private fun painEvidence(triggered: Boolean): List<String> = if (triggered) listOf("EV-SAW-2016") else emptyList()
+
     private fun safetyReasons(
         input: DailyPrescriptionInput,
         shortSleep: Boolean,
         negativeReadiness: Boolean,
         absenceOnly: Boolean,
+        painReasons: List<String> = emptyList(),
     ): List<String> = buildList {
         if (shortSleep) add("sono abaixo de 6 h")
         if (negativeReadiness) add("prontidão moderada")
         if (absenceOnly) add("faltam dados de recuperação")
+        addAll(painReasons)
     }
 
     private fun qualityReasons(

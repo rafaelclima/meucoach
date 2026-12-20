@@ -88,12 +88,20 @@ data class StartToRunState(
 object StartToRunProgress {
     data class Advance(val week: Int, val graduated: Boolean)
 
-    fun evaluate(week: Int, plannedSessions: Int, completedSessions: Int): Advance {
+    fun evaluate(
+        week: Int,
+        plannedSessions: Int,
+        completedSessions: Int,
+        painToleranceTriggered: Boolean = false,
+    ): Advance {
         require(week in 1..StartToRunLadder.WEEKS) { "Start week must be between 1 and 12" }
         require(plannedSessions >= 0) { "Planned sessions must not be negative" }
         require(completedSessions in 0..plannedSessions) {
             "Completed sessions must be between 0 and planned"
         }
+        // ADR 0091 §2.4: a week with a pain trigger repeats — including week
+        // 12, which does not graduate — whatever the adherence was.
+        if (painToleranceTriggered) return Advance(week = week, graduated = false)
         if (plannedSessions == 0) return Advance(week = week, graduated = false)
         val advanced = completedSessions * 3 >= plannedSessions * 2
         if (!advanced) return Advance(week = week, graduated = false)

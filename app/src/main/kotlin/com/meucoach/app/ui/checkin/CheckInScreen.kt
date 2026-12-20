@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -33,6 +34,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -184,6 +188,12 @@ internal fun CheckInContent(
                     }
                 }
                 item {
+                    PainReportCard(
+                        form = state.form,
+                        onUpdate = onUpdate,
+                    )
+                }
+                item {
                     McCard {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -297,6 +307,138 @@ internal fun CheckInContent(
     }
 }
 
+/**
+ * Optional focal-pain report (ADR 0091/R-START-02). Always visible after the
+ * Hooper card — never gated on `soreness` — and never required to save.
+ * `null` is "Não respondi", a real third state next to Não/Sim.
+ */
+@Composable
+private fun PainReportCard(form: CheckInForm, onUpdate: ((CheckInForm) -> CheckInForm) -> Unit) {
+    val colors = McTheme.colors
+    McCard {
+        Text(
+            text = "Dor em um ponto (opcional)",
+            style = MaterialTheme.typography.titleMedium,
+            color = colors.textPrimary,
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = "Diferente da dor muscular acima. Se não tiver dor em um ponto, pode deixar vazio.",
+            style = McTextStyles.caption,
+            color = colors.textSecondary,
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+        PainLevelSelector(
+            value = form.painLevel0to10,
+            onSelect = { score -> onUpdate { it.copy(painLevel0to10 = score) } },
+        )
+        QuestionDivider()
+        TriStateQuestion(
+            title = "Está mancando ou mudando a passada por causa da dor?",
+            spokenLabel = "Passada alterada",
+            value = form.gaitAltered,
+            onSelect = { value -> onUpdate { it.copy(gaitAltered = value) } },
+        )
+        QuestionDivider()
+        TriStateQuestion(
+            title = "A dor piorou no dia seguinte ao último treino?",
+            spokenLabel = "Piora no dia seguinte",
+            value = form.painWorseNextDay,
+            onSelect = { value -> onUpdate { it.copy(painWorseNextDay = value) } },
+        )
+    }
+}
+
+@Composable
+private fun PainLevelSelector(value: Int?, onSelect: (Int?) -> Unit) {
+    val colors = McTheme.colors
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(0..5, 6..10).forEach { range ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                range.forEach { score ->
+                    val selected = score == value
+                    Surface(
+                        onClick = { onSelect(if (selected) null else score) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .semantics {
+                                contentDescription = "Dor em um ponto: $score de 10"
+                                this.selected = selected
+                            },
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (selected) colors.accentSoft else colors.surfaceInset,
+                        border = androidx.compose.foundation.BorderStroke(
+                            1.dp,
+                            if (selected) colors.accent.copy(alpha = 0.5f) else colors.borderSubtle,
+                        ),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = "$score",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = if (selected) colors.accentText else colors.textSecondary,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
+                    }
+                }
+                if (range.last == 10) {
+                    Spacer(modifier = Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TriStateQuestion(title: String, spokenLabel: String, value: Boolean?, onSelect: (Boolean?) -> Unit) {
+    val colors = McTheme.colors
+    val options = listOf(
+        "Não respondi" to null,
+        "Não" to false,
+        "Sim" to true,
+    )
+    Column {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            color = colors.textPrimary,
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            options.forEach { (label, optionValue) ->
+                val selected = optionValue == value
+                Surface(
+                    onClick = { onSelect(optionValue) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .semantics {
+                            contentDescription = "$spokenLabel: ${label.lowercase()}"
+                            this.selected = selected
+                        },
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (selected) colors.accentSoft else colors.surfaceInset,
+                    border = androidx.compose.foundation.BorderStroke(
+                        1.dp,
+                        if (selected) colors.accent.copy(alpha = 0.5f) else colors.borderSubtle,
+                    ),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = if (selected) colors.accentText else colors.textSecondary,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun CheckInHistoryCard(history: List<DailyCheckIn>, today: LocalDate) {
     val colors = McTheme.colors
@@ -321,9 +463,14 @@ private fun CheckInHistoryCard(history: List<DailyCheckIn>, today: LocalDate) {
                         style = McTextStyles.caption,
                         color = colors.textSecondary,
                     )
-                    if (entry.illnessOrInjury || entry.heatLevel == HeatLevel.HOT) {
+                    val painPills = buildList {
+                        entry.painLevel0to10?.let { add("Dor em um ponto $it/10") }
+                        if (entry.gaitAltered == true) add("Passada alterada")
+                        if (entry.painWorseNextDay == true) add("Piorou no dia seguinte")
+                    }
+                    if (entry.illnessOrInjury || entry.heatLevel == HeatLevel.HOT || painPills.isNotEmpty()) {
                         Spacer(modifier = Modifier.height(4.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             if (entry.illnessOrInjury) {
                                 McPill(
                                     text = "Doente/lesão",
@@ -334,6 +481,13 @@ private fun CheckInHistoryCard(history: List<DailyCheckIn>, today: LocalDate) {
                             if (entry.heatLevel == HeatLevel.HOT) {
                                 McPill(
                                     text = "Calor",
+                                    containerColor = colors.warning.copy(alpha = 0.12f),
+                                    contentColor = colors.warning,
+                                )
+                            }
+                            painPills.forEach { label ->
+                                McPill(
+                                    text = label,
                                     containerColor = colors.warning.copy(alpha = 0.12f),
                                     contentColor = colors.warning,
                                 )

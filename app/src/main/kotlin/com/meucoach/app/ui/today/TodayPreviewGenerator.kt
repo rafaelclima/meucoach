@@ -41,6 +41,8 @@ internal data class TodayPreviewInput(
     val startToRunWeek: Int? = null,
     /** Start graduation date (ADR 0090/T-38); drives the post-Start bridge. */
     val graduatedOn: LocalDate? = null,
+    /** A check-in in the last 7 days triggered R-START-02 (ADR 0091/T-40). */
+    val recentPainToleranceTriggered: Boolean = false,
 )
 
 internal class TodayPreviewGenerator(private val generator: WeeklyPlanGenerator = WeeklyPlanGenerator()) {
@@ -90,6 +92,7 @@ internal class TodayPreviewGenerator(private val generator: WeeklyPlanGenerator 
                 dataIncomplete = input.dataIncomplete,
                 startToRunWeek = input.startToRunWeek,
                 graduatedOn = input.graduatedOn,
+                recentPainToleranceTriggered = input.recentPainToleranceTriggered,
             ),
         )
     }

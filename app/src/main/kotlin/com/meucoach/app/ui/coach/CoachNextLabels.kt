@@ -162,6 +162,7 @@ object CoachNextLabels {
 
     fun blockCopy(reason: QualityBlockReason): String = when (reason) {
         QualityBlockReason.ILLNESS_OR_RED_READINESS -> "Dia de cuidado: o corpo pede descanso."
+        QualityBlockReason.PAIN_TOLERANCE -> "Dor em um ponto: hoje é fácil, sem treino forte."
         QualityBlockReason.BEGINNER_GUARD -> "Base em construção: o treino forte chega com a graduação."
         QualityBlockReason.SUBJECTIVE_MISSING -> "Falta seu check-in de hoje."
         QualityBlockReason.SHORT_SLEEP -> "Sono curto: sem treino forte hoje."
@@ -185,6 +186,9 @@ object CoachNextLabels {
         QualityBlockReason.LOW_READINESS -> "Quando a prontidão subir, o treino forte volta."
 
         QualityBlockReason.ILLNESS_OR_RED_READINESS -> "Volte ao treino forte quando estiver recuperado."
+
+        QualityBlockReason.PAIN_TOLERANCE ->
+            "Quando a dor em um ponto passar e a passada voltar ao normal, o treino forte pode voltar."
 
         QualityBlockReason.BEGINNER_GUARD -> "O treino forte entra com a graduação de nível."
 

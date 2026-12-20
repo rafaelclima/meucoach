@@ -56,6 +56,12 @@ internal object DailyPrescriptionHash {
             // The source and raw forecast values are provenance, so a forecast
             // refresh or a self-report that keeps the same class keeps this hash.
             append("heat=").append(input.heatLevel).append('|')
+            // ADR 0091 §2.4: the evaluated level and the canonical nullable
+            // report both fingerprint the day (editing pain versions it).
+            append("pain=").append(input.painTolerance).append(',')
+            append(input.painLevel0to10).append(',')
+            append(input.gaitAltered).append(',')
+            append(input.painWorseNextDay).append('|')
             append("recovery=").append(
                 input.recovery?.takeIf { it.isActive(input.date) }
                     ?.let { "${it.race.eventId},${it.dayOfWindow(input.date)}" } ?: "null",

@@ -15,4 +15,7 @@ data class DailyCheckInEntity(
     val heatLevel: HeatLevel,
     val createdAt: Long,
     val updatedAt: Long,
+    val painLevel0to10: Int? = null,
+    val gaitAltered: Boolean? = null,
+    val painWorseNextDay: Boolean? = null,
 )

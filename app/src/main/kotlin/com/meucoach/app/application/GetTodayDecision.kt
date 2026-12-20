@@ -10,6 +10,7 @@ import com.meucoach.core.domain.readiness.ReadinessResult
 import com.meucoach.core.domain.today.TodayDecision
 import com.meucoach.core.domain.today.TodayDecisionResolver
 import com.meucoach.core.model.AthleteProfile
+import com.meucoach.core.model.DailyCheckIn
 import java.time.LocalDate
 import javax.inject.Inject
 
@@ -31,6 +32,8 @@ data class TodayDecisionRequest(
     val race: RacePlan? = null,
     /** Start-phase week (ADR 0087); null outside the Começo. */
     val startToRunWeek: Int? = null,
+    /** Today's check-in; only its optional pain report reaches the engine (ADR 0091). */
+    val checkIn: DailyCheckIn? = null,
 )
 
 /**
@@ -61,6 +64,7 @@ class GetTodayDecision @Inject constructor(
                 recovery = request.recovery,
                 race = request.race,
                 startToRunWeek = request.startToRunWeek,
+                checkIn = request.checkIn,
             ),
         )
         return TodayDecisionResolver.resolve(date = request.date, event = null, prescription = prescription)

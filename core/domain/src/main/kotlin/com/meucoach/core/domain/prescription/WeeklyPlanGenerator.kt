@@ -206,6 +206,13 @@ data class WeeklyPlanInput(
      * no bridge.
      */
     val graduatedOn: LocalDate? = null,
+    /**
+     * A check-in in the last 7 days up to [today] triggered R-START-02
+     * (ADR 0091 §2.4), derived at the app edge. Blocks growth over a
+     * demonstrated base only; `NO_HISTORY`, the initial dose and the bridge
+     * are untouched. Default `false` keeps legacy callers unchanged.
+     */
+    val recentPainToleranceTriggered: Boolean = false,
 ) {
     init {
         require(weekNumberInBlock >= 1) { "Week number in block must be >= 1" }
@@ -972,6 +979,7 @@ class WeeklyPlanGenerator {
                         it == ReadinessFlag.SHORT_SLEEP ||
                         it == ReadinessFlag.NO_QUALITY
                 },
+            painToleranceClear = !input.recentPainToleranceTriggered,
             loadKnown = loadTrusted,
             acwrReliable = acwrReliable,
             acwrInRange = acwrInRange,
@@ -1335,6 +1343,7 @@ class WeeklyPlanGenerator {
                 add("R-PLAN-06")
                 if (qualityCount > 0) add("R-PER-03")
                 if (volumeDecision.hasHistory) add("R-PLAN-01")
+                if (volumeDecision.block == VolumeGrowthBlock.PAIN_TOLERANCE) add("R-START-02")
                 if (initialDoseApplied) add("R-PLAN-15")
                 if (!loadTrusted) add("R-DATA-01")
                 if (loadState == LoadDataState.KNOWN && !loadTrusted) add("R-LOAD-04")
@@ -1357,6 +1366,7 @@ class WeeklyPlanGenerator {
                 add("EV-DANIELS-2014")
                 add("EV-PFITZINGER-2008")
                 if (volumeDecision.hasHistory) add("EV-GABBETT-2016")
+                if (volumeDecision.block == VolumeGrowthBlock.PAIN_TOLERANCE) add("EV-SAW-2016")
                 if (initialDoseApplied) {
                     add("EV-ACSM-2018")
                     add("EV-INJURY-2015")
@@ -2354,6 +2364,8 @@ class WeeklyPlanGenerator {
 
         VolumeGrowthBlock.READINESS -> " (prontidão não está alta)"
 
+        VolumeGrowthBlock.PAIN_TOLERANCE -> " (dor em um ponto pede manter desta vez)"
+
         VolumeGrowthBlock.LOAD_UNKNOWN -> " (dados de carga insuficientes)"
 
         VolumeGrowthBlock.ACWR_UNRELIABLE -> " (histórico de carga em calibração)"
@@ -2377,7 +2389,7 @@ class WeeklyPlanGenerator {
 
     companion object {
         /** Version of the weekly generation rules; persisted with each plan revision. */
-        const val ENGINE_VERSION = "weekly-plan-v19"
+        const val ENGINE_VERSION = "weekly-plan-v20"
 
         private const val RECOVERY_TITLE = "Recuperação: fácil e curto"
         private const val LONG_RUN_TITLE = "Longão"

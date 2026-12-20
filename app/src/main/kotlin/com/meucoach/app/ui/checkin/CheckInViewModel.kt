@@ -29,10 +29,24 @@ data class CheckInForm(
     val stress: Int? = null,
     val illnessOrInjury: Boolean = false,
     val heatLevel: HeatLevel = HeatLevel.NONE,
+    /**
+     * Optional focal-pain report (ADR 0091/R-START-02). `null` is not
+     * answered; saving never requires these three, and the 7-day draft never
+     * carries them (only today's own check-in reloads them).
+     */
+    val painLevel0to10: Int? = null,
+    val gaitAltered: Boolean? = null,
+    val painWorseNextDay: Boolean? = null,
 ) {
     /** ADR 0049 §2.2: no 3/3/3/3 default; save stays disabled until all four are answered. */
     val isComplete: Boolean
         get() = sleepQuality != null && fatigue != null && soreness != null && stress != null
+
+    fun clearPainReport(): CheckInForm = copy(
+        painLevel0to10 = null,
+        gaitAltered = null,
+        painWorseNextDay = null,
+    )
 
     fun toCheckIn(date: LocalDate) = DailyCheckIn(
         date = date,
@@ -42,6 +56,9 @@ data class CheckInForm(
         stress = requireNotNull(stress) { "Check-in incompleto: responda ao estresse" },
         illnessOrInjury = illnessOrInjury,
         heatLevel = heatLevel,
+        painLevel0to10 = painLevel0to10,
+        gaitAltered = gaitAltered,
+        painWorseNextDay = painWorseNextDay,
     )
 
     companion object {
@@ -52,6 +69,9 @@ data class CheckInForm(
             stress = checkIn.stress,
             illnessOrInjury = checkIn.illnessOrInjury,
             heatLevel = checkIn.heatLevel,
+            painLevel0to10 = checkIn.painLevel0to10,
+            gaitAltered = checkIn.gaitAltered,
+            painWorseNextDay = checkIn.painWorseNextDay,
         )
     }
 }
@@ -126,7 +146,11 @@ class CheckInViewModel @Inject constructor(
             null
         }
         val prefill = heatHint?.takeIf { it.heat == WeatherHeat.HOT }
-        val baseForm = draft?.let(CheckInForm::from) ?: CheckInForm()
+        // ADR 0091 §2.5: the 7-day draft suggests the Hooper answers, but the
+        // pain report belongs to its own day — only today's check-in reloads it.
+        val baseForm = draft?.let(CheckInForm::from)?.let { form ->
+            if (existing == null) form.clearPainReport() else form
+        } ?: CheckInForm()
         val form = if (prefill != null) baseForm.copy(heatLevel = HeatLevel.HOT) else baseForm
         _uiState.update {
             it.copy(

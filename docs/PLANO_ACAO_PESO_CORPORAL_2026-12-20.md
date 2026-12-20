@@ -193,7 +193,7 @@ Consequências para o plano:
 
 ### T-40 — P0-3b: implementar `R-START-02` (dor/tolerância), schema v30, UI e regras
 
-**Status:** ☐ pendente
+**Status:** ☑ concluída em 20/12/2026 — `R-START-02` implementada conforme o ADR 0091 aceito: campos opcionais nullable no check-in diário + schema Room **v30** (`MIGRATION_29_30`, cadeia 1→30, export/reset), `PainTolerance` ortogonal à prontidão lido por gate/prescrição/volume/Começo, UI opcional sempre visível (rascunho de 7 dias sem dor; histórico só do respondido), catálogo com `R-START-02` e Coach sem valor bruto novo; bumps `daily-prescription-v13`/`weekly-plan-v20`; prontidão e `PlanningFingerprint` intactos; sem peso/altura/IMC (M-11 até a T-41)
 **Quando:** Após T-39 · **Quem:** Agent · **Depende de:** T-39
 **Origem:** P0-3; C-16; D-04; I-07; N-10.
 

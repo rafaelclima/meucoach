@@ -113,6 +113,7 @@ class RefreshTodayPrescription @Inject constructor(
                 plan = plan,
                 recovery = recovery,
                 race = race,
+                checkIn = snapshot.checkIn,
             ),
         )
         return TodayAuthority(today, plan, decision)

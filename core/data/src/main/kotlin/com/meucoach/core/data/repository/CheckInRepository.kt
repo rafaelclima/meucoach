@@ -38,6 +38,9 @@ class CheckInRepository(private val database: MeuCoachDatabase, private val cloc
         stress = stress,
         illnessOrInjury = illnessOrInjury,
         heatLevel = heatLevel,
+        painLevel0to10 = painLevel0to10,
+        gaitAltered = gaitAltered,
+        painWorseNextDay = painWorseNextDay,
     )
 
     private fun DailyCheckIn.toEntity(createdAt: Long, updatedAt: Long) = DailyCheckInEntity(
@@ -50,5 +53,8 @@ class CheckInRepository(private val database: MeuCoachDatabase, private val cloc
         heatLevel = heatLevel,
         createdAt = createdAt,
         updatedAt = updatedAt,
+        painLevel0to10 = painLevel0to10,
+        gaitAltered = gaitAltered,
+        painWorseNextDay = painWorseNextDay,
     )
 }

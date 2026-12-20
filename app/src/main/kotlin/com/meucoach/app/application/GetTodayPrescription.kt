@@ -8,12 +8,14 @@ import com.meucoach.core.domain.prescription.DailyPrescription
 import com.meucoach.core.domain.prescription.DailyPrescriptionEngine
 import com.meucoach.core.domain.prescription.DailyPrescriptionInput
 import com.meucoach.core.domain.prescription.HeatSignal
+import com.meucoach.core.domain.prescription.PainToleranceEvaluator
 import com.meucoach.core.domain.prescription.RacePlan
 import com.meucoach.core.domain.prescription.RecoveryWindow
 import com.meucoach.core.domain.prescription.SessionStatus
 import com.meucoach.core.domain.prescription.WeeklyPlan
 import com.meucoach.core.domain.readiness.ReadinessResult
 import com.meucoach.core.model.AthleteProfile
+import com.meucoach.core.model.DailyCheckIn
 import java.time.LocalDate
 import javax.inject.Inject
 
@@ -30,6 +32,11 @@ data class TodayPrescriptionRequest(
     val race: RacePlan? = null,
     /** Start-phase week (ADR 0087); null outside the Começo. */
     val startToRunWeek: Int? = null,
+    /**
+     * Today's check-in (ADR 0091/R-START-02). Only its optional pain report
+     * is read, through the pure evaluator; `null` keeps the CLEAR legacy path.
+     */
+    val checkIn: DailyCheckIn? = null,
 )
 
 /**
@@ -82,6 +89,10 @@ class GetTodayPrescription @Inject constructor(private val repository: DailyPres
             race = request.race,
             coldStart = ColdStartAllowance.fromProfile(request.profile, request.date),
             startToRunWeek = request.startToRunWeek,
+            painTolerance = PainToleranceEvaluator.evaluate(request.checkIn),
+            painLevel0to10 = request.checkIn?.painLevel0to10,
+            gaitAltered = request.checkIn?.gaitAltered,
+            painWorseNextDay = request.checkIn?.painWorseNextDay,
         )
         val fresh = engine.prescribe(input)
         // Never write a retrospective decision for a day that already ended.

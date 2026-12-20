@@ -314,6 +314,8 @@ class TodayViewModel @Inject constructor(
                         activities = context.activities,
                         zoneId = zone,
                     ).references
+                    val recentPain = com.meucoach.core.domain.prescription.PainToleranceEvaluator
+                        .recentlyTriggered(checkInRepository.getAll(), context.today)
                     planGenerator.generate(
                         WeeklyPlanInput(
                             profile = it,
@@ -332,6 +334,7 @@ class TodayViewModel @Inject constructor(
                             dataIncomplete = gate is HealthSyncGate.Failed,
                             startToRunWeek = startToRunWeek,
                             graduatedOn = graduatedOn,
+                            recentPainToleranceTriggered = recentPain,
                         ),
                     )
                 }
@@ -369,6 +372,9 @@ class TodayViewModel @Inject constructor(
                                 dataIncomplete = gate is HealthSyncGate.Failed,
                                 startToRunWeek = nextStartWeek,
                                 graduatedOn = graduatedOn,
+                                recentPainToleranceTriggered =
+                                com.meucoach.core.domain.prescription.PainToleranceEvaluator
+                                    .recentlyTriggered(checkInRepository.getAll(), context.today),
                             ),
                         )
                     }
@@ -504,6 +510,7 @@ class TodayViewModel @Inject constructor(
                 recovery = resolved.recovery,
                 race = cycleRace,
                 startToRunWeek = resolved.startToRunWeek,
+                checkIn = context.checkIn,
             ),
         )
         val prescription = (decision as? TodayDecision.Training)?.prescription
@@ -1114,6 +1121,10 @@ private fun buildPreviewPrescription(
             recovery = recovery,
             coldStart = com.meucoach.core.domain.prescription.ColdStartAllowance.fromProfile(profile, today),
             startToRunWeek = plan?.startToRunWeek,
+            painTolerance = com.meucoach.core.domain.prescription.PainToleranceEvaluator.evaluate(checkIn),
+            painLevel0to10 = checkIn?.painLevel0to10,
+            gaitAltered = checkIn?.gaitAltered,
+            painWorseNextDay = checkIn?.painWorseNextDay,
         ),
     )
 }

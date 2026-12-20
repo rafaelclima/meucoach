@@ -199,6 +199,18 @@ class CoachNextLabelsTest {
     }
 
     @Test
+    fun `pain tolerance copy names the report without raw values`() {
+        // ADR 0091/T-40: the Coach repeats the deterministic block reason
+        // (R-START-02) but never the raw 0-10/gait/worsening values.
+        val copy = CoachNextLabels.blockCopy(QualityBlockReason.PAIN_TOLERANCE)
+        val unlock = CoachNextLabels.unlockCopy(QualityBlockReason.PAIN_TOLERANCE)
+
+        assertThat(copy).contains("Dor em um ponto")
+        assertThat(unlock).contains("dor em um ponto", "passada voltar ao normal")
+        assertThat(copy + unlock).doesNotContain("R-START-02")
+    }
+
+    @Test
     fun `prontidao sem dados nao inventa nivel nem score`() {
         val context = context(
             subject = CoachNextSubject.Training(session(monday)),

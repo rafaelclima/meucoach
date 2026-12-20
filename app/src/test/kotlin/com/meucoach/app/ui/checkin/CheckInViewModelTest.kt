@@ -177,6 +177,96 @@ class CheckInViewModelTest {
     }
 
     @Test
+    fun `the seven day draft does not carry the pain report`(): Unit = runBlocking {
+        val today = LocalDate.now()
+        repository.save(
+            DailyCheckIn(
+                today.minusDays(2),
+                sleepQuality = 5,
+                fatigue = 1,
+                soreness = 2,
+                stress = 2,
+                painLevel0to10 = 7,
+                gaitAltered = true,
+                painWorseNextDay = true,
+            ),
+        )
+
+        val state = viewModel().uiState.first { !it.isLoading }
+
+        assertThat(state.existing).isFalse()
+        assertThat(state.form.sleepQuality).isEqualTo(5)
+        assertThat(state.form.painLevel0to10).isNull()
+        assertThat(state.form.gaitAltered).isNull()
+        assertThat(state.form.painWorseNextDay).isNull()
+        assertThat(state.form.isComplete).isTrue()
+    }
+
+    @Test
+    fun `today's own check-in reloads its pain report`(): Unit = runBlocking {
+        val today = LocalDate.now()
+        repository.save(
+            DailyCheckIn(
+                today,
+                sleepQuality = 5,
+                fatigue = 1,
+                soreness = 2,
+                stress = 2,
+                painLevel0to10 = 4,
+                gaitAltered = false,
+                painWorseNextDay = true,
+            ),
+        )
+
+        val state = viewModel().uiState.first { !it.isLoading }
+
+        assertThat(state.existing).isTrue()
+        assertThat(state.form.painLevel0to10).isEqualTo(4)
+        assertThat(state.form.gaitAltered).isFalse()
+        assertThat(state.form.painWorseNextDay).isTrue()
+    }
+
+    @Test
+    fun `saving without the optional pain report persists nulls`(): Unit = runBlocking {
+        val viewModel = viewModel()
+        viewModel.uiState.first { !it.isLoading }
+        viewModel.update { it.copy(sleepQuality = 3, fatigue = 2, soreness = 1, stress = 2) }
+
+        viewModel.save()
+        withTimeout(5_000) { viewModel.uiState.first { it.isSaved } }
+
+        val saved = repository.get(LocalDate.now())
+        assertThat(saved?.painLevel0to10).isNull()
+        assertThat(saved?.gaitAltered).isNull()
+        assertThat(saved?.painWorseNextDay).isNull()
+    }
+
+    @Test
+    fun `saving with the pain report persists its values`(): Unit = runBlocking {
+        val viewModel = viewModel()
+        viewModel.uiState.first { !it.isLoading }
+        viewModel.update {
+            it.copy(
+                sleepQuality = 3,
+                fatigue = 2,
+                soreness = 1,
+                stress = 2,
+                painLevel0to10 = 6,
+                gaitAltered = true,
+                painWorseNextDay = false,
+            )
+        }
+
+        viewModel.save()
+        withTimeout(5_000) { viewModel.uiState.first { it.isSaved } }
+
+        val saved = repository.get(LocalDate.now())
+        assertThat(saved?.painLevel0to10).isEqualTo(6)
+        assertThat(saved?.gaitAltered).isTrue()
+        assertThat(saved?.painWorseNextDay).isFalse()
+    }
+
+    @Test
     fun `loads the recent check-in history`(): Unit = runBlocking {
         val today = LocalDate.now()
         repository.save(DailyCheckIn(today.minusDays(1), sleepQuality = 4, fatigue = 2, soreness = 1, stress = 2))
