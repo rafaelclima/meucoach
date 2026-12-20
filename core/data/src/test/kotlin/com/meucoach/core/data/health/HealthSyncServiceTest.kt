@@ -81,6 +81,38 @@ class HealthSyncServiceTest {
     }
 
     @Test
+    fun `sync with lower resting heart rate does not overwrite the profile`(): Unit = runBlocking {
+        profiles.saveProfile(profile().copy(restingHeartRate = 55))
+        val source = FakeSource(
+            result = HealthConnectReadResult(
+                days = listOf(
+                    DailyMetrics(
+                        date = today.minusDays(2),
+                        restingHeartRate = 50.0,
+                        source = DailyMetricsSource.HEALTH_CONNECT,
+                    ),
+                    DailyMetrics(
+                        date = today.minusDays(1),
+                        restingHeartRate = 50.0,
+                        source = DailyMetricsSource.HEALTH_CONNECT,
+                    ),
+                    DailyMetrics(
+                        date = today,
+                        restingHeartRate = 51.0,
+                        source = DailyMetricsSource.HEALTH_CONNECT,
+                    ),
+                ),
+                missingPermissions = emptySet(),
+            ),
+        )
+
+        service(source).sync()
+
+        assertThat(metrics.getAll()).hasSize(3)
+        assertThat(profiles.getProfile()?.restingHeartRate).isEqualTo(55)
+    }
+
+    @Test
     fun `propagates sleep diagnostics from the source`(): Unit = runBlocking {
         profiles.saveProfile(profile())
         val source = FakeSource(

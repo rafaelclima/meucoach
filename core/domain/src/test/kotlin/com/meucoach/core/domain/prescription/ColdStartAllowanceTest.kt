@@ -91,6 +91,19 @@ class ColdStartAllowanceTest {
         assertThat(allowance.isValid()).isTrue()
     }
 
+    @Test
+    fun `manual calibration does not unlock cold start`() {
+        val allowance = ColdStartAllowance(
+            vdot = 31.0,
+            vdotSource = VdotSource.MANUAL,
+            calibratedAt = today,
+            today = today,
+        )
+
+        assertThat(allowance.isValid()).isFalse()
+        assertThat(ColdStartAllowance.fromProfile(profile(source = VdotSource.MANUAL), today).isValid()).isFalse()
+    }
+
     private fun profile(
         vdot: Double? = 31.0,
         source: VdotSource? = VdotSource.PERFORMANCE,

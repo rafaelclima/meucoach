@@ -1,6 +1,6 @@
 # ADR 0036 — Previsão de prova por VDOT/Riegel (D6-B)
 
-**Status:** Aceito e implementado em 2026-11-11; decisões P1–P7 aprovadas pelo usuário 0 na mesma data
+**Status:** Aceito e implementado em 2026-11-11; decisões P1–P7 aprovadas pelo usuário 0 na mesma data; emendado em 2026-12-19 (§11, T-35/F-11/N-01: `VdotSource.MANUAL` para edição manual de LTHR/ritmo no perfil, sem previsão de prova)
 **Data:** 2026-11-11
 **Escopo:** `R-RACE-03`, previsão de tempo de prova nos cards de prova do Perfil e do Hoje; `core:domain` puro; Room 17 para proveniência da calibração
 **Relacionados:** ADR 0032 (D6/D6-B, referência aritmética da meta), ADR 0035 (Tier B da calibração), `SPORTS_SCIENCE.md` §8.10, PRD FR-208/FR-210, `EV-DANIELS-2014`, `EV-RIEGEL-1981`
@@ -136,3 +136,15 @@ treino.
 - Daniels, *Daniels' Running Formula* (2014).
 - Riegel, *Athletic records and human endurance* (1981).
 - `SPORTS_SCIENCE.md` §8.10; PRD §BUG-06/FR-006/FR-208/FR-210.
+
+## 11. Emenda de 2026-12-19 — T-35/F-11/N-01: proveniência `MANUAL`
+
+A edição manual de LTHR/ritmo no perfil (ADR 0089) passou a gravar
+`vdotSource = MANUAL` e `vdotCalibratedAt = <data local da edição>`, limpar a
+referência Tier A e derivar o VDOT do ritmo pela equação a 88% quando o ritmo
+está presente. `MANUAL` não é calibração validada: o `RaceTimePredictor` a
+mapeia para confiança baixa (sem previsão de prova), `ColdStartAllowance` não a
+aceita e a graduação de nível não a conta como Tier A/B; a linha de progresso
+do Coach a nomeia como "edição manual". É o mesmo campo `vdotSource` (texto),
+sem schema nem migração novos. Prova/TT e treinos continuam usando
+`PERFORMANCE`/`TRAINING_ESTIMATE` como antes.

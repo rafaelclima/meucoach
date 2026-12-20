@@ -17,6 +17,16 @@ import com.meucoach.core.data.repository.DailyMetricsRepository
 import com.meucoach.core.data.repository.ProfileRepository
 import com.meucoach.core.data.repository.RaceEventRepository
 import com.meucoach.core.data.repository.TrainingPlanRepository
+import com.meucoach.core.model.ActivityModality
+import com.meucoach.core.model.ActivitySource
+import com.meucoach.core.model.AthleteProfile
+import com.meucoach.core.model.DailyMetrics
+import com.meucoach.core.model.DailyMetricsSource
+import com.meucoach.core.model.ImportedActivity
+import com.meucoach.core.model.ModalitySource
+import com.meucoach.core.model.Pace
+import com.meucoach.core.model.Sex
+import com.meucoach.core.model.Sport
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -109,6 +119,98 @@ class ProfileViewModelTest {
         assertThat(state.tutorialUpdateAvailable).isFalse()
     }
 
+    @Test
+    fun `imported activity above the profile max heart rate offers an update without changing it`() {
+        runBlocking {
+            profileRepository.saveProfile(profile(maxHeartRateObserved = 185))
+            activities.saveImportedActivity(
+                importedRun(maxHeartRate = 186),
+                sourceFileSha256 = "sha-peak-186",
+            )
+            val viewModel = viewModel()
+
+            val offered = awaitState(viewModel) { it.maxHeartRateOffer?.observedBpm == 186 }
+
+            assertThat(offered.profile?.maxHeartRateObserved).isEqualTo(185)
+            assertThat(offered.maxHeartRateOffer?.currentBpm).isEqualTo(185)
+            assertThat(profileRepository.getProfile()?.maxHeartRateObserved).isEqualTo(185)
+
+            viewModel.confirmMaxHeartRateUpdate()
+            val updated = awaitState(viewModel) { it.profile?.maxHeartRateObserved == 186 }
+            assertThat(updated.maxHeartRateOffer).isNull()
+            assertThat(profileRepository.getProfile()?.maxHeartRateObserved).isEqualTo(186)
+        }
+    }
+
+    @Test
+    fun `dismissing the max heart rate offer keeps the profile untouched`() {
+        runBlocking {
+            profileRepository.saveProfile(profile(maxHeartRateObserved = 185))
+            activities.saveImportedActivity(importedRun(maxHeartRate = 186), sourceFileSha256 = "sha-peak-186")
+            val viewModel = viewModel()
+            awaitState(viewModel) { it.maxHeartRateOffer?.observedBpm == 186 }
+
+            viewModel.dismissMaxHeartRateOffer()
+
+            val state = awaitState(viewModel) { it.maxHeartRateOffer == null }
+            assertThat(state.profile?.maxHeartRateObserved).isEqualTo(185)
+            assertThat(profileRepository.getProfile()?.maxHeartRateObserved).isEqualTo(185)
+        }
+    }
+
+    @Test
+    fun `recent resting heart rate divergence offers an update and only saves on confirmation`() {
+        runBlocking {
+            profileRepository.saveProfile(profile(restingHeartRate = 55))
+            metricsRepository.saveAll(
+                listOf(50.0, 50.0, 50.0, 50.0, 50.0, 51.0).mapIndexed { index, value ->
+                    DailyMetrics(
+                        date = today.minusDays((5 - index).toLong()),
+                        restingHeartRate = value,
+                        source = DailyMetricsSource.HEALTH_CONNECT,
+                    )
+                },
+            )
+            val viewModel = viewModel()
+
+            val offered = awaitState(viewModel) { it.restingHeartRateOffer != null }
+
+            assertThat(offered.restingHeartRateOffer?.proposedBpm).isEqualTo(50)
+            assertThat(offered.restingHeartRateOffer?.days).isEqualTo(6)
+            assertThat(offered.profile?.restingHeartRate).isEqualTo(55)
+            assertThat(profileRepository.getProfile()?.restingHeartRate).isEqualTo(55)
+
+            viewModel.confirmRestingHeartRateUpdate()
+            val updated = awaitState(viewModel) { it.profile?.restingHeartRate == 50 }
+            assertThat(updated.restingHeartRateOffer).isNull()
+            assertThat(profileRepository.getProfile()?.restingHeartRate).isEqualTo(50)
+        }
+    }
+
+    @Test
+    fun `dismissing the resting heart rate offer keeps the profile untouched`() {
+        runBlocking {
+            profileRepository.saveProfile(profile(restingHeartRate = 55))
+            metricsRepository.saveAll(
+                listOf(50.0, 50.0, 50.0).mapIndexed { index, value ->
+                    DailyMetrics(
+                        date = today.minusDays((2 - index).toLong()),
+                        restingHeartRate = value,
+                        source = DailyMetricsSource.HEALTH_CONNECT,
+                    )
+                },
+            )
+            val viewModel = viewModel()
+            awaitState(viewModel) { it.restingHeartRateOffer != null }
+
+            viewModel.dismissRestingHeartRateOffer()
+
+            val state = awaitState(viewModel) { it.restingHeartRateOffer == null }
+            assertThat(state.profile?.restingHeartRate).isEqualTo(55)
+            assertThat(profileRepository.getProfile()?.restingHeartRate).isEqualTo(55)
+        }
+    }
+
     private fun awaitLoaded(viewModel: ProfileViewModel): ProfileUiState = awaitState(viewModel)
 
     private fun awaitState(
@@ -142,6 +244,28 @@ class ProfileViewModelTest {
         ),
         timeProvider = timeProvider,
         tutorialStore = tutorialStore,
+    )
+
+    private fun profile(restingHeartRate: Int? = 55, maxHeartRateObserved: Int? = 185) = AthleteProfile(
+        id = "athlete-1",
+        birthDate = LocalDate.of(1988, 1, 1),
+        sex = Sex.MALE,
+        restingHeartRate = restingHeartRate,
+        maxHeartRateObserved = maxHeartRateObserved,
+        timezone = zone.id,
+    )
+
+    private fun importedRun(maxHeartRate: Int) = ImportedActivity(
+        source = ActivitySource.GPX,
+        sport = Sport.RUNNING,
+        startTime = today.minusDays(1).atTime(10, 0).atZone(zone).toInstant(),
+        durationSec = 1_800,
+        distanceM = 5_000.0,
+        averageHeartRate = 160,
+        maxHeartRate = maxHeartRate,
+        averagePace = Pace.fromSecondsPerKm(360),
+        modality = ActivityModality.OUTDOOR,
+        modalitySource = ModalitySource.PARSER,
     )
 
     private class FakeHealthSource : HealthDailySource {

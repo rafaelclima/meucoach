@@ -207,6 +207,36 @@ class StagedImportProcessorTest {
         }
     }
 
+    @Test
+    fun `importing a run above the profile max heart rate keeps the profile unchanged`() {
+        runBlocking {
+            val clock = Clock.fixed(Instant.parse("2026-11-06T12:00:00Z"), ZoneOffset.UTC)
+            val profiles = ProfileRepository(database, clock)
+            profiles.saveProfile(
+                com.meucoach.core.model.AthleteProfile(
+                    id = "athlete-1",
+                    birthDate = LocalDate.of(1988, 1, 1),
+                    sex = com.meucoach.core.model.Sex.MALE,
+                    maxHeartRateObserved = 185,
+                    timezone = "UTC",
+                ),
+            )
+            val processor = StagedImportProcessor(
+                staging = staging,
+                importService = ImportService(database, repository),
+                profiles = profiles,
+            )
+            val staged = staging.stage(Uri.fromFile(sourceFile("pico.gpx", gpxWithHeartRate(peak = 186))))
+
+            val result = processor.process(staged.relativePath, staged.displayName, staged.mime)
+
+            assertThat(result).isInstanceOf(ImportResult.Imported::class.java)
+            val summary = repository.listActivitySummaries().single()
+            assertThat(summary.maxHeartRate).isEqualTo(186)
+            assertThat(profiles.getProfile()?.maxHeartRateObserved).isEqualTo(185)
+        }
+    }
+
     private fun sourceFile(name: String, bytes: ByteArray): File = File(context.cacheDir, name).apply {
         parentFile?.mkdirs()
         writeBytes(bytes)
@@ -265,6 +295,36 @@ class StagedImportProcessorTest {
         }
         append("</trkseg></trk></gpx>")
     }.toByteArray()
+
+    private fun gpxWithHeartRate(peak: Int): ByteArray =
+        """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <gpx version="1.1" creator="meucoach.test"
+             xmlns="http://www.topografix.com/GPX/1/1"
+             xmlns:gpxtpx="http://www.garmin.com/xmlschemas/TrackPointExtension/v1">
+          <trk>
+            <type>running</type>
+            <trkseg>
+              <trkpt lat="-5.79" lon="-35.21">
+                <time>2026-11-06T10:00:00Z</time>
+                <extensions>
+                  <gpxtpx:TrackPointExtension>
+                    <gpxtpx:hr>150</gpxtpx:hr>
+                  </gpxtpx:TrackPointExtension>
+                </extensions>
+              </trkpt>
+              <trkpt lat="-5.79" lon="-35.20">
+                <time>2026-11-06T10:10:00Z</time>
+                <extensions>
+                  <gpxtpx:TrackPointExtension>
+                    <gpxtpx:hr>$peak</gpxtpx:hr>
+                  </gpxtpx:TrackPointExtension>
+                </extensions>
+              </trkpt>
+            </trkseg>
+          </trk>
+        </gpx>
+        """.trimIndent().toByteArray()
 
     private fun gpx(): ByteArray =
         """

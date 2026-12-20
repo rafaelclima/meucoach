@@ -13,6 +13,8 @@ import com.meucoach.app.ui.replan.ReplanSuggestionUi
 import com.meucoach.app.ui.replan.ReplanUiState
 import com.meucoach.core.data.health.HealthConnectStatus
 import com.meucoach.core.designsystem.theme.McTheme
+import com.meucoach.core.domain.profile.MaxHeartRateUpdateOffer
+import com.meucoach.core.domain.profile.RestingHeartRateUpdateOffer
 import com.meucoach.core.domain.replan.ReplanCause
 import com.meucoach.core.domain.replan.ReplanTrigger
 import com.meucoach.core.model.AthleteProfile
@@ -414,6 +416,85 @@ class ProfileScreenTest {
         list.performScrollToNode(hasText("A prova abaixo é a que vale para o plano", substring = true))
         compose.onNodeWithTag("legacy-goal-note").assertIsDisplayed()
         compose.onNodeWithTag("goal-missing-date-note").assertDoesNotExist()
+    }
+
+    @Test
+    fun `shows the max heart rate offer and updates only through the action`() {
+        var updated = false
+        var dismissed = false
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                ProfileContent(
+                    state = ProfileUiState(
+                        isLoading = false,
+                        profile = profile(),
+                        today = LocalDate.of(2026, 11, 6),
+                        maxHeartRateOffer = MaxHeartRateUpdateOffer(currentBpm = 185, observedBpm = 186),
+                    ),
+                    onEdit = {},
+                    onCalibrate = {},
+                    onOpenHealth = {},
+                    onManageData = {},
+                    onShowTutorial = {},
+                    onMaxHeartRateUpdate = { updated = true },
+                    onMaxHeartRateDismiss = { dismissed = true },
+                )
+            }
+        }
+
+        val list = compose.onNodeWithTag("profile-list")
+        list.performScrollToNode(hasText("Atualizar FC máxima?"))
+        compose.onNodeWithText("Uma corrida registrada teve pico de 186 bpm", substring = true)
+            .assertIsDisplayed()
+        list.performScrollToNode(hasText("Atualizar para 186 bpm"))
+        compose.onNodeWithTag("profile-max-hr-update").performClick()
+        list.performScrollToNode(hasText("Manter 185 bpm"))
+        compose.onNodeWithTag("profile-max-hr-dismiss").performClick()
+
+        assertThat(updated).isTrue()
+        assertThat(dismissed).isTrue()
+    }
+
+    @Test
+    fun `shows the resting heart rate offer with the recent average and actions`() {
+        var updated = false
+        var dismissed = false
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                ProfileContent(
+                    state = ProfileUiState(
+                        isLoading = false,
+                        profile = profile(),
+                        today = LocalDate.of(2026, 11, 6),
+                        restingHeartRateOffer = RestingHeartRateUpdateOffer(
+                            currentBpm = 55,
+                            proposedBpm = 50,
+                            recentAverageBpm = 50.2,
+                            days = 6,
+                        ),
+                    ),
+                    onEdit = {},
+                    onCalibrate = {},
+                    onOpenHealth = {},
+                    onManageData = {},
+                    onShowTutorial = {},
+                    onRestingHeartRateUpdate = { updated = true },
+                    onRestingHeartRateDismiss = { dismissed = true },
+                )
+            }
+        }
+
+        val list = compose.onNodeWithTag("profile-list")
+        list.performScrollToNode(hasText("Atualizar FC de repouso?"))
+        compose.onNodeWithText("Média dos últimos 7 dias: 50 bpm (6 dias).", substring = true)
+            .assertIsDisplayed()
+        list.performScrollToNode(hasText("Atualizar para 50 bpm"))
+        compose.onNodeWithTag("profile-rhr-update").performClick()
+        list.performScrollToNode(hasText("Manter 55 bpm"))
+        compose.onNodeWithTag("profile-rhr-dismiss").performClick()
+
+        assertThat(updated).isTrue()
+        assertThat(dismissed).isTrue()
     }
 
     private fun setContent(state: ProfileUiState, onEdit: () -> Unit, onShowChecklist: () -> Unit = {}) {

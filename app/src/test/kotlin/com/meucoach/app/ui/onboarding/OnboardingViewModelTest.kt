@@ -5,6 +5,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.meucoach.app.application.EvaluateReplan
 import com.meucoach.app.application.EvaluateReplanResult
+import com.meucoach.app.application.ProfileCalibrationCandidateLoader
 import com.meucoach.app.application.REPLAN_TODAY
 import com.meucoach.app.application.REPLAN_WEEK_START
 import com.meucoach.app.application.ReplanContextBuilder
@@ -28,13 +29,19 @@ import com.meucoach.core.data.repository.SessionExecutionRepository
 import com.meucoach.core.data.repository.TrainingPlanRepository
 import com.meucoach.core.data.start.StartToRunStore
 import com.meucoach.core.domain.replan.ReplanCause
+import com.meucoach.core.model.ActivityModality
+import com.meucoach.core.model.ActivitySource
 import com.meucoach.core.model.AthleteProfile
 import com.meucoach.core.model.Experience
 import com.meucoach.core.model.GoalType
+import com.meucoach.core.model.ImportedActivity
+import com.meucoach.core.model.ModalitySource
 import com.meucoach.core.model.Pace
 import com.meucoach.core.model.SessionDayPreferences
 import com.meucoach.core.model.Sex
+import com.meucoach.core.model.Sport
 import com.meucoach.core.model.TrainingGoal
+import com.meucoach.core.model.VdotSource
 import com.meucoach.core.model.WeeklyAvailability
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -432,6 +439,132 @@ class OnboardingViewModelTest {
         assertThat(saved?.dayPreferences?.qualityDays).containsExactly(DayOfWeek.MONDAY)
     }
 
+    @Test
+    fun `manual lthr divergent from the calculated candidate asks confirmation before saving`(): Unit = runBlocking {
+        val timeProvider = FakeTimeProvider(
+            Instant.parse("2026-11-04T12:00:00Z"),
+            ZoneOffset.UTC,
+        )
+        repository.saveProfile(calibratedProfile(lthr = 164, paceSecPerKm = 376))
+        saveSustained(Instant.parse("2026-11-01T10:00:00Z"))
+        saveSustained(Instant.parse("2026-11-02T10:00:00Z"))
+        saveSustained(Instant.parse("2026-11-03T10:00:00Z"))
+        val viewModel = viewModel(timeProvider)
+        viewModel.uiState.first { !it.isLoading }
+        viewModel.update { it.copy(lactateThresholdHeartRate = "185") }
+
+        viewModel.save()
+
+        val pending = withTimeout(5_000) { viewModel.uiState.first { it.manualCalibrationConfirmation != null } }
+        assertThat(pending.isSaved).isFalse()
+        assertThat(pending.manualCalibrationConfirmation?.manualLthr).isEqualTo(185)
+        assertThat(pending.manualCalibrationConfirmation?.candidateLthr).isEqualTo(164)
+        assertThat(repository.getProfile()?.lactateThresholdHeartRate).isEqualTo(164)
+
+        viewModel.confirmManualCalibration()
+        withTimeout(5_000) { viewModel.uiState.first { it.isSaved } }
+
+        val saved = checkNotNull(repository.getProfile())
+        assertThat(saved.lactateThresholdHeartRate).isEqualTo(185)
+        assertThat(saved.thresholdPace?.secondsPerKm).isEqualTo(376)
+        assertThat(saved.vdotSource).isEqualTo(VdotSource.MANUAL)
+        assertThat(saved.vdotCalibratedAt).isEqualTo(timeProvider.currentDate())
+        assertThat(saved.vdotReferenceDistanceM).isNull()
+    }
+
+    @Test
+    fun `cancelling the manual calibration confirmation keeps the profile`(): Unit = runBlocking {
+        val timeProvider = FakeTimeProvider(
+            Instant.parse("2026-11-04T12:00:00Z"),
+            ZoneOffset.UTC,
+        )
+        repository.saveProfile(calibratedProfile(lthr = 164, paceSecPerKm = 376))
+        saveSustained(Instant.parse("2026-11-01T10:00:00Z"))
+        saveSustained(Instant.parse("2026-11-02T10:00:00Z"))
+        saveSustained(Instant.parse("2026-11-03T10:00:00Z"))
+        val viewModel = viewModel(timeProvider)
+        viewModel.uiState.first { !it.isLoading }
+        viewModel.update { it.copy(lactateThresholdHeartRate = "185") }
+        viewModel.save()
+        withTimeout(5_000) { viewModel.uiState.first { it.manualCalibrationConfirmation != null } }
+
+        viewModel.cancelManualCalibration()
+
+        val state = viewModel.uiState.value
+        assertThat(state.manualCalibrationConfirmation).isNull()
+        assertThat(state.isSaved).isFalse()
+        assertThat(repository.getProfile()?.lactateThresholdHeartRate).isEqualTo(164)
+    }
+
+    @Test
+    fun `manual threshold pace divergent from the candidate asks confirmation and records provenance`(): Unit =
+        runBlocking {
+            val timeProvider = FakeTimeProvider(
+                Instant.parse("2026-11-04T12:00:00Z"),
+                ZoneOffset.UTC,
+            )
+            repository.saveProfile(calibratedProfile(lthr = 164, paceSecPerKm = 376))
+            saveSustained(Instant.parse("2026-11-01T10:00:00Z"))
+            saveSustained(Instant.parse("2026-11-02T10:00:00Z"))
+            saveSustained(Instant.parse("2026-11-03T10:00:00Z"))
+            val viewModel = viewModel(timeProvider)
+            viewModel.uiState.first { !it.isLoading }
+            viewModel.update { it.copy(thresholdPace = "0700") }
+
+            viewModel.save()
+
+            val pending = withTimeout(5_000) { viewModel.uiState.first { it.manualCalibrationConfirmation != null } }
+            assertThat(pending.manualCalibrationConfirmation?.manualPace?.secondsPerKm).isEqualTo(420)
+            assertThat(pending.manualCalibrationConfirmation?.candidatePace?.secondsPerKm).isEqualTo(376)
+            assertThat(repository.getProfile()?.thresholdPace?.secondsPerKm).isEqualTo(376)
+
+            viewModel.confirmManualCalibration()
+            withTimeout(5_000) { viewModel.uiState.first { it.isSaved } }
+
+            val saved = checkNotNull(repository.getProfile())
+            assertThat(saved.thresholdPace?.secondsPerKm).isEqualTo(420)
+            assertThat(saved.vdot).isCloseTo(26.77, org.assertj.core.data.Offset.offset(0.01))
+            assertThat(saved.vdotSource).isEqualTo(VdotSource.MANUAL)
+            assertThat(saved.vdotCalibratedAt).isEqualTo(timeProvider.currentDate())
+        }
+
+    private suspend fun saveSustained(start: Instant) {
+        activities.saveImportedActivity(
+            ImportedActivity(
+                source = ActivitySource.TCX,
+                sport = Sport.RUNNING,
+                startTime = start,
+                durationSec = 1_800,
+                distanceM = 4_787.0,
+                averageHeartRate = 164,
+                averagePace = Pace.fromSecondsPerKm(376),
+                modality = ActivityModality.OUTDOOR,
+                modalitySource = ModalitySource.PARSER,
+            ),
+            "sha-${start.toEpochMilli()}",
+        )
+    }
+
+    private fun calibratedProfile(lthr: Int, paceSecPerKm: Int) = AthleteProfile(
+        id = "athlete-1",
+        name = "Rafael",
+        birthDate = LocalDate.of(1988, 1, 1),
+        sex = Sex.MALE,
+        heightCm = 174.0,
+        weightKg = 97.0,
+        restingHeartRate = 58,
+        maxHeartRateObserved = 187,
+        lactateThresholdHeartRate = lthr,
+        thresholdPace = Pace.fromSecondsPerKm(paceSecPerKm),
+        vdot = 30.831796,
+        vdotSource = VdotSource.TRAINING_ESTIMATE,
+        vdotCalibratedAt = LocalDate.of(2026, 10, 20),
+        experience = Experience.INTERMEDIATE,
+        timezone = "UTC",
+        weeklyAvailability = WeeklyAvailability(mapOf(DayOfWeek.MONDAY to 40)),
+        goal = TrainingGoal(type = GoalType.GENERAL_FITNESS),
+    )
+
     private fun viewModel(
         timeProvider: TimeProvider = FakeTimeProvider(),
         planEvaluationStore: ProfilePlanEvaluationStore = ProfilePlanEvaluationStore(),
@@ -460,6 +593,7 @@ class OnboardingViewModelTest {
             planEvaluationStore,
             tutorialStore,
             StartToRunStore(ApplicationProvider.getApplicationContext()),
+            ProfileCalibrationCandidateLoader(activities, plans),
         )
     }
 

@@ -7,15 +7,18 @@ import com.meucoach.app.ui.common.TimeMask
 import com.meucoach.app.ui.common.targetTimeParts
 import com.meucoach.app.ui.common.targetTimeUnitFor
 import com.meucoach.app.ui.common.totalSeconds
+import com.meucoach.core.domain.calibration.CalibrationCalculator
 import com.meucoach.core.model.AthleteProfile
 import com.meucoach.core.model.CityCatalog
 import com.meucoach.core.model.Experience
 import com.meucoach.core.model.GoalType
+import com.meucoach.core.model.Pace
 import com.meucoach.core.model.SessionDayPreferences
 import com.meucoach.core.model.SessionDayRules
 import com.meucoach.core.model.Sex
 import com.meucoach.core.model.TrainingGoal
 import com.meucoach.core.model.Units
+import com.meucoach.core.model.VdotSource
 import com.meucoach.core.model.WeeklyAvailability
 import com.meucoach.core.model.isRace
 import java.time.DayOfWeek
@@ -35,6 +38,7 @@ enum class OnboardingField {
     RESTING_HEART_RATE,
     MAX_HEART_RATE,
     LACTATE_THRESHOLD_HEART_RATE,
+    THRESHOLD_PACE,
     TIMEZONE,
     CITY,
     TRAINING_TIME,
@@ -97,6 +101,8 @@ data class OnboardingForm(
     val restingHeartRate: String = "",
     val maxHeartRateObserved: String = "",
     val lactateThresholdHeartRate: String = "",
+    /** Threshold pace as four digits (`0616` = 6:16/km), displayed as `mm:ss`. */
+    val thresholdPace: String = "",
     val timezone: String = ZoneId.systemDefault().id,
     val city: String = "",
     val preferredTrainingTime: String = "",
@@ -151,6 +157,34 @@ object OnboardingValidator {
         val selectedCity = CityCatalog.find(cityName)
         val unchangedCoordinates = existing?.takeIf { it.city == cityName }
         val availableDays = form.availabilityMinutes.keys
+        val parsedLthr = form.lactateThresholdHeartRate.toIntOrNull()
+        val parsedPace = parseThresholdPace(form.thresholdPace)
+        val manualChanged = if (existing == null) {
+            parsedLthr != null || parsedPace != null
+        } else {
+            parsedLthr != existing.lactateThresholdHeartRate || parsedPace != existing.thresholdPace
+        }
+        val paceChanged = if (existing == null) {
+            parsedPace != null
+        } else {
+            parsedPace != existing.thresholdPace
+        }
+        // A manual threshold edit is its own provenance (ADR 0089): the old
+        // performance/training calibration no longer describes the pair. When
+        // the pace changed, VDOT follows the documented 88% equation.
+        val vdot = if (manualChanged) {
+            if (paceChanged) parsedPace?.let(CalibrationCalculator::vdotForThresholdPace) else existing?.vdot
+        } else {
+            existing?.vdot
+        }
+        val vdotSource = when {
+            manualChanged -> if (vdot != null) VdotSource.MANUAL else null
+            else -> existing?.vdotSource
+        }
+        val vdotCalibratedAt = when {
+            manualChanged -> if (vdot != null) today else null
+            else -> existing?.vdotCalibratedAt
+        }
         return AthleteProfile(
             id = id,
             name = form.name.trim().ifBlank { null },
@@ -161,9 +195,13 @@ object OnboardingValidator {
             weightKg = form.weightKg.toDoubleOrNull(),
             restingHeartRate = form.restingHeartRate.toIntOrNull(),
             maxHeartRateObserved = form.maxHeartRateObserved.toIntOrNull(),
-            lactateThresholdHeartRate = form.lactateThresholdHeartRate.toIntOrNull(),
-            thresholdPace = existing?.thresholdPace,
-            vdot = existing?.vdot,
+            lactateThresholdHeartRate = parsedLthr,
+            thresholdPace = parsedPace,
+            vdot = vdot,
+            vdotSource = vdotSource,
+            vdotCalibratedAt = vdotCalibratedAt,
+            vdotReferenceDistanceM = if (manualChanged) null else existing?.vdotReferenceDistanceM,
+            vdotReferenceDurationSec = if (manualChanged) null else existing?.vdotReferenceDurationSec,
             experience = form.experience,
             timezone = form.timezone.trim(),
             weeklyAvailability = WeeklyAvailability(
@@ -206,6 +244,7 @@ object OnboardingValidator {
             restingHeartRate = profile.restingHeartRate?.toString() ?: "",
             maxHeartRateObserved = profile.maxHeartRateObserved?.toString() ?: "",
             lactateThresholdHeartRate = profile.lactateThresholdHeartRate?.toString() ?: "",
+            thresholdPace = formatThresholdPace(profile.thresholdPace),
             timezone = profile.timezone,
             city = profile.city ?: "",
             preferredTrainingTime = TimeMask.digits(formatTrainingTime(profile.preferredTrainingTimeMinutes)),
@@ -334,6 +373,10 @@ object OnboardingValidator {
                         "A FC no limite não pode passar da FC máxima vista."
             }
         }
+        if (form.thresholdPace.isNotBlank() && parseThresholdPace(form.thresholdPace) == null) {
+            errors[OnboardingField.THRESHOLD_PACE] =
+                "Use min:seg por km entre 2:30 e 15:00 (ex.: 6:16)."
+        }
         if (resting != null && max != null && max <= resting) {
             errors[OnboardingField.MAX_HEART_RATE] = "A FC máxima precisa ser maior que a de repouso."
         }
@@ -376,6 +419,35 @@ object OnboardingValidator {
         return String.format(Locale.US, "%02d:%02d", hour, minute)
     }
 
+    /** Parses four digits (`0616`) or `m:ss`/`mm:ss` within 2:30–15:00 per km. */
+    internal fun parseThresholdPace(value: String): Pace? {
+        val trimmed = value.trim()
+        val parts = when {
+            trimmed.isEmpty() -> null
+
+            trimmed.matches(Regex("\\d{4}")) ->
+                trimmed.substring(0, 2).toInt() to trimmed.substring(2, 4).toInt()
+
+            trimmed.matches(Regex("\\d{1,2}:\\d{2}")) ->
+                trimmed.split(':').let { it[0].toInt() to it[1].toInt() }
+
+            else -> null
+        }
+        val total = parts
+            ?.takeIf { (_, seconds) -> seconds in 0..59 }
+            ?.let { (minutes, seconds) -> minutes * 60 + seconds }
+            ?: return null
+        return total
+            .takeIf { it in MIN_THRESHOLD_PACE_SEC..MAX_THRESHOLD_PACE_SEC }
+            ?.let(Pace::fromSecondsPerKm)
+    }
+
+    internal fun formatThresholdPace(pace: Pace?): String = if (pace == null) {
+        ""
+    } else {
+        String.format(Locale.US, "%02d%02d", pace.secondsPerKm / 60, pace.secondsPerKm % 60)
+    }
+
     private fun goalFor(form: OnboardingForm, existing: AthleteProfile?): TrainingGoal? {
         if (form.goalType == GoalType.GENERAL_FITNESS) return null
         val sameType = existing?.goal?.type == form.goalType
@@ -410,4 +482,6 @@ object OnboardingValidator {
     private const val MAX_WEIGHT_KG = 300.0
     private const val MAX_AGE = 110
     private const val MAX_MINUTES_PER_DAY = 1_440
+    private const val MIN_THRESHOLD_PACE_SEC = 150
+    private const val MAX_THRESHOLD_PACE_SEC = 900
 }

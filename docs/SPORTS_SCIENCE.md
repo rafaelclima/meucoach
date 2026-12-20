@@ -1,6 +1,7 @@
 # SPORTS_SCIENCE.md — MeuCoach
 
-**Versão:** 1.42 · **Data:** 19/12/2026 · **Modelo:** `engine 1.0.0` · **Evidências:** `evidence 1.2.1`
+**Versão:** 1.43 · **Data:** 19/12/2026 · **Modelo:** `engine 1.0.0` · **Evidências:** `evidence 1.2.1`
+> Revisão 1.43 (19/12/2026, T-35/F-11/N-01): perfil em sincronia com dados observados — importação/Health Connect nunca gravam o perfil sozinhos; pico de FC acima da FC máxima do perfil e FC de repouso divergente da média de 7 dias geram oferta com confirmação explícita na tela de perfil (`R-PROFILE-01`); edição manual de LTHR/ritmo divergente da estimativa Tier B pede confirmação e grava `vdotSource = MANUAL` + data, derivando o VDOT do ritmo a 88% quando presente (`R-CAL-05`); `MANUAL` não gera previsão de prova nem libera cold-start. Sem schema, migração ou bump de motores (`weekly-plan-v17`/`daily-prescription-v12`); ADR 0089.
 > Revisão 1.42 (19/12/2026, T-34/F-09): copy honesta no piso do fácil — quando prontidão âmbar ou sono curto pedem redução, mas a sessão fácil planejada já está no piso de 20 min, o dia fica `KEEP` com o motivo (prontidão/sono) e a copy nomeia o piso ("já está no piso de 20 min, então a duração não diminui"); nunca persiste `REDUCE` sem redução efetiva. Piso de 20 min, fatores de redução, schema e goldens intactos; sem bump de motor (`daily-prescription-v12`); `R-READY-03`/`R-PRESC-02` esclarecidas no §14.
 > Revisão 1.41 (19/12/2026, T-33/F-10): carga/zonas alinhadas ao doc — (1) rTSS sem NGP usa pace médio bruto e o dia fica marcado com confiança média (`DailyLoad.confidence = MEDIUM`, §6.2); NGP fica para feature futura própria; (2) TRIMP `OTHER`/`UNSPECIFIED` mantém o ponto médio neutro `0,75`/`1,80` (média dos coeficientes masculino/feminino, §6.1), declarado convenção de produto sem evidência específica; (3) §5.2 documenta que as pace zones são multiplicadores fixos sobre o pace de limiar (aproximação de Daniels, não inversão exata de `%VO2max`), com teste ligado ao VDOT sintético 30,82 (5K 30:00). Sem mudança de schema, motores, goldens, prontidão, calor ou dados de saúde; `R-ZONE-01 v2` esclarece a aproximação.
 > Revisão 1.40 (19/12/2026, T-32/F-10): prontidão alinhada ao §7.1/§7.3 — sono >9 h deixa de cair para 90 e vale 100 como 7–9 h; a curva de RHR `50−10Δ` (clamp 0–100, saturação em +5 bpm) fica explícita no §7.1 e o override de +7 bpm por 2 dias (`R-READY-05`) segue separado; confiança Alta passa a exigir cobertura ≥80% além de 3 entradas objetivas + check-in, com cobertura definida como soma dos pesos presentes. Pesos 35/25/25/15, cortes 70/40, schema e motores inalterados; ADR 0049 §12.
@@ -87,9 +88,9 @@ Cada regra declara `strength` (`STRONG`, `MODERATE`, `LIMITED`) e as evidências
 ### 4.1 Dados de entrada
 
 - Idade, sexo biológico, altura, peso.
-- FC de repouso (medida ou média de 7 dias).
-- FC máxima **observada** (nunca 220 − idade).
-- LTHR e pace de limiar (se conhecidos; o LTHR pode ser informado manualmente).
+- FC de repouso (medida ou média de 7 dias); o perfil pode ser conferido a partir da média recente, só com confirmação (§4.5).
+- FC máxima **observada** (nunca 220 − idade); pico importado acima do perfil gera oferta, nunca atualização silenciosa (§4.5).
+- LTHR e pace de limiar (se conhecidos; ambos podem ser informados manualmente no perfil, com confirmação e proveniência próprias, §4.5).
 - Melhor performance recente (5 km, 10 km, meia, maratona) com data.
 - Volume e frequência atuais.
 - Disponibilidade semanal e duração máxima por sessão.
@@ -155,6 +156,36 @@ Cada regra declara `strength` (`STRONG`, `MODERATE`, `LIMITED`) e as evidências
 - Usar **maxHrObserved** de arquivos reais (pico sustentado, não artefato).
 - Se a média de um esforço de 30 min for > 95% da maxHr informada, a maxHr informada é inconsistente: priorizar LTHR e marcar a maxHr como suspeita.
 - Zonas de treino são por **LTHR**, não por maxHR.
+
+### 4.5 Sincronia do perfil com dados observados (ADR 0089)
+
+- **Nada automático:** importação de atividade e sincronização do Health
+  Connect nunca gravam `maxHeartRateObserved`, `restingHeartRate`, LTHR ou
+  ritmo no perfil. Toda mudança passa por confirmação explícita do usuário.
+- **FC máxima (`R-PROFILE-01`):** quando o perfil já tem
+  `maxHeartRateObserved` e uma atividade importada tem `maxHeartRate` (100–250
+  bpm) maior que ele, a tela de perfil oferece atualizar para o maior pico
+  observado. Confirmar troca só a FC máxima vista; manter preserva o valor e
+  cala a oferta até surgir pico maior. Sem valor no perfil ou sem pico maior,
+  não há oferta.
+- **FC de repouso (`R-PROFILE-01`):** a oferta usa a média dos últimos 7 dias
+  (até hoje), exige pelo menos 3 dias válidos (30–120 bpm) e divergência
+  material de pelo menos 3 bpm do valor do perfil; a proposta é a média
+  arredondada. Confirmar atualiza o perfil; manter não grava. A prontidão
+  continua lendo as médias diárias; a oferta só alinha o valor do perfil.
+  Os limiares (3 dias, 3 bpm) são convenção de produto (`LIMITED`), não
+  alegação fisiológica.
+- **Edição manual de LTHR/ritmo (`R-CAL-05`):** o perfil aceita ritmo no limite
+  manual (2:30–15:00/km). Se LTHR ou ritmo mudarem em relação ao perfil, o
+  salvamento grava `vdotSource = MANUAL` e `vdotCalibratedAt = hoje`, limpa a
+  referência Tier A e, com ritmo presente, deriva o VDOT pela mesma equação a
+  88% do Tier B (`vdotForThresholdPace`); sem mudança manual, a proveniência
+  existente é preservada. Se a edição divergir da estimativa Tier B calculada
+  pelos treinos recentes por ≥ 5 bpm na LTHR ou ≥ 10 s/km no ritmo, o
+  salvamento pede confirmação explícita antes de gravar; cancelar não altera o
+  perfil. `MANUAL` não é calibração validada: não gera previsão de prova, não
+  libera rampa cold-start (`R-COLD-01`) e não conta como Tier A/B na graduação
+  de nível.
 
 ## 5. Zonas
 
@@ -735,6 +766,8 @@ A UI mostra um resumo no card e o detalhe em "Por que este treino?". O bottom sh
 | `R-START-03` | Fácil = “consigo conversar em frases completas”; se não, caminhar/desacelerar; RPE é secundário | BOK-2022 | MODERATE |
 | `R-START-04` | Formatura após 25 min contínuos conversáveis, sem dor, ou 12 semanas; calibração/TT só depois | ACSM-2018, BOK-2022; ADR 0087 | LIMITED |
 | `R-CAL-04` | Sem TT de 30 min antes da formatura do Começo; sem FC/pace, RPE/tempo continuam válidos | ACSM-2018, BOK-2022; ADR 0087 | LIMITED |
+| `R-CAL-05` | Edição manual de LTHR/ritmo no perfil diverge da estimativa Tier B calculada por ≥ 5 bpm ou ≥ 10 s/km → confirmação explícita antes de salvar; salvar edição manual grava `vdotSource = MANUAL` + data local e limpa a referência Tier A; com ritmo presente, VDOT deriva da equação a 88%. `MANUAL` não gera previsão de prova nem conta como calibração Tier A/B/cold-start | DANIELS, FRIEL; ADR 0036 §11; ADR 0089 | LIMITED — tolerâncias e proveniência são convenção de produto |
+| `R-PROFILE-01` | Ofertas de sincronia do perfil nunca gravam sozinhas: pico de FC em atividade importada acima de `maxHeartRateObserved` do perfil e média de FC de repouso dos últimos 7 dias (≥ 3 dias válidos) divergente ≥ 3 bpm do perfil geram proposta na tela de perfil; só confirmação explícita atualiza. Importação e Health Connect não alteram o perfil | `R-DATA-01`; FRIEL, BUCHHEIT; ADR 0089 | LIMITED — limiares de ruído são convenção de produto |
 | `R-RACE-05` | Prova durante o Começo é meta de conclusão, sem previsão de tempo/pace e sem taper agressivo; criar prova é só data-alvo sem macro, e macro/taper/recuperação passam a valer na transição Começo→macro ao graduar | ADR 0087; convenção de produto | LIMITED |
 | `R-PLAN-14` | Progressão por tempo no Começo/pós-Começo imediato: +6%, teto +10 min/semana, ≥80% adesão, RPE ≤6/talk test, sem dor; nunca libera qualidade; sem `objectiveDataState` como pré-requisito | ACSM-2018, BOK-2022; ADR 0087 (mesma exceção escopada) | LIMITED |
 | `R-ZONE-01 v2` | Zonas de FC por LTHR; paces por VDOT (faixas calculadas como multiplicadores fixos sobre o pace de limiar — aproximação de Daniels, §5.2); no fácil/longo, FC/RPE é principal e pace é referência; na qualidade, pace do bloco é principal e FC é guarda-corpo | FRIEL, DANIELS | STRONG |

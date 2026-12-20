@@ -45,13 +45,16 @@ val GoalType.isRace: Boolean
  * Where the persisted VDOT came from (ADR 0036).
  *
  * `PERFORMANCE` is a race/time trial entered explicitly; `TRAINING_ESTIMATE` is
- * the Tier B sustained-effort estimate. A legacy profile with `null` has no
- * trustworthy provenance and does not generate race predictions until
- * recalibrated.
+ * the Tier B sustained-effort estimate; `MANUAL` is a user-confirmed edit of
+ * the threshold pair (LTHR/threshold pace) in the profile, recorded with the
+ * edit date and without Tier A/B validation (ADR 0089). A legacy profile with
+ * `null` has no trustworthy provenance and does not generate race predictions
+ * until recalibrated.
  */
 enum class VdotSource {
     PERFORMANCE,
     TRAINING_ESTIMATE,
+    MANUAL,
 }
 
 /** Planned running minutes per weekday. Missing days mean "not available". */

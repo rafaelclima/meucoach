@@ -25,6 +25,7 @@ import com.meucoach.app.ui.common.TargetTimeParts
 import com.meucoach.app.ui.common.TargetTimeUnit
 import com.meucoach.core.designsystem.theme.McTheme
 import com.meucoach.core.model.GoalType
+import com.meucoach.core.model.Pace
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.Rule
 import org.junit.Test
@@ -321,6 +322,72 @@ class OnboardingScreenTest {
         compose.onNodeWithTag("profile-lthr-field").performTextInput("178")
 
         assertThat(state.form.lactateThresholdHeartRate).isEqualTo("178")
+    }
+
+    @Test
+    fun `edits the manual threshold pace`() {
+        var state by mutableStateOf(step(2))
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                OnboardingContent(
+                    state = state,
+                    onUpdate = { transform -> state = state.copy(form = transform(state.form)) },
+                    onNext = {},
+                    onBack = {},
+                    onSave = {},
+                    onToggleDay = {},
+                    onDayMinutes = { _, _ -> },
+                )
+            }
+        }
+
+        compose.onNodeWithTag("onboarding-list")
+            .performScrollToNode(hasTestTag("profile-threshold-pace-field"))
+        compose.onNodeWithTag("profile-threshold-pace-field").performTextInput("0610")
+
+        compose.onNodeWithTag("profile-threshold-pace-field").assertTextContains("06:10")
+        assertThat(state.form.thresholdPace).isEqualTo("0610")
+    }
+
+    @Test
+    fun `shows the manual calibration confirmation and calls the explicit actions`() {
+        var confirmed = false
+        var cancelled = false
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                OnboardingContent(
+                    state = OnboardingUiState(
+                        isLoading = false,
+                        step = 2,
+                        form = form(),
+                        manualCalibrationConfirmation = ManualCalibrationConfirmation(
+                            manualLthr = 185,
+                            manualPace = Pace.fromSecondsPerKm(376),
+                            candidateLthr = 164,
+                            candidatePace = Pace.fromSecondsPerKm(376),
+                            lthrDeltaBpm = 21,
+                            paceDeltaSecPerKm = 0,
+                        ),
+                    ),
+                    onUpdate = {},
+                    onNext = {},
+                    onBack = {},
+                    onSave = {},
+                    onToggleDay = {},
+                    onDayMinutes = { _, _ -> },
+                    onConfirmManualCalibration = { confirmed = true },
+                    onCancelManualCalibration = { cancelled = true },
+                )
+            }
+        }
+
+        compose.onNodeWithTag("manual-calibration-confirm-dialog").assertIsDisplayed()
+        compose.onNodeWithText("você informou 185 bpm", substring = true).assertIsDisplayed()
+        compose.onNodeWithTag("manual-calibration-confirm").performClick()
+        compose.onNodeWithTag("manual-calibration-cancel").performClick()
+
+        assertThat(confirmed).isTrue()
+        assertThat(cancelled).isTrue()
     }
 
     @Test

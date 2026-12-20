@@ -4,14 +4,17 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.meucoach.app.application.EvaluateReplan
 import com.meucoach.app.application.EvaluateReplanResult
+import com.meucoach.app.application.ProfileCalibrationCandidateLoader
 import com.meucoach.app.replan.ProfilePlanEvaluationStore
 import com.meucoach.app.time.TimeProvider
 import com.meucoach.app.ui.tutorial.TutorialStore
 import com.meucoach.core.data.id.UuidV7
 import com.meucoach.core.data.repository.ProfileRepository
 import com.meucoach.core.data.start.StartToRunStore
+import com.meucoach.core.domain.calibration.CalibrationManualCheck
 import com.meucoach.core.domain.replan.ReplanIntent
 import com.meucoach.core.model.AthleteProfile
+import com.meucoach.core.model.Pace
 import com.meucoach.core.model.SessionDayPreferences
 import com.meucoach.core.model.SessionDayRules
 import com.meucoach.core.model.TriageResult
@@ -22,7 +25,18 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.ZoneId
 import javax.inject.Inject
+
+data class ManualCalibrationConfirmation(
+    val manualLthr: Int?,
+    val manualPace: Pace?,
+    val candidateLthr: Int?,
+    val candidatePace: Pace?,
+    val lthrDeltaBpm: Int?,
+    val paceDeltaSecPerKm: Int?,
+)
 
 data class OnboardingUiState(
     val form: OnboardingForm = OnboardingForm(),
@@ -32,10 +46,13 @@ data class OnboardingUiState(
     val isLoading: Boolean = true,
     val isSaving: Boolean = false,
     val isSaved: Boolean = false,
+    /** Explicit confirmation required before saving a divergent manual threshold. */
+    val manualCalibrationConfirmation: ManualCalibrationConfirmation? = null,
 ) {
     val isEditing: Boolean get() = existingProfile != null
 }
 
+@Suppress("LongParameterList")
 @HiltViewModel
 class OnboardingViewModel @Inject constructor(
     private val repository: ProfileRepository,
@@ -45,6 +62,7 @@ class OnboardingViewModel @Inject constructor(
     private val planEvaluationStore: ProfilePlanEvaluationStore,
     private val tutorialStore: TutorialStore,
     private val startToRun: StartToRunStore,
+    private val calibrationCandidateLoader: ProfileCalibrationCandidateLoader,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(OnboardingUiState())
     val uiState: StateFlow<OnboardingUiState> = _uiState.asStateFlow()
@@ -64,6 +82,7 @@ class OnboardingViewModel @Inject constructor(
         _uiState.value = _uiState.value.copy(
             form = transform(_uiState.value.form),
             errors = emptyMap(),
+            manualCalibrationConfirmation = null,
         )
     }
 
@@ -163,64 +182,119 @@ class OnboardingViewModel @Inject constructor(
         }
         if (state.isSaving) return
 
+        _uiState.value = state.copy(isSaving = true, manualCalibrationConfirmation = null)
         viewModelScope.launch {
-            _uiState.value = state.copy(isSaving = true)
-            val profile = OnboardingValidator.toProfile(
-                form = state.form,
-                id = state.existingProfile?.id ?: UuidV7.generate(),
-                existing = state.existingProfile,
-                today = today,
-            )
-            repository.saveProfile(profile)
-            if (!state.isEditing) {
-                val currentStart = startToRun.state.first()
-                if (state.form.startToRunOptIn) {
-                    val triage = if (state.form.triageAnswers.isPositive) {
-                        TriageResult.POSITIVE
-                    } else {
-                        TriageResult.CLEAR
-                    }
-                    if (currentStart.isActive) {
-                        startToRun.setTriage(triage, today)
-                    } else {
-                        startToRun.start(today, triage)
-                    }
-                } else if (currentStart.isActive) {
-                    startToRun.stopStart()
-                }
-            }
-            // A fresh profile starts the one-time first-run checklist (BV-02).
-            // Edits never reseed it.
-            if (state.existingProfile == null) {
-                tutorialStore.startChecklist()
-            }
-            // A changed day preference is an explicit request for the current
-            // week (R-PLAN-12); the persisted profile is already the new one, so
-            // the intent only makes the week follow it. Other edits keep T4's
-            // automatic evaluation.
-            val newPreferences = profile.dayPreferences
-            val previousPreferences = state.existingProfile?.dayPreferences ?: SessionDayPreferences()
-            val preferencesChanged = previousPreferences != newPreferences
-            val intent = if (preferencesChanged) {
-                ReplanIntent(dayPreferences = newPreferences)
-            } else {
-                ReplanIntent()
-            }
-            // Profile edits must evaluate T4 after the write. A first-run
-            // onboarding has no week yet, so the store is simply cleared.
-            runCatching { evaluateReplan(explicit = preferencesChanged, intent = intent) }
-                .onSuccess { result ->
-                    when (result) {
-                        is EvaluateReplanResult.Unavailable -> planEvaluationStore.clear()
-                        else -> planEvaluationStore.publish(result, explicit = preferencesChanged)
-                    }
-                }
-            _uiState.value = _uiState.value.copy(
-                isSaving = false,
-                isSaved = true,
-                existingProfile = profile,
-            )
+            val current = _uiState.value
+            if (needsManualCalibrationConfirmation(current, today)) return@launch
+            persistProfile(current, today)
         }
+    }
+
+    /** User explicitly confirms a manual threshold edit that diverges from the estimate. */
+    fun confirmManualCalibration() {
+        val state = _uiState.value
+        if (state.manualCalibrationConfirmation == null || state.isSaving) return
+        val today = timeProvider.currentDate()
+        val validation = OnboardingValidator.validateAll(state.form, today)
+        if (!validation.isValid) {
+            _uiState.value = state.copy(
+                step = stepFor(validation.errors.keys),
+                errors = validation.errors,
+                manualCalibrationConfirmation = null,
+            )
+            return
+        }
+        _uiState.value = state.copy(isSaving = true, manualCalibrationConfirmation = null)
+        viewModelScope.launch { persistProfile(_uiState.value, today) }
+    }
+
+    /** Dismisses the confirmation and lets the user review the manual values. */
+    fun cancelManualCalibration() {
+        _uiState.value = _uiState.value.copy(manualCalibrationConfirmation = null)
+    }
+
+    private suspend fun needsManualCalibrationConfirmation(state: OnboardingUiState, today: LocalDate): Boolean {
+        val existing = state.existingProfile ?: return false
+        val manualLthr = state.form.lactateThresholdHeartRate.toIntOrNull()
+        val manualPace = OnboardingValidator.parseThresholdPace(state.form.thresholdPace)
+        val changed = manualLthr != existing.lactateThresholdHeartRate ||
+            manualPace != existing.thresholdPace
+        if (!changed) return false
+        val zone = runCatching { ZoneId.of(existing.timezone) }.getOrNull() ?: timeProvider.zoneId.value
+        val candidate = calibrationCandidateLoader.load(existing, today, zone)
+        val divergence = CalibrationManualCheck.check(manualLthr, manualPace, candidate)
+        if (divergence?.isDivergent != true) return false
+        _uiState.value = state.copy(
+            isSaving = false,
+            manualCalibrationConfirmation = ManualCalibrationConfirmation(
+                manualLthr = manualLthr,
+                manualPace = manualPace,
+                candidateLthr = divergence.candidateLthr,
+                candidatePace = divergence.candidateThresholdPace,
+                lthrDeltaBpm = divergence.lthrDeltaBpm,
+                paceDeltaSecPerKm = divergence.paceDeltaSecPerKm,
+            ),
+        )
+        return true
+    }
+
+    private suspend fun persistProfile(state: OnboardingUiState, today: LocalDate) {
+        val profile = OnboardingValidator.toProfile(
+            form = state.form,
+            id = state.existingProfile?.id ?: UuidV7.generate(),
+            existing = state.existingProfile,
+            today = today,
+        )
+        repository.saveProfile(profile)
+        if (!state.isEditing) {
+            val currentStart = startToRun.state.first()
+            if (state.form.startToRunOptIn) {
+                val triage = if (state.form.triageAnswers.isPositive) {
+                    TriageResult.POSITIVE
+                } else {
+                    TriageResult.CLEAR
+                }
+                if (currentStart.isActive) {
+                    startToRun.setTriage(triage, today)
+                } else {
+                    startToRun.start(today, triage)
+                }
+            } else if (currentStart.isActive) {
+                startToRun.stopStart()
+            }
+        }
+        // A fresh profile starts the one-time first-run checklist (BV-02).
+        // Edits never reseed it.
+        if (state.existingProfile == null) {
+            tutorialStore.startChecklist()
+        }
+        // A changed day preference is an explicit request for the current
+        // week (R-PLAN-12); the persisted profile is already the new one, so
+        // the intent only makes the week follow it. Other edits keep T4's
+        // automatic evaluation.
+        val newPreferences = profile.dayPreferences
+        val previousPreferences = state.existingProfile?.dayPreferences ?: SessionDayPreferences()
+        val preferencesChanged = previousPreferences != newPreferences
+        val intent = if (preferencesChanged) {
+            ReplanIntent(dayPreferences = newPreferences)
+        } else {
+            ReplanIntent()
+        }
+        // Profile edits must evaluate T4 after the write. A first-run
+        // onboarding has no week yet, so the store is simply cleared.
+        runCatching { evaluateReplan(explicit = preferencesChanged, intent = intent) }
+            .onSuccess { result ->
+                when (result) {
+                    is EvaluateReplanResult.Unavailable -> planEvaluationStore.clear()
+                    else -> planEvaluationStore.publish(result, explicit = preferencesChanged)
+                }
+            }
+        _uiState.value = _uiState.value.copy(
+            isSaving = false,
+            isSaved = true,
+            existingProfile = profile,
+            manualCalibrationConfirmation = null,
+        )
     }
 
     fun consumeSaved() {

@@ -28,6 +28,14 @@ class CalibrationCalculatorTest {
     }
 
     @Test
+    fun `derives vdot from a threshold pace with the documented equation`() {
+        val vdot = CalibrationCalculator.vdotForThresholdPace(com.meucoach.core.model.Pace.fromSecondsPerKm(376))
+
+        assertThat(vdot).isNotNull
+        assertThat(vdot!!).isCloseTo(30.831796, within(0.001))
+    }
+
+    @Test
     fun `calibrates a recent race as tier A`() {
         val result = CalibrationCalculator.calibrate(
             input(

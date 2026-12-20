@@ -21,6 +21,7 @@ data class ColdStartAllowance(
 ) {
     fun isValid(): Boolean {
         if (vdot == null || vdotSource == null || calibratedAt == null) return false
+        if (vdotSource == VdotSource.MANUAL) return false
         if (!vdot.isFinite() || vdot <= 0.0) return false
         if (calibratedAt.isAfter(today)) return false
         return ChronoUnit.DAYS.between(calibratedAt, today) <= MAX_AGE_DAYS

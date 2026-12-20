@@ -220,6 +220,18 @@ object CalibrationCalculator {
         return Pace.fromSecondsPerKm(secondsPerKm)
     }
 
+    /**
+     * Derives VDOT from a threshold pace using the same Tier B equation
+     * (`VDOT = VO2(v) / 0.88`, ADR 0035). Returns `null` outside the 10–90
+     * sanity limits, matching [vdot].
+     */
+    fun vdotForThresholdPace(pace: Pace): Double? {
+        val velocity = 60_000.0 / pace.secondsPerKm
+        val vo2 = -Z + Y * velocity + X * velocity * velocity
+        val value = vo2 / THRESHOLD_VDOT_FRACTION
+        return value.takeIf { it.isFinite() && it in MIN_VDOT..MAX_VDOT }
+    }
+
     private fun isRecent(performance: CalibrationPerformance, today: LocalDate): Boolean {
         if (performance.date.isAfter(today)) return false
         return ChronoUnit.DAYS.between(performance.date, today) <= RECENT_DAYS
@@ -292,10 +304,8 @@ object CalibrationCalculator {
         }
 
         val paceSecPerKm = paceSecondsPerKm(candidate)
-        val velocity = 60_000.0 / paceSecPerKm
-        val vo2 = -Z + Y * velocity + X * velocity * velocity
-        val vdot = vo2 / THRESHOLD_VDOT_FRACTION
-        if (!vdot.isFinite() || vdot !in MIN_VDOT..MAX_VDOT) {
+        val vdot = vdotForThresholdPace(Pace.fromSecondsPerKm(paceSecPerKm))
+        if (vdot == null) {
             warnings += CalibrationWarning.EFFORT_PACE_OUT_OF_RANGE
             return labeledTierB(warnings, excludedTreadmill, excludedUnknown, excludedStructured)
         }

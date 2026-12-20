@@ -62,6 +62,8 @@ import com.meucoach.core.designsystem.component.McSectionHeader
 import com.meucoach.core.designsystem.component.McTextButton
 import com.meucoach.core.designsystem.theme.McTextStyles
 import com.meucoach.core.designsystem.theme.McTheme
+import com.meucoach.core.domain.profile.MaxHeartRateUpdateOffer
+import com.meucoach.core.domain.profile.RestingHeartRateUpdateOffer
 import com.meucoach.core.model.AthleteProfile
 import com.meucoach.core.model.RaceDistance
 import com.meucoach.core.model.RaceStatus
@@ -125,6 +127,10 @@ fun ProfileScreen(
         onRaceNoShow = viewModel::noShowRaceEvent,
         onRaceUndoAutoCompletion = viewModel::undoAutoCompletedRace,
         onRaceConsumeMessage = viewModel::consumeRaceMessage,
+        onMaxHeartRateUpdate = viewModel::confirmMaxHeartRateUpdate,
+        onMaxHeartRateDismiss = viewModel::dismissMaxHeartRateOffer,
+        onRestingHeartRateUpdate = viewModel::confirmRestingHeartRateUpdate,
+        onRestingHeartRateDismiss = viewModel::dismissRestingHeartRateOffer,
         startToRunContent = { StartToRunCard() },
         modifier = modifier,
     )
@@ -157,6 +163,10 @@ internal fun ProfileContent(
     onRaceNoShow: () -> Unit = {},
     onRaceUndoAutoCompletion: (String) -> Unit = {},
     onRaceConsumeMessage: () -> Unit = {},
+    onMaxHeartRateUpdate: () -> Unit = {},
+    onMaxHeartRateDismiss: () -> Unit = {},
+    onRestingHeartRateUpdate: () -> Unit = {},
+    onRestingHeartRateDismiss: () -> Unit = {},
     startToRunContent: @Composable () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -203,6 +213,8 @@ internal fun ProfileContent(
                 racePrediction = state.racePrediction,
                 raceMessage = state.raceMessage,
                 cycleOverview = state.cycleOverview,
+                maxHeartRateOffer = state.maxHeartRateOffer,
+                restingHeartRateOffer = state.restingHeartRateOffer,
                 onCycleClick = { cycleOpen = true },
                 onEdit = onEdit,
                 onCalibrate = onCalibrate,
@@ -226,6 +238,10 @@ internal fun ProfileContent(
                 onRaceNoShow = onRaceNoShow,
                 onRaceUndoAutoCompletion = onRaceUndoAutoCompletion,
                 onRaceConsumeMessage = onRaceConsumeMessage,
+                onMaxHeartRateUpdate = onMaxHeartRateUpdate,
+                onMaxHeartRateDismiss = onMaxHeartRateDismiss,
+                onRestingHeartRateUpdate = onRestingHeartRateUpdate,
+                onRestingHeartRateDismiss = onRestingHeartRateDismiss,
                 startToRunContent = startToRunContent,
             )
         }
@@ -267,6 +283,8 @@ private fun ProfileDetails(
     racePrediction: com.meucoach.core.domain.race.RacePredictionResult?,
     raceMessage: String?,
     cycleOverview: com.meucoach.core.domain.cycle.CycleOverview?,
+    maxHeartRateOffer: MaxHeartRateUpdateOffer?,
+    restingHeartRateOffer: RestingHeartRateUpdateOffer?,
     onCycleClick: () -> Unit,
     onEdit: () -> Unit,
     onCalibrate: () -> Unit,
@@ -291,6 +309,10 @@ private fun ProfileDetails(
     onRaceNoShow: () -> Unit,
     onRaceUndoAutoCompletion: (String) -> Unit,
     onRaceConsumeMessage: () -> Unit,
+    onMaxHeartRateUpdate: () -> Unit,
+    onMaxHeartRateDismiss: () -> Unit,
+    onRestingHeartRateUpdate: () -> Unit,
+    onRestingHeartRateDismiss: () -> Unit,
     startToRunContent: @Composable () -> Unit = {},
 ) {
     val colors = McTheme.colors
@@ -473,6 +495,33 @@ private fun ProfileDetails(
             McCard(variant = McCardVariant.INSET) {
                 profile.restingHeartRate?.let { SummaryRow("FC de repouso", "$it bpm") }
                 profile.maxHeartRateObserved?.let { SummaryRow("FC máxima vista", "$it bpm") }
+                restingHeartRateOffer?.let { offer ->
+                    ProfileUpdateOffer(
+                        title = "Atualizar FC de repouso?",
+                        body = "Média dos últimos 7 dias: ${offer.proposedBpm} bpm " +
+                            "(${offer.days} ${if (offer.days == 1) "dia" else "dias"}). " +
+                            "Seu perfil está com ${offer.currentBpm} bpm. Atualizar é uma escolha sua; " +
+                            "seus dados de saúde não mudam.",
+                        confirmLabel = "Atualizar para ${offer.proposedBpm} bpm",
+                        dismissLabel = "Manter ${offer.currentBpm} bpm",
+                        tagPrefix = "profile-rhr",
+                        onConfirm = onRestingHeartRateUpdate,
+                        onDismiss = onRestingHeartRateDismiss,
+                    )
+                }
+                maxHeartRateOffer?.let { offer ->
+                    ProfileUpdateOffer(
+                        title = "Atualizar FC máxima?",
+                        body = "Uma corrida registrada teve pico de ${offer.observedBpm} bpm, acima dos " +
+                            "${offer.currentBpm} bpm do perfil. Atualizar troca só a FC máxima vista; " +
+                            "as zonas continuam pela FC no limite.",
+                        confirmLabel = "Atualizar para ${offer.observedBpm} bpm",
+                        dismissLabel = "Manter ${offer.currentBpm} bpm",
+                        tagPrefix = "profile-max-hr",
+                        onConfirm = onMaxHeartRateUpdate,
+                        onDismiss = onMaxHeartRateDismiss,
+                    )
+                }
                 SummaryRow("Horário habitual", preferredTrainingTimeLabel(profile))
                 SummaryRow("Fuso horário", timezoneLabel(profile.timezone))
                 profile.city?.let { SummaryRow("Cidade", it) }
@@ -629,6 +678,53 @@ private fun ProfileDetails(
                     .testTag("profile-edit-button"),
             )
         }
+    }
+}
+
+@Composable
+private fun ProfileUpdateOffer(
+    title: String,
+    body: String,
+    confirmLabel: String,
+    dismissLabel: String,
+    tagPrefix: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val colors = McTheme.colors
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("$tagPrefix-offer"),
+    ) {
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleSmall,
+            color = colors.textPrimary,
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = body,
+            style = McTextStyles.caption,
+            color = colors.textSecondary,
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        McSecondaryButton(
+            text = confirmLabel,
+            onClick = onConfirm,
+            minHeight = 48.dp,
+            horizontalPadding = 16.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("$tagPrefix-update"),
+        )
+        McTextButton(
+            text = dismissLabel,
+            onClick = onDismiss,
+            trailingArrow = false,
+            modifier = Modifier.testTag("$tagPrefix-dismiss"),
+        )
     }
 }
 

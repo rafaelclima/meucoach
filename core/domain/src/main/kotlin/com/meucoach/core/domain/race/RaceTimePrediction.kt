@@ -84,7 +84,7 @@ object RaceTimePredictor {
         val confidence = when (profile.vdotSource) {
             VdotSource.PERFORMANCE -> DataConfidence.HIGH
             VdotSource.TRAINING_ESTIMATE -> DataConfidence.MEDIUM
-            null -> DataConfidence.LOW
+            VdotSource.MANUAL, null -> DataConfidence.LOW
         }
         val reference = if (profile.vdotSource == VdotSource.PERFORMANCE) {
             val referenceDistance = profile.vdotReferenceDistanceM

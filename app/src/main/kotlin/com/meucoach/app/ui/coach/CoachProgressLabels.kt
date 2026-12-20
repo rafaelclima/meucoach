@@ -77,6 +77,7 @@ object CoachProgressLabels {
         val origin = when (source) {
             VdotSource.PERFORMANCE -> "prova"
             VdotSource.TRAINING_ESTIMATE -> "estimativa de treino"
+            VdotSource.MANUAL -> "edição manual"
         }
         val value = vdot.roundToInt()
         return "Índice de aptidão $value ($origin em ${calibrationDate.format(dayFormat)})."

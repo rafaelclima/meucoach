@@ -8,9 +8,11 @@ import com.meucoach.core.model.GoalType
 import com.meucoach.core.model.Pace
 import com.meucoach.core.model.Sex
 import com.meucoach.core.model.TrainingGoal
+import com.meucoach.core.model.VdotSource
 import com.meucoach.core.model.WeeklyAvailability
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.assertj.core.api.Assertions.within
 import org.junit.Test
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -159,6 +161,138 @@ class OnboardingValidatorTest {
         )
 
         assertThat(rebuilt).isEqualTo(existing)
+    }
+
+    @Test
+    fun `round-trip preserves calibration provenance`() {
+        val existing = AthleteProfile(
+            id = "athlete-1",
+            name = "Rafael",
+            birthDate = LocalDate.of(1988, 1, 1),
+            sex = Sex.MALE,
+            heightCm = 174.0,
+            weightKg = 97.0,
+            restingHeartRate = 58,
+            maxHeartRateObserved = 187,
+            lactateThresholdHeartRate = 180,
+            thresholdPace = Pace.fromSecondsPerKm(364),
+            vdot = 31.0,
+            vdotSource = VdotSource.PERFORMANCE,
+            vdotCalibratedAt = LocalDate.of(2026, 10, 24),
+            vdotReferenceDistanceM = 5_000.0,
+            vdotReferenceDurationSec = 1_859,
+            experience = Experience.BEGINNER,
+            timezone = "America/Sao_Paulo",
+            weeklyAvailability = WeeklyAvailability(mapOf(DayOfWeek.MONDAY to 40)),
+            goal = TrainingGoal(type = GoalType.GENERAL_FITNESS),
+            city = "Natal",
+        )
+
+        val rebuilt = OnboardingValidator.toProfile(
+            form = OnboardingValidator.fromProfile(existing).copy(city = "Recife"),
+            id = existing.id,
+            existing = existing,
+            today = today,
+        )
+
+        assertThat(rebuilt.vdotSource).isEqualTo(VdotSource.PERFORMANCE)
+        assertThat(rebuilt.vdotCalibratedAt).isEqualTo(LocalDate.of(2026, 10, 24))
+        assertThat(rebuilt.vdotReferenceDistanceM).isEqualTo(5_000.0)
+        assertThat(rebuilt.vdotReferenceDurationSec).isEqualTo(1_859)
+        assertThat(rebuilt.vdot).isEqualTo(31.0)
+    }
+
+    @Test
+    fun `manual lthr edit records manual provenance and derives vdot from the pair pace`() {
+        val existing = AthleteProfile(
+            id = "athlete-1",
+            name = "Rafael",
+            birthDate = LocalDate.of(1988, 1, 1),
+            sex = Sex.MALE,
+            heightCm = 174.0,
+            weightKg = 97.0,
+            restingHeartRate = 58,
+            maxHeartRateObserved = 187,
+            lactateThresholdHeartRate = 164,
+            thresholdPace = Pace.fromSecondsPerKm(376),
+            vdot = 30.8318,
+            vdotSource = VdotSource.TRAINING_ESTIMATE,
+            vdotCalibratedAt = LocalDate.of(2026, 10, 20),
+            experience = Experience.INTERMEDIATE,
+            timezone = "America/Sao_Paulo",
+            weeklyAvailability = WeeklyAvailability(mapOf(DayOfWeek.MONDAY to 40)),
+            goal = TrainingGoal(type = GoalType.GENERAL_FITNESS),
+        )
+
+        val rebuilt = OnboardingValidator.toProfile(
+            form = OnboardingValidator.fromProfile(existing).copy(lactateThresholdHeartRate = "185"),
+            id = existing.id,
+            existing = existing,
+            today = today,
+        )
+
+        assertThat(rebuilt.lactateThresholdHeartRate).isEqualTo(185)
+        assertThat(rebuilt.thresholdPace).isEqualTo(Pace.fromSecondsPerKm(376))
+        assertThat(rebuilt.vdotSource).isEqualTo(VdotSource.MANUAL)
+        assertThat(rebuilt.vdotCalibratedAt).isEqualTo(today)
+        assertThat(rebuilt.vdotReferenceDistanceM).isNull()
+        assertThat(rebuilt.vdotReferenceDurationSec).isNull()
+        assertThat(rebuilt.vdot).isCloseTo(30.8318, within(0.001))
+    }
+
+    @Test
+    fun `manual threshold pace edit derives vdot and records manual provenance`() {
+        val existing = AthleteProfile(
+            id = "athlete-1",
+            name = "Rafael",
+            birthDate = LocalDate.of(1988, 1, 1),
+            sex = Sex.MALE,
+            heightCm = 174.0,
+            weightKg = 97.0,
+            restingHeartRate = 58,
+            maxHeartRateObserved = 187,
+            lactateThresholdHeartRate = 180,
+            thresholdPace = Pace.fromSecondsPerKm(364),
+            vdot = 31.0,
+            vdotSource = VdotSource.TRAINING_ESTIMATE,
+            vdotCalibratedAt = LocalDate.of(2026, 10, 20),
+            experience = Experience.INTERMEDIATE,
+            timezone = "America/Sao_Paulo",
+            weeklyAvailability = WeeklyAvailability(mapOf(DayOfWeek.MONDAY to 40)),
+            goal = TrainingGoal(type = GoalType.GENERAL_FITNESS),
+        )
+
+        val rebuilt = OnboardingValidator.toProfile(
+            form = OnboardingValidator.fromProfile(existing).copy(thresholdPace = "0610"),
+            id = existing.id,
+            existing = existing,
+            today = today,
+        )
+
+        assertThat(rebuilt.thresholdPace).isEqualTo(Pace.fromSecondsPerKm(370))
+        assertThat(rebuilt.vdot).isCloseTo(31.466, within(0.01))
+        assertThat(rebuilt.vdotSource).isEqualTo(VdotSource.MANUAL)
+        assertThat(rebuilt.vdotCalibratedAt).isEqualTo(today)
+    }
+
+    @Test
+    fun `parses and rejects manual threshold pace values`() {
+        assertThat(OnboardingValidator.parseThresholdPace("0616")).isEqualTo(Pace.fromSecondsPerKm(376))
+        assertThat(OnboardingValidator.parseThresholdPace("6:16")).isEqualTo(Pace.fromSecondsPerKm(376))
+        assertThat(OnboardingValidator.parseThresholdPace("")).isNull()
+        assertInvalid(2, form().copy(thresholdPace = "9999"), OnboardingField.THRESHOLD_PACE)
+        assertInvalid(2, form().copy(thresholdPace = "0100"), OnboardingField.THRESHOLD_PACE)
+        assertInvalid(2, form().copy(thresholdPace = "1600"), OnboardingField.THRESHOLD_PACE)
+        assertThat(
+            OnboardingValidator.fromProfile(
+                AthleteProfile(
+                    id = "athlete-1",
+                    birthDate = LocalDate.of(1988, 1, 1),
+                    sex = Sex.MALE,
+                    thresholdPace = Pace.fromSecondsPerKm(376),
+                ),
+            ).thresholdPace,
+        ).isEqualTo("0616")
     }
 
     @Test

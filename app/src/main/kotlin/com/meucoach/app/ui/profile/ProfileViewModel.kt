@@ -21,6 +21,10 @@ import com.meucoach.core.domain.cycle.CycleOverviewInput
 import com.meucoach.core.domain.prescription.CompletedRace
 import com.meucoach.core.domain.prescription.RacePlan
 import com.meucoach.core.domain.prescription.RecoveryWindow
+import com.meucoach.core.domain.profile.MaxHeartRateUpdateOffer
+import com.meucoach.core.domain.profile.ProfileSyncCalculator
+import com.meucoach.core.domain.profile.RestingHeartRateUpdateOffer
+import com.meucoach.core.model.ActivitySummary
 import com.meucoach.core.model.AthleteProfile
 import com.meucoach.core.model.RaceDistance
 import com.meucoach.core.model.RaceEvent
@@ -97,6 +101,10 @@ data class ProfileUiState(
     val cycleOverview: com.meucoach.core.domain.cycle.CycleOverview? = null,
     /** True when the projection failed unexpectedly; the race card stays authoritative. */
     val cycleOverviewError: Boolean = false,
+    /** Offer to raise the profile max heart rate from an imported activity peak (ADR 0089). */
+    val maxHeartRateOffer: MaxHeartRateUpdateOffer? = null,
+    /** Offer to align the profile resting heart rate with the recent 7-day average (ADR 0089). */
+    val restingHeartRateOffer: RestingHeartRateUpdateOffer? = null,
 )
 
 /** Recovery state of the completed race shown in the profile card. */
@@ -126,6 +134,18 @@ class ProfileViewModel @Inject constructor(
     private val raceMessage = MutableStateFlow<String?>(null)
     private val tutorialUpdate = MutableStateFlow(false)
 
+    private data class ProfileSyncDismissals(val maxHeartRateBpm: Int? = null, val restingHeartRateBpm: Int? = null)
+
+    private data class ProfileAuxState(
+        val events: List<RaceEvent>,
+        val summaries: List<ActivitySummary>,
+        val message: String?,
+        val tutorialUpdate: Boolean,
+        val dismissals: ProfileSyncDismissals,
+    )
+
+    private val dismissals = MutableStateFlow(ProfileSyncDismissals())
+
     /** Re-reads the persisted plans when the screen resumes or a replan is accepted. */
     private val cycleRefresh = MutableStateFlow(0)
     private val raceInputs = combine(
@@ -138,11 +158,24 @@ class ProfileViewModel @Inject constructor(
         metricsRepository.observeAll(),
         access,
         timeProvider.today,
-        combine(raceInputs, raceMessage, cycleRefresh, tutorialUpdate) { inputs, message, _, update ->
-            Triple(inputs, message, update)
+        combine(raceInputs, raceMessage, cycleRefresh, tutorialUpdate, dismissals) {
+                inputs,
+                message,
+                _,
+                update,
+                dismissed,
+            ->
+            ProfileAuxState(
+                events = inputs.first,
+                summaries = inputs.second,
+                message = message,
+                tutorialUpdate = update,
+                dismissals = dismissed,
+            )
         },
     ) { profile, metrics, access, today, race ->
-        val (events, summaries) = race.first
+        val events = race.events
+        val summaries = race.summaries
         val zone = profile?.timezone
             ?.let { runCatching { ZoneId.of(it) }.getOrNull() }
             ?: timeProvider.zoneId.value
@@ -205,7 +238,7 @@ class ProfileViewModel @Inject constructor(
         ProfileUiState(
             isLoading = false,
             profile = profile,
-            tutorialUpdateAvailable = race.third,
+            tutorialUpdateAvailable = race.tutorialUpdate,
             health = ProfileHealthSummary(
                 status = access.status,
                 hasPermissions = access.hasPermissions,
@@ -226,7 +259,7 @@ class ProfileViewModel @Inject constructor(
                     com.meucoach.core.domain.race.RaceTimePredictor.predict(it, event.distance, today)
                 }
             },
-            raceMessage = race.second,
+            raceMessage = race.message,
             raceRecovery = RecoveryWindow.active(events.mapNotNull(CompletedRace::from), today)
                 ?.let {
                     RaceRecoveryUi(
@@ -236,6 +269,14 @@ class ProfileViewModel @Inject constructor(
                 },
             cycleOverview = cycleResult?.getOrNull(),
             cycleOverviewError = cycleResult?.isFailure == true,
+            maxHeartRateOffer = profile?.let { athlete ->
+                ProfileSyncCalculator.maxHeartRateUpdate(athlete, summaries)
+                    ?.takeIf { it.observedBpm != race.dismissals.maxHeartRateBpm }
+            },
+            restingHeartRateOffer = profile?.let { athlete ->
+                ProfileSyncCalculator.restingHeartRateUpdate(athlete, metrics, today)
+                    ?.takeIf { it.proposedBpm != race.dismissals.restingHeartRateBpm }
+            },
         )
     }.stateIn(
         scope = viewModelScope,
@@ -302,6 +343,38 @@ class ProfileViewModel @Inject constructor(
 
     fun consumeRaceMessage() {
         raceMessage.value = null
+    }
+
+    /** Explicit user confirmation to raise the profile max heart rate. */
+    fun confirmMaxHeartRateUpdate() {
+        val offer = uiState.value.maxHeartRateOffer ?: return
+        viewModelScope.launch {
+            val current = repository.getProfile() ?: return@launch
+            repository.saveProfile(current.copy(maxHeartRateObserved = offer.observedBpm))
+            dismissals.value = dismissals.value.copy(maxHeartRateBpm = null)
+        }
+    }
+
+    /** Keeps the profile max heart rate as is until a higher peak appears. */
+    fun dismissMaxHeartRateOffer() {
+        val offer = uiState.value.maxHeartRateOffer ?: return
+        dismissals.value = dismissals.value.copy(maxHeartRateBpm = offer.observedBpm)
+    }
+
+    /** Explicit user confirmation to align the profile resting heart rate. */
+    fun confirmRestingHeartRateUpdate() {
+        val offer = uiState.value.restingHeartRateOffer ?: return
+        viewModelScope.launch {
+            val current = repository.getProfile() ?: return@launch
+            repository.saveProfile(current.copy(restingHeartRate = offer.proposedBpm))
+            dismissals.value = dismissals.value.copy(restingHeartRateBpm = null)
+        }
+    }
+
+    /** Keeps the profile resting heart rate as is until the average changes. */
+    fun dismissRestingHeartRateOffer() {
+        val offer = uiState.value.restingHeartRateOffer ?: return
+        dismissals.value = dismissals.value.copy(restingHeartRateBpm = offer.proposedBpm)
     }
 
     private fun raceOutcomeMessage(outcome: RaceEventOutcome, saved: String): String = when (outcome) {

@@ -69,6 +69,18 @@ class CoachProgressLabelsTest {
         )
     }
 
+    @Test
+    fun `vdot manual e identificado como edicao manual`() {
+        val manual = profile(calibratedAt = LocalDate.of(2026, 11, 10)).copy(
+            vdotSource = com.meucoach.core.model.VdotSource.MANUAL,
+            vdotReferenceDistanceM = null,
+            vdotReferenceDurationSec = null,
+        )
+
+        assertThat(CoachProgressLabels.vdotLine(manual, today))
+            .isEqualTo("Índice de aptidão 31 (edição manual em 10/11).")
+    }
+
     private fun summary() = CoachProgressSummary(
         availableWeeks = 4,
         plannedSessions = 9,

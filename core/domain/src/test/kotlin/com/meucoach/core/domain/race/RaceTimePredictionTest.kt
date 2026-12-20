@@ -156,6 +156,17 @@ class RaceTimePredictionTest {
         assertThat(legacy).isEqualTo(RacePredictionResult.Unavailable(RacePredictionUnavailable.LOW_CONFIDENCE))
     }
 
+    @Test
+    fun `manual calibration does not produce a race prediction`() {
+        val result = RaceTimePredictor.predict(
+            profile = profile(vdotSource = VdotSource.MANUAL),
+            distance = RaceDistance.FIVE_K,
+            today = today,
+        )
+
+        assertThat(result).isEqualTo(RacePredictionResult.Unavailable(RacePredictionUnavailable.LOW_CONFIDENCE))
+    }
+
     private fun predict(
         vdot: Double?,
         confidence: DataConfidence,

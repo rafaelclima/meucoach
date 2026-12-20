@@ -97,7 +97,7 @@ class LevelGraduationContextBuilder @Inject constructor(
             tierBConfirmed = true,
         )
 
-        null -> LevelCalibration(tier = null, calibratedAt = null)
+        VdotSource.MANUAL, null -> LevelCalibration(tier = null, calibratedAt = null)
     }
 
     private fun loadSeries(load: LoadSnapshot): Triple<List<Double>, List<Double?>, Boolean> {

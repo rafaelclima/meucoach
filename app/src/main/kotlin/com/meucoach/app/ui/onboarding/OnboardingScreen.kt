@@ -30,6 +30,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -128,6 +129,8 @@ fun OnboardingScreen(
         },
         onClearAvatar = viewModel::clearAvatar,
         onCancel = onCancel,
+        onConfirmManualCalibration = viewModel::confirmManualCalibration,
+        onCancelManualCalibration = viewModel::cancelManualCalibration,
         modifier = modifier,
     )
 }
@@ -145,6 +148,8 @@ internal fun OnboardingContent(
     onClearAvatar: () -> Unit = {},
     modifier: Modifier = Modifier,
     onCancel: (() -> Unit)? = null,
+    onConfirmManualCalibration: () -> Unit = {},
+    onCancelManualCalibration: () -> Unit = {},
 ) {
     val colors = McTheme.colors
     Box(
@@ -239,8 +244,57 @@ internal fun OnboardingContent(
                 )
             }
         }
+        state.manualCalibrationConfirmation?.let { confirmation ->
+            AlertDialog(
+                onDismissRequest = onCancelManualCalibration,
+                modifier = Modifier.testTag("manual-calibration-confirm-dialog"),
+                title = { Text(text = "Confirmar limite manual") },
+                text = { Text(text = manualCalibrationMessage(confirmation)) },
+                confirmButton = {
+                    McPrimaryButton(
+                        text = if (state.isSaving) "Salvando..." else "Salvar manual",
+                        onClick = onConfirmManualCalibration,
+                        enabled = !state.isSaving,
+                        minHeight = 48.dp,
+                        modifier = Modifier.testTag("manual-calibration-confirm"),
+                    )
+                },
+                dismissButton = {
+                    McTextButton(
+                        text = "Voltar e revisar",
+                        onClick = onCancelManualCalibration,
+                        trailingArrow = false,
+                        modifier = Modifier.testTag("manual-calibration-cancel"),
+                    )
+                },
+            )
+        }
     }
 }
+
+private fun manualCalibrationMessage(confirmation: ManualCalibrationConfirmation): String = buildList {
+    val manualLthr = confirmation.manualLthr
+    val candidateLthr = confirmation.candidateLthr
+    if (confirmation.lthrDeltaBpm != null && manualLthr != null && candidateLthr != null) {
+        add(
+            "FC no limite: você informou $manualLthr bpm; a estimativa pelos treinos é " +
+                "$candidateLthr bpm.",
+        )
+    }
+    val manualPace = confirmation.manualPace
+    val candidatePace = confirmation.candidatePace
+    if (confirmation.paceDeltaSecPerKm != null && manualPace != null && candidatePace != null) {
+        add(
+            "Ritmo no limite: você informou ${manualPace.format()} /km; a estimativa pelos " +
+                "treinos é ${candidatePace.format()} /km.",
+        )
+    }
+    add(
+        "Esses valores diferem da estimativa calculada. Salvar assim marca o limite como manual " +
+            "de hoje e substitui a calibração anterior; a previsão de prova fica sem referência " +
+            "até você recalibrar.",
+    )
+}.joinToString("\n\n")
 
 @Composable
 private fun StepProgress(step: Int) {
@@ -686,6 +740,25 @@ private fun routineStep(state: OnboardingUiState, onUpdate: ((OnboardingForm) ->
     Text(
         text = "Se você já fez um teste de 30 min, informe a FC média do esforço. " +
             "Sem isso, calibre por uma prova ou teste recente.",
+        style = McTextStyles.caption,
+        color = McTheme.colors.textTertiary,
+    )
+    FormTextField(
+        label = "Ritmo no limite (opcional)",
+        value = form.thresholdPace,
+        onValueChange = { value ->
+            onUpdate { it.copy(thresholdPace = TimeMask.digits(value)) }
+        },
+        placeholder = "06:16",
+        suffix = "/km",
+        keyboardType = KeyboardType.Number,
+        error = state.errors[OnboardingField.THRESHOLD_PACE],
+        visualTransformation = TimeVisualTransformation,
+        modifier = Modifier.testTag("profile-threshold-pace-field"),
+    )
+    Text(
+        text = "Ritmo médio do teste de 30 min (min:seg por km). Editar a FC ou o ritmo " +
+            "manualmente pede confirmação se ficar diferente da estimativa pelos treinos.",
         style = McTextStyles.caption,
         color = McTheme.colors.textTertiary,
     )
