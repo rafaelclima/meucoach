@@ -33,14 +33,14 @@ Consequências para o plano:
 | 3 | **T-38** | Ponte pós-Começo 25→30→35→40→45 + limpeza de `R-PLAN-14` | P0-2, I-04, D-03 | Após T-36/T-37 | T-36, T-37 | Agent |
 | 4 | **T-39** | ADR 0091 e especificação de dor/tolerância (`R-START-02`) | P0-3 (parte docs) | Pode iniciar após T-36, em paralelo a T-37/T-38 | T-36 | Agent + aceite do usuário 0 |
 | 5 | **T-40** | Implementar dor/tolerância + schema v30 + UI + regras | P0-3 (código) | Após T-39 | T-39 | Agent |
-| 6 | **T-41** | Decisão de produto/ADR sobre IMC e contexto de massa | P1-1 (R-01/R-03) | Após P0 | T-40 (recomendado) | Usuário 0 + Agent (ADR) |
-| 7 | **T-42** | Alternativa opcional de baixo impacto (caminhada inclinada/esteira; bike/água = fase posterior) | P1-2 (R-04; N-13) | Após P0; ADR 0092 | T-36, T-40 | Agent |
-| 8 | **T-43** | Calor: reforço de copy/medida em `HOT` (condicional a T-41) | P1-3 (R-05) | Após T-41 | T-41 | Agent |
+| 6 | **T-41** | Decisão de produto/ADR sobre IMC e contexto de massa | P1-1 (R-01/R-03) | Após P0 — **concluída em 20/12/2026: ADR 0087 mantido (M-11 reafirmado)** | T-40 (recomendado) | Usuário 0 + Agent (ADR) |
+| 7 | **T-42** | Alternativa opcional de baixo impacto (caminhada inclinada/esteira; bike/água = fase posterior) | P1-2 (R-04; N-13) | Após P0; ADR 0092 — **liberada para começar após P0 (decisão T-41 não bloqueia; sem contexto de massa)** | T-36, T-40 | Agent |
+| 8 | **T-43** | Calor: reforço de copy/medida em `HOT` (condicional a T-41) | P1-3 (R-05) | Após T-41 — **ramo decidido na T-41: manter = só copy/medida genérica, sem contexto de massa** | T-41 | Agent |
 | 9 | **T-44** | Histórico de lesão prévia como contexto + copy de baixo peso (R-06) | P1-4 (R-06; E-06) | Após T-40/T-41 | T-40, T-41 | Agent |
 | 10 | **T-45** | `BodyMeasurement`/Health Connect `WeightRecord` (condicional) | P2-1 (R-07) | Só com uso longitudinal comprovado | T-41 (se emendado) | Agent |
 | 11 | **T-46** | Estimativa de kcal (condicional; preferir adiar) | P2-2 (R-08) | Só com caso de uso concreto | decisão de produto | Agent |
 
-> **Regra de ouro:** `T-42` não depende de IMC (é opção por tolerância do usuário), mas só deve começar depois de P0 concluído para não misturar mudanças de motor. `T-43`/`T-45`/`T-46` dependem da decisão de T-41.
+> **Regra de ouro:** `T-42` não depende de IMC (é opção por tolerância do usuário), mas só deve começar depois de P0 concluído para não misturar mudanças de motor. `T-43`/`T-45`/`T-46` dependem da decisão de T-41 — **decidida em 20/12/2026: manter o ADR 0087 (M-11)**, logo T-43 segue só no ramo genérico sem contexto de massa e T-45 (uso em decisão)/T-41b não se aplicam sem ADR novo/emenda aceita.
 
 ---
 
@@ -217,7 +217,7 @@ Consequências para o plano:
 
 ### T-41 — P1-1: decisão de produto/ADR sobre IMC e contexto de massa
 
-**Status:** ☐ pendente (portão)
+**Status:** ☑ concluída em 20/12/2026 — **decisão explícita do usuário 0 via ferramenta de decisão: manter o ADR 0087 sem diferenciação por IMC (M-11 "IMC não é gate" segue vigente e reafirmado)**; registrado em `DECISIONS.md` 2.35 + decisão menor, nota de reafirmação no ADR 0087, `SPORTS_SCIENCE.md` 1.50 (§4.1/§9.4) e `DATA_MODEL.md` 2.17; nenhum código usará IMC/BSA/peso em dose, roteamento, pace, FC, zonas ou calor; T-41b não se aplica (só existiria se emendado) e nenhum código foi implementado nesta sessão somente docs/ADR. T-42 liberada para começar após P0; T-43 no ramo genérico.
 **Quando:** Após P0 (recomendado após T-40) · **Quem:** Usuário 0 + Agent · **Depende de:** T-40 (recomendado)
 **Origem:** P1-1; R-01 (metade IMC)/R-03; N-08; ADR 0087 M-11; E-01/E-02/E-06/E-18..E-20.
 
@@ -238,7 +238,7 @@ Consequências para o plano:
 
 ### T-42 — P1-2: alternativa opcional de baixo impacto
 
-**Status:** ☐ pendente
+**Status:** ☐ pendente — liberada para começar após P0 (decisão T-41 de manter o ADR 0087 não bloqueia; opção genérica por tolerância, sem contexto de massa)
 **Quando:** Após P0; ADR 0092 · **Quem:** Agent · **Depende de:** T-36, T-40
 **Origem:** P1-2; R-04; C-17; N-13; E-21; ADR 0024/0050.
 
@@ -259,7 +259,7 @@ Consequências para o plano:
 
 ### T-43 — P1-3: calor — reforço de copy/medida em `HOT` (condicional a T-41)
 
-**Status:** ☐ pendente (condicional)
+**Status:** ☐ pendente (condicional) — ramo decidido na T-41 (manter ADR 0087): apenas copy/medida genérica em `HOT`, nenhum contexto de peso/IMC/BSA muda decisão
 **Quando:** Após T-41 · **Quem:** Agent · **Depende de:** T-41
 **Origem:** P1-3; R-05; C-20; E-18..E-20.
 
