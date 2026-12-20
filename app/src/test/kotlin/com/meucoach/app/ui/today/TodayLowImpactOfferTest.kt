@@ -1,0 +1,129 @@
+package com.meucoach.app.ui.today
+
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.unit.dp
+import com.meucoach.core.designsystem.theme.McTheme
+import com.meucoach.core.domain.prescription.PlannedSession
+import com.meucoach.core.domain.prescription.SessionStatus
+import com.meucoach.core.domain.prescription.WeeklyPlan
+import com.meucoach.core.domain.prescription.WorkoutType
+import com.meucoach.core.model.DataConfidence
+import org.assertj.core.api.Assertions.assertThat
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.time.LocalDate
+
+/**
+ * ADR 0092: the optional low-impact walk lives in the workout card as an
+ * explicit accept/refuse choice with its consequence next to it — never an
+ * automatic substitution.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], qualifiers = "w393dp-h852dp-xxhdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class TodayLowImpactOfferTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    private val today = LocalDate.of(2026, 10, 27)
+
+    @Test
+    fun `offer shows accept and decline actions and wires both`() {
+        var accepted = false
+        var declined = false
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                TodayScreen(
+                    onDemoAction = {},
+                    state = todayState(
+                        checkIn = null,
+                        plan = plannedEasyToday(),
+                        today = today,
+                    ).copy(lowImpactOfferDate = today),
+                    onAcceptLowImpactWalk = { accepted = true },
+                    onDeclineLowImpactWalk = { declined = true },
+                )
+            }
+        }
+
+        val list = compose.onNodeWithTag("today-list")
+        list.performScrollToNode(hasTestTag("today-low-impact-accept"))
+
+        compose.onNodeWithTag("today-low-impact-offer").assertIsDisplayed()
+        compose.onNodeWithText(
+            "Mesma duração, outro jeito de fazer: caminhada em ritmo leve — " +
+                "esteira inclinada se você preferir. Ela não conta como corrida no " +
+                "volume de corrida. Correr como prescrito continua valendo.",
+        ).assertIsDisplayed()
+
+        val acceptNode = compose.onNodeWithTag("today-low-impact-accept").fetchSemanticsNode()
+        val heightDp = with(compose.density) { acceptNode.size.height.toDp() }
+        assertThat(heightDp).isGreaterThanOrEqualTo(48.dp)
+
+        compose.onNodeWithTag("today-low-impact-accept").performClick()
+        assertThat(accepted).isTrue()
+
+        compose.onNodeWithTag("today-low-impact-decline").performClick()
+        assertThat(declined).isTrue()
+    }
+
+    @Test
+    fun `accepted walk shows the active state with an undo action`() {
+        var undone = false
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                TodayScreen(
+                    onDemoAction = {},
+                    state = todayState(
+                        checkIn = null,
+                        plan = plannedEasyToday(),
+                        today = today,
+                    ).copy(lowImpactAccepted = true),
+                    onUndoLowImpactWalk = { undone = true },
+                )
+            }
+        }
+
+        val list = compose.onNodeWithTag("today-list")
+        list.performScrollToNode(hasTestTag("today-low-impact-undo"))
+
+        compose.onNodeWithTag("today-low-impact-active").assertIsDisplayed()
+        compose.onNodeWithTag("today-low-impact-offer").assertDoesNotExist()
+
+        compose.onNodeWithTag("today-low-impact-undo").performClick()
+        assertThat(undone).isTrue()
+    }
+
+    private fun plannedEasyToday() = WeeklyPlan(
+        weekStart = today.minusDays(1),
+        sessions = listOf(
+            PlannedSession(
+                date = today,
+                type = WorkoutType.EASY,
+                title = "Rodagem",
+                durationMin = 30,
+                rationale = "Base aeróbica.",
+                ruleIds = listOf("R-PLAN-02"),
+                evidenceIds = listOf("EV-SEILER-2010"),
+                status = SessionStatus.PLANNED,
+            ),
+        ),
+        weeklyMinutes = 30,
+        longRunMinutes = null,
+        qualityCount = 0,
+        rationale = "Semana base.",
+        confidence = DataConfidence.MEDIUM,
+        ruleIds = listOf("R-PLAN-02"),
+        evidenceIds = listOf("EV-SEILER-2010"),
+    )
+}

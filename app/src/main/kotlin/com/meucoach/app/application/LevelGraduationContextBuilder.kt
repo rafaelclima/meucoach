@@ -71,6 +71,7 @@ class LevelGraduationContextBuilder @Inject constructor(
                 plans = recentWeeks,
                 activities = snapshot.activities,
                 zoneId = zone,
+                executions = snapshot.executions,
             ).strongRuns,
             efforts = efforts,
             calibration = calibrationFor(profile),

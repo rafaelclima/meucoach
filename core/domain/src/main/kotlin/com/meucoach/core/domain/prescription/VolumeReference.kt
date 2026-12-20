@@ -28,6 +28,27 @@ data class StrongRun(
 }
 
 /**
+ * One executed low-impact walk that replaced a run by explicit choice (ADR 0092).
+ *
+ * Unlike [StrongRun] it may come from a manual entry: the marker is the user's
+ * accepted prescription of the day, recorded on the execution. These minutes
+ * stay out of every strong-volume consumer and are only reported separately.
+ */
+data class LowImpactRun(
+    val date: LocalDate,
+    val durationMin: Int,
+    val source: ActivitySource,
+    val plannedSessionId: String? = null,
+) {
+    init {
+        require(durationMin > 0) { "Low-impact walk duration must be positive" }
+        require(plannedSessionId == null || plannedSessionId.isNotBlank()) {
+            "Planned session id must not be blank"
+        }
+    }
+}
+
+/**
  * Weekly execution projection used by volume progression, the mesocycle and
  * graduation (ADR 0050, FR-408).
  *
@@ -44,6 +65,8 @@ data class VolumeReference(
     val plannedSessions: Int,
     val createdOn: LocalDate?,
     val specialWeek: Boolean,
+    /** Accepted low-impact walk minutes (ADR 0092); never part of [strongMinutes]. */
+    val lowImpactMinutes: Int = 0,
 ) {
     init {
         require(weekStart.dayOfWeek == DayOfWeek.MONDAY) { "Week must start on Monday" }
@@ -58,6 +81,7 @@ data class VolumeReference(
         require(strongMinutes == 0 || strongSessions > 0) {
             "Strong minutes require at least one strong session"
         }
+        require(lowImpactMinutes >= 0) { "Low-impact minutes must not be negative" }
         require(strongSessions >= 0) { "Strong sessions must not be negative" }
         require(plannedSessions >= 0) { "Planned sessions must not be negative" }
     }
@@ -74,7 +98,12 @@ data class VolumeReference(
  * sessions) remains a [VolumeProgression] decision (ADR 0050 §2.2).
  */
 object VolumeReferenceBuilder {
-    fun build(weekStart: LocalDate, plan: WeeklyPlan?, runs: List<StrongRun>): VolumeReference {
+    fun build(
+        weekStart: LocalDate,
+        plan: WeeklyPlan?,
+        runs: List<StrongRun>,
+        lowImpactRuns: List<LowImpactRun> = emptyList(),
+    ): VolumeReference {
         require(weekStart.dayOfWeek == DayOfWeek.MONDAY) { "Week must start on Monday" }
         val weekEnd = weekStart.plusDays(DAYS_IN_WEEK - 1L)
         val weekRuns = runs.filter { run -> run.date in weekStart..weekEnd }
@@ -88,6 +117,9 @@ object VolumeReferenceBuilder {
             plannedSessions = plan?.trainableSessions()?.size ?: 0,
             createdOn = plan?.createdOn,
             specialWeek = plan?.ruleIds?.any { it in SPECIAL_WEEK_RULE_IDS } ?: false,
+            lowImpactMinutes = lowImpactRuns
+                .filter { it.date in weekStart..weekEnd }
+                .sumOf { it.durationMin },
         )
     }
 

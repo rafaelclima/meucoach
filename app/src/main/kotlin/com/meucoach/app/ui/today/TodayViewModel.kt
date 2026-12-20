@@ -12,6 +12,7 @@ import com.meucoach.app.application.CompleteSession
 import com.meucoach.app.application.CompleteSessionRequest
 import com.meucoach.app.application.CompleteSessionResult
 import com.meucoach.app.application.GetTodayDecision
+import com.meucoach.app.application.LowImpactWalkStore
 import com.meucoach.app.application.OpeningUpgradeResult
 import com.meucoach.app.application.PlanHistoryWindow
 import com.meucoach.app.application.ReplaceManualCompletion
@@ -146,6 +147,7 @@ private data class DayOverrides(
     val resolved: ResolvedDay,
     val weather: TodayWeatherContext,
     val treadmillDate: LocalDate?,
+    val lowImpactDate: LocalDate?,
 )
 
 @Suppress("LongParameterList", "LargeClass")
@@ -172,6 +174,7 @@ class TodayViewModel @Inject constructor(
     private val prescriptionRepository: DailyPrescriptionRepository,
     private val todayWeather: TodayWeatherState,
     private val treadmillHeatOverride: TreadmillHeatOverrideStore,
+    private val lowImpactWalkStore: LowImpactWalkStore,
 ) : ViewModel() {
     private val planGenerator = WeeklyPlanGenerator()
     private val previewGenerator = TodayPreviewGenerator()
@@ -188,6 +191,10 @@ class TodayViewModel @Inject constructor(
 
     /** Offers declined in this session; durable refusals live in the race store. */
     private val declinedRaceOffers = kotlinx.coroutines.flow.MutableStateFlow<Set<String>>(emptySet())
+
+    /** Low-impact walk offers declined in this session (ADR 0092); never penalizes. */
+    private val declinedLowImpactOffers =
+        kotlinx.coroutines.flow.MutableStateFlow<Set<LocalDate>>(emptySet())
 
     private val planHistory = timeProvider.today
         .map { it.weekStart() }
@@ -313,6 +320,7 @@ class TodayViewModel @Inject constructor(
                         plans = history.recentWeeks,
                         activities = context.activities,
                         zoneId = zone,
+                        executions = context.executions,
                     ).references
                     val recentPain = com.meucoach.core.domain.prescription.PainToleranceEvaluator
                         .recentlyTriggered(checkInRepository.getAll(), context.today)
@@ -372,6 +380,7 @@ class TodayViewModel @Inject constructor(
                                 dataIncomplete = gate is HealthSyncGate.Failed,
                                 startToRunWeek = nextStartWeek,
                                 graduatedOn = graduatedOn,
+                                executions = context.executions,
                                 recentPainToleranceTriggered =
                                 com.meucoach.core.domain.prescription.PainToleranceEvaluator
                                     .recentlyTriggered(checkInRepository.getAll(), context.today),
@@ -403,13 +412,15 @@ class TodayViewModel @Inject constructor(
         resolvedDay,
         weatherState,
         treadmillHeatOverride.overriddenDate,
-    ) { resolved, weather, treadmillDate ->
-        DayOverrides(resolved, weather, treadmillDate)
+        lowImpactWalkStore.acceptedDate,
+    ) { resolved, weather, treadmillDate, lowImpactDate ->
+        DayOverrides(resolved, weather, treadmillDate, lowImpactDate)
     }.mapLatest { overrides ->
         val resolved = overrides.resolved
         val context = resolved.context
         val weather = overrides.weather
         val treadmill = overrides.treadmillDate == context.today
+        val lowImpactAcceptedToday = overrides.lowImpactDate == context.today
         val existing = if (resolved.planIsStored) resolved.plan else null
         val plan = existing ?: resolved.plan?.also { planRepository.saveWeek(it) }
         // A Sunday preview is persisted before Monday so the first workout
@@ -463,6 +474,7 @@ class TodayViewModel @Inject constructor(
                     plans = resolved.recentWeeks + listOfNotNull(effectivePlan),
                     activities = context.activities,
                     zoneId = zone,
+                    executions = context.executions,
                 ).references
             }.orEmpty()
         }
@@ -511,11 +523,32 @@ class TodayViewModel @Inject constructor(
                 race = cycleRace,
                 startToRunWeek = resolved.startToRunWeek,
                 checkIn = context.checkIn,
+                lowImpactWalk = lowImpactAcceptedToday,
             ),
         )
         val prescription = (decision as? TodayDecision.Training)?.prescription
         val competition = decision is TodayDecision.Competition
         val treadmillHeatOverrideAvailable = treadmillOverrideApplicable && prescription?.isRest == false
+        // ADR 0092: the offer only exists while today's planner still lets the
+        // athlete choose; the engine re-checks every guard before swapping.
+        val lowImpactSession = effectivePlan?.sessions?.firstOrNull { it.date == context.today }
+        val lowImpactOfferEligible = !competition &&
+            !lowImpactAcceptedToday &&
+            prescription?.structure?.lowImpact != true &&
+            (
+                prescription?.prescribedType == WorkoutType.EASY ||
+                    prescription?.prescribedType == WorkoutType.LONG
+                ) &&
+            (
+                prescription?.plannedType == WorkoutType.EASY ||
+                    prescription?.plannedType == WorkoutType.LONG
+                ) &&
+            lowImpactSession?.status == SessionStatus.PLANNED &&
+            lowImpactSession?.structure?.isStartToRun != true &&
+            resolved.startToRunWeek == null
+        val lowImpactOfferDate = context.today.takeIf { lowImpactOfferEligible }
+        val lowImpactActive = prescription?.structure?.lowImpact == true &&
+            lowImpactSession?.status == SessionStatus.PLANNED
         closeBlockedSessionIfNeeded(
             plan = effectivePlan,
             prescription = prescription,
@@ -585,6 +618,8 @@ class TodayViewModel @Inject constructor(
             cycleOverviewError = cycleOverviewError,
             treadmillHeatOverride = treadmill && treadmillOverrideApplicable,
             treadmillHeatOverrideAvailable = treadmillHeatOverrideAvailable,
+            lowImpactOfferDate = lowImpactOfferDate,
+            lowImpactAccepted = lowImpactActive,
         )
     }
 
@@ -611,11 +646,13 @@ class TodayViewModel @Inject constructor(
         completionMessage,
         weatherState,
         declinedRaceOffers,
-    ) { state, message, weather, declinedOffers ->
+        declinedLowImpactOffers,
+    ) { state, message, weather, declinedOffers, declinedLowImpact ->
         state.copy(
             completionMessage = message,
             weather = weather.ui,
             raceOffer = state.raceOffer?.takeUnless { it.activityId in declinedOffers },
+            lowImpactOfferDate = state.lowImpactOfferDate?.takeUnless { it in declinedLowImpact },
         )
     }.stateIn(
         scope = viewModelScope,
@@ -715,8 +752,13 @@ class TodayViewModel @Inject constructor(
             )
             completionMessage.value = when (result) {
                 is ReplaceManualCompletionResult.Replaced ->
-                    "Registro manual substituído pela corrida. " +
-                        "O treino agora entra em volume, carga e zonas."
+                    if (result.execution.lowImpact) {
+                        "Registro manual substituído pela corrida. " +
+                            "Como caminhada de baixo impacto, ela fica fora do volume de corrida."
+                    } else {
+                        "Registro manual substituído pela corrida. " +
+                            "O treino agora entra em volume, carga e zonas."
+                    }
 
                 is ReplaceManualCompletionResult.Rejected -> result.message
             }
@@ -767,6 +809,22 @@ class TodayViewModel @Inject constructor(
     /** Day-level treadmill choice; only the outdoor forecast adjustment changes. */
     fun setTreadmillHeatOverride(enabled: Boolean) {
         treadmillHeatOverride.setTreadmill(timeProvider.currentDate(), enabled)
+    }
+
+    /** Accepts today's optional low-impact walk (ADR 0092); the day flow re-prescribes. */
+    fun acceptLowImpactWalk() {
+        lowImpactWalkStore.setAccepted(timeProvider.currentDate(), enabled = true)
+    }
+
+    /** Declines today's walk offer for this session only; never penalizes (ADR 0092). */
+    fun declineLowImpactWalk() {
+        val today = timeProvider.currentDate()
+        declinedLowImpactOffers.value = declinedLowImpactOffers.value + today
+    }
+
+    /** Undo an accepted walk before completing: today goes back to the prescription. */
+    fun undoLowImpactWalk() {
+        lowImpactWalkStore.setAccepted(timeProvider.currentDate(), enabled = false)
     }
 
     /** Explicit race completion; the activity link is optional and never inferred. */
@@ -936,6 +994,9 @@ fun TodayRoute(
         onUndoAutoRaceCompletion = viewModel::undoAutoCompletedRace,
         onConsumeCompletionMessage = viewModel::consumeCompletionMessage,
         onTreadmillHeatOverride = viewModel::setTreadmillHeatOverride,
+        onAcceptLowImpactWalk = viewModel::acceptLowImpactWalk,
+        onDeclineLowImpactWalk = viewModel::declineLowImpactWalk,
+        onUndoLowImpactWalk = viewModel::undoLowImpactWalk,
         replan = replanState,
         onReplanRequest = replanViewModel::replanNow,
         onDayPreferences = replanViewModel::replanDayPreferences,

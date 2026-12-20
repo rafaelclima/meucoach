@@ -14,6 +14,7 @@ import com.meucoach.core.model.ActivitySummary
 import com.meucoach.core.model.AthleteProfile
 import com.meucoach.core.model.RaceEvent
 import com.meucoach.core.model.RaceStatus
+import com.meucoach.core.model.SessionExecution
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -43,6 +44,8 @@ internal data class TodayPreviewInput(
     val graduatedOn: LocalDate? = null,
     /** A check-in in the last 7 days triggered R-START-02 (ADR 0091/T-40). */
     val recentPainToleranceTriggered: Boolean = false,
+    /** Persisted executions (ADR 0092 low-impact separation in volume). */
+    val executions: List<SessionExecution> = emptyList(),
 )
 
 internal class TodayPreviewGenerator(private val generator: WeeklyPlanGenerator = WeeklyPlanGenerator()) {
@@ -68,6 +71,7 @@ internal class TodayPreviewGenerator(private val generator: WeeklyPlanGenerator 
             plans = recentWeeks + input.currentPlan,
             activities = input.activities,
             zoneId = input.zoneId,
+            executions = input.executions,
         ).references
         val recovery = RecoveryWindow.covering(
             races = input.events.mapNotNull(CompletedRace::from),

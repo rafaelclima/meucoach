@@ -34,6 +34,8 @@ data class TodayDecisionRequest(
     val startToRunWeek: Int? = null,
     /** Today's check-in; only its optional pain report reaches the engine (ADR 0091). */
     val checkIn: DailyCheckIn? = null,
+    /** Explicit same-day low-impact walk acceptance (ADR 0092). */
+    val lowImpactWalk: Boolean = false,
 )
 
 /**
@@ -65,6 +67,7 @@ class GetTodayDecision @Inject constructor(
                 race = request.race,
                 startToRunWeek = request.startToRunWeek,
                 checkIn = request.checkIn,
+                lowImpactWalk = request.lowImpactWalk,
             ),
         )
         return TodayDecisionResolver.resolve(date = request.date, event = null, prescription = prescription)

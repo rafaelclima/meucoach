@@ -117,6 +117,12 @@ data class WorkoutStructure(
      * no Room migration is needed in Phase A.
      */
     val startToRunWeek: Int? = null,
+    /**
+     * True when the day was explicitly swapped to a low-impact walk (ADR 0092):
+     * a single [BlockKind.WALK] block, never a run stimulus. It lives in the
+     * structure JSON like [startToRunWeek], so no Room migration is needed.
+     */
+    val lowImpact: Boolean = false,
 ) {
     init {
         require(version >= 1) { "Structure version must be positive" }
@@ -126,6 +132,12 @@ data class WorkoutStructure(
         require(blocks.isNotEmpty()) { "Structure must have at least one block" }
         require(startToRunWeek == null || startToRunWeek in 0..12) {
             "Start week must be between 0 and 12"
+        }
+        require(!lowImpact || startToRunWeek == null) {
+            "A low-impact walk is not a Start-phase session"
+        }
+        require(!lowImpact || blocks.all { it.kind == BlockKind.WALK }) {
+            "A low-impact walk only carries walking blocks"
         }
         require(plannedSeconds <= totalMin.toLong() * SECONDS_PER_MINUTE) {
             "Workout must fit in $totalMin min (planned ${plannedSeconds}s)"
@@ -200,8 +212,8 @@ data class WorkoutStructure(
         }
         val remaining = totalMin - plannedMinutes
         if (remaining >= 1) {
-            val verb = if (isStartToRun) "Caminhe" else "Complete"
-            val suffix = if (isStartToRun) " em ritmo leve." else " em ritmo leve."
+            val verb = if (isStartToRun || lowImpact) "Caminhe" else "Complete"
+            val suffix = " em ritmo leve."
             add("$verb os $remaining min restantes$suffix")
         }
     }

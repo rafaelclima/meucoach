@@ -55,6 +55,12 @@ data class SessionExecution(
     val createdAt: Instant,
     /** Where the session actually happened (ADR 0085); UNKNOWN when unstated. */
     val modality: ActivityModality = ActivityModality.UNKNOWN,
+    /**
+     * True when this execution fulfilled an explicitly accepted low-impact
+     * walk prescription (ADR 0092): it completes the planned session for
+     * adherence but never feeds strong run volume.
+     */
+    val lowImpact: Boolean = false,
 ) {
     init {
         require(id.isNotBlank()) { "Execution id must not be blank" }

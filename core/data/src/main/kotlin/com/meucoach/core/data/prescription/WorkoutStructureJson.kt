@@ -24,6 +24,7 @@ internal object WorkoutStructureJson {
         put("cooldownMin", structure.cooldownMin)
         put("totalMin", structure.totalMin)
         structure.startToRunWeek?.let { put("startToRunWeek", it) }
+        if (structure.lowImpact) put("lowImpact", true)
         put(
             "blocks",
             JSONArray().apply {
@@ -46,6 +47,7 @@ internal object WorkoutStructureJson {
                 cooldownMin = root.getInt("cooldownMin"),
                 totalMin = root.getInt("totalMin"),
                 startToRunWeek = root.optNullableInt("startToRunWeek"),
+                lowImpact = root.optBoolean("lowImpact", false),
             )
         }.getOrNull()
     }

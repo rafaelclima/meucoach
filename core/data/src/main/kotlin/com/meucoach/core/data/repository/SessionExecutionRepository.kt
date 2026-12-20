@@ -80,6 +80,8 @@ class SessionExecutionRepository(
         rpe: Int? = null,
         /** Where it happened (ADR 0085); UNKNOWN when unstated. */
         modality: ActivityModality = ActivityModality.UNKNOWN,
+        /** Accepted low-impact walk of the day's prescription (ADR 0092). */
+        lowImpact: Boolean = false,
     ): CompletionOutcome = runCatching {
         database.withTransaction {
             val session = sessions.getSession(plannedSessionId)
@@ -114,6 +116,7 @@ class SessionExecutionRepository(
                 source = ExecutionSource.ACTIVITY,
                 createdAt = clock.instant(),
                 modality = modality,
+                lowImpact = lowImpact,
             )
             executions.insert(execution.toEntity())
             val updated = sessions.markDone(
@@ -145,6 +148,8 @@ class SessionExecutionRepository(
         rpe: Int,
         /** Where it happened (ADR 0085); UNKNOWN when unstated. */
         modality: ActivityModality = ActivityModality.UNKNOWN,
+        /** Accepted low-impact walk of the day's prescription (ADR 0092). */
+        lowImpact: Boolean = false,
     ): CompletionOutcome = runCatching {
         database.withTransaction {
             val session = sessions.getSession(plannedSessionId)
@@ -171,6 +176,7 @@ class SessionExecutionRepository(
                 source = ExecutionSource.MANUAL,
                 createdAt = clock.instant(),
                 modality = modality,
+                lowImpact = lowImpact,
             )
             executions.insert(execution.toEntity())
             val updated = sessions.markDone(
@@ -293,6 +299,8 @@ class SessionExecutionRepository(
         distanceM: Double?,
         /** Where the imported run happened (ADR 0085). */
         modality: ActivityModality = ActivityModality.UNKNOWN,
+        /** Accepted low-impact walk of the day's prescription (ADR 0092). */
+        lowImpact: Boolean = false,
     ): CompletionOutcome = runCatching {
         database.withTransaction {
             val session = sessions.getSession(plannedSessionId)
@@ -330,6 +338,7 @@ class SessionExecutionRepository(
                 source = ExecutionSource.ACTIVITY,
                 createdAt = clock.instant(),
                 modality = modality,
+                lowImpact = lowImpact,
             )
             executions.insert(execution.toEntity())
             val updated = sessions.repairLegacyEvidence(
@@ -381,6 +390,7 @@ class SessionExecutionRepository(
         source = source,
         createdAt = createdAt.toEpochMilli(),
         modality = modality,
+        lowImpact = lowImpact,
     )
 
     private fun SessionExecutionEntity.toModel() = SessionExecution(
@@ -396,6 +406,7 @@ class SessionExecutionRepository(
         source = source,
         createdAt = Instant.ofEpochMilli(createdAt),
         modality = modality,
+        lowImpact = lowImpact,
     )
 
     private fun List<ExecutionPause>.toJson(): String = JSONArray().apply {

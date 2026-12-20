@@ -157,6 +157,13 @@ private fun ReviewNumbers(review: WeeklyReview) {
                 color = colors.textTertiary,
             )
         }
+        WeeklyReviewFormat.volumeLowImpact(volume.lowImpactMin)?.let { walk ->
+            Text(
+                text = walk,
+                style = McTextStyles.caption,
+                color = colors.textTertiary,
+            )
+        }
     }
 
     review.quality?.takeIf { it.planned > 0 && it.hasDecision }?.let { quality ->

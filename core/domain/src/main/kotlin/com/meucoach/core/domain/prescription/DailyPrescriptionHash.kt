@@ -62,6 +62,8 @@ internal object DailyPrescriptionHash {
             append(input.painLevel0to10).append(',')
             append(input.gaitAltered).append(',')
             append(input.painWorseNextDay).append('|')
+            // ADR 0092 §2.2: accepting the low-impact walk versions the day.
+            append("lowImpact=").append(input.lowImpactWalk).append('|')
             append("recovery=").append(
                 input.recovery?.takeIf { it.isActive(input.date) }
                     ?.let { "${it.race.eventId},${it.dayOfWindow(input.date)}" } ?: "null",

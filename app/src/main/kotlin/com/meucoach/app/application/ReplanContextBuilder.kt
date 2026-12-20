@@ -88,6 +88,7 @@ class ReplanContextBuilder @Inject constructor(
             plans = recentWeeks,
             activities = signalsSnapshot.activities,
             zoneId = zoneId,
+            executions = signalsSnapshot.executions,
         ).references
         val weekNumberInBlock = plans.consecutiveWeeksBefore(weekStart) + 1
         val nonTrainablePastDates = nonTrainablePastDates(

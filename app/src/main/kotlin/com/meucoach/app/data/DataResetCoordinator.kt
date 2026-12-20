@@ -2,6 +2,7 @@ package com.meucoach.app.data
 
 import android.content.Context
 import androidx.work.WorkManager
+import com.meucoach.app.application.LowImpactWalkStore
 import com.meucoach.app.coach.CoachLocalRuntime
 import com.meucoach.app.coach.CoachLocalSettings
 import com.meucoach.app.coach.CoachModelDownloadWorker
@@ -96,6 +97,7 @@ class DataResetCoordinator @Inject constructor(
     private val storyNotifier: StoryNotifier,
     private val weatherOptIn: WeatherOptInStore,
     private val treadmillHeatOverride: TreadmillHeatOverrideStore,
+    private val lowImpactWalk: LowImpactWalkStore,
     private val startToRun: StartToRunStore,
     private val coachModelStore: CoachModelStore,
     private val coachLocalRuntime: CoachLocalRuntime,
@@ -132,6 +134,7 @@ class DataResetCoordinator @Inject constructor(
             }?.let(failures::add)
             cleanup("clima local") { weatherOptIn.reset() }?.let(failures::add)
             cleanup("override de esteira") { treadmillHeatOverride.reset() }?.let(failures::add)
+            cleanup("caminhada de baixo impacto") { lowImpactWalk.reset() }?.let(failures::add)
             cleanup("Começo") { startToRun.reset() }?.let(failures::add)
             cleanup("modelo do Coach offline") {
                 coachLocalRuntime.close()

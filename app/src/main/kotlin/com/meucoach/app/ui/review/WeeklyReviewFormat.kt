@@ -81,6 +81,15 @@ internal object WeeklyReviewFormat {
         return "Inclui ${minutes(extraMin)} de treino fora do plano — contou para o volume."
     }
 
+    /**
+     * Accepted low-impact walks (ADR 0092): named separately, outside the run
+     * volume above. Null when the week had no accepted walk.
+     */
+    fun volumeLowImpact(lowImpactMin: Int?): String? {
+        if (lowImpactMin == null || lowImpactMin <= 0) return null
+        return "Inclui ${minutes(lowImpactMin)} de caminhada de baixo impacto — fora do volume de corrida."
+    }
+
     fun readinessValue(readiness: WeeklyReadiness): String = readiness.averageScore?.toString() ?: "—"
 
     fun readinessHint(readiness: WeeklyReadiness): String = "${readiness.measuredDays} de 7 dias"

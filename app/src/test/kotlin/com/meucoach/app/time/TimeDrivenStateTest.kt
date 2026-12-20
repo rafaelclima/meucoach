@@ -233,6 +233,10 @@ class TimeDrivenStateTest {
                 ApplicationProvider.getApplicationContext(),
                 prefsName = "time-treadmill-${System.nanoTime()}",
             ),
+            com.meucoach.app.application.LowImpactWalkStore(
+                ApplicationProvider.getApplicationContext(),
+                prefsName = "time-lowimpact-${System.nanoTime()}",
+            ),
         )
 
         val sundayState = withTimeout(5_000) {

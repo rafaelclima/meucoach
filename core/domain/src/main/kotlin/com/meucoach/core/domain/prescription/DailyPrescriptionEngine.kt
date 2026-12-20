@@ -67,6 +67,12 @@ data class DailyPrescriptionInput(
     val painLevel0to10: Int? = null,
     val gaitAltered: Boolean? = null,
     val painWorseNextDay: Boolean? = null,
+    /**
+     * Explicit same-day low-impact walk choice (ADR 0092/`R-PLAN-16`). Only a
+     * planned easy/long day still `PLANNED` outside the Start phase honors it;
+     * every other day ignores it and keeps the current behavior.
+     */
+    val lowImpactWalk: Boolean = false,
 ) {
     init {
         require(painLevel0to10 == null || painLevel0to10 in 0..10) {
@@ -280,46 +286,54 @@ class DailyPrescriptionEngine {
                         safetyReasons + qualityReasons +
                             listOfNotNull(recoveryReason)
                         ).distinct().joinToString("; ")
-                    return build(
-                        input = input,
-                        planned = planned,
-                        type = WorkoutType.EASY,
-                        title = if (recoveryActive) RECOVERY_REDUCED_TITLE else EASY_REDUCED_TITLE,
-                        durationMin = duration,
-                        targets = PrescriptionPolicy.targets(
+                    return lowImpactWalk(
+                        input,
+                        planned,
+                        build(
+                            input = input,
+                            planned = planned,
                             type = WorkoutType.EASY,
-                            profile = input.profile,
+                            title = if (recoveryActive) RECOVERY_REDUCED_TITLE else EASY_REDUCED_TITLE,
                             durationMin = duration,
-                            heat = input.heatLevel,
+                            targets = PrescriptionPolicy.targets(
+                                type = WorkoutType.EASY,
+                                profile = input.profile,
+                                durationMin = duration,
+                                heat = input.heatLevel,
+                            ),
+                            adjustment = PrescriptionAdjustment.DOWNGRADE,
+                            rationale = "Planejado: ${planned.title} (${planned.durationMin ?: "—"} min). " +
+                                "Hoje: fácil, ${duration ?: "—"} min. Motivo: $reason. " +
+                                "O longão fica para quando a recuperação permitir.",
+                            rules = rules + "R-PRESC-02" + recoveryRules(recoveryActive) +
+                                readinessRules(negativeReadiness, shortSleep) +
+                                (if (acwrHigh) listOf("R-LOAD-03") else emptyList()) +
+                                painRules(painReduced),
+                            evidence = evidence + readinessEvidence(shortSleep, negativeReadiness) +
+                                (if (acwrHigh) listOf("EV-GABBETT-2016") else emptyList()) +
+                                painEvidence(painReduced),
+                            confidence = baseConfidence,
                         ),
-                        adjustment = PrescriptionAdjustment.DOWNGRADE,
-                        rationale = "Planejado: ${planned.title} (${planned.durationMin ?: "—"} min). " +
-                            "Hoje: fácil, ${duration ?: "—"} min. Motivo: $reason. " +
-                            "O longão fica para quando a recuperação permitir.",
-                        rules = rules + "R-PRESC-02" + recoveryRules(recoveryActive) +
-                            readinessRules(negativeReadiness, shortSleep) +
-                            (if (acwrHigh) listOf("R-LOAD-03") else emptyList()) +
-                            painRules(painReduced),
-                        evidence = evidence + readinessEvidence(shortSleep, negativeReadiness) +
-                            (if (acwrHigh) listOf("EV-GABBETT-2016") else emptyList()) +
-                            painEvidence(painReduced),
-                        confidence = baseConfidence,
                     )
                 }
-                build(
-                    input = input,
-                    planned = planned,
-                    type = WorkoutType.LONG,
-                    title = planned.title,
-                    durationMin = planned.durationMin,
-                    targets = plannedTargets(planned, WorkoutType.LONG, input),
-                    adjustment = PrescriptionAdjustment.KEEP,
-                    rationale = "Plano mantido: ${planned.title}, ${planned.durationMin ?: "—"} min, " +
-                        "em ritmo fácil e conversável.",
-                    rules = rules + "R-PRESC-01",
-                    evidence = evidence,
-                    confidence = baseConfidence,
-                ).copy(structure = fittedStructure(planned, planned.durationMin))
+                lowImpactWalk(
+                    input,
+                    planned,
+                    build(
+                        input = input,
+                        planned = planned,
+                        type = WorkoutType.LONG,
+                        title = planned.title,
+                        durationMin = planned.durationMin,
+                        targets = plannedTargets(planned, WorkoutType.LONG, input),
+                        adjustment = PrescriptionAdjustment.KEEP,
+                        rationale = "Plano mantido: ${planned.title}, ${planned.durationMin ?: "—"} min, " +
+                            "em ritmo fácil e conversável.",
+                        rules = rules + "R-PRESC-01",
+                        evidence = evidence,
+                        confidence = baseConfidence,
+                    ).copy(structure = fittedStructure(planned, planned.durationMin)),
+                )
             }
 
             WorkoutType.EASY -> {
@@ -368,62 +382,131 @@ class DailyPrescriptionEngine {
                     } else {
                         "já está no mínimo planejado"
                     }
-                    return build(
-                        input = input,
-                        planned = planned,
-                        type = WorkoutType.EASY,
-                        title = planned.title,
-                        durationMin = duration,
-                        targets = plannedTargets(planned, WorkoutType.EASY, input, duration),
-                        adjustment = PrescriptionAdjustment.KEEP,
-                        rationale = "Plano mantido: ${planned.title}, ${planned.durationMin} min. " +
-                            "Motivo: $reason; $floorNote, então a duração não diminui.",
-                        rules = rules + "R-PRESC-01" + recoveryRules(recoveryActive) +
-                            readinessRules(negativeReadiness, shortSleep) + painRules(painReduced),
-                        evidence = evidence + readinessEvidence(shortSleep, negativeReadiness) +
-                            painEvidence(painReduced),
-                        confidence = baseConfidence,
-                    ).copy(structure = fittedStructure(planned, duration))
+                    return lowImpactWalk(
+                        input,
+                        planned,
+                        build(
+                            input = input,
+                            planned = planned,
+                            type = WorkoutType.EASY,
+                            title = planned.title,
+                            durationMin = duration,
+                            targets = plannedTargets(planned, WorkoutType.EASY, input, duration),
+                            adjustment = PrescriptionAdjustment.KEEP,
+                            rationale = "Plano mantido: ${planned.title}, ${planned.durationMin} min. " +
+                                "Motivo: $reason; $floorNote, então a duração não diminui.",
+                            rules = rules + "R-PRESC-01" + recoveryRules(recoveryActive) +
+                                readinessRules(negativeReadiness, shortSleep) + painRules(painReduced),
+                            evidence = evidence + readinessEvidence(shortSleep, negativeReadiness) +
+                                painEvidence(painReduced),
+                            confidence = baseConfidence,
+                        ).copy(structure = fittedStructure(planned, duration)),
+                    )
                 }
                 if (effectiveSafetyReduce || recoveryReduced) {
                     val reason = (safetyReasons + listOfNotNull(recoveryReason))
                         .distinct()
                         .joinToString("; ")
-                    return build(
+                    return lowImpactWalk(
+                        input,
+                        planned,
+                        build(
+                            input = input,
+                            planned = planned,
+                            type = WorkoutType.EASY,
+                            title = if (recoveryReduced) RECOVERY_REDUCED_TITLE else EASY_REDUCED_TITLE,
+                            durationMin = duration,
+                            targets = plannedTargets(planned, WorkoutType.EASY, input, duration),
+                            adjustment = PrescriptionAdjustment.REDUCE,
+                            rationale = "Planejado: ${planned.title} (${planned.durationMin ?: "—"} min). " +
+                                "Hoje: fácil, ${duration ?: "—"} min. Motivo: $reason.",
+                            rules = rules + "R-PRESC-02" + recoveryRules(recoveryActive) +
+                                readinessRules(negativeReadiness, shortSleep) + painRules(painReduced),
+                            evidence = evidence + readinessEvidence(shortSleep, negativeReadiness) +
+                                painEvidence(painReduced),
+                            confidence = baseConfidence,
+                        ).copy(structure = fittedStructure(planned, duration)),
+                    )
+                }
+                lowImpactWalk(
+                    input,
+                    planned,
+                    build(
                         input = input,
                         planned = planned,
                         type = WorkoutType.EASY,
-                        title = if (recoveryReduced) RECOVERY_REDUCED_TITLE else EASY_REDUCED_TITLE,
-                        durationMin = duration,
-                        targets = plannedTargets(planned, WorkoutType.EASY, input, duration),
-                        adjustment = PrescriptionAdjustment.REDUCE,
-                        rationale = "Planejado: ${planned.title} (${planned.durationMin ?: "—"} min). " +
-                            "Hoje: fácil, ${duration ?: "—"} min. Motivo: $reason.",
-                        rules = rules + "R-PRESC-02" + recoveryRules(recoveryActive) +
-                            readinessRules(negativeReadiness, shortSleep) + painRules(painReduced),
-                        evidence = evidence + readinessEvidence(shortSleep, negativeReadiness) +
-                            painEvidence(painReduced),
+                        title = planned.title,
+                        durationMin = planned.durationMin,
+                        targets = plannedTargets(planned, WorkoutType.EASY, input),
+                        adjustment = PrescriptionAdjustment.KEEP,
+                        rationale = "Plano mantido: ${planned.title}, ${planned.durationMin ?: "—"} min, " +
+                            "em ritmo fácil e conversável.",
+                        rules = rules + "R-PRESC-01",
+                        evidence = evidence,
                         confidence = baseConfidence,
-                    ).copy(structure = fittedStructure(planned, duration))
-                }
-                build(
-                    input = input,
-                    planned = planned,
-                    type = WorkoutType.EASY,
-                    title = planned.title,
-                    durationMin = planned.durationMin,
-                    targets = plannedTargets(planned, WorkoutType.EASY, input),
-                    adjustment = PrescriptionAdjustment.KEEP,
-                    rationale = "Plano mantido: ${planned.title}, ${planned.durationMin ?: "—"} min, " +
-                        "em ritmo fácil e conversável.",
-                    rules = rules + "R-PRESC-01",
-                    evidence = evidence,
-                    confidence = baseConfidence,
-                ).copy(structure = fittedStructure(planned, planned.durationMin))
+                    ).copy(structure = fittedStructure(planned, planned.durationMin)),
+                )
             }
 
             WorkoutType.REST -> plannedRest(input, planned)
         }
+    }
+
+    /**
+     * ADR 0092/`R-PLAN-16`: an explicit same-day choice swaps a planned easy or
+     * long day to a walk at the already-prescribed duration. Composition only:
+     * it never restores a reduced duration, never applies to rest/quality, the
+     * Start phase, a finished day or a no-plan day.
+     */
+    private fun lowImpactWalk(
+        input: DailyPrescriptionInput,
+        planned: PlannedSession,
+        prescription: DailyPrescription,
+    ): DailyPrescription {
+        if (!input.lowImpactWalk) return prescription
+        if (planned.type != WorkoutType.EASY && planned.type != WorkoutType.LONG) return prescription
+        if (prescription.prescribedType != WorkoutType.EASY &&
+            prescription.prescribedType != WorkoutType.LONG
+        ) {
+            return prescription
+        }
+        val status = input.sessionStatus ?: planned.status
+        if (status != SessionStatus.PLANNED || planned.isStartToRun) return prescription
+        val duration = prescription.prescribedDurationMin ?: return prescription
+        val structure = WorkoutStructure(
+            warmupMin = 0,
+            blocks = listOf(
+                WorkoutBlock(
+                    kind = BlockKind.WALK,
+                    workSec = duration * SECONDS_PER_MINUTE,
+                    target = "RPE 3",
+                    note = "Caminhada em ritmo leve; em esteira, inclinação leve se houver",
+                ),
+            ),
+            cooldownMin = 0,
+            totalMin = duration,
+            lowImpact = true,
+        )
+        val adjustment = if (planned.type == WorkoutType.LONG &&
+            prescription.adjustment == PrescriptionAdjustment.KEEP
+        ) {
+            PrescriptionAdjustment.DOWNGRADE
+        } else {
+            prescription.adjustment
+        }
+        return prescription.copy(
+            prescribedType = WorkoutType.EASY,
+            title = if (planned.type == WorkoutType.LONG) "Caminhada longa" else "Caminhada inclinada",
+            targets = PrescriptionTargets(rpe = LOW_IMPACT_WALK_RPE, primary = TargetKind.RPE),
+            adjustment = adjustment,
+            rationale = prescription.rationale +
+                " Pela sua escolha de hoje: caminhada de baixo impacto, $duration min, " +
+                "em ritmo leve e conversável. Esses minutos não contam como corrida " +
+                "no volume de corrida.",
+            ruleIds = (prescription.ruleIds + LOW_IMPACT_RULE_ID).distinct(),
+            evidenceIds = (prescription.evidenceIds + LOW_IMPACT_EVIDENCE_IDS).distinct(),
+            structure = structure,
+        )
     }
 
     private fun rest(
@@ -1062,5 +1145,9 @@ class DailyPrescriptionEngine {
     private companion object {
         const val EASY_REDUCED_TITLE = "Rodagem leve"
         const val RECOVERY_REDUCED_TITLE = "Recuperação: fácil e curto"
+        const val SECONDS_PER_MINUTE = 60
+        const val LOW_IMPACT_WALK_RPE = 3
+        const val LOW_IMPACT_RULE_ID = "R-PLAN-16"
+        val LOW_IMPACT_EVIDENCE_IDS = listOf("EV-ACSM-2018", "EV-VANHOOREN-2020")
     }
 }

@@ -3,6 +3,7 @@ package com.meucoach.app.di
 import android.content.Context
 import com.meucoach.app.BuildConfig
 import com.meucoach.app.application.GetSessionComparison
+import com.meucoach.app.application.LowImpactWalkStore
 import com.meucoach.app.application.TrainingSignalSource
 import com.meucoach.app.application.WeeklyReviewAssembler
 import com.meucoach.app.coach.CoachConsentStore
@@ -377,6 +378,11 @@ object DataModule {
     @Singleton
     fun provideTreadmillHeatOverrideStore(@ApplicationContext context: Context): TreadmillHeatOverrideStore =
         TreadmillHeatOverrideStore(context)
+
+    @Provides
+    @Singleton
+    fun provideLowImpactWalkStore(@ApplicationContext context: Context): LowImpactWalkStore =
+        LowImpactWalkStore(context)
 
     @Provides
     @Singleton

@@ -95,6 +95,29 @@ class WorkoutStructureJsonTest {
     }
 
     @Test
+    fun `round-trips the low-impact walk marker and legacy payloads decode as runs`() {
+        val structure = WorkoutStructure(
+            warmupMin = 0,
+            blocks = listOf(
+                WorkoutBlock(kind = BlockKind.WALK, workSec = 2700, target = "RPE 3"),
+            ),
+            cooldownMin = 0,
+            totalMin = 45,
+            lowImpact = true,
+        )
+
+        val decoded = WorkoutStructureJson.fromJson(WorkoutStructureJson.toJson(structure))
+
+        assertThat(decoded).isEqualTo(structure)
+        assertThat(decoded?.lowImpact).isTrue()
+
+        val legacy = WorkoutStructureJson.fromJson(
+            """{"version":1,"warmupMin":0,"blocks":[{"kind":"WORK","workSec":600}],"cooldownMin":0,"totalMin":10}""",
+        )
+        assertThat(legacy?.lowImpact).isFalse()
+    }
+
+    @Test
     fun `legacy absent or empty structure decodes as null`() {
         assertThat(WorkoutStructureJson.fromJson(null)).isNull()
         assertThat(WorkoutStructureJson.fromJson("")).isNull()

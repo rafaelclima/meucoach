@@ -276,6 +276,14 @@ private fun VolumeBlock(volume: WeeklyVolume) {
             color = colors.textSecondary,
         )
     }
+    WeeklyReviewFormat.volumeLowImpact(volume.lowImpactMin)?.let { walk ->
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = walk,
+            style = McTextStyles.caption,
+            color = colors.textSecondary,
+        )
+    }
 }
 
 @Composable

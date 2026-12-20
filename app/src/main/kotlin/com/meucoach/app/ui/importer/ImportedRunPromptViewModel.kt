@@ -206,8 +206,13 @@ class ImportedRunPromptViewModel @Inject constructor(
                     linking.value = false
                     when (result) {
                         is ReplaceManualCompletionResult.Replaced -> finishRepair(
-                            "Registro manual substituído pela corrida. " +
-                                "O treino agora entra em volume, carga e zonas.",
+                            if (result.execution.lowImpact) {
+                                "Registro manual substituído pela corrida. " +
+                                    "Como caminhada de baixo impacto, ela fica fora do volume de corrida."
+                            } else {
+                                "Registro manual substituído pela corrida. " +
+                                    "O treino agora entra em volume, carga e zonas."
+                            },
                         )
 
                         is ReplaceManualCompletionResult.Rejected -> message.value = result.message
@@ -222,6 +227,7 @@ class ImportedRunPromptViewModel @Inject constructor(
                             activityId = current.activityId,
                             confirmed = true,
                             zoneId = zone,
+                            lowImpactWalk = prescriptions.getLatest(today)?.structure?.lowImpact == true,
                         ),
                     )
                     linking.value = false

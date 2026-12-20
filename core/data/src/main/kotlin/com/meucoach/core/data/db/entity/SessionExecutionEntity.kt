@@ -1,5 +1,6 @@
 package com.meucoach.core.data.db.entity
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -35,4 +36,6 @@ data class SessionExecutionEntity(
     val createdAt: Long,
     /** Where the session happened (ADR 0085); UNKNOWN when unstated. */
     val modality: ActivityModality = ActivityModality.UNKNOWN,
+    /** Accepted low-impact walk (ADR 0092); legacy rows are runs (`0`). */
+    @ColumnInfo(defaultValue = "0") val lowImpact: Boolean = false,
 )

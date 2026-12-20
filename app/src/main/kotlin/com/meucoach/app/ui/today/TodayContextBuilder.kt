@@ -38,6 +38,8 @@ internal data class TodayContext(
     val recentActivity: RecentActivityUi?,
     val activities: List<ActivitySummary>,
     val linkedActivityIds: Set<String>,
+    /** Persisted executions (ADR 0092 low-impact separation in volume). */
+    val executions: List<SessionExecution> = emptyList(),
 )
 
 /** Builds the immutable day context from one reactive emission of the repositories. */
@@ -99,5 +101,6 @@ internal fun buildTodayContext(
         recentActivity = recent,
         activities = activities,
         linkedActivityIds = linkedActivityIds,
+        executions = executions,
     )
 }

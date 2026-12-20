@@ -109,6 +109,7 @@ class TodayPrescriptionSyncTest {
             raceEvents = raceEvents,
             signals = signals,
             heatSource = WeatherHeatSource(weather, treadmillHeatOverride),
+            lowImpactWalkStore = com.meucoach.app.application.LowImpactWalkStore(context),
             getTodayDecision = GetTodayDecision(raceEvents, GetTodayPrescription(prescriptions)),
             time = time,
         )

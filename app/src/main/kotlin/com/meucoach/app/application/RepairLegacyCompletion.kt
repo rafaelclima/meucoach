@@ -25,6 +25,8 @@ data class RepairLegacyCompletionRequest(
     val confirmed: Boolean,
     /** Profile timezone used to compare the activity local date. */
     val zoneId: ZoneId = ZoneId.systemDefault(),
+    /** The day's prescription was an accepted low-impact walk (ADR 0092). */
+    val lowImpactWalk: Boolean = false,
 )
 
 sealed interface RepairLegacyCompletionResult {
@@ -74,7 +76,7 @@ class RepairLegacyCompletion @Inject constructor(
             decision is SessionCompletionDecision.Blocked ->
                 RepairLegacyCompletionResult.Rejected(decision.message)
 
-            else -> repair(plan, session, activity)
+            else -> repair(plan, session, activity, request.lowImpactWalk)
         }
     }
 
@@ -82,6 +84,7 @@ class RepairLegacyCompletion @Inject constructor(
         plan: WeeklyPlan,
         session: PlannedSession,
         activity: ActivitySummary,
+        requestLowImpact: Boolean,
     ): RepairLegacyCompletionResult = when (
         val outcome = executions.repairLegacyWithActivity(
             plannedSessionId = com.meucoach.core.data.db.entity.plannedSessionId(plan.weekStart, session.date),
@@ -90,6 +93,7 @@ class RepairLegacyCompletion @Inject constructor(
             durationSec = activity.durationSec,
             distanceM = activity.distance.meters.takeIf { it > 0.0 },
             modality = activity.modality,
+            lowImpact = requestLowImpact,
         )
     ) {
         is CompletionOutcome.Recorded -> RepairLegacyCompletionResult.Repaired(outcome.execution)

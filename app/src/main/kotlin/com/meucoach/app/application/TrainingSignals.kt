@@ -172,6 +172,7 @@ class TrainingSignalSource @Inject constructor(
                 ),
                 executions = persisted.executions,
             ),
+            executions = persisted.executions,
         )
     }
 
@@ -210,4 +211,6 @@ data class TrainingSignals(
     val activities: List<ActivitySummary>,
     val readiness: ReadinessResult,
     val load: LoadSnapshot,
+    /** Persisted executions behind the load tier (ADR 0092 low-impact separation). */
+    val executions: List<SessionExecution> = emptyList(),
 )

@@ -238,6 +238,7 @@ class ProfileViewModelTest {
         raceEventRepository = raceEvents,
         planRepository = planRepository,
         activities = activities,
+        executions = com.meucoach.core.data.repository.SessionExecutionRepository(database),
         undoRaceAutoCompletion = UndoRaceAutoCompletion(
             raceEvents,
             RaceAutoCompletionStore(context, prefsName = "profile-declines-${System.nanoTime()}"),

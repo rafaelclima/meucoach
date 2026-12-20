@@ -61,6 +61,8 @@ data class WeeklyVolume(
     val executedMin: Int?,
     val percentOfPlan: Int?,
     val extraMin: Int? = null,
+    /** Accepted low-impact walk minutes (ADR 0092); outside [executedMin] by construction. */
+    val lowImpactMin: Int? = null,
 ) {
     init {
         require(plannedMin == null || plannedMin > 0) { "Planned volume must be positive when present" }
@@ -69,6 +71,7 @@ data class WeeklyVolume(
         require((percentOfPlan != null) == (plannedMin != null && executedMin != null)) {
             "Volume percentage requires both planned and executed durations"
         }
+        require(lowImpactMin == null || lowImpactMin > 0) { "Low-impact volume must be positive when present" }
         require(extraMin == null || extraMin >= 0) { "Extra volume must not be negative" }
         require(extraMin == null || executedMin == null || extraMin <= executedMin) {
             "Extra volume must fit the executed volume"
@@ -206,6 +209,7 @@ class WeeklyReviewCalculator {
         plannedDurationMin: Int? = null,
         executedDurationMin: Int? = null,
         extraDurationMin: Int? = null,
+        lowImpactDurationMin: Int? = null,
         quality: WeeklyQuality? = null,
         intensity: WeeklyIntensity? = null,
         intensitySessions: Int = 0,
@@ -220,6 +224,9 @@ class WeeklyReviewCalculator {
         }
         require(executedDurationMin == null || executedDurationMin > 0) {
             "Executed volume must be positive when present"
+        }
+        require(lowImpactDurationMin == null || lowImpactDurationMin > 0) {
+            "Low-impact volume must be positive when present"
         }
         require(intensitySessions >= 0) { "Intensity sessions must not be negative" }
         require(intensity == null || intensitySessions > 0) { "Measured intensity requires its sessions" }
@@ -292,7 +299,9 @@ class WeeklyReviewCalculator {
             null
         }
 
-        val volume = if (plannedDurationMin == null && executedDurationMin == null) {
+        val volume = if (plannedDurationMin == null && executedDurationMin == null &&
+            lowImpactDurationMin == null
+        ) {
             null
         } else {
             WeeklyVolume(
@@ -304,11 +313,13 @@ class WeeklyReviewCalculator {
                     null
                 },
                 extraMin = extraDurationMin,
+                lowImpactMin = lowImpactDurationMin,
             )
         }
 
         val status = when {
-            !hasPlan && plannedDurationMin == null && executedDurationMin == null && intensity == null &&
+            !hasPlan && plannedDurationMin == null && executedDurationMin == null &&
+                lowImpactDurationMin == null && intensity == null &&
                 readinessSummary == null && sleep == null && !illness ->
                 WeeklyReviewStatus.EMPTY_NO_DATA
 

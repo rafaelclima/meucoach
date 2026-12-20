@@ -140,6 +140,7 @@ class UserDataRepositoryTest {
         val execution = export.getJSONArray("sessionExecutions").getJSONObject(0)
         assertThat(execution.getString("plannedSessionId")).isEqualTo("2026-11-02-2026-11-02")
         assertThat(execution.getString("source")).isEqualTo("ACTIVITY")
+        assertThat(execution.getBoolean("lowImpact")).isFalse()
         val doneSession = plan.getJSONArray("sessions").getJSONObject(0)
         assertThat(doneSession.getString("status")).isEqualTo("DONE")
         assertThat(doneSession.getString("completionEvidence")).isEqualTo("ACTIVITY")

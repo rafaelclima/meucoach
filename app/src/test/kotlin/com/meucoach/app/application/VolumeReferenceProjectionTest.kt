@@ -212,6 +212,98 @@ class VolumeReferenceProjectionTest {
         assertThat(projection.references).isEmpty()
     }
 
+    @Test
+    fun `an accepted low-impact walk leaves the strong runs and is reported separately`() {
+        val plan = plan(
+            sessions = listOf(
+                session(
+                    dayOffset = 0,
+                    type = WorkoutType.EASY,
+                    minutes = 45,
+                    status = SessionStatus.DONE,
+                    activityId = "walk",
+                ),
+                session(
+                    dayOffset = 2,
+                    type = WorkoutType.EASY,
+                    minutes = 40,
+                    status = SessionStatus.DONE,
+                    activityId = "run",
+                ),
+            ),
+        )
+        val activities = listOf(
+            activity(
+                id = "walk",
+                start = "2026-11-02T10:00:00Z",
+                minutes = 45,
+                sport = Sport.TREADMILL,
+            ),
+            activity(id = "run", start = "2026-11-04T10:00:00Z", minutes = 40),
+        )
+        val executions = listOf(
+            execution(
+                id = "exec-walk",
+                plannedSessionId = plannedSessionId(monday, monday),
+                activityId = "walk",
+                durationSec = 45 * 60,
+                source = com.meucoach.core.model.ExecutionSource.ACTIVITY,
+                lowImpact = true,
+            ),
+            execution(
+                id = "exec-run",
+                plannedSessionId = plannedSessionId(monday, monday.plusDays(2)),
+                activityId = "run",
+                durationSec = 40 * 60,
+                source = com.meucoach.core.model.ExecutionSource.ACTIVITY,
+                lowImpact = false,
+            ),
+            // A manual walk on Wednesday counts as low-impact minutes only.
+            execution(
+                id = "exec-manual-walk",
+                plannedSessionId = plannedSessionId(monday, monday.plusDays(2)),
+                activityId = null,
+                durationSec = 30 * 60,
+                source = com.meucoach.core.model.ExecutionSource.MANUAL,
+                lowImpact = true,
+            ),
+        )
+
+        val projection = VolumeReferenceProjection.build(listOf(plan), activities, zone, executions)
+
+        val reference = projection.references.single()
+        assertThat(reference.strongMinutes).isEqualTo(40)
+        assertThat(reference.strongSessions).isEqualTo(1)
+        assertThat(reference.lowImpactMinutes).isEqualTo(75)
+        assertThat(projection.strongRuns.map { it.durationMin }).containsExactly(40)
+        assertThat(projection.lowImpactRuns.map { it.durationMin }).containsExactly(45, 30)
+
+        // Without the executions the same treadmill activity is a strong run again.
+        val legacy = VolumeReferenceProjection.build(listOf(plan), activities, zone)
+        assertThat(legacy.references.single().strongMinutes).isEqualTo(85)
+        assertThat(legacy.references.single().lowImpactMinutes).isEqualTo(0)
+    }
+
+    private fun execution(
+        id: String,
+        plannedSessionId: String?,
+        activityId: String?,
+        durationSec: Int,
+        source: com.meucoach.core.model.ExecutionSource,
+        lowImpact: Boolean,
+    ) = com.meucoach.core.model.SessionExecution(
+        id = id,
+        plannedSessionId = plannedSessionId,
+        activityId = activityId,
+        startedAt = Instant.parse("2026-11-02T10:00:00Z"),
+        endedAt = Instant.parse("2026-11-02T10:45:00Z"),
+        durationSec = durationSec,
+        rpe = 3,
+        source = source,
+        createdAt = Instant.parse("2026-11-02T11:00:00Z"),
+        lowImpact = lowImpact,
+    )
+
     private fun plan(
         weekStart: LocalDate = monday,
         sessions: List<PlannedSession> = listOf(

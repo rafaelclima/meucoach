@@ -309,6 +309,7 @@ private fun SessionExecutionEntity.toJson(): JSONObject = JSONObject().apply {
     put("source", source.name)
     put("createdAt", Instant.ofEpochMilli(createdAt).toString())
     put("modality", modality.name)
+    put("lowImpact", lowImpact)
 }
 
 private fun DailyPrescriptionEntity.toJson(): JSONObject = JSONObject().apply {

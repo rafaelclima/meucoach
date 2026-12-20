@@ -143,6 +143,9 @@ fun TodayScreen(
     onUndoAutoRaceCompletion: (String) -> Unit = {},
     onConsumeCompletionMessage: () -> Unit = {},
     onTreadmillHeatOverride: (Boolean) -> Unit = {},
+    onAcceptLowImpactWalk: () -> Unit = {},
+    onDeclineLowImpactWalk: () -> Unit = {},
+    onUndoLowImpactWalk: () -> Unit = {},
     replan: ReplanUiState = ReplanUiState(),
     onReplanRequest: () -> Unit = {},
     onDayPreferences: (SessionDayPreferences) -> Unit = {},
@@ -407,6 +410,11 @@ fun TodayScreen(
                         heatForecastHourLabel = (state.weather as? TodayWeatherUi.Forecast)
                             ?.targetHourLabel,
                         onTreadmillOverride = onTreadmillHeatOverride,
+                        lowImpactOfferDate = state.lowImpactOfferDate,
+                        lowImpactAccepted = state.lowImpactAccepted,
+                        onAcceptLowImpact = onAcceptLowImpactWalk,
+                        onDeclineLowImpact = onDeclineLowImpactWalk,
+                        onUndoLowImpact = onUndoLowImpactWalk,
                     )
                 }
             }
@@ -1034,6 +1042,11 @@ private fun NextWorkoutCard(
     heatOverridden: Boolean = false,
     heatForecastHourLabel: String? = null,
     onTreadmillOverride: (Boolean) -> Unit = {},
+    lowImpactOfferDate: java.time.LocalDate? = null,
+    lowImpactAccepted: Boolean = false,
+    onAcceptLowImpact: () -> Unit = {},
+    onDeclineLowImpact: () -> Unit = {},
+    onUndoLowImpact: () -> Unit = {},
 ) {
     val colors = McTheme.colors
     val done = session?.status == SessionStatus.DONE
@@ -1277,6 +1290,61 @@ private fun NextWorkoutCard(
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.textSecondary,
                     modifier = Modifier.testTag("today-why-preview"),
+                )
+            }
+        }
+        if (!done && !closed && canComplete) {
+            if (lowImpactOfferDate != null) {
+                Spacer(modifier = Modifier.height(12.dp))
+                McDivider()
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = "OPÇÃO DE MENOR IMPACTO",
+                    style = McTextStyles.overline,
+                    color = colors.textTertiary,
+                    modifier = Modifier.testTag("today-low-impact-offer"),
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "Mesma duração, outro jeito de fazer: caminhada em ritmo leve — " +
+                        "esteira inclinada se você preferir. Ela não conta como corrida no " +
+                        "volume de corrida. Correr como prescrito continua valendo.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.textSecondary,
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    McPrimaryButton(
+                        text = "Caminhar hoje",
+                        onClick = onAcceptLowImpact,
+                        modifier = Modifier.weight(1f).testTag("today-low-impact-accept"),
+                    )
+                    McSecondaryButton(
+                        text = "Correr como prescrito",
+                        onClick = onDeclineLowImpact,
+                        modifier = Modifier.weight(1f).testTag("today-low-impact-decline"),
+                        horizontalPadding = 10.dp,
+                    )
+                }
+            } else if (lowImpactAccepted) {
+                Spacer(modifier = Modifier.height(12.dp))
+                McDivider()
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = "Caminhada de baixo impacto hoje — mesma duração, fora do volume de corrida.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.textSecondary,
+                    modifier = Modifier.testTag("today-low-impact-active"),
+                )
+                McTextButton(
+                    text = "Voltar ao prescrito",
+                    onClick = onUndoLowImpact,
+                    trailingArrow = false,
+                    contentColor = colors.textSecondary,
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("today-low-impact-undo"),
                 )
             }
         }

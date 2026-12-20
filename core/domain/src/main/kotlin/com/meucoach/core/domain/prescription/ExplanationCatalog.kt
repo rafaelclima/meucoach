@@ -157,6 +157,10 @@ object ExplanationCatalog {
             "R-PLAN-15",
             "Primeira semana sem histórico: teto inicial conservador pela sua experiência",
         ),
+        "R-PLAN-16" to RuleExplanation(
+            "R-PLAN-16",
+            "Caminhar hoje em vez de correr, pela sua escolha: mesma duração, fora do volume de corrida",
+        ),
         "R-FEEDBACK-01" to RuleExplanation(
             "R-FEEDBACK-01",
             "Planejado × executado descreve a diferença, sem julgar",

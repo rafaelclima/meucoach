@@ -114,6 +114,32 @@ class SessionExecutionRepositoryTest {
     }
 
     @Test
+    fun `persists the low-impact marker and preserves it when a manual walk is replaced`(): Unit = runBlocking {
+        plans.saveWeek(plan())
+        activities.saveImportedActivity(activity())
+
+        val manual = executions.recordManualExecution(
+            plannedSessionId = "2026-11-02-2026-11-02",
+            durationMin = 45,
+            rpe = 3,
+            modality = ActivityModality.TREADMILL,
+            lowImpact = true,
+        ) as CompletionOutcome.Recorded
+        assertThat(manual.execution.lowImpact).isTrue()
+        assertThat(executions.getForSession("2026-11-02-2026-11-02")?.lowImpact).isTrue()
+
+        val replaced = executions.replaceManualWithActivity(
+            plannedSessionId = "2026-11-02-2026-11-02",
+            activityId = "activity-1",
+            startedAt = Instant.parse("2026-11-02T10:00:00Z"),
+            durationSec = 2_700,
+            distanceM = 4_000.0,
+        ) as CompletionOutcome.Recorded
+        assertThat(replaced.execution.lowImpact).isTrue()
+        assertThat(executions.getForActivity("activity-1")?.lowImpact).isTrue()
+    }
+
+    @Test
     fun `stores the optional RPE of a linked run and exposes all executions`(): Unit = runBlocking {
         plans.saveWeek(plan())
         activities.saveImportedActivity(activity())

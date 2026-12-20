@@ -37,6 +37,8 @@ data class TodayPrescriptionRequest(
      * is read, through the pure evaluator; `null` keeps the CLEAR legacy path.
      */
     val checkIn: DailyCheckIn? = null,
+    /** Explicit same-day low-impact walk acceptance (ADR 0092). */
+    val lowImpactWalk: Boolean = false,
 )
 
 /**
@@ -93,6 +95,7 @@ class GetTodayPrescription @Inject constructor(private val repository: DailyPres
             painLevel0to10 = request.checkIn?.painLevel0to10,
             gaitAltered = request.checkIn?.gaitAltered,
             painWorseNextDay = request.checkIn?.painWorseNextDay,
+            lowImpactWalk = request.lowImpactWalk,
         )
         val fresh = engine.prescribe(input)
         // Never write a retrospective decision for a day that already ended.

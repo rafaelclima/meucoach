@@ -1,5 +1,6 @@
 package com.meucoach.app.application
 
+import com.meucoach.core.data.db.entity.plannedSessionId
 import com.meucoach.core.data.repository.DailyPrescriptionRepository
 import com.meucoach.core.data.repository.TrainingPlanRepository
 import com.meucoach.core.domain.prescription.PlanCompletionWeek
@@ -11,7 +12,9 @@ import com.meucoach.core.domain.review.WeeklyReviewCalculator
 import com.meucoach.core.domain.trends.IntensityDistribution
 import com.meucoach.core.domain.trends.IntensitySession
 import com.meucoach.core.model.ActivitySummary
+import com.meucoach.core.model.ExecutionSource
 import com.meucoach.core.model.Sport
+import kotlinx.coroutines.flow.first
 import java.time.LocalDate
 import java.time.ZoneId
 import javax.inject.Inject
@@ -44,20 +47,43 @@ class WeeklyReviewAssembler @Inject constructor(
         val checkIns = signalSource.allCheckIns()
         val metrics = signalSource.allMetrics()
         val readiness = signalSource.readinessHistory(today, REVIEW_HEALTH_WINDOW_DAYS)
+        // Accepted low-impact walks (ADR 0092) leave the run volume and are
+        // reported separately below, with the same linkage as the projection.
+        val executions = signalSource.observeSignals().first().executions
+        val lowImpactActivityIds = executions
+            .filter { it.lowImpact }
+            .mapNotNull { it.activityId }
+            .toSet()
         val weekSummaries = summaries
             .filter { it.sport == Sport.RUNNING || it.sport == Sport.TREADMILL }
             .filter { summary ->
                 val date = summary.startTime.atZone(zone).toLocalDate()
                 !date.isBefore(weekStart) && !date.isAfter(weekEnd)
             }
-        val executedMin = weekSummaries
+        val sessionDates = plan?.sessions.orEmpty()
+            .associate { plannedSessionId(weekStart, it.date) to it.date }
+        val lowImpactMin = (
+            weekSummaries
+                .filter { it.id in lowImpactActivityIds }
+                .sumOf { it.durationSec } +
+                executions
+                    .filter {
+                        it.lowImpact && it.activityId == null && it.source == ExecutionSource.MANUAL &&
+                            it.plannedSessionId?.let(sessionDates::get)
+                                ?.let { date -> date in weekStart..weekEnd } == true
+                    }
+                    .sumOf { it.durationSec }
+            )
+            .let { seconds -> if (seconds <= 0) null else (seconds / 60.0).roundToInt().takeIf { it > 0 } }
+        val runSummaries = weekSummaries.filter { it.id !in lowImpactActivityIds }
+        val executedMin = runSummaries
             .sumOf { it.durationSec }
             .let { seconds -> if (seconds <= 0) null else (seconds / 60.0).roundToInt().takeIf { it > 0 } }
         // Extra training (ADR 0050 §2.1): runs without a planned session behind
         // them count for volume, never for adherence. Same linkage the volume
         // projection uses: a summary counts as planned only when the plan links it.
         val linkedIds = plan?.sessions.orEmpty().mapNotNull { it.activityId }.toSet()
-        val extraMin = weekSummaries
+        val extraMin = runSummaries
             .filter { it.id !in linkedIds }
             .sumOf { it.durationSec }
             .let { seconds -> if (seconds <= 0) null else (seconds / 60.0).roundToInt().takeIf { it > 0 } }
@@ -85,6 +111,7 @@ class WeeklyReviewAssembler @Inject constructor(
             plannedDurationMin = if (hasPlan) plannedMin else null,
             executedDurationMin = executedMin,
             extraDurationMin = extraMin,
+            lowImpactDurationMin = lowImpactMin,
             quality = qualitySummary(plan),
             intensity = intensityWeek,
             intensitySessions = weekIntensitySessions,

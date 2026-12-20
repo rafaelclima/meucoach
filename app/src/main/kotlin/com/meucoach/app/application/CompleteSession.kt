@@ -142,6 +142,7 @@ class CompleteSession @Inject constructor(
                 distanceM = activity.distance.meters.takeIf { it > 0.0 },
                 rpe = request.rpe,
                 modality = activity.modality,
+                lowImpact = request.prescription?.structure?.lowImpact == true,
             )
         ) {
             is CompletionOutcome.Recorded -> CompleteSessionResult.Completed(
@@ -168,14 +169,26 @@ class CompleteSession @Inject constructor(
         }
         val duration = requireNotNull(request.durationMin)
         val rpe = requireNotNull(request.rpe)
+        val lowImpact = request.prescription?.structure?.lowImpact == true
         return when (
-            val outcome = executions.recordManualExecution(sessionId, duration, rpe, modality = request.modality)
+            val outcome = executions.recordManualExecution(
+                sessionId,
+                duration,
+                rpe,
+                modality = request.modality,
+                lowImpact = lowImpact,
+            )
         ) {
             is CompletionOutcome.Recorded -> CompleteSessionResult.Completed(
                 execution = outcome.execution,
                 warning = listOfNotNull(
                     dateWarning,
-                    "Registrado sem corrida: não entra em volume, carga ou zonas.",
+                    if (lowImpact) {
+                        "Registrado como caminhada de baixo impacto: conta como sessão cumprida, " +
+                            "sem entrar no volume de corrida."
+                    } else {
+                        "Registrado sem corrida: não entra em volume, carga ou zonas."
+                    },
                 ).joinToString(" "),
             )
 

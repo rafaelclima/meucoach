@@ -208,6 +208,14 @@ class WeeklyReviewFormatTest {
         assertThat(WeeklyReviewFormat.volumeExtra(0)).isNull()
     }
 
+    @Test
+    fun `describes low-impact walks outside the run volume`() {
+        assertThat(WeeklyReviewFormat.volumeLowImpact(45))
+            .isEqualTo("Inclui 45 min de caminhada de baixo impacto — fora do volume de corrida.")
+        assertThat(WeeklyReviewFormat.volumeLowImpact(null)).isNull()
+        assertThat(WeeklyReviewFormat.volumeLowImpact(0)).isNull()
+    }
+
     private fun review(
         adherence: WeeklyAdherence = WeeklyAdherence(
             planned = 4,

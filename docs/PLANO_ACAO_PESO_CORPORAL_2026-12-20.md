@@ -238,7 +238,7 @@ Consequências para o plano:
 
 ### T-42 — P1-2: alternativa opcional de baixo impacto
 
-**Status:** ☐ pendente — liberada para começar após P0 (decisão T-41 de manter o ADR 0087 não bloqueia; opção genérica por tolerância, sem contexto de massa)
+**Status:** ☑ concluída em 20/12/2026 — ADR 0092 aceito explicitamente pelo usuário 0 (pacote integral via ferramenta de decisão) e implementado: oferta por dia no Hoje somente com aceite (recusável sem penalidade, desfazer antes de concluir) para sessão prescrita fácil/longa fora do Começo, mesma duração, bloco `WALK` só com RPE 3, marcador `lowImpact` na execução (schema v31), minutos fora de `StrongRun`/`strongMinutes` e nomeados separadamente na revisão semanal (`lowImpactMinutes`); bump `daily-prescription-v14`, nova `R-PLAN-16` (`LIMITED`, só evidências existentes); sem peso/IMC, sem bicicleta/água (Fase B); `StrongRun`/gates intactos; goldens sem regeneração em massa (drift pré-existente do Hoje 71→73 não tocado)
 **Quando:** Após P0; ADR 0092 · **Quem:** Agent · **Depende de:** T-36, T-40
 **Origem:** P1-2; R-04; C-17; N-13; E-21; ADR 0024/0050.
 

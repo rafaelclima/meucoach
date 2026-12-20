@@ -358,6 +358,10 @@ class TodayPreviewTest {
             prescriptions,
             TodayWeatherState(weatherRepository, weatherOptIn),
             treadmillHeatOverride,
+            com.meucoach.app.application.LowImpactWalkStore(
+                ApplicationProvider.getApplicationContext(),
+                prefsName = "preview-lowimpact-${System.nanoTime()}",
+            ),
         ).also { viewModels += it }
     }
 

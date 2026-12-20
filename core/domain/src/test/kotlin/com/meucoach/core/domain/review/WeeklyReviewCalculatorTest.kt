@@ -214,6 +214,19 @@ class WeeklyReviewCalculatorTest {
     }
 
     @Test
+    fun `carries accepted low-impact walk minutes outside the executed run volume`() {
+        val review = review(
+            plannedDurationMin = 150,
+            executedDurationMin = 75,
+            lowImpactDurationMin = 75,
+        )
+
+        assertThat(review.volume?.executedMin).isEqualTo(75)
+        assertThat(review.volume?.lowImpactMin).isEqualTo(75)
+        assertThat(review.volume?.percentOfPlan).isEqualTo(50)
+    }
+
+    @Test
     fun `keeps volume inside the tolerance band out of the observations`() {
         val review = review(plannedDurationMin = 100, executedDurationMin = 95)
 
@@ -462,6 +475,7 @@ class WeeklyReviewCalculatorTest {
         plannedDurationMin: Int? = 150,
         executedDurationMin: Int? = 150,
         extraDurationMin: Int? = null,
+        lowImpactDurationMin: Int? = null,
         quality: WeeklyQuality? = null,
         intensity: WeeklyIntensity? = null,
         intensitySessions: Int = 0,
@@ -476,6 +490,7 @@ class WeeklyReviewCalculatorTest {
         plannedDurationMin = plannedDurationMin,
         executedDurationMin = executedDurationMin,
         extraDurationMin = extraDurationMin,
+        lowImpactDurationMin = lowImpactDurationMin,
         quality = quality,
         intensity = intensity,
         intensitySessions = intensitySessions,

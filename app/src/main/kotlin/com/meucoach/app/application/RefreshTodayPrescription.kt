@@ -30,12 +30,14 @@ data class TodayAuthority(val today: LocalDate, val plan: WeeklyPlan?, val decis
  * through [GetTodayDecision] (append-only, deduped by inputs hash) and never
  * invents a decision without a profile and a stored week.
  */
+@Suppress("LongParameterList") // Single day-authority read; grouping deps is a separate refactor.
 class RefreshTodayPrescription @Inject constructor(
     private val profiles: ProfileRepository,
     private val plans: TrainingPlanRepository,
     private val raceEvents: RaceEventRepository,
     private val signals: TrainingSignalSource,
     private val heatSource: WeatherHeatSource,
+    private val lowImpactWalkStore: LowImpactWalkStore,
     private val getTodayDecision: GetTodayDecision,
     private val time: TimeProvider,
 ) {
@@ -114,6 +116,7 @@ class RefreshTodayPrescription @Inject constructor(
                 recovery = recovery,
                 race = race,
                 checkIn = snapshot.checkIn,
+                lowImpactWalk = lowImpactWalkStore.isAccepted(today),
             ),
         )
         return TodayAuthority(today, plan, decision)

@@ -171,6 +171,13 @@ data class TodayUiState(
     /** A hot forecast could slow the pace and the profile has treadmill access. */
     val treadmillHeatOverrideAvailable: Boolean = false,
     /**
+     * Date with a pending low-impact walk offer (ADR 0092): set only while the
+     * day prescription is a planned easy/long still open outside the Começo.
+     */
+    val lowImpactOfferDate: LocalDate? = null,
+    /** The accepted low-impact walk is the active prescription of today (ADR 0092). */
+    val lowImpactAccepted: Boolean = false,
+    /**
      * A planned quality was downgraded and later restored before the session
      * was done (ADR 0044 §2.5, C4-31). The UI shows "Atualizado: com o
      * check-in, a qualidade foi liberada" only in this case.

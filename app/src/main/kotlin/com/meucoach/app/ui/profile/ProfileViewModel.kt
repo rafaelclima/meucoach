@@ -15,6 +15,7 @@ import com.meucoach.core.data.repository.NewRaceEvent
 import com.meucoach.core.data.repository.ProfileRepository
 import com.meucoach.core.data.repository.RaceEventOutcome
 import com.meucoach.core.data.repository.RaceEventRepository
+import com.meucoach.core.data.repository.SessionExecutionRepository
 import com.meucoach.core.data.repository.TrainingPlanRepository
 import com.meucoach.core.domain.cycle.CycleOverviewCalculator
 import com.meucoach.core.domain.cycle.CycleOverviewInput
@@ -29,6 +30,7 @@ import com.meucoach.core.model.AthleteProfile
 import com.meucoach.core.model.RaceDistance
 import com.meucoach.core.model.RaceEvent
 import com.meucoach.core.model.RaceStatus
+import com.meucoach.core.model.SessionExecution
 import com.meucoach.core.model.Sport
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -120,6 +122,7 @@ class ProfileViewModel @Inject constructor(
     private val raceEventRepository: RaceEventRepository,
     private val planRepository: TrainingPlanRepository,
     private val activities: ActivityRepository,
+    private val executions: SessionExecutionRepository,
     private val undoRaceAutoCompletion: UndoRaceAutoCompletion,
     private val timeProvider: TimeProvider,
     private val tutorialStore: TutorialStore,
@@ -139,6 +142,7 @@ class ProfileViewModel @Inject constructor(
     private data class ProfileAuxState(
         val events: List<RaceEvent>,
         val summaries: List<ActivitySummary>,
+        val executions: List<SessionExecution>,
         val message: String?,
         val tutorialUpdate: Boolean,
         val dismissals: ProfileSyncDismissals,
@@ -151,7 +155,8 @@ class ProfileViewModel @Inject constructor(
     private val raceInputs = combine(
         raceEventRepository.observeAll(),
         activities.observeActivitySummaries(),
-    ) { events, summaries -> events to summaries }
+        executions.observeAll(),
+    ) { events, summaries, executions -> Triple(events, summaries, executions) }
 
     val uiState: StateFlow<ProfileUiState> = combine(
         repository.observeProfile(),
@@ -168,6 +173,7 @@ class ProfileViewModel @Inject constructor(
             ProfileAuxState(
                 events = inputs.first,
                 summaries = inputs.second,
+                executions = inputs.third,
                 message = message,
                 tutorialUpdate = update,
                 dismissals = dismissed,
@@ -214,6 +220,7 @@ class ProfileViewModel @Inject constructor(
                 plans = recentWeeks + listOfNotNull(currentPlan),
                 activities = summaries,
                 zoneId = zone,
+                executions = race.executions,
             ).references
         }
         val cycleResult = profile?.let { athlete ->

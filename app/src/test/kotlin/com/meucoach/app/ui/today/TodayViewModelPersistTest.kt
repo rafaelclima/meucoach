@@ -1158,6 +1158,10 @@ class TodayViewModelPersistTest {
             prescriptions,
             TodayWeatherState(weatherRepository, weatherOptIn),
             treadmillHeatOverride,
+            com.meucoach.app.application.LowImpactWalkStore(
+                ApplicationProvider.getApplicationContext(),
+                prefsName = "persist-lowimpact-${System.nanoTime()}",
+            ),
         ).also { viewModels += it }
     }
 
@@ -1440,6 +1444,53 @@ class TodayViewModelPersistTest {
         withTimeout(10_000) {
             viewModel.uiState.first {
                 !it.treadmillHeatOverride && it.prescription?.ruleIds?.contains("R-PLAN-07") == true
+            }
+        }
+    }
+
+    @Test
+    fun `low-impact walk is offered on an open easy day and accept undo round-trips`(): Unit = runBlocking {
+        val coordinator = syncCoordinator()
+        val timeProvider = FakeTimeProvider(
+            Instant.parse("2026-11-02T12:00:00Z"),
+            ZoneId.of("America/Sao_Paulo"),
+        )
+        val today = timeProvider.currentDate()
+        profiles.saveProfile(profile(today))
+        checkIns.save(
+            DailyCheckIn(today, sleepQuality = 4, fatigue = 2, soreness = 1, stress = 2),
+        )
+        coordinator.syncOnResume()
+        withTimeout(10_000) { coordinator.gate.first { it is HealthSyncGate.Ready } }
+
+        val viewModel = createViewModel(timeProvider, coordinator)
+        val offered = withTimeout(10_000) {
+            viewModel.uiState.first { it.lowImpactOfferDate == today && it.prescription != null }
+        }
+        assertThat(offered.lowImpactAccepted).isFalse()
+        assertThat(offered.prescription?.structure?.lowImpact).isNotEqualTo(true)
+        val plannedDuration = offered.prescription?.prescribedDurationMin
+
+        viewModel.declineLowImpactWalk()
+        withTimeout(10_000) {
+            viewModel.uiState.first { it.lowImpactOfferDate == null && !it.lowImpactAccepted }
+        }
+
+        viewModel.acceptLowImpactWalk()
+        val accepted = withTimeout(10_000) {
+            viewModel.uiState.first {
+                it.lowImpactAccepted && it.prescription?.structure?.lowImpact == true
+            }
+        }
+        assertThat(accepted.prescription?.title).isEqualTo("Caminhada inclinada")
+        assertThat(accepted.prescription?.prescribedDurationMin).isEqualTo(plannedDuration)
+        assertThat(accepted.prescription?.ruleIds).contains("R-PLAN-16")
+        assertThat(accepted.lowImpactOfferDate).isNull()
+
+        viewModel.undoLowImpactWalk()
+        withTimeout(10_000) {
+            viewModel.uiState.first {
+                !it.lowImpactAccepted && it.prescription?.structure?.lowImpact != true
             }
         }
     }
