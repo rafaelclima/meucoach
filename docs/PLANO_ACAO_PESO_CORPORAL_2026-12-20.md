@@ -167,7 +167,7 @@ Consequências para o plano:
 
 ### T-39 — P0-3a: ADR 0091 e especificação de dor/tolerância (`R-START-02`)
 
-**Status:** ☐ pendente
+**Status:** ☑ concluída em 20/12/2026 — ADR 0091 criado e aceito explicitamente pelo usuário 0 (pacote integral via ferramenta de decisão: check-in diário opcional nullable, `soreness=5` isolado só no Hooper/score intacto, focal ≥3 isolada reduz/rebaixa, passada/piora descansam, Começo repete, sem diagnóstico e sem `EV-*` novo); schema v30 especificado (não implementado); somente docs/ADR, nenhum código. Implementação na T-40.
 **Quando:** Pode iniciar após T-36, em paralelo a T-37/T-38 · **Quem:** Agent + aceite do usuário 0 · **Depende de:** T-36 (para docs/ADR) e revisão de produto
 **Origem:** P0-3 (parte docs); C-16; D-04; I-07; N-10; ADR 0087 §2.4 (reconciliação M-7/Fase B); `SPORTS_SCIENCE §9.2/§14 R-START-02`.
 

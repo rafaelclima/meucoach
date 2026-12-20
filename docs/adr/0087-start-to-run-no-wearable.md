@@ -11,6 +11,8 @@
 > **Nota (20/12/2026, T-36/ADR 0090):** a ponte pós-Começo 25→30→35→40→45 e a limpeza de `R-PLAN-14` são faseamento deliberado desta Fase A (não bug). O ADR 0090 fixa a dose inicial sem peso, a ponte derivada de `graduatedOn` (T-38) e remove `R-PLAN-14` do `ExplanationCatalog` ativo enquanto não houver emissor, mantendo-a documentada como Fase B; `R-START-02` segue especificada em T-39/T-40. O ADR 0087 permanece vigente, inclusive M-11 ("IMC não é gate"), até decisão explícita em T-41.
 >
 > **Nota de implementação (20/12/2026, T-38/ADR 0090):** a ponte do §2.2 está implementada no gerador padrão (`weekly-plan-v19`, `R-PLAN-03 v3`): `graduatedOn` persistido no `StartToRunStore` na formatura por 12 semanas (≥2/3) ou por 25 min contínuos, âncora na segunda-feira `nextOrSame`, base 25 na semana civil da formatura no meio da semana e longão 30/35/40/45 nas semanas 1..4 só para `BEGINNER` recém-formado em `NO_HISTORY` em semana não especial, com o teto inicial da T-37 por cima e retorno ao +10 normal após a semana 4; legado sem data não aplica ponte. `R-PLAN-14` (§2.3/§2.7) segue **Fase B sem emissor**: saiu do `ExplanationCatalog` ativo na T-38 e nenhum plano a emite, até T-39/T-40 reconciliar RPE/talk test/dor e uma tarefa própria a implementar. M-11 segue vigente até T-41.
+>
+> **Nota (20/12/2026, T-39/ADR 0091 aceito):** a reconciliação M-7 do §2.4 para a dor focal está especificada no ADR 0091 — campos opcionais nullable no check-in diário (`painLevel0to10`/`gaitAltered`/`painWorseNextDay`), `soreness` 1–5 só no Hooper, implementação (schema v30, UI e gates) na T-40. O restante do §2.4 (`painScale` em `session_executions`, `talkTest`, `runningSec`, `GUIDED`) segue **Fase B não implementada**; este ADR não muda além desta remissão.
 
 ---
 
