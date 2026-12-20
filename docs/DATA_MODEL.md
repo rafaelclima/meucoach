@@ -1,6 +1,6 @@
 # DATA_MODEL.md — MeuCoach
 
-**Versão:** 2.11 · **Data:** 19/12/2026 · T-28/F-05: schema v29 (`MIGRATION_28_29`) limpa `daily_metrics.sleepDurationMin` legado fora de 180–840 min para `NULL`, sem mudança de schema lógico; sono ausente hoje = ausente e leituras de prontidão/revisão aplicam a faixa; motor atual segue `weekly-plan-v17`. **Versão anterior:** 2.10 · **Data:** 19/12/2026 · T-26/F-02: motor atual `weekly-plan-v17` (composição da semana da prova, ADR 0088); sem mudança de schema. **Versão anterior:** 2.9 · **Data:** 19/12/2026 · T-25/F-01: motor atual `weekly-plan-v16` (taper sem inversão, ADR 0066 §7); sem mudança de schema. **Versão anterior:** 2.8 · **Data:** 17/12/2026 · T-11: diagrama ER sem as tabelas removidas na v21 (memória em `chat_turns`) e motor atual `weekly-plan-v15`; checagem automática em CI (`tools/check_docs.py`). **Versão anterior:** 2.7 · **Data:** 11/12/2026 · ADR 0085 F1: `modality`/`modalitySource`/`inclinePercent` em `activities` (schema v28, backfill só do declarado; resto `UNKNOWN`), modalidade em alternates/execuções, export aditivo. L3/ADR 0084: `transport`/`model` nullable em `chat_turns` (schema v27; legado `NULL` = proveniência desconhecida), export aditivo; a migração 26→27 é aditiva e testada. Mantém `dayPreferencesJson` (v26, ADR 0082), a proveniência do calor (v25, ADR 0080), o forecast/opt-in do clima e a distinção entre persistido e derivado.
+**Versão:** 2.12 · **Data:** 20/12/2026 · T-36/ADR 0090 (docs-only): `weightKg`/`heightCm` são opcionais e apenas descritivos; `BodyMeasurement`/`WeightRecord` continuam **planejados** (tabela não existe) e não há histórico de peso no app; schema v29 e motor `weekly-plan-v17` inalterados. **Versão anterior:** 2.11 · **Data:** 19/12/2026 · T-28/F-05: schema v29 (`MIGRATION_28_29`) limpa `daily_metrics.sleepDurationMin` legado fora de 180–840 min para `NULL`, sem mudança de schema lógico; sono ausente hoje = ausente e leituras de prontidão/revisão aplicam a faixa; motor atual segue `weekly-plan-v17`. **Versão anterior:** 2.10 · **Data:** 19/12/2026 · T-26/F-02: motor atual `weekly-plan-v17` (composição da semana da prova, ADR 0088); sem mudança de schema. **Versão anterior:** 2.9 · **Data:** 19/12/2026 · T-25/F-01: motor atual `weekly-plan-v16` (taper sem inversão, ADR 0066 §7); sem mudança de schema. **Versão anterior:** 2.8 · **Data:** 17/12/2026 · T-11: diagrama ER sem as tabelas removidas na v21 (memória em `chat_turns`) e motor atual `weekly-plan-v15`; checagem automática em CI (`tools/check_docs.py`). **Versão anterior:** 2.7 · **Data:** 11/12/2026 · ADR 0085 F1: `modality`/`modalitySource`/`inclinePercent` em `activities` (schema v28, backfill só do declarado; resto `UNKNOWN`), modalidade em alternates/execuções, export aditivo. L3/ADR 0084: `transport`/`model` nullable em `chat_turns` (schema v27; legado `NULL` = proveniência desconhecida), export aditivo; a migração 26→27 é aditiva e testada. Mantém `dayPreferencesJson` (v26, ADR 0082), a proveniência do calor (v25, ADR 0080), o forecast/opt-in do clima e a distinção entre persistido e derivado.
 
 ## 1. Convenções
 
@@ -56,8 +56,8 @@ erDiagram
 | `avatarPath` | String? | cópia local em `filesDir/profile` |
 | `birthDate` | LocalDate | idade derivada |
 | `sex` | enum | `FEMALE`, `MALE`, `OTHER`, `UNSPECIFIED` |
-| `heightCm` | Double? | |
-| `weightKg` | Double? | atual; histórico em `BodyMeasurement` |
+| `heightCm` | Double? | opcional, apenas descritivo; não entra em prescrição/calibração (ADR 0090) |
+| `weightKg` | Double? | atual, opcional e apenas descritivo; não entra em prescrição/calibração (ADR 0090). Histórico em `BodyMeasurement` é **planejado** — a tabela não existe |
 | `restingHr` | Int? | informado ou derivado |
 | `maxHrObserved` | Int? | **observado**, nunca 220-idade |
 | `lthr` | Int? | limiar de FC |
@@ -437,9 +437,9 @@ P2-07a.
 | `OxygenSaturationRecord` | `DailyMetrics.spo2Avg` | Implementado |
 | `ExerciseSessionRecord` | `Activity` (se não houver arquivo melhor) | **Planejado** (FR-007, ciclo 2) |
 | `StepsRecord` | `DailyMetrics.steps` | Planejado (campo não existe no schema) |
-| `WeightRecord` | `BodyMeasurement` | Planejado (tabela não existe) |
+| `WeightRecord` | `BodyMeasurement` | **Planejado** — tabela não existe; sem implementação (condicional a decisão de produto/ADR em T-41 e T-45, com consentimento e migração testada) |
 
-Regras: ler apenas o intervalo desde `lastSync`; deduplicar por `metadata.id`/`dataOrigin` para diagnóstico. Se o mesmo dia vier de CSV e Health Connect, os campos são mesclados: Health Connect tem precedência sobre CSV e o CSV só preenche lacunas (`ADR-0016`). `ExerciseSession` e as tabelas de passos/peso **não** existem hoje.
+Regras: ler apenas o intervalo desde `lastSync`; deduplicar por `metadata.id`/`dataOrigin` para diagnóstico. Se o mesmo dia vier de CSV e Health Connect, os campos são mesclados: Health Connect tem precedência sobre CSV e o CSV só preenche lacunas (`ADR-0016`). `ExerciseSession` e as tabelas de passos/peso **não** existem hoje; `BodyMeasurement`/`WeightRecord`/`BodyFatRecord` são apenas planejados, e o peso/altura atuais do perfil são descritivos (não há histórico nem uso em decisão de treino — ADR 0090).
 
 ## 7. Migrações
 

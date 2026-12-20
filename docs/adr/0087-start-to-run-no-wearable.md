@@ -7,6 +7,8 @@
 **Origem:** `docs/ANALISE_INICIANTE_SEM_VESTIVEL.md` v1.1 (reconciliada) + auditoria + re-auditoria (`docs/archive/REAUDITORIA_AUDITORIA_ANALISE_INICIANTE_SEM_VESTIVEL.md`).
 
 > **Nota (19/12/2026, T-28/F-05):** o schema v29 foi consumido pela limpeza de sono legado (`MIGRATION_28_29`, `daily_metrics.sleepDurationMin` fora de 180–840 min → `NULL`); a Fase B usará o próximo schema livre (v30). A decisão de Fase A/B e o restante deste ADR não mudam.
+>
+> **Nota (20/12/2026, T-36/ADR 0090):** a ponte pós-Começo 25→30→35→40→45 e a limpeza de `R-PLAN-14` são faseamento deliberado desta Fase A (não bug). O ADR 0090 fixa a dose inicial sem peso, a ponte derivada de `graduatedOn` (T-38) e remove `R-PLAN-14` do `ExplanationCatalog` ativo enquanto não houver emissor, mantendo-a documentada como Fase B; `R-START-02` segue especificada em T-39/T-40. O ADR 0087 permanece vigente, inclusive M-11 ("IMC não é gate"), até decisão explícita em T-41.
 
 ---
 

@@ -1,6 +1,7 @@
 # SPORTS_SCIENCE.md — MeuCoach
 
-**Versão:** 1.44 · **Data:** 19/12/2026 · **Modelo:** `engine 1.0.0` · **Evidências:** `evidence 1.2.1`
+**Versão:** 1.45 · **Data:** 20/12/2026 · **Modelo:** `engine 1.0.0` · **Evidências:** `evidence 1.2.1`
+> Revisão 1.45 (20/12/2026, T-36/ADR 0090): documentação alinhada ao estado atual — §4.1 nota que altura/peso são opcionais/descritivos e não entram na prescrição; §9.4 mantém "IMC não é gate" (ADR 0087/M-11, vigente até T-41) e retira a promessa de cross-training de baixo impacto e progressão conservadora por IMC como regra ativa (não implementadas; planejamento em T-41/T-42); §13/§14 registram `R-START-02` ainda não implementada (T-39/T-40) e `R-PLAN-14` como Fase B sem emissor ativo (removida do catálogo na T-38); a ponte pós-Começo é faseamento deliberado do ADR 0087 (implementação em T-38). Sem mudança de regra ativa, motor (`weekly-plan-v17`), schema ou código.
 > Revisão 1.44 (19/12/2026, T-29/F-06): contrato de `stages` do Health Connect 1.1.0 confirmado no AAR local (`SleepSessionRecord.stages` com 8 tipos, incluindo `AWAKE`, `AWAKE_IN_BED` e `OUT_OF_BED`; escrita opcional, estágios dentro de `start..end` e sem sobreposição). A semântica do provedor em uso não é observável no backup (só agregado diário), então o adaptador mantém o intervalo completo `start..end` e não subtrai estágios; a limitação (possível superestimação se houver sessão ampla de tempo na cama) fica documentada em `R-DATA-02`/§9.3/§15, ADR 0049 §13 e `DATA_MODEL` §6, travada por teste de regressão com estágio `AWAKE` fake. Sem mudança de regra, motor, schema ou dados.
 > Revisão 1.43 (19/12/2026, T-35/F-11/N-01): perfil em sincronia com dados observados — importação/Health Connect nunca gravam o perfil sozinhos; pico de FC acima da FC máxima do perfil e FC de repouso divergente da média de 7 dias geram oferta com confirmação explícita na tela de perfil (`R-PROFILE-01`); edição manual de LTHR/ritmo divergente da estimativa Tier B pede confirmação e grava `vdotSource = MANUAL` + data, derivando o VDOT do ritmo a 88% quando presente (`R-CAL-05`); `MANUAL` não gera previsão de prova nem libera cold-start. Sem schema, migração ou bump de motores (`weekly-plan-v17`/`daily-prescription-v12`); ADR 0089.
 > Revisão 1.42 (19/12/2026, T-34/F-09): copy honesta no piso do fácil — quando prontidão âmbar ou sono curto pedem redução, mas a sessão fácil planejada já está no piso de 20 min, o dia fica `KEEP` com o motivo (prontidão/sono) e a copy nomeia o piso ("já está no piso de 20 min, então a duração não diminui"); nunca persiste `REDUCE` sem redução efetiva. Piso de 20 min, fatores de redução, schema e goldens intactos; sem bump de motor (`daily-prescription-v12`); `R-READY-03`/`R-PRESC-02` esclarecidas no §14.
@@ -82,13 +83,13 @@ Toda recomendação é uma **hipótese informada por dados**, não uma ordem. O 
 
 Cada regra declara `strength` (`STRONG`, `MODERATE`, `LIMITED`) e as evidências que a sustentam. Regras com evidência LIMITED não podem gerar aumento de carga; só manutenção ou redução.
 
-**Exceção escopada da fase Começo (ADR 0087).** `R-START-01` e `R-PLAN-14` são `LIMITED` e abrem uma exceção explícita e restrita a esta política: iniciantes em fase Começo podem aumentar **duração easy** até o teto de 35 min por sessão, sob os gates de adesão (≥2/3 para repetir/avançar), RPE ≤6/talk test e ausência de dor. A exceção **nunca** libera qualidade, longão, strides ou introdução de fartlek; não se aplica a nenhuma outra regra `LIMITED` e não transfere força a `R-PLAN-01`/`R-LOAD-04`. A escada avança **só por adesão** (sessões concluídas), nunca por minutos de volume ou duração elapsed de arquivo importado.
+**Exceção escopada da fase Começo (ADR 0087).** `R-START-01` e `R-PLAN-14` são `LIMITED` e abrem uma exceção explícita e restrita a esta política: iniciantes em fase Começo podem aumentar **duração easy** até o teto de 35 min por sessão, sob os gates de adesão (≥2/3 para repetir/avançar), RPE ≤6/talk test e ausência de dor. A exceção **nunca** libera qualidade, longão, strides ou introdução de fartlek; não se aplica a nenhuma outra regra `LIMITED` e não transfere força a `R-PLAN-01`/`R-LOAD-04`. A escada avança **só por adesão** (sessões concluídas), nunca por minutos de volume ou duração elapsed de arquivo importado. O `R-PLAN-14` (progressão por tempo) está previsto para a Fase B e não tem emissor no código em 20/12/2026 (ADR 0090); a exceção descreve o escopo planejado para ele, enquanto `R-START-01` permanece ativa na escada.
 
 ## 4. Perfil e calibração
 
 ### 4.1 Dados de entrada
 
-- Idade, sexo biológico, altura, peso.
+- Idade, sexo biológico, altura e peso (altura/peso são opcionais e descritivos hoje; não entram na prescrição, na calibração nem em zonas/carga — §9.4/ADR 0090).
 - FC de repouso (medida ou média de 7 dias); o perfil pode ser conferido a partir da média recente, só com confirmação (§4.5).
 - FC máxima **observada** (nunca 220 − idade); pico importado acima do perfil gera oferta, nunca atualização silenciosa (§4.5).
 - LTHR e pace de limiar (se conhecidos; ambos podem ser informados manualmente no perfil, com confirmação e proveniência próprias, §4.5).
@@ -408,7 +409,8 @@ Fora disso o alvo é **mantido**; uma semana fraca nunca reduz o plano por conta
 própria (a prescrição do dia já reduz a dose quando necessário). A disponibilidade
 continua sendo teto rígido: se o alvo não couber na agenda, vale o que cabe, e
 quando os mínimos por sessão não couberem a semana usa menos dias. Sem histórico,
-o volume vem da disponibilidade, com aviso explícito.
+o volume vem da disponibilidade, com aviso explícito (o teto inicial por experiência
+do ADR 0090 entra na T-37; ainda não está no código em 20/12/2026).
 
 **Deload:** a cada 4ª semana de carga demonstrada em `recentWeeks` reais
 (3 semanas com ao menos 1 conclusão forte + descarga), reduzir o volume em
@@ -465,6 +467,7 @@ No iniciante, a micro-dose de taper é **1 strides `EASY` ≤25 min**, com estru
   corte, o piso vence e a copy nomeia a exceção.
 - Z2, com opção de acelerar os últimos 10–20 min em Z3 no build.
 - Não fazer longão no dia seguinte a qualidade.
+- **Ponte pós-Começo (ADR 0087 §2.2/ADR 0090):** após a formatura, o longão sobe +5 min/semana por 4 semanas (30→35→40→45, partindo dos 25 min contínuos da semana 12), derivado de `graduatedOn` persistido, antes de voltar ao +10 min/semana; é faseamento deliberado do ADR 0087 e ainda não está implementado no gerador em 20/12/2026 (T-38, não bug).
 
 ### 8.6 Taper
 
@@ -647,10 +650,9 @@ o critério de longão real de 60/90 min da graduação.
 
 ### 9.4 Peso e impacto
 
-- O app não prescreve emagrecimento nem dieta.
-- Com IMC elevado, progressão de volume conservadora e incentivo a cross-training de baixo impacto (caminhada inclinada, esteira, bicicleta) — sem julgamento.
-- **Decisão do ADR 0087:** o IMC não é gate. A conduta usa dor, tolerância e a fase Começo; a copy educativa vale para qualquer IMC e não libera nem bloqueia treino.
-- Força é rotina do usuário; o app não interfere.
+- O app não prescreve emagrecimento nem dieta; força é rotina do usuário e o app não interfere.
+- **Estado atual (20/12/2026, ADR 0090):** peso, altura, IMC e BSA não entram em nenhuma decisão de treino (`core/domain/src/main` não lê esses campos). O app **não implementa** sessão/modalidade/copy de cross-training ou baixo impacto (caminhada inclinada, esteira, bicicleta) nem progressão de volume diferenciada por IMC; o incentivo a cross-training de baixo impacto e a progressão conservadora por IMC **não são regra ativa** e ficam como planejamento futuro condicionado a decisão de produto/ADR (T-41; baixo impacto em T-42), com regra e evidência próprias quando existirem, sem julgamento.
+- **Decisão do ADR 0087 (vigente, M-11):** o IMC não é gate. A conduta usa dor, tolerância e a fase Começo; a copy educativa vale para qualquer IMC e não libera nem bloqueia treino. Qualquer diferenciação por massa corporal exige decisão explícita em T-41 (ADR/emenda, fingerprint/hash e revisão antiestigma); até lá o ADR 0087 permanece vigente.
 
 ## 10. Explicabilidade
 
@@ -711,7 +713,7 @@ A UI mostra um resumo no card e o detalhe em "Por que este treino?". O bottom sh
 | ID | Referência | Força | Usado em |
 |---|---|---|---|
 | `EV-DANIELS-2014` | Daniels, J. *Daniels' Running Formula* (3rd ed.). Human Kinetics, 2014. | D | VDOT, paces E/M/T/I/R |
-| `EV-ACSM-2018` | American College of Sports Medicine. *ACSM's Guidelines for Exercise Testing and Prescription* (10th ed.). Wolters Kluwer, 2018. | A | Fase Começo: 3–5 dias/semana, 20–60 min moderados, progressão inicial de +5–10 min/sessão a cada 1–2 semanas; "start low and go slow" (`R-START-01`, `R-PLAN-14`) |
+| `EV-ACSM-2018` | American College of Sports Medicine. *ACSM's Guidelines for Exercise Testing and Prescription* (10th ed.). Wolters Kluwer, 2018. | A | Fase Começo: 3–5 dias/semana, 20–60 min moderados, progressão inicial de +5–10 min/sessão a cada 1–2 semanas; "start low and go slow" (`R-START-01`; `R-PLAN-14` prevista para a Fase B, sem emissor ativo — ADR 0090) |
 | `EV-RELPH-2023` | Relph, N. et al. “Couch-to-5k or Couch to Ouch to Couch!?” Who Takes Part in Beginner Runner Programmes in the UK and Is Non-Completion Linked to Musculoskeletal Injury? *Int J Environ Res Public Health* 20(17):6682, 2023. doi:10.3390/ijerph20176682 | C | Flexibilidade/repetição e educação de lesão na escada do Começo (`R-START-01`, `R-PER-02`); coorte observacional, 64,5% de desistência e 19% de lesão no programa modificado |
 | `EV-OOMS-2013` | Ooms, L. et al. Effectiveness of Start to Run, a 6-week training program for novice runners, on increasing health-enhancing physical activity: a controlled study. *BMC Public Health* 13:697, 2013. doi:10.1186/1471-2458-13-697 | C | Estudo controlado de caminhada-corrida como formato viável e aderente no Começo (`R-START-01`) |
 | `EV-BOK-2022` | Bok, D., Rakovac, M., Foster, C. An Examination and Critique of Subjective Methods to Determine Exercise Intensity: The Talk Test, Feeling Scale, and Rating of Perceived Exertion. *Sports Med* 52(9):2085–2109, 2022. doi:10.1007/s40279-022-01690-3 | B | Talk test como âncora primária do esforço conversável (`R-START-03`) |
@@ -755,6 +757,8 @@ A UI mostra um resumo no card e o detalhe em "Por que este treino?". O bottom sh
 
 `EV-MANTZIOS-2022` e `EV-ACSM-2023` entram no catálogo para a P2-07 (ADR 0079). O motor só passa a citar `EV-MANTZIOS-2022` na P2-07b; a P2-07a não muda `evidenceIds` nem `ExplanationCatalog`.
 
+**Estado de implementação (20/12/2026, T-36/ADR 0090):** `R-START-02` usa consenso clínico/§9.2 (sem `EV-*` próprio) e **ainda não está implementada** no motor/`ExplanationCatalog`; especificação em T-39/T-40 (ADR 0091). `R-PLAN-14` está prevista para a **Fase B**, sem emissor ativo; será removida do `ExplanationCatalog` ativo na T-38 até existir emissor com RPE/talk test/ausência de dor reconciliados (T-39/T-40). Nenhuma evidência nova foi adicionada a este registro na T-36.
+
 ## 14. Catálogo de regras
 
 | ID | Regra | Evidências | Força |
@@ -763,14 +767,14 @@ A UI mostra um resumo no card e o detalhe em "Por que este treino?". O bottom sh
 | `R-CAL-02` | Sem prova, ≥ 3 treinos com FC+pace permitem Tier B; senão Tier C. Tier B estima pace de limiar pelo melhor esforço sustentado de 20–35 min (VDOT derivado a 88%; LTHR só na janela 25–35 min), com confiança média e confirmação explícita. Só esforços com modalidade **OUTDOOR** contam: esteira e `UNKNOWN` ficam fora da calibração de pace de rua e da LTHR estimada na v1 (`R-MOD-01`); a tela informa quantos esforços foram excluídos por modalidade. Esforços ligados a sessão planejada estruturada (`QUALITY`/`LONG`, `planned_sessions.activityId`) também ficam fora do candidato sustentado e são contados na tela; pré-preenchimento de corrida ligada a `QUALITY`/`LONG` é sinalizado e exige a confirmação explícita de TT contínuo (T-27/F-03). Sem candidato elegível, Tier B segue sem números. LTHR informado manualmente no perfil permanece | DANIELS, FRIEL; ADR 0085 (`R-MOD-01`); ADR 0035 §9 | LIMITED |
 | `R-CAL-03` | Nunca estimar FC máxima por 220−idade | FRIEL, BUCHHEIT | STRONG |
 | `R-START-01` | Fase Começo: 3×/semana, 15–35 min, caminhada-corrida, esforço conversável; sem qualidade/longão/strides; 10–12 semanas (+ semana 0 opcional fora da conta); repete se <2/3; avança só por adesão, nunca por volume/elapsed | ACSM-2018, RELPH-2023, OOMS-2013, BOK-2022; ADR 0087 (exceção escopada ao §3) | LIMITED — exceção explícita só para duração easy |
-| `R-START-02` | Dor ≥3/10, alteração da passada ou piora no dia seguinte: parar/reduzir; não correr por cima | Consenso; `R-SAFE-01`/§9.2 | STRONG (segurança) |
+| `R-START-02` | Dor ≥3/10, alteração da passada ou piora no dia seguinte: parar/reduzir; não correr por cima. **Ainda não implementada no motor/`ExplanationCatalog` em 20/12/2026**; especificação e reconciliação M-7 em T-39/T-40 (ADR 0091) | Consenso; `R-SAFE-01`/§9.2 | STRONG (segurança) — pendente de implementação (T-39/T-40) |
 | `R-START-03` | Fácil = “consigo conversar em frases completas”; se não, caminhar/desacelerar; RPE é secundário | BOK-2022 | MODERATE |
 | `R-START-04` | Formatura após 25 min contínuos conversáveis, sem dor, ou 12 semanas; calibração/TT só depois | ACSM-2018, BOK-2022; ADR 0087 | LIMITED |
 | `R-CAL-04` | Sem TT de 30 min antes da formatura do Começo; sem FC/pace, RPE/tempo continuam válidos | ACSM-2018, BOK-2022; ADR 0087 | LIMITED |
 | `R-CAL-05` | Edição manual de LTHR/ritmo no perfil diverge da estimativa Tier B calculada por ≥ 5 bpm ou ≥ 10 s/km → confirmação explícita antes de salvar; salvar edição manual grava `vdotSource = MANUAL` + data local e limpa a referência Tier A; com ritmo presente, VDOT deriva da equação a 88%. `MANUAL` não gera previsão de prova nem conta como calibração Tier A/B/cold-start | DANIELS, FRIEL; ADR 0036 §11; ADR 0089 | LIMITED — tolerâncias e proveniência são convenção de produto |
 | `R-PROFILE-01` | Ofertas de sincronia do perfil nunca gravam sozinhas: pico de FC em atividade importada acima de `maxHeartRateObserved` do perfil e média de FC de repouso dos últimos 7 dias (≥ 3 dias válidos) divergente ≥ 3 bpm do perfil geram proposta na tela de perfil; só confirmação explícita atualiza. Importação e Health Connect não alteram o perfil | `R-DATA-01`; FRIEL, BUCHHEIT; ADR 0089 | LIMITED — limiares de ruído são convenção de produto |
 | `R-RACE-05` | Prova durante o Começo é meta de conclusão, sem previsão de tempo/pace e sem taper agressivo; criar prova é só data-alvo sem macro, e macro/taper/recuperação passam a valer na transição Começo→macro ao graduar | ADR 0087; convenção de produto | LIMITED |
-| `R-PLAN-14` | Progressão por tempo no Começo/pós-Começo imediato: +6%, teto +10 min/semana, ≥80% adesão, RPE ≤6/talk test, sem dor; nunca libera qualidade; sem `objectiveDataState` como pré-requisito | ACSM-2018, BOK-2022; ADR 0087 (mesma exceção escopada) | LIMITED |
+| `R-PLAN-14` | **Fase B — não implementada/sem emissor ativo** (removida do `ExplanationCatalog` ativo na T-38; ADR 0090). Progressão por tempo no Começo/pós-Começo imediato: +6%, teto +10 min/semana, ≥80% adesão, RPE ≤6/talk test, sem dor; nunca libera qualidade; sem `objectiveDataState` como pré-requisito | ACSM-2018, BOK-2022; ADR 0087 (mesma exceção escopada); ADR 0090 | LIMITED — Fase B, pendente de T-39/T-40 |
 | `R-ZONE-01 v2` | Zonas de FC por LTHR; paces por VDOT (faixas calculadas como multiplicadores fixos sobre o pace de limiar — aproximação de Daniels, §5.2); no fácil/longo, FC/RPE é principal e pace é referência; na qualidade, pace do bloco é principal e FC é guarda-corpo | FRIEL, DANIELS | STRONG |
 | `R-ZONE-02` | Distribuição medida em 3 zonas; alvo ~80/20 por tempo | SEILER | MODERATE |
 | `R-ACT-01` | Comparar metades: ritmo constante/negative split é positivo; queda > 3% é sinal de fadiga | ABBISS, DANIELS | MODERATE |
@@ -787,7 +791,7 @@ A UI mostra um resumo no card e o detalhe em "Por que este treino?". O bottom sh
 | `R-READY-06` | Sem check-in subjetivo, o treino forte não é liberado (verde parcial não basta); 3/3/3/3 não é default; check-in tardio antes do `DONE` pode restaurar a qualidade planejada em nova versão (golden `G-READY-05`) | SAW, BUCHHEIT | LIMITED — convenção de produto |
 | `R-PLAN-01 v2` | Volume semanal cresce no máximo 6% (faixa 5–8%) sobre o maior volume real forte (`strongMinutes`, planejado ou extra) nas últimas 4 semanas, e só com a semana anterior ≥ 80% de adesão planejada, prontidão verde, carga objetiva conhecida + monotonia <2,0 + strain sem spike confiável + ACWR confiável em 0,8–1,3; ACWR em calibração ou fora de faixa apenas mantém. A disponibilidade é o teto. Semana fraca mantém, não reduz. O plano declara o crédito do extra (`G-VOL-02`); `LEGACY_UNVERIFIED` sem atividade não entra na base | SEILER, GABBETT, FOSTER; ADR 0038; ADR 0046; ADR 0050; `R-LOAD-03` v3 | MODERATE |
 | `R-PLAN-02 v2` | Máx. 2 qualidades/semana; nunca consecutivas; nunca no dia seguinte a um longão, inclusive o longão de domingo da semana anterior; sem dia seguro, a qualidade é omitida com copy | SEILER, DANIELS; ADR 0068 | MODERATE (adjacência entre semanas: LIMITED — convenção de produto) |
-| `R-PLAN-03 v3` | Longão é a sessão mais longa; piso 45/60 (30 em deload/taper), alvo 25–30% sem virar teto, disponibilidade como teto rígido; iniciante sobe no máximo +10 min/semana sobre o último longão normal real/planejado; após a formatura do Começo, a ponte sobe +5 min/semana por 4 semanas (25→30→35→40→45) antes de voltar ao +10; abaixo do piso, “Corrida mais longa” e ajuste de agenda | PFITZINGER, DANIELS; ADR 0045/0067/0087 | MODERATE (piso/rampa: LIMITED — convenção de produto) |
+| `R-PLAN-03 v3` | Longão é a sessão mais longa; piso 45/60 (30 em deload/taper), alvo 25–30% sem virar teto, disponibilidade como teto rígido; iniciante sobe no máximo +10 min/semana sobre o último longão normal real/planejado; após a formatura do Começo, a ponte sobe +5 min/semana por 4 semanas (25→30→35→40→45) antes de voltar ao +10 — **ponte ainda não implementada no gerador em 20/12/2026; faseamento deliberado do ADR 0087, implementação em T-38/ADR 0090 (não é bug)**; abaixo do piso, “Corrida mais longa” e ajuste de agenda | PFITZINGER, DANIELS; ADR 0045/0067/0087/0090 | MODERATE (piso/rampa: LIMITED — convenção de produto) |
 | `R-PLAN-04` | Deload a cada 4ª semana (−20 a −30%) | ISSURIN | MODERATE |
 | `R-PLAN-04 v2` | Deload a cada 4ª semana de carga demonstrada, derivado de `recentWeeks` reais; taper/recuperação prevalecem | ISSURIN; ADR 0041 | MODERATE |
 | `R-PLAN-05 v2` | Taper 2 semanas (5k–meia) / 3 (maratona), volume −45–55% sobre a média das 3 semanas completas pré-taper, com fallback nomeado para a maior semana forte recente e sem percentual inventado sem histórico; quando os pisos excedem o alvo semanal, descarta dias opcionais de volume (`EASY` sem estrutura/`LONG`) até caber no alvo ou restar 1 estímulo, declarando semana mínima só se o piso do estímulo exceder o alvo; intensidade mantida em 1 micro-dose ≤25 min como última sessão intensa, preferencialmente 7–10 dias (5k/10k) ou 10–14 dias (meia/maratona) antes, nunca nas 48 h finais, com fallback nomeado em copy se a janela preferencial não tiver dia seguro; sem `LONG` na semana civil da prova nem dentro do corte; na véspera só shakeout `EASY` de até 20 min sem estrutura/qualidade, ativação 24–48 h proibida; no iniciante, 1 strides `EASY` ≤25 min, sem `QUALITY`, ou omissão honesta se a agenda não couber; qualidade fora do corte encurtada com piso 25 min | BOSQUET, MUJIKA; ADR 0066/0069/0088 | STRONG (baseline/fallback, janela e strides do iniciante: LIMITED — convenção de produto) |
