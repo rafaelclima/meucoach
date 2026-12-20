@@ -98,6 +98,7 @@ class UserDataRepositoryTest {
         assertThat(export.getJSONObject("profile").getJSONObject("goal").getString("type"))
             .isEqualTo("GENERAL_FITNESS")
         assertThat(export.getJSONObject("profile").isNull("dayPreferences")).isTrue()
+        assertThat(export.getJSONObject("profile").isNull("recentRunningProblem")).isTrue()
         assertThat(export.getJSONArray("checkIns").getJSONObject(0).getInt("sleepQuality")).isEqualTo(4)
         assertThat(export.getJSONArray("checkIns").getJSONObject(0).isNull("painLevel0to10")).isTrue()
         assertThat(export.getJSONArray("checkIns").getJSONObject(0).isNull("gaitAltered")).isTrue()
@@ -361,6 +362,7 @@ class UserDataRepositoryTest {
                     longRunDay = java.time.DayOfWeek.MONDAY,
                     qualityDays = setOf(java.time.DayOfWeek.WEDNESDAY),
                 ),
+                recentRunningProblem = true,
             ),
         )
 
@@ -369,6 +371,7 @@ class UserDataRepositoryTest {
 
         assertThat(prefs.getString("longRunDay")).isEqualTo("MONDAY")
         assertThat(prefs.getJSONArray("qualityDays").getString(0)).isEqualTo("WEDNESDAY")
+        assertThat(exported.getBoolean("recentRunningProblem")).isTrue()
     }
 
     @Test

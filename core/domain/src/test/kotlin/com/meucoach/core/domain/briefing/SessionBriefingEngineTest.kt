@@ -247,6 +247,46 @@ class SessionBriefingEngineTest {
     }
 
     @Test
+    fun `hot briefing if-hard names the generic heat measures without new numbers`() {
+        val targets = PrescriptionTargets(
+            pace = PaceTarget(Pace.of(7, 40), Pace.of(8, 20)),
+            heartRate = HeartRateTarget(minBpm = 146, maxBpm = 161),
+            zone = "Z2",
+            primary = TargetKind.HEART_RATE,
+        )
+        val prescription = prescription(targets = targets)
+            .copy(ruleIds = listOf("R-PRESC-01", "R-ZONE-01", "R-PLAN-07"))
+
+        val briefing = engine.brief(prescription, SessionStatus.PLANNED)!!
+
+        assertThat(briefing.ifHard).contains(
+            "prefira sombra ou o início do dia e beba água",
+            "Reduza o esforço",
+            "procurar avaliação",
+        )
+        assertThat(briefing.targets).isEqualTo(targets)
+        assertThat(briefing.durationMin).isEqualTo(prescription.prescribedDurationMin)
+    }
+
+    @Test
+    fun `non-hot and hot rest briefings keep the generic if-hard`() {
+        val neutral = engine.brief(prescription(), SessionStatus.PLANNED)!!
+        assertThat(neutral.ifHard).doesNotContain("sombra", "beba água")
+
+        val hotRest = prescription(
+            type = WorkoutType.REST,
+            title = "Descanso",
+            durationMin = null,
+            targets = PrescriptionTargets(primary = TargetKind.RPE),
+            adjustment = PrescriptionAdjustment.REST,
+        ).copy(ruleIds = listOf("R-PRESC-01", "R-PLAN-07"))
+        val restBriefing = engine.brief(hotRest, SessionStatus.PLANNED)!!
+
+        assertThat(restBriefing.ifHard).doesNotContain("sombra", "beba água")
+        assertThat(restBriefing.targets.isEmpty).isTrue()
+    }
+
+    @Test
     fun `open ended heart rate keeps the persisted minimum`() {
         val prescription = prescription(
             targets = PrescriptionTargets(

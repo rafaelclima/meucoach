@@ -34,6 +34,7 @@ data class AthleteProfileEntity(
     val longitude: Double?,
     val units: Units,
     val treadmillAccess: Boolean,
+    val recentRunningProblem: Boolean? = null,
     val name: String?,
     val avatarPath: String?,
     val createdAt: Long,

@@ -321,6 +321,7 @@ class WorkoutRecommenderTest {
         assertThat(recommendation.ruleIds).contains("R-PLAN-07")
         assertThat(recommendation.evidenceIds).contains("EV-ELY-2007")
         assertThat(recommendation.rationale).contains("Calor informado", "3% mais lento")
+        assertThat(recommendation.rationale).contains("prefira sombra ou o início do dia e beba água")
     }
 
     @Test
@@ -371,6 +372,7 @@ class WorkoutRecommenderTest {
         )
 
         assertThat(recommendation.pace?.fast).isEqualTo(Pace.fromSecondsPerKm(450))
+        assertThat(recommendation.rationale).doesNotContain("sombra", "beba água")
         assertThat(recommendation.ruleIds).doesNotContain("R-PLAN-07")
         assertThat(recommendation.confidence).isEqualTo(DataConfidence.HIGH)
     }

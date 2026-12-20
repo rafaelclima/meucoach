@@ -43,6 +43,7 @@ internal fun AthleteProfileEntity.toModel(): AthleteProfile = AthleteProfile(
     longitude = longitude,
     units = units,
     treadmillAccess = treadmillAccess,
+    recentRunningProblem = recentRunningProblem,
     name = name,
     avatarPath = avatarPath,
 )
@@ -73,6 +74,7 @@ internal fun AthleteProfile.toEntity(createdAt: Long, updatedAt: Long): AthleteP
     longitude = longitude,
     units = units,
     treadmillAccess = treadmillAccess,
+    recentRunningProblem = recentRunningProblem,
     name = name,
     avatarPath = avatarPath,
     createdAt = createdAt,

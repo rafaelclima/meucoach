@@ -8,6 +8,7 @@ import com.meucoach.core.model.ActivitySource
 import com.meucoach.core.model.AthleteProfile
 import com.meucoach.core.model.DataConfidence
 import com.meucoach.core.model.Experience
+import com.meucoach.core.model.HeatLevel
 import com.meucoach.core.model.Pace
 import com.meucoach.core.model.ReadinessLevel
 import com.meucoach.core.model.Sex
@@ -124,6 +125,33 @@ class LowImpactWalkTest {
     }
 
     @Test
+    fun `accepted walk on a hot day keeps no pace target and names the generic heat measures`() {
+        val hotRun = engine.prescribe(
+            input(planned = planned(WorkoutType.EASY, 45, "Rodagem leve"), heat = HeatLevel.HOT),
+        )
+        val prescription = engine.prescribe(
+            input(
+                planned = planned(WorkoutType.EASY, 45, "Rodagem leve"),
+                lowImpactWalk = true,
+                heat = HeatLevel.HOT,
+            ),
+        )
+
+        assertThat(prescription.prescribedDurationMin).isEqualTo(hotRun.prescribedDurationMin)
+        assertThat(prescription.targets.pace).isNull()
+        assertThat(prescription.targets.heartRate).isNull()
+        assertThat(prescription.targets.distanceKm).isNull()
+        assertThat(prescription.targets.rpe).isEqualTo(3)
+        assertThat(prescription.structure?.lowImpact).isTrue()
+        assertThat(prescription.ruleIds).contains("R-PLAN-07", "R-PLAN-16")
+        assertThat(prescription.rationale).contains(
+            "caminhada de baixo impacto",
+            "sem pace prescrito",
+            "Prefira sombra ou o início do dia e beba água",
+        )
+    }
+
+    @Test
     fun `low impact minutes aggregate by week outside the strong runs`() {
         val reference = VolumeReferenceBuilder.build(
             weekStart = monday,
@@ -147,10 +175,12 @@ class LowImpactWalkTest {
         lowImpactWalk: Boolean = false,
         painLevel0to10: Int? = null,
         sessionStatus: SessionStatus? = null,
+        heat: HeatLevel = HeatLevel.NONE,
     ): DailyPrescriptionInput = DailyPrescriptionInput(
         date = monday,
         profile = profile(),
         readiness = readiness(),
+        heatSignal = HeatSignal.selfReport(heat),
         load = load(),
         plannedSession = planned,
         plannedSessionId = planned?.let { "plan-$monday" },

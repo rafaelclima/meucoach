@@ -259,7 +259,7 @@ Consequências para o plano:
 
 ### T-43 — P1-3: calor — reforço de copy/medida em `HOT` (condicional a T-41)
 
-**Status:** ☐ pendente (condicional) — ramo decidido na T-41 (manter ADR 0087): apenas copy/medida genérica em `HOT`, nenhum contexto de peso/IMC/BSA muda decisão
+**Status:** ☑ concluída em 20/12/2026 — ramo genérico da T-41 (ADR 0087 mantido, M-11 reafirmado): somente copy/medida genérica em `HOT` (sombra/início do dia/água estática do ADR 0029 nomeando o `R-PLAN-07` vigente — pace +3%/RPE, FC/RPE como guia, esteira quando há acesso — na rationale do plano/sem-plano/Começo, no "Se estiver difícil" do briefing quando a prescrição carrega calor e "sem pace prescrito" na caminhada de baixo impacto aceita em dia `HOT`); nenhum número de alvo mudou além do `R-PLAN-07` vigente, sem bump de motor/schema, sem WBGT/percentual novo e sem contexto de peso/IMC/BSA; precedência autorreporte > forecast, override de esteira, pré-preenchimento do check-in e Começo com self-report `HOT` = caminhada intactos; goldens/screenshots sem regeneração (compare do Hoje/briefing conferido: só o drift pré-existente 71→73)
 **Quando:** Após T-41 · **Quem:** Agent · **Depende de:** T-41
 **Origem:** P1-3; R-05; C-20; E-18..E-20.
 
@@ -276,7 +276,7 @@ Consequências para o plano:
 
 ### T-44 — P1-4: histórico de lesão prévia como contexto + copy de baixo peso (R-06)
 
-**Status:** ☐ pendente
+**Status:** ☑ concluída em 20/12/2026 — ADR 0093 aceito explicitamente pelo usuário 0 (pacote integral via ferramenta de decisão) e implementado: campo opcional nullable no perfil `recentRunningProblem` (schema **v32** aditivo `MIGRATION_31_32`, export/reset, pergunta tri-estado no onboarding/editar perfil sem local/data/diagnóstico) usado **só como contexto/copy** na prescrição diária planejada não-descanso (`R-SAFE-04` `LIMITED`, nova `EV-LINDMAN-2025` só pela direção problema prévio — braço IMC nunca usado, M-11; menção à caminhada de baixo impacto só em dia fácil/longo, sem mudar a oferta da T-42); nenhum número/gate/hash/fingerprint mudou (`null`/`false` = comportamento atual, testado), sem bump de motor e sem valor bruto no Coach; baixo peso segue não detectado (sem cálculo de IMC) com só a linha estática descritiva no perfil + §9.4 honesto (`R-SAFE-02/03`); sem-plano/Começo/semanal fora desta fatia (limitação documentada no ADR)
 **Quando:** Após T-40/T-41 · **Quem:** Agent · **Depende de:** T-40, T-41
 **Origem:** P1-4; R-06; E-06; I-06; AGENTS.md regra 7 / R-SAFE-02/03.
 

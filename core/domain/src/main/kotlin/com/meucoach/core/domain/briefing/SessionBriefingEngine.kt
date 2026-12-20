@@ -32,7 +32,7 @@ class SessionBriefingEngine {
             ruleIds = (prescription.ruleIds + STOP_RULE).distinct(),
             evidenceIds = prescription.evidenceIds.distinct(),
             howToRun = howToRun(prescription),
-            ifHard = ifHard(prescription.prescribedType),
+            ifHard = ifHard(prescription),
             structure = prescription.structure,
             steps = prescription.structure?.steps() ?: emptyList(),
         )
@@ -125,13 +125,23 @@ class SessionBriefingEngine {
         "Não há treino hoje. O descanso faz parte do plano; não reponha a sessão de outra forma."
     }
 
-    private fun ifHard(type: WorkoutType): String = if (type == WorkoutType.REST) {
-        "Se você se sentir mal, mantenha o descanso. Dor no peito, tontura ou falta de ar " +
-            "anormal são sinais para procurar avaliação."
-    } else {
-        "Reduza o esforço ou interrompa o treino se ele deixar de ser sustentável. Não troque " +
-            "por outro treino para compensar. Dor no peito, tontura ou falta de ar anormal são " +
-            "sinais para parar e procurar avaliação."
+    private fun ifHard(prescription: DailyPrescription): String {
+        val base = if (prescription.prescribedType == WorkoutType.REST) {
+            "Se você se sentir mal, mantenha o descanso. Dor no peito, tontura ou falta de ar " +
+                "anormal são sinais para procurar avaliação."
+        } else {
+            "Reduza o esforço ou interrompa o treino se ele deixar de ser sustentável. Não troque " +
+                "por outro treino para compensar. Dor no peito, tontura ou falta de ar anormal são " +
+                "sinais para parar e procurar avaliação."
+        }
+        // T-43: generic heat measures only (ADR 0029 static hydration copy, no
+        // numbers); the persisted prescription already carries the HOT fact.
+        val hot = prescription.appliedHeat != null || "R-PLAN-07" in prescription.ruleIds
+        return if (hot && prescription.prescribedType != WorkoutType.REST) {
+            "No calor, prefira sombra ou o início do dia e beba água. $base"
+        } else {
+            base
+        }
     }
 
     companion object {

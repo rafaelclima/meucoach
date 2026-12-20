@@ -93,4 +93,35 @@ class OnboardingFormTest {
 
         assertThat(rebuilt.dayPreferences).isEqualTo(existing.dayPreferences)
     }
+
+    @Test
+    fun `fromProfile and toProfile round-trip the optional recent running problem`() {
+        val today = LocalDate.of(2026, 10, 30)
+        val existing = AthleteProfile(
+            id = "athlete-1",
+            birthDate = LocalDate.of(1988, 1, 1),
+            sex = com.meucoach.core.model.Sex.MALE,
+            timezone = "America/Sao_Paulo",
+            weeklyAvailability = WeeklyAvailability(mapOf(DayOfWeek.MONDAY to 40)),
+            recentRunningProblem = true,
+        )
+
+        val form = OnboardingValidator.fromProfile(existing)
+        assertThat(form.recentRunningProblem).isTrue()
+
+        val rebuilt = OnboardingValidator.toProfile(
+            form.copy(
+                name = "Rafael",
+                birthDate = "01/01/1988",
+                availabilityMinutes = mapOf(DayOfWeek.MONDAY to "40"),
+            ),
+            id = existing.id,
+            existing = existing,
+            today = today,
+        )
+        assertThat(rebuilt.recentRunningProblem).isTrue()
+
+        val unanswered = OnboardingValidator.fromProfile(existing.copy(recentRunningProblem = null))
+        assertThat(unanswered.recentRunningProblem).isNull()
+    }
 }

@@ -39,6 +39,7 @@ class StartToRunPrescriptionTest {
         assertThat(prescription.targets.heartRate).isNull()
         assertThat(prescription.targets.primary).isEqualTo(TargetKind.RPE)
         assertThat(prescription.appliedHeat?.source).isEqualTo(HeatSource.SELF_REPORT)
+        assertThat(prescription.rationale).contains("Prefira sombra ou o início do dia e beba água")
     }
 
     @Test
@@ -90,6 +91,12 @@ class StartToRunPrescriptionTest {
 
         assertThat(prescription.title).isEqualTo("Começo · caminhada (calor)")
         assertThat(prescription.structure?.blocks?.map { it.kind }).containsOnly(BlockKind.WALK)
+        assertThat(prescription.rationale).contains(
+            "Calor informado no check-in: hoje é caminhada",
+            "Prefira sombra ou o início do dia e beba água",
+        )
+        assertThat(prescription.targets.pace).isNull()
+        assertThat(prescription.targets.heartRate).isNull()
     }
 
     @Test

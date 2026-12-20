@@ -398,6 +398,18 @@ private fun ProfileDetails(
                 SummaryRow("Experiência", experienceLabel(profile.experience))
                 profile.heightCm?.let { SummaryRow("Altura", formatMeasure(it, "cm")) }
                 profile.weightKg?.let { SummaryRow("Peso", formatMeasure(it, "kg")) }
+                recentRunningProblemLabel(profile)?.let {
+                    SummaryRow("Problema recente de corrida", it)
+                }
+                Text(
+                    text = "Peso e altura ficam só no perfil: o app não usa peso ou IMC para " +
+                        "prescrever, não celebra perda de peso e não prescreve dieta.",
+                    style = McTextStyles.caption,
+                    color = McTheme.colors.textTertiary,
+                    modifier = Modifier
+                        .padding(top = 10.dp)
+                        .testTag("profile-weight-note"),
+                )
             }
         }
         item { McSectionHeader(title = "Objetivo") }

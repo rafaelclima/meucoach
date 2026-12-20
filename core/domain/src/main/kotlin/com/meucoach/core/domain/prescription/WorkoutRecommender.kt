@@ -266,7 +266,8 @@ class WorkoutRecommender {
             "reduza o ritmo pelo esforço, sem mudar a FC; "
         }
         return " Calor informado: $pace" +
-            "use a FC e o esforço percebido como guia e prefira o início da manhã.$treadmill"
+            "use a FC e o esforço percebido como guia e prefira sombra ou o início do dia " +
+            "e beba água.$treadmill"
     }
 
     private fun PaceTarget.slowerBy(factor: Double): PaceTarget = PaceTarget(

@@ -63,6 +63,10 @@ object ExplanationCatalog {
             "FC alta com ritmo estável sugere fadiga ou calor",
         ),
         "R-SAFE-01" to RuleExplanation("R-SAFE-01", "Sinal de alerta interrompe o treino"),
+        "R-SAFE-04" to RuleExplanation(
+            "R-SAFE-04",
+            "Problema recente relatado pede cautela hoje, sem bloquear o treino",
+        ),
         "R-PLAN-01" to RuleExplanation(
             "R-PLAN-01",
             "O volume cresce no máximo 6%, e só depois de uma semana cumprida com todas as travas liberadas",
@@ -316,6 +320,11 @@ object ExplanationCatalog {
             "EV-INJURY-2015",
             "Lesões em quem está começando a correr",
             "Videbæk et al., Sports Med 2015",
+        ),
+        "EV-LINDMAN-2025" to EvidenceExplanation(
+            "EV-LINDMAN-2025",
+            "Problema prévio de corrida e nova lesão",
+            "Lindman et al., Eur J Sport Sci, 2025",
         ),
     )
 

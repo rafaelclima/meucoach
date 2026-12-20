@@ -251,6 +251,7 @@ private fun AthleteProfileEntity.toJson(): JSONObject = JSONObject().apply {
     putNullable("longitude", longitude)
     put("units", units.name)
     put("treadmillAccess", treadmillAccess)
+    putNullable("recentRunningProblem", recentRunningProblem)
     put("createdAt", Instant.ofEpochMilli(createdAt).toString())
     put("updatedAt", Instant.ofEpochMilli(updatedAt).toString())
 }

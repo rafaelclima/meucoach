@@ -945,6 +945,39 @@ class DailyPrescriptionEngineTest {
     }
 
     @Test
+    fun `hot rationale names the generic measures while numeric targets keep the current rule`() {
+        val session = easySession(durationMin = 40)
+        val neutral = engine.prescribe(
+            input(
+                planned = session,
+                readiness = readiness(ReadinessLevel.GREEN),
+                load = load(acwr = 1.0),
+            ),
+        )
+        val hot = engine.prescribe(
+            input(
+                planned = session,
+                readiness = readiness(ReadinessLevel.GREEN),
+                load = load(acwr = 1.0),
+                heat = HeatLevel.HOT,
+            ),
+        )
+
+        // T-43: copy-only reinforcement — the only numeric change is the
+        // existing R-PLAN-07 pace factor (and its derived distance).
+        assertThat(hot.prescribedDurationMin).isEqualTo(neutral.prescribedDurationMin)
+        assertThat(hot.targets.heartRate).isEqualTo(neutral.targets.heartRate)
+        assertThat(hot.targets.zone).isEqualTo(neutral.targets.zone)
+        assertThat(hot.targets.distanceKm).isLessThanOrEqualTo(neutral.targets.distanceKm ?: 0.0)
+        assertThat(hot.rationale).contains(
+            "3% mais lento",
+            "use a FC como guia",
+            "Prefira sombra ou o início do dia e beba água",
+        )
+        assertThat(neutral.rationale).doesNotContain("sombra", "beba água")
+    }
+
+    @Test
     fun `forecast heat applies the same adjustment and hash as a self-report`() {
         val session = easySession(durationMin = 40)
         val selfReport = engine.prescribe(

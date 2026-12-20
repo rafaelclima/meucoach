@@ -72,6 +72,12 @@ fun availabilityLabel(profile: AthleteProfile): String {
 
 fun goalLabel(profile: AthleteProfile): String = profile.goal?.type?.let(::goalLabel) ?: "Saúde geral"
 
+fun recentRunningProblemLabel(profile: AthleteProfile): String? = when (profile.recentRunningProblem) {
+    true -> "Relatado nos últimos 3 meses"
+    false -> "Não relatado nos últimos 3 meses"
+    null -> null
+}
+
 fun availabilityDayLabel(day: DayOfWeek): String =
     day.getDisplayName(TextStyle.FULL, PT_BR).replaceFirstChar { it.uppercaseChar() }
 

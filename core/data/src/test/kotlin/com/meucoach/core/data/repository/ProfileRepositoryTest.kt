@@ -108,6 +108,19 @@ class ProfileRepositoryTest {
     }
 
     @Test
+    fun `round-trips the recent running problem as an optional answer`(): Unit = runBlocking {
+        repository.saveProfile(profile().copy(recentRunningProblem = true))
+
+        assertThat(repository.getProfile()?.recentRunningProblem).isTrue()
+        assertThat(database.profileDao().get()?.recentRunningProblem).isTrue()
+
+        repository.saveProfile(profile().copy(recentRunningProblem = false))
+
+        assertThat(repository.getProfile()?.recentRunningProblem).isFalse()
+        assertThat(database.profileDao().get()?.recentRunningProblem).isFalse()
+    }
+
+    @Test
     fun `round-trips the usual training time`(): Unit = runBlocking {
         repository.saveProfile(profile().copy(preferredTrainingTimeMinutes = 240))
 

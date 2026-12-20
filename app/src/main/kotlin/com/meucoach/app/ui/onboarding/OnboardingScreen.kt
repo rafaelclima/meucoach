@@ -57,8 +57,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -842,11 +846,70 @@ private fun routineStep(state: OnboardingUiState, onUpdate: ((OnboardingForm) ->
             ),
         )
     }
+    RecentRunningProblemQuestion(
+        value = form.recentRunningProblem,
+        onSelect = { value -> onUpdate { it.copy(recentRunningProblem = value) } },
+    )
     Text(
         text = "As zonas de treino serão calibradas depois, com um teste ou prova.",
         style = McTextStyles.caption,
         color = McTheme.colors.textTertiary,
     )
+}
+
+@Composable
+private fun RecentRunningProblemQuestion(value: Boolean?, onSelect: (Boolean?) -> Unit) {
+    val colors = McTheme.colors
+    val options = listOf(
+        "Não respondi" to null,
+        "Não" to false,
+        "Sim" to true,
+    )
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = "Nos últimos 3 meses, um problema ou lesão ligado à corrida " +
+                "interrompeu ou reduziu seus treinos?",
+            style = MaterialTheme.typography.titleMedium,
+            color = colors.textPrimary,
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            options.forEach { (label, optionValue) ->
+                val selected = optionValue == value
+                Surface(
+                    onClick = { onSelect(optionValue) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .semantics {
+                            contentDescription = "Problema recente de corrida: ${label.lowercase()}"
+                            this.selected = selected
+                        },
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (selected) colors.accentSoft else colors.surfaceInset,
+                    border = BorderStroke(
+                        1.dp,
+                        if (selected) colors.accent.copy(alpha = 0.5f) else colors.borderSubtle,
+                    ),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = if (selected) colors.accentText else colors.textSecondary,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = "Opcional. Só vira contexto na prescrição do dia; não bloqueia nenhum treino.",
+            style = McTextStyles.caption,
+            color = colors.textTertiary,
+        )
+    }
 }
 
 @Composable

@@ -78,6 +78,26 @@ class ProfileScreenTest {
     }
 
     @Test
+    fun `shows the reported recent problem and the descriptive weight note`() {
+        setContent(
+            state = ProfileUiState(
+                isLoading = false,
+                profile = profile().copy(recentRunningProblem = true),
+                today = LocalDate.of(2026, 11, 6),
+            ),
+            onEdit = {},
+        )
+
+        val list = compose.onNodeWithTag("profile-list")
+        list.performScrollToNode(hasText("Relatado nos últimos 3 meses"))
+        compose.onNodeWithText("Problema recente de corrida").assertIsDisplayed()
+        compose.onNodeWithText("Relatado nos últimos 3 meses").assertIsDisplayed()
+        list.performScrollToNode(hasText("não celebra perda de peso", substring = true))
+        compose.onNodeWithTag("profile-weight-note").assertIsDisplayed()
+        compose.onNodeWithText("não celebra perda de peso", substring = true).assertIsDisplayed()
+    }
+
+    @Test
     fun `opens data management from the data section`() {
         var manageData = false
         compose.setContent {
@@ -444,6 +464,7 @@ class ProfileScreenTest {
 
         val list = compose.onNodeWithTag("profile-list")
         list.performScrollToNode(hasText("Atualizar FC máxima?"))
+        list.performScrollToNode(hasText("Uma corrida registrada teve pico de 186 bpm", substring = true))
         compose.onNodeWithText("Uma corrida registrada teve pico de 186 bpm", substring = true)
             .assertIsDisplayed()
         list.performScrollToNode(hasText("Atualizar para 186 bpm"))
@@ -486,6 +507,9 @@ class ProfileScreenTest {
 
         val list = compose.onNodeWithTag("profile-list")
         list.performScrollToNode(hasText("Atualizar FC de repouso?"))
+        list.performScrollToNode(
+            hasText("Média dos últimos 7 dias: 50 bpm (6 dias).", substring = true),
+        )
         compose.onNodeWithText("Média dos últimos 7 dias: 50 bpm (6 dias).", substring = true)
             .assertIsDisplayed()
         list.performScrollToNode(hasText("Atualizar para 50 bpm"))

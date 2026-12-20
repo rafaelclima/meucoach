@@ -122,6 +122,13 @@ data class AthleteProfile(
     val units: Units = Units.METRIC,
     /** Athlete has access to a treadmill, which is a valid modality in heat (`R-PLAN-08`). */
     val treadmillAccess: Boolean = false,
+    /**
+     * Self-reported running-related problem/injury in the last 3 months that
+     * interrupted or reduced training (ADR 0093/`R-SAFE-04`). `null` means not
+     * answered, never "no problem"; it is daily-prescription context/copy only,
+     * never a gate or a numeric input.
+     */
+    val recentRunningProblem: Boolean? = null,
     val name: String? = null,
     /** Local path of the imported profile photo (app-private storage). */
     val avatarPath: String? = null,

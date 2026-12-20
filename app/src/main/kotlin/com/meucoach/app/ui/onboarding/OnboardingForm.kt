@@ -107,6 +107,8 @@ data class OnboardingForm(
     val city: String = "",
     val preferredTrainingTime: String = "",
     val treadmillAccess: Boolean = false,
+    /** Optional recent running problem (ADR 0093); `null` = not answered. */
+    val recentRunningProblem: Boolean? = null,
     val runAnswer: RunAnswer = RunAnswer.RUNS_20,
     val startToRunOptIn: Boolean = false,
     val triageAnswers: TriageAnswers = TriageAnswers.EMPTY,
@@ -218,6 +220,7 @@ object OnboardingValidator {
             longitude = cityName?.let { selectedCity?.longitude ?: unchangedCoordinates?.longitude },
             units = Units.METRIC,
             treadmillAccess = form.treadmillAccess,
+            recentRunningProblem = form.recentRunningProblem,
         )
     }
 
@@ -249,6 +252,7 @@ object OnboardingValidator {
             city = profile.city ?: "",
             preferredTrainingTime = TimeMask.digits(formatTrainingTime(profile.preferredTrainingTimeMinutes)),
             treadmillAccess = profile.treadmillAccess,
+            recentRunningProblem = profile.recentRunningProblem,
         )
     }
 

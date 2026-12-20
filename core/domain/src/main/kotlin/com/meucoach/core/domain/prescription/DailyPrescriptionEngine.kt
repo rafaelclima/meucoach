@@ -502,7 +502,12 @@ class DailyPrescriptionEngine {
             rationale = prescription.rationale +
                 " Pela sua escolha de hoje: caminhada de baixo impacto, $duration min, " +
                 "em ritmo leve e conversável. Esses minutos não contam como corrida " +
-                "no volume de corrida.",
+                "no volume de corrida." +
+                if (input.heatLevel == HeatLevel.HOT) {
+                    " Caminhada sem pace prescrito: guie pelo esforço conversável."
+                } else {
+                    ""
+                },
             ruleIds = (prescription.ruleIds + LOW_IMPACT_RULE_ID).distinct(),
             evidenceIds = (prescription.evidenceIds + LOW_IMPACT_EVIDENCE_IDS).distinct(),
             structure = structure,
@@ -697,7 +702,8 @@ class DailyPrescriptionEngine {
                 "sem treino forte e sem aumentar a carga. O app não inventa alvos " +
                 "de um treino que não foi planejado." +
                 if (input.heatLevel == HeatLevel.HOT) {
-                    " No calor, use a FC como guia e reduza o ritmo."
+                    " No calor, use a FC como guia, reduza o ritmo e prefira sombra " +
+                        "ou o início do dia; beba água."
                 } else {
                     ""
                 },
@@ -825,7 +831,12 @@ class DailyPrescriptionEngine {
                         "com esforço conversável, em vez de corrida contínua. O app não inventa " +
                         "pace nem FC.",
                 )
-                if (heatWalk) append(" Calor informado no check-in: hoje é caminhada.")
+                if (heatWalk) {
+                    append(
+                        " Calor informado no check-in: hoje é caminhada. " +
+                            "Prefira sombra ou o início do dia e beba água.",
+                    )
+                }
                 if (painReasons.isNotEmpty()) {
                     append(" Motivo: ${painReasons.joinToString("; ")}: hoje é caminhada-corrida reduzida.")
                 }
@@ -917,7 +928,9 @@ class DailyPrescriptionEngine {
         confidence: DataConfidence,
         gate: QualityEligibility? = null,
     ): DailyPrescription {
-        val finalRationale = rationale + heatHint(input, targets, adjustment)
+        val previousProblem = input.profile.recentRunningProblem == true && type != WorkoutType.REST
+        val finalRationale = rationale + heatHint(input, targets, adjustment) +
+            previousProblemHint(type, previousProblem)
         val heatRules = if (input.heatLevel == HeatLevel.HOT) {
             buildList {
                 add("R-PLAN-07")
@@ -939,8 +952,24 @@ class DailyPrescriptionEngine {
             targets = targets,
             adjustment = adjustment,
             rationale = finalRationale,
-            ruleIds = (rules + heatRules + "R-PRESC-03" + targetRules(targets)).distinct(),
-            evidenceIds = (evidence + heatEvidence + targetEvidence(targets)).distinct(),
+            ruleIds = (
+                rules + heatRules +
+                    if (previousProblem) {
+                        listOf("R-SAFE-04")
+                    } else {
+                        emptyList<String>() +
+                            "R-PRESC-03" + targetRules(targets)
+                    }
+                ).distinct(),
+            evidenceIds = (
+                evidence + heatEvidence +
+                    if (previousProblem) {
+                        listOf("EV-LINDMAN-2025")
+                    } else {
+                        emptyList<String>() +
+                            targetEvidence(targets)
+                    }
+                ).distinct(),
             confidence = confidence,
             engineVersion = PrescriptionPolicy.ENGINE_VERSION,
             inputsHash = inputsHash(input),
@@ -1017,7 +1046,24 @@ class DailyPrescriptionEngine {
 
             HeatSource.NONE -> "Calor"
         }
-        return " $origin: $guide e use a FC como guia.$treadmill"
+        return " $origin: $guide e use a FC como guia. " +
+            "Prefira sombra ou o início do dia e beba água.$treadmill"
+    }
+
+    /**
+     * ADR 0093/`R-SAFE-04`: a reported recent running problem is context for
+     * the day only — caution copy, never a gate and never a numeric change.
+     */
+    private fun previousProblemHint(type: WorkoutType, applies: Boolean): String {
+        if (!applies) return ""
+        val walk = if (type == WorkoutType.EASY || type == WorkoutType.LONG) {
+            " Em dia fácil/longo, a caminhada de baixo impacto é uma opção na mesma " +
+                "duração, se você preferir."
+        } else {
+            ""
+        }
+        return " Contexto que você relatou: problema ou lesão de corrida nos últimos " +
+            "3 meses — cautela hoje, sem aumentar além do prescrito.$walk"
     }
 
     private fun confidence(input: DailyPrescriptionInput, loadTrusted: Boolean): DataConfidence {

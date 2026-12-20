@@ -60,6 +60,15 @@ class ProfileLabelsTest {
     }
 
     @Test
+    fun `formats the recent running problem only when answered`() {
+        assertThat(recentRunningProblemLabel(profile())).isNull()
+        assertThat(recentRunningProblemLabel(profile().copy(recentRunningProblem = true)))
+            .isEqualTo("Relatado nos últimos 3 meses")
+        assertThat(recentRunningProblemLabel(profile().copy(recentRunningProblem = false)))
+            .isEqualTo("Não relatado nos últimos 3 meses")
+    }
+
+    @Test
     fun `formats empty day preferences as the app choosing`() {
         assertThat(longRunPreferenceLabel(profile())).isEqualTo("O app escolhe")
         assertThat(qualityPreferenceLabel(profile())).isEqualTo("O app escolhe")
