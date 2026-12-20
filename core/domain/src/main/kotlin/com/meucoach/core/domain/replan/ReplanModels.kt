@@ -320,6 +320,12 @@ data class ReplanInput(
      * and this is `null`, the replanner refuses to overwrite it.
      */
     val startToRunWeek: Int? = null,
+    /**
+     * Start graduation date (ADR 0090/T-38). The derived bridge week rides
+     * the canonical inputs hash; `null` (incl. legacy graduations) means no
+     * bridge.
+     */
+    val graduatedOn: LocalDate? = null,
 ) {
     init {
         require(currentVersion >= 1) { "Current plan version must be >= 1" }

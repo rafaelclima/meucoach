@@ -37,11 +37,12 @@ class WeeklyPlanGeneratorTest {
     }
 
     @Test
-    fun `weekly engine version is weekly-plan-v18`() {
+    fun `weekly engine version is weekly-plan-v19`() {
         // ADR 0087: the Start-path generator joins the same persisted engine
         // version so the standard upgrade path can detect stale weeks.
         // ADR 0090/T-37: the initial-dose ceiling for NO_HISTORY joins v18.
-        assertThat(WeeklyPlanGenerator.ENGINE_VERSION).isEqualTo("weekly-plan-v18")
+        // ADR 0090/T-38: the post-Start bridge joins v19.
+        assertThat(WeeklyPlanGenerator.ENGINE_VERSION).isEqualTo("weekly-plan-v19")
     }
 
     @Test
@@ -294,6 +295,282 @@ class WeeklyPlanGeneratorTest {
         assertThat(plan.ruleIds).contains("R-PLAN-01")
         assertThat(plan.ruleIds).doesNotContain("R-PLAN-15")
         assertThat(plan.rationale).contains("você fez 200 min")
+    }
+
+    @Test
+    fun `post-start bridge sequences the long run thirty to forty-five over four weeks`() {
+        // ADR 0090/T-38: a manual-only graduate (no usable strong reference)
+        // enters the bridge at 30 min and grows +5 min/week; the T-37 initial
+        // ceiling (110) still caps the week inside the 4x60 agenda.
+        val availability = mapOf(
+            DayOfWeek.MONDAY to 60,
+            DayOfWeek.WEDNESDAY to 60,
+            DayOfWeek.FRIDAY to 60,
+            DayOfWeek.SATURDAY to 60,
+        )
+        val longs = (0..3).map { offset ->
+            val weekStart = monday.plusWeeks(offset.toLong())
+            val plan = generator.generate(
+                input(
+                    profile = profile(experience = Experience.BEGINNER, availability = availability),
+                    readiness = readiness(ReadinessLevel.GREEN),
+                    weekStart = weekStart,
+                    today = weekStart,
+                    volumeReferences = emptyList(),
+                    graduatedOn = monday,
+                ),
+            )
+            assertThat(plan.weeklyMinutes).describedAs("week ${offset + 1}").isLessThanOrEqualTo(110)
+            assertThat(plan.rationale).contains("ponte")
+            assertThat(plan.ruleIds).contains("R-PLAN-03", "R-PLAN-15")
+            assertThat(plan.ruleIds).doesNotContain("R-PLAN-14")
+            plan.longRunMinutes
+        }
+
+        assertThat(longs).containsExactly(30, 35, 40, 45)
+    }
+
+    @Test
+    fun `midweek graduation keeps the twenty-five minute base for the remaining days`() {
+        // Graduation on Wednesday: the civil week of the graduation uses the
+        // 25 min base until the Monday anchor; no jump to 45.
+        val wednesday = monday.plusDays(2)
+        val plan = generator.generate(
+            input(
+                profile = profile(
+                    experience = Experience.BEGINNER,
+                    availability = mapOf(
+                        DayOfWeek.MONDAY to 60,
+                        DayOfWeek.WEDNESDAY to 60,
+                        DayOfWeek.FRIDAY to 60,
+                        DayOfWeek.SATURDAY to 60,
+                    ),
+                ),
+                readiness = readiness(ReadinessLevel.GREEN),
+                today = wednesday,
+                volumeReferences = emptyList(),
+                graduatedOn = wednesday,
+            ),
+        )
+
+        assertThat(plan.longRunMinutes).isEqualTo(25)
+        val long = plan.sessions.first { it.type == WorkoutType.LONG }
+        assertThat(long.title).isEqualTo("Corrida mais longa")
+        assertThat(long.rationale).contains("25")
+        assertThat(plan.rationale).contains("ponte")
+    }
+
+    @Test
+    fun `legacy graduation without a date does not apply the bridge`() {
+        // graduated=true with graduatedOn=null (pre-T-38 graduation) never
+        // invents a date: the normal beginner floor and initial ceiling rule.
+        val plan = generator.generate(
+            input(
+                profile = profile(
+                    experience = Experience.BEGINNER,
+                    availability = mapOf(
+                        DayOfWeek.MONDAY to 60,
+                        DayOfWeek.WEDNESDAY to 60,
+                        DayOfWeek.FRIDAY to 60,
+                        DayOfWeek.SATURDAY to 60,
+                    ),
+                ),
+                readiness = readiness(ReadinessLevel.GREEN),
+                volumeReferences = emptyList(),
+                graduatedOn = null,
+            ),
+        )
+
+        assertThat(plan.longRunMinutes).isEqualTo(45)
+        assertThat(plan.weeklyMinutes).isEqualTo(110)
+        assertThat(plan.rationale).doesNotContain("ponte")
+    }
+
+    @Test
+    fun `smaller availability limits the bridge long run with honest copy`() {
+        // Bridge week 2 targets 35 min, but the longest day only holds 30:
+        // the long run stays at the agenda with honest copy naming the target.
+        val plan = generator.generate(
+            input(
+                profile = profile(
+                    experience = Experience.BEGINNER,
+                    availability = mapOf(
+                        DayOfWeek.MONDAY to 30,
+                        DayOfWeek.WEDNESDAY to 30,
+                        DayOfWeek.FRIDAY to 30,
+                        DayOfWeek.SATURDAY to 30,
+                    ),
+                ),
+                readiness = readiness(ReadinessLevel.GREEN),
+                volumeReferences = emptyList(),
+                graduatedOn = monday.minusWeeks(1),
+            ),
+        )
+
+        assertThat(plan.longRunMinutes).isEqualTo(30)
+        val long = plan.sessions.first { it.type == WorkoutType.LONG }
+        assertThat(long.title).isEqualTo("Corrida mais longa")
+        assertThat(long.rationale).contains("35", "agenda")
+        assertThat(long.rationale).doesNotContain("45 min")
+    }
+
+    @Test
+    fun `strong imported history follows the normal reference without the bridge`() {
+        // With a usable strong reference the bridge must not cap the week:
+        // the normal floor/ramp and the demonstrated base rule.
+        val previous = volumeWeek(monday.minusWeeks(1), List(4) { 50 })
+        val plan = generator.generate(
+            input(
+                profile = profile(
+                    experience = Experience.BEGINNER,
+                    availability = mapOf(
+                        DayOfWeek.MONDAY to 60,
+                        DayOfWeek.WEDNESDAY to 60,
+                        DayOfWeek.FRIDAY to 60,
+                        DayOfWeek.SATURDAY to 60,
+                    ),
+                ),
+                readiness = readiness(ReadinessLevel.GREEN),
+                load = load(1.0),
+                previousWeek = previous,
+                recentWeeks = listOf(previous),
+                graduatedOn = monday,
+            ),
+        )
+
+        assertThat(plan.longRunMinutes).isEqualTo(45)
+        assertThat(plan.weeklyMinutes).isGreaterThan(110)
+        assertThat(plan.rationale).doesNotContain("ponte")
+        assertThat(plan.ruleIds).doesNotContain("R-PLAN-14")
+    }
+
+    @Test
+    fun `after bridge week four the normal ten minute ramp returns`() {
+        // Week 5 derives from the last normal long run (the planned bridge
+        // long of 45 min) with the usual +10 ramp, never from the bridge cap.
+        val previousStart = monday.plusWeeks(3)
+        val previous = WeeklyPlan(
+            weekStart = previousStart,
+            sessions = listOf(
+                PlannedSession(
+                    date = previousStart,
+                    type = WorkoutType.EASY,
+                    title = "Fácil",
+                    durationMin = 60,
+                    rationale = "Base.",
+                    ruleIds = listOf("R-ZONE-01"),
+                    evidenceIds = listOf("EV-SEILER-2010"),
+                    status = SessionStatus.DONE,
+                    completionEvidence = CompletionEvidence.ACTIVITY,
+                    activityId = "prev-mon",
+                ),
+                PlannedSession(
+                    date = previousStart.plusDays(2),
+                    type = WorkoutType.EASY,
+                    title = "Fácil",
+                    durationMin = 60,
+                    rationale = "Base.",
+                    ruleIds = listOf("R-ZONE-01"),
+                    evidenceIds = listOf("EV-SEILER-2010"),
+                    status = SessionStatus.DONE,
+                    completionEvidence = CompletionEvidence.ACTIVITY,
+                    activityId = "prev-wed",
+                ),
+                PlannedSession(
+                    date = previousStart.plusDays(4),
+                    type = WorkoutType.EASY,
+                    title = "Fácil",
+                    durationMin = 60,
+                    rationale = "Base.",
+                    ruleIds = listOf("R-ZONE-01"),
+                    evidenceIds = listOf("EV-SEILER-2010"),
+                    status = SessionStatus.DONE,
+                    completionEvidence = CompletionEvidence.ACTIVITY,
+                    activityId = "prev-fri",
+                ),
+                PlannedSession(
+                    date = previousStart.plusDays(5),
+                    type = WorkoutType.LONG,
+                    title = "Longão",
+                    durationMin = 45,
+                    rationale = "Ponte.",
+                    ruleIds = listOf("R-PLAN-03"),
+                    evidenceIds = listOf("EV-PFITZINGER-2008"),
+                ),
+            ),
+            weeklyMinutes = 225,
+            longRunMinutes = 45,
+            qualityCount = 0,
+            rationale = "Semana da ponte.",
+            confidence = DataConfidence.LOW,
+            ruleIds = listOf("R-PLAN-03", "R-PLAN-15"),
+            evidenceIds = listOf("EV-SEILER-2010"),
+            createdOn = previousStart,
+        )
+        val reference = VolumeReference(
+            weekStart = previousStart,
+            plannedMinutes = 225,
+            executedMinutes = 180,
+            strongMinutes = 180,
+            strongSessions = 3,
+            plannedSessions = 4,
+            createdOn = previousStart,
+            specialWeek = false,
+        )
+        val weekStart = monday.plusWeeks(4)
+        val plan = generator.generate(
+            input(
+                profile = profile(
+                    experience = Experience.BEGINNER,
+                    availability = mapOf(
+                        DayOfWeek.MONDAY to 60,
+                        DayOfWeek.WEDNESDAY to 60,
+                        DayOfWeek.FRIDAY to 60,
+                        DayOfWeek.SATURDAY to 60,
+                    ),
+                ),
+                readiness = readiness(ReadinessLevel.GREEN),
+                weekStart = weekStart,
+                today = weekStart,
+                previousWeek = previous,
+                recentWeeks = listOf(previous),
+                volumeReferences = listOf(reference),
+                graduatedOn = monday,
+            ),
+        )
+
+        assertThat(plan.longRunMinutes).isGreaterThan(45)
+        assertThat(plan.rationale).doesNotContain("ponte")
+    }
+
+    @Test
+    fun `bridge plan does not change with body measures`() {
+        val availability = mapOf(
+            DayOfWeek.MONDAY to 60,
+            DayOfWeek.WEDNESDAY to 60,
+            DayOfWeek.FRIDAY to 60,
+            DayOfWeek.SATURDAY to 60,
+        )
+        val without = generator.generate(
+            input(
+                profile = profile(experience = Experience.BEGINNER, availability = availability),
+                readiness = readiness(ReadinessLevel.GREEN),
+                volumeReferences = emptyList(),
+                graduatedOn = monday,
+            ),
+        )
+        val withBody = generator.generate(
+            input(
+                profile = profile(experience = Experience.BEGINNER, availability = availability)
+                    .copy(heightCm = 174.0, weightKg = 97.0),
+                readiness = readiness(ReadinessLevel.GREEN),
+                volumeReferences = emptyList(),
+                graduatedOn = monday,
+            ),
+        )
+
+        assertThat(withBody).isEqualTo(without)
+        assertThat(without.ruleIds).doesNotContain("R-PLAN-14")
     }
 
     @Test
@@ -2950,6 +3227,7 @@ class WeeklyPlanGeneratorTest {
         recovery: RecoveryWindow? = null,
         dataIncomplete: Boolean = false,
         volumeReferences: List<VolumeReference>? = null,
+        graduatedOn: LocalDate? = null,
     ) = WeeklyPlanInput(
         profile = profile,
         readiness = readiness,
@@ -2963,6 +3241,7 @@ class WeeklyPlanGeneratorTest {
         recovery = recovery,
         dataIncomplete = dataIncomplete,
         volumeReferences = volumeReferences,
+        graduatedOn = graduatedOn,
     )
 
     private fun readiness(

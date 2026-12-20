@@ -39,6 +39,8 @@ internal data class TodayPreviewInput(
     val dataIncomplete: Boolean,
     /** Start-phase week (ADR 0087); `null` previews the standard engine. */
     val startToRunWeek: Int? = null,
+    /** Start graduation date (ADR 0090/T-38); drives the post-Start bridge. */
+    val graduatedOn: LocalDate? = null,
 )
 
 internal class TodayPreviewGenerator(private val generator: WeeklyPlanGenerator = WeeklyPlanGenerator()) {
@@ -87,6 +89,7 @@ internal class TodayPreviewGenerator(private val generator: WeeklyPlanGenerator 
                 recovery = recovery,
                 dataIncomplete = input.dataIncomplete,
                 startToRunWeek = input.startToRunWeek,
+                graduatedOn = input.graduatedOn,
             ),
         )
     }

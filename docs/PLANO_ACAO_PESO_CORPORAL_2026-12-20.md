@@ -141,7 +141,7 @@ Consequências para o plano:
 
 ### T-38 — P0-2: ponte pós-Começo 25→30→35→40→45 e limpeza de `R-PLAN-14`
 
-**Status:** ☐ pendente
+**Status:** ☑ concluída em 20/12/2026 — `graduatedOn` no `StartToRunStore` (formatura 12 semanas ≥2/3 ou 25 min contínuos; opt-out/`start()` sem data), ponte derivada de `graduatedOn`+`weekStart` no gerador (`PostStartBridgePolicy`, só `BEGINNER` em `NO_HISTORY`: base 25 na semana civil da formatura no meio da semana, 30→35→40→45 nas semanas 1..4, teto inicial da T-37 por cima, copy honesta quando a agenda limita, retorno ao +10 normal após a semana 4), propagação Hoje/preview e replan (`WeeklyPlanInput`/`ReplanInput` + canonical/hash), golden `G-START-BRIDGE-01`; `R-PLAN-14` removida do `ExplanationCatalog` ativo (Fase B sem emissor, nenhum plano a emite); motor `weekly-plan-v19`; sem peso/altura/IMC, sem schema/migração (Room v29)
 **Quando:** Após T-36/T-37 · **Quem:** Agent · **Depende de:** T-36, T-37
 **Origem:** P0-2; C-13/C-14; I-04; D-03; ADR 0087:40/73; `R-PLAN-03 v3`; `ARCHITECTURE.md:305`.
 

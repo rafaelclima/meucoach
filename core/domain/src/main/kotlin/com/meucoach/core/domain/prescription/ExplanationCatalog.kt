@@ -147,10 +147,8 @@ object ExplanationCatalog {
             "R-START-04",
             "Formatura após 25 min contínuos conversáveis ou 12 semanas; calibração só depois",
         ),
-        "R-PLAN-14" to RuleExplanation(
-            "R-PLAN-14",
-            "Progressão por tempo no Começo, sempre sem liberar treino forte",
-        ),
+        // The Fase B time-progression rule stays out of the active catalog
+        // while it has no emitter (ADR 0090/T-38; SPORTS_SCIENCE §14).
         "R-PLAN-15" to RuleExplanation(
             "R-PLAN-15",
             "Primeira semana sem histórico: teto inicial conservador pela sua experiência",

@@ -109,6 +109,7 @@ class ReplanContextBuilder @Inject constructor(
             end = weekStart.plusDays(6),
         )
 
+        val startState = startToRunStore.state.first()
         val input = ReplanInput(
             currentPlan = record.plan,
             currentVersion = record.version,
@@ -135,9 +136,8 @@ class ReplanContextBuilder @Inject constructor(
             recovery = recovery,
             intent = intent,
             today = today,
-            startToRunWeek = startToRunStore.state.first().let { state ->
-                state.week.takeIf { state.isActive }
-            },
+            startToRunWeek = startState.week.takeIf { startState.isActive },
+            graduatedOn = startState.graduatedOn.takeIf { startState.graduated },
         )
         return ReplanContext(today = today, record = record, input = input)
     }

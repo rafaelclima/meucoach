@@ -3,9 +3,15 @@ package com.meucoach.core.domain.golden
 import com.meucoach.core.domain.prescription.BlockKind
 import com.meucoach.core.domain.prescription.StartToRunLadder
 import com.meucoach.core.domain.prescription.StartToRunWeekGenerator
+import com.meucoach.core.domain.prescription.WeeklyPlanGenerator
+import com.meucoach.core.domain.prescription.WeeklyPlanInput
 import com.meucoach.core.domain.prescription.WorkoutType
+import com.meucoach.core.domain.readiness.ReadinessComponent
+import com.meucoach.core.domain.readiness.ReadinessResult
 import com.meucoach.core.model.AthleteProfile
+import com.meucoach.core.model.DataConfidence
 import com.meucoach.core.model.Experience
+import com.meucoach.core.model.ReadinessLevel
 import com.meucoach.core.model.Sex
 import com.meucoach.core.model.WeeklyAvailability
 import org.assertj.core.api.Assertions.assertThat
@@ -62,6 +68,61 @@ class StartToRunGoldenTest {
         assertThat(work.repetitions).isNull()
         assertThat(structure.totalMin).isEqualTo(35)
         assertThat(structure.steps()).contains("Corra 25 min em esforço 3-4 de 10.")
+    }
+
+    /**
+     * G-START-BRIDGE-01 (ADR 0090/T-38): a manual-only graduate on a 4x60
+     * agenda never starts from the agenda ceiling; the bridge long run
+     * sequences 30 -> 35 -> 40 -> 45 inside the 110 min initial ceiling.
+     */
+    @Test
+    fun `G-START-BRIDGE-01 manual-only graduate bridges thirty to forty-five inside the ceiling`() {
+        val generator = WeeklyPlanGenerator()
+        val availability = mapOf(
+            DayOfWeek.MONDAY to 60,
+            DayOfWeek.WEDNESDAY to 60,
+            DayOfWeek.FRIDAY to 60,
+            DayOfWeek.SATURDAY to 60,
+        )
+        val graduate = AthleteProfile(
+            id = "athlete-bridge",
+            birthDate = LocalDate.of(1990, 1, 1),
+            sex = Sex.MALE,
+            experience = Experience.BEGINNER,
+            timezone = ZoneId.of("America/Sao_Paulo").id,
+            weeklyAvailability = WeeklyAvailability(availability),
+        )
+        val readiness = ReadinessResult(
+            score = 80,
+            level = ReadinessLevel.GREEN,
+            confidence = DataConfidence.HIGH,
+            components = mapOf(ReadinessComponent.SUBJECTIVE to 80),
+            missing = emptySet(),
+            flags = emptySet(),
+        )
+        val plans = (0..3).map { offset ->
+            val weekStart = monday.plusWeeks(offset.toLong())
+            generator.generate(
+                WeeklyPlanInput(
+                    profile = graduate,
+                    readiness = readiness,
+                    weekStart = weekStart,
+                    today = weekStart,
+                    volumeReferences = emptyList(),
+                    graduatedOn = monday,
+                ),
+            )
+        }
+
+        assertThat(plans.map { it.longRunMinutes }).containsExactly(30, 35, 40, 45)
+        assertThat(plans.map { it.weeklyMinutes }).allSatisfy { minutes ->
+            assertThat(minutes).isLessThanOrEqualTo(110)
+        }
+        assertThat(plans.first().sessions.map { it.durationMin }).containsExactly(25, 27, 28, 30)
+        assertThat(plans.first().ruleIds).contains("R-PLAN-03", "R-PLAN-15")
+        assertThat(plans.first().ruleIds).doesNotContain("R-PLAN-14")
+        assertThat(plans.first().rationale).contains("ponte")
+        assertThat(plans.first().engineVersion).isEqualTo("weekly-plan-v19")
     }
 
     private fun profile() = AthleteProfile(

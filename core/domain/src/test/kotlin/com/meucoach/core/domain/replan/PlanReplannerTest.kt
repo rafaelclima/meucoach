@@ -1366,6 +1366,25 @@ class PlanReplannerTest {
     }
 
     @Test
+    fun `inputs hash changes when the bridge week advances`() {
+        // ADR 0090/T-38: graduatedOn (hence the bridge week) rides the
+        // canonical inputs so a suggestion built for bridge week 1 goes
+        // stale when the week advances to 2 (or disappears into the legacy).
+        val current = planOf(session(monday, WorkoutType.EASY, 40))
+
+        val legacy = PlanReplanner.inputsHash(input(current = current, today = monday))
+        val weekOne = PlanReplanner.inputsHash(
+            input(current = current, today = monday, graduatedOn = monday),
+        )
+        val weekTwo = PlanReplanner.inputsHash(
+            input(current = current, today = monday, graduatedOn = monday.minusWeeks(1)),
+        )
+
+        assertThat(weekOne).isNotEqualTo(legacy)
+        assertThat(weekTwo).isNotEqualTo(weekOne)
+    }
+
+    @Test
     fun `the candidate week respects the completed volume base`() {
         val availability = mapOf(
             DayOfWeek.MONDAY to 60,
@@ -2469,6 +2488,7 @@ class PlanReplannerTest {
         allowStructuralQualitySlot: Boolean = false,
         dataNowComplete: Boolean = false,
         intent: ReplanIntent = ReplanIntent(),
+        graduatedOn: LocalDate? = null,
     ) = ReplanInput(
         currentPlan = current,
         currentVersion = currentVersion,
@@ -2494,6 +2514,7 @@ class PlanReplannerTest {
         allowStructuralQualitySlot = allowStructuralQualitySlot,
         dataNowComplete = dataNowComplete,
         intent = intent,
+        graduatedOn = graduatedOn,
     )
 
     private fun generatedPlan(

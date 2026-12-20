@@ -43,6 +43,7 @@ class StartToRunStore(context: Context, private val dataStore: DataStore<Prefere
             preferences[KEY_WEEK] = 1
             preferences[KEY_WEEK_STARTED_ON] = today.toString()
             preferences[KEY_GRADUATED] = false
+            preferences.remove(KEY_GRADUATED_ON)
             if (triageResult != TriageResult.NOT_ANSWERED) {
                 preferences[KEY_TRIAGE_RESULT] = triageResult.name
                 preferences[KEY_TRIAGE_ANSWERED_ON] = today.toString()
@@ -69,11 +70,16 @@ class StartToRunStore(context: Context, private val dataStore: DataStore<Prefere
         }
     }
 
-    /** Moves to the standard plan after 25 continuous minutes or 12 weeks. */
-    suspend fun graduate() {
+    /**
+     * Moves to the standard plan after 25 continuous minutes or 12 weeks and
+     * records the graduation date that anchors the post-Start bridge
+     * (ADR 0090/T-38).
+     */
+    suspend fun graduate(today: LocalDate) {
         dataStore.edit { preferences ->
             preferences[KEY_STAGE] = TrainingStage.STANDARD.name
             preferences[KEY_GRADUATED] = true
+            preferences[KEY_GRADUATED_ON] = today.toString()
         }
     }
 
@@ -82,6 +88,7 @@ class StartToRunStore(context: Context, private val dataStore: DataStore<Prefere
         dataStore.edit { preferences ->
             preferences[KEY_STAGE] = TrainingStage.STANDARD.name
             preferences[KEY_GRADUATED] = false
+            preferences.remove(KEY_GRADUATED_ON)
         }
     }
 
@@ -112,6 +119,9 @@ class StartToRunStore(context: Context, private val dataStore: DataStore<Prefere
             triageAnsweredOn = triageDate.takeIf { hasTriage },
             triageVersion = (this[KEY_TRIAGE_VERSION] ?: 0).takeIf { hasTriage } ?: 0,
             graduated = this[KEY_GRADUATED] ?: false,
+            graduatedOn = this[KEY_GRADUATED_ON]?.let { value ->
+                runCatching { LocalDate.parse(value) }.getOrNull()
+            }?.takeIf { this[KEY_GRADUATED] == true },
         )
     }
 
@@ -125,5 +135,6 @@ class StartToRunStore(context: Context, private val dataStore: DataStore<Prefere
         private val KEY_TRIAGE_ANSWERED_ON = stringPreferencesKey("triageAnsweredOn")
         private val KEY_TRIAGE_VERSION = intPreferencesKey("triageVersion")
         private val KEY_GRADUATED = booleanPreferencesKey("graduated")
+        private val KEY_GRADUATED_ON = stringPreferencesKey("graduatedOn")
     }
 }

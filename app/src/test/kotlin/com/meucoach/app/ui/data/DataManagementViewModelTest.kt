@@ -179,11 +179,29 @@ class DataManagementViewModelTest {
         assertThat(start.getString("weekStartedOn")).isEqualTo("2026-11-02")
         assertThat(start.getString("triageResult")).isEqualTo("POSITIVE")
         assertThat(start.getBoolean("graduated")).isFalse()
+        assertThat(start.get("graduatedOn")).isEqualTo(JSONObject.NULL)
         val consent = localState.getJSONObject("coachConsent")
         assertThat(consent.getBoolean("consented")).isTrue()
         assertThat(consent.getInt("version")).isEqualTo(CoachConsentStore.CONSENT_VERSION)
         assertThat(localState.getJSONObject("weather").getBoolean("enabled")).isTrue()
         assertThat(localState.getJSONObject("tutorial").getBoolean("introDone")).isTrue()
+    }
+
+    @Test
+    fun `export includes graduatedOn after graduation`(): Unit = runBlocking {
+        seedProfileAndActivity()
+        val graduatedOn = LocalDate.of(2026, 11, 30)
+        startToRun.start(LocalDate.of(2026, 9, 7), TriageResult.CLEAR)
+        startToRun.graduate(graduatedOn)
+        val file = File(context.cacheDir, "backup-graduated.json").apply { delete() }
+
+        viewModel.export(Uri.fromFile(file))
+
+        val state = viewModel.uiState.first { !it.isExporting }
+        assertThat(state.error).isNull()
+        val start = JSONObject(file.readText()).getJSONObject("localState").getJSONObject("startToRun")
+        assertThat(start.getBoolean("graduated")).isTrue()
+        assertThat(start.getString("graduatedOn")).isEqualTo("2026-11-30")
     }
 
     @Test

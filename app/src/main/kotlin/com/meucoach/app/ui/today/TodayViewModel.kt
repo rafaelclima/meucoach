@@ -276,6 +276,7 @@ class TodayViewModel @Inject constructor(
             val events = inputs.events
             val gate = inputs.gate
             val startToRunWeek = startState.week.takeIf { startState.isActive }
+            val graduatedOn = startState.graduatedOn.takeIf { startState.graduated }
             val weekStart = context.today.weekStart()
             val historyReady = history.isReady && history.weekStart == weekStart
             // ADR 0037: only completed races start a recovery window; the latest one
@@ -330,6 +331,7 @@ class TodayViewModel @Inject constructor(
                             recovery = recovery,
                             dataIncomplete = gate is HealthSyncGate.Failed,
                             startToRunWeek = startToRunWeek,
+                            graduatedOn = graduatedOn,
                         ),
                     )
                 }
@@ -366,6 +368,7 @@ class TodayViewModel @Inject constructor(
                                     .getOrNull() ?: timeProvider.zoneId.value,
                                 dataIncomplete = gate is HealthSyncGate.Failed,
                                 startToRunWeek = nextStartWeek,
+                                graduatedOn = graduatedOn,
                             ),
                         )
                     }

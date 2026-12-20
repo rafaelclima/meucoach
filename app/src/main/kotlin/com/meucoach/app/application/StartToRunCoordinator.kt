@@ -37,7 +37,7 @@ class StartToRunCoordinator @Inject constructor(
         val completed = previous?.sessions?.count { it.status == SessionStatus.DONE } ?: 0
         val advance = StartToRunProgress.evaluate(state.week, planned, completed)
         if (advance.graduated) {
-            store.graduate()
+            store.graduate(today)
         } else {
             store.advanceWeek(advance.week, currentWeekStart)
         }
@@ -45,8 +45,8 @@ class StartToRunCoordinator @Inject constructor(
     }
 
     /** Early graduation after 25 continuous conversational minutes. */
-    suspend fun graduateByContinuousRun(): StartToRunState {
-        store.graduate()
+    suspend fun graduateByContinuousRun(today: LocalDate): StartToRunState {
+        store.graduate(today)
         return store.state.first()
     }
 

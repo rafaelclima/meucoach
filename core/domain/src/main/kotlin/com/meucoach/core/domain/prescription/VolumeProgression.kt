@@ -87,9 +87,7 @@ class VolumeProgression {
     ): VolumeDecision {
         require(availabilityCeilingMinutes >= 0) { "Availability ceiling must not be negative" }
         val previousWeekStart = targetWeekStart.minusWeeks(1)
-        val usable = references
-            .filter { it.isUsableVolumeReference(targetWeekStart) }
-            .distinctBy { it.weekStart }
+        val usable = usableReferences(targetWeekStart, references)
         val base = usable.maxWithOrNull(
             compareBy<VolumeReference>({ it.strongMinutes }, { it.weekStart }),
         ) ?: return VolumeDecision(
@@ -173,6 +171,21 @@ class VolumeProgression {
         if (strongMinutes <= 0) return false
         return true
     }
+
+    /**
+     * True when any reference in [references] is usable for [targetWeekStart]
+     * (the same test [decide] uses for `NO_HISTORY`). The post-Start bridge
+     * reads it before the preliminary sessions exist (ADR 0090/T-38).
+     */
+    fun hasUsableReference(targetWeekStart: LocalDate, references: List<VolumeReference>): Boolean =
+        usableReferences(targetWeekStart, references).isNotEmpty()
+
+    private fun usableReferences(
+        targetWeekStart: LocalDate,
+        references: List<VolumeReference>,
+    ): List<VolumeReference> = references
+        .filter { it.isUsableVolumeReference(targetWeekStart) }
+        .distinctBy { it.weekStart }
 
     companion object {
         /** Point in the documented 5–8% range; a single deterministic value. */

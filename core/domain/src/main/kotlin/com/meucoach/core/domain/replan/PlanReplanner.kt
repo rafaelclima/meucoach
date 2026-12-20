@@ -4,6 +4,7 @@ import com.meucoach.core.domain.load.LoadSnapshot
 import com.meucoach.core.domain.prescription.MacroPlanResolver
 import com.meucoach.core.domain.prescription.MesoCycle
 import com.meucoach.core.domain.prescription.PlannedSession
+import com.meucoach.core.domain.prescription.PostStartBridgePolicy
 import com.meucoach.core.domain.prescription.PrescriptionTargets
 import com.meucoach.core.domain.prescription.QualityKind
 import com.meucoach.core.domain.prescription.RACE_EVE_SHAKEOUT_MAX_MIN
@@ -157,6 +158,7 @@ class PlanReplanner(private val generator: WeeklyPlanGenerator = WeeklyPlanGener
                     it.type == WorkoutType.LONG && it.status == SessionStatus.DONE
                 },
                 startToRunWeek = input.startToRunWeek,
+                graduatedOn = input.graduatedOn,
             ),
         )
         val raceDates = input.eventDates + listOfNotNull(input.race?.targetDate)
@@ -925,6 +927,10 @@ private fun ReplanInput.canonical(): String = buildString {
     append(";slot=").append(allowStructuralQualitySlot)
     append(";dataComplete=").append(dataNowComplete)
     append(";startToRun=").append(startToRunWeek?.toString() ?: "null")
+    append(";graduatedOn=").append(graduatedOn?.toString() ?: "null")
+    append(";bridgeWeek=").append(
+        PostStartBridgePolicy.resolve(graduatedOn, currentPlan.weekStart)?.week?.toString() ?: "null",
+    )
     append(";intent=").append(intent.canonical)
     append(";sessions=").append(currentPlan.sessions.joinToString("|") { it.canonical() })
 }

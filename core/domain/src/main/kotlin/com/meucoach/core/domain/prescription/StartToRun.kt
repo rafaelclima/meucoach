@@ -56,12 +56,20 @@ data class StartToRunState(
     val triageAnsweredOn: LocalDate? = null,
     val triageVersion: Int = 0,
     val graduated: Boolean = false,
+    /**
+     * Local date of graduation (ADR 0090/T-38). `null` for a legacy
+     * graduation recorded before the date existed: no bridge is invented.
+     */
+    val graduatedOn: LocalDate? = null,
 ) {
     init {
         require(week in 1..StartToRunLadder.WEEKS) { "Start week must be between 1 and 12" }
         require(triageVersion >= 0) { "Triage version must not be negative" }
         require(triageResult == TriageResult.NOT_ANSWERED || triageAnsweredOn != null) {
             "An answered triage needs its date"
+        }
+        require(graduatedOn == null || graduated) {
+            "A graduation date requires a graduation"
         }
     }
 

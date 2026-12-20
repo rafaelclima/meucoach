@@ -199,6 +199,13 @@ data class WeeklyPlanInput(
      * consults the standard catalog.
      */
     val startToRunWeek: Int? = null,
+    /**
+     * Local graduation date of the Start phase (ADR 0090/T-38). Drives the
+     * post-Start bridge (25 -> 30 -> 35 -> 40 -> 45) for a beginner without
+     * a usable strong reference; `null` (including legacy graduations) means
+     * no bridge.
+     */
+    val graduatedOn: LocalDate? = null,
 ) {
     init {
         require(weekNumberInBlock >= 1) { "Week number in block must be >= 1" }
@@ -606,14 +613,39 @@ class WeeklyPlanGenerator {
             null
         }
 
+        // ADR 0090/T-38: the post-Start bridge replaces the normal long-run
+        // floor only for a beginner graduate without a usable strong
+        // reference in a normal week. Special weeks keep their precedence
+        // through the same target-week block the volume decision reads.
+        val bridgeTargetBlock = volumeWeekBlock(
+            race,
+            recoveryActive,
+            deload,
+            weekStart,
+            days,
+            postRecovery = postRecoveryForDeload,
+            mesoPhase = meso.phase,
+        )
+        val bridge = PostStartBridgePolicy.resolve(input.graduatedOn, weekStart).takeIf { candidate ->
+            PostStartBridgePolicy.appliesTo(
+                experience = input.profile.experience,
+                bridge = candidate,
+                hasUsableStrongReference = VolumeProgression()
+                    .hasUsableReference(weekStart, volumeReferences),
+                targetWeekBlock = bridgeTargetBlock,
+            )
+        }
+
         // ADR 0045 §2.2: the long run is sized before the sessions exist. The
         // other sessions' durations define the share target and the "longest
         // other" preference; the availability of the long day is a hard ceiling.
         val reducedByPeriodization = deload || taperLimitsQuality
-        val longFloor = if (reducedByPeriodization) {
-            SessionDayRules.MIN_LONG_MINUTES
-        } else {
-            longRunFloor(
+        val longFloor = when {
+            bridge != null -> bridge.longRunTargetMin
+
+            reducedByPeriodization -> SessionDayRules.MIN_LONG_MINUTES
+
+            else -> longRunFloor(
                 input.profile.experience,
             )
         }
@@ -642,6 +674,11 @@ class WeeklyPlanGenerator {
                 otherDurations = otherDurations.values,
                 reference = lastNormalLongRun,
                 cap = longRunCap(input.profile.experience),
+                // ADR 0090/T-38: during the bridge the target itself is the
+                // limit (+5/week); the +10 ramp over a bridge long run would
+                // overshoot the step. Bridge long runs still count as the
+                // planned reference once the bridge ends (ADR 0067).
+                limitOverride = bridge?.longRunTargetMin,
             )
         } else {
             null
@@ -1009,6 +1046,7 @@ class WeeklyPlanGenerator {
             availability = availability,
             reducedByPeriodization = reducedByPeriodization,
             ramp = longRamp,
+            bridge = bridge,
         ).map { session ->
             session
                 .withQualityCopy(input.profile, race, deload, originalDurations[session.date], racePacePlan)
@@ -1156,6 +1194,17 @@ class WeeklyPlanGenerator {
                         taperTarget == null && weeklyMinutes > volumeDecision.minutes,
                         extraTrainingNote(volumeDecision, volumeReferences, combinedReferences),
                     ),
+                )
+            }
+            if (bridge != null) {
+                append(
+                    " A ponte após o Começo vale para esta semana: corrida mais longa com alvo de " +
+                        "${bridge.longRunTargetMin} min" +
+                        if (bridge.isBaseWeek) {
+                            " (base da semana da formatura)."
+                        } else {
+                            " (semana ${bridge.week} de ${PostStartBridgePolicy.WEEKS}, +5 min)."
+                        },
                 )
             }
             append(" ")
@@ -1427,7 +1476,10 @@ class WeeklyPlanGenerator {
         val floor = if (reducedByPeriodization) SessionDayRules.MIN_LONG_MINUTES else longRunFloor(experience)
         val candidate = longRunCandidate(floor, otherDurations)
         val bounded = if (ramp != null) {
-            maxOf(floor, minOf(candidate, ramp.limit))
+            // The ramp floor is the scoped floor actually in force (30 in a
+            // reduced week, the bridge target during the post-Start bridge);
+            // the experience floor must not resurrect a higher minimum.
+            maxOf(ramp.floor, minOf(candidate, ramp.limit))
         } else {
             candidate
         }
@@ -1443,9 +1495,10 @@ class WeeklyPlanGenerator {
         otherDurations: Collection<Int>,
         reference: LongRunReference?,
         cap: Int,
+        limitOverride: Int? = null,
     ): LongRunRamp {
         val candidate = longRunCandidate(floor, otherDurations)
-        val limit = reference?.minutes?.plus(LONG_RUN_RAMP_MIN) ?: floor
+        val limit = limitOverride ?: reference?.minutes?.plus(LONG_RUN_RAMP_MIN) ?: floor
         val desired = minOf(cap, maxOf(floor, minOf(candidate, limit)))
         return LongRunRamp(reference = reference, floor = floor, limit = limit, desired = desired)
     }
@@ -1474,6 +1527,7 @@ class WeeklyPlanGenerator {
         availability: Map<DayOfWeek, Int>,
         reducedByPeriodization: Boolean,
         ramp: LongRunRamp? = null,
+        bridge: PostStartBridgePolicy.Bridge? = null,
     ): List<PlannedSession> {
         val long = sessions.firstOrNull { it.type == WorkoutType.LONG && it.durationMin != null }
             ?: return sessions
@@ -1483,13 +1537,62 @@ class WeeklyPlanGenerator {
             .maxOfOrNull { it.durationMin ?: 0 } ?: 0
         val floor = longRunFloor(profile.experience)
         val dayMax = availability[long.date.dayOfWeek] ?: duration
-        val copy = when {
+        val copy = longRunCopy(
+            LongRunCopyContext(
+                duration = duration,
+                longestOther = longestOther,
+                floor = floor,
+                dayMax = dayMax,
+                day = long.date.dayOfWeek,
+                experience = profile.experience,
+                reducedByPeriodization = reducedByPeriodization,
+                ramp = ramp,
+                bridge = bridge,
+            ),
+        )
+        return sessions.map { session ->
+            if (session.type != WorkoutType.LONG) {
+                val minutes = session.durationMin
+                if (minutes != null && minutes > duration) {
+                    session.copy(durationMin = duration)
+                } else {
+                    session
+                }
+            } else {
+                session.copy(title = copy.title, rationale = copy.rationale, planDecision = copy.decision)
+            }
+        }
+    }
+
+    private data class LongRunCopyContext(
+        val duration: Int,
+        val longestOther: Int,
+        val floor: Int,
+        val dayMax: Int,
+        val day: DayOfWeek,
+        val experience: Experience,
+        val reducedByPeriodization: Boolean,
+        val ramp: LongRunRamp?,
+        val bridge: PostStartBridgePolicy.Bridge?,
+    )
+
+    /** Copy selection extracted from [applyLongRunHonesty] (detekt complexity bound). */
+    private fun longRunCopy(context: LongRunCopyContext): LongRunCopy = with(context) {
+        when {
+            bridge != null -> bridgeLongRunCopy(
+                duration = duration,
+                longestOther = longestOther,
+                dayMax = dayMax,
+                day = day,
+                bridge = bridge,
+            )
+
             duration >= floor && duration >= longestOther && ramp != null ->
                 longRunRampCopy(duration, floor, dayMax, ramp)
 
             duration >= floor && duration >= longestOther -> LongRunCopy(
                 title = LONG_RUN_TITLE,
-                rationale = "Longão em ritmo fácil: entre $floor e ${longRunCap(profile.experience)} min, " +
+                rationale = "Longão em ritmo fácil: entre $floor e ${longRunCap(experience)} min, " +
                     "mirando 25–30% do volume da semana.",
                 decision = null,
             )
@@ -1512,13 +1615,13 @@ class WeeklyPlanGenerator {
             )
 
             else -> {
-                val day = dayLabel(long.date.dayOfWeek)
-                val ceiling = minOf(floor + LONG_FLOOR_HINT_RANGE, longRunCap(profile.experience))
+                val label = dayLabel(day)
+                val ceiling = minOf(floor + LONG_FLOOR_HINT_RANGE, longRunCap(experience))
                 LongRunCopy(
                     title = LONG_RUN_HONEST_TITLE,
                     rationale = "Corrida mais longa em ritmo fácil: seu dia mais longo tem " +
                         "$dayMax min; o piso para um longão é $floor min. Aumente a " +
-                        "disponibilidade de $day para $floor–$ceiling min.",
+                        "disponibilidade de $label para $floor–$ceiling min.",
                     decision = PlanDecision(
                         reason = PlanDecisionReason.LONG_DAY_TOO_SHORT,
                         detail = "Seu dia mais longo tem $dayMax min; o piso para um longão é $floor min.",
@@ -1526,17 +1629,55 @@ class WeeklyPlanGenerator {
                 )
             }
         }
-        return sessions.map { session ->
-            if (session.type != WorkoutType.LONG) {
-                val minutes = session.durationMin
-                if (minutes != null && minutes > duration) {
-                    session.copy(durationMin = duration)
-                } else {
-                    session
-                }
-            } else {
-                session.copy(title = copy.title, rationale = copy.rationale, planDecision = copy.decision)
-            }
+    }
+
+    /**
+     * ADR 0090/T-38: the bridge target replaces the normal floor in the copy.
+     * Reaching it keeps the long-run title; falling short (agenda or a longer
+     * other session) stays honest and names the bridge target, never the
+     * normal 45 min floor.
+     */
+    private fun bridgeLongRunCopy(
+        duration: Int,
+        longestOther: Int,
+        dayMax: Int,
+        day: DayOfWeek,
+        bridge: PostStartBridgePolicy.Bridge,
+    ): LongRunCopy {
+        val target = bridge.longRunTargetMin
+        val weekLabel = if (bridge.isBaseWeek) {
+            "base de $target min na semana da formatura"
+        } else {
+            "semana ${bridge.week} de ${PostStartBridgePolicy.WEEKS}"
+        }
+        return when {
+            duration >= target && duration >= longestOther -> LongRunCopy(
+                title = LONG_RUN_TITLE,
+                rationale = "Ponte após o Começo ($weekLabel): corrida mais longa em ritmo fácil, " +
+                    "$duration min, dentro do alvo de $target min.",
+                decision = null,
+            )
+
+            duration < longestOther -> LongRunCopy(
+                title = LONG_RUN_HONEST_TITLE,
+                rationale = "Corrida mais longa em ritmo fácil: $duration min, abaixo de outra " +
+                    "sessão de $longestOther min; o alvo da ponte após o Começo é $target min.",
+                decision = PlanDecision(
+                    reason = PlanDecisionReason.LONG_DAY_TOO_SHORT,
+                    detail = "A corrida mais longa ficou em $duration min; o alvo da ponte é $target min.",
+                ),
+            )
+
+            else -> LongRunCopy(
+                title = LONG_RUN_HONEST_TITLE,
+                rationale = "Corrida mais longa em ritmo fácil: a agenda limita o dia mais longo a " +
+                    "$dayMax min; o alvo da ponte após o Começo nesta semana é $target min. " +
+                    "Aumente a disponibilidade de ${dayLabel(day)} para até $target min.",
+                decision = PlanDecision(
+                    reason = PlanDecisionReason.LONG_DAY_TOO_SHORT,
+                    detail = "Seu dia mais longo tem $dayMax min; o alvo da ponte é $target min.",
+                ),
+            )
         }
     }
 
@@ -2236,7 +2377,7 @@ class WeeklyPlanGenerator {
 
     companion object {
         /** Version of the weekly generation rules; persisted with each plan revision. */
-        const val ENGINE_VERSION = "weekly-plan-v18"
+        const val ENGINE_VERSION = "weekly-plan-v19"
 
         private const val RECOVERY_TITLE = "Recuperação: fácil e curto"
         private const val LONG_RUN_TITLE = "Longão"

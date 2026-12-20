@@ -205,6 +205,76 @@ class TodayPreviewTest {
             .doesNotContain("maior semana forte recente")
     }
 
+    @Test
+    fun `preview carries the post-start bridge week`() {
+        // ADR 0090/T-38: graduatedOn travels into the Sunday preview, so the
+        // next civil week (bridge week 1) opens at a 30 min long run.
+        val monday = LocalDate.of(2026, 11, 2)
+        val currentPlan = WeeklyPlan(
+            weekStart = monday.minusWeeks(1),
+            sessions = emptyList(),
+            weeklyMinutes = 0,
+            longRunMinutes = null,
+            qualityCount = 0,
+            rationale = "Semana do Começo.",
+            confidence = DataConfidence.LOW,
+            ruleIds = listOf("R-START-01"),
+            evidenceIds = listOf("EV-OOMS-2013"),
+            createdOn = monday.minusWeeks(1),
+        )
+        val graduate = AthleteProfile(
+            id = "athlete-bridge",
+            birthDate = LocalDate.of(1990, 1, 1),
+            sex = Sex.MALE,
+            experience = Experience.BEGINNER,
+            timezone = "America/Sao_Paulo",
+            weeklyAvailability = WeeklyAvailability(
+                mapOf(
+                    DayOfWeek.MONDAY to 60,
+                    DayOfWeek.WEDNESDAY to 60,
+                    DayOfWeek.FRIDAY to 60,
+                    DayOfWeek.SATURDAY to 60,
+                ),
+            ),
+        )
+        val readiness = com.meucoach.core.domain.readiness.ReadinessResult(
+            score = 80,
+            level = com.meucoach.core.model.ReadinessLevel.GREEN,
+            confidence = DataConfidence.HIGH,
+            components = mapOf(
+                com.meucoach.core.domain.readiness.ReadinessComponent.SUBJECTIVE to 80,
+            ),
+            missing = emptySet(),
+            flags = emptySet(),
+        )
+
+        val preview = TodayPreviewGenerator().generate(
+            TodayPreviewInput(
+                profile = graduate,
+                readiness = readiness,
+                load = null,
+                today = monday.minusDays(1),
+                weekStart = monday.plusWeeks(1),
+                currentPlan = currentPlan,
+                recentWeeks = listOf(currentPlan),
+                weekNumberInBlock = 1,
+                events = emptyList(),
+                activities = emptyList(),
+                zoneId = ZoneId.of("America/Sao_Paulo"),
+                dataIncomplete = false,
+                graduatedOn = monday,
+            ),
+        )
+
+        // Graduated on Monday 02/11: the previewed week (09/11) is bridge
+        // week 2 only if the anchor held; on the anchor Monday itself the
+        // following week is week 2 at 35 min. Assert the carried context
+        // produced a bridge long run instead of the normal 45 min floor.
+        assertThat(preview.longRunMinutes).isEqualTo(35)
+        assertThat(preview.rationale).contains("ponte")
+        assertThat(preview.ruleIds).doesNotContain("R-PLAN-14")
+    }
+
     private suspend fun seedRun(date: LocalDate, minutes: Int, zone: ZoneId) {
         activities.saveImportedActivity(
             ImportedActivity(

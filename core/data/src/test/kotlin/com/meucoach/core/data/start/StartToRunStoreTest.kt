@@ -86,15 +86,37 @@ class StartToRunStoreTest {
         store.advanceWeek(3, today.plusWeeks(2))
         assertThat(store.state.first().week).isEqualTo(3)
 
-        store.graduate()
+        store.graduate(today.plusWeeks(3))
         val graduated = store.state.first()
         assertThat(graduated.stage).isEqualTo(TrainingStage.STANDARD)
         assertThat(graduated.graduated).isTrue()
+        assertThat(graduated.graduatedOn).isEqualTo(today.plusWeeks(3))
 
         store.reset()
         val reset = store.state.first()
         assertThat(reset.stage).isEqualTo(TrainingStage.STANDARD)
         assertThat(reset.graduated).isFalse()
+        assertThat(reset.graduatedOn).isNull()
         assertThat(reset.triageResult).isEqualTo(TriageResult.NOT_ANSWERED)
+    }
+
+    @Test
+    fun `graduation records the date opt-out does not and a new start clears it`(): Unit = runBlocking {
+        val today = LocalDate.of(2026, 12, 14)
+        store.start(today, TriageResult.CLEAR)
+        store.graduate(today.plusDays(2))
+        assertThat(store.state.first().graduatedOn).isEqualTo(today.plusDays(2))
+
+        store.start(today.plusWeeks(2), TriageResult.CLEAR)
+        val restarted = store.state.first()
+        assertThat(restarted.stage).isEqualTo(TrainingStage.START_TO_RUN)
+        assertThat(restarted.graduated).isFalse()
+        assertThat(restarted.graduatedOn).isNull()
+
+        store.stopStart()
+        val optedOut = store.state.first()
+        assertThat(optedOut.stage).isEqualTo(TrainingStage.STANDARD)
+        assertThat(optedOut.graduated).isFalse()
+        assertThat(optedOut.graduatedOn).isNull()
     }
 }

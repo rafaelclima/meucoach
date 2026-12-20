@@ -133,7 +133,8 @@ class DataManagementViewModel @Inject constructor(
                     .put("triageResult", start.triageResult.name)
                     .put("triageAnsweredOn", start.triageAnsweredOn?.toString() ?: JSONObject.NULL)
                     .put("triageVersion", start.triageVersion)
-                    .put("graduated", start.graduated),
+                    .put("graduated", start.graduated)
+                    .put("graduatedOn", start.graduatedOn?.toString() ?: JSONObject.NULL),
             )
             .put(
                 "coachConsent",

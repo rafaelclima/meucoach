@@ -1,6 +1,6 @@
 # ADR 0090 — Dose inicial e ponte pós-Começo sem peso
 
-**Status:** Aceito em 20/12/2026 pelo usuário 0 (T-36/P0-4, aceite explícito via ferramenta de decisão) — T-37 (dose inicial, `R-PLAN-15`, `weekly-plan-v18`) implementada em 20/12/2026; ponte pós-Começo e limpeza de `R-PLAN-14` em T-38; nenhum código na sessão de aceite (T-36).
+**Status:** Aceito em 20/12/2026 pelo usuário 0 (T-36/P0-4, aceite explícito via ferramenta de decisão) — T-37 (dose inicial, `R-PLAN-15`, `weekly-plan-v18`) e T-38 (ponte pós-Começo + limpeza de `R-PLAN-14`, `weekly-plan-v19`) implementadas em 20/12/2026; nenhum código na sessão de aceite (T-36).
 **Data:** 2026-12-20
 **Escopo:** política de dose inicial para `NO_HISTORY`, ponte pós-Começo 25→30→35→40→45 e destino de `R-PLAN-14`, sem peso/altura/IMC/BSA. Nenhum código de produção nesta sessão; implementação em T-37/T-38.
 **Relacionados:** ADR 0087 (fase Começo, Fase A/B e M-11 "IMC não é gate"), ADR 0045/0067 (piso e rampa do longão), ADR 0038/0050 (progressão por volume real e gates), ADR 0044/0046/0088 (qualidade, carga e semana da prova), ADR 0031/0028 (fingerprint e replanejamento), `SPORTS_SCIENCE.md` §3/§4.1/§8/§9.4/§14.

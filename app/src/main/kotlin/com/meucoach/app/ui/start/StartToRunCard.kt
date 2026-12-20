@@ -17,6 +17,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.meucoach.app.application.StartToRunCoordinator
+import com.meucoach.app.time.TimeProvider
 import com.meucoach.core.data.start.StartToRunStore
 import com.meucoach.core.designsystem.component.McCard
 import com.meucoach.core.designsystem.component.McCardVariant
@@ -39,6 +40,7 @@ import javax.inject.Inject
 class StartToRunCardViewModel @Inject constructor(
     store: StartToRunStore,
     private val coordinator: StartToRunCoordinator,
+    private val timeProvider: TimeProvider,
 ) : ViewModel() {
     val state: StateFlow<StartToRunState> = store.state.stateIn(
         scope = viewModelScope,
@@ -51,7 +53,7 @@ class StartToRunCardViewModel @Inject constructor(
 
     fun graduate() {
         viewModelScope.launch {
-            coordinator.graduateByContinuousRun()
+            coordinator.graduateByContinuousRun(timeProvider.currentDate())
             _message.value = "Começo concluído. O plano de iniciante assume a partir da próxima semana."
         }
     }

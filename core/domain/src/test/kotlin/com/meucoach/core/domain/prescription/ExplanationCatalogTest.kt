@@ -150,6 +150,15 @@ class ExplanationCatalogTest {
     }
 
     @Test
+    fun `does not catalogue R-PLAN-14 while it has no emitter`() {
+        // ADR 0090/T-38: R-PLAN-14 is Fase B (documented in SPORTS_SCIENCE
+        // §14 / ADR 0087) and stays out of the active catalog until a task
+        // gives it an emitter with RPE/talk-test/pain signals (T-39/T-40).
+        assertThat(ExplanationCatalog.hasRule("R-PLAN-14")).isFalse()
+        assertThat(ExplanationCatalog.allRules().map { it.id }).doesNotContain("R-PLAN-14")
+    }
+
+    @Test
     fun `keeps the raw id when an entry is not catalogued`() {
         assertThat(ExplanationCatalog.rule("R-UNKNOWN")).isEqualTo(
             RuleExplanation(id = "R-UNKNOWN", title = "R-UNKNOWN"),
