@@ -431,7 +431,7 @@ P2-07a.
 
 | Health Connect | Destino | Estado |
 |---|---|---|
-| `SleepSessionRecord` + stages | `DailyMetrics` (sono) | Implementado |
+| `SleepSessionRecord` (`start..end`; `stages` ignorados — limitação T-29/ADR 0049 §13) | `DailyMetrics` (sono) | Implementado |
 | `RestingHeartRateRecord` | `DailyMetrics.restingHeartRate` | Implementado |
 | `HeartRateVariabilityRmssdRecord` | `DailyMetrics.hrvRmssdMs` | Implementado |
 | `OxygenSaturationRecord` | `DailyMetrics.spo2Avg` | Implementado |

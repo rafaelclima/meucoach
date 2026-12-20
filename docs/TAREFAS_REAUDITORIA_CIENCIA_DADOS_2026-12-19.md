@@ -314,8 +314,7 @@ sem ação explícita do usuário.
 
 ## T-29 — Health Connect: contrato de `stages` (F-06)
 
-**Status:** ⏳ pendente — **hipótese** da reauditoria (NÃO VERIFICÁVEL no backup): o impacto
-só existe se o provedor escrever sessões com `AWAKE` dentro de `start..end`. Severidade BAIXO.
+**Status:** ✅ concluída em 19/12/2026 (T-29/F-06) — contrato do Health Connect 1.1.0 confirmado no AAR local `connect-client-1.1.0.aar` (`SleepSessionRecord.stages: List<Stage>`, 8 tipos incl. `AWAKE`/`AWAKE_IN_BED`/`OUT_OF_BED`, estágios dentro de `start..end` e sem sobreposição) e na documentação oficial (escrita de estágios é opcional); Context7 não indexa a versão exata 1.1.0 e serviu a doc atual. A semântica do provedor em uso (Zepp) não é observável no backup (só `daily_metrics` agregado) — **hipótese não confirmada** (severidade BAIXO). Decisão: manter o comportamento atual contando `start..end` sem subtrair `stages`; limitação documentada em `SPORTS_SCIENCE.md` 1.44 (`R-DATA-02`, §9.3, §15), ADR 0049 §13 e `DATA_MODEL.md` §6; teste de regressão `HealthConnectSleepStagesTest` com `SleepSessionRecord` fake e estágio `AWAKE` de 60 min dentro de 8 h trava 480 min (não 420). Faixa 180–840, `SleepNightValidator`, schema, Room e motores intactos.
 
 **Quando:** Por último (gate externo) · **Quem:** Agent · **Depende de:** confirmar a API 1.1.0
 **Contexto:** `HealthConnectDailySource.kt:108` mapeia só `start/end` e descarta `stages`.

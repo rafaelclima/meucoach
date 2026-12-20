@@ -105,7 +105,7 @@ class HealthConnectDailySource(context: Context) : HealthDailySource {
                         recordType = SleepSessionRecord::class,
                         timeRangeFilter = TimeRangeFilter.between(fromInstant, toInstant),
                     ),
-                ).map { HealthSleepSession(it.startTime, it.endTime) },
+                ).map { it.toHealthSleepSession() },
                 restingHeartRates = client.readAll(
                     ReadRecordsRequest(
                         recordType = RestingHeartRateRecord::class,
@@ -168,3 +168,10 @@ class HealthConnectDailySource(context: Context) : HealthDailySource {
         const val MAX_PAGES = 100
     }
 }
+
+/**
+ * Health Connect 1.1.0 exposes optional `stages` (including AWAKE), but the
+ * provider's session semantics are unconfirmed; the whole start..end interval
+ * stays canonical and stages are not subtracted (ADR 0049 §13, T-29).
+ */
+internal fun SleepSessionRecord.toHealthSleepSession(): HealthSleepSession = HealthSleepSession(startTime, endTime)

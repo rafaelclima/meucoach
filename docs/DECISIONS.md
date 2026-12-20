@@ -1,6 +1,6 @@
 # DECISIONS.md — Índice de decisões
 
-**Versão:** 2.28 · **Data:** 19/12/2026
+**Versão:** 2.29 · **Data:** 19/12/2026
 
 > Revisão 1.2 (06/11/2026): status de implementação dos ADRs 0022–0026 reconciliado com o ciclo 1; nenhuma decisão foi reescrita.
 > Revisão 1.3 (08/11/2026): registro resumido do replanejamento implementado (R-01..R-03).
@@ -127,6 +127,7 @@
 > Revisão 2.26 (19/12/2026): T-27/F-03 implementada — calibração Tier B exclui esforços ligados a sessão planejada estruturada (`QUALITY`/`LONG`, vínculo `planned_sessions.activityId` lido em lote; tipo/`qualityKind` viajam em `CalibrationPerformance`/`CalibrationCandidate`) e reporta `excludedStructuredEfforts` ao lado das exclusões por modalidade; o pré-preenchimento sinaliza candidato estruturado e mantém a confirmação explícita de TT contínuo; gravação só explícita. Sem filtro por variabilidade de pace, sem mudança de equações, schema, migração ou motor (`weekly-plan-v17`); `SPORTS_SCIENCE.md` 1.36, ADR 0035 §9 emendado.
 > Revisão 2.27 (19/12/2026): T-28/F-05 implementada — sono ausente hoje = `null`, sem herdar ontem (o sono pertence à data de acordar; pesos renormalizam); leituras de prontidão e da revisão semanal ignoram duração fora de 180–840 min (ausente, nunca `SHORT_SLEEP`); migração v28→v29 limpa `daily_metrics.sleepDurationMin` legado implausível com teste dedicado, sem `fallbackToDestructiveMigration`; `SPORTS_SCIENCE.md` 1.37, ADR 0049 §11 emendado; faixa 180–840, `SleepNightValidator` e motor (`weekly-plan-v17`) intactos.
 > Revisão 2.28 (19/12/2026): ADR 0089 aceito e implementado (T-35/F-11/N-01) — perfil em sincronia com dados observados: importação/Health Connect nunca alteram o perfil; pico de FC acima de `maxHeartRateObserved` e FC de repouso divergente (média de 7 dias, ≥3 dias, ≥3 bpm) geram oferta explícita na tela de perfil (`R-PROFILE-01`); edição manual de LTHR/ritmo divergente da estimativa Tier B (≥5 bpm / ≥10 s/km) pede confirmação e grava `vdotSource = MANUAL` + data, derivando VDOT do ritmo a 88% (`R-CAL-05`, ADR 0036 §11); `MANUAL` não gera previsão de prova nem libera cold-start; sem schema, migração ou bump de motores (`weekly-plan-v17`/`daily-prescription-v12`), `SPORTS_SCIENCE.md` 1.43.
+> Revisão 2.29 (19/12/2026): T-29/F-06 — contrato do Health Connect 1.1.0 confirmado no AAR local e na doc oficial: `SleepSessionRecord.stages` é opcional (8 tipos, inclui `AWAKE`, `AWAKE_IN_BED` e `OUT_OF_BED`); a semântica do provedor em uso não é observável no backup, então o adaptador mantém `start..end` sem subtrair estágios e a limitação fica documentada em `SPORTS_SCIENCE.md` 1.44 (`R-DATA-02`/§9.3/§15) e ADR 0049 §13, com teste de regressão `HealthConnectSleepStagesTest`. Sem mudança de regra, faixa 180–840, motor, schema ou dados.
 
 Uma decisão arquitetural relevante vira um ADR. O ADR registra contexto, decisão, alternativas e consequências. Não reescrevemos o passado; se a decisão mudar, criamos outro ADR que a substitui.
 

@@ -340,3 +340,32 @@ Três divergências silenciosas entre `ReadinessCalculator` e `SPORTS_SCIENCE`
 Pesos 35/25/25/15, cortes 70/40, schema, motor e goldens não mudam. Testes de
 tabela em `ReadinessCalculatorTest` cobrem sono (incl. 560/600/840 min = 100),
 a curva de RHR (de −7 a +7 bpm) e a matriz de confiança/cobertura.
+
+## 13. Emenda T-29 (19/12/2026) — contrato de `stages` do Health Connect (F-06)
+
+**Contrato confirmado:** a dependência é `androidx.health.connect:connect-client:1.1.0`
+(`gradle/libs.versions.toml`, `core/data/build.gradle.kts`). O AAR local
+`connect-client-1.1.0.aar` confirma `SleepSessionRecord.stages: List<Stage>`,
+`Stage(startTime, endTime, stage)` e 8 constantes: `UNKNOWN=0`, `AWAKE=1`,
+`SLEEPING=2`, `OUT_OF_BED=3`, `LIGHT=4`, `DEEP=5`, `REM=6`, `AWAKE_IN_BED=7`;
+o construtor valida estágios ordenados, sem sobreposição e dentro de
+`start..end`. A documentação oficial de referência diz "Added in 1.1.0", e a
+do guia afirma que escrever estágios é **opcional** (recomendado se disponível).
+O Context7 (`/websites/developer_android_health-and-fitness`) não indexa a
+versão exata 1.1.0 e serviu a documentação atual; a confirmação da API vem do
+artefato local, não do Context7.
+
+**Limitação e decisão:** a semântica das sessões gravadas pelo provedor em uso
+(Zepp) — sessão só de sono versus tempo na cama incluindo estágios `AWAKE` —
+não é observável no backup, que guarda apenas `daily_metrics` agregado. Portanto
+o adaptador continua mapeando `SleepSessionRecord` para `start..end` (intervalo
+completo) e **não subtrai** `AWAKE`/`OUT_OF_BED`; essa é uma limitação
+documentada, não uma regra de subtração: se o provedor gravar uma sessão ampla
+de tempo na cama, o tempo acordado pode ser superestimado como sono (hipótese
+não confirmada, severidade baixa). A limitação fica em `SPORTS_SCIENCE.md` 1.44
+(`R-DATA-02`, §9.3, §15) e `DATA_MODEL.md` §6; o teste
+`HealthConnectSleepStagesTest` usa um `SleepSessionRecord` fake com estágio
+`AWAKE` de 60 min dentro de 8 h e trava o resultado atual de 480 min (não 420)
+sem subtração. Faixa 180–840, `SleepNightValidator`, schema, Room e motores
+permanecem intactos; mudar a regra exige evidência do provedor/dispositivo e
+atualização explícita de `R-DATA-02`, ADR e teste.
