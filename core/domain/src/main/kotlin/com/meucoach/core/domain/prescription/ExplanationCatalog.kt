@@ -151,6 +151,10 @@ object ExplanationCatalog {
             "R-PLAN-14",
             "Progressão por tempo no Começo, sempre sem liberar treino forte",
         ),
+        "R-PLAN-15" to RuleExplanation(
+            "R-PLAN-15",
+            "Primeira semana sem histórico: teto inicial conservador pela sua experiência",
+        ),
         "R-FEEDBACK-01" to RuleExplanation(
             "R-FEEDBACK-01",
             "Planejado × executado descreve a diferença, sem julgar",
@@ -301,6 +305,11 @@ object ExplanationCatalog {
             "EV-VANHOOREN-2020",
             "Biomecânica de esteira motorizada comparável à da rua",
             "Van Hooren et al., Sports Med, 2020",
+        ),
+        "EV-INJURY-2015" to EvidenceExplanation(
+            "EV-INJURY-2015",
+            "Lesões em quem está começando a correr",
+            "Videbæk et al., Sports Med 2015",
         ),
     )
 

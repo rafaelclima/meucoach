@@ -919,34 +919,53 @@ class WeeklyPlanGenerator {
         val taperActive = race?.isInTaperWindow(input.today) == true
         val availabilityCeiling = sessions.sumOf { it.durationMin ?: 0 }
         val postRecovery = isPostRecoveryWeek(combinedReferences, weekStart)
+        val volumeGates = VolumeGates(
+            targetWeekBlock = volumeWeekBlock(
+                race,
+                recoveryActive,
+                deload,
+                weekStart,
+                days,
+                postRecovery = postRecovery,
+                mesoPhase = meso.phase,
+            ),
+            readinessGreen = input.readiness.level == ReadinessLevel.GREEN &&
+                input.readiness.flags.none {
+                    it == ReadinessFlag.ILLNESS_OR_INJURY ||
+                        it == ReadinessFlag.SHORT_SLEEP ||
+                        it == ReadinessFlag.NO_QUALITY
+                },
+            loadKnown = loadTrusted,
+            acwrReliable = acwrReliable,
+            acwrInRange = acwrInRange,
+            monotonyOk = monotonyOk,
+            strainOk = strainOk,
+        )
         val volumeDecision = VolumeProgression().decide(
             targetWeekStart = weekStart,
             availabilityCeilingMinutes = availabilityCeiling,
             references = volumeReferences,
             previousWeek = input.previousWeek,
-            gates = VolumeGates(
-                targetWeekBlock = volumeWeekBlock(
-                    race,
-                    recoveryActive,
-                    deload,
-                    weekStart,
-                    days,
-                    postRecovery = postRecovery,
-                    mesoPhase = meso.phase,
-                ),
-                readinessGreen = input.readiness.level == ReadinessLevel.GREEN &&
-                    input.readiness.flags.none {
-                        it == ReadinessFlag.ILLNESS_OR_INJURY ||
-                            it == ReadinessFlag.SHORT_SLEEP ||
-                            it == ReadinessFlag.NO_QUALITY
-                    },
-                loadKnown = loadTrusted,
-                acwrReliable = acwrReliable,
-                acwrInRange = acwrInRange,
-                monotonyOk = monotonyOk,
-                strainOk = strainOk,
-            ),
+            gates = volumeGates,
         )
+        // ADR 0090/T-37 (R-PLAN-15): without a usable strong reference the
+        // week no longer starts from the availability ceiling alone; the
+        // initial ceiling by experience caps it, availability permitting.
+        // Special weeks keep their precedence through the target-week block.
+        val initialDoseApplied = InitialDosePolicy.appliesTo(
+            volumeDecision.block,
+            volumeGates.targetWeekBlock,
+        )
+        val initialCeilingMinutes = if (initialDoseApplied) {
+            InitialDosePolicy.ceilingMinutes(input.profile.experience)
+        } else {
+            null
+        }
+        val initialTarget = if (initialDoseApplied) {
+            InitialDosePolicy.targetMinutes(input.profile.experience, availabilityCeiling)
+        } else {
+            null
+        }
         // ADR 0066: the taper target is weekly, applied before the final
         // distribution. Scaling each session again would cut the volume twice.
         val taperTarget = taperBaseline?.minutes?.let { baseline ->
@@ -956,6 +975,7 @@ class WeeklyPlanGenerator {
         val volumeTarget = when {
             taperTarget != null -> taperTarget
             taperWithoutHistory -> availabilityCeiling
+            initialTarget != null -> initialTarget
             else -> volumeDecision.minutes
         }
         val volumeAdjusted = fitToVolume(
@@ -963,6 +983,7 @@ class WeeklyPlanGenerator {
             targetMinutes = volumeTarget,
             longFloor = longFloor,
             dropOptionalForTaper = taperTarget != null,
+            initialDose = initialDoseApplied,
         )
         val originalDurations = volumeAdjusted.sessions.associate { it.date to it.durationMin }
         val scaled = volumeAdjusted.sessions.map { session ->
@@ -1117,14 +1138,26 @@ class WeeklyPlanGenerator {
             if (postRaceDays.isNotEmpty()) {
                 append("Após a prova: só sessões leves e curtas. ")
             }
-            append(
-                volumeRationale(
-                    volumeDecision,
-                    weeklyMinutes,
-                    taperTarget == null && weeklyMinutes > volumeDecision.minutes,
-                    extraTrainingNote(volumeDecision, volumeReferences, combinedReferences),
-                ),
-            )
+            if (initialCeilingMinutes != null) {
+                append(
+                    initialDoseRationale(
+                        ceilingMinutes = initialCeilingMinutes,
+                        availabilityCeilingMinutes = availabilityCeiling,
+                        sessions = sessions,
+                        longFloorMinutes = longFloor,
+                        deliveredMinutes = weeklyMinutes,
+                    ),
+                )
+            } else {
+                append(
+                    volumeRationale(
+                        volumeDecision,
+                        weeklyMinutes,
+                        taperTarget == null && weeklyMinutes > volumeDecision.minutes,
+                        extraTrainingNote(volumeDecision, volumeReferences, combinedReferences),
+                    ),
+                )
+            }
             append(" ")
             if (taperBaseline != null) {
                 append(
@@ -1253,6 +1286,7 @@ class WeeklyPlanGenerator {
                 add("R-PLAN-06")
                 if (qualityCount > 0) add("R-PER-03")
                 if (volumeDecision.hasHistory) add("R-PLAN-01")
+                if (initialDoseApplied) add("R-PLAN-15")
                 if (!loadTrusted) add("R-DATA-01")
                 if (loadState == LoadDataState.KNOWN && !loadTrusted) add("R-LOAD-04")
                 if (loadTrusted && !permitsQuality) add("R-LOAD-03")
@@ -1274,6 +1308,11 @@ class WeeklyPlanGenerator {
                 add("EV-DANIELS-2014")
                 add("EV-PFITZINGER-2008")
                 if (volumeDecision.hasHistory) add("EV-GABBETT-2016")
+                if (initialDoseApplied) {
+                    add("EV-ACSM-2018")
+                    add("EV-INJURY-2015")
+                    add("EV-RELPH-2023")
+                }
                 if (!loadTrusted || (loadTrusted && !permitsQuality)) {
                     add("EV-IMPELLIZZERI-2020")
                 }
@@ -1716,12 +1755,17 @@ class WeeklyPlanGenerator {
      * (plain EASY and LONG) when the per-session floors still keep the week
      * above the taper target. The micro-stimulus and structural quality are
      * never discarded, and at least one stimulus is kept.
+     *
+     * The initial-dose fit (ADR 0090/T-37) additionally protects a structured
+     * easy session at [MICRO_DOSE_MIN] so its executable shape survives the
+     * ceiling fit; plain easy sessions keep the generic 20 min floor.
      */
     internal fun fitToVolume(
         sessions: List<PlannedSession>,
         targetMinutes: Int,
         longFloor: Int,
         dropOptionalForTaper: Boolean = false,
+        initialDose: Boolean = false,
     ): FittedVolume {
         val current = sessions.sumOf { it.durationMin ?: 0 }
         if (current == 0 || targetMinutes >= current) {
@@ -1738,9 +1782,11 @@ class WeeklyPlanGenerator {
         } else {
             (otherTarget.toDouble() / otherCurrent).coerceIn(0.0, 1.0)
         }
-        val scaled = sessions.map { session -> scaleToVolume(session, longMinutes, otherFactor) }
+        val scaled = sessions.map { session ->
+            scaleToVolume(session, longMinutes, otherFactor, longFloor, initialDose)
+        }
         val balanced = fillToTarget(scaled, sessions, targetMinutes)
-        val trimmed = trimToTarget(balanced, targetMinutes, longFloor)
+        val trimmed = trimToTarget(balanced, targetMinutes, longFloor, initialDose)
         val fitted = if (dropOptionalForTaper) {
             dropOptionalForTaper(trimmed, targetMinutes)
         } else {
@@ -1858,6 +1904,7 @@ class WeeklyPlanGenerator {
         sessions: List<PlannedSession>,
         targetMinutes: Int,
         longFloor: Int,
+        initialDose: Boolean = false,
     ): List<PlannedSession> {
         val trimmed = sessions.toMutableList()
         var total = trimmed.sumOf { it.durationMin ?: 0 }
@@ -1866,11 +1913,11 @@ class WeeklyPlanGenerator {
                 .filter { index ->
                     val session = trimmed[index]
                     val minutes = session.durationMin ?: return@filter false
-                    minutes > volumeFloor(session, longFloor)
+                    minutes > volumeFloor(session, longFloor, initialDose)
                 }
                 .maxByOrNull { index ->
                     val session = trimmed[index]
-                    (session.durationMin ?: 0) - volumeFloor(session, longFloor)
+                    (session.durationMin ?: 0) - volumeFloor(session, longFloor, initialDose)
                 } ?: break
             val session = trimmed[index]
             trimmed[index] = session.copy(durationMin = requireNotNull(session.durationMin) - 1)
@@ -1879,7 +1926,8 @@ class WeeklyPlanGenerator {
         return trimmed
     }
 
-    private fun volumeFloor(session: PlannedSession, longFloor: Int): Int {
+    private fun volumeFloor(session: PlannedSession, longFloor: Int, initialDose: Boolean = false): Int {
+        if (initialDose) return InitialDosePolicy.initialFloorMinutes(session, longFloor)
         val minutes = session.durationMin ?: return 0
         return when (session.type) {
             WorkoutType.QUALITY -> SessionDayRules.MIN_QUALITY_MINUTES
@@ -1894,12 +1942,18 @@ class WeeklyPlanGenerator {
         return minOf(longCurrent, maxOf(ownFloor, (longCurrent * factor).roundToInt()))
     }
 
-    private fun scaleToVolume(session: PlannedSession, longMinutes: Int, otherFactor: Double): PlannedSession {
+    private fun scaleToVolume(
+        session: PlannedSession,
+        longMinutes: Int,
+        otherFactor: Double,
+        longFloor: Int = 0,
+        initialDose: Boolean = false,
+    ): PlannedSession {
         val minutes = session.durationMin ?: return session
         if (session.type == WorkoutType.LONG) return session.copy(durationMin = longMinutes)
-        val floor = if (session.type ==
-            WorkoutType.QUALITY
-        ) {
+        val floor = if (initialDose) {
+            InitialDosePolicy.initialFloorMinutes(session, longFloor)
+        } else if (session.type == WorkoutType.QUALITY) {
             SessionDayRules.MIN_QUALITY_MINUTES
         } else {
             SessionDayRules.MIN_EASY_MINUTES
@@ -2006,6 +2060,66 @@ class WeeklyPlanGenerator {
             else -> " Alvo desta semana: $target min."
         }
         return source + limit
+    }
+
+    /**
+     * ADR 0090/T-37 (R-PLAN-15): names the initial ceiling, the availability
+     * it respects and, when the executable floors exceed the ceiling, the
+     * declared minimum week with its floor breakdown. No day is dropped.
+     */
+    private fun initialDoseRationale(
+        ceilingMinutes: Int,
+        availabilityCeilingMinutes: Int,
+        sessions: List<PlannedSession>,
+        longFloorMinutes: Int,
+        deliveredMinutes: Int,
+    ): String {
+        val base = "Primeira semana: ainda não há semana concluída com evidência para ajustar; " +
+            "a dose inicial fica limitada ao teto inicial de $ceilingMinutes min/semana, " +
+            "sem passar da sua disponibilidade de $availabilityCeilingMinutes min."
+        if (deliveredMinutes <= ceilingMinutes) {
+            return "$base Esta semana: $deliveredMinutes min."
+        }
+        val floorsSum = InitialDosePolicy.floorsSumMinutes(sessions, longFloorMinutes)
+        val breakdown = initialFloorBreakdown(sessions, longFloorMinutes)
+        val minimal = buildString {
+            append(" Semana mínima: os pisos executáveis somam $floorsSum min")
+            if (breakdown.isNotBlank()) append(" ($breakdown)")
+            append(" e ficam acima do teto inicial de $ceilingMinutes min; nenhum dia foi descartado.")
+        }
+        return "$base$minimal Esta semana: $deliveredMinutes min."
+    }
+
+    private fun initialFloorBreakdown(sessions: List<PlannedSession>, longFloorMinutes: Int): String {
+        fun floorOf(session: PlannedSession): Int = InitialDosePolicy.initialFloorMinutes(session, longFloorMinutes)
+        val parts = mutableListOf<String>()
+        sessions.firstOrNull { it.type == WorkoutType.LONG }?.let { long ->
+            parts += "longão ${floorOf(long)} min"
+        }
+        val structured = sessions.filter { it.type == WorkoutType.EASY && it.structure != null }
+        if (structured.isNotEmpty()) {
+            val floor = structured.first().let { floorOf(it) }
+            parts += if (structured.size == 1) {
+                "acelerações/estrutura $floor min"
+            } else {
+                "${structured.size} sessões com acelerações/estrutura de $floor min"
+            }
+        }
+        val plain = sessions.filter { it.type == WorkoutType.EASY && it.structure == null }
+        if (plain.isNotEmpty()) {
+            val floor = plain.first().let { floorOf(it) }
+            parts += if (plain.size == 1) "fácil $floor min" else "${plain.size} sessões fáceis de $floor min"
+        }
+        val quality = sessions.filter { it.type == WorkoutType.QUALITY }
+        if (quality.isNotEmpty()) {
+            val floor = quality.first().let { floorOf(it) }
+            parts += if (quality.size == 1) {
+                "sessão forte $floor min"
+            } else {
+                "${quality.size} sessões fortes de $floor min"
+            }
+        }
+        return parts.joinToString(", ")
     }
 
     private fun volumeRationale(
@@ -2122,7 +2236,7 @@ class WeeklyPlanGenerator {
 
     companion object {
         /** Version of the weekly generation rules; persisted with each plan revision. */
-        const val ENGINE_VERSION = "weekly-plan-v17"
+        const val ENGINE_VERSION = "weekly-plan-v18"
 
         private const val RECOVERY_TITLE = "Recuperação: fácil e curto"
         private const val LONG_RUN_TITLE = "Longão"

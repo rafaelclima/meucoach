@@ -116,6 +116,10 @@ class LongRunSizingTest {
 
     @Test
     fun `four sixty minute days keep the long run as the longest with strides`() {
+        // With a demonstrated 205 min base the ADR 0045 sizing is delivered
+        // untouched. Without history the ADR 0090 initial ceiling (160 min
+        // for INTERMEDIATE) fits the week first — see WeeklyPlanGeneratorTest.
+        val previous = completedWeek(minutes = 205)
         val plan = plan(
             experience = Experience.INTERMEDIATE,
             availability = mapOf(
@@ -124,6 +128,8 @@ class LongRunSizingTest {
                 DayOfWeek.SATURDAY to 60,
                 DayOfWeek.SUNDAY to 60,
             ),
+            previousWeek = previous,
+            recentWeeks = listOf(previous),
         )
 
         val longRun = plan.sessions.single { it.type == WorkoutType.LONG }

@@ -108,7 +108,7 @@ Consequências para o plano:
 
 ### T-37 — P0-1: dose inicial para `NO_HISTORY` sem peso
 
-**Status:** ☐ pendente
+**Status:** ☑ concluída em 20/12/2026 — `InitialDosePolicy` puro + `R-PLAN-15` no gerador/catálogo, tetos 110/160/200 min/semana para `NO_HISTORY` via `fitToVolume` com pisos preservados (acelerações/estrutura em 25 min), "semana mínima" declarada acima do teto (BEGINNER 4×60 → 110; 6×60 → 150), confiança `LOW`; motor `weekly-plan-v18`; sem peso/altura/IMC, sem schema/migração; goldens revisados sem necessidade de regeneração (suíte verde)
 **Quando:** Após T-36 · **Quem:** Agent · **Depende de:** T-36
 **Origem:** P0-1; C-10/C-11/I-02; E-02/E-03/E-11/E-12.
 

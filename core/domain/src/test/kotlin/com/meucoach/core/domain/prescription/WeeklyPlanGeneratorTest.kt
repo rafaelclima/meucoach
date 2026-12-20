@@ -37,10 +37,11 @@ class WeeklyPlanGeneratorTest {
     }
 
     @Test
-    fun `weekly engine version is weekly-plan-v17`() {
+    fun `weekly engine version is weekly-plan-v18`() {
         // ADR 0087: the Start-path generator joins the same persisted engine
         // version so the standard upgrade path can detect stale weeks.
-        assertThat(WeeklyPlanGenerator.ENGINE_VERSION).isEqualTo("weekly-plan-v17")
+        // ADR 0090/T-37: the initial-dose ceiling for NO_HISTORY joins v18.
+        assertThat(WeeklyPlanGenerator.ENGINE_VERSION).isEqualTo("weekly-plan-v18")
     }
 
     @Test
@@ -82,6 +83,217 @@ class WeeklyPlanGeneratorTest {
         assertThat(plan.weeklyMinutes).isEqualTo(110)
         assertThat(plan.rationale).contains("iniciante")
         assertThat(plan.confidence).isEqualTo(DataConfidence.LOW)
+    }
+
+    @Test
+    fun `beginner without history four sixty days lands on the initial ceiling`() {
+        // ADR 0090/T-37 (P0-1): NO_HISTORY no longer delivers the availability
+        // ceiling (160 min); the initial ceiling is 110 min, fitted through
+        // the executable floors (strides/structure 25, easy 20, long 45).
+        val plan = generator.generate(
+            input(
+                profile = profile(
+                    experience = Experience.BEGINNER,
+                    availability = mapOf(
+                        DayOfWeek.MONDAY to 60,
+                        DayOfWeek.WEDNESDAY to 60,
+                        DayOfWeek.FRIDAY to 60,
+                        DayOfWeek.SATURDAY to 60,
+                    ),
+                ),
+                readiness = readiness(ReadinessLevel.GREEN),
+            ),
+        )
+
+        assertThat(plan.sessions).hasSize(4)
+        assertThat(plan.sessions.map { it.durationMin }).containsExactly(25, 20, 20, 45)
+        assertThat(plan.weeklyMinutes).isEqualTo(110)
+        assertThat(plan.longRunMinutes).isEqualTo(45)
+        val strides = plan.sessions.first { it.title == "Acelerações curtas" }
+        assertThat(strides.durationMin).isEqualTo(25)
+        assertThat(strides.structure).isNotNull()
+        assertThat(plan.confidence).isEqualTo(DataConfidence.LOW)
+        assertThat(plan.ruleIds).contains("R-PLAN-15")
+        assertThat(plan.evidenceIds)
+            .contains("EV-ACSM-2018", "EV-INJURY-2015", "EV-RELPH-2023")
+        assertThat(plan.rationale).contains("110 min", "teto inicial")
+    }
+
+    @Test
+    fun `beginner without history six sixty days is a declared minimal week`() {
+        // The floors (45 + 25 + 4×20) exceed the 110 ceiling: the week stays
+        // at 150 min as a declared minimum week, never at the 250 ceiling and
+        // never dropping a day silently (ADR 0090 §2.2).
+        val plan = generator.generate(
+            input(
+                profile = profile(
+                    experience = Experience.BEGINNER,
+                    availability = mapOf(
+                        DayOfWeek.MONDAY to 60,
+                        DayOfWeek.TUESDAY to 60,
+                        DayOfWeek.WEDNESDAY to 60,
+                        DayOfWeek.THURSDAY to 60,
+                        DayOfWeek.FRIDAY to 60,
+                        DayOfWeek.SATURDAY to 60,
+                    ),
+                ),
+                readiness = readiness(ReadinessLevel.GREEN),
+            ),
+        )
+
+        assertThat(plan.sessions).hasSize(6)
+        assertThat(plan.sessions.map { it.durationMin }).containsExactly(25, 20, 20, 20, 20, 45)
+        assertThat(plan.weeklyMinutes).isEqualTo(150)
+        assertThat(plan.rationale).contains(
+            "Semana mínima",
+            "teto inicial de 110 min",
+            "pisos executáveis somam 150 min",
+        )
+        assertThat(plan.ruleIds).contains("R-PLAN-15")
+        assertThat(plan.confidence).isEqualTo(DataConfidence.LOW)
+    }
+
+    @Test
+    fun `initial ceilings for intermediate and advanced without history`() {
+        val fourDays = mapOf(
+            DayOfWeek.MONDAY to 60,
+            DayOfWeek.WEDNESDAY to 60,
+            DayOfWeek.FRIDAY to 60,
+            DayOfWeek.SATURDAY to 60,
+        )
+        val sixDays = fourDays.keys.plus(listOf(DayOfWeek.TUESDAY, DayOfWeek.THURSDAY))
+            .associateWith { 60 }
+
+        val intermediateFour = generator.generate(
+            input(
+                profile = profile(experience = Experience.INTERMEDIATE, availability = fourDays),
+                readiness = readiness(ReadinessLevel.GREEN),
+            ),
+        )
+        val intermediateSix = generator.generate(
+            input(
+                profile = profile(experience = Experience.INTERMEDIATE, availability = sixDays),
+                readiness = readiness(ReadinessLevel.GREEN),
+            ),
+        )
+        val advancedFour = generator.generate(
+            input(
+                profile = profile(experience = Experience.ADVANCED, availability = fourDays),
+                readiness = readiness(ReadinessLevel.GREEN),
+            ),
+        )
+        val advancedSix = generator.generate(
+            input(
+                profile = profile(experience = Experience.ADVANCED, availability = sixDays),
+                readiness = readiness(ReadinessLevel.GREEN),
+            ),
+        )
+
+        assertThat(intermediateFour.weeklyMinutes).isLessThanOrEqualTo(160)
+        assertThat(intermediateSix.weeklyMinutes).isLessThanOrEqualTo(160)
+        assertThat(advancedFour.weeklyMinutes).isLessThanOrEqualTo(200)
+        assertThat(advancedSix.weeklyMinutes).isLessThanOrEqualTo(200)
+        assertThat(intermediateSix.sessions).hasSize(6)
+        assertThat(advancedSix.sessions).hasSize(6)
+    }
+
+    @Test
+    fun `availability stays a hard ceiling under the initial dose`() {
+        val availability = mapOf(
+            DayOfWeek.MONDAY to 60,
+            DayOfWeek.TUESDAY to 60,
+            DayOfWeek.WEDNESDAY to 60,
+            DayOfWeek.SATURDAY to 30,
+        )
+        val plan = generator.generate(
+            input(
+                profile = profile(experience = Experience.BEGINNER, availability = availability),
+                readiness = readiness(ReadinessLevel.GREEN),
+            ),
+        )
+
+        assertThat(plan.weeklyMinutes).isEqualTo(110)
+        plan.sessions.forEach { session ->
+            assertThat(session.durationMin)
+                .describedAs("session on ${session.date.dayOfWeek}")
+                .isLessThanOrEqualTo(availability.getValue(session.date.dayOfWeek))
+        }
+    }
+
+    @Test
+    fun `initial dose does not change with body measures`() {
+        val availability = mapOf(
+            DayOfWeek.MONDAY to 60,
+            DayOfWeek.WEDNESDAY to 60,
+            DayOfWeek.FRIDAY to 60,
+            DayOfWeek.SATURDAY to 60,
+        )
+        val without = generator.generate(
+            input(
+                profile = profile(experience = Experience.BEGINNER, availability = availability),
+                readiness = readiness(ReadinessLevel.GREEN),
+            ),
+        )
+        val withBody = generator.generate(
+            input(
+                profile = profile(experience = Experience.BEGINNER, availability = availability)
+                    .copy(heightCm = 174.0, weightKg = 97.0),
+                readiness = readiness(ReadinessLevel.GREEN),
+            ),
+        )
+
+        assertThat(withBody).isEqualTo(without)
+    }
+
+    @Test
+    fun `initial dose yields to a taper week without history`() {
+        val plan = generator.generate(
+            input(
+                profile = profile(
+                    experience = Experience.BEGINNER,
+                    availability = mapOf(
+                        DayOfWeek.MONDAY to 60,
+                        DayOfWeek.WEDNESDAY to 60,
+                        DayOfWeek.FRIDAY to 60,
+                        DayOfWeek.SATURDAY to 60,
+                    ),
+                ),
+                readiness = readiness(ReadinessLevel.GREEN),
+                race = RacePlan("race-1", RaceDistance.FIVE_K, monday.plusDays(3)),
+            ),
+        )
+
+        assertThat(plan.ruleIds).doesNotContain("R-PLAN-15")
+    }
+
+    @Test
+    fun `initial dose does not cap a week with demonstrated history`() {
+        val previous = volumeWeek(monday.minusWeeks(1), List(4) { 50 })
+        val plan = generator.generate(
+            input(
+                profile = profile(
+                    experience = Experience.BEGINNER,
+                    availability = mapOf(
+                        DayOfWeek.MONDAY to 60,
+                        DayOfWeek.WEDNESDAY to 60,
+                        DayOfWeek.FRIDAY to 60,
+                        DayOfWeek.SATURDAY to 60,
+                    ),
+                ),
+                readiness = readiness(ReadinessLevel.GREEN),
+                load = load(1.0),
+                previousWeek = previous,
+                recentWeeks = listOf(previous),
+            ),
+        )
+
+        // History rules: the maintained/grown base above the 110 ceiling
+        // stands (long-run honesty still caps the delivered week at 160),
+        // and the progression rule is cited instead of the initial dose.
+        assertThat(plan.weeklyMinutes).isGreaterThan(110)
+        assertThat(plan.ruleIds).contains("R-PLAN-01")
+        assertThat(plan.ruleIds).doesNotContain("R-PLAN-15")
+        assertThat(plan.rationale).contains("você fez 200 min")
     }
 
     @Test
@@ -769,18 +981,25 @@ class WeeklyPlanGeneratorTest {
 
     @Test
     fun `keeps the long run within thirty percent of the week`() {
+        // With demonstrated history the 25–30% share target still applies.
+        // (Without history the ADR 0090 initial week is floor-bound — long
+        // 45 of 110 min — where the floor wins over the share, §8.5.)
+        val previous = volumeWeek(monday.minusWeeks(1), List(4) { 40 })
         val plan = generator.generate(
             input(
                 profile = profile(
                     experience = Experience.BEGINNER,
                     availability = mapOf(
-                        DayOfWeek.TUESDAY to 60,
-                        DayOfWeek.THURSDAY to 60,
-                        DayOfWeek.SATURDAY to 60,
+                        DayOfWeek.TUESDAY to 40,
+                        DayOfWeek.THURSDAY to 40,
+                        DayOfWeek.SATURDAY to 90,
                         DayOfWeek.SUNDAY to 60,
                     ),
                 ),
                 readiness = readiness(ReadinessLevel.GREEN),
+                load = load(1.0),
+                previousWeek = previous,
+                recentWeeks = listOf(previous),
             ),
         )
 
