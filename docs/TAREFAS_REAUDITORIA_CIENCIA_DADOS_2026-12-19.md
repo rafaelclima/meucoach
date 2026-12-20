@@ -278,7 +278,7 @@ atividades com FC) — é dívida de honestidade documental.
 
 ## T-34 — `REDUCE` no piso: copy honesta (F-09)
 
-**Status:** ⏳ pendente.
+**Status:** ✅ concluída em 19/12/2026 (T-34/F-09) — em sessão `EASY` planejada de 20 min com prontidão âmbar, a duração continua 20 min (piso intacto) e o dia passa a ficar `KEEP` com o motivo e a copy nomeia o piso ("já está no piso de 20 min, então a duração não diminui"), citando `R-READY-03`/`R-PRESC-01` e `EV-SAW-2016`; `REDUCE` só é emitido quando a duração efetivamente diminui. Teste de regressão `amber easy at floor does not claim reduction` em `DailyPrescriptionEngineTest` (falhou antes com `REDUCE`/rationale sem piso e passou depois). `SPORTS_SCIENCE.md` 1.42 (§7.2/§8.7/§8.11/§14 `R-READY-03`/`R-PRESC-02`), `TESTING.md` 1.59 (4.696 `@Test`); sem schema, motores (`daily-prescription-v12`/`weekly-plan-v17`) ou goldens.
 
 **Quando:** Após P0s · **Quem:** Agent · **Depende de:** nada
 **Contexto:** em sessão `EASY` planejada de 20 min com prontidão âmbar, o motor persiste

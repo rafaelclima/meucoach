@@ -300,6 +300,35 @@ class DailyPrescriptionEngine {
                     reduced
                 }
                 val recoveryReduced = recoveryActive && duration != planned.durationMin
+                // F-09: a floor that prevents any cut is not a REDUCE. The day
+                // stays KEEP and the copy names the floor and the safety reason.
+                val keptAtFloor = safetyReduce && planned.durationMin != null &&
+                    duration == planned.durationMin
+                if (keptAtFloor) {
+                    val reason = (safetyReasons + listOfNotNull(recoveryReason))
+                        .distinct()
+                        .joinToString("; ")
+                    val floorNote = if (planned.durationMin == PrescriptionPolicy.MIN_EASY_MINUTES) {
+                        "já está no piso de ${PrescriptionPolicy.MIN_EASY_MINUTES} min"
+                    } else {
+                        "já está no mínimo planejado"
+                    }
+                    return build(
+                        input = input,
+                        planned = planned,
+                        type = WorkoutType.EASY,
+                        title = planned.title,
+                        durationMin = duration,
+                        targets = plannedTargets(planned, WorkoutType.EASY, input, duration),
+                        adjustment = PrescriptionAdjustment.KEEP,
+                        rationale = "Plano mantido: ${planned.title}, ${planned.durationMin} min. " +
+                            "Motivo: $reason; $floorNote, então a duração não diminui.",
+                        rules = rules + "R-PRESC-01" + recoveryRules(recoveryActive) +
+                            readinessRules(negativeReadiness, shortSleep),
+                        evidence = evidence + readinessEvidence(shortSleep, negativeReadiness),
+                        confidence = baseConfidence,
+                    ).copy(structure = fittedStructure(planned, duration))
+                }
                 if (safetyReduce || recoveryReduced) {
                     val reason = (safetyReasons + listOfNotNull(recoveryReason))
                         .distinct()

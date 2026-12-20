@@ -8,7 +8,7 @@ enum class PrescriptionAdjustment {
     /** Plan kept: type, duration and targets are the same. */
     KEEP,
 
-    /** Same type with a shorter duration. */
+    /** Same type with a shorter duration; when the floor blocks the cut, the day stays [KEEP]. */
     REDUCE,
 
     /** Strong session turned into an easier/shorter one. */

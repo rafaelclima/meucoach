@@ -726,6 +726,32 @@ class DailyPrescriptionEngineTest {
     }
 
     @Test
+    fun `amber easy at floor does not claim reduction`() {
+        val session = easySession(durationMin = 20)
+
+        val prescription = engine.prescribe(
+            input(
+                planned = session,
+                readiness = readiness(
+                    ReadinessLevel.AMBER,
+                    flags = setOf(ReadinessFlag.NO_QUALITY),
+                    score = 55,
+                ),
+                load = load(acwr = 1.0),
+            ),
+        )
+
+        assertThat(prescription.prescribedDurationMin).isEqualTo(20)
+        assertThat(prescription.adjustment).isEqualTo(PrescriptionAdjustment.KEEP)
+        assertThat(prescription.title).isEqualTo(session.title)
+        assertThat(prescription.rationale).contains("Plano mantido", "piso de 20 min", "prontidão moderada")
+        assertThat(prescription.differsFromPlan).isFalse()
+        assertThat(prescription.ruleIds).contains("R-READY-03", "R-PRESC-01")
+        assertThat(prescription.ruleIds).doesNotContain("R-PRESC-02")
+        assertThat(prescription.evidenceIds).contains("EV-SAW-2016")
+    }
+
+    @Test
     fun `unknown load blocks quality and cites the data gap`() {
         val plan = planWithQuality()
         val quality = plan.sessions.first { it.type == WorkoutType.QUALITY }

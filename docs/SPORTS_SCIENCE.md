@@ -1,6 +1,7 @@
 # SPORTS_SCIENCE.md — MeuCoach
 
-**Versão:** 1.41 · **Data:** 19/12/2026 · **Modelo:** `engine 1.0.0` · **Evidências:** `evidence 1.2.1`
+**Versão:** 1.42 · **Data:** 19/12/2026 · **Modelo:** `engine 1.0.0` · **Evidências:** `evidence 1.2.1`
+> Revisão 1.42 (19/12/2026, T-34/F-09): copy honesta no piso do fácil — quando prontidão âmbar ou sono curto pedem redução, mas a sessão fácil planejada já está no piso de 20 min, o dia fica `KEEP` com o motivo (prontidão/sono) e a copy nomeia o piso ("já está no piso de 20 min, então a duração não diminui"); nunca persiste `REDUCE` sem redução efetiva. Piso de 20 min, fatores de redução, schema e goldens intactos; sem bump de motor (`daily-prescription-v12`); `R-READY-03`/`R-PRESC-02` esclarecidas no §14.
 > Revisão 1.41 (19/12/2026, T-33/F-10): carga/zonas alinhadas ao doc — (1) rTSS sem NGP usa pace médio bruto e o dia fica marcado com confiança média (`DailyLoad.confidence = MEDIUM`, §6.2); NGP fica para feature futura própria; (2) TRIMP `OTHER`/`UNSPECIFIED` mantém o ponto médio neutro `0,75`/`1,80` (média dos coeficientes masculino/feminino, §6.1), declarado convenção de produto sem evidência específica; (3) §5.2 documenta que as pace zones são multiplicadores fixos sobre o pace de limiar (aproximação de Daniels, não inversão exata de `%VO2max`), com teste ligado ao VDOT sintético 30,82 (5K 30:00). Sem mudança de schema, motores, goldens, prontidão, calor ou dados de saúde; `R-ZONE-01 v2` esclarece a aproximação.
 > Revisão 1.40 (19/12/2026, T-32/F-10): prontidão alinhada ao §7.1/§7.3 — sono >9 h deixa de cair para 90 e vale 100 como 7–9 h; a curva de RHR `50−10Δ` (clamp 0–100, saturação em +5 bpm) fica explícita no §7.1 e o override de +7 bpm por 2 dias (`R-READY-05`) segue separado; confiança Alta passa a exigir cobertura ≥80% além de 3 entradas objetivas + check-in, com cobertura definida como soma dos pesos presentes. Pesos 35/25/25/15, cortes 70/40, schema e motores inalterados; ADR 0049 §12.
 > Revisão 1.39 (19/12/2026, T-31/F-08): catálogo §13 corrigido contra Crossref/PubMed — DOI de Impellizzeri (`10.1007/s40279-020-01378-6`; *Sports Med* 51(3):581–592, 2021 online 2020), Gabbett (`10.1136/bjsports-2015-095788`), Walsh (`10.1136/bjsports-2020-102025`) e ACSM 2007 (`10.1249/mss.0b013e31802ca597`); títulos completos/desenho de Relph (coorte observacional, mantendo 64,5% de desistência e 19% de lesão), Ooms (estudo controlado, não RCT), Bok, Gabbett, Plews, Saw, Watson, Schubert, Injury 2015 e NATA 2017. Metadados offline em `tools/evidence_metadata.json` conferidos por `tools/check_docs.py`, sem rede no CI. Nenhuma regra, motor, schema ou golden muda; `evidence 1.2.1` (mesmos IDs).
@@ -279,10 +280,12 @@ Quando falta uma entrada, os pesos são **renormalizados** e a confiança cai. N
 | Nível | Score | Ação |
 |---|---|---|
 | **Verde** (UI: **Alta**) | ≥ 70 | Executar o plano; pode progredir se as outras regras permitirem |
-| **Âmbar** (UI: **Moderada**) | 40–69 | Reduzir volume/intensidade em 10–20%; trocar qualidade por fácil |
+| **Âmbar** (UI: **Moderada**) | 40–69 | Reduzir volume/intensidade em 10–20% quando houver espaço; trocar qualidade por fácil; no piso de 20 min do fácil, manter `KEEP` com motivo e nomear o piso |
 | **Vermelho** (UI: **Baixa**) | < 40 | Qualidade suspensa; fácil curto ou descanso; checar sinais |
 
 No app, o texto visível é **Alta / Moderada / Baixa**; a cor acompanha o mesmo estado, mas o rótulo nunca depende dela (leitura para daltonismo, TalkBack e telas em preto e branco).
+
+No piso executável do fácil (20 min), a prontidão âmbar não reduz a duração abaixo do piso e o dia não declara redução que não ocorreu: a prescrição fica `KEEP` com o motivo (prontidão/sono) e a copy nomeia o piso de 20 min; `REDUCE` só é emitido quando a duração prescrita efetivamente diminui (`R-READY-03`, `R-PRESC-02`).
 
 **Overrides de segurança** (independente do score):
 
@@ -452,7 +455,7 @@ Precedência determinística do `WorkoutRecommender`:
 
 1. Doença/lesão ou prontidão vermelha ⇒ **descanso** (`R-SAFE-01`, `R-READY-03`).
 2. Dia sem disponibilidade explícita ⇒ **descanso** (`R-DATA-01`).
-3. Sono < 6 h, prontidão âmbar ou `NO_QUALITY` ⇒ **fácil**, sem qualidade (`R-READY-03`, `R-READY-04`).
+3. Sono < 6 h, prontidão âmbar ou `NO_QUALITY` ⇒ **fácil**, sem qualidade (`R-READY-03`, `R-READY-04`). Com sessão fácil planejada, a redução de duração no âmbar segue §7.2/§8.11: no piso de 20 min o dia fica `KEEP` com motivo e a copy nomeia o piso.
 4. ACWR confiável > 1,5 ⇒ **fácil/reduzido no dia**, sem vetar a semana sozinho (`R-LOAD-03` v3, ADR 0046). ACWR em calibração não reduz nem veta.
 5. Dia verde ⇒ **fácil em Z2**, com pace E e FC Z2 quando houver calibração (`R-ZONE-01`).
 6. Sem LTHR/pace de limiar ⇒ fácil por RPE, confiança baixa (`R-CAL-02`).
@@ -534,8 +537,8 @@ segunda→domingo:
 O plano decide a **intenção** da semana; a `DailyPrescription` decide o **dia**. A
 prescrição parte da sessão planejada e só pode manter ou reduzir:
 
-- `KEEP` quando o dia está verde e a sessão planejada cabe nos guardrails;
-- `REDUCE` quando prontidão/carga pedem menos duração;
+- `KEEP` quando o dia está verde e a sessão planejada cabe nos guardrails, ou quando a redução pedida pela prontidão/sono/recuperação não tem efeito porque a sessão fácil já está no piso de 20 min — nesse caso a copy nomeia o piso e o motivo;
+- `REDUCE` quando prontidão/carga/recuperação pedem menos duração e a duração prescrita efetivamente diminui (nunca no piso);
 - `DOWNGRADE` quando qualidade/longão precisa virar fácil;
 - `REST` em doença/lesão ou prontidão vermelha;
 - `NO_PLAN` quando não há semana, com fácil conservador e confiança baixa.
@@ -744,7 +747,7 @@ A UI mostra um resumo no card e o detalhe em "Por que este treino?". O bottom sh
 | `R-LOAD-04` | sRPE (`RPE × min`) preenche o dia sem FC/pace; subjetiva: conserva, nunca libera aumento | FOSTER | LIMITED |
 | `R-READY-01` | Prontidão combina subjetivo, sono, HRV e RHR com pesos renormalizados | SAW, PLEWS, BUCHHEIT | MODERATE |
 | `R-READY-02` | Sem HRV/RHR, confiança cai; ausência não é recuperação ruim | BUCHHEIT, SAW | STRONG |
-| `R-READY-03` | Vermelho suspende qualidade; âmbar reduz 10–20% | SAW, HALSON | MODERATE |
+| `R-READY-03` | Vermelho suspende qualidade; âmbar reduz 10–20% quando há espaço acima do piso; no piso de 20 min do fácil a duração é mantida (`KEEP` com motivo e copy nomeia o piso, nunca `REDUCE` sem redução efetiva) | SAW, HALSON | MODERATE |
 | `R-READY-04` | Sono <6 h ⇒ sem qualidade; <6,5 h por 3 dias ⇒ sem aumento de volume | WALSH, WATSON | STRONG |
 | `R-READY-05` | RHR +7 bpm por 2 dias ⇒ no mínimo âmbar | BUCHHEIT | MODERATE |
 | `R-READY-06` | Sem check-in subjetivo, o treino forte não é liberado (verde parcial não basta); 3/3/3/3 não é default; check-in tardio antes do `DONE` pode restaurar a qualidade planejada em nova versão (golden `G-READY-05`) | SAW, BUCHHEIT | LIMITED — convenção de produto |
@@ -783,7 +786,7 @@ A UI mostra um resumo no card e o detalhe em "Por que este treino?". O bottom sh
 | `R-DATA-01` | Dado ausente não preenche valor neutro silencioso; cobertura/frescor de carga são declaradas | Produto | STRONG |
 | `R-DATA-02` | Sono implausível (<3 h ou sessão parcial) é ausente (`null`), não curto; noite válida <6 h bloqueia qualidade (golden `G-DATA-02`); leituras de prontidão/revisão e migração v29 tratam fora de 180–840 min como ausente | HALSON, WALSH, WATSON | MODERATE |
 | `R-PRESC-01` | A prescrição do dia parte da sessão planejada e a mantém quando os guardrails permitem | ADR 0023; R-PLAN/R-READY | MODERATE |
-| `R-PRESC-02` | Ajuste do dia só reduz (duração/tipo/intensidade) com os mesmos inputs; com inputs novos (check-in, sono, carga) antes do `DONE`, a qualidade planejada pode ser restaurada em nova versão, sem reescrever o histórico | ADR 0023/0044; R-READY/R-DATA | STRONG |
+| `R-PRESC-02` | Ajuste do dia só reduz (duração/tipo/intensidade) com os mesmos inputs; `REDUCE` exige duração efetivamente menor (no piso de 20 min do fácil o dia fica `KEEP` com motivo e copy nomeia o piso); com inputs novos (check-in, sono, carga) antes do `DONE`, a qualidade planejada pode ser restaurada em nova versão, sem reescrever o histórico | ADR 0023/0044; R-READY/R-DATA | STRONG |
 | `R-PRESC-03` | Uma decisão por dia, versionada e a mesma em todas as telas | ADR 0023; Produto | STRONG |
 | `R-PRESC-04` | Iniciante com sessão de hoje `PLANNED` em `QUALITY` recebe `DOWNGRADE` para `EASY`; `DONE`/`CLOSED` preservam prescrição e histórico | D-6 v0.1; ADR 0023 | LIMITED — política conservadora de produto, sem alegação fisiológica específica |
 | `R-FUEL-01` | Dicas de hidratação são conteúdo educativo fixo aprovado por fonte; não derivam de prescrição nem alteram decisão do motor | ADR 0029; ACSM, NATA | STRONG como política de produto/copy |
