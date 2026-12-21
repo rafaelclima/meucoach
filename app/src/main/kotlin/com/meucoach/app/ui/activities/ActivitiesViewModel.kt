@@ -3,6 +3,8 @@ package com.meucoach.app.ui.activities
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.meucoach.app.firstrun.FirstRunTipIds
+import com.meucoach.app.firstrun.FirstRunTipStore
 import com.meucoach.app.importer.ImportCoordinator
 import com.meucoach.app.importer.importEnqueueMessage
 import com.meucoach.core.data.repository.ActivityRepository
@@ -19,6 +21,7 @@ import javax.inject.Inject
 class ActivitiesViewModel @Inject constructor(
     repository: ActivityRepository,
     private val coordinator: ImportCoordinator,
+    private val firstRunTips: FirstRunTipStore? = null,
 ) : ViewModel() {
     private val message = MutableStateFlow<String?>(null)
     private val importing = MutableStateFlow(false)
@@ -35,6 +38,9 @@ class ActivitiesViewModel @Inject constructor(
             recentImports = jobs.take(RECENT_IMPORT_LIMIT),
             isImporting = isImporting,
             message = currentMessage,
+            // Re-read on every emission so a success armed while this screen
+            // is alive shows up without a restart.
+            showFirstImportTip = firstRunTips?.isDue(FirstRunTipIds.FIRST_IMPORT) == true,
         )
     }.stateIn(
         scope = viewModelScope,

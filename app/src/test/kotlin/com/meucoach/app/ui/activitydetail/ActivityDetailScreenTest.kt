@@ -65,6 +65,22 @@ class ActivityDetailScreenTest {
     }
 
     @Test
+    fun `shows the story tip on a routed detail while due`() {
+        com.meucoach.app.firstrun.FirstRunTipStore(
+            androidx.test.core.app.ApplicationProvider.getApplicationContext(),
+        ).reset()
+        setContent {
+            ActivityDetailContent(state = ActivityDetailTestData.state().copy(showStoryTip = true), onBack = {})
+        }
+
+        compose.onNodeWithTag("activity-detail-list")
+            .performScrollToNode(hasText("Sua corrida em detalhe"))
+        compose.onNodeWithTag("first-run-tip-run-detail-story").assertIsDisplayed()
+        compose.onNodeWithText("Aqui dá para gerar Story e Arte da corrida. A arte funciona offline.")
+            .assertIsDisplayed()
+    }
+
+    @Test
     fun `shows hero metrics and explainable sections`() {
         setContent {
             ActivityDetailContent(state = ActivityDetailTestData.state(), onBack = {})

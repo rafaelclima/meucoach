@@ -10,6 +10,11 @@ descoberta do Coach e acesso posterior ao guia.
 **Fonte operacional atual:** código em `app/src/main/`; este documento substitui
 `docs/archive/TUTORIAL_V2.md` como guia vigente para a próxima evolução.
 
+> **Superseded em 20/12/2026:** a fonte vigente do tour de primeiro acesso é
+> `docs/PLANO_TOUR_PRIMEIRO_ACESSO.md` (Fases 0–4 implementadas; ADR 0094). As
+> invariantes BV-01…BV-11 abaixo continuam valendo e foram incorporadas ao plano;
+> em caso de divergência, vale o plano.
+
 > Esta é uma especificação de produto e implementação, não um relato de funcionalidades
 > já entregues. As recomendações abaixo não autorizam mudanças no motor de treino,
 > coleta remota de dados, permissões automáticas ou novas dependências.

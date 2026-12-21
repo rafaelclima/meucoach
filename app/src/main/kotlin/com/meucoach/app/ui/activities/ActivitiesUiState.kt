@@ -9,4 +9,6 @@ data class ActivitiesUiState(
     val recentImports: List<ImportJobSummary> = emptyList(),
     val isImporting: Boolean = false,
     val message: String? = null,
+    /** One-time tip armed by the first accepted import; consumed on dismiss. */
+    val showFirstImportTip: Boolean = false,
 )

@@ -191,4 +191,6 @@ data class ActivityDetailUiState(
     val isDeleting: Boolean = false,
     val deleted: Boolean = false,
     val deleteError: String? = null,
+    /** One-time tip armed by the first routed detail opening. */
+    val showStoryTip: Boolean = false,
 )

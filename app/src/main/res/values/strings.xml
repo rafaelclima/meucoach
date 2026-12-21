@@ -18,7 +18,7 @@
     <string name="guide_title">Guia do MeuCoach</string>
     <string name="guide_intro">Capítulos curtos para entender o que cada área faz. Toque em abrir para ir à tela real.</string>
     <string name="guide_coach_title">Como o Coach decide</string>
-    <string name="guide_coach_body">A semana é uma intenção montada com os dias que você escolheu. O treino de hoje é a decisão: considera check-in, sono, carga e prova, e mostra o porquê. A IA é opcional e só ajuda a explicar; ela não escolhe carga, ritmo ou sessão.</string>
+    <string name="guide_coach_body">O plano é calculado no aparelho. Se você ativar a IA, ela recebe só pergunta e resumo — sem nome nem mapa — e nunca escolhe carga, ritmo ou sessão.</string>
     <string name="guide_coach_today">Abrir Hoje</string>
     <string name="guide_coach_coach">Abrir Coach</string>
     <string name="guide_runs_title">Corridas</string>
@@ -145,14 +145,28 @@
     <string name="tour_spotlight_plan_body">A semana é intenção; o dia é a autoridade. Aqui você ajusta dias sem reescrever o passado.</string>
     <string name="tour_spotlight_tabs_body">Suas cinco áreas ficam aqui. O Perfil fica no avatar, lá em cima.</string>
     <string name="tour_spotlight_understood">Entendi</string>
+    <string name="tour_spotlight_readiness_title">Prontidão de hoje</string>
+    <string name="tour_spotlight_workout_title">Treino de hoje</string>
+    <string name="tour_spotlight_plan_title">Plano da semana</string>
+    <string name="tour_spotlight_tabs_title">Cinco áreas</string>
+    <string name="tour_spotlight_readiness_start_body">Sua prontidão de hoje, com o que faltou. Sem os dados, ela fica conservadora — nunca inventa.</string>
+    <string name="tour_spotlight_workout_start_body">Caminhada e corrida leves, no tempo total do treino. Toque em Por quê para ver o porquê.</string>
+    <string name="tour_spotlight_skip_all">Pular tudo</string>
+    <string name="tour_spotlight_tabs_cta">Ver meu treino de hoje</string>
+    <string name="tour_tip_first_import_title">Corrida importada</string>
     <string name="tour_tip_first_import_body">Corrida importada. Abra o detalhe para ver trechos, zonas e o planejado × executado.</string>
+    <string name="tour_tip_run_detail_story_title">Sua corrida em detalhe</string>
+    <string name="tour_tip_health_connected_title">Health Connect conectado</string>
+    <string name="tour_tip_coach_first_open_title">O Coach explica o porquê</string>
+    <string name="tour_tip_calibration_hint_title">Calibração opcional</string>
     <string name="tour_tip_run_detail_story_body">Aqui dá para gerar Story e Arte da corrida. A arte funciona offline.</string>
     <string name="tour_tip_health_connected_body">Conectado. Sono e recuperação já entram na prontidão — sem você precisar abrir nada.</string>
     <string name="tour_tip_coach_first_open_body">O Coach explica a semana com os fatos do plano. A IA é opcional e nunca decide o treino.</string>
     <string name="tour_tip_calibration_hint_body">Com esse esforço dá para calibrar ritmo e zonas. É opcional — sem calibrar, uso o esforço percebido.</string>
 
     <!-- Checklist de primeiro uso -->
-    <string name="checklist_title">COMPLETE SEU SETUP</string>
+    <string name="checklist_title">PRIMEIROS PASSOS</string>
+    <string name="checklist_done_line">Setup pronto — o resto você liga quando quiser.</string>
     <string name="checklist_progress">%1$d de %2$d</string>
     <!-- "passos" concorda com o total (fixo em 2 no FirstRunChecklistState), não com o concluído: PluralsCandidate é falso positivo aqui (T-12). -->
     <string name="checklist_a11y" tools:ignore="PluralsCandidate">%1$d de %2$d passos concluídos</string>

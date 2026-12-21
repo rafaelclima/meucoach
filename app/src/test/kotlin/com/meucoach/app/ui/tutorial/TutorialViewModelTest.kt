@@ -312,6 +312,255 @@ class TutorialViewModelTest {
         assertThat(state.healthConnected).isTrue()
     }
 
+    @Test
+    fun `finishing the pager on a settled day starts the spotlights at the first stop`() {
+        val viewModel = eligibleViewModel()
+
+        viewModel.markSeen()
+
+        assertThat(viewModel.uiState.value.spotlightState).isEqualTo(TourSpotlightState.RUNNING)
+        assertThat(viewModel.uiState.value.spotlightStep).isEqualTo(0)
+        assertThat(store.spotlightStep()).isEqualTo(0)
+        assertThat(store.isIntroDone()).isTrue()
+    }
+
+    @Test
+    fun `advancing walks S1 to S4 in order and completes with the local metric`() {
+        val viewModel = eligibleViewModel()
+        viewModel.markSeen()
+
+        viewModel.advanceSpotlight()
+        assertThat(viewModel.uiState.value.spotlightStep).isEqualTo(1)
+        assertThat(store.spotlightStep()).isEqualTo(1)
+        viewModel.advanceSpotlight()
+        assertThat(viewModel.uiState.value.spotlightStep).isEqualTo(2)
+        viewModel.advanceSpotlight()
+        assertThat(viewModel.uiState.value.spotlightStep).isEqualTo(3)
+        assertThat(viewModel.uiState.value.spotlightState).isEqualTo(TourSpotlightState.RUNNING)
+        viewModel.advanceSpotlight()
+
+        assertThat(viewModel.uiState.value.spotlightState).isEqualTo(TourSpotlightState.DONE)
+        assertThat(viewModel.uiState.value.spotlightStep).isNull()
+        assertThat(store.spotlightStep()).isNull()
+        assertThat(metrics.toJson().getString(FirstRunMetricsStore.KEY_SPOTLIGHT_COMPLETED_AT)).isNotNull()
+    }
+
+    @Test
+    fun `skipping the spotlights records seen and the skipped step`() {
+        val viewModel = eligibleViewModel()
+        viewModel.markSeen()
+        viewModel.advanceSpotlight()
+        viewModel.advanceSpotlight()
+
+        viewModel.skipSpotlights()
+
+        assertThat(viewModel.uiState.value.spotlightState).isEqualTo(TourSpotlightState.SKIPPED)
+        assertThat(viewModel.uiState.value.spotlightStep).isNull()
+        assertThat(store.spotlightStep()).isNull()
+        assertThat(store.isIntroDone()).isTrue()
+        assertThat(metrics.toJson().getInt(FirstRunMetricsStore.KEY_SPOTLIGHT_SKIPPED_AT_STEP)).isEqualTo(2)
+        assertThat(metrics.toJson().getString(FirstRunMetricsStore.KEY_SPOTLIGHT_SKIPPED_AT)).isNotNull()
+    }
+
+    @Test
+    fun `a stale anchor-missing advance does not skip past the current stop`() {
+        val viewModel = eligibleViewModel()
+        viewModel.markSeen()
+        viewModel.advanceSpotlight()
+
+        viewModel.advanceSpotlight(expectedStep = 0)
+
+        assertThat(viewModel.uiState.value.spotlightStep).isEqualTo(1)
+    }
+
+    @Test
+    fun `spotlights resume at the persisted step after process death`() {
+        val saved = profile()
+        runBlocking { profileRepository.saveProfile(saved) }
+        seedWeek(saved)
+        seedPrescription(saved, planRepositoryWeek())
+        store.markIntroDone()
+        store.setSpotlightStep(2)
+        val viewModel = viewModel()
+        settleGate()
+
+        val state = awaitLoaded(viewModel)
+
+        assertThat(state.spotlightState).isEqualTo(TourSpotlightState.RUNNING)
+        assertThat(state.spotlightStep).isEqualTo(2)
+    }
+
+    @Test
+    fun `spotlights stay hidden without a stored plan`() {
+        runBlocking { profileRepository.saveProfile(profile()) }
+        val viewModel = viewModel()
+        settleGate()
+        awaitLoaded(viewModel)
+
+        viewModel.markSeen()
+
+        assertThat(viewModel.uiState.value.spotlightState).isEqualTo(TourSpotlightState.NOT_SHOWN)
+        assertThat(store.spotlightStep()).isNull()
+    }
+
+    @Test
+    fun `spotlights stay hidden on race day`() {
+        val saved = profile()
+        runBlocking { profileRepository.saveProfile(saved) }
+        seedWeek(saved)
+        val outcome = runBlocking {
+            raceEventRepository.create(NewRaceEvent(distance = RaceDistance.FIVE_K, targetDate = today))
+        }
+        assertThat(outcome).isInstanceOf(RaceEventOutcome.Saved::class.java)
+        val viewModel = viewModel()
+        settleGate()
+        awaitLoaded(viewModel)
+
+        viewModel.markSeen()
+
+        assertThat(viewModel.uiState.value.spotlightState).isEqualTo(TourSpotlightState.NOT_SHOWN)
+        assertThat(store.spotlightStep()).isNull()
+    }
+
+    @Test
+    fun `spotlights stay hidden while the sync gate is open`() {
+        val saved = profile()
+        runBlocking { profileRepository.saveProfile(saved) }
+        val plan = seedWeek(saved)
+        seedPrescription(saved, plan)
+        // Fresh coordinator: the gate never settles, so the day is not settled.
+        val viewModel = viewModel()
+        val loaded = awaitLoaded(viewModel)
+
+        assertThat(loaded.isSyncingData).isTrue()
+        viewModel.markSeen()
+
+        assertThat(viewModel.uiState.value.spotlightState).isEqualTo(TourSpotlightState.NOT_SHOWN)
+        assertThat(store.spotlightStep()).isNull()
+    }
+
+    @Test
+    fun `spotlights stay hidden while the day decision is not settled`() {
+        val saved = profile()
+        runBlocking { profileRepository.saveProfile(saved) }
+        seedWeek(saved)
+        val viewModel = viewModel()
+        settleGate()
+        val loading = runBlocking {
+            withTimeout(5_000) { viewModel.uiState.first { it.name != null } }
+        }
+
+        assertThat(loading.isLoading).isTrue()
+        viewModel.markSeen()
+
+        assertThat(viewModel.uiState.value.spotlightState).isEqualTo(TourSpotlightState.NOT_SHOWN)
+        assertThat(store.spotlightStep()).isNull()
+    }
+
+    @Test
+    fun `start-to-run spotlights run with the start branch exposed`() {
+        val saved = profile()
+        runBlocking { profileRepository.saveProfile(saved) }
+        val plan = seedStartToRunWeek(saved)
+        seedStartToRunPrescription(saved, plan)
+        val viewModel = viewModel()
+        settleGate()
+        val loaded = awaitLoaded(viewModel)
+
+        assertThat(loaded.isStartToRun).isTrue()
+        viewModel.markSeen()
+
+        assertThat(viewModel.uiState.value.spotlightState).isEqualTo(TourSpotlightState.RUNNING)
+        assertThat(viewModel.uiState.value.isStartToRun).isTrue()
+    }
+
+    @Test
+    fun `skipping the pager never starts the spotlights`() {
+        val viewModel = eligibleViewModel()
+
+        viewModel.markSkipped()
+
+        assertThat(viewModel.uiState.value.spotlightState).isEqualTo(TourSpotlightState.SKIPPED)
+        assertThat(store.spotlightStep()).isNull()
+        assertThat(store.isIntroDone()).isTrue()
+    }
+
+    @Test
+    fun `finishing resets the scene so a replay starts at the first scene`() {
+        val viewModel = viewModel()
+        awaitLoaded(viewModel)
+        viewModel.onSceneChanged(4)
+
+        viewModel.markSeen()
+
+        assertThat(viewModel.uiState.value.scene).isEqualTo(0)
+        assertThat(viewModel.uiState.value.step).isEqualTo(1)
+        assertThat(store.tourLastScene()).isEqualTo(0)
+        // A replay finish never reopens the activation checklist.
+        assertThat(store.isChecklistStarted()).isFalse()
+        assertThat(store.isChecklistReopened()).isFalse()
+    }
+
+    @Test
+    fun `skipping also resets the scene for the next replay`() {
+        val viewModel = viewModel()
+        awaitLoaded(viewModel)
+        viewModel.onSceneChanged(3)
+
+        viewModel.markSkipped()
+
+        assertThat(viewModel.uiState.value.scene).isEqualTo(0)
+    }
+
+    private fun eligibleViewModel(): TutorialViewModel {
+        val saved = profile()
+        runBlocking { profileRepository.saveProfile(saved) }
+        val plan = seedWeek(saved)
+        seedPrescription(saved, plan)
+        val viewModel = viewModel()
+        settleGate()
+        awaitLoaded(viewModel)
+        return viewModel
+    }
+
+    private fun planRepositoryWeek(): WeeklyPlan = runBlocking {
+        planRepository.getWeek(today.weekStart())
+            ?: error("Seeded week missing")
+    }
+
+    private fun seedStartToRunWeek(profile: AthleteProfile): WeeklyPlan {
+        val readiness = readinessResult(null, emptyList(), today)
+        val plan = WeeklyPlanGenerator().generate(
+            WeeklyPlanInput(
+                profile = profile,
+                readiness = readiness,
+                weekStart = today.weekStart(),
+                today = today,
+                startToRunWeek = 1,
+            ),
+        )
+        runBlocking { planRepository.saveWeek(plan) }
+        return plan
+    }
+
+    private fun seedStartToRunPrescription(profile: AthleteProfile, plan: WeeklyPlan): DailyPrescription {
+        val readiness = readinessResult(null, emptyList(), today)
+        val planned = plan.sessions.firstOrNull { it.date == today }
+        val prescription = DailyPrescriptionEngine().prescribe(
+            DailyPrescriptionInput(
+                date = today,
+                profile = profile,
+                readiness = readiness,
+                plannedSession = planned,
+                plannedSessionId = planned?.let { "${plan.weekStart}-${it.date}" },
+                planConfidence = plan.confidence,
+                coldStart = ColdStartAllowance.fromProfile(profile, today),
+                startToRunWeek = 1,
+            ),
+        )
+        return runBlocking { prescriptionRepository.append(prescription) }
+    }
+
     private fun awaitLoaded(viewModel: TutorialViewModel): TutorialUiState = runBlocking {
         withTimeout(5_000) {
             viewModel.uiState.first { !it.isLoading }

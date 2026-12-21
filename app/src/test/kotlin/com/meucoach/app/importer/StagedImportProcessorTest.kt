@@ -7,6 +7,8 @@ import androidx.test.core.app.ApplicationProvider
 import com.meucoach.app.application.AutoCompleteRaceFromActivity
 import com.meucoach.app.firstrun.FirstActionType
 import com.meucoach.app.firstrun.FirstRunMetricsStore
+import com.meucoach.app.firstrun.FirstRunTipIds
+import com.meucoach.app.firstrun.FirstRunTipStore
 import com.meucoach.app.importer.RaceAutoCompletionStore
 import com.meucoach.app.time.FakeTimeProvider
 import com.meucoach.core.data.db.MeuCoachDatabase
@@ -48,6 +50,7 @@ class StagedImportProcessorTest {
     private lateinit var repository: ActivityRepository
     private lateinit var staging: ImportStaging
     private lateinit var firstRunMetrics: FirstRunMetricsStore
+    private lateinit var firstRunTips: FirstRunTipStore
     private lateinit var processor: StagedImportProcessor
 
     @Before
@@ -66,10 +69,12 @@ class StagedImportProcessorTest {
             clock = Clock.fixed(Instant.parse("2026-11-06T12:00:00Z"), ZoneOffset.UTC),
             prefsName = "import-metrics-${System.nanoTime()}",
         )
+        firstRunTips = FirstRunTipStore(context, prefsName = "import-tips-${System.nanoTime()}")
         processor = StagedImportProcessor(
             staging = staging,
             importService = ImportService(database, repository),
             firstRunMetrics = firstRunMetrics,
+            firstRunTips = firstRunTips,
         )
     }
 
@@ -111,6 +116,29 @@ class StagedImportProcessorTest {
 
             assertThat(duplicate).isInstanceOf(ImportResult.Duplicate::class.java)
             assertThat(firstRunMetrics.toJson().isNull(FirstRunMetricsStore.KEY_FIRST_ACTION_TYPE)).isTrue()
+        }
+    }
+
+    @Test
+    fun `an accepted import arms the first-import tip`() {
+        runBlocking {
+            val staged = staging.stage(Uri.fromFile(sourceFile("corrida.gpx", gpx())))
+
+            val result = processor.process(staged.relativePath, staged.displayName, staged.mime)
+
+            assertThat(result).isInstanceOf(ImportResult.Imported::class.java)
+            assertThat(firstRunTips.isDue(FirstRunTipIds.FIRST_IMPORT)).isTrue()
+        }
+    }
+
+    @Test
+    fun `a failed import does not arm the first-import tip`() {
+        runBlocking {
+            val staged = staging.stage(Uri.fromFile(sourceFile("notas.txt", "não é treino".toByteArray())))
+
+            processor.process(staged.relativePath, staged.displayName, staged.mime)
+
+            assertThat(firstRunTips.isPending(FirstRunTipIds.FIRST_IMPORT)).isFalse()
         }
     }
 

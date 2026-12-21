@@ -5,6 +5,8 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.meucoach.app.firstrun.FirstActionType
 import com.meucoach.app.firstrun.FirstRunMetricsStore
+import com.meucoach.app.firstrun.FirstRunTipIds
+import com.meucoach.app.firstrun.FirstRunTipStore
 import com.meucoach.app.health.HealthSyncCoordinator
 import com.meucoach.app.time.FakeTimeProvider
 import com.meucoach.core.data.db.MeuCoachDatabase
@@ -52,6 +54,7 @@ class HealthConnectViewModelTest {
     private lateinit var profiles: ProfileRepository
     private lateinit var syncStore: HealthSyncStore
     private lateinit var firstRunMetrics: FirstRunMetricsStore
+    private lateinit var firstRunTips: FirstRunTipStore
 
     @Before
     fun setUp() {
@@ -81,6 +84,7 @@ class HealthConnectViewModelTest {
             clock = clock,
             prefsName = "health-metrics-${System.nanoTime()}",
         )
+        firstRunTips = FirstRunTipStore(context, prefsName = "health-tips-${System.nanoTime()}")
     }
 
     @After
@@ -110,14 +114,23 @@ class HealthConnectViewModelTest {
     @Test
     fun `records the first action when permissions become complete`(): Unit = runBlocking {
         val source = FakeSource(granted = emptySet())
-        val viewModel =
-            HealthConnectViewModel(source, coordinator(source), syncStore, FakeTimeProvider(), firstRunMetrics)
+        val viewModel = HealthConnectViewModel(
+            source,
+            coordinator(source),
+            syncStore,
+            FakeTimeProvider(),
+            firstRunMetrics,
+            firstRunTips = firstRunTips,
+        )
         viewModel.uiState.first { !it.isLoading }
         assertThat(firstRunMetrics.toJson().isNull(FirstRunMetricsStore.KEY_FIRST_ACTION_TYPE)).isTrue()
+        assertThat(firstRunTips.isPending(FirstRunTipIds.HEALTH_CONNECTED)).isFalse()
 
         source.granted = setOf("sleep", "hr")
         viewModel.onPermissionsResult()
-        withTimeout(5_000) { viewModel.uiState.first { it.hasPermissions } }
+        val state = withTimeout(5_000) { viewModel.uiState.first { it.hasPermissions } }
+        assertThat(firstRunTips.isDue(FirstRunTipIds.HEALTH_CONNECTED)).isTrue()
+        assertThat(state.showConnectedTip).isTrue()
 
         val json = firstRunMetrics.toJson()
         assertThat(json.getString(FirstRunMetricsStore.KEY_FIRST_ACTION_TYPE))

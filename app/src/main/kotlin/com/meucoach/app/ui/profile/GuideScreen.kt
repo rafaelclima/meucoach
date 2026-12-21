@@ -133,7 +133,9 @@ internal fun GuideContent(
                 item {
                     GuideChapter(
                         title = stringResource(R.string.guide_coach_title),
-                        body = stringResource(R.string.guide_coach_body),
+                        // Same mother copy as tour scene 4 (T20): the chapter
+                        // and the scene can never diverge silently.
+                        body = stringResource(R.string.tour_scene_4_body),
                         actionLabel = stringResource(R.string.guide_coach_today),
                         onAction = onOpenToday,
                         secondaryActionLabel = stringResource(R.string.guide_coach_coach),

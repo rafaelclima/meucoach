@@ -57,6 +57,27 @@ class FirstRunTipStoreTest {
     }
 
     @Test
+    fun `the tour tips arm on success and never repeat after shown`() {
+        val store = FirstRunTipStore(context, "first-run-tips-${System.nanoTime()}")
+        val ids = listOf(
+            FirstRunTipIds.FIRST_IMPORT,
+            FirstRunTipIds.RUN_DETAIL_STORY,
+            FirstRunTipIds.HEALTH_CONNECTED,
+            FirstRunTipIds.COACH_FIRST_OPEN,
+            FirstRunTipIds.CALIBRATION_HINT,
+        )
+
+        ids.forEach { id ->
+            assertThat(store.isDue(id)).describedAs(id).isFalse()
+            store.markPending(id)
+            assertThat(store.isDue(id)).describedAs(id).isTrue()
+            store.markShown(id)
+            store.markPending(id)
+            assertThat(store.isDue(id)).describedAs(id).isFalse()
+        }
+    }
+
+    @Test
     fun `reset clears pending and shown tips`() {
         val store = FirstRunTipStore(context, "first-run-tips-${System.nanoTime()}")
         store.markPending(FirstRunTipIds.CHECK_IN)

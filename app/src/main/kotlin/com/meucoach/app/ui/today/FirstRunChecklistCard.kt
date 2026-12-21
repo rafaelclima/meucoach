@@ -34,6 +34,8 @@ import androidx.compose.ui.unit.dp
 import com.meucoach.app.R
 import com.meucoach.core.designsystem.component.McCard
 import com.meucoach.core.designsystem.component.McCardVariant
+import com.meucoach.core.designsystem.component.McCompactPill
+import com.meucoach.core.designsystem.component.McDivider
 import com.meucoach.core.designsystem.component.McTextButton
 import com.meucoach.core.designsystem.theme.McTextStyles
 import com.meucoach.core.designsystem.theme.McTheme
@@ -85,13 +87,27 @@ internal fun FirstRunChecklistCard(
             onClick = onImport,
             testTag = "checklist-import",
         )
+        // Health Connect stays visually apart: it is an optional invite, never
+        // one of the two milestones that complete the setup.
+        Spacer(modifier = Modifier.height(8.dp))
+        McDivider()
+        Spacer(modifier = Modifier.height(4.dp))
         ChecklistRow(
             title = stringResource(R.string.checklist_health),
-            subtitle = stringResource(R.string.checklist_health_optional),
+            badge = stringResource(R.string.checklist_health_optional),
             done = state.healthConnected,
             onClick = onHealth,
             testTag = "checklist-health",
         )
+        if (state.milestones == state.total) {
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = stringResource(R.string.checklist_done_line),
+                style = McTextStyles.caption,
+                color = colors.accentText,
+                modifier = Modifier.testTag("checklist-done-line"),
+            )
+        }
         McTextButton(
             text = stringResource(R.string.checklist_dismiss),
             onClick = onDismiss,
@@ -134,13 +150,7 @@ private fun ChecklistProgress(completed: Int, total: Int) {
 }
 
 @Composable
-private fun ChecklistRow(
-    title: String,
-    done: Boolean,
-    onClick: () -> Unit,
-    testTag: String,
-    subtitle: String? = null,
-) {
+private fun ChecklistRow(title: String, done: Boolean, onClick: () -> Unit, testTag: String, badge: String? = null) {
     val colors = McTheme.colors
     Surface(
         onClick = onClick,
@@ -166,17 +176,22 @@ private fun ChecklistRow(
                 modifier = Modifier.size(20.dp),
             )
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (done) colors.textSecondary else colors.textPrimary,
-                )
-                if (subtitle != null) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     Text(
-                        text = subtitle,
-                        style = McTextStyles.caption,
-                        color = colors.textTertiary,
+                        text = title,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (done) colors.textSecondary else colors.textPrimary,
                     )
+                    if (badge != null) {
+                        McCompactPill(
+                            text = badge,
+                            containerColor = colors.surfaceInset,
+                            contentColor = colors.textSecondary,
+                        )
+                    }
                 }
             }
             if (done) {

@@ -70,6 +70,9 @@ data class TutorialReadinessPreview(
 /** Pager pages of the v4 tour: plan, how it decides, tab map, who decides, first action. */
 const val TOUR_PAGE_COUNT = 5
 
+/** Guided stops over the real Hoje after the pager: readiness, workout, plan, tabs. */
+const val TOUR_SPOTLIGHT_COUNT = 4
+
 enum class TourSpotlightState { NOT_SHOWN, RUNNING, DONE, SKIPPED }
 
 data class TutorialUiState(
@@ -80,6 +83,10 @@ data class TutorialUiState(
     val scene: Int = 0,
     val isStartToRun: Boolean = false,
     val spotlightState: TourSpotlightState = TourSpotlightState.NOT_SHOWN,
+    /** Current guided stop (0-based) while [spotlightState] is RUNNING; null otherwise. */
+    val spotlightStep: Int? = null,
+    /** True while the Health sync gate has not settled (Idle/Syncing). */
+    val isSyncingData: Boolean = false,
     val isLoading: Boolean = true,
     val name: String? = null,
     val goalLabel: String? = null,
@@ -137,7 +144,23 @@ class TutorialViewModel @Inject constructor(
         store.markIntroDone()
         metrics.markTutorialCompleted()
         metrics.markTourVersionReached(TutorialStore.CURRENT_INTRO_VERSION)
-        _uiState.update { it.copy(seen = true) }
+        // Finishing the pager hands over to the guided stops on the real
+        // Hoje, but only on a settled day with a stored plan and decision.
+        if (_uiState.value.isSpotlightEligible()) {
+            store.setSpotlightStep(0)
+            _uiState.update {
+                it.copy(
+                    seen = true,
+                    scene = 0,
+                    step = 1,
+                    spotlightState = TourSpotlightState.RUNNING,
+                    spotlightStep = 0,
+                )
+            }
+        } else {
+            store.setSpotlightStep(null)
+            _uiState.update { it.copy(seen = true, scene = 0, step = 1) }
+        }
     }
 
     fun markSkipped() {
@@ -145,7 +168,87 @@ class TutorialViewModel @Inject constructor(
         store.markIntroDone()
         metrics.markTutorialSkipped()
         metrics.markTourVersionReached(TutorialStore.CURRENT_INTRO_VERSION)
-        _uiState.update { it.copy(seen = true) }
+        _uiState.update {
+            it.copy(
+                seen = true,
+                scene = 0,
+                step = 1,
+                spotlightState = TourSpotlightState.SKIPPED,
+                spotlightStep = null,
+            )
+        }
+    }
+
+    /**
+     * Moves to the next guided stop, or completes the run after the last one.
+     * [expectedStep] guards the anchor-missing auto-advance against a stop the
+     * user already left by tapping "Entendi".
+     */
+    fun advanceSpotlight(expectedStep: Int? = null) {
+        val current = _uiState.value
+        if (current.spotlightState != TourSpotlightState.RUNNING) return
+        val step = current.spotlightStep ?: return
+        if (expectedStep != null && expectedStep != step) return
+        val next = step + 1
+        if (next >= TOUR_SPOTLIGHT_COUNT) {
+            completeSpotlights()
+        } else {
+            store.setSpotlightStep(next)
+            _uiState.update { it.copy(spotlightStep = next) }
+        }
+    }
+
+    /** "Pular tudo" on a callout: records seen and the stop where the user bailed. */
+    fun skipSpotlights() {
+        val current = _uiState.value
+        if (current.spotlightState == TourSpotlightState.RUNNING) {
+            metrics.markSpotlightSkippedAt(current.spotlightStep ?: 0)
+        }
+        store.setSpotlightStep(null)
+        store.markIntroDone()
+        metrics.markTourVersionReached(TutorialStore.CURRENT_INTRO_VERSION)
+        _uiState.update {
+            it.copy(seen = true, spotlightState = TourSpotlightState.SKIPPED, spotlightStep = null)
+        }
+    }
+
+    private fun completeSpotlights() {
+        metrics.markSpotlightCompleted()
+        store.setSpotlightStep(null)
+        _uiState.update {
+            it.copy(spotlightState = TourSpotlightState.DONE, spotlightStep = null)
+        }
+    }
+
+    /**
+     * A settled Hoje with a stored plan and day decision is the only surface
+     * the guided stops may anchor to: no plan, a race day, an open sync gate
+     * or an unsettled decision suppress the whole layer silently.
+     */
+    private fun TutorialUiState.isSpotlightEligible(): Boolean =
+        !isLoading && error == null && planPreview != null && workoutPreview != null &&
+            !isCompetitionDay && !isSyncingData
+
+    /**
+     * Reconciles the rendered day with a persisted guided run: resumes at the
+     * saved stop once the day settles, and hides (without losing) the run
+     * while the day is not eligible.
+     */
+    private fun TutorialUiState.syncedWithSpotlights(): TutorialUiState {
+        val persisted = store.spotlightStep()
+        return when {
+            seen && isSpotlightEligible() && persisted != null -> copy(
+                spotlightState = TourSpotlightState.RUNNING,
+                spotlightStep = persisted.coerceIn(0, TOUR_SPOTLIGHT_COUNT - 1),
+            )
+
+            !isSpotlightEligible() && spotlightState == TourSpotlightState.RUNNING -> copy(
+                spotlightState = TourSpotlightState.NOT_SHOWN,
+                spotlightStep = persisted,
+            )
+
+            else -> this
+        }
     }
 
     fun onSceneChanged(scene: Int) {
@@ -213,7 +316,14 @@ class TutorialViewModel @Inject constructor(
     private fun render(snapshot: DaySnapshot) {
         val profile = snapshot.profile
         if (profile == null) {
-            _uiState.update { it.copy(isLoading = false, error = "Perfil não encontrado.") }
+            _uiState.update {
+                it.copy(
+                    isLoading = false,
+                    error = "Perfil não encontrado.",
+                    isSyncingData = snapshot.gate is HealthSyncGate.Idle ||
+                        snapshot.gate is HealthSyncGate.Syncing,
+                ).syncedWithSpotlights()
+            }
             return
         }
         val plan = snapshot.plan
@@ -238,7 +348,10 @@ class TutorialViewModel @Inject constructor(
                         readinessPreview = null,
                         isCompetitionDay = isCompetitionDay,
                         isStartToRun = plan.isStartToRun,
+                        isSyncingData = snapshot.gate is HealthSyncGate.Idle ||
+                            snapshot.gate is HealthSyncGate.Syncing,
                     )
+                    .syncedWithSpotlights()
             }
             return
         }
@@ -270,8 +383,10 @@ class TutorialViewModel @Inject constructor(
                 ),
                 isCompetitionDay = isCompetitionDay,
                 isStartToRun = plan.isStartToRun,
+                isSyncingData = snapshot.gate is HealthSyncGate.Idle ||
+                    snapshot.gate is HealthSyncGate.Syncing,
                 error = null,
-            )
+            ).syncedWithSpotlights()
         }
     }
 
@@ -286,7 +401,8 @@ class TutorialViewModel @Inject constructor(
                     readinessPreview = null,
                     isCompetitionDay = false,
                     isStartToRun = false,
-                )
+                    isSyncingData = true,
+                ).syncedWithSpotlights()
             }
             return
         }
@@ -310,8 +426,10 @@ class TutorialViewModel @Inject constructor(
                 ),
                 isCompetitionDay = false,
                 isStartToRun = false,
+                isSyncingData = snapshot.gate is HealthSyncGate.Idle ||
+                    snapshot.gate is HealthSyncGate.Syncing,
                 error = null,
-            )
+            ).syncedWithSpotlights()
         }
     }
 

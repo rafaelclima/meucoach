@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import com.meucoach.app.application.UndoRaceAutoCompletion
 import com.meucoach.app.application.VolumeReferenceProjection
 import com.meucoach.app.firstrun.FirstRunMetricsStore
+import com.meucoach.app.firstrun.FirstRunTipIds
+import com.meucoach.app.firstrun.FirstRunTipStore
 import com.meucoach.app.time.TimeProvider
 import com.meucoach.app.ui.tutorial.TutorialStore
 import com.meucoach.core.data.health.HealthConnectStatus
@@ -18,6 +20,7 @@ import com.meucoach.core.data.repository.RaceEventOutcome
 import com.meucoach.core.data.repository.RaceEventRepository
 import com.meucoach.core.data.repository.SessionExecutionRepository
 import com.meucoach.core.data.repository.TrainingPlanRepository
+import com.meucoach.core.domain.calibration.CalibrationCandidateDetector
 import com.meucoach.core.domain.cycle.CycleOverviewCalculator
 import com.meucoach.core.domain.cycle.CycleOverviewInput
 import com.meucoach.core.domain.prescription.CompletedRace
@@ -45,6 +48,7 @@ import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
 import javax.inject.Inject
 
@@ -127,6 +131,8 @@ data class ProfileUiState(
     val maxHeartRateOffer: MaxHeartRateUpdateOffer? = null,
     /** Offer to align the profile resting heart rate with the recent 7-day average (ADR 0089). */
     val restingHeartRateOffer: RestingHeartRateUpdateOffer? = null,
+    /** One-time tip armed by the first calibration-eligible run seen here. */
+    val showCalibrationHint: Boolean = false,
 )
 
 /** Recovery state of the completed race shown in the profile card. */
@@ -146,6 +152,7 @@ class ProfileViewModel @Inject constructor(
     private val undoRaceAutoCompletion: UndoRaceAutoCompletion,
     private val timeProvider: TimeProvider,
     private val tutorialStore: TutorialStore,
+    private val firstRunTips: FirstRunTipStore? = null,
 ) : ViewModel() {
     private data class HealthAccess(
         val status: HealthConnectStatus = HealthConnectStatus.UNAVAILABLE,
@@ -156,6 +163,7 @@ class ProfileViewModel @Inject constructor(
     private val access = MutableStateFlow(HealthAccess())
     private val raceMessage = MutableStateFlow<String?>(null)
     private val tutorialUpdate = MutableStateFlow(false)
+    private val calibrationHint = MutableStateFlow(false)
 
     private data class ProfileSyncDismissals(val maxHeartRateBpm: Int? = null, val restingHeartRateBpm: Int? = null)
 
@@ -166,6 +174,7 @@ class ProfileViewModel @Inject constructor(
         val message: String?,
         val tutorialUpdate: Boolean,
         val dismissals: ProfileSyncDismissals,
+        val showCalibrationHint: Boolean = false,
     )
 
     private val dismissals = MutableStateFlow(ProfileSyncDismissals())
@@ -183,22 +192,25 @@ class ProfileViewModel @Inject constructor(
         metricsRepository.observeAll(),
         access,
         timeProvider.today,
-        combine(raceInputs, raceMessage, cycleRefresh, tutorialUpdate, dismissals) {
-                inputs,
-                message,
-                _,
-                update,
-                dismissed,
-            ->
-            ProfileAuxState(
-                events = inputs.first,
-                summaries = inputs.second,
-                executions = inputs.third,
-                message = message,
-                tutorialUpdate = update,
-                dismissals = dismissed,
-            )
-        },
+        combine(
+            combine(raceInputs, raceMessage, cycleRefresh, tutorialUpdate, dismissals) {
+                    inputs,
+                    message,
+                    _,
+                    update,
+                    dismissed,
+                ->
+                ProfileAuxState(
+                    events = inputs.first,
+                    summaries = inputs.second,
+                    executions = inputs.third,
+                    message = message,
+                    tutorialUpdate = update,
+                    dismissals = dismissed,
+                )
+            },
+            calibrationHint,
+        ) { aux, hint -> aux.copy(showCalibrationHint = hint) },
     ) { profile, metrics, access, today, race ->
         val events = race.events
         val summaries = race.summaries
@@ -304,6 +316,7 @@ class ProfileViewModel @Inject constructor(
                 ProfileSyncCalculator.restingHeartRateUpdate(athlete, metrics, today)
                     ?.takeIf { it.proposedBpm != race.dismissals.restingHeartRateBpm }
             },
+            showCalibrationHint = race.showCalibrationHint,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -314,6 +327,53 @@ class ProfileViewModel @Inject constructor(
     init {
         refreshHealth()
         refreshTutorial()
+        observeCalibrationHint()
+    }
+
+    /**
+     * The first summary that the canonical calibration detector accepts (full
+     * samples, sustained effort) arms the one-time hint shown in the
+     * calibration section; summaries only pre-filter by duration/date so the
+     * detector stays the single eligibility rule.
+     */
+    private fun observeCalibrationHint() {
+        viewModelScope.launch {
+            activities.observeActivitySummaries().collect { summaries ->
+                calibrationHint.value =
+                    runCatching { computeCalibrationHint(summaries) }.getOrDefault(false)
+            }
+        }
+    }
+
+    private suspend fun computeCalibrationHint(summaries: List<ActivitySummary>): Boolean {
+        val tips = firstRunTips ?: return false
+        val athlete = repository.getProfile() ?: return false
+        if (athlete.vdot != null || athlete.lactateThresholdHeartRate != null ||
+            athlete.thresholdPace != null
+        ) {
+            return false
+        }
+        val today = timeProvider.currentDate()
+        val zone = timeProvider.zoneId.value
+        val candidates = summaries.filter { summary ->
+            val date = summary.startTime.atZone(zone).toLocalDate()
+            summary.durationSec in
+                CalibrationCandidateDetector.MIN_DURATION_SEC..CalibrationCandidateDetector.MAX_DURATION_SEC &&
+                !date.isAfter(today) &&
+                ChronoUnit.DAYS.between(date, today) <= CalibrationCandidateDetector.RECENT_DAYS
+        }
+        var eligible = false
+        for (summary in candidates) {
+            if (!eligible) {
+                val stored = activities.openActivity(summary.id)
+                eligible = stored != null &&
+                    CalibrationCandidateDetector.detect(stored.imported, stored.localDate, today) != null
+            }
+        }
+        if (eligible) {
+            runCatching { tips.markPending(FirstRunTipIds.CALIBRATION_HINT) }
+        }
+        return eligible && tips.isDue(FirstRunTipIds.CALIBRATION_HINT)
     }
 
     /** Creates the active event or edits it when one is already planned. */

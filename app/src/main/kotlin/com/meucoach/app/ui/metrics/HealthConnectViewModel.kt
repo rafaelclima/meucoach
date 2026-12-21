@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.meucoach.app.firstrun.FirstActionType
 import com.meucoach.app.firstrun.FirstRunMetricsStore
+import com.meucoach.app.firstrun.FirstRunTipIds
+import com.meucoach.app.firstrun.FirstRunTipStore
 import com.meucoach.app.health.HealthSyncCoordinator
 import com.meucoach.app.time.TimeProvider
 import com.meucoach.core.data.health.HealthConnectStatus
@@ -35,6 +37,8 @@ data class HealthConnectUiState(
     val today: LocalDate? = null,
     val now: Instant? = null,
     val zone: ZoneId = ZoneId.systemDefault(),
+    /** One-time tip armed when the authorization first became complete. */
+    val showConnectedTip: Boolean = false,
 ) {
     val hasPermissions: Boolean get() = missingPermissions.isEmpty()
 }
@@ -46,6 +50,7 @@ class HealthConnectViewModel @Inject constructor(
     private val syncStore: HealthSyncStore,
     private val timeProvider: TimeProvider,
     private val firstRunMetrics: FirstRunMetricsStore,
+    private val firstRunTips: FirstRunTipStore? = null,
 ) : ViewModel() {
     private data class Access(
         val isLoading: Boolean = true,
@@ -82,6 +87,7 @@ class HealthConnectViewModel @Inject constructor(
             today = today,
             now = timeProvider.now(),
             zone = timeProvider.zoneId.value,
+            showConnectedTip = firstRunTips?.isDue(FirstRunTipIds.HEALTH_CONNECTED) == true,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -112,6 +118,8 @@ class HealthConnectViewModel @Inject constructor(
             // refresh (dialog result, resume, manual sync), never on first open.
             if (!previous.isLoading && !previous.isAuthorized && next.isAuthorized) {
                 runCatching { firstRunMetrics.markFirstAction(FirstActionType.HEALTH) }
+                // Same real success arms the one-time tip at the top of Saúde.
+                runCatching { firstRunTips?.markPending(FirstRunTipIds.HEALTH_CONNECTED) }
             }
         }
     }

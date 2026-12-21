@@ -31,9 +31,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.meucoach.app.R
+import com.meucoach.app.firstrun.FirstRunTipIds
 import com.meucoach.app.ui.firstrun.FirstRunTipCard
 import com.meucoach.core.designsystem.component.McEmptyState
 import com.meucoach.core.designsystem.component.McPrimaryButton
@@ -117,14 +120,15 @@ internal fun ActivitiesContent(
                 state.activities.isEmpty() -> item { EmptyActivities(onImportClick = onImportClick) }
 
                 else -> {
-                    item {
-                        FirstRunTipCard(
-                            tipId = "first-import",
-                            title = "Corrida importada",
-                            body = "Toque em uma corrida para ver zonas, trechos por km, o porquê do esforço " +
-                                "e o story para compartilhar.",
-                            modifier = Modifier.padding(bottom = 8.dp),
-                        )
+                    if (state.showFirstImportTip) {
+                        item {
+                            FirstRunTipCard(
+                                tipId = FirstRunTipIds.FIRST_IMPORT,
+                                title = stringResource(R.string.tour_tip_first_import_title),
+                                body = stringResource(R.string.tour_tip_first_import_body),
+                                modifier = Modifier.padding(bottom = 8.dp),
+                            )
+                        }
                     }
                     sections.forEachIndexed { sectionIndex, section ->
                         val monthKey = section.month.toString()

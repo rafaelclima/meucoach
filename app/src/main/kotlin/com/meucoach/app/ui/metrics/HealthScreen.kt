@@ -37,15 +37,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.PermissionController
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.meucoach.app.R
+import com.meucoach.app.firstrun.FirstRunTipIds
 import com.meucoach.app.ui.common.healthConnectLastSyncLabel
 import com.meucoach.app.ui.common.healthConnectStatusLabel
 import com.meucoach.app.ui.common.isHealthConnectConnected
+import com.meucoach.app.ui.firstrun.FirstRunTipCard
 import com.meucoach.core.data.health.HealthConnectStatus
 import com.meucoach.core.designsystem.component.McCard
 import com.meucoach.core.designsystem.component.McCardVariant
@@ -162,6 +166,15 @@ internal fun HealthContent(
                                 "esses sinais na prontidão e no treino de hoje.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = colors.textSecondary,
+                        )
+                    }
+                }
+                if (healthState.showConnectedTip) {
+                    item {
+                        FirstRunTipCard(
+                            tipId = FirstRunTipIds.HEALTH_CONNECTED,
+                            title = stringResource(R.string.tour_tip_health_connected_title),
+                            body = stringResource(R.string.tour_tip_health_connected_body),
                         )
                     }
                 }

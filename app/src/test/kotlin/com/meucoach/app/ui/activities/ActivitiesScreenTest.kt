@@ -215,6 +215,23 @@ class ActivitiesScreenTest {
         compose.onNodeWithText("ok-1.fit", useUnmergedTree = true).assertExists()
     }
 
+    @Test
+    fun `shows the first-import tip at the top of the library while due`() {
+        FirstRunTipStore(ApplicationProvider.getApplicationContext<Context>()).reset()
+        setContent(
+            ActivitiesUiState(
+                isLoading = false,
+                activities = listOf(activity("dec-02", "2026-12-02T10:00:00Z")),
+                showFirstImportTip = true,
+            ),
+        )
+
+        compose.onNodeWithTag("first-run-tip-first-import").assertIsDisplayed()
+        compose.onNodeWithText("Corrida importada").assertIsDisplayed()
+        compose.onNodeWithText("Corrida importada. Abra o detalhe para ver trechos, zonas e o planejado × executado.")
+            .assertIsDisplayed()
+    }
+
     private fun setContent(activities: List<ActivitySummary>, fontScale: Float = 1f) {
         setContent(
             state = ActivitiesUiState(isLoading = false, activities = activities),

@@ -29,10 +29,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.meucoach.app.R
+import com.meucoach.app.firstrun.FirstRunTipIds
+import com.meucoach.app.ui.firstrun.FirstRunTipCard
 import com.meucoach.app.ui.replan.LessTimeChange
 import com.meucoach.app.ui.replan.ReplanChangesSheet
 import com.meucoach.app.ui.replan.ReplanMessageCard
@@ -83,6 +87,7 @@ fun CoachRoute(
     val autoAnalyzeRuns by viewModel.autoAnalyzeRuns.collectAsStateWithLifecycle()
     val applyWorkout by viewModel.applyWorkout.collectAsStateWithLifecycle()
     val headerStatus by viewModel.headerStatus.collectAsStateWithLifecycle()
+    val showFirstOpenTip by viewModel.showFirstOpenTip.collectAsStateWithLifecycle()
     LifecycleResumeEffect(Unit) {
         viewModel.refreshHeaderStatus()
         onPauseOrDispose { }
@@ -91,6 +96,7 @@ fun CoachRoute(
         consented = consented,
         aiAvailable = viewModel.aiAvailable,
         headerStatus = headerStatus,
+        showFirstOpenTip = showFirstOpenTip,
         showConsent = !consented && !dismissed,
         explanation = explanation,
         review = review,
@@ -222,6 +228,7 @@ fun CoachScreen(
     onProgressRetry: () -> Unit = {},
     onProgressTrends: () -> Unit = {},
     onDeleteHistoryTurn: (ChatTurn) -> Unit = {},
+    showFirstOpenTip: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     var replanSheetOpen by rememberSaveable { mutableStateOf(false) }
@@ -288,6 +295,13 @@ fun CoachScreen(
                 .testTag("coach-feed"),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            if (showFirstOpenTip) {
+                FirstRunTipCard(
+                    tipId = FirstRunTipIds.COACH_FIRST_OPEN,
+                    title = stringResource(R.string.tour_tip_coach_first_open_title),
+                    body = stringResource(R.string.tour_tip_coach_first_open_body),
+                )
+            }
             CoachDateDivider(text = "Hoje")
             CoachBubbleSequence(
                 texts = CoachBubbles.split(openingText(next, hour)),

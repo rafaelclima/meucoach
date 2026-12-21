@@ -35,11 +35,13 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.meucoach.app.R
+import com.meucoach.app.firstrun.FirstRunTipIds
 import com.meucoach.app.ui.common.ProfileAvatar
 import com.meucoach.app.ui.common.healthConnectLastSyncLabel
 import com.meucoach.app.ui.common.healthConnectStatusLabel
 import com.meucoach.app.ui.common.isHealthConnectConnected
 import com.meucoach.app.ui.common.timezoneLabel
+import com.meucoach.app.ui.firstrun.FirstRunTipCard
 import com.meucoach.app.ui.level.LevelGraduationSection
 import com.meucoach.app.ui.level.LevelGraduationUiState
 import com.meucoach.app.ui.level.LevelGraduationViewModel
@@ -215,6 +217,7 @@ internal fun ProfileContent(
                 cycleOverview = state.cycleOverview,
                 maxHeartRateOffer = state.maxHeartRateOffer,
                 restingHeartRateOffer = state.restingHeartRateOffer,
+                showCalibrationHint = state.showCalibrationHint,
                 onCycleClick = { cycleOpen = true },
                 onEdit = onEdit,
                 onCalibrate = onCalibrate,
@@ -285,6 +288,7 @@ private fun ProfileDetails(
     cycleOverview: com.meucoach.core.domain.cycle.CycleOverview?,
     maxHeartRateOffer: MaxHeartRateUpdateOffer?,
     restingHeartRateOffer: RestingHeartRateUpdateOffer?,
+    showCalibrationHint: Boolean = false,
     onCycleClick: () -> Unit,
     onEdit: () -> Unit,
     onCalibrate: () -> Unit,
@@ -469,6 +473,17 @@ private fun ProfileDetails(
             )
         }
         item { McSectionHeader(title = "Seu limite de esforço") }
+        if (showCalibrationHint) {
+            item {
+                FirstRunTipCard(
+                    tipId = FirstRunTipIds.CALIBRATION_HINT,
+                    title = stringResource(R.string.tour_tip_calibration_hint_title),
+                    body = stringResource(R.string.tour_tip_calibration_hint_body),
+                    actionLabel = stringResource(R.string.guide_calibration_action),
+                    onAction = onCalibrate,
+                )
+            }
+        }
         item {
             val hasCalibration =
                 profile.vdot != null ||

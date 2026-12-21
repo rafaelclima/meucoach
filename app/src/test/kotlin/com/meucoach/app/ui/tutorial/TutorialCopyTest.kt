@@ -65,6 +65,12 @@ class TutorialCopyTest {
     }
 
     @Test
+    fun `guide coach chapter carries the same who-decides copy as the tour`() {
+        assertThat(context.getString(R.string.guide_coach_body))
+            .isEqualTo(context.getString(R.string.tour_scene_4_body))
+    }
+
+    @Test
     fun `tour v4 privacy copy keeps the ai exception explicit`() {
         assertThat(context.getString(R.string.tour_scene_4_body))
             .contains("nunca escolhe")
@@ -97,6 +103,19 @@ class TutorialCopyTest {
             R.string.tour_spotlight_workout_body,
             R.string.tour_spotlight_plan_body,
             R.string.tour_spotlight_tabs_body,
+            R.string.tour_spotlight_readiness_title,
+            R.string.tour_spotlight_workout_title,
+            R.string.tour_spotlight_plan_title,
+            R.string.tour_spotlight_tabs_title,
+            R.string.tour_spotlight_readiness_start_body,
+            R.string.tour_spotlight_workout_start_body,
+            R.string.tour_spotlight_skip_all,
+            R.string.tour_spotlight_tabs_cta,
+            R.string.tour_tip_first_import_title,
+            R.string.tour_tip_run_detail_story_title,
+            R.string.tour_tip_health_connected_title,
+            R.string.tour_tip_coach_first_open_title,
+            R.string.tour_tip_calibration_hint_title,
             R.string.tour_tip_first_import_body,
             R.string.tour_tip_run_detail_story_body,
             R.string.tour_tip_health_connected_body,
@@ -111,6 +130,8 @@ class TutorialCopyTest {
             R.string.tour_spotlight_workout_body,
             R.string.tour_spotlight_plan_body,
             R.string.tour_spotlight_tabs_body,
+            R.string.tour_spotlight_readiness_start_body,
+            R.string.tour_spotlight_workout_start_body,
         )
         val FIRST_ACTION_STRINGS = listOf(
             R.string.tutorial_scene_3_title,

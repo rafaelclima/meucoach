@@ -13,6 +13,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.work.WorkInfo
 import com.meucoach.app.application.GetSessionComparison
+import com.meucoach.app.firstrun.FirstRunTipIds
+import com.meucoach.app.firstrun.FirstRunTipStore
 import com.meucoach.app.story.ArtLayoutEngine
 import com.meucoach.app.story.ArtLayoutTextFactory
 import com.meucoach.app.story.ArtPhotoImportError
@@ -105,6 +107,7 @@ class ActivityDetailViewModel @Inject constructor(
     private val profilePhotos: com.meucoach.app.profile.ProfilePhotoStore,
     private val timeProvider: TimeProvider,
     private val comparisons: GetSessionComparison,
+    private val firstRunTips: FirstRunTipStore? = null,
 ) : ViewModel() {
     internal val activityId: String = checkNotNull(savedStateHandle[ARG_ACTIVITY_ID]) {
         "Activity detail requires an activityId"
@@ -168,6 +171,16 @@ class ActivityDetailViewModel @Inject constructor(
                 format = artEffective.format,
                 crop = photoSnapshot.record.photo?.crop,
             )
+            // The first routed detail opening arms the one-time Story tip;
+            // a detail without GPS never learns about it.
+            val hasRoute = activity?.imported?.samples?.any {
+                it.latitude != null && it.longitude != null
+            } == true
+            if (hasRoute) {
+                runCatching { firstRunTips?.markPending(FirstRunTipIds.RUN_DETAIL_STORY) }
+            }
+            val showStoryTip = hasRoute &&
+                (firstRunTips?.isDue(FirstRunTipIds.RUN_DETAIL_STORY) == true)
             // update(), not a fresh state: the WorkManager observer may have
             // restored a Generating/Done story while this load was running.
             _uiState.update {
@@ -194,6 +207,7 @@ class ActivityDetailViewModel @Inject constructor(
                     sex = profile?.sex,
                     coachVerdict = plan?.verdict,
                     comparison = comparison,
+                    showStoryTip = showStoryTip,
                     storyStudio = it.storyStudio.copy(
                         recipe = recipe,
                         plan = plan,

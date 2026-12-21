@@ -47,11 +47,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.meucoach.app.R
+import com.meucoach.app.firstrun.FirstRunTipIds
 import com.meucoach.app.story.InstagramStoryShare
 import com.meucoach.app.story.StoryReplayActivity
 import com.meucoach.app.story.StoryReplayContract
@@ -64,6 +67,7 @@ import com.meucoach.app.ui.activities.sportLabel
 import com.meucoach.app.ui.common.ModalitySelector
 import com.meucoach.app.ui.common.consequenceLabel
 import com.meucoach.app.ui.common.modalityProvenanceLabel
+import com.meucoach.app.ui.firstrun.FirstRunTipCard
 import com.meucoach.core.data.repository.StoredActivity
 import com.meucoach.core.designsystem.component.McCard
 import com.meucoach.core.designsystem.component.McCardVariant
@@ -340,6 +344,15 @@ internal fun ActivityDetailContent(
                 }
 
                 state.activity != null -> {
+                    if (state.showStoryTip) {
+                        item {
+                            FirstRunTipCard(
+                                tipId = FirstRunTipIds.RUN_DETAIL_STORY,
+                                title = stringResource(R.string.tour_tip_run_detail_story_title),
+                                body = stringResource(R.string.tour_tip_run_detail_story_body),
+                            )
+                        }
+                    }
                     item { HeroCard(state.activity) }
                     item { MetricsCard(state.activity) }
                     item {

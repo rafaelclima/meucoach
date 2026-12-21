@@ -31,6 +31,8 @@ import com.meucoach.app.coach.CoachSources
 import com.meucoach.app.coach.CoachStageSource
 import com.meucoach.app.coach.CoachTodayWorkoutData
 import com.meucoach.app.coach.CoachTodayWorkoutSource
+import com.meucoach.app.firstrun.FirstRunTipIds
+import com.meucoach.app.firstrun.FirstRunTipStore
 import com.meucoach.app.replan.ProfilePlanEvaluationStore
 import com.meucoach.app.replan.ReplanControllerFactory
 import com.meucoach.app.replan.ReplanOperations
@@ -261,6 +263,23 @@ class CoachViewModelTest {
         database.close()
     }
 
+    @Test
+    fun `opening the coach arms the first-open tip once`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val tips = FirstRunTipStore(context, prefsName = "coach-tips-${System.nanoTime()}")
+
+        val vm = viewModel(FakeCoachApi(), firstRunTips = tips)
+
+        assertThat(tips.isDue(FirstRunTipIds.COACH_FIRST_OPEN)).isTrue()
+        assertThat(vm.showFirstOpenTip.value).isTrue()
+
+        tips.markShown(FirstRunTipIds.COACH_FIRST_OPEN)
+        val reopened = viewModel(FakeCoachApi(), firstRunTips = tips)
+
+        assertThat(reopened.showFirstOpenTip.value).isFalse()
+        assertThat(tips.isDue(FirstRunTipIds.COACH_FIRST_OPEN)).isFalse()
+    }
+
     private fun viewModel(
         api: com.meucoach.core.data.coach.CoachApi,
         viewTimeProvider: TimeProvider = timeProvider,
@@ -274,6 +293,7 @@ class CoachViewModelTest {
             modelId = null,
             modelBytes = null,
         ),
+        firstRunTips: FirstRunTipStore? = null,
     ): CoachViewModel {
         val appScope = CoroutineScope(dispatcher)
         appScopes += appScope
@@ -316,6 +336,7 @@ class CoachViewModelTest {
             timeProvider = viewTimeProvider,
             appScope = appScope,
             replanFactory = replanFactory,
+            firstRunTips = firstRunTips,
         )
         viewModels += vm
         return vm

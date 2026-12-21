@@ -27,10 +27,13 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -60,6 +63,9 @@ import com.meucoach.app.ui.profile.ProfileGateViewModel
 import com.meucoach.app.ui.profile.ProfileScreen
 import com.meucoach.app.ui.today.TodayRoute
 import com.meucoach.app.ui.trends.TrendsScreen
+import com.meucoach.app.ui.tutorial.TourSpotlightAnchors
+import com.meucoach.app.ui.tutorial.TourSpotlightHost
+import com.meucoach.app.ui.tutorial.TourSpotlightStep
 import com.meucoach.app.ui.tutorial.TutorialScreen
 import com.meucoach.app.ui.tutorial.TutorialViewModel
 import com.meucoach.app.ui.tutorial.WelcomeScreen
@@ -159,6 +165,7 @@ internal fun shouldAutoOpenFirstRunTour(seen: Boolean, currentRoute: String): Bo
 private fun MainContent() {
     val tutorialViewModel: TutorialViewModel = hiltViewModel()
     val tutorialState by tutorialViewModel.uiState.collectAsStateWithLifecycle()
+    val tourAnchors = remember { TourSpotlightAnchors() }
     val healthSyncViewModel: HealthSyncViewModel = hiltViewModel()
     val navController = rememberNavController()
     LifecycleResumeEffect(Unit) {
@@ -206,19 +213,25 @@ private fun MainContent() {
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             bottomBar = {
                 if (showBottomBar) {
-                    McBottomBar(
-                        items = destinations.map { destination ->
-                            McBottomBarItem(
-                                route = destination.route,
-                                label = destination.label,
-                                icon = destination.icon,
-                            )
-                        },
-                        selectedRoute = currentRoute,
-                        onSelect = { route ->
-                            navController.navigateToTab(route)
-                        },
-                    )
+                    Box(
+                        modifier = Modifier
+                            .onGloballyPositioned { tourAnchors.set(TourSpotlightStep.TABS, it) }
+                            .testTag("tour-anchor-tabs"),
+                    ) {
+                        McBottomBar(
+                            items = destinations.map { destination ->
+                                McBottomBarItem(
+                                    route = destination.route,
+                                    label = destination.label,
+                                    icon = destination.icon,
+                                )
+                            },
+                            selectedRoute = currentRoute,
+                            onSelect = { route ->
+                                navController.navigateToTab(route)
+                            },
+                        )
+                    }
                 }
             },
         ) { innerPadding ->
@@ -251,6 +264,7 @@ private fun MainContent() {
                         onOpenProfileDayPreferences = {
                             navController.navigate(PROFILE_EDIT_DAYS_ROUTE)
                         },
+                        tourAnchors = tourAnchors,
                     )
                 }
                 composable(CHECK_IN_ROUTE) {
@@ -396,5 +410,16 @@ private fun MainContent() {
             }
         }
         ImportedRunPromptHost()
+        // Guided stops live at the root so S4 can ring the real bottom bar;
+        // they only ever show over the settled Hoje (ADR 0094 §2.5).
+        if (currentRoute == AppDestination.Today.route) {
+            TourSpotlightHost(
+                uiState = tutorialState,
+                anchors = tourAnchors,
+                onAdvance = { tutorialViewModel.advanceSpotlight() },
+                onSkipAll = tutorialViewModel::skipSpotlights,
+                onAnchorMissing = { tutorialViewModel.advanceSpotlight(it) },
+            )
+        }
     }
 }

@@ -241,9 +241,14 @@ class CoachViewModel @Inject constructor(
     private val timeProvider: TimeProvider,
     @ApplicationScope private val appScope: CoroutineScope,
     replanFactory: ReplanControllerFactory,
+    private val firstRunTips: com.meucoach.app.firstrun.FirstRunTipStore? = null,
 ) : ViewModel() {
     private val _consented = MutableStateFlow(coachPrefs.consent.isConsented())
     val consented: StateFlow<Boolean> = _consented
+
+    /** One-time tip armed by the first opening of this tab. */
+    private val _showFirstOpenTip = MutableStateFlow(false)
+    val showFirstOpenTip: StateFlow<Boolean> = _showFirstOpenTip
 
     /** True only when the build has a Coach API configured; consent alone is not enough. */
     val aiAvailable: Boolean = api !is DisabledCoachApi
@@ -372,6 +377,13 @@ class CoachViewModel @Inject constructor(
     private val historyRetryTick = MutableStateFlow(0)
 
     init {
+        // Opening the Coach tab is the success that arms its one-time tip;
+        // consumed tips never rearm (the store keeps them shown).
+        runCatching {
+            firstRunTips?.markPending(com.meucoach.app.firstrun.FirstRunTipIds.COACH_FIRST_OPEN)
+        }
+        _showFirstOpenTip.value =
+            firstRunTips?.isDue(com.meucoach.app.firstrun.FirstRunTipIds.COACH_FIRST_OPEN) == true
         refreshHeaderStatus()
         viewModelScope.launch {
             runCatching { memory.pruneExpired() }

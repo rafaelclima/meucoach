@@ -98,6 +98,42 @@ class ProfileScreenTest {
     }
 
     @Test
+    fun `shows the calibration hint while due and calibration opens from its action`() {
+        com.meucoach.app.firstrun.FirstRunTipStore(
+            androidx.test.core.app.ApplicationProvider.getApplicationContext(),
+        ).reset()
+        var calibrated = false
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                ProfileContent(
+                    state = ProfileUiState(
+                        isLoading = false,
+                        profile = profile(),
+                        today = LocalDate.of(2026, 11, 6),
+                        showCalibrationHint = true,
+                    ),
+                    onEdit = {},
+                    onCalibrate = { calibrated = true },
+                    onOpenHealth = {},
+                    onManageData = {},
+                    onShowTutorial = {},
+                )
+            }
+        }
+
+        val list = compose.onNodeWithTag("profile-list")
+        list.performScrollToNode(hasText("Calibração opcional"))
+        compose.onNodeWithTag("first-run-tip-calibration-hint").assertIsDisplayed()
+        compose.onNodeWithText(
+            "Com esse esforço dá para calibrar ritmo e zonas. É opcional — sem calibrar, uso o esforço percebido.",
+        )
+            .assertIsDisplayed()
+        compose.onNodeWithTag("first-run-tip-action-calibration-hint").performClick()
+
+        assertThat(calibrated).isTrue()
+    }
+
+    @Test
     fun `opens data management from the data section`() {
         var manageData = false
         compose.setContent {

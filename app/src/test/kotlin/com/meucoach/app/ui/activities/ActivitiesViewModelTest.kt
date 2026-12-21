@@ -4,6 +4,8 @@ import android.content.Context
 import android.net.Uri
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.meucoach.app.firstrun.FirstRunTipIds
+import com.meucoach.app.firstrun.FirstRunTipStore
 import com.meucoach.app.importer.ImportCoordinator
 import com.meucoach.app.importer.ImportStaging
 import com.meucoach.core.data.db.MeuCoachDatabase
@@ -44,6 +46,7 @@ class ActivitiesViewModelTest {
     private lateinit var repository: ActivityRepository
     private lateinit var staging: ImportStaging
     private lateinit var requests: MutableList<androidx.work.OneTimeWorkRequest>
+    private lateinit var firstRunTips: FirstRunTipStore
     private lateinit var viewModel: ActivitiesViewModel
 
     @Before
@@ -65,7 +68,8 @@ class ActivitiesViewModelTest {
         staging = ImportStaging(context, ImportStaging.MAX_IMPORT_BYTES, dispatcher)
         requests = mutableListOf()
         val coordinator = ImportCoordinator(staging) { request -> requests += request }
-        viewModel = ActivitiesViewModel(repository, coordinator)
+        firstRunTips = FirstRunTipStore(context, prefsName = "activities-tips-${System.nanoTime()}")
+        viewModel = ActivitiesViewModel(repository, coordinator, firstRunTips)
     }
 
     @After
@@ -100,6 +104,40 @@ class ActivitiesViewModelTest {
 
             assertThat(state.activities).hasSize(1)
             assertThat(state.activities.single().source).isEqualTo(ActivitySource.FIT)
+            collector.cancel()
+        }
+    }
+
+    @Test
+    fun `shows the first-import tip only while it is due`() {
+        runBlocking {
+            val collector = launch { viewModel.uiState.collect() }
+            repository.saveImportedActivity(importedActivity(), "sha")
+
+            val hidden = withTimeout(TIMEOUT_MILLIS) {
+                viewModel.uiState.first { it.activities.isNotEmpty() }
+            }
+            assertThat(hidden.showFirstImportTip).isFalse()
+
+            firstRunTips.markPending(FirstRunTipIds.FIRST_IMPORT)
+            repository.saveImportedActivity(
+                importedActivity().copy(startTime = Instant.parse("2026-10-31T12:00:00Z")),
+                "sha2",
+            )
+            val shown = withTimeout(TIMEOUT_MILLIS) {
+                viewModel.uiState.first { it.showFirstImportTip }
+            }
+            assertThat(shown.showFirstImportTip).isTrue()
+
+            firstRunTips.markShown(FirstRunTipIds.FIRST_IMPORT)
+            repository.saveImportedActivity(
+                importedActivity().copy(startTime = Instant.parse("2026-11-01T12:00:00Z")),
+                "sha3",
+            )
+            val consumed = withTimeout(TIMEOUT_MILLIS) {
+                viewModel.uiState.first { it.activities.size == 3 }
+            }
+            assertThat(consumed.showFirstImportTip).isFalse()
             collector.cancel()
         }
     }

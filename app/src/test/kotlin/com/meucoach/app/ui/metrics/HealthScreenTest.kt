@@ -8,6 +8,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.test.core.app.ApplicationProvider
+import com.meucoach.app.firstrun.FirstRunTipStore
 import com.meucoach.core.designsystem.theme.McTheme
 import com.meucoach.core.domain.importer.CsvRowError
 import org.assertj.core.api.Assertions.assertThat
@@ -79,6 +81,26 @@ class HealthScreenTest {
         compose.onNodeWithTag("metrics-import-list")
             .performScrollToNode(hasText("Linha 3: Data inválida."))
         compose.onNodeWithText("Linha 3: Data inválida.").assertIsDisplayed()
+    }
+
+    @Test
+    fun `shows the health-connected tip at the top while due`() {
+        FirstRunTipStore(ApplicationProvider.getApplicationContext()).reset()
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                HealthContent(
+                    state = MetricsImportUiState(),
+                    onPick = {},
+                    onBack = {},
+                    healthState = HealthConnectUiState(showConnectedTip = true),
+                )
+            }
+        }
+
+        compose.onNodeWithTag("first-run-tip-health-connected").assertIsDisplayed()
+        compose.onNodeWithText("Health Connect conectado").assertIsDisplayed()
+        compose.onNodeWithText("Conectado. Sono e recuperação já entram na prontidão — sem você precisar abrir nada.")
+            .assertIsDisplayed()
     }
 
     private fun setContent(state: MetricsImportUiState, onPick: () -> Unit = {}) {

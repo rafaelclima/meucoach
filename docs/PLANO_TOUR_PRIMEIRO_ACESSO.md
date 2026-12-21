@@ -327,6 +327,8 @@ capítulo de dados do Guia, porque as abas do Guia exigem perfil existente.
 
 ### Fase 3 — Camada 2 guiada: spotlights sobre o Hoje real
 
+**Status:** concluída em 20/12/2026 (T14–T16; ver `PROGRESS.md`). Overlay + callout no designsystem, âncoras S1–S3 no Hoje e S4 na barra real (host na raiz do app), máquina S1→S4 no `TutorialViewModel` com retomada pós-processo e supressão nos ramos proibidos, checklist "Primeiros passos" repaginado. Goldens do Hoje regravados absorvendo o drift 71→73 da T-32.
+
 **T14 · Âncoras e overlay de spotlight** `[G]` — depende de T13 · **ADR junto de T13**
 - `TourSpotlightOverlay` + `TourCalloutCard` (§5.4); âncoras S1–S4 no
   `TodayScreen` via `onGloballyPositioned` (sem mudar layout em 100% de
@@ -353,6 +355,8 @@ capítulo de dados do Guia, porque as abas do Guia exigem perfil existente.
 
 ### Fase 4 — Camada 3: dicas contextuais por sucesso
 
+**Status:** concluída em 20/12/2026 (T17–T18; ver `PROGRESS.md`). Cinco IDs novos armados só no sucesso real (import aceito, detalhe com rota, Health autorizado, primeira abertura do Coach, treino elegível à calibração conferido pelo detector canônico no Perfil), cards exibidos uma única vez nas telas reais com gate por `isDue`.
+
 **T17 · Novos IDs e armação das dicas** `[M]`
 - `FirstRunTipIds` ganha os 5 IDs do §4; armação só no sucesso real:
   import aceito (`StagedImportProcessor`), detalhe aberto com rota, Health
@@ -368,6 +372,8 @@ capítulo de dados do Guia, porque as abas do Guia exigem perfil existente.
   sobrevive a restart como "já vista"); nenhuma dica sobre o tour aberto.
 
 ### Fase 5 — Replay, Guia e fechamento
+
+**Status:** T19/T20/T22 concluídas em 20/12/2026 (ver `PROGRESS.md`); T21 (piloto em aparelho limpo) **pendente de execução no S24** — roteiro e estado no §11.
 
 **T19 · Perfil → Ajuda atualizado** `[P]` — depende de T13
 - "Rever o tour" abre a rota `tour` na cena certa; hint de versão nova só
@@ -460,3 +466,22 @@ volta para 3 com um revert de uma linha se algo crítico aparecer no piloto.
   não entra no tour), 0082 (dias preferidos — citado na cena 3 se aplicável)
 - Código: `ui/tutorial/`, `ui/onboarding/`, `ui/today/FirstRunChecklist*`,
   `ui/firstrun/`, `firstrun/`, `ui/profile/GuideScreen.kt`, `MeuCoachApp.kt`
+
+## 11. Piloto T21 — roteiro e estado (append datado, sem reescrever o plano)
+
+**20/12/2026 — não executado:** nenhum aparelho/emulador conectado no ambiente
+(`adb devices` vazio); piloto manual no S24 segue pendente com o usuário 0.
+Roteiro ao executar:
+
+1. Instalar limpo → boas-vindas → perfil mínimo (sem dias) → ramos: sem plano,
+   dia de prova, Começo, negar Health Connect, modo avião.
+2. Fonte 200% e TalkBack durante pager e spotlights (foco no título do
+   callout, "Entendi" avança, voltar dispensa, toque fora não avança).
+3. Matar o processo no meio do pager e no meio dos spotlights; religar e
+   conferir a retomada na mesma cena/parada; concluir sem repetir o tour.
+4. Check-in real pelo tour (volta à cena), primeira importação (dica em
+   Corridas), detalhe com rota (dica Story), conectar Health (dica em Saúde),
+   abrir o Coach (dica de primeira abertura), Perfil com treino elegível
+   (dica de calibração).
+5. Aceite: nenhum crash, nenhum número fictício, nenhuma tela sem saída;
+   pendências viram tasks novas com ID, nunca TODO escondido.

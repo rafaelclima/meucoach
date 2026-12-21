@@ -163,6 +163,40 @@ class ActivityDetailViewModelTest {
     }
 
     @Test
+    fun `arms the story tip on the first routed detail and shows it`() {
+        runBlocking {
+            repository.saveImportedActivity(gpsActivity(), "sha")
+            val tips = com.meucoach.app.firstrun.FirstRunTipStore(
+                ApplicationProvider.getApplicationContext(),
+                prefsName = "detail-tips-${System.nanoTime()}",
+            )
+            val viewModel = viewModel("activity-1", firstRunTips = tips)
+
+            val state = viewModel.uiState.first { !it.isLoading }
+
+            assertThat(state.showStoryTip).isTrue()
+            assertThat(tips.isDue(com.meucoach.app.firstrun.FirstRunTipIds.RUN_DETAIL_STORY)).isTrue()
+        }
+    }
+
+    @Test
+    fun `does not arm the story tip without a route`() {
+        runBlocking {
+            repository.saveImportedActivity(importedActivity(), "sha")
+            val tips = com.meucoach.app.firstrun.FirstRunTipStore(
+                ApplicationProvider.getApplicationContext(),
+                prefsName = "detail-tips-${System.nanoTime()}",
+            )
+            val viewModel = viewModel("activity-1", firstRunTips = tips)
+
+            val state = viewModel.uiState.first { !it.isLoading }
+
+            assertThat(state.showStoryTip).isFalse()
+            assertThat(tips.isPending(com.meucoach.app.firstrun.FirstRunTipIds.RUN_DETAIL_STORY)).isFalse()
+        }
+    }
+
+    @Test
     fun `compares a linked run with the plan of the day`() {
         runBlocking {
             repository.saveImportedActivity(importedActivity(), "sha")
@@ -331,6 +365,7 @@ class ActivityDetailViewModelTest {
         photoStore: com.meucoach.app.story.ArtPhotoStore? = null,
         photoImporter: com.meucoach.app.story.ArtPhotoImporter? = null,
         photoLoader: com.meucoach.app.story.ArtPhotoLoader? = null,
+        firstRunTips: com.meucoach.app.firstrun.FirstRunTipStore? = null,
     ): ActivityDetailViewModel {
         val context = ApplicationProvider.getApplicationContext<Context>()
         // One store per test so photo state never leaks between cases; the files
@@ -362,6 +397,7 @@ class ActivityDetailViewModelTest {
             ),
             timeProvider = FakeTimeProvider(),
             comparisons = GetSessionComparison(repository, executions, prescriptions, plans),
+            firstRunTips = firstRunTips,
         )
     }
 

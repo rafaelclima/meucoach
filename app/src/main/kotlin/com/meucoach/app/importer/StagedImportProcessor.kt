@@ -4,6 +4,8 @@ import com.meucoach.app.application.AutoCompleteRaceFromActivity
 import com.meucoach.app.application.OfferImportedRun
 import com.meucoach.app.firstrun.FirstActionType
 import com.meucoach.app.firstrun.FirstRunMetricsStore
+import com.meucoach.app.firstrun.FirstRunTipIds
+import com.meucoach.app.firstrun.FirstRunTipStore
 import com.meucoach.core.data.epoch.DataEpochStore
 import com.meucoach.core.data.importer.ImportRequest
 import com.meucoach.core.data.importer.ImportResult
@@ -20,6 +22,7 @@ class StagedImportProcessor @Inject constructor(
     private val offerImportedRun: OfferImportedRun? = null,
     private val autoCompleteRaceFromActivity: AutoCompleteRaceFromActivity? = null,
     private val firstRunMetrics: FirstRunMetricsStore? = null,
+    private val firstRunTips: FirstRunTipStore? = null,
 ) {
     suspend fun process(relativePath: String, displayName: String, mime: String?): ImportResult {
         // A reset may have removed the profile and the staging directory while
@@ -47,6 +50,8 @@ class StagedImportProcessor @Inject constructor(
         // reach this processor.
         if (result is ImportResult.Imported) {
             runCatching { firstRunMetrics?.markFirstAction(FirstActionType.IMPORT) }
+            // Same success arms the one-time tip shown at the top of Corridas.
+            runCatching { firstRunTips?.markPending(FirstRunTipIds.FIRST_IMPORT) }
         }
         // A prompt must never turn a successful import into a failed job. The
         // race is completed first: on a race day the run must not be offered as

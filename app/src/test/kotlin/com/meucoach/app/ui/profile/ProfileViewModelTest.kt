@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.meucoach.app.application.UndoRaceAutoCompletion
+import com.meucoach.app.firstrun.FirstRunTipIds
+import com.meucoach.app.firstrun.FirstRunTipStore
 import com.meucoach.app.importer.RaceAutoCompletionStore
 import com.meucoach.app.time.FakeTimeProvider
 import com.meucoach.app.ui.tutorial.TutorialStore
@@ -18,6 +20,7 @@ import com.meucoach.core.data.repository.ProfileRepository
 import com.meucoach.core.data.repository.RaceEventRepository
 import com.meucoach.core.data.repository.TrainingPlanRepository
 import com.meucoach.core.model.ActivityModality
+import com.meucoach.core.model.ActivitySample
 import com.meucoach.core.model.ActivitySource
 import com.meucoach.core.model.AthleteProfile
 import com.meucoach.core.model.DailyMetrics
@@ -63,6 +66,7 @@ class ProfileViewModelTest {
     private lateinit var planRepository: TrainingPlanRepository
     private lateinit var healthSource: HealthDailySource
     private lateinit var timeProvider: FakeTimeProvider
+    private lateinit var firstRunTips: FirstRunTipStore
 
     @Before
     fun setUp() {
@@ -83,6 +87,7 @@ class ProfileViewModelTest {
         raceEvents = RaceEventRepository(database)
         planRepository = TrainingPlanRepository(database)
         healthSource = FakeHealthSource()
+        firstRunTips = FirstRunTipStore(context, prefsName = "profile-tips-${System.nanoTime()}")
         timeProvider = FakeTimeProvider(
             instant = today.atTime(12, 0).atZone(zone).toInstant(),
             zone = zone,
@@ -211,6 +216,53 @@ class ProfileViewModelTest {
         }
     }
 
+    @Test
+    fun `an eligible sustained run arms the calibration hint in the profile`() {
+        runBlocking {
+            profileRepository.saveProfile(profile())
+            activities.saveImportedActivity(sustainedRun(), "sha-sustained")
+
+            val state = awaitState(viewModel()) { it.showCalibrationHint }
+
+            assertThat(state.showCalibrationHint).isTrue()
+            assertThat(firstRunTips.isDue(FirstRunTipIds.CALIBRATION_HINT)).isTrue()
+        }
+    }
+
+    @Test
+    fun `a run without heart-rate samples does not arm the calibration hint`() {
+        runBlocking {
+            profileRepository.saveProfile(profile())
+            activities.saveImportedActivity(importedRun(maxHeartRate = 190), "sha-plain")
+
+            val state = awaitLoaded(viewModel())
+
+            assertThat(state.showCalibrationHint).isFalse()
+            assertThat(firstRunTips.isPending(FirstRunTipIds.CALIBRATION_HINT)).isFalse()
+        }
+    }
+
+    private fun sustainedRun() = ImportedActivity(
+        source = ActivitySource.GPX,
+        sport = Sport.RUNNING,
+        startTime = today.minusDays(1).atTime(10, 0).atZone(zone).toInstant(),
+        durationSec = 1_800,
+        distanceM = 5_000.0,
+        averageHeartRate = 160,
+        maxHeartRate = 168,
+        averagePace = Pace.fromSecondsPerKm(360),
+        modality = ActivityModality.OUTDOOR,
+        modalitySource = ModalitySource.PARSER,
+        samples = (0..60).map { index ->
+            ActivitySample(
+                offsetSec = index * 30,
+                latitude = -5.790 + index * 0.00003,
+                longitude = -35.210,
+                heartRate = 160 + (if (index % 3 == 0) 1 else 0),
+            )
+        },
+    )
+
     private fun awaitLoaded(viewModel: ProfileViewModel): ProfileUiState = awaitState(viewModel)
 
     private fun awaitState(
@@ -245,6 +297,7 @@ class ProfileViewModelTest {
         ),
         timeProvider = timeProvider,
         tutorialStore = tutorialStore,
+        firstRunTips = firstRunTips,
     )
 
     private fun profile(restingHeartRate: Int? = 55, maxHeartRateObserved: Int? = 185) = AthleteProfile(

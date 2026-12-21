@@ -49,6 +49,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -60,6 +61,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -83,6 +85,8 @@ import com.meucoach.app.ui.replan.ReplanMessageCard
 import com.meucoach.app.ui.replan.ReplanRequestSheet
 import com.meucoach.app.ui.replan.ReplanSuggestionCard
 import com.meucoach.app.ui.replan.ReplanUiState
+import com.meucoach.app.ui.tutorial.TourSpotlightAnchors
+import com.meucoach.app.ui.tutorial.TourSpotlightStep
 import com.meucoach.core.designsystem.component.McCard
 import com.meucoach.core.designsystem.component.McCardVariant
 import com.meucoach.core.designsystem.component.McCompactPill
@@ -129,6 +133,7 @@ fun TodayScreen(
     onImportClick: () -> Unit = {},
     onHealthClick: () -> Unit = {},
     checklistState: FirstRunChecklistState = FirstRunChecklistState(isLoading = false, dismissed = true),
+    tourAnchors: TourSpotlightAnchors? = null,
     onChecklistDismiss: () -> Unit = {},
     onCompleteWithActivity: (LocalDate, String, Int?) -> Unit = { _, _, _ -> },
     onCompleteManually: (LocalDate, Int, Int, com.meucoach.core.model.ActivityModality) -> Unit = { _, _, _, _ -> },
@@ -352,12 +357,18 @@ fun TodayScreen(
                 }
             }
             item {
-                ReadinessCard(
-                    state = state,
-                    onWhyClick = { openExplanation(ExplanationSource.READINESS) },
-                    onHealthClick = onHealthClick,
-                    onCheckInClick = onCheckInClick,
-                )
+                TourAnchorBox(
+                    step = TourSpotlightStep.READINESS,
+                    anchors = tourAnchors,
+                    modifier = Modifier.testTag("tour-anchor-readiness"),
+                ) {
+                    ReadinessCard(
+                        state = state,
+                        onWhyClick = { openExplanation(ExplanationSource.READINESS) },
+                        onHealthClick = onHealthClick,
+                        onCheckInClick = onCheckInClick,
+                    )
+                }
             }
             val todaySession = state.plan?.sessions?.firstOrNull { it.date == today }
             val hasPlannedSessionToday = todaySession?.status == SessionStatus.PLANNED
@@ -386,62 +397,74 @@ fun TodayScreen(
                 }
             } else {
                 item {
-                    NextWorkoutCard(
-                        workout = state.workout,
-                        prescription = state.prescription,
-                        briefing = state.briefing,
-                        session = todaySession,
-                        execution = state.todayExecution,
-                        canComplete = hasPlannedSessionToday,
-                        canCorrectManual = canCorrectManual,
-                        completionMessage = state.completionMessage,
-                        qualityRestored = state.qualityRestored,
-                        recovery = state.recovery,
-                        onSwapClick = { swapOpen = true },
-                        onStartClick = { startOpen = true },
-                        onCompleteClick = { completionOpen = true },
-                        onCorrectClick = { correctionOpen = true },
-                        onConsumeMessage = onConsumeCompletionMessage,
-                        onWhyClick = { openExplanation(ExplanationSource.WORKOUT) },
-                        onBriefingClick = { briefingOpen = true },
-                        onActivityClick = onActivityClick,
-                        heatOverrideAvailable = state.treadmillHeatOverrideAvailable,
-                        heatOverridden = state.treadmillHeatOverride,
-                        heatForecastHourLabel = (state.weather as? TodayWeatherUi.Forecast)
-                            ?.targetHourLabel,
-                        onTreadmillOverride = onTreadmillHeatOverride,
-                        lowImpactOfferDate = state.lowImpactOfferDate,
-                        lowImpactAccepted = state.lowImpactAccepted,
-                        onAcceptLowImpact = onAcceptLowImpactWalk,
-                        onDeclineLowImpact = onDeclineLowImpactWalk,
-                        onUndoLowImpact = onUndoLowImpactWalk,
-                    )
+                    TourAnchorBox(
+                        step = TourSpotlightStep.WORKOUT,
+                        anchors = tourAnchors,
+                        modifier = Modifier.testTag("tour-anchor-workout"),
+                    ) {
+                        NextWorkoutCard(
+                            workout = state.workout,
+                            prescription = state.prescription,
+                            briefing = state.briefing,
+                            session = todaySession,
+                            execution = state.todayExecution,
+                            canComplete = hasPlannedSessionToday,
+                            canCorrectManual = canCorrectManual,
+                            completionMessage = state.completionMessage,
+                            qualityRestored = state.qualityRestored,
+                            recovery = state.recovery,
+                            onSwapClick = { swapOpen = true },
+                            onStartClick = { startOpen = true },
+                            onCompleteClick = { completionOpen = true },
+                            onCorrectClick = { correctionOpen = true },
+                            onConsumeMessage = onConsumeCompletionMessage,
+                            onWhyClick = { openExplanation(ExplanationSource.WORKOUT) },
+                            onBriefingClick = { briefingOpen = true },
+                            onActivityClick = onActivityClick,
+                            heatOverrideAvailable = state.treadmillHeatOverrideAvailable,
+                            heatOverridden = state.treadmillHeatOverride,
+                            heatForecastHourLabel = (state.weather as? TodayWeatherUi.Forecast)
+                                ?.targetHourLabel,
+                            onTreadmillOverride = onTreadmillHeatOverride,
+                            lowImpactOfferDate = state.lowImpactOfferDate,
+                            lowImpactAccepted = state.lowImpactAccepted,
+                            onAcceptLowImpact = onAcceptLowImpactWalk,
+                            onDeclineLowImpact = onDeclineLowImpactWalk,
+                            onUndoLowImpact = onUndoLowImpactWalk,
+                        )
+                    }
                 }
             }
             state.plan?.let { plan ->
                 item {
-                    PlanWeekCard(
-                        plan = plan,
-                        today = today,
-                        prescription = state.prescription,
-                        prescriptions = state.weekPrescriptions,
-                        replan = replan,
-                        raceEvent = raceEvent,
-                        eventDates = state.eventDates,
-                        recovery = state.recovery,
-                        onSkip = onSkipSession,
-                        onExplain = { openExplanation(ExplanationSource.PLAN) },
-                        onReplan = {
-                            startExplicitFlow(TodayReplanKind.REPLAN_WEEK)
-                            onReplanRequest()
-                        },
-                        onAdjustDays = { startExplicitFlow(TodayReplanKind.DAY_PREFERENCES) },
-                        onMoveRequest = { startExplicitFlow(TodayReplanKind.MOVE_SESSION, it) },
-                        onShowChanges = { changesOpen = true },
-                        onCancelAnticipation = onReplanCancelAnticipation,
-                        cycleOverview = state.cycleOverview,
-                        onCycleClick = { cycleOpen = true },
-                    )
+                    TourAnchorBox(
+                        step = TourSpotlightStep.PLAN,
+                        anchors = tourAnchors,
+                        modifier = Modifier.testTag("tour-anchor-plan"),
+                    ) {
+                        PlanWeekCard(
+                            plan = plan,
+                            today = today,
+                            prescription = state.prescription,
+                            prescriptions = state.weekPrescriptions,
+                            replan = replan,
+                            raceEvent = raceEvent,
+                            eventDates = state.eventDates,
+                            recovery = state.recovery,
+                            onSkip = onSkipSession,
+                            onExplain = { openExplanation(ExplanationSource.PLAN) },
+                            onReplan = {
+                                startExplicitFlow(TodayReplanKind.REPLAN_WEEK)
+                                onReplanRequest()
+                            },
+                            onAdjustDays = { startExplicitFlow(TodayReplanKind.DAY_PREFERENCES) },
+                            onMoveRequest = { startExplicitFlow(TodayReplanKind.MOVE_SESSION, it) },
+                            onShowChanges = { changesOpen = true },
+                            onCancelAnticipation = onReplanCancelAnticipation,
+                            cycleOverview = state.cycleOverview,
+                            onCycleClick = { cycleOpen = true },
+                        )
+                    }
                 }
                 if (!explicitFlowActive) {
                     if (replan.suggestion != null) {
@@ -2542,3 +2565,27 @@ private val PLAN_LOCALE = Locale.forLanguageTag("pt-BR")
  */
 internal fun loadBalanceColor(tsb: Int?, normal: Color, alert: Color): Color =
     if (tsb != null && tsb < 0) alert else normal
+
+/**
+ * Registers this block as a guided-tour anchor while composed and clears the
+ * rect on disposal, so a LazyColumn item scrolled out of the viewport reads
+ * as missing and the spotlight advances by itself instead of trapping.
+ */
+@Composable
+private fun TourAnchorBox(
+    step: TourSpotlightStep,
+    anchors: TourSpotlightAnchors?,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .onGloballyPositioned { coordinates -> anchors?.set(step, coordinates) },
+    ) {
+        content()
+    }
+    DisposableEffect(step, anchors) {
+        onDispose { anchors?.clear(step) }
+    }
+}

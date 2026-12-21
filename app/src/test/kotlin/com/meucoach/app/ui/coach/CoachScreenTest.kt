@@ -24,9 +24,11 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
+import androidx.test.core.app.ApplicationProvider
 import com.meucoach.app.application.ReplanChangeKind
 import com.meucoach.app.coach.CoachGuardsContext
 import com.meucoach.app.coach.CoachNextContext
+import com.meucoach.app.firstrun.FirstRunTipStore
 import com.meucoach.app.ui.replan.LessTimeChange
 import com.meucoach.app.ui.replan.LessTimeDayUi
 import com.meucoach.app.ui.replan.MissedSessionUi
@@ -2099,6 +2101,19 @@ class CoachScreenTest {
         )
     }
 
+    @Test
+    fun `shows the first-open tip at the top of the coach while due`() {
+        FirstRunTipStore(ApplicationProvider.getApplicationContext()).reset()
+        setContent(showFirstOpenTip = true)
+
+        compose.onNodeWithTag("first-run-tip-coach-first-open").assertIsDisplayed()
+        compose.onNodeWithText("O Coach explica o porquê").assertIsDisplayed()
+        compose.onNodeWithText(
+            "O Coach explica a semana com os fatos do plano. A IA é opcional e nunca decide o treino.",
+        )
+            .assertIsDisplayed()
+    }
+
     private fun setContent(
         explanation: CoachExplanationState = CoachExplanationState.Unavailable,
         next: CoachNextUiState = CoachNextUiState.Hidden,
@@ -2138,12 +2153,14 @@ class CoachScreenTest {
         onReplanUndo: () -> Unit = {},
         onRetry: () -> Unit = {},
         onExplain: () -> Unit = {},
+        showFirstOpenTip: Boolean = false,
     ) {
         compose.setContent {
             McTheme(darkTheme = dark) {
                 CoachScreen(
                     consented = consented,
                     showConsent = false,
+                    showFirstOpenTip = showFirstOpenTip,
                     headerStatus = headerStatus,
                     explanation = explanation,
                     onGrant = {},

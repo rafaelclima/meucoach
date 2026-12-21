@@ -235,8 +235,13 @@ Regras:
 | `McSkeleton` | shimmer sutil, respeita reduced motion |
 | `TutorialProgress` | barra segmentada 4 dp com `progressBarRangeInfo` e “Passo X de Y” |
 | `TutorialActionCard` | ação de primeiro uso: ícone, título, meta, descrição e chevron; alvo 48 dp |
-| `FirstRunChecklistCard` | checklist de 3 passos no Hoje, com progresso, deep links e dismiss |
-| `FirstRunTipCard` | dica contextual única, dismissível, com ação opcional |
+| `TourHeroRoute` | rota lima desenhada uma vez (320 ms) na boas-vindas; reduced-motion = rota estática; sem glow infinito |
+| `TourPhoneFrame` | moldura de celular (raio xl, borda 1 dp) que hospeda plano/mini-mocks reais das cenas do tour |
+| `TourTabMap` | mock interativo da barra inferior real (5 destinos, alvo ≥48 dp, seleção por cor+texto, TalkBack "aba X de 5") |
+| `TourSpotlightOverlay` | camada guiada sobre a UI real: scrim `bg/base` 65%, cutout arredondado com anel lima 2 dp, toque fora consumido sem avançar; callout ancorado com clamp de 20 dp |
+| `TourCalloutCard` | balão do spotlight: título `heading` com foco inicial, corpo ≤30 palavras, máx. 1 primária ≥48 dp + "Pular tudo" opcional |
+| `FirstRunChecklistCard` | "Primeiros passos" no Hoje: 2 marcos com progresso e dismiss; Health Connect separado por divisor com selo "Opcional" (nunca fecha o setup); 2/2 vira linha de fechamento |
+| `FirstRunTipCard` | dica contextual única armada por sucesso real, dismissível, com ação opcional; nunca sobre o tour aberto |
 | `McBottomBar` | 5 destinos, 72 dp + `navigationBarsPadding`, folga de 12 dp até o pill de gesto, divisória `borderSubtle`, alvos ≥48 dp, labels `maxLines=2` (cresce em 200%) |
 
 **Lista de Corridas.** Padrão de tela, não um componente compartilhado: cada mês é um `McCard` recolhível (alvo de 48 dp, `heading` + `stateDescription`) com resumo `N corridas · X km` e linhas compactas dentro do cartão. A linha tem bloco de data (dia + dia da semana), distância, hora/duração e ritmo tabular; FC, cadência e fontes ficam no detalhe. O mês mais recente abre por padrão; quando ele tem menos de 3 corridas, o mês anterior também abre. O mês aberto mostra até 10 corridas antes de “Ver mais N corridas” (ação neutra em `textSecondary`). Imports concluídos ficam numa linha neutra de 48 dp no rodapé; falhas/pendências continuam visíveis em card. O topo explica a origem do arquivo e a privacidade (“Importe a corrida exportada pelo seu relógio ou app (FIT, TCX ou GPX). Tudo é lido no aparelho, sem enviar dados para a nuvem.”) e mantém CTA de 48 dp.

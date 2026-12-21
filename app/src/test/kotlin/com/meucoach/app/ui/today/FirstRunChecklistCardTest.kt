@@ -39,7 +39,7 @@ class FirstRunChecklistCardTest {
             onDismiss = { dismissed = true },
         )
 
-        compose.onNodeWithText("COMPLETE SEU SETUP").assertIsDisplayed()
+        compose.onNodeWithText("PRIMEIROS PASSOS").assertIsDisplayed()
         compose.onNodeWithText("1 de 2").assertIsDisplayed()
         compose.onNodeWithText("Fazer check-in").assertIsDisplayed()
         compose.onNodeWithText("Opcional").assertIsDisplayed()
@@ -66,6 +66,37 @@ class FirstRunChecklistCardTest {
         )
 
         compose.onNodeWithText("2 de 2").assertIsDisplayed()
+    }
+
+    @Test
+    fun `completed milestones show the closing line and no confetti`() {
+        setContent(
+            state = FirstRunChecklistState(
+                isLoading = false,
+                started = true,
+                hasCheckedIn = true,
+                hasActivities = true,
+                healthConnected = false,
+            ),
+        )
+
+        compose.onNodeWithTag("checklist-done-line").assertIsDisplayed()
+        compose.onNodeWithText("Setup pronto — o resto você liga quando quiser.").assertIsDisplayed()
+    }
+
+    @Test
+    fun `pending milestones do not show the closing line`() {
+        setContent(
+            state = FirstRunChecklistState(
+                isLoading = false,
+                started = true,
+                hasCheckedIn = true,
+                hasActivities = false,
+            ),
+        )
+
+        compose.onNodeWithTag("checklist-done-line").assertDoesNotExist()
+        compose.onNodeWithText("Opcional").assertIsDisplayed()
     }
 
     @Test
