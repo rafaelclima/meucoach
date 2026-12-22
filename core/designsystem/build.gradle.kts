@@ -37,6 +37,9 @@ dependencies {
     implementation(libs.androidx.compose.material.icons.extended)
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.vico.compose)
+    // Liquid glass da bottom bar (ADR 0096): core + efeito de vidro.
+    implementation(libs.haze)
+    implementation(libs.haze.glass)
 
     debugImplementation(libs.androidx.compose.ui.tooling)
 }

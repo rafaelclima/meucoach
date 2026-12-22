@@ -51,6 +51,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.meucoach.app.ui.activities.formatDuration
 import com.meucoach.app.ui.common.readinessLabel
 import com.meucoach.app.ui.firstrun.FirstRunTipCard
+import com.meucoach.core.designsystem.component.LocalBottomBarClearance
 import com.meucoach.core.designsystem.component.McBarChart
 import com.meucoach.core.designsystem.component.McCard
 import com.meucoach.core.designsystem.component.McChartSeries
@@ -180,13 +181,19 @@ private fun LoadDetails(
     lthr: Int?,
 ) {
     val colors = McTheme.colors
+    val bottomBarClearance = LocalBottomBarClearance.current
     var loadHelpOpen by remember { mutableStateOf(false) }
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding()
             .testTag("trends-list"),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 28.dp),
+        contentPadding = PaddingValues(
+            start = 20.dp,
+            end = 20.dp,
+            top = 20.dp,
+            bottom = 28.dp + bottomBarClearance,
+        ),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item {

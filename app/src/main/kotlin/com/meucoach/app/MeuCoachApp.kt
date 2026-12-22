@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -25,14 +26,19 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -69,9 +75,12 @@ import com.meucoach.app.ui.tutorial.TourSpotlightStep
 import com.meucoach.app.ui.tutorial.TutorialScreen
 import com.meucoach.app.ui.tutorial.TutorialViewModel
 import com.meucoach.app.ui.tutorial.WelcomeScreen
+import com.meucoach.core.designsystem.component.LocalBottomBarClearance
 import com.meucoach.core.designsystem.component.McBottomBar
 import com.meucoach.core.designsystem.component.McBottomBarItem
 import com.meucoach.core.designsystem.theme.McTheme
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 
 internal sealed class AppDestination(val route: String, val label: String, val icon: ImageVector) {
     data object Today : AppDestination("today", "Hoje", Icons.Outlined.WbSunny)
@@ -206,220 +215,240 @@ private fun MainContent() {
         NotificationNavigation.consume()
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        Scaffold(
-            modifier = Modifier.fillMaxSize(),
-            containerColor = McTheme.colors.background,
-            contentWindowInsets = WindowInsets(0, 0, 0, 0),
-            bottomBar = {
-                if (showBottomBar) {
-                    Box(
+    val hazeState = rememberHazeState()
+    val density = LocalDensity.current
+    var bottomBarHeightPx by remember { mutableIntStateOf(0) }
+    val bottomBarClearance = if (showBottomBar) {
+        with(density) { bottomBarHeightPx.toDp() }
+    } else {
+        0.dp
+    }
+
+    CompositionLocalProvider(LocalBottomBarClearance provides bottomBarClearance) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(if (showBottomBar) Modifier.hazeSource(hazeState) else Modifier),
+            ) {
+                Scaffold(
+                    modifier = Modifier.fillMaxSize(),
+                    containerColor = McTheme.colors.background,
+                    contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                ) { innerPadding ->
+                    NavHost(
+                        navController = navController,
+                        startDestination = AppDestination.Today.route,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(innerPadding),
+                    ) {
+                        composable(AppDestination.Today.route) {
+                            TodayRoute(
+                                onDemoAction = showDemoMessage,
+                                onCheckInClick = { navController.navigate(CHECK_IN_ROUTE) },
+                                onTrendsClick = {
+                                    navController.navigateToTab(AppDestination.Trends.route)
+                                },
+                                onActivityClick = { activityId ->
+                                    navController.navigate(activityDetailRoute(activityId))
+                                },
+                                onProfileClick = {
+                                    navController.navigateToTab(AppDestination.Profile.route)
+                                },
+                                onImportClick = {
+                                    navController.navigateToTab(AppDestination.Activities.route)
+                                },
+                                onHealthClick = {
+                                    navController.navigateToTab(AppDestination.Health.route)
+                                },
+                                onOpenProfileDayPreferences = {
+                                    navController.navigate(PROFILE_EDIT_DAYS_ROUTE)
+                                },
+                                tourAnchors = tourAnchors,
+                            )
+                        }
+                        composable(CHECK_IN_ROUTE) {
+                            CheckInScreen(
+                                onBack = { navController.popBackStack() },
+                                onSaved = { navController.popBackStack() },
+                            )
+                        }
+                        composable(AppDestination.Activities.route) {
+                            ActivitiesScreen(
+                                onActivityClick = { activityId ->
+                                    navController.navigate(activityDetailRoute(activityId))
+                                },
+                            )
+                        }
+                        composable(ACTIVITY_DETAIL_ROUTE) {
+                            ActivityDetailScreen(
+                                onBack = { navController.popBackStack() },
+                                onCalibrate = { activityId ->
+                                    navController.navigate(calibrationRoute(activityId))
+                                },
+                            )
+                        }
+                        composable(AppDestination.Trends.route) {
+                            TrendsScreen(onCheckInClick = { navController.navigate(CHECK_IN_ROUTE) })
+                        }
+                        composable(AppDestination.Coach.route) {
+                            CoachRoute(
+                                onCheckInClick = { navController.navigate(CHECK_IN_ROUTE) },
+                                onTodayClick = { navController.navigateToTab(AppDestination.Today.route) },
+                                onTrendsClick = { navController.navigateToTab(AppDestination.Trends.route) },
+                                onOnboardingProfile = {
+                                    navController.navigateToTab(AppDestination.Profile.route)
+                                },
+                                onOnboardingCalibration = { navController.navigate(calibrationRoute()) },
+                                onOnboardingImport = {
+                                    navController.navigateToTab(AppDestination.Activities.route)
+                                },
+                                onActivityClick = { activityId ->
+                                    navController.navigate(activityDetailRoute(activityId))
+                                },
+                                onSettingsClick = {
+                                    navController.navigate(AppDestination.Profile.route)
+                                },
+                            )
+                        }
+                        composable(AppDestination.Profile.route) {
+                            ProfileScreen(
+                                onEdit = { navController.navigate(PROFILE_EDIT_ROUTE) },
+                                onCalibrate = { navController.navigate(calibrationRoute()) },
+                                onOpenHealth = { navController.navigateToTab(AppDestination.Health.route) },
+                                onManageData = { navController.navigate(DATA_MANAGEMENT_ROUTE) },
+                                onShowTutorial = { navController.navigate(TUTORIAL_ROUTE) },
+                                onShowChecklist = { navController.navigateToTab(AppDestination.Today.route) },
+                                onShowGuide = { navController.navigate(GUIDE_ROUTE) },
+                            )
+                        }
+                        composable(AppDestination.Health.route) {
+                            HealthScreen()
+                        }
+                        composable(DATA_MANAGEMENT_ROUTE) {
+                            DataManagementScreen(
+                                onBack = { navController.popBackStack() },
+                                onEditProfile = { navController.navigate(PROFILE_EDIT_ROUTE) },
+                                onOpenGuide = { navController.navigate(GUIDE_ROUTE) },
+                                onOpenCoachOffline = { navController.navigate(COACH_OFFLINE_ROUTE) },
+                            )
+                        }
+                        composable(COACH_OFFLINE_ROUTE) {
+                            CoachOfflineScreen(onBack = { navController.popBackStack() })
+                        }
+                        composable(GUIDE_ROUTE) {
+                            GuideScreen(
+                                onBack = { navController.popBackStack() },
+                                onOpenToday = { navController.navigateToTab(AppDestination.Today.route) },
+                                onOpenCoach = { navController.navigateToTab(AppDestination.Coach.route) },
+                                onOpenActivities = { navController.navigateToTab(AppDestination.Activities.route) },
+                                onOpenHealth = { navController.navigateToTab(AppDestination.Health.route) },
+                                onOpenTrends = { navController.navigateToTab(AppDestination.Trends.route) },
+                                onOpenProfile = { navController.popBackStack() },
+                                onCalibrate = { navController.navigate(calibrationRoute()) },
+                                onManageData = { navController.navigate(DATA_MANAGEMENT_ROUTE) },
+                            )
+                        }
+                        composable(TUTORIAL_ROUTE) {
+                            TutorialScreen(
+                                onDone = { navController.popBackStack() },
+                                onCheckIn = { navController.navigate(CHECK_IN_ROUTE) },
+                                onImport = { navController.navigateToTab(AppDestination.Activities.route) },
+                                onHealth = { navController.navigateToTab(AppDestination.Health.route) },
+                                onOpenProfile = { navController.navigateToTab(AppDestination.Profile.route) },
+                                viewModel = tutorialViewModel,
+                            )
+                        }
+                        composable(PROFILE_EDIT_ROUTE) {
+                            OnboardingScreen(
+                                onDone = { navController.popBackStack() },
+                                onCancel = { navController.popBackStack() },
+                            )
+                        }
+                        composable(PROFILE_EDIT_DAYS_ROUTE) {
+                            OnboardingScreen(
+                                onDone = { navController.popBackStack() },
+                                onCancel = { navController.popBackStack() },
+                                initialStep = 1,
+                            )
+                        }
+                        composable(
+                            route = CALIBRATION_ROUTE,
+                            arguments = listOf(
+                                navArgument(CALIBRATION_ACTIVITY_ARG) {
+                                    type = NavType.StringType
+                                    nullable = true
+                                    defaultValue = null
+                                },
+                            ),
+                        ) {
+                            CalibrationScreen(
+                                onBack = { navController.popBackStack() },
+                                onSaved = { navController.popBackStack() },
+                            )
+                        }
+                    }
+                }
+            }
+            if (showBottomBar) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .onSizeChanged { bottomBarHeightPx = it.height },
+                ) {
+                    McBottomBar(
+                        items = destinations.map { destination ->
+                            McBottomBarItem(
+                                route = destination.route,
+                                label = destination.label,
+                                icon = destination.icon,
+                            )
+                        },
+                        selectedRoute = currentRoute,
+                        onSelect = { route ->
+                            navController.navigateToTab(route)
+                        },
+                        hazeState = hazeState,
                         modifier = Modifier
                             .onGloballyPositioned { tourAnchors.set(TourSpotlightStep.TABS, it) }
                             .testTag("tour-anchor-tabs"),
-                    ) {
-                        McBottomBar(
-                            items = destinations.map { destination ->
-                                McBottomBarItem(
-                                    route = destination.route,
-                                    label = destination.label,
-                                    icon = destination.icon,
-                                )
-                            },
-                            selectedRoute = currentRoute,
-                            onSelect = { route ->
-                                navController.navigateToTab(route)
-                            },
-                        )
-                    }
-                }
-            },
-        ) { innerPadding ->
-            NavHost(
-                navController = navController,
-                startDestination = AppDestination.Today.route,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
-            ) {
-                composable(AppDestination.Today.route) {
-                    TodayRoute(
-                        onDemoAction = showDemoMessage,
-                        onCheckInClick = { navController.navigate(CHECK_IN_ROUTE) },
-                        onTrendsClick = {
-                            navController.navigateToTab(AppDestination.Trends.route)
-                        },
-                        onActivityClick = { activityId ->
-                            navController.navigate(activityDetailRoute(activityId))
-                        },
-                        onProfileClick = {
-                            navController.navigateToTab(AppDestination.Profile.route)
-                        },
-                        onImportClick = {
-                            navController.navigateToTab(AppDestination.Activities.route)
-                        },
-                        onHealthClick = {
-                            navController.navigateToTab(AppDestination.Health.route)
-                        },
-                        onOpenProfileDayPreferences = {
-                            navController.navigate(PROFILE_EDIT_DAYS_ROUTE)
-                        },
-                        tourAnchors = tourAnchors,
-                    )
-                }
-                composable(CHECK_IN_ROUTE) {
-                    CheckInScreen(
-                        onBack = { navController.popBackStack() },
-                        onSaved = { navController.popBackStack() },
-                    )
-                }
-                composable(AppDestination.Activities.route) {
-                    ActivitiesScreen(
-                        onActivityClick = { activityId ->
-                            navController.navigate(activityDetailRoute(activityId))
-                        },
-                    )
-                }
-                composable(ACTIVITY_DETAIL_ROUTE) {
-                    ActivityDetailScreen(
-                        onBack = { navController.popBackStack() },
-                        onCalibrate = { activityId ->
-                            navController.navigate(calibrationRoute(activityId))
-                        },
-                    )
-                }
-                composable(AppDestination.Trends.route) {
-                    TrendsScreen(onCheckInClick = { navController.navigate(CHECK_IN_ROUTE) })
-                }
-                composable(AppDestination.Coach.route) {
-                    CoachRoute(
-                        onCheckInClick = { navController.navigate(CHECK_IN_ROUTE) },
-                        onTodayClick = { navController.navigateToTab(AppDestination.Today.route) },
-                        onTrendsClick = { navController.navigateToTab(AppDestination.Trends.route) },
-                        onOnboardingProfile = {
-                            navController.navigateToTab(AppDestination.Profile.route)
-                        },
-                        onOnboardingCalibration = { navController.navigate(calibrationRoute()) },
-                        onOnboardingImport = {
-                            navController.navigateToTab(AppDestination.Activities.route)
-                        },
-                        onActivityClick = { activityId ->
-                            navController.navigate(activityDetailRoute(activityId))
-                        },
-                        onSettingsClick = {
-                            navController.navigate(AppDestination.Profile.route)
-                        },
-                    )
-                }
-                composable(AppDestination.Profile.route) {
-                    ProfileScreen(
-                        onEdit = { navController.navigate(PROFILE_EDIT_ROUTE) },
-                        onCalibrate = { navController.navigate(calibrationRoute()) },
-                        onOpenHealth = { navController.navigateToTab(AppDestination.Health.route) },
-                        onManageData = { navController.navigate(DATA_MANAGEMENT_ROUTE) },
-                        onShowTutorial = { navController.navigate(TUTORIAL_ROUTE) },
-                        onShowChecklist = { navController.navigateToTab(AppDestination.Today.route) },
-                        onShowGuide = { navController.navigate(GUIDE_ROUTE) },
-                    )
-                }
-                composable(AppDestination.Health.route) {
-                    HealthScreen()
-                }
-                composable(DATA_MANAGEMENT_ROUTE) {
-                    DataManagementScreen(
-                        onBack = { navController.popBackStack() },
-                        onEditProfile = { navController.navigate(PROFILE_EDIT_ROUTE) },
-                        onOpenGuide = { navController.navigate(GUIDE_ROUTE) },
-                        onOpenCoachOffline = { navController.navigate(COACH_OFFLINE_ROUTE) },
-                    )
-                }
-                composable(COACH_OFFLINE_ROUTE) {
-                    CoachOfflineScreen(onBack = { navController.popBackStack() })
-                }
-                composable(GUIDE_ROUTE) {
-                    GuideScreen(
-                        onBack = { navController.popBackStack() },
-                        onOpenToday = { navController.navigateToTab(AppDestination.Today.route) },
-                        onOpenCoach = { navController.navigateToTab(AppDestination.Coach.route) },
-                        onOpenActivities = { navController.navigateToTab(AppDestination.Activities.route) },
-                        onOpenHealth = { navController.navigateToTab(AppDestination.Health.route) },
-                        onOpenTrends = { navController.navigateToTab(AppDestination.Trends.route) },
-                        onOpenProfile = { navController.popBackStack() },
-                        onCalibrate = { navController.navigate(calibrationRoute()) },
-                        onManageData = { navController.navigate(DATA_MANAGEMENT_ROUTE) },
-                    )
-                }
-                composable(TUTORIAL_ROUTE) {
-                    TutorialScreen(
-                        onDone = { navController.popBackStack() },
-                        onCheckIn = { navController.navigate(CHECK_IN_ROUTE) },
-                        onImport = { navController.navigateToTab(AppDestination.Activities.route) },
-                        onHealth = { navController.navigateToTab(AppDestination.Health.route) },
-                        onOpenProfile = { navController.navigateToTab(AppDestination.Profile.route) },
-                        viewModel = tutorialViewModel,
-                    )
-                }
-                composable(PROFILE_EDIT_ROUTE) {
-                    OnboardingScreen(
-                        onDone = { navController.popBackStack() },
-                        onCancel = { navController.popBackStack() },
-                    )
-                }
-                composable(PROFILE_EDIT_DAYS_ROUTE) {
-                    OnboardingScreen(
-                        onDone = { navController.popBackStack() },
-                        onCancel = { navController.popBackStack() },
-                        initialStep = 1,
-                    )
-                }
-                composable(
-                    route = CALIBRATION_ROUTE,
-                    arguments = listOf(
-                        navArgument(CALIBRATION_ACTIVITY_ARG) {
-                            type = NavType.StringType
-                            nullable = true
-                            defaultValue = null
-                        },
-                    ),
-                ) {
-                    CalibrationScreen(
-                        onBack = { navController.popBackStack() },
-                        onSaved = { navController.popBackStack() },
                     )
                 }
             }
-        }
-        if (showGear) {
-            IconButton(
-                onClick = { navController.navigate(AppDestination.Profile.route) },
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .statusBarsPadding()
-                    .padding(end = 8.dp)
-                    .background(
-                        color = McTheme.colors.background.copy(alpha = 0.94f),
-                        shape = CircleShape,
-                    ),
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Settings,
-                    contentDescription = "Abrir perfil",
-                    modifier = Modifier.size(24.dp),
-                    tint = McTheme.colors.textSecondary,
+            if (showGear) {
+                IconButton(
+                    onClick = { navController.navigate(AppDestination.Profile.route) },
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .statusBarsPadding()
+                        .padding(end = 8.dp)
+                        .background(
+                            color = McTheme.colors.background.copy(alpha = 0.94f),
+                            shape = CircleShape,
+                        ),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Settings,
+                        contentDescription = "Abrir perfil",
+                        modifier = Modifier.size(24.dp),
+                        tint = McTheme.colors.textSecondary,
+                    )
+                }
+            }
+            ImportedRunPromptHost()
+            // Guided stops live at the root so S4 can ring the real bottom bar;
+            // they only ever show over the settled Hoje (ADR 0094 §2.5).
+            if (currentRoute == AppDestination.Today.route) {
+                TourSpotlightHost(
+                    uiState = tutorialState,
+                    anchors = tourAnchors,
+                    onAdvance = { tutorialViewModel.advanceSpotlight() },
+                    onSkipAll = tutorialViewModel::skipSpotlights,
+                    onAnchorMissing = { tutorialViewModel.advanceSpotlight(it) },
                 )
             }
-        }
-        ImportedRunPromptHost()
-        // Guided stops live at the root so S4 can ring the real bottom bar;
-        // they only ever show over the settled Hoje (ADR 0094 §2.5).
-        if (currentRoute == AppDestination.Today.route) {
-            TourSpotlightHost(
-                uiState = tutorialState,
-                anchors = tourAnchors,
-                onAdvance = { tutorialViewModel.advanceSpotlight() },
-                onSkipAll = tutorialViewModel::skipSpotlights,
-                onAnchorMissing = { tutorialViewModel.advanceSpotlight(it) },
-            )
         }
     }
 }

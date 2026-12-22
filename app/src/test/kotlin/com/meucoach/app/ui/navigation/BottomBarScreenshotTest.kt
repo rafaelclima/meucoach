@@ -1,8 +1,18 @@
 package com.meucoach.app.ui.navigation
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -23,7 +33,10 @@ import com.meucoach.app.destinations
 import com.meucoach.core.designsystem.component.McBottomBar
 import com.meucoach.core.designsystem.component.McBottomBarItem
 import com.meucoach.core.designsystem.theme.McTheme
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.within
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -110,6 +123,31 @@ class BottomBarScreenshotTest {
     }
 
     @Test
+    fun `floating pill keeps side and bottom margins`() {
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.BottomCenter,
+                ) {
+                    McBottomBar(
+                        items = items,
+                        selectedRoute = "coach",
+                        onSelect = {},
+                    )
+                }
+            }
+        }
+
+        val root = compose.onRoot().fetchSemanticsNode().boundsInRoot
+        val bar = compose.onNodeWithTag("bottom-bar").fetchSemanticsNode().boundsInRoot
+        val density = compose.density.density
+        assertThat(bar.left / density).isCloseTo(12f, within(1f))
+        assertThat((root.right - bar.right) / density).isCloseTo(12f, within(1f))
+        assertThat((root.bottom - bar.bottom) / density).isCloseTo(12f, within(1f))
+    }
+
+    @Test
     fun `labels stay visible with two lines at 200 percent`() {
         compose.setContent {
             val density = LocalDensity.current
@@ -163,16 +201,51 @@ class BottomBarScreenshotTest {
                 LocalDensity provides Density(density.density, fontScale = fontScale),
             ) {
                 McTheme(darkTheme = darkTheme) {
+                    val colors = McTheme.colors
+                    val hazeState = rememberHazeState()
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(McTheme.colors.background),
+                            .background(colors.background),
                         contentAlignment = Alignment.BottomCenter,
                     ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .hazeSource(hazeState)
+                                .verticalScroll(rememberScrollState())
+                                .padding(20.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Text(
+                                text = "Hoje",
+                                style = MaterialTheme.typography.headlineLarge,
+                                color = colors.textPrimary,
+                            )
+                            val swatches = listOf(
+                                colors.surface,
+                                colors.surfaceElevated,
+                                colors.accentSoft,
+                                colors.coralSoft,
+                            )
+                            repeat(10) { index ->
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(84.dp)
+                                        .background(
+                                            color = swatches[index % swatches.size],
+                                            shape = RoundedCornerShape(24.dp),
+                                        ),
+                                )
+                            }
+                        }
                         McBottomBar(
                             items = items,
                             selectedRoute = "coach",
                             onSelect = {},
+                            hazeState = hazeState,
+                            modifier = Modifier.align(Alignment.BottomCenter),
                         )
                     }
                 }

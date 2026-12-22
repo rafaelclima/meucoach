@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -19,11 +20,11 @@ import androidx.compose.material.icons.automirrored.outlined.ShowChart
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.MonitorHeart
 import androidx.compose.material.icons.outlined.WbSunny
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -40,9 +41,9 @@ import com.meucoach.core.designsystem.theme.McTheme
 /**
  * Interactive mock of the real bottom bar for the first-run tab map scene.
  *
- * Mirrors [McBottomBar] sizing and selection treatment so what the user
- * learns here is exactly what they will touch later; selecting an item only
- * changes the local highlight, never navigates.
+ * Mirrors [McBottomBar] floating glass pill and selection treatment so what
+ * the user learns here is exactly what they will touch later; selecting an
+ * item only changes the local highlight, never navigates.
  */
 @Composable
 fun TourTabMap(
@@ -52,68 +53,76 @@ fun TourTabMap(
     modifier: Modifier = Modifier,
 ) {
     val colors = McTheme.colors
-    Column(
+    val pillShape = remember { RoundedCornerShape(percent = 50) }
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .background(colors.background),
+            .padding(horizontal = 12.dp, vertical = 12.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        HorizontalDivider(color = colors.borderSubtle)
-        Row(
+        McLiquidGlassSurface(
+            hazeState = null,
+            shape = pillShape,
             modifier = Modifier
-                .fillMaxWidth()
-                .background(colors.background)
-                .heightIn(min = 72.dp)
-                .testTag("tour-tab-map")
-                .selectableGroup(),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically,
+                .widthIn(max = 480.dp)
+                .fillMaxWidth(),
         ) {
-            items.forEachIndexed { index, item ->
-                val selected = item.route == selectedRoute
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 72.dp)
-                        .testTag("tour-tab-${item.route}")
-                        .semantics {
-                            contentDescription = "${item.label}, aba ${index + 1} de ${items.size}"
-                        }
-                        .selectable(
-                            selected = selected,
-                            onClick = { onSelect(item.route) },
-                            role = Role.Tab,
-                        )
-                        .padding(horizontal = 2.dp)
-                        .padding(top = 8.dp, bottom = 12.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    Box(
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 72.dp)
+                    .testTag("tour-tab-map")
+                    .selectableGroup(),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                items.forEachIndexed { index, item ->
+                    val selected = item.route == selectedRoute
+                    Column(
                         modifier = Modifier
-                            .width(48.dp)
-                            .heightIn(min = 30.dp)
-                            .background(
-                                color = if (selected) colors.accent else Color.Transparent,
-                                shape = RoundedCornerShape(15.dp),
-                            ),
-                        contentAlignment = Alignment.Center,
+                            .weight(1f)
+                            .heightIn(min = 72.dp)
+                            .testTag("tour-tab-${item.route}")
+                            .semantics {
+                                contentDescription = "${item.label}, aba ${index + 1} de ${items.size}"
+                            }
+                            .selectable(
+                                selected = selected,
+                                onClick = { onSelect(item.route) },
+                                role = Role.Tab,
+                            )
+                            .padding(horizontal = 2.dp)
+                            .padding(top = 8.dp, bottom = 12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
                     ) {
-                        Icon(
-                            imageVector = item.icon,
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp),
-                            tint = if (selected) colors.onAccent else colors.textTertiary,
+                        Box(
+                            modifier = Modifier
+                                .width(48.dp)
+                                .heightIn(min = 30.dp)
+                                .background(
+                                    color = if (selected) colors.accent else Color.Transparent,
+                                    shape = RoundedCornerShape(15.dp),
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = item.icon,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp),
+                                tint = if (selected) colors.onAccent else colors.textSecondary,
+                            )
+                        }
+                        Text(
+                            text = item.label,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (selected) colors.textPrimary else colors.textSecondary,
+                            maxLines = 2,
+                            textAlign = TextAlign.Center,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.fillMaxWidth(),
                         )
                     }
-                    Text(
-                        text = item.label,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (selected) colors.textPrimary else colors.textTertiary,
-                        maxLines = 2,
-                        textAlign = TextAlign.Center,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
                 }
             }
         }

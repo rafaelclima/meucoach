@@ -94,6 +94,7 @@ import com.meucoach.app.ui.replan.ReplanSuggestionCard
 import com.meucoach.app.ui.replan.ReplanUiState
 import com.meucoach.app.ui.tutorial.TourSpotlightAnchors
 import com.meucoach.app.ui.tutorial.TourSpotlightStep
+import com.meucoach.core.designsystem.component.LocalBottomBarClearance
 import com.meucoach.core.designsystem.component.McCard
 import com.meucoach.core.designsystem.component.McCardVariant
 import com.meucoach.core.designsystem.component.McCompactPill
@@ -184,6 +185,7 @@ fun TodayScreen(
     var explicitFlow by remember { mutableStateOf<TodayReplanFlow?>(null) }
     var pendingDismissed by remember { mutableStateOf<DismissedReplanRequest?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
+    val bottomBarClearance = LocalBottomBarClearance.current
     val scope = rememberCoroutineScope()
     val planExplanation = remember(state.plan) { state.plan?.let(::buildPlanExplanation) }
     val explicitFlowActive = explicitFlow != null
@@ -327,7 +329,12 @@ fun TodayScreen(
                 .background(McTheme.colors.background)
                 .statusBarsPadding()
                 .testTag("today-list"),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 28.dp),
+            contentPadding = PaddingValues(
+                start = 20.dp,
+                end = 20.dp,
+                top = 20.dp,
+                bottom = 28.dp + bottomBarClearance,
+            ),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             item { Greeting(state = state, onProfileClick = onProfileClick) }
@@ -759,7 +766,7 @@ fun TodayScreen(
             hostState = snackbarHostState,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(16.dp),
+                .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 16.dp + bottomBarClearance),
         )
     }
 }

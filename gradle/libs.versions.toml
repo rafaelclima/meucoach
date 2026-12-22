@@ -22,6 +22,8 @@ kotest = "6.3.0"
 coroutines = "1.10.2"
 json = "20260814"
 roborazzi = "1.77.0"
+# Haze 2.2.0 (Apache 2.0): vidro líquido/blur de fundo em Compose para Android 12+; usado só na bottom bar (ADR 0096).
+haze = "2.2.0"
 healthConnect = "1.1.0"
 litertlm = "0.20.1"
 mlkitGenai = "1.0.0"
@@ -82,6 +84,8 @@ kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-t
 json = { module = "org.json:json", version.ref = "json" }
 roborazzi = { module = "io.github.takahirom.roborazzi:roborazzi", version.ref = "roborazzi" }
 roborazzi-compose = { module = "io.github.takahirom.roborazzi:roborazzi-compose", version.ref = "roborazzi" }
+haze = { module = "dev.chrisbanes.haze:haze", version.ref = "haze" }
+haze-glass = { module = "dev.chrisbanes.haze:haze-glass", version.ref = "haze" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 
 # ML Kit GenAI (debug-only L0 probe; ver app/build.gradle.kts).

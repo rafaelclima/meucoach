@@ -42,6 +42,7 @@ import com.meucoach.app.ui.replan.ReplanChangesSheet
 import com.meucoach.app.ui.replan.ReplanMessageCard
 import com.meucoach.app.ui.replan.ReplanSuggestionSheet
 import com.meucoach.app.ui.replan.ReplanUiState
+import com.meucoach.core.designsystem.component.LocalBottomBarClearance
 import com.meucoach.core.designsystem.component.McPrimaryButton
 import com.meucoach.core.designsystem.component.McSecondaryButton
 import com.meucoach.core.designsystem.theme.McTheme
@@ -274,6 +275,7 @@ fun CoachScreen(
     val historyAvailable = consented && history != CoachHistoryState.Hidden
     val progressAvailable = progress != CoachProgressUiState.Hidden
     val historySheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val bottomBarClearance = LocalBottomBarClearance.current
 
     Column(
         modifier = modifier
@@ -539,6 +541,7 @@ fun CoachScreen(
                     .fillMaxWidth()
                     .imePadding()
                     .padding(horizontal = 20.dp, vertical = 8.dp)
+                    .padding(bottom = bottomBarClearance)
                     .testTag("coach-input-bar"),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {

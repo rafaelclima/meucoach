@@ -51,6 +51,7 @@ import com.meucoach.app.ui.common.healthConnectStatusLabel
 import com.meucoach.app.ui.common.isHealthConnectConnected
 import com.meucoach.app.ui.firstrun.FirstRunTipCard
 import com.meucoach.core.data.health.HealthConnectStatus
+import com.meucoach.core.designsystem.component.LocalBottomBarClearance
 import com.meucoach.core.designsystem.component.McCard
 import com.meucoach.core.designsystem.component.McCardVariant
 import com.meucoach.core.designsystem.component.McPill
@@ -116,6 +117,7 @@ internal fun HealthContent(
     today: LocalDate? = null,
 ) {
     val colors = McTheme.colors
+    val bottomBarClearance = LocalBottomBarClearance.current
     var showCsvFormat by remember { mutableStateOf(false) }
     val showTodayHint = today != null &&
         isHealthConnectConnected(healthState.status, healthState.hasPermissions) &&
@@ -151,7 +153,12 @@ internal fun HealthContent(
 
             LazyColumn(
                 modifier = Modifier.testTag("metrics-import-list"),
-                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 24.dp),
+                contentPadding = PaddingValues(
+                    start = 20.dp,
+                    end = 20.dp,
+                    top = 8.dp,
+                    bottom = 24.dp + bottomBarClearance,
+                ),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 item {

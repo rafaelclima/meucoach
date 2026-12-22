@@ -1,6 +1,8 @@
 # DECISIONS.md — Índice de decisões
 
-**Versão:** 2.39 · **Data:** 22/12/2026
+**Versão:** 2.40 · **Data:** 22/12/2026
+
+> Revisão 2.40 (22/12/2026): **ADR 0096 aceito e implementado** — bottom bar vira pílula flutuante de vidro líquido com Haze 2.2.0 (`haze` + `haze-glass`, Apache 2.0): blur 18 dp, refração 0,6/28 dp, rim/outline 1 dp, tint `surfaceElevated` 68% dark/72% light, sem divisória/sombra, margens 12 dp, largura máx. 480 dp, seleção lima e labels preservados; conteúdo das abas rola atrás com `LocalBottomBarClearance`; `TourTabMap` espelha a pílula; vidro restrito à bottom bar; sem mudança de schema, domínio, motor ou dados.
 
 > Revisão 2.39 (22/12/2026): **ADR 0095 aceito e implementado** — evento de prova com distância customizada de 1 a 42,2 km em metros exatos (`RaceDistance` value class), rótulos numéricos (`21,1 km`, `42,2 km`) no lugar de “meia maratona”/“maratona”, regras de treino pela classe canônica conservadora (`RaceDistanceClass`), campo numérico com atalhos `5/10/21,1/42,2` no formulário, Room v33 (`race_events.distanceMeters REAL` com backfill) e export aditivo; motores/prescrição/hash/fingerprint canônicos intactos.
 

@@ -1,6 +1,18 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 22/12/2026 (hierarquia do check-in no Hoje — atalho “Fazer check-in →” na prontidão e nos sheets de explicação; card pendente logo após o treino e concluído no rodapé do histórico; sem mudança de regra/schema/motor)
+**Atualizado:** 22/12/2026 (bottom bar em pílula flutuante de vidro líquido — ADR 0096)
+
+## Sessão 2026-12-22 — Bottom bar em pílula flutuante de vidro líquido (ADR 0096)
+
+**Objetivo:** atender ao pedido do usuário 0 de tentar primeiro o efeito liquid glass combinado com o design system na barra inferior, depois da pesquisa sobre a pílula flutuante do Instagram no Android (dez/2026), sem alterar regras de treino, dados, schema ou motores.
+
+**Decisão (UI/design system; ADR 0096):** `McBottomBar` vira pílula flutuante de vidro líquido com Haze 2.2.0 (`haze` + `haze-glass`, Apache 2.0; a 2.3.0 foi descartada porque exige compileSdk 37.1 e o projeto está no pin 37/plataforma 37.0): margem horizontal 12 dp, respiro inferior 12 dp + `navigationBarsPadding`, largura máxima 480 dp, raio pílula, altura mínima 72 dp, sem divisória/sombra; material em `McLiquidGlassSurface` com tint `surfaceElevated` (0,68 dark/0,72 light), blur 18 dp, refração 0,6/28 dp, rim 1 dp, outline `borderStrong`, edgeShadow transparente, aberração cromática 0,12 e fallback `surfaceElevated` 0,86/0,88; seleção lima 48×30 preservada, labels até 2 linhas, não selecionados em `textSecondary` para AA. `TourTabMap` espelha a pílula com fallback sólido local. A barra sai do `Scaffold.bottomBar` e vira overlay irmã no `Box` raiz; o conteúdo recebe `hazeSource` só quando a barra está visível; `LocalBottomBarClearance` (altura medida) entra no padding inferior de Hoje/Corridas/Tendências/Saúde, nos snackbars de Hoje/Corridas, no composer do Coach e zera em rotas sem barra/IME; a âncora S4 do tour passa a medir a pílula. Vidro fica restrito à bottom bar (cards/sheets seguem planos com borda).
+
+**Concluído:** core/designsystem — `McBottomBar.kt` (pílula + `LocalBottomBarClearance`), `McLiquidGlass.kt` (receita de vidro/fallback), `TourTabMap.kt`; app — `MeuCoachApp.kt` (`rememberHazeState`/`hazeSource`, overlay, medição, âncora na pílula), `TodayScreen`/`ActivitiesScreen`/`TrendsScreen`/`HealthScreen` (clearance no conteúdo e snackbars), `CoachScreen` (clearance no composer); deps — Haze 2.2.0 em `libs.versions.toml`, `core:designsystem` e `app`, `gradle/verification-metadata.xml` regenerado; docs — ADR 0096, `DESIGN_SYSTEM.md` 2.15 (§2/§5/§7.1/§11/§13/§14/§16), `DECISIONS.md` 2.40, `TESTING.md` 1.74, `ROADMAP.md` 1.151 e este diário. Testes — `BottomBarScreenshotTest` +1 (`floating pill keeps side and bottom margins`, margens de 12 dp) e captura com backdrop Haze real; goldens revisados/regravados: `bottom-bar-{dark,light,narrow-200-dark}`, `tour-components-{dark,light}`, `tutorial-3-{dark,light}` (7 arquivos; 194 goldens no total).
+
+**Verificação:** `./gradlew check --no-parallel` verde (2m27s; testes, detekt, lint e `koverVerify`; 4.935 `@Test` no escopo canônico); `./gradlew spotlessCheck` e `./gradlew :app:assembleDebug` verdes (2m26s); `./gradlew :app:verifyRoborazziDebug` verde (3m39s, 194 goldens); `python3 tools/check_docs.py` OK (Room v33, weekly-plan-v20, 4935 @Test, links resolvidos, 24 evidências DOI); `git diff --check` limpo. **Pendências:** validação manual no aparelho (dark/light, gestos × 3 botões, fonte 200%, TalkBack, rolagem atrás da pílula e snackbars/coach, S4 do tour, medir custo de blur em scroll); nada commitado — aguardando pedido explícito do usuário 0.
+
+**Próximo passo:** validar o efeito no aparelho e, se aprovado, considerar ajustes finos de blur/refração; qualquer outro uso de vidro exige nova decisão no design system.
 
 ## Sessão 2026-12-22 — Hierarquia do check-in no Hoje: atalho na prontidão e card pendente após o treino
 

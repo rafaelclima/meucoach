@@ -38,6 +38,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.meucoach.app.R
 import com.meucoach.app.firstrun.FirstRunTipIds
 import com.meucoach.app.ui.firstrun.FirstRunTipCard
+import com.meucoach.core.designsystem.component.LocalBottomBarClearance
 import com.meucoach.core.designsystem.component.McEmptyState
 import com.meucoach.core.designsystem.component.McPrimaryButton
 import com.meucoach.core.designsystem.theme.McTheme
@@ -74,6 +75,7 @@ internal fun ActivitiesContent(
     modifier: Modifier = Modifier,
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
+    val bottomBarClearance = LocalBottomBarClearance.current
     LaunchedEffect(state.message) {
         val message = state.message ?: return@LaunchedEffect
         snackbarHostState.showSnackbar(message)
@@ -111,7 +113,12 @@ internal fun ActivitiesContent(
                 .fillMaxSize()
                 .statusBarsPadding()
                 .testTag("activities-list"),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 28.dp),
+            contentPadding = PaddingValues(
+                start = 20.dp,
+                end = 20.dp,
+                top = 20.dp,
+                bottom = 28.dp + bottomBarClearance,
+            ),
         ) {
             item { ActivitiesHeader(state = state, onImportClick = onImportClick) }
             when {
@@ -169,7 +176,7 @@ internal fun ActivitiesContent(
             hostState = snackbarHostState,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(16.dp),
+                .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 16.dp + bottomBarClearance),
         )
     }
 }

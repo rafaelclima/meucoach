@@ -1,6 +1,8 @@
 # DESIGN_SYSTEM.md — MeuCoach
 
-**Versão:** 2.14 · **Data:** 22/12/2026 · **Status:** direção aprovada; **revisão 2.14 (hierarquia do check-in no Hoje):** o card de prontidão com dados parciais e sem check-in mostra a nota “A prontidão ainda não inclui o check-in de hoje.” + link neutro “Fazer check-in →” (`readiness-checkin-pending`, 48 dp), e o sheet de explicação ganha o mesmo atalho (`explanation-checkin`); o card “Check-in de hoje” pendente sobe para logo depois do treino (antes do plano/carga) e o concluído “Revisar” permanece no rodapé antes da última atividade — “Iniciar” segue a única CTA primária preenchida; novos goldens `today-checkin-pending-{dark,light,narrow-200-dark}`; **revisão 2.13 (achados dos 3 prints):** modal de prova com “Salvar” primário preenchido e “Cancelar” neutro, campo de data com ícone de calendário/`DatePickerDialog` e conteúdo rolável; Hoje com uma única CTA primária preenchida (“Iniciar”), oferta de baixo impacto em botão secundário/terciário neutro e aviso inline com superfície própria; plano da semana com intervalo de datas, cabeçalho em `FlowRow` sem quebra de palavra, um único destaque âmbar (“Ajustado”), status de prova sem aparência de chip, 7 dias sempre visíveis (descanso discreto e sem “Descanso prescrito” redundante), datas legíveis em pt-BR no resumo e links de rodapé diferenciados; §11 registra o controle de esteira do Hoje (UX-HOJE-21: switch explícito “Correr na esteira hoje” no card “Treino de hoje”, depois do POR QUÊ, com hora da previsão, estado e consequência; o card de clima permanece só contexto e não hospeda o override) e documenta o fluxo explícito de replanejamento do Hoje (UX-REPLAN-01: seleção, carregamento e revisão da sugestão no mesmo sheet, erro inline e snackbar de continuidade; sem fechar o sheet para um card abaixo do plano) e mantém o sheet “Dias desta semana” (UX-DIAS-01/02/03: rodapé fixo, chips com dia + tempo livre e motivo visível, prevenção do confronto longão × forte, check de seleção, títulos como heading, erro em 14 sp com live region educada e prévia em delta); §11 registra o card de clima do Hoje (P2-07a A6: cidade separada da previsão, sem sol fixo, estados loading/available/stale/unavailable, fonte/hora e TalkBack); §5/§7 atualizam a bottom bar (UX-HOJE-06: 72 dp + `navigationBarsPadding`, folga de 12 dp, labels em até 2 linhas); §11 atualiza o card do treino (UX-HOJE-05/D1 A+B: Iniciar primária + Trocar secundária acima da rationale, Como executar/Já corri terciárias, POR QUÊ tocável) e o resumo do plano (UX-HOJE-11: `McDivider` + overline “RESUMO DA SEMANA”, preview truncado em fim de frase/palavra sem ellipsis no meio de palavra, “Ver mais/menos” 48 dp); §7.1 atualiza `McStat` (UX-HOJE-12: `unitBelowValue`, `labelMaxLines`/`hintMaxLines` sem mudar o default) e o bloco de carga (unidade “carga” em linha própria, hints curtos com espaço inquebrável, divisores entre colunas); §10 registra o empilhamento em 200%; §7.3 normatiza campos de data e duração (U-13 concluído) e a leitura read-only da referência da meta; §7.1 ganha `McCompactPill` com ícone opcional e `McStatusLabel` (P0-02/P0-03 do Hoje), `McTextButton` com política de links (UX-HOJE-10: navegação com seta + `textSecondary`, ação sem seta, 48 dp); §3.5 fixa o delta de carga como dado neutro (D4-C) e os pills de fase com texto `textPrimary` sobre `accentSoft` (UX-HOJE-13); §7.1 revisa a Lista de Corridas (P1-22: mês em `McCard`, linha com bloco de data e números tabulares, imports concluídos no rodapé, CTA de 48 dp e copy do topo com origem/privacidade).
+**Versão:** 2.15 · **Data:** 22/12/2026 · **Status:** direção aprovada; **revisão 2.15 (bottom bar em vidro líquido, ADR 0096):** a `McBottomBar` vira pílula flutuante de vidro líquido (Haze 2.2.0: blur 18 dp, refração 0,6/28 dp, rim 1 dp, tint `surfaceElevated` 68%/72%, sem divisória/sombra), com margens de 12 dp, largura máxima 480 dp, 72 dp mínimos, labels e alvos 48 dp preservados, ícones/labels não selecionados em `textSecondary`; o conteúdo das abas rola atrás da pílula com `LocalBottomBarClearance` no rodapé de listas/snackbars/composer; `TourTabMap` espelha a pílula; vidro fica restrito à bottom bar; **revisão 2.14 (hierarquia do check-in no Hoje):** o card de prontidão com dados parciais e sem check-in mostra a nota “A prontidão ainda não inclui o check-in de hoje.” + link neutro “Fazer check-in →” (`readiness-checkin-pending`, 48 dp), e o sheet de explicação ganha o mesmo atalho (`explanation-checkin`); o card “Check-in de hoje” pendente sobe para logo depois do treino (antes do plano/carga) e o concluído “Revisar” permanece no rodapé antes da última atividade — “Iniciar” segue a única CTA primária preenchida; novos goldens `today-checkin-pending-{dark,light,narrow-200-dark}`; **revisão 2.13 (achados dos 3 prints):** modal de prova com “Salvar” primário preenchido e “Cancelar” neutro, campo de data com ícone de calendário/`DatePickerDialog` e conteúdo rolável; Hoje com uma única CTA primária preenchida (“Iniciar”), oferta de baixo impacto em botão secundário/terciário neutro e aviso inline com superfície própria; plano da semana com intervalo de datas, cabeçalho em `FlowRow` sem quebra de palavra, um único destaque âmbar (“Ajustado”), status de prova sem aparência de chip, 7 dias sempre visíveis (descanso discreto e sem “Descanso prescrito” redundante), datas legíveis em pt-BR no resumo e links de rodapé diferenciados; §11 registra o controle de esteira do Hoje (UX-HOJE-21: switch explícito “Correr na esteira hoje” no card “Treino de hoje”, depois do POR QUÊ, com hora da previsão, estado e consequência; o card de clima permanece só contexto e não hospeda o override) e documenta o fluxo explícito de replanejamento do Hoje (UX-REPLAN-01: seleção, carregamento e revisão da sugestão no mesmo sheet, erro inline e snackbar de continuidade; sem fechar o sheet para um card abaixo do plano) e mantém o sheet “Dias desta semana” (UX-DIAS-01/02/03: rodapé fixo, chips com dia + tempo livre e motivo visível, prevenção do confronto longão × forte, check de seleção, títulos como heading, erro em 14 sp com live region educada e prévia em delta); §11 registra o card de clima do Hoje (P2-07a A6: cidade separada da previsão, sem sol fixo, estados loading/available/stale/unavailable, fonte/hora e TalkBack); §5/§7 atualizam a bottom bar (UX-HOJE-06: 72 dp + `navigationBarsPadding`, folga de 12 dp, labels em até 2 linhas); §11 atualiza o card do treino (UX-HOJE-05/D1 A+B: Iniciar primária + Trocar secundária acima da rationale, Como executar/Já corri terciárias, POR QUÊ tocável) e o resumo do plano (UX-HOJE-11: `McDivider` + overline “RESUMO DA SEMANA”, preview truncado em fim de frase/palavra sem ellipsis no meio de palavra, “Ver mais/menos” 48 dp); §7.1 atualiza `McStat` (UX-HOJE-12: `unitBelowValue`, `labelMaxLines`/`hintMaxLines` sem mudar o default) e o bloco de carga (unidade “carga” em linha própria, hints curtos com espaço inquebrável, divisores entre colunas); §10 registra o empilhamento em 200%; §7.3 normatiza campos de data e duração (U-13 concluído) e a leitura read-only da referência da meta; §7.1 ganha `McCompactPill` com ícone opcional e `McStatusLabel` (P0-02/P0-03 do Hoje), `McTextButton` com política de links (UX-HOJE-10: navegação com seta + `textSecondary`, ação sem seta, 48 dp); §3.5 fixa o delta de carga como dado neutro (D4-C) e os pills de fase com texto `textPrimary` sobre `accentSoft` (UX-HOJE-13); §7.1 revisa a Lista de Corridas (P1-22: mês em `McCard`, linha com bloco de data e números tabulares, imports concluídos no rodapé, CTA de 48 dp e copy do topo com origem/privacidade).
+
+> §2/§5/§7.1/§11/§13/§14 (22/12/2026, ADR 0096): bottom bar em pílula flutuante de vidro líquido (Haze 2.2.0, Apache 2.0) com blur de 18 dp, refração 0,6/28 dp, rim/outline de 1 dp, tint `surfaceElevated` 68% dark / 72% light, sem divisória e sem sombra; margens de 12 dp, `navigationBarsPadding`, largura máxima 480 dp, 72 dp mínimos, 48 dp de alvo, labels em até 2 linhas e seleção lima preservada; não selecionados em `textSecondary` para AA sobre conteúdo desfocado; `LocalBottomBarClearance` reserva o rodapé das abas (listas, snackbars, composer) para o conteúdo rolar atrás da pílula sem cobrir o último item; `TourTabMap` usa a mesma pílula com fallback sólido local; vidro fosco segue proibido em cards/sheets/conteúdo.
 
 > §7.3 (22/12/2026, ADR 0095): campo de distância da prova usa `OutlinedTextField` numérico com sufixo `km`, teclado decimal e erro inline; atalhos `FilterChip` compactos (`5`, `10`, `21,1`, `42,2`, 48 dp) apenas preenchem o campo; rótulos numéricos (`21,1 km`, `42,2 km`) substituem os nomes “meia maratona”/“maratona”.
 
@@ -26,7 +28,7 @@ O resultado deve parecer um equipamento de precisão, não um brinquedo.
 2. **Um accent.** Lima é a única cor de ação. Coral/lavanda/ciano são dados.
 3. **Números primeiro.** Métricas usam numerais tabulares e escala grande.
 4. **Densidade calma.** Muita informação, mas com respiro e hierarquia clara.
-5. **Bordas, não sombras.** Profundidade por superfícies e contraste; sombras só em sheets.
+5. **Bordas, não sombras.** Profundidade por superfícies e contraste; sombras só em sheets. Exceção de material: a bottom bar flutuante em vidro líquido (ADR 0096) pode usar blur/refração e rim de 1 dp, sem sombra; vidro fosco continua vedado em cards, sheets e conteúdo.
 6. **Movimento com propósito.** Nada de animação decorativa; feedback e transição.
 7. **Acessível por construção.** Contraste AA, alvos de 48 dp, TalkBack, fonte escalável.
 8. **Sem gamificação agressiva.** Sem chamas, streaks punitivas ou vermelho de culpa.
@@ -176,7 +178,7 @@ Regras:
 - Margem lateral: **20 dp** (compacto) / 24 dp (médio) / 32 dp (tablet).
 - Largura máxima de conteúdo: 640 dp.
 - Altura mínima de toque: **48 dp**.
-- Bottom bar: 72 dp de conteúdo + `navigationBarsPadding`, folga de 12 dp até o pill de gesto, labels em até 2 linhas.
+- Bottom bar (ADR 0096): pílula flutuante de vidro líquido com 72 dp de conteúdo + `navigationBarsPadding`, margem horizontal de 12 dp, respiro inferior de 12 dp acima do inset, largura máxima 480 dp, raio de pílula (`RoundedCornerShape(percent = 50)`), sem divisória e sem sombra, labels em até 2 linhas; o conteúdo das abas rola atrás da pílula com `LocalBottomBarClearance` no padding inferior.
 
 | Token | Valor | Uso |
 |---|---|---|
@@ -241,12 +243,12 @@ Regras:
 | `TutorialActionCard` | ação de primeiro uso: ícone, título, meta, descrição e chevron; alvo 48 dp |
 | `TourHeroRoute` | rota lima desenhada uma vez (320 ms) na boas-vindas; reduced-motion = rota estática; sem glow infinito |
 | `TourPhoneFrame` | moldura de celular (raio xl, borda 1 dp) que hospeda plano/mini-mocks reais das cenas do tour |
-| `TourTabMap` | mock interativo da barra inferior real (5 destinos, alvo ≥48 dp, seleção por cor+texto, TalkBack "aba X de 5") |
+| `TourTabMap` | Mock interativo da barra inferior real em pílula de vidro (fallback sólido local, mesma geometria/cápsula lima, 5 destinos, alvo ≥48 dp, seleção por cor+texto, TalkBack "aba X de 5") |
 | `TourSpotlightOverlay` | camada guiada sobre a UI real: scrim `bg/base` 65%, cutout arredondado com anel lima 2 dp, toque fora consumido sem avançar; callout ancorado com clamp de 20 dp |
 | `TourCalloutCard` | balão do spotlight: título `heading` com foco inicial, corpo ≤30 palavras, máx. 1 primária ≥48 dp + "Pular tudo" opcional |
 | `FirstRunChecklistCard` | "Primeiros passos" no Hoje: 2 marcos com progresso e dismiss; Health Connect separado por divisor com selo "Opcional" (nunca fecha o setup); 2/2 vira linha de fechamento |
 | `FirstRunTipCard` | dica contextual única armada por sucesso real, dismissível, com ação opcional; nunca sobre o tour aberto |
-| `McBottomBar` | 5 destinos, 72 dp + `navigationBarsPadding`, folga de 12 dp até o pill de gesto, divisória `borderSubtle`, alvos ≥48 dp, labels `maxLines=2` (cresce em 200%) |
+| `McBottomBar` | Pílula flutuante de vidro líquido (ADR 0096): 5 destinos, margem 12 dp lateral/inferior + `navigationBarsPadding`, largura máx. 480 dp, 72 dp mínimos, raio pílula, blur 18 dp/refração 0,6/rim 1 dp/tint `surfaceElevated` 68% dark ou 72% light, sem divisória/sombra, alvos ≥48 dp, labels `maxLines=2` em `textSecondary` (selecionado `textPrimary`, ícone `onAccent` em cápsula lima 48×30); cresce em 200%; expõe `LocalBottomBarClearance` |
 
 **Lista de Corridas.** Padrão de tela, não um componente compartilhado: cada mês é um `McCard` recolhível (alvo de 48 dp, `heading` + `stateDescription`) com resumo `N corridas · X km` e linhas compactas dentro do cartão. A linha tem bloco de data (dia + dia da semana), distância, hora/duração e ritmo tabular; FC, cadência e fontes ficam no detalhe. O mês mais recente abre por padrão; quando ele tem menos de 3 corridas, o mês anterior também abre. O mês aberto mostra até 10 corridas antes de “Ver mais N corridas” (ação neutra em `textSecondary`). Imports concluídos ficam numa linha neutra de 48 dp no rodapé; falhas/pendências continuam visíveis em card. O topo explica a origem do arquivo e a privacidade (“Importe a corrida exportada pelo seu relógio ou app (FIT, TCX ou GPX). Tudo é lido no aparelho, sem enviar dados para a nuvem.”) e mantém CTA de 48 dp.
 
@@ -426,14 +428,16 @@ Ordem para séries categóricas: lima (destaque), coral, lavanda, ciano, azul, �
 - Alvos de toque ≥ 48×48 dp.
 - Não usar apenas cor para status; incluir ícone/texto.
 - Foco visível com anel de 2 dp `accent/lime`.
+- Na bottom bar de vidro, ícones/labels não selecionados usam `textSecondary` sobre tint ≥68% para manter contraste AA sobre o conteúdo desfocado; alvos de 48 dp e labels de até 2 linhas são preservados.
 - Textos em pt-BR claros, sem jargão não explicado.
 
 ## 11. Blueprints de tela
 
 Barra inferior: **Hoje · Corridas · Coach · Tendências · Saúde**. Os cinco
-destinos são de conteúdo; o Perfil fica fora da barra, acessível pelo avatar no
-Hoje e pela engrenagem global, e concentra identidade, calibração, exportação e
-ajuda.
+destinos são de conteúdo e ficam numa pílula flutuante de vidro líquido que
+sobrepõe o conteúdo (que rola atrás com `LocalBottomBarClearance`); o Perfil
+fica fora da barra, acessível pelo avatar no Hoje e pela engrenagem global, e
+concentra identidade, calibração, exportação e ajuda.
 
 ### Hoje
 
@@ -558,6 +562,7 @@ Connect” é secundário e não compete com “Atualizar agora”.
   textual quando o gráfico é a única leitura (Saúde tem “Ver tabela” por métrica).
 - Componentes têm previews e testes de screenshot (Fase 1).
 - Toda tela usa `McScaffold` e tokens; nenhum hexadecimal solto no código.
+- `McLiquidGlassSurface` (Haze 2.2.0 — `haze` + `haze-glass`, Apache 2.0) desenha o único vidro do app, a bottom bar: blur 18 dp, refração 0,6/28 dp, rim/outline 1 dp, tint `surfaceElevated` 68% dark ou 72% light, `fallbackColor` `surfaceElevated` 86%/88% e `GlassStyle` derivado de `GlassOptics.regular`; sem `hazeState` (previews/tour) usa fallback sólido translúcido com borda.
 
 ## 14. Do / Don't
 
@@ -565,7 +570,8 @@ Connect” é secundário e não compete com “Atualizar agora”.
 |---|---|
 | Um CTA lima por tela | Vários botões coloridos competindo |
 | Números tabulares grandes | Números proporcionais que "dançam" |
-| Cards com borda e camadas | Sombras pesadas e vidro fosco |
+| Cards com borda e camadas | Sombras pesadas e cores fora dos tokens |
+| Vidro líquido só na bottom bar (ADR 0096) | Vidro fosco em cards, sheets ou conteúdo |
 | Gráficos com pergunta clara | Dashboard com 12 gráficos sem hierarquia |
 | Coral para FC | Coral em botão de ação |
 | Zonas com rótulo | Zonas só por cor |
