@@ -97,6 +97,35 @@ class TodayScreenshotTest {
     }
 
     @Test
+    fun todayCheckinPendingDark() {
+        capture(
+            darkTheme = true,
+            pendingCheckIn = true,
+            file = "src/test/screenshots/today-checkin-pending-dark.png",
+        )
+    }
+
+    @Test
+    fun todayCheckinPendingLight() {
+        capture(
+            darkTheme = false,
+            pendingCheckIn = true,
+            file = "src/test/screenshots/today-checkin-pending-light.png",
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-xxhdpi")
+    fun todayCheckinPendingNarrow200Dark() {
+        capture(
+            darkTheme = true,
+            pendingCheckIn = true,
+            fontScale = 2f,
+            file = "src/test/screenshots/today-checkin-pending-narrow-200-dark.png",
+        )
+    }
+
+    @Test
     fun todayChecklistDark() {
         capture(
             darkTheme = true,
@@ -389,10 +418,11 @@ class TodayScreenshotTest {
         lowImpactOffer: Boolean = false,
         completionMessage: String? = null,
         recovery: RecoveryUi? = null,
+        pendingCheckIn: Boolean = false,
     ) {
         val today = LocalDate.of(2026, 10, 30)
         val baseState = todayState(
-            checkIn = checkIn(today),
+            checkIn = if (pendingCheckIn) null else checkIn(today),
             metrics = metrics(today),
             profile = profile(today),
             today = today,

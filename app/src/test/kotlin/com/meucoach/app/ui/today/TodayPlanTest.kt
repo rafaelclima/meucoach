@@ -1296,6 +1296,8 @@ class TodayPlanTest {
 
         compose.onNodeWithTag("readiness-no-data").assertIsDisplayed()
         compose.onNodeWithText("Sem dados").assertIsDisplayed()
+        compose.onNodeWithTag("readiness-checkin-pending", useUnmergedTree = true)
+            .assertDoesNotExist()
         compose.onNodeWithTag("readiness-check-in").performClick()
 
         assertThat(checkedIn).isTrue()
@@ -1343,6 +1345,7 @@ class TodayPlanTest {
         compose.onNodeWithTag("readiness-why-link").performClick()
 
         compose.onNodeWithTag("explanation-title").assertTextEquals("Por que esta prontidão?")
+        compose.onNodeWithTag("explanation-checkin").assertDoesNotExist()
     }
 
     @Test

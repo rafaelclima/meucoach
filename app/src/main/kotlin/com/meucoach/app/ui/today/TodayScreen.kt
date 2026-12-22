@@ -113,6 +113,7 @@ import com.meucoach.core.designsystem.theme.McTheme
 import com.meucoach.core.domain.load.LoadDataState
 import com.meucoach.core.domain.load.LoadMetric
 import com.meucoach.core.domain.prescription.PrescriptionAdjustment
+import com.meucoach.core.domain.prescription.QualityBlockReason
 import com.meucoach.core.domain.prescription.SessionStatus
 import com.meucoach.core.domain.prescription.SessionSwapper
 import com.meucoach.core.domain.prescription.SwapResult
@@ -442,6 +443,11 @@ fun TodayScreen(
                     }
                 }
             }
+            if (!state.hasCheckedIn) {
+                // Pendente é ação de hoje: fica logo após o treino, antes do
+                // contexto semanal; concluído vira revisão secundária no rodapé.
+                item { CheckInCard(done = false, onCheckInClick = onCheckInClick) }
+            }
             state.plan?.let { plan ->
                 item {
                     TourAnchorBox(
@@ -507,7 +513,9 @@ fun TodayScreen(
             item {
                 WeeklyLoadCard(state = state, onTrendsClick = onTrendsClick)
             }
-            item { CheckInCard(done = state.hasCheckedIn, onCheckInClick = onCheckInClick) }
+            if (state.hasCheckedIn) {
+                item { CheckInCard(done = true, onCheckInClick = onCheckInClick) }
+            }
             state.recentActivity?.let { activity ->
                 item {
                     RecentActivityCard(
@@ -582,6 +590,14 @@ fun TodayScreen(
                 ExplanationSource.PLAN -> planExplanation
             }
             explanation?.let {
+                val checkInAction = when (source) {
+                    ExplanationSource.READINESS -> !state.hasCheckedIn
+
+                    ExplanationSource.WORKOUT ->
+                        state.prescription?.qualityBlockReason == QualityBlockReason.SUBJECTIVE_MISSING
+
+                    ExplanationSource.PLAN -> false
+                }
                 ExplanationSheet(
                     title = when (source) {
                         ExplanationSource.READINESS -> "Por que esta prontidão?"
@@ -592,6 +608,14 @@ fun TodayScreen(
                     onDismiss = { explanationSource = null },
                     confidenceContext = if (source == ExplanationSource.PLAN) "Plano" else null,
                     planVersion = if (source == ExplanationSource.PLAN) replan.planVersion else null,
+                    onCheckIn = if (checkInAction) {
+                        {
+                            explanationSource = null
+                            onCheckInClick()
+                        }
+                    } else {
+                        null
+                    },
                     onAdjustDays = if (source == ExplanationSource.PLAN &&
                         state.plan?.sessions?.any { session -> session.date.isAfter(today) } == true
                     ) {
@@ -973,6 +997,25 @@ private fun ReadinessCard(
                     modifier = Modifier.heightIn(min = 48.dp).testTag("readiness-check-in"),
                 )
             }
+        }
+        if (state.readinessHasData && !state.hasCheckedIn) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = "A prontidão ainda não inclui o check-in de hoje.",
+                style = McTextStyles.caption,
+                color = colors.textSecondary,
+                modifier = Modifier.testTag("readiness-checkin-pending-note"),
+            )
+            McTextButton(
+                text = "Fazer check-in",
+                onClick = onCheckInClick,
+                trailingArrow = true,
+                contentColor = colors.textSecondary,
+                modifier = Modifier
+                    .align(Alignment.Start)
+                    .heightIn(min = 48.dp)
+                    .testTag("readiness-checkin-pending"),
+            )
         }
         Spacer(modifier = Modifier.height(4.dp))
         McTextButton(
@@ -2371,6 +2414,7 @@ private fun ExplanationSheet(
     onDismiss: () -> Unit,
     confidenceContext: String? = null,
     planVersion: Int? = null,
+    onCheckIn: (() -> Unit)? = null,
     onAdjustDays: (() -> Unit)? = null,
 ) {
     val colors = McTheme.colors
@@ -2452,6 +2496,16 @@ private fun ExplanationSheet(
                     text = note,
                     style = McTextStyles.caption,
                     color = colors.textTertiary,
+                )
+            }
+            if (onCheckIn != null) {
+                Spacer(modifier = Modifier.height(6.dp))
+                McTextButton(
+                    text = "Fazer check-in",
+                    onClick = onCheckIn,
+                    trailingArrow = true,
+                    contentColor = colors.textSecondary,
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("explanation-checkin"),
                 )
             }
             if (onAdjustDays != null) {
