@@ -15,7 +15,7 @@ import com.meucoach.core.model.DataConfidence
 import com.meucoach.core.model.Experience
 import com.meucoach.core.model.Pace
 import com.meucoach.core.model.PaceZone
-import com.meucoach.core.model.RaceDistance
+import com.meucoach.core.model.RaceDistanceClass
 import com.meucoach.core.model.ReadinessLevel
 import com.meucoach.core.model.SessionDayRules
 import com.meucoach.core.model.isRace
@@ -111,9 +111,9 @@ internal fun selectTaperStridesDay(context: TaperStridesContext): DayOfWeek? = w
 }
 
 /** 5K/10K keep the last intense session 7–10 days out; half/marathon 10–14. */
-internal fun RacePlan.stridesWindowDays(): IntRange = when (distance) {
-    RaceDistance.FIVE_K, RaceDistance.TEN_K -> 7..10
-    RaceDistance.HALF_MARATHON, RaceDistance.MARATHON -> 10..14
+internal fun RacePlan.stridesWindowDays(): IntRange = when (distance.ruleClass) {
+    RaceDistanceClass.FIVE_K, RaceDistanceClass.TEN_K -> 7..10
+    RaceDistanceClass.HALF_MARATHON, RaceDistanceClass.MARATHON -> 10..14
 }
 
 /**

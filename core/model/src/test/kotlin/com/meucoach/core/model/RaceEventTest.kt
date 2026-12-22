@@ -117,8 +117,64 @@ class RaceEventTest {
 
     @Test
     fun `supported distances expose canonical meters`() {
-        assertThat(RaceDistance.entries.map { it.meters })
+        assertThat(RaceDistance.PRESETS.map { it.meters })
             .containsExactly(5_000.0, 10_000.0, 21_097.5, 42_195.0)
+    }
+
+    @Test
+    fun `custom distances are accepted across the supported range`() {
+        assertThat(RaceDistance(7_000.0).displayLabel).isEqualTo("7 km")
+        assertThat(RaceDistance(15_000.0).displayLabel).isEqualTo("15 km")
+        assertThat(RaceDistance(7_500.0).displayLabel).isEqualTo("7,5 km")
+        assertThat(RaceDistance(RaceDistance.MIN_METERS).kilometers).isEqualTo(1.0)
+        assertThatThrownBy { RaceDistance(999.0) }
+            .isInstanceOf(IllegalArgumentException::class.java)
+            .hasMessageContaining("42.2")
+        assertThatThrownBy { RaceDistance(42_300.0) }
+            .isInstanceOf(IllegalArgumentException::class.java)
+            .hasMessageContaining("42.2")
+        assertThatThrownBy { RaceDistance(Double.NaN) }
+            .isInstanceOf(IllegalArgumentException::class.java)
+            .hasMessageContaining("finite")
+    }
+
+    @Test
+    fun `custom distances round up to the conservative rule class`() {
+        val expected = mapOf(
+            5_000.0 to RaceDistanceClass.FIVE_K,
+            5_100.0 to RaceDistanceClass.TEN_K,
+            7_000.0 to RaceDistanceClass.TEN_K,
+            10_000.0 to RaceDistanceClass.TEN_K,
+            10_100.0 to RaceDistanceClass.HALF_MARATHON,
+            15_000.0 to RaceDistanceClass.HALF_MARATHON,
+            21_097.5 to RaceDistanceClass.HALF_MARATHON,
+            21_100.0 to RaceDistanceClass.HALF_MARATHON,
+            21_200.0 to RaceDistanceClass.MARATHON,
+            30_000.0 to RaceDistanceClass.MARATHON,
+            42_195.0 to RaceDistanceClass.MARATHON,
+            42_200.0 to RaceDistanceClass.MARATHON,
+        )
+        expected.forEach { (meters, ruleClass) ->
+            assertThat(RaceDistance(meters).ruleClass).describedAs("$meters m").isEqualTo(ruleClass)
+        }
+    }
+
+    @Test
+    fun `display labels use numeric kilometers and pt-BR decimal comma`() {
+        assertThat(RaceDistance.PRESETS.map { it.displayLabel })
+            .containsExactly("5 km", "10 km", "21,1 km", "42,2 km")
+        assertThat(RaceDistance(21_100.0).displayLabel).isEqualTo("21,1 km")
+    }
+
+    @Test
+    fun `canonical names stay stable and custom keys keep the exact meters`() {
+        assertThat(RaceDistance.PRESETS.map { it.name })
+            .containsExactly("FIVE_K", "TEN_K", "HALF_MARATHON", "MARATHON")
+        assertThat(RaceDistance.valueOf("HALF_MARATHON")).isEqualTo(RaceDistance.HALF_MARATHON)
+
+        val custom = RaceDistance(7_000.0)
+        assertThat(custom.name).isEqualTo("CUSTOM_7000.0")
+        assertThat(RaceDistance.valueOf(custom.name)).isEqualTo(custom)
     }
 
     private fun event(

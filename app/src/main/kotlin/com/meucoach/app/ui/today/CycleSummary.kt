@@ -14,7 +14,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import com.meucoach.core.designsystem.component.McPill
+import com.meucoach.core.designsystem.component.McStatusLabel
 import com.meucoach.core.designsystem.component.McTextButton
 import com.meucoach.core.designsystem.theme.McTheme
 import com.meucoach.core.domain.cycle.CycleOverview
@@ -22,6 +22,9 @@ import com.meucoach.core.domain.cycle.CycleOverview
 /**
  * Compact entry point of the cycle sheet. It never calculates a training rule;
  * it only repeats the projection already produced by the domain (ADR 0072).
+ *
+ * Phase/race-updated are read-only context: a status dot + label and a neutral
+ * countdown, never a pill that looks like a selectable filter.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -43,23 +46,20 @@ internal fun CycleSummaryRow(overview: CycleOverview, onClick: () -> Unit, modif
                 contentDescription = "$phaseLabel. $countdown. Ver caminho até a prova."
             }
             .testTag("cycle-summary"),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
         itemVerticalAlignment = Alignment.CenterVertically,
     ) {
-        McPill(
+        McStatusLabel(
             text = phaseLabel,
-            containerColor = if (overview.staleRace) {
-                colors.warning.copy(alpha = 0.12f)
-            } else {
-                colors.accentSoft
-            },
-            contentColor = if (overview.staleRace) colors.warning else colors.accentText,
+            color = if (overview.staleRace) colors.warning else colors.textSecondary,
+            modifier = Modifier.testTag("cycle-status"),
         )
         Text(
             text = countdown,
             style = MaterialTheme.typography.bodyMedium,
             color = colors.textSecondary,
+            modifier = Modifier.testTag("cycle-race-countdown"),
         )
         McTextButton(
             text = "Ver caminho até a prova",

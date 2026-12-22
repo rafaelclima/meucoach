@@ -174,10 +174,10 @@ class RacePaceTest {
     fun `every race distance labels the prediction and marathon uses hours`() {
         val profile = profile(fiveKVdot)
         val labels = mapOf(
-            RaceDistance.FIVE_K to "5K",
-            RaceDistance.TEN_K to "10K",
-            RaceDistance.HALF_MARATHON to "meia maratona",
-            RaceDistance.MARATHON to "maratona",
+            RaceDistance.FIVE_K to "5 km",
+            RaceDistance.TEN_K to "10 km",
+            RaceDistance.HALF_MARATHON to "21,1 km",
+            RaceDistance.MARATHON to "42,2 km",
         )
         labels.forEach { (distance, label) ->
             val plan = RacePaceResolver.resolve(

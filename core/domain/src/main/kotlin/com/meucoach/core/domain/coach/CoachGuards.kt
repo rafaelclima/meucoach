@@ -5,6 +5,7 @@ import com.meucoach.core.domain.load.LoadSnapshot
 import com.meucoach.core.domain.prescription.CompletedRace
 import com.meucoach.core.domain.prescription.RecoveryWindow
 import com.meucoach.core.model.RaceDistance
+import com.meucoach.core.model.RaceDistanceClass
 import com.meucoach.core.model.RaceEvent
 import com.meucoach.core.model.RaceStatus
 import java.time.LocalDate
@@ -152,9 +153,9 @@ object CoachGuards {
         .filter { it.status == RaceStatus.PLANNED && !it.targetDate.isBefore(today) }
         .minByOrNull { it.targetDate }
 
-    private fun taperDays(distance: RaceDistance): Int = when (distance) {
-        RaceDistance.FIVE_K, RaceDistance.TEN_K, RaceDistance.HALF_MARATHON -> TAPER_DAYS_SHORT
-        RaceDistance.MARATHON -> TAPER_DAYS_MARATHON
+    private fun taperDays(distance: RaceDistance): Int = when (distance.ruleClass) {
+        RaceDistanceClass.FIVE_K, RaceDistanceClass.TEN_K, RaceDistanceClass.HALF_MARATHON -> TAPER_DAYS_SHORT
+        RaceDistanceClass.MARATHON -> TAPER_DAYS_MARATHON
     }
 
     private const val RACE_WEEK_DAYS = 7

@@ -185,9 +185,7 @@ object RaceTimePredictor {
         return (reference.durationSec * factor).roundToInt().takeIf { it > 0 }
     }
 
-    private fun RaceDistance.supportsRiegel(): Boolean = this == RaceDistance.FIVE_K ||
-        this == RaceDistance.TEN_K ||
-        this == RaceDistance.HALF_MARATHON
+    private fun RaceDistance.supportsRiegel(): Boolean = meters in 5_000.0..21_100.0
 
     private fun RaceReference.supportsRiegel(): Boolean = distanceM in 5_000.0..21_097.5
 }

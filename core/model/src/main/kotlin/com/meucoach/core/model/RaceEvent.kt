@@ -2,18 +2,100 @@ package com.meucoach.core.model
 
 import java.time.Instant
 import java.time.LocalDate
+import kotlin.math.roundToInt
 
 /**
- * Race distances supported by the v1 event form (ADR 0030).
+ * Exact event distance in meters, supporting custom road races from 1 to 42.2 km (ADR 0095).
  *
- * `CUSTOM` is not an event distance; the four values map to the existing
- * `GoalType` race options so the planning projection is stable.
+ * Engine rules stay attached to the four canonical classes in [RaceDistanceClass];
+ * [ruleClass] rounds custom distances up to the next class, conservative by design.
+ * The canonical constants keep their official meters (21,097.5 and 42,195) so existing
+ * predictions, splits and hashes stay exact.
  */
-enum class RaceDistance(val meters: Double) {
+@JvmInline
+value class RaceDistance(val meters: Double) {
+    init {
+        require(meters.isFinite()) { "Race distance must be finite" }
+        require(meters >= MIN_METERS && meters <= MAX_METERS) {
+            "Race distance must be between 1 and 42.2 km"
+        }
+    }
+
+    val kilometers: Double get() = meters / METERS_PER_KILOMETER
+
+    /** Canonical behavior class; custom distances round up to the next class (ADR 0095). */
+    val ruleClass: RaceDistanceClass get() = RaceDistanceClass.forDistance(meters)
+
+    /** Legacy/canonical key used in plan hashes; custom distances stay distinct. */
+    val name: String
+        get() = when (this) {
+            FIVE_K -> "FIVE_K"
+            TEN_K -> "TEN_K"
+            HALF_MARATHON -> "HALF_MARATHON"
+            MARATHON -> "MARATHON"
+            else -> "CUSTOM_$meters"
+        }
+
+    /** pt-BR display rounded to 0.1 km: "5 km", "21,1 km", "7,5 km". */
+    val displayLabel: String
+        get() {
+            val tenths = (kilometers * 10).roundToInt()
+            val whole = tenths / 10
+            val fraction = tenths % 10
+            return if (fraction == 0) "$whole km" else "$whole,$fraction km"
+        }
+
+    companion object {
+        const val MIN_METERS = 1_000.0
+        const val MAX_METERS = 42_200.0
+        const val METERS_PER_KILOMETER = 1_000.0
+
+        val FIVE_K = RaceDistance(5_000.0)
+        val TEN_K = RaceDistance(10_000.0)
+        val HALF_MARATHON = RaceDistance(21_097.5)
+        val MARATHON = RaceDistance(42_195.0)
+        val PRESETS = listOf(FIVE_K, TEN_K, HALF_MARATHON, MARATHON)
+
+        /** Restores canonical keys from legacy storage/goldens; custom keys parse after `CUSTOM_`. */
+        fun valueOf(raw: String): RaceDistance = when (raw) {
+            "FIVE_K" -> FIVE_K
+
+            "TEN_K" -> TEN_K
+
+            "HALF_MARATHON" -> HALF_MARATHON
+
+            "MARATHON" -> MARATHON
+
+            else -> {
+                require(raw.startsWith("CUSTOM_")) { "Unknown race distance: $raw" }
+                RaceDistance(raw.removePrefix("CUSTOM_").toDouble())
+            }
+        }
+    }
+}
+
+/** Behavior bucket for race rules; values match the four canonical distances (ADR 0095). */
+enum class RaceDistanceClass(val meters: Double) {
     FIVE_K(5_000.0),
     TEN_K(10_000.0),
     HALF_MARATHON(21_097.5),
     MARATHON(42_195.0),
+    ;
+
+    companion object {
+        /**
+         * Conservative round-up. The half-marathon ceiling accepts typed 21.1 km
+         * (21,100 m), the display rounding of the official 21,097.5 m.
+         */
+        private const val HALF_CLASS_MAX_METERS = 21_100.0
+
+        fun forDistance(meters: Double): RaceDistanceClass = when {
+            meters <= FIVE_K.meters -> FIVE_K
+            meters <= TEN_K.meters -> TEN_K
+            meters <= HALF_CLASS_MAX_METERS -> HALF_MARATHON
+            else -> MARATHON
+        }
+    }
 }
 
 /** Explicit lifecycle of a race event; only `PLANNED` is active. */

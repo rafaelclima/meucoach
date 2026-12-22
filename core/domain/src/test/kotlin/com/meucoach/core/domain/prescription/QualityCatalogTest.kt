@@ -19,7 +19,7 @@ import org.junit.Test
 class QualityCatalogTest {
     private val structuredPhases = listOf(MesoPhase.BASE, MesoPhase.BUILD, MesoPhase.PEAK)
     private val allPhases = MesoPhase.entries.toList()
-    private val allDistances = RaceDistance.entries.toList()
+    private val allDistances = RaceDistance.PRESETS.toList()
 
     @Test
     fun `beginner has no structured quality in base build or peak`() {

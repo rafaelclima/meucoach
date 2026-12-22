@@ -124,7 +124,7 @@ class SessionLibraryTest {
 
     @Test
     fun `peak carries one specific race-pace quality per distance`() {
-        RaceDistance.entries.forEach { distance ->
+        RaceDistance.PRESETS.forEach { distance ->
             val intermediate = SessionLibrary.qualityRotation(
                 phase = MesoPhase.PEAK,
                 level = Experience.INTERMEDIATE,
@@ -165,7 +165,7 @@ class SessionLibraryTest {
             Experience.entries.forEach { level ->
                 val templates = SessionLibrary.easyTemplates(phase, level) +
                     SessionLibrary.qualityTemplates(phase, level) +
-                    RaceDistance.entries.flatMap { distance ->
+                    RaceDistance.PRESETS.flatMap { distance ->
                         SessionLibrary.qualityTemplates(phase, level, distance)
                     }
                 templates.forEach { template ->

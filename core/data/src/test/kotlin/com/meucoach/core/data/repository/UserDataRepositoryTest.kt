@@ -147,6 +147,7 @@ class UserDataRepositoryTest {
         assertThat(doneSession.getString("completionEvidence")).isEqualTo("ACTIVITY")
         val race = export.getJSONArray("raceEvents").getJSONObject(0)
         assertThat(race.getString("distance")).isEqualTo("TEN_K")
+        assertThat(race.getDouble("distanceMeters")).isEqualTo(10_000.0)
         assertThat(race.getString("targetDate")).isEqualTo(monday.plusDays(20).toString())
         assertThat(race.getString("status")).isEqualTo("CANCELLED")
         assertThat(race.isNull("activityId")).isTrue()

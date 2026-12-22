@@ -87,9 +87,12 @@ class PlanReplannerMoveTest {
         val suggested = result as ReplanResult.Suggest
         assertThat(suggested.suggestion.causes).containsExactly(ReplanCause.DAY_MOVED)
         assertThat(suggested.suggestion.trigger).isEqualTo(ReplanTrigger.USER_REQUEST)
-        assertThat(suggested.suggestion.rationale).contains(wednesday.toString())
-        assertThat(suggested.suggestion.rationale).contains(tuesday.toString())
-        assertThat(suggested.suggestion.rationale).contains("mesmo tempo")
+        assertThat(suggested.suggestion.rationale)
+            .contains("quarta-feira (04/11)")
+            .contains("terça-feira (03/11)")
+            .contains("com a mesma duração")
+            .doesNotContain(wednesday.toString())
+            .doesNotContain(tuesday.toString())
         val moved = suggested.candidate.sessions.first { it.date == tuesday }
         assertThat(moved.type).isEqualTo(WorkoutType.QUALITY)
         assertThat(moved.durationMin).isEqualTo(40)

@@ -261,8 +261,9 @@ data class WorkoutStructure(
         target == "I" -> "ritmo de intervalado"
         target == "GOAL_5K" -> "ritmo atual de 5 km"
         target == "GOAL_10K" -> "ritmo atual de 10 km"
-        target == "GOAL_HALF" -> "ritmo atual de meia maratona"
-        target == "GOAL_MARATHON" -> "ritmo atual de maratona"
+        target == "GOAL_HALF" -> "ritmo atual de 21,1 km"
+        target == "GOAL_MARATHON" -> "ritmo atual de 42,2 km"
+        target.startsWith("GOAL_KM:") -> "ritmo atual de ${target.removePrefix("GOAL_KM:")} km"
         else -> target
     }
 

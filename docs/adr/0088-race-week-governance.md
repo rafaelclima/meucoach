@@ -1,6 +1,6 @@
 # ADR 0088 — Governança da semana da prova: sem `LONG`, micro-dose e shakeout
 
-**Status:** Aceito e implementado em 2026-12-19 (decisão do usuário 0; T-23 documental + T-26 no motor e no replanejador, `weekly-plan-v17`). Emenda parcialmente o ADR 0030 (§2, §3.4, §6 e §8); sem schema ou migração.
+**Status:** Aceito e implementado em 2026-12-19 (decisão do usuário 0; T-23 documental + T-26 no motor e no replanejador, `weekly-plan-v17`). Emenda parcialmente o ADR 0030 (§2, §3.4, §6 e §8); sem schema ou migração. Em 2026-12-22 o ADR 0095 estende corte/micro-dose/janela a distâncias customizadas pela classe canônica conservadora (≤5K, ≤10K, ≤21,1 km, maratona).
 **Data:** 2026-12-19
 **Escopo:** Governança documental de `SPORTS_SCIENCE.md` (§8.6, §8.8 e §14 `R-PLAN-05 v2`/`R-PLAN-10`), ADR 0030 (emenda parcial), ADR 0043 §3.3 e ADR 0069 onde conflitarem.
 **Relacionados:** ADR 0030 (evento de prova e taper; emendado parcialmente), ADR 0043 (periodização), ADR 0066 (baseline do taper), ADR 0069 (strides do iniciante), `R-PLAN-05 v2`, `R-PLAN-10`.

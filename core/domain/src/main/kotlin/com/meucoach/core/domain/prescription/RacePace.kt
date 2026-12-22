@@ -211,12 +211,7 @@ object RacePaceResolver {
 
     private fun Pace.label(): String = "${format()}/km"
 
-    private fun RaceDistance.label(): String = when (this) {
-        RaceDistance.FIVE_K -> "5K"
-        RaceDistance.TEN_K -> "10K"
-        RaceDistance.HALF_MARATHON -> "meia maratona"
-        RaceDistance.MARATHON -> "maratona"
-    }
+    private fun RaceDistance.label(): String = displayLabel
 
     private const val METERS_PER_KILOMETER = 1_000.0
     private const val MINUTE_SECONDS = 60

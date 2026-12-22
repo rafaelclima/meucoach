@@ -63,6 +63,32 @@ class CycleOverviewTodayTest {
         compose.onNodeWithTag("cycle-sheet").assertDoesNotExist()
     }
 
+    @Test
+    fun `stale race status keeps its meaning next to the countdown without a selectable chip`() {
+        val base = CycleOverviewFixtures.overview()
+        val stale = base.copy(
+            staleRace = true,
+            race = base.race!!.copy(weeksToRace = 2),
+        )
+        compose.setContent {
+            TodayScreen(
+                onDemoAction = {},
+                state = demoTodayUiState(monday).copy(
+                    plan = plan(),
+                    cycleOverview = stale,
+                ),
+            )
+        }
+
+        compose.onNodeWithTag("today-list")
+            .performScrollToNode(hasTestTag("cycle-summary"))
+        compose.onNodeWithText("Prova atualizada").assertIsDisplayed()
+        compose.onNodeWithText("Prova em 2 semanas").assertIsDisplayed()
+        compose.onNodeWithTag("cycle-summary-open").assertIsDisplayed()
+        compose.onNodeWithTag("cycle-summary-open").performClick()
+        compose.onNodeWithTag("cycle-sheet").assertIsDisplayed()
+    }
+
     private fun plan() = WeeklyPlan(
         weekStart = monday,
         sessions = listOf(

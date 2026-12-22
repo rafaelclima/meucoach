@@ -168,8 +168,10 @@ class WeeklyPlanGeneratorPropertyTest {
         )
     }
 
+    private val distanceArb = arbitrary { RaceDistance.PRESETS[Arb.int(0..3).bind()] }
+
     private val raceArb = Arb.bind(
-        Arb.enum<RaceDistance>(),
+        distanceArb,
         Arb.int(14..200),
     ) { distance, daysAhead -> RacePlan("race-1", distance, monday.plusDays(daysAhead.toLong())) }
         .orNull()

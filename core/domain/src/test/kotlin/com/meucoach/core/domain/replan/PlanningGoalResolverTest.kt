@@ -111,6 +111,27 @@ class PlanningGoalResolverTest {
         assertThat(projected?.targetDistanceM).isEqualTo(42_195.0)
     }
 
+    @Test
+    fun `custom distances project to the conservative goal class with exact meters`() {
+        val seven = PlanningGoalResolver.resolve(listOf(event(distance = RaceDistance(7_000.0))), null)
+        val fifteen = PlanningGoalResolver.resolve(listOf(event(distance = RaceDistance(15_000.0))), null)
+
+        assertThat(seven).isEqualTo(
+            PlanningGoal(
+                type = GoalType.TEN_K,
+                targetDistanceM = 7_000.0,
+                targetDate = date,
+            ),
+        )
+        assertThat(fifteen).isEqualTo(
+            PlanningGoal(
+                type = GoalType.HALF_MARATHON,
+                targetDistanceM = 15_000.0,
+                targetDate = date,
+            ),
+        )
+    }
+
     private fun event(
         distance: RaceDistance = RaceDistance.TEN_K,
         status: RaceStatus = RaceStatus.PLANNED,

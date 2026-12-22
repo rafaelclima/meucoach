@@ -1,6 +1,6 @@
 # ADR 0036 — Previsão de prova por VDOT/Riegel (D6-B)
 
-**Status:** Aceito e implementado em 2026-11-11; decisões P1–P7 aprovadas pelo usuário 0 na mesma data; emendado em 2026-12-19 (§11, T-35/F-11/N-01: `VdotSource.MANUAL` para edição manual de LTHR/ritmo no perfil, sem previsão de prova)
+**Status:** Aceito e implementado em 2026-11-11; decisões P1–P7 aprovadas pelo usuário 0 na mesma data; emendado em 2026-12-19 (§11, T-35/F-11/N-01: `VdotSource.MANUAL` para edição manual de LTHR/ritmo no perfil, sem previsão de prova) e em 2026-12-22 pelo ADR 0095 (previsão passa a aceitar distância customizada de 1 a 42,2 km; Riegel segue limitado à checagem de faixa entre 5 km e 21,1 km).
 **Data:** 2026-11-11
 **Escopo:** `R-RACE-03`, previsão de tempo de prova nos cards de prova do Perfil e do Hoje; `core:domain` puro; Room 17 para proveniência da calibração
 **Relacionados:** ADR 0032 (D6/D6-B, referência aritmética da meta), ADR 0035 (Tier B da calibração), `SPORTS_SCIENCE.md` §8.10, PRD FR-208/FR-210, `EV-DANIELS-2014`, `EV-RIEGEL-1981`
@@ -36,7 +36,7 @@ número com aparência de certeza.
 | **P4 — Riegel** | Secundário e opcional: `T2 = T1 · (D2/D1)^1,06`, só quando existe performance de referência Tier A com distância e tempo conhecidos. Nunca substitui o VDOT; serve como **checagem de faixa** e só para 5k–meia. Maratona não é extrapolada por Riegel a partir de referência < 10 km. |
 | **P5 — Onde aparece** | Apenas nos cards de prova do **Perfil** e do **Hoje**, como “Previsão de referência”, ao lado da meta. Nunca em `DailyPrescription`, `PlannedSession`, `WeeklyPlanGenerator`, `PlanReplanner`, `SessionSwapper`, briefing ou alvos de treino. |
 | **P6 — Faixa e confiança** | Ponto previsto + faixa: ±3% para Tier A e ±5% para Tier B, convenção de produto documentada. A confiança herda a calibração (`HIGH`/`MEDIUM`) e aparece no card; sem intervalo inventado quando não há VDOT. |
-| **P7 — Limites** | Previsão só para 5k, 10k, meia e maratona, em evento `PLANNED`. Prova passada/concluída não gera previsão retroativa. Calibração com mais de 56 dias não gera número: o card pede recalibrar. Dado ausente continua ausente. |
+| **P7 — Limites** | Previsão para 5k, 10k, meia, maratona e distâncias customizadas de 1 a 42,2 km (ADR 0095), em evento `PLANNED`; Riegel só como checagem de faixa entre 5 km e 21,1 km. Prova passada/concluída não gera previsão retroativa. Calibração com mais de 56 dias não gera número: o card pede recalibrar. Dado ausente continua ausente. |
 
 ### 2.1 Regra e evidência
 

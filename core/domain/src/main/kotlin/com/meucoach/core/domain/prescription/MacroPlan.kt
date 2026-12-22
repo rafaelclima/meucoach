@@ -1,7 +1,7 @@
 package com.meucoach.core.domain.prescription
 
 import com.meucoach.core.model.DataConfidence
-import com.meucoach.core.model.RaceDistance
+import com.meucoach.core.model.RaceDistanceClass
 import java.security.MessageDigest
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -124,27 +124,30 @@ object MacroPlanResolver {
             horizonWeeks = horizonWeeks,
         )
 
-    private fun horizonWeeks(race: RacePlan, weeksToRaceWeek: Int): Int = when (race.distance) {
+    private fun horizonWeeks(race: RacePlan, weeksToRaceWeek: Int): Int = when (race.distance.ruleClass) {
         // FR-411: a 5K far enough out gets a longer base block. A short entry
         // (8 weeks or less) keeps the original 8-week table so the athlete
         // still gets a short BASE before BUILD/PEAK instead of starting at
         // BUILD with no base at all.
-        RaceDistance.FIVE_K -> if (weeksToRaceWeek >= FIVE_K_EXTENDED_MIN_WEEKS) {
+        RaceDistanceClass.FIVE_K -> if (weeksToRaceWeek >= FIVE_K_EXTENDED_MIN_WEEKS) {
             FIVE_K_HORIZON_WEEKS
         } else {
             SHORT_HORIZON_WEEKS
         }
 
-        RaceDistance.TEN_K -> SHORT_HORIZON_WEEKS
+        RaceDistanceClass.TEN_K -> SHORT_HORIZON_WEEKS
 
-        RaceDistance.HALF_MARATHON -> HALF_HORIZON_WEEKS
+        RaceDistanceClass.HALF_MARATHON -> HALF_HORIZON_WEEKS
 
-        RaceDistance.MARATHON -> MARATHON_HORIZON_WEEKS
+        RaceDistanceClass.MARATHON -> MARATHON_HORIZON_WEEKS
     }
 
     private fun buildTable(race: RacePlan, horizon: Int): List<MesoPhase> {
         val taperWeeks = race.taperWindowDays / DAYS_PER_WEEK
-        val peakWeeks = if (race.distance == RaceDistance.FIVE_K || race.distance == RaceDistance.TEN_K) {
+        val peakWeeks = if (
+            race.distance.ruleClass == RaceDistanceClass.FIVE_K ||
+            race.distance.ruleClass == RaceDistanceClass.TEN_K
+        ) {
             SHORT_PEAK_WEEKS
         } else {
             LONG_PEAK_WEEKS

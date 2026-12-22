@@ -56,6 +56,8 @@ class TargetTimeInputTest {
     fun `mask labels follow the selected unit`() {
         assertThat(TargetTimeUnit.MINUTES.maskLabel()).isEqualTo("mm:ss")
         assertThat(TargetTimeUnit.HOURS.maskLabel()).isEqualTo("h:mm:ss")
+        assertThat(TargetTimeUnit.MINUTES.formatLabel()).isEqualTo("Formato mm:ss")
+        assertThat(TargetTimeUnit.HOURS.formatLabel()).isEqualTo("Formato h:mm:ss")
         assertThat(TargetTimeUnit.MINUTES.unitLabel()).isEqualTo("Minutos")
         assertThat(TargetTimeUnit.HOURS.unitLabel()).isEqualTo("Horas")
     }

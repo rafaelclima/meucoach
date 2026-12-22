@@ -63,7 +63,7 @@ class RaceEventRepository(
             val now = clock.instant()
             val entity = RaceEventEntity(
                 id = idGenerator(),
-                distance = request.distance.name,
+                distanceMeters = request.distance.meters,
                 targetDate = request.targetDate.toString(),
                 targetTimeSec = request.targetTimeSec,
                 status = RaceStatus.PLANNED.name,
@@ -99,7 +99,7 @@ class RaceEventRepository(
             return@withTransaction RaceEventOutcome.Rejected("Uma prova encerrada não pode ser editada.")
         }
         val updated = entity.copy(
-            distance = request.distance.name,
+            distanceMeters = request.distance.meters,
             targetDate = request.targetDate.toString(),
             targetTimeSec = request.targetTimeSec,
             updatedAt = clock.millis(),
@@ -230,7 +230,7 @@ class RaceEventRepository(
 
     private fun RaceEventEntity.toModel() = RaceEvent(
         id = id,
-        distance = RaceDistance.valueOf(distance),
+        distance = RaceDistance(distanceMeters),
         targetDate = LocalDate.parse(targetDate),
         targetTimeSec = targetTimeSec,
         status = RaceStatus.valueOf(status),

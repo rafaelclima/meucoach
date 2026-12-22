@@ -17,7 +17,7 @@ import org.junit.Test
 class QualityRotationTest {
     private val allPhases = MesoPhase.entries.toList()
     private val allLevels = Experience.entries.toList()
-    private val allDistances = RaceDistance.entries.toList()
+    private val allDistances = RaceDistance.PRESETS.toList()
 
     @Test
     fun `same inputs select the same quality`() {

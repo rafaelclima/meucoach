@@ -320,8 +320,7 @@ class PlanReplanner(private val generator: WeeklyPlanGenerator = WeeklyPlanGener
 
         val causes = listOf(ReplanCause.DAY_MOVED)
         val trigger = activeTrigger(causes)
-        val rationale = "Você moveu o treino de ${move.fromDate} para ${move.toDate} com o mesmo tempo. " +
-            "O restante da semana foi reorganizado sem repor carga."
+        val rationale = ReplanRationaleFormat.movedSession(move.fromDate, move.toDate)
         val candidate = WeeklyPlan(
             weekStart = input.currentPlan.weekStart,
             sessions = candidateSessions,
@@ -694,8 +693,7 @@ class PlanReplanner(private val generator: WeeklyPlanGenerator = WeeklyPlanGener
             intent.sessionMove != null -> dayMoveRationale(intent.sessionMove)
 
             intent.requestedMissedDate != null ->
-                "Você indicou o treino de ${intent.requestedMissedDate} como perdido. " +
-                    "O restante da semana foi reorganizado sem repor carga."
+                ReplanRationaleFormat.missedSession(intent.requestedMissedDate)
 
             else -> null
         }
@@ -739,16 +737,18 @@ class PlanReplanner(private val generator: WeeklyPlanGenerator = WeeklyPlanGener
     private fun temporaryRationale(entries: List<TemporaryAvailability>): String {
         if (entries.size == 1) {
             val entry = entries.single()
+            val day = ReplanRationaleFormat.weekdayAndDate(entry.date)
             return if (entry.isRemoved) {
-                "Você indicou que não pode treinar em ${entry.date}. " +
+                "Você indicou que não pode treinar em $day. " +
                     "O restante da semana foi reorganizado sem repor carga."
             } else {
-                "Você indicou ${entry.minutes} min em ${entry.date}. " +
+                "Você indicou ${entry.minutes} min em $day. " +
                     "O restante da semana foi reorganizado para caber nesse tempo, sem repor carga."
             }
         }
         val detail = entries.joinToString(", ") { entry ->
-            if (entry.isRemoved) "${entry.date}: sem treino" else "${entry.date}: ${entry.minutes} min"
+            val day = ReplanRationaleFormat.weekdayAndDate(entry.date)
+            if (entry.isRemoved) "$day: sem treino" else "$day: ${entry.minutes} min"
         }
         return "Você indicou uma disponibilidade temporária ($detail). " +
             "O restante da semana foi reorganizado para caber nesse tempo, sem repor carga."
@@ -763,8 +763,7 @@ class PlanReplanner(private val generator: WeeklyPlanGenerator = WeeklyPlanGener
     }
 
     private fun dayMoveRationale(move: SessionMove): String =
-        "Você moveu o treino de ${move.fromDate} para ${move.toDate} com o mesmo tempo. " +
-            "O restante da semana foi reorganizado sem repor carga."
+        ReplanRationaleFormat.movedSession(move.fromDate, move.toDate)
 
     companion object {
         /**

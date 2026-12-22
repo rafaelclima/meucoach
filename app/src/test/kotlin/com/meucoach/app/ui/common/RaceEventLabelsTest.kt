@@ -9,8 +9,11 @@ import org.junit.Test
 class RaceEventLabelsTest {
     @Test
     fun `formats every supported distance and status`() {
-        assertThat(RaceDistance.entries.map(::raceDistanceLabel))
-            .containsExactly("5 km", "10 km", "Meia maratona", "Maratona")
+        assertThat(RaceDistance.PRESETS.map(::raceDistanceLabel))
+            .containsExactly("5 km", "10 km", "21,1 km", "42,2 km")
+        assertThat(raceDistanceLabel(RaceDistance(7_000.0))).isEqualTo("7 km")
+        assertThat(raceDistanceLabel(RaceDistance(15_000.0))).isEqualTo("15 km")
+        assertThat(raceDistanceLabel(RaceDistance(7_500.0))).isEqualTo("7,5 km")
         assertThat(RaceStatus.entries.map(::raceStatusLabel))
             .containsExactly("Planejada", "Concluída", "Cancelada", "Não compareceu")
     }

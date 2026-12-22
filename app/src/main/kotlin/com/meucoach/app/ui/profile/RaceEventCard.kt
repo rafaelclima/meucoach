@@ -11,15 +11,26 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -28,23 +39,33 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import com.meucoach.app.ui.common.DateMask
 import com.meucoach.app.ui.common.DateVisualTransformation
+import com.meucoach.app.ui.common.RaceDistanceInputResult
 import com.meucoach.app.ui.common.RacePredictionBlock
 import com.meucoach.app.ui.common.RaceTargetProjectionBlock
 import com.meucoach.app.ui.common.TargetTimeField
 import com.meucoach.app.ui.common.TargetTimeUnit
 import com.meucoach.app.ui.common.convert
+import com.meucoach.app.ui.common.datePickerUtcMillisToLocalDate
+import com.meucoach.app.ui.common.parseRaceDistanceInput
 import com.meucoach.app.ui.common.raceDateLabel
+import com.meucoach.app.ui.common.raceDistanceInputText
 import com.meucoach.app.ui.common.raceDistanceLabel
 import com.meucoach.app.ui.common.raceStatusLabel
 import com.meucoach.app.ui.common.raceTargetTimeLabel
+import com.meucoach.app.ui.common.sanitizeRaceDistanceInput
 import com.meucoach.app.ui.common.targetTimeParts
 import com.meucoach.app.ui.common.targetTimeUnitFor
+import com.meucoach.app.ui.common.toDatePickerUtcMillis
 import com.meucoach.app.ui.common.totalSeconds
 import com.meucoach.app.ui.today.CycleSummaryRow
 import com.meucoach.core.designsystem.component.McCard
@@ -284,7 +305,7 @@ internal fun RaceEventCard(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 private fun RaceEventFormDialog(
     initial: RaceEvent?,
@@ -292,32 +313,85 @@ private fun RaceEventFormDialog(
     onSave: (RaceDistance, LocalDate, Int?) -> Unit,
 ) {
     val colors = McTheme.colors
-    var distance by remember { mutableStateOf(initial?.distance ?: RaceDistance.TEN_K) }
+    var distanceText by remember {
+        mutableStateOf(raceDistanceInputText(initial?.distance ?: RaceDistance.TEN_K))
+    }
+    var distanceError by remember { mutableStateOf<String?>(null) }
     var dateValue by remember {
         mutableStateOf(TextFieldValue(initial?.targetDate?.let(DateMask::toDigits).orEmpty()))
     }
+    var datePickerOpen by remember { mutableStateOf(false) }
     var targetUnit by remember { mutableStateOf(targetTimeUnitFor(initial?.targetTimeSec)) }
     var targetParts by remember { mutableStateOf(targetTimeParts(initial?.targetTimeSec, targetUnit)) }
     var error by remember { mutableStateOf<String?>(null) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        modifier = Modifier.testTag("race-form"),
+        modifier = Modifier
+            .fillMaxWidth(0.92f)
+            .widthIn(max = 560.dp)
+            .testTag("race-form"),
+        properties = DialogProperties(usePlatformDefaultWidth = false),
         title = { Text(text = if (initial == null) "Adicionar prova" else "Editar prova") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(
+                modifier = Modifier
+                    .testTag("race-form-content")
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "Distância",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = colors.textPrimary,
+                    OutlinedTextField(
+                        value = distanceText,
+                        onValueChange = { input ->
+                            distanceText = sanitizeRaceDistanceInput(input)
+                            distanceError = null
+                        },
+                        label = { Text(text = "Distância") },
+                        suffix = { Text(text = "km") },
+                        placeholder = { Text(text = "Ex.: 15") },
+                        singleLine = true,
+                        isError = distanceError != null,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("race-distance"),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = colors.textPrimary,
+                            unfocusedTextColor = colors.textPrimary,
+                            focusedBorderColor = colors.accent,
+                            unfocusedBorderColor = colors.borderStrong,
+                            focusedLabelColor = colors.accentText,
+                            unfocusedLabelColor = colors.textTertiary,
+                            cursorColor = colors.accent,
+                            errorBorderColor = colors.danger,
+                            errorLabelColor = colors.danger,
+                        ),
                     )
+                    distanceError?.let { text ->
+                        Text(
+                            text = text,
+                            style = McTextStyles.caption,
+                            color = colors.danger,
+                            modifier = Modifier
+                                .semantics { liveRegion = LiveRegionMode.Polite }
+                                .testTag("race-distance-error"),
+                        )
+                    }
+                    val selected = (parseRaceDistanceInput(distanceText) as? RaceDistanceInputResult.Valid)
+                        ?.distance
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        RaceDistance.entries.forEach { option ->
+                        RaceDistance.PRESETS.forEach { option ->
+                            val label = raceDistanceInputText(option)
                             FilterChip(
-                                selected = option == distance,
-                                onClick = { distance = option },
-                                label = { Text(text = raceDistanceLabel(option)) },
-                                modifier = Modifier.heightIn(min = 48.dp),
+                                selected = option == selected,
+                                onClick = {
+                                    distanceText = label
+                                    distanceError = null
+                                },
+                                label = { Text(text = label) },
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("race-distance-preset-${option.name.lowercase()}"),
                                 shape = RoundedCornerShape(10.dp),
                                 colors = FilterChipDefaults.filterChipColors(
                                     containerColor = colors.surfaceInset,
@@ -327,7 +401,7 @@ private fun RaceEventFormDialog(
                                 ),
                                 border = FilterChipDefaults.filterChipBorder(
                                     enabled = true,
-                                    selected = option == distance,
+                                    selected = option == selected,
                                     borderColor = colors.borderSubtle,
                                     selectedBorderColor = colors.accent.copy(alpha = 0.5f),
                                 ),
@@ -350,6 +424,18 @@ private fun RaceEventFormDialog(
                     },
                     visualTransformation = DateVisualTransformation,
                     label = { Text(text = "Data (dd/mm/aaaa)") },
+                    trailingIcon = {
+                        IconButton(
+                            onClick = { datePickerOpen = true },
+                            modifier = Modifier.testTag("race-date-picker-open"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.CalendarMonth,
+                                contentDescription = "Escolher data no calendário",
+                                tint = colors.textSecondary,
+                            )
+                        }
+                    },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier
@@ -385,19 +471,26 @@ private fun RaceEventFormDialog(
                         text = text,
                         style = McTextStyles.caption,
                         color = colors.warning,
-                        modifier = Modifier.testTag("race-form-error"),
+                        modifier = Modifier
+                            .semantics { liveRegion = LiveRegionMode.Polite }
+                            .testTag("race-form-error"),
                     )
                 }
             }
         },
         confirmButton = {
-            McTextButton(
+            McPrimaryButton(
                 text = "Salvar",
                 onClick = {
+                    val parsedDistance = parseRaceDistanceInput(distanceText)
+                    if (parsedDistance is RaceDistanceInputResult.Invalid) {
+                        distanceError = parsedDistance.message
+                        return@McPrimaryButton
+                    }
                     val date = DateMask.parse(dateValue.text)
                     if (date == null) {
                         error = "Informe uma data válida no formato dd/mm/aaaa."
-                        return@McTextButton
+                        return@McPrimaryButton
                     }
                     val time = targetParts.totalSeconds(targetUnit)
                     if (!targetParts.isBlank && (time == null || time <= 0)) {
@@ -406,11 +499,12 @@ private fun RaceEventFormDialog(
                         } else {
                             "Use minutos e segundos (0–59), ou deixe vazio."
                         }
-                        return@McTextButton
+                        return@McPrimaryButton
                     }
-                    onSave(distance, date, time)
+                    distanceError = null
+                    error = null
+                    onSave((parsedDistance as RaceDistanceInputResult.Valid).distance, date, time)
                 },
-                trailingArrow = false,
                 modifier = Modifier.testTag("race-save"),
             )
         },
@@ -419,9 +513,52 @@ private fun RaceEventFormDialog(
                 text = "Cancelar",
                 onClick = onDismiss,
                 trailingArrow = false,
+                contentColor = colors.textSecondary,
+                modifier = Modifier.heightIn(min = 48.dp).testTag("race-cancel"),
             )
         },
     )
+
+    if (datePickerOpen) {
+        val initialDate = remember { DateMask.parse(dateValue.text) ?: LocalDate.now() }
+        val pickerState = rememberDatePickerState(
+            initialSelectedDateMillis = initialDate.toDatePickerUtcMillis(),
+        )
+        DatePickerDialog(
+            onDismissRequest = { datePickerOpen = false },
+            modifier = Modifier.testTag("race-date-picker-dialog"),
+            confirmButton = {
+                McTextButton(
+                    text = "Confirmar",
+                    onClick = {
+                        pickerState.selectedDateMillis?.let { millis ->
+                            val picked = datePickerUtcMillisToLocalDate(millis)
+                            val digits = DateMask.toDigits(picked)
+                            dateValue = TextFieldValue(digits, TextRange(digits.length))
+                            error = null
+                        }
+                        datePickerOpen = false
+                    },
+                    trailingArrow = false,
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("race-date-picker-confirm"),
+                )
+            },
+            dismissButton = {
+                McTextButton(
+                    text = "Cancelar",
+                    onClick = { datePickerOpen = false },
+                    trailingArrow = false,
+                    contentColor = colors.textSecondary,
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("race-date-picker-cancel"),
+                )
+            },
+        ) {
+            DatePicker(
+                state = pickerState,
+                modifier = Modifier.testTag("race-date-picker"),
+            )
+        }
+    }
 }
 
 @Composable

@@ -1,11 +1,14 @@
 package com.meucoach.app.ui.today
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -34,6 +37,7 @@ import androidx.compose.material.icons.automirrored.outlined.TrendingFlat
 import androidx.compose.material.icons.automirrored.outlined.TrendingUp
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -43,6 +47,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -65,8 +70,10 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
@@ -735,12 +742,6 @@ fun TodayScreen(
 
 private enum class ExplanationSource { READINESS, WORKOUT, PLAN }
 
-private data class PlanDayEntry(
-    val date: LocalDate,
-    val session: com.meucoach.core.domain.prescription.PlannedSession?,
-    val event: com.meucoach.core.model.RaceEvent?,
-)
-
 @Composable
 private fun Greeting(state: TodayUiState, onProfileClick: () -> Unit) {
     val colors = McTheme.colors
@@ -1072,6 +1073,7 @@ private fun NextWorkoutCard(
     onUndoLowImpact: () -> Unit = {},
 ) {
     val colors = McTheme.colors
+    val stackAtLargeFont = LocalDensity.current.fontScale >= 1.5f
     val done = session?.status == SessionStatus.DONE
     val closed = session?.status == SessionStatus.CLOSED
     val adjusted = prescription?.differsFromPlan == true && !done && !closed
@@ -1188,100 +1190,166 @@ private fun NextWorkoutCard(
             Text(text = "PLANEJADO", style = McTextStyles.overline, color = colors.textTertiary)
             Spacer(modifier = Modifier.height(8.dp))
         }
-        Row(
-            modifier = Modifier.testTag("today-workout-metrics"),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            WorkoutMetric(
-                label = "DURAÇÃO",
-                value = workout.duration,
-                unit = "min",
-                modifier = Modifier.weight(1f),
-            )
-            WorkoutMetric(
-                label = "DISTÂNCIA",
-                value = workout.distance,
-                unit = "km",
-                modifier = Modifier.weight(1f),
-            )
-        }
-        Spacer(modifier = Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (workout.rpe != null) {
+        if (stackAtLargeFont) {
+            Column(
+                modifier = Modifier.testTag("today-workout-metrics"),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                WorkoutMetric(label = "DURAÇÃO", value = workout.duration, unit = "min")
+                WorkoutMetric(label = "DISTÂNCIA", value = workout.distance, unit = "km")
+                if (workout.rpe != null) {
+                    WorkoutMetric(label = "ESFORÇO", value = workout.rpe.toString(), unit = "/10")
+                    WorkoutMetric(
+                        label = "INTENSIDADE",
+                        value = workout.zone.substringBefore(" ·"),
+                        unit = "Fácil",
+                    )
+                } else {
+                    WorkoutMetric(label = "RITMO", value = workout.pace, unit = "/km")
+                    WorkoutMetric(label = "FC-ALVO", value = workout.heartRate, unit = "bpm")
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier.testTag("today-workout-metrics"),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
                 WorkoutMetric(
-                    label = "ESFORÇO",
-                    value = workout.rpe.toString(),
-                    unit = "/10",
+                    label = "DURAÇÃO",
+                    value = workout.duration,
+                    unit = "min",
                     modifier = Modifier.weight(1f),
                 )
                 WorkoutMetric(
-                    label = "INTENSIDADE",
-                    value = workout.zone.substringBefore(" ·"),
-                    unit = "Fácil",
+                    label = "DISTÂNCIA",
+                    value = workout.distance,
+                    unit = "km",
                     modifier = Modifier.weight(1f),
                 )
-            } else {
-                WorkoutMetric(
-                    label = "RITMO",
-                    value = workout.pace,
-                    unit = "/km",
-                    modifier = Modifier.weight(1f),
-                )
-                WorkoutMetric(
-                    label = "FC-ALVO",
-                    value = workout.heartRate,
-                    unit = "bpm",
-                    modifier = Modifier.weight(1f),
-                )
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (workout.rpe != null) {
+                    WorkoutMetric(
+                        label = "ESFORÇO",
+                        value = workout.rpe.toString(),
+                        unit = "/10",
+                        modifier = Modifier.weight(1f),
+                    )
+                    WorkoutMetric(
+                        label = "INTENSIDADE",
+                        value = workout.zone.substringBefore(" ·"),
+                        unit = "Fácil",
+                        modifier = Modifier.weight(1f),
+                    )
+                } else {
+                    WorkoutMetric(
+                        label = "RITMO",
+                        value = workout.pace,
+                        unit = "/km",
+                        modifier = Modifier.weight(1f),
+                    )
+                    WorkoutMetric(
+                        label = "FC-ALVO",
+                        value = workout.heartRate,
+                        unit = "bpm",
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
         }
         // UX-HOJE-05 (D1 A+B): uma primária (Iniciar), Trocar secundária,
         // Como executar terciária e Já corri com confirmação. CTA acima da rationale.
         if (!done && !closed) {
             Spacer(modifier = Modifier.height(16.dp))
-            Row(
-                modifier = Modifier.testTag("today-workout-actions"),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                McSecondaryButton(
-                    text = "Trocar",
-                    onClick = onSwapClick,
-                    enabled = workout.canTrain,
-                    modifier = Modifier.weight(1f),
-                )
-                McPrimaryButton(
-                    text = "Iniciar",
-                    onClick = onStartClick,
-                    enabled = workout.canTrain && canComplete,
+            if (stackAtLargeFont) {
+                Column(
                     modifier = Modifier
-                        .weight(1f)
-                        .testTag("today-start-cta"),
-                    leadingIcon = Icons.Outlined.PlayArrow,
-                )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (briefing != null) {
-                    McTextButton(
-                        text = "Como executar",
-                        onClick = onBriefingClick,
-                        trailingArrow = true,
-                        contentColor = colors.textSecondary,
-                        modifier = Modifier.heightIn(min = 48.dp).testTag("today-briefing-cta"),
+                        .fillMaxWidth()
+                        .testTag("today-workout-actions"),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    McSecondaryButton(
+                        text = "Trocar",
+                        onClick = onSwapClick,
+                        enabled = workout.canTrain,
+                        modifier = Modifier.fillMaxWidth(),
                     )
-                } else {
-                    Spacer(modifier = Modifier.weight(1f))
+                    McPrimaryButton(
+                        text = "Iniciar",
+                        onClick = onStartClick,
+                        enabled = workout.canTrain && canComplete,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("today-start-cta"),
+                        leadingIcon = Icons.Outlined.PlayArrow,
+                    )
                 }
-                McTextButton(
-                    text = "Já corri",
-                    onClick = onCompleteClick,
-                    trailingArrow = false,
-                    enabled = workout.canTrain && canComplete,
-                    modifier = Modifier.heightIn(min = 48.dp).testTag("complete-today"),
-                )
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    if (briefing != null) {
+                        McTextButton(
+                            text = "Como executar",
+                            onClick = onBriefingClick,
+                            trailingArrow = true,
+                            contentColor = colors.textSecondary,
+                            modifier = Modifier.heightIn(min = 48.dp).testTag("today-briefing-cta"),
+                        )
+                    }
+                    McTextButton(
+                        text = "Já corri",
+                        onClick = onCompleteClick,
+                        trailingArrow = false,
+                        contentColor = colors.textSecondary,
+                        enabled = workout.canTrain && canComplete,
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("complete-today"),
+                    )
+                }
+            } else {
+                Row(
+                    modifier = Modifier.testTag("today-workout-actions"),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    McSecondaryButton(
+                        text = "Trocar",
+                        onClick = onSwapClick,
+                        enabled = workout.canTrain,
+                        modifier = Modifier.weight(1f),
+                    )
+                    McPrimaryButton(
+                        text = "Iniciar",
+                        onClick = onStartClick,
+                        enabled = workout.canTrain && canComplete,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("today-start-cta"),
+                        leadingIcon = Icons.Outlined.PlayArrow,
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (briefing != null) {
+                        McTextButton(
+                            text = "Como executar",
+                            onClick = onBriefingClick,
+                            trailingArrow = true,
+                            contentColor = colors.textSecondary,
+                            modifier = Modifier.heightIn(min = 48.dp).testTag("today-briefing-cta"),
+                        )
+                    } else {
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
+                    McTextButton(
+                        text = "Já corri",
+                        onClick = onCompleteClick,
+                        trailingArrow = false,
+                        contentColor = colors.textSecondary,
+                        enabled = workout.canTrain && canComplete,
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("complete-today"),
+                    )
+                }
             }
         }
         Spacer(modifier = Modifier.height(16.dp))
@@ -1318,38 +1386,52 @@ private fun NextWorkoutCard(
         }
         if (!done && !closed && canComplete) {
             if (lowImpactOfferDate != null) {
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(14.dp))
                 McDivider()
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(12.dp))
                 Text(
                     text = "OPÇÃO DE MENOR IMPACTO",
                     style = McTextStyles.overline,
                     color = colors.textTertiary,
                     modifier = Modifier.testTag("today-low-impact-offer"),
                 )
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = "Mesma duração, outro jeito de fazer: caminhada em ritmo leve — " +
-                        "esteira inclinada se você preferir. Ela não conta como corrida no " +
-                        "volume de corrida. Correr como prescrito continua valendo.",
+                        "esteira inclinada se você preferir.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.textSecondary,
+                    modifier = Modifier.testTag("today-low-impact-rationale"),
                 )
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "Ela não conta como corrida no volume de corrida. " +
+                        "Correr como prescrito continua valendo.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.textSecondary,
+                    modifier = Modifier.testTag("today-low-impact-autonomy"),
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                McSecondaryButton(
+                    text = "Caminhar hoje",
+                    onClick = onAcceptLowImpact,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("today-low-impact-accept"),
+                )
+                Spacer(modifier = Modifier.height(4.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.End,
                 ) {
-                    McPrimaryButton(
-                        text = "Caminhar hoje",
-                        onClick = onAcceptLowImpact,
-                        modifier = Modifier.weight(1f).testTag("today-low-impact-accept"),
-                    )
-                    McSecondaryButton(
-                        text = "Correr como prescrito",
+                    McTextButton(
+                        text = "Manter corrida",
                         onClick = onDeclineLowImpact,
-                        modifier = Modifier.weight(1f).testTag("today-low-impact-decline"),
-                        horizontalPadding = 10.dp,
+                        trailingArrow = false,
+                        contentColor = colors.textSecondary,
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("today-low-impact-decline"),
                     )
                 }
             } else if (lowImpactAccepted) {
@@ -1402,20 +1484,53 @@ private fun NextWorkoutCard(
             }
         }
         completionMessage?.let { message ->
-            Text(
-                text = message,
-                style = McTextStyles.caption,
-                color = colors.textSecondary,
-                modifier = Modifier.testTag("completion-message"),
-            )
-            McTextButton(
-                text = "Entendi",
-                onClick = onConsumeMessage,
-                trailingArrow = false,
-                contentColor = colors.textSecondary,
-                enabled = true,
-                modifier = Modifier.heightIn(min = 48.dp).testTag("today-consume-message"),
-            )
+            Spacer(modifier = Modifier.height(12.dp))
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics { liveRegion = LiveRegionMode.Polite }
+                    .testTag("completion-notice"),
+                shape = RoundedCornerShape(16.dp),
+                color = colors.surfaceInset,
+                border = BorderStroke(1.dp, colors.borderSubtle),
+            ) {
+                Column(
+                    modifier = Modifier.padding(start = 14.dp, end = 8.dp, top = 12.dp, bottom = 4.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.Top) {
+                        Icon(
+                            imageVector = Icons.Outlined.Info,
+                            contentDescription = null,
+                            tint = colors.textSecondary,
+                            modifier = Modifier.padding(top = 2.dp).size(18.dp),
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = message,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.textSecondary,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("completion-message"),
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        McTextButton(
+                            text = "Entendi",
+                            onClick = onConsumeMessage,
+                            trailingArrow = false,
+                            contentColor = colors.textSecondary,
+                            enabled = true,
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("today-consume-message"),
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -1692,7 +1807,9 @@ private fun NextWeekPreviewCard(plan: WeeklyPlan) {
                     text = formatPlanDay(session.date),
                     style = McTextStyles.caption,
                     color = colors.textTertiary,
-                    modifier = Modifier.width(48.dp),
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.width(60.dp),
                 )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
@@ -1729,6 +1846,7 @@ private fun NextWeekPreviewCard(plan: WeeklyPlan) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PlanWeekCard(
     plan: com.meucoach.core.domain.prescription.WeeklyPlan,
@@ -1754,40 +1872,51 @@ private fun PlanWeekCard(
     var skipReason by remember { mutableStateOf("") }
     var rationaleExpanded by remember(plan.rationale) { mutableStateOf(false) }
     McCard(variant = McCardVariant.INSET) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = "PLANO DA SEMANA",
-                style = McTextStyles.overline,
-                color = colors.textTertiary,
-            )
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
+        Text(
+            text = "PLANO DA SEMANA",
+            style = McTextStyles.overline,
+            color = colors.textTertiary,
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = CycleOverviewFormat.weekRange(plan.weekStart),
+            style = McTextStyles.caption,
+            color = colors.textSecondary,
+            modifier = Modifier.testTag("plan-week-range"),
+        )
+        val hasStatus = recovery != null || prescription?.differsFromPlan == true
+        if (hasStatus) {
+            Spacer(modifier = Modifier.height(8.dp))
+            FlowRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("plan-status-row"),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 if (recovery != null) {
-                    McPill(
+                    McCompactPill(
                         text = "Recuperação",
-                        containerColor = colors.warning.copy(alpha = 0.12f),
-                        contentColor = colors.warning,
+                        containerColor = colors.surface,
+                        contentColor = colors.textSecondary,
+                        textStyle = MaterialTheme.typography.labelLarge,
                         modifier = Modifier.testTag("plan-recovery"),
                     )
                 }
                 if (prescription?.differsFromPlan == true) {
-                    McPill(
+                    McCompactPill(
                         text = "Ajustado",
                         containerColor = colors.warning.copy(alpha = 0.12f),
                         contentColor = colors.warning,
+                        textStyle = MaterialTheme.typography.labelLarge,
                         modifier = Modifier.testTag("plan-adjusted"),
                     )
                 }
             }
         }
         cycleOverview?.takeIf { overview -> overview.race != null }?.let { overview ->
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(8.dp))
             CycleSummaryRow(overview = overview, onClick = onCycleClick)
         }
         planLowConfidenceNote(plan)?.let { note ->
@@ -1830,66 +1959,37 @@ private fun PlanWeekCard(
         val weekEnd = plan.weekStart.plusDays(6)
         val weekEvents = eventDates.filter { !it.isBefore(plan.weekStart) && !it.isAfter(weekEnd) }
         val visibleSessions = plan.sessions.filter { it.date !in eventDates }
-        if (visibleSessions.isEmpty() && weekEvents.isEmpty()) {
-            Spacer(modifier = Modifier.height(10.dp))
-            McDivider(modifier = Modifier.testTag("plan-rationale-divider"))
-            Spacer(modifier = Modifier.height(10.dp))
-            Text(
-                text = "RESUMO DA SEMANA",
-                style = McTextStyles.overline,
-                color = colors.textTertiary,
-                modifier = Modifier.testTag("plan-rationale-label"),
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = plan.rationale,
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.textSecondary,
-                modifier = Modifier.testTag("plan-rationale"),
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            McTextButton(
-                text = "Por que este plano?",
-                onClick = onExplain,
-                trailingArrow = true,
-                contentColor = colors.textSecondary,
-                modifier = Modifier.heightIn(min = 48.dp).testTag("plan-explanation-link"),
-            )
-            return@McCard
-        }
         val raceByDate = raceEvent
             ?.takeIf { it.targetDate in plan.weekStart..weekEnd }
             ?.let { mapOf(it.targetDate to it) }
             .orEmpty()
-        val entries = buildList {
-            visibleSessions.forEach { session -> add(PlanDayEntry(session.date, session, null)) }
-            weekEvents.forEach { date -> add(PlanDayEntry(date, null, raceByDate[date])) }
-        }.sortedBy { it.date }
-        entries.forEachIndexed { index, entry ->
+        val sessionsByDate = visibleSessions.associateBy { it.date }
+        val weekDays = (0L..6L).map { plan.weekStart.plusDays(it) }
+        weekDays.forEachIndexed { index, date ->
             if (index > 0) {
                 McDivider(modifier = Modifier.padding(vertical = 8.dp))
             }
-            val session = entry.session
-            if (session == null) {
+            if (date in weekEvents) {
+                val event = raceByDate[date]
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .testTag("plan-race-${entry.date}"),
+                        .testTag("plan-race-$date"),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = formatPlanDay(entry.date),
+                        text = formatPlanDay(date),
                         style = McTextStyles.caption,
                         color = colors.textTertiary,
-                        modifier = Modifier.width(48.dp),
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.width(60.dp),
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text =
-                            entry.event?.let {
+                            text = event?.let {
                                 "Prova · ${com.meucoach.app.ui.common.raceDistanceLabel(it.distance)}"
-                            }
-                                ?: "Prova",
+                            } ?: "Prova",
                             style = MaterialTheme.typography.titleSmall,
                             color = colors.textPrimary,
                             maxLines = 1,
@@ -1902,7 +2002,7 @@ private fun PlanWeekCard(
                         )
                     }
                     McPill(
-                        text = entry.event?.let {
+                        text = event?.let {
                             com.meucoach.app.ui.common.raceStatusLabel(it.status)
                         } ?: "Evento",
                         containerColor = colors.accentSoft,
@@ -1910,157 +2010,204 @@ private fun PlanWeekCard(
                         contentColor = colors.textPrimary,
                     )
                 }
-                return@forEachIndexed
-            }
-            val dayPrescription = if (session.date == today) {
-                prescription
             } else {
-                prescriptions[session.date]
-            }
-            val adjusted = dayPrescription?.differsFromPlan == true
-            val statusLabel = when {
-                session.status == SessionStatus.DONE && adjusted -> "Feito"
-                session.status == SessionStatus.PLANNED && adjusted -> "Ajustado"
-                else -> sessionStatusLabel(session)
-            }
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = formatPlanDay(session.date),
-                        style = McTextStyles.caption,
-                        color = colors.textTertiary,
-                        modifier = Modifier.width(48.dp),
-                    )
-                    Text(
-                        text = if (adjusted) dayPrescription.title else session.title,
-                        style = MaterialTheme.typography.titleSmall,
-                        color = colors.textPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(end = 8.dp)
-                            .testTag("plan-session-title-${session.date}"),
-                    )
-                    Text(
-                        text = if (adjusted) {
-                            dayPrescription.prescribedDurationMin?.let { "$it min" } ?: "—"
-                        } else {
-                            session.durationMin?.let { "$it min" } ?: "—"
-                        },
-                        style = PlanDurationTextStyle,
-                        color = colors.textSecondary,
-                        textAlign = TextAlign.End,
-                        maxLines = 1,
-                        modifier = Modifier
-                            .widthIn(min = 56.dp)
-                            .testTag("plan-session-duration-${session.date}"),
-                    )
-                }
-                if (statusLabel != null) {
-                    val statusColor = when {
-                        adjusted -> colors.warning
-                        session.status == SessionStatus.DONE -> colors.success
-                        else -> colors.warning
-                    }
-                    McStatusLabel(
-                        text = statusLabel,
-                        color = statusColor,
-                        modifier = Modifier
-                            .padding(start = 48.dp, top = 4.dp)
-                            .testTag("plan-session-status-${session.date}"),
-                    )
-                }
-                session.skipReason?.let { reason ->
-                    Text(
-                        text = "Motivo: $reason",
-                        style = McTextStyles.caption,
-                        color = colors.warning,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(start = 48.dp, top = 2.dp),
-                    )
-                }
-                val qualityPlanned = session.type == WorkoutType.QUALITY &&
-                    session.status == SessionStatus.PLANNED
-                when {
-                    qualityPlanned && session.date.isAfter(today) -> {
-                        Text(
-                            text = "Condicionado ao check-in",
-                            style = McTextStyles.caption,
-                            color = colors.textTertiary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .padding(start = 48.dp, top = 2.dp)
-                                .testTag("plan-quality-conditional-${session.date}"),
-                        )
-                    }
-
-                    qualityPlanned &&
-                        session.date == today &&
-                        prescription?.prescribedType == WorkoutType.QUALITY &&
-                        prescription?.adjustment == PrescriptionAdjustment.KEEP -> {
-                        Text(
-                            text = "Confirmado pelo check-in de hoje",
-                            style = McTextStyles.caption,
-                            color = colors.success,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .padding(start = 48.dp, top = 2.dp)
-                                .testTag("plan-quality-confirmed-today"),
-                        )
-                    }
-                }
-                if (adjusted) {
-                    Text(
-                        text = "Era ${session.title} · " +
-                            (session.durationMin?.let { "$it min" } ?: "—"),
-                        style = PlanDurationTextStyle,
-                        color = colors.warning,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
+                val session = sessionsByDate[date]
+                if (session == null) {
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = 48.dp, top = 2.dp)
-                            .testTag("plan-session-adjusted-${session.date}"),
-                    )
-                }
-                if (session.date == today &&
-                    session.status == SessionStatus.PLANNED
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End,
+                            .testTag("plan-rest-$date"),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        McTextButton(
-                            text = "Pular",
-                            onClick = {
-                                skipTarget = session.date
-                                skipReason = ""
-                            },
-                            trailingArrow = false,
-                            enabled = prescription?.isRest != true,
-                            modifier = Modifier.heightIn(min = 48.dp).testTag("plan-skip-${session.date}"),
+                        Text(
+                            text = formatPlanDay(date),
+                            style = McTextStyles.caption,
+                            color = colors.textTertiary,
+                            modifier = Modifier.width(60.dp),
+                        )
+                        Text(
+                            text = "Descanso",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.textTertiary,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("plan-rest-title-$date"),
                         )
                     }
-                }
-                if (canMoveSession(session.date, session.status, session.type, today, eventDates)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End,
+                } else {
+                    val dayPrescription = if (session.date == today) {
+                        prescription
+                    } else {
+                        prescriptions[session.date]
+                    }
+                    val adjusted = dayPrescription?.differsFromPlan == true
+                    val isRestSession = session.type == WorkoutType.REST ||
+                        (adjusted && dayPrescription?.isRest == true)
+                    val statusLabel = when {
+                        session.status == SessionStatus.DONE && adjusted -> "Feito"
+
+                        session.status == SessionStatus.PLANNED && adjusted -> "Ajustado"
+
+                        session.status == SessionStatus.CLOSED &&
+                            session.closureReason ==
+                            com.meucoach.core.domain.prescription.SessionClosureReason.REST_PRESCRIBED ->
+                            null
+
+                        else -> sessionStatusLabel(session)
+                    }
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("plan-day-${session.date}"),
                     ) {
-                        McTextButton(
-                            text = "Mudar de dia",
-                            onClick = { onMoveRequest(session.date) },
-                            trailingArrow = false,
-                            contentColor = colors.textSecondary,
-                            modifier = Modifier.heightIn(min = 48.dp).testTag("plan-move-${session.date}"),
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = formatPlanDay(session.date),
+                                style = McTextStyles.caption,
+                                color = colors.textTertiary,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.width(60.dp),
+                            )
+                            Text(
+                                text = if (adjusted) dayPrescription.title else session.title,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = colors.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(end = 8.dp)
+                                    .testTag("plan-session-title-${session.date}"),
+                            )
+                            if (!isRestSession) {
+                                Text(
+                                    text = if (adjusted) {
+                                        dayPrescription.prescribedDurationMin?.let { "$it min" } ?: "—"
+                                    } else {
+                                        session.durationMin?.let { "$it min" } ?: "—"
+                                    },
+                                    style = PlanDurationTextStyle,
+                                    color = colors.textSecondary,
+                                    textAlign = TextAlign.End,
+                                    maxLines = 1,
+                                    modifier = Modifier
+                                        .widthIn(min = 56.dp)
+                                        .testTag("plan-session-duration-${session.date}"),
+                                )
+                            }
+                        }
+                        if (statusLabel != null) {
+                            val statusColor = when {
+                                adjusted -> colors.warning
+                                session.status == SessionStatus.DONE -> colors.success
+                                else -> colors.warning
+                            }
+                            McStatusLabel(
+                                text = statusLabel,
+                                color = statusColor,
+                                modifier = Modifier
+                                    .padding(start = 60.dp, top = 4.dp)
+                                    .testTag("plan-session-status-${session.date}"),
+                            )
+                        }
+                        session.skipReason?.let { reason ->
+                            Text(
+                                text = "Motivo: $reason",
+                                style = McTextStyles.caption,
+                                color = colors.warning,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(start = 60.dp, top = 2.dp),
+                            )
+                        }
+                        val qualityPlanned = session.type == WorkoutType.QUALITY &&
+                            session.status == SessionStatus.PLANNED
+                        when {
+                            qualityPlanned && session.date.isAfter(today) -> {
+                                Text(
+                                    text = "Condicionado ao check-in",
+                                    style = McTextStyles.caption,
+                                    color = colors.textTertiary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier
+                                        .padding(start = 60.dp, top = 2.dp)
+                                        .testTag("plan-quality-conditional-${session.date}"),
+                                )
+                            }
+
+                            qualityPlanned &&
+                                session.date == today &&
+                                prescription?.prescribedType == WorkoutType.QUALITY &&
+                                prescription?.adjustment == PrescriptionAdjustment.KEEP -> {
+                                Text(
+                                    text = "Confirmado pelo check-in de hoje",
+                                    style = McTextStyles.caption,
+                                    color = colors.success,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier
+                                        .padding(start = 60.dp, top = 2.dp)
+                                        .testTag("plan-quality-confirmed-today"),
+                                )
+                            }
+                        }
+                        if (adjusted) {
+                            Text(
+                                text = "Era ${session.title} · " +
+                                    (session.durationMin?.let { "$it min" } ?: "—"),
+                                style = PlanDurationTextStyle,
+                                color = colors.warning,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 60.dp, top = 2.dp)
+                                    .testTag("plan-session-adjusted-${session.date}"),
+                            )
+                        }
+                        if (session.date == today &&
+                            session.status == SessionStatus.PLANNED
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End,
+                            ) {
+                                McTextButton(
+                                    text = "Pular",
+                                    onClick = {
+                                        skipTarget = session.date
+                                        skipReason = ""
+                                    },
+                                    trailingArrow = false,
+                                    enabled = prescription?.isRest != true,
+                                    contentColor = colors.textSecondary,
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("plan-skip-${session.date}"),
+                                )
+                            }
+                        }
+                        if (canMoveSession(session.date, session.status, session.type, today, eventDates)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End,
+                            ) {
+                                McTextButton(
+                                    text = "Mudar de dia",
+                                    onClick = { onMoveRequest(session.date) },
+                                    trailingArrow = false,
+                                    contentColor = colors.textSecondary,
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("plan-move-${session.date}"),
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -2099,11 +2246,13 @@ private fun PlanWeekCard(
         )
         if (isRationaleTruncated || rationaleExpanded) {
             McTextButton(
-                text = if (rationaleExpanded) "Ver menos" else "Ver mais",
+                text = if (rationaleExpanded) "Ver menos" else "Ver resumo completo",
                 onClick = { rationaleExpanded = !rationaleExpanded },
                 trailingArrow = false,
                 contentColor = colors.textSecondary,
-                modifier = Modifier.heightIn(min = 48.dp).testTag("plan-rationale-toggle"),
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("plan-rationale-toggle"),
             )
         }
         Spacer(modifier = Modifier.height(4.dp))
@@ -2112,7 +2261,9 @@ private fun PlanWeekCard(
             onClick = onExplain,
             trailingArrow = true,
             contentColor = colors.textSecondary,
-            modifier = Modifier.heightIn(min = 48.dp).testTag("plan-explanation-link"),
+            modifier = Modifier
+                .heightIn(min = 48.dp)
+                .testTag("plan-explanation-link"),
         )
         if (replan.canCancelAnticipation) {
             McTextButton(
@@ -2121,7 +2272,9 @@ private fun PlanWeekCard(
                 trailingArrow = false,
                 enabled = !replan.isUndoing,
                 contentColor = colors.textSecondary,
-                modifier = Modifier.heightIn(min = 48.dp).testTag("plan-cancel-anticipation"),
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("plan-cancel-anticipation"),
             )
         }
         if (replan.lastChange != null) {
@@ -2130,7 +2283,9 @@ private fun PlanWeekCard(
                 onClick = onShowChanges,
                 trailingArrow = true,
                 contentColor = colors.textSecondary,
-                modifier = Modifier.heightIn(min = 48.dp).testTag("plan-changes"),
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("plan-changes"),
             )
         }
         if (plan.sessions.any { it.date.isAfter(today) }) {
@@ -2139,7 +2294,9 @@ private fun PlanWeekCard(
                 onClick = onReplan,
                 trailingArrow = false,
                 enabled = !replan.isLoading,
-                modifier = Modifier.heightIn(min = 48.dp).testTag("plan-replan"),
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("plan-replan"),
             )
             McTextButton(
                 text = "Ajustar dias",
@@ -2147,7 +2304,9 @@ private fun PlanWeekCard(
                 trailingArrow = false,
                 enabled = !replan.isLoading,
                 contentColor = colors.textSecondary,
-                modifier = Modifier.heightIn(min = 48.dp).testTag("plan-adjust-days"),
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("plan-adjust-days"),
             )
             // UX-HOJE-15: gerar (Replanejar) × aplicar (Ajustar) com descrição clara —
             // o pedido só gera uma sugestão; o plano continua valendo até a confirmação.
@@ -2184,7 +2343,9 @@ private fun PlanWeekCard(
                         skipTarget = null
                     },
                     trailingArrow = false,
-                    modifier = Modifier.heightIn(min = 48.dp).testTag("skip-confirm"),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("skip-confirm"),
                 )
             },
             dismissButton = {
@@ -2193,7 +2354,9 @@ private fun PlanWeekCard(
                     onClick = { skipTarget = null },
                     trailingArrow = false,
                     contentColor = colors.textSecondary,
-                    modifier = Modifier.heightIn(min = 48.dp).testTag("skip-cancel"),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("skip-cancel"),
                 )
             },
         )

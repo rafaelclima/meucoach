@@ -55,7 +55,7 @@ class ProfileLabelsTest {
     fun `maps enum labels`() {
         assertThat(sexLabel(Sex.FEMALE)).isEqualTo("Feminino")
         assertThat(sexLabel(Sex.UNSPECIFIED)).isEqualTo("Prefiro não dizer")
-        assertThat(goalLabel(GoalType.MARATHON)).isEqualTo("Maratona")
+        assertThat(goalLabel(GoalType.MARATHON)).isEqualTo("42,2 km")
         assertThat(availabilityDayLabel(DayOfWeek.MONDAY)).isEqualTo("Segunda-feira")
     }
 

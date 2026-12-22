@@ -1,6 +1,7 @@
 package com.meucoach.core.domain.prescription
 
 import com.meucoach.core.model.RaceDistance
+import com.meucoach.core.model.RaceDistanceClass
 import com.meucoach.core.model.RaceEvent
 import com.meucoach.core.model.RaceStatus
 import java.time.LocalDate
@@ -43,11 +44,11 @@ data class RecoveryWindow(val race: CompletedRace) {
 
     /** Number of days the window stays active after the race. */
     val totalDays: Int
-        get() = when (race.distance) {
-            RaceDistance.FIVE_K -> 3
-            RaceDistance.TEN_K -> 5
-            RaceDistance.HALF_MARATHON -> 10
-            RaceDistance.MARATHON -> 16
+        get() = when (race.distance.ruleClass) {
+            RaceDistanceClass.FIVE_K -> 3
+            RaceDistanceClass.TEN_K -> 5
+            RaceDistanceClass.HALF_MARATHON -> 10
+            RaceDistanceClass.MARATHON -> 16
         }
 
     /** Days since the race: 0 on the race day, 1 on the first recovery day. */
@@ -71,13 +72,13 @@ data class RecoveryWindow(val race: CompletedRace) {
     fun maxSessionMinutes(date: LocalDate): Int? {
         if (!isActive(date)) return null
         val day = dayNumber(date).toInt()
-        return when (race.distance) {
-            RaceDistance.FIVE_K, RaceDistance.TEN_K -> SHORT_PHASE_MINUTES
+        return when (race.distance.ruleClass) {
+            RaceDistanceClass.FIVE_K, RaceDistanceClass.TEN_K -> SHORT_PHASE_MINUTES
 
-            RaceDistance.HALF_MARATHON ->
+            RaceDistanceClass.HALF_MARATHON ->
                 if (day <= HALF_FIRST_PHASE_DAYS) SHORT_PHASE_MINUTES else MEDIUM_PHASE_MINUTES
 
-            RaceDistance.MARATHON ->
+            RaceDistanceClass.MARATHON ->
                 if (day <= MARATHON_FIRST_PHASE_DAYS) SHORT_PHASE_MINUTES else LONG_PHASE_MINUTES
         }
     }

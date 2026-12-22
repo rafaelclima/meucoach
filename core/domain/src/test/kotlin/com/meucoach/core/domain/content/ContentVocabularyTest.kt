@@ -98,10 +98,10 @@ class ContentVocabularyTest {
             for (level in Experience.entries) {
                 val easy = SessionLibrary.easyTemplates(phase, level, includeIntroFartlek = true) +
                     SessionLibrary.easyTemplates(phase, level)
-                val qualities = RaceDistance.entries.flatMap { distance ->
+                val qualities = RaceDistance.PRESETS.flatMap { distance ->
                     SessionLibrary.qualityTemplates(phase, level, distance)
                 } + SessionLibrary.qualityTemplates(phase, level, null)
-                val rotation = RaceDistance.entries.flatMap { distance ->
+                val rotation = RaceDistance.PRESETS.flatMap { distance ->
                     (0..3).flatMap { week ->
                         SessionLibrary.qualityRotation(phase, level, distance, week, 1, 5) +
                             SessionLibrary.qualityRotation(phase, level, distance, week, 2, 5)

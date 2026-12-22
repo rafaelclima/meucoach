@@ -1,6 +1,6 @@
 # ADR 0037 — Recuperação pós-prova (C3-07 / FR-207)
 
-**Status:** Aceito em 2026-11-12 (decisões D1–D6 aprovadas pelo usuário 0) e implementado no mesmo dia (C3-07).
+**Status:** Aceito em 2026-11-12 (decisões D1–D6 aprovadas pelo usuário 0) e implementado no mesmo dia (C3-07). Emendado pelo ADR 0095 em 2026-12-22: distância customizada usa a janela da classe canônica conservadora (≤5K, ≤10K, ≤21,1 km ou maratona).
 **Data:** 2026-11-12
 **Escopo:** C3-07 do `PRD_ADAPTACAO_E_BRIEFING_v0.2.md`; FR-207; BUG-05 (segunda parte); N-03 (recuperação pós-prova).
 **Relacionados:** ADR 0023 (plano × prescrição), ADR 0024 (evidência), ADR 0028 (replanejamento), ADR 0030 (evento/taper), ADR 0032 (auto-conclusão), ADR 0036 (previsão).

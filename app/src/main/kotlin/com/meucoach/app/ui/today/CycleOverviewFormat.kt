@@ -1,5 +1,6 @@
 package com.meucoach.app.ui.today
 
+import com.meucoach.app.ui.common.raceDistanceLabel
 import com.meucoach.core.domain.cycle.CycleDeload
 import com.meucoach.core.domain.cycle.CycleMilestone
 import com.meucoach.core.domain.cycle.CycleMilestoneKind
@@ -94,7 +95,7 @@ internal object CycleOverviewFormat {
 
     fun raceHeadline(overview: CycleOverview): String {
         val race = overview.race ?: return "Sem prova planejada"
-        return "${distance(race.distance.meters)} · ${race.targetDate.dayOfMonth} de " +
+        return "${raceDistanceLabel(race.distance)} · ${race.targetDate.dayOfMonth} de " +
             race.targetDate.format(fullMonth)
     }
 
@@ -169,11 +170,5 @@ internal object CycleOverviewFormat {
         5 -> "sex"
         6 -> "sáb"
         else -> "dom"
-    }
-
-    private fun distance(meters: Double): String = when {
-        meters >= 42_000 -> "Maratona"
-        meters >= 21_000 -> "Meia maratona"
-        else -> "${(meters / 1_000).toInt()} km"
     }
 }

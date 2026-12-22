@@ -19,6 +19,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.meucoach.core.designsystem.theme.McTextStyles
@@ -76,7 +79,7 @@ fun TargetTimeField(
             }
         }
         Text(
-            text = "Máscara: ${unit.maskLabel()}",
+            text = unit.formatLabel(),
             style = McTextStyles.caption,
             color = colors.textTertiary,
             modifier = Modifier.testTag("$tagPrefix-mask"),
@@ -125,7 +128,9 @@ fun TargetTimeField(
                 text = text,
                 style = McTextStyles.caption,
                 color = colors.danger,
-                modifier = Modifier.testTag("$tagPrefix-error"),
+                modifier = Modifier
+                    .semantics { liveRegion = LiveRegionMode.Polite }
+                    .testTag("$tagPrefix-error"),
             )
         }
     }

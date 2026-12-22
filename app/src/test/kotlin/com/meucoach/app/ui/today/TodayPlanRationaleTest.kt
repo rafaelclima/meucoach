@@ -28,7 +28,7 @@ import java.time.temporal.TemporalAdjusters
 
 /**
  * UX-HOJE-11: resumo separado com `McDivider` + overline "RESUMO DA SEMANA", preview
- * truncado em fim de frase/palavra (nunca "sema…") e "Ver mais"/"Ver menos" que
+ * truncado em fim de frase/palavra (nunca "sema…") e "Ver resumo completo"/"Ver menos" que
  * expande sem perder o contexto.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -118,8 +118,8 @@ class TodayPlanRationaleTest {
         }
 
         val list = compose.onNodeWithTag("today-list")
-        list.performScrollToNode(hasText("Ver mais"))
-        compose.onNodeWithText("Ver mais").performClick()
+        list.performScrollToNode(hasText("Ver resumo completo"))
+        compose.onNodeWithText("Ver resumo completo").performClick()
         list.performScrollToNode(hasTestTag("plan-rationale"))
         compose.onNodeWithTag("plan-rationale").assertTextEquals(longRationale)
         compose.onNodeWithText("Ver menos").assertIsDisplayed()
@@ -131,7 +131,7 @@ class TodayPlanRationaleTest {
         compose.onNodeWithText("Ver menos").performClick()
         list.performScrollToNode(hasTestTag("plan-rationale"))
         compose.onNodeWithTag("plan-rationale").assertTextEquals(expected)
-        compose.onNodeWithText("Ver mais").assertIsDisplayed()
+        compose.onNodeWithText("Ver resumo completo").assertIsDisplayed()
     }
 
     @Test
@@ -152,7 +152,7 @@ class TodayPlanRationaleTest {
         compose.onNodeWithTag("plan-rationale").assertTextEquals(short)
         compose.onNodeWithText("RESUMO DA SEMANA").assertIsDisplayed()
         compose.onNodeWithTag("plan-rationale-divider").assertExists()
-        compose.onAllNodesWithText("Ver mais").let {
+        compose.onAllNodesWithText("Ver resumo completo").let {
             org.assertj.core.api.Assertions.assertThat(it.fetchSemanticsNodes().size).isEqualTo(0)
         }
         compose.onAllNodesWithText("Ver menos").let {

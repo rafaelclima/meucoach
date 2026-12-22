@@ -1,15 +1,21 @@
 package com.meucoach.app.ui.profile
 
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
@@ -33,6 +39,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.time.DayOfWeek
@@ -234,7 +241,7 @@ class RaceEventSectionTest {
 
         compose.onNodeWithTag("profile-list").performScrollToNode(hasTestTag("race-card"))
         compose.onNodeWithTag("race-add").performClick()
-        compose.onNodeWithText("5 km").performClick()
+        compose.onNodeWithTag("race-distance-preset-five_k").performClick()
         compose.onNodeWithTag("race-date").performTextInput("14032027")
         compose.onNodeWithTag("race-date").assertTextContains("14/03/2027")
         compose.onNodeWithTag("race-time-minutes").performTextInput("25")
@@ -263,7 +270,9 @@ class RaceEventSectionTest {
 
         compose.onNodeWithTag("profile-list").performScrollToNode(hasTestTag("race-card"))
         compose.onNodeWithTag("race-add").performClick()
+        compose.onNodeWithTag("race-time-mask").assertTextEquals("Formato mm:ss")
         compose.onNodeWithTag("race-time-unit-hours").performClick()
+        compose.onNodeWithTag("race-time-mask").assertTextEquals("Formato h:mm:ss")
         compose.onNodeWithTag("race-time-hours").performTextInput("1")
         compose.onNodeWithTag("race-time-minutes").performTextInput("02")
         compose.onNodeWithTag("race-time-seconds").performTextInput("03")
@@ -446,6 +455,341 @@ class RaceEventSectionTest {
         compose.onNodeWithTag("cycle-summary-open").performClick()
         compose.onNodeWithTag("cycle-sheet").assertIsDisplayed()
         compose.onNodeWithText("10 km · 10 de janeiro").assertExists()
+    }
+
+    @Test
+    fun `creates a custom 7 km race from the numeric field`() {
+        var saved: Triple<RaceDistance, LocalDate, Int?>? = null
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                ProfileContent(
+                    state = state(events = emptyList()),
+                    onEdit = {},
+                    onCalibrate = {},
+                    onOpenHealth = {},
+                    onManageData = {},
+                    onShowTutorial = {},
+                    onRaceSave = { distance, date, time -> saved = Triple(distance, date, time) },
+                )
+            }
+        }
+
+        compose.onNodeWithTag("profile-list").performScrollToNode(hasTestTag("race-card"))
+        compose.onNodeWithTag("race-add").performClick()
+        compose.onNodeWithTag("race-distance").performTextClearance()
+        compose.onNodeWithTag("race-distance").performTextInput("7")
+        compose.onNodeWithTag("race-date").performTextInput("14032027")
+        compose.onNodeWithTag("race-save").performClick()
+
+        assertThat(saved).isEqualTo(Triple(RaceDistance(7_000.0), LocalDate.of(2027, 3, 14), null))
+    }
+
+    @Test
+    fun `accepts a decimal custom distance`() {
+        var saved: Triple<RaceDistance, LocalDate, Int?>? = null
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                ProfileContent(
+                    state = state(events = emptyList()),
+                    onEdit = {},
+                    onCalibrate = {},
+                    onOpenHealth = {},
+                    onManageData = {},
+                    onShowTutorial = {},
+                    onRaceSave = { distance, date, time -> saved = Triple(distance, date, time) },
+                )
+            }
+        }
+
+        compose.onNodeWithTag("profile-list").performScrollToNode(hasTestTag("race-card"))
+        compose.onNodeWithTag("race-add").performClick()
+        compose.onNodeWithTag("race-distance").performTextClearance()
+        compose.onNodeWithTag("race-distance").performTextInput("15,5")
+        compose.onNodeWithTag("race-date").performTextInput("14032027")
+        compose.onNodeWithTag("race-save").performClick()
+
+        assertThat(saved).isEqualTo(Triple(RaceDistance(15_500.0), LocalDate.of(2027, 3, 14), null))
+    }
+
+    @Test
+    fun `half marathon preset stores the exact official meters`() {
+        var saved: Triple<RaceDistance, LocalDate, Int?>? = null
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                ProfileContent(
+                    state = state(events = emptyList()),
+                    onEdit = {},
+                    onCalibrate = {},
+                    onOpenHealth = {},
+                    onManageData = {},
+                    onShowTutorial = {},
+                    onRaceSave = { distance, date, time -> saved = Triple(distance, date, time) },
+                )
+            }
+        }
+
+        compose.onNodeWithTag("profile-list").performScrollToNode(hasTestTag("race-card"))
+        compose.onNodeWithTag("race-add").performClick()
+        compose.onNodeWithTag("race-distance-preset-half_marathon").performClick()
+        compose.onNodeWithTag("race-distance").assertTextContains("21,1", substring = true)
+        compose.onNodeWithTag("race-date").performTextInput("14032027")
+        compose.onNodeWithTag("race-save").performClick()
+
+        assertThat(saved).isEqualTo(Triple(RaceDistance.HALF_MARATHON, LocalDate.of(2027, 3, 14), null))
+        assertThat((saved?.first as RaceDistance).meters).isEqualTo(21_097.5)
+    }
+
+    @Test
+    fun `rejects out of range and over precise distances without saving`() {
+        var saved: Triple<RaceDistance, LocalDate, Int?>? = null
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                ProfileContent(
+                    state = state(events = emptyList()),
+                    onEdit = {},
+                    onCalibrate = {},
+                    onOpenHealth = {},
+                    onManageData = {},
+                    onShowTutorial = {},
+                    onRaceSave = { distance, date, time -> saved = Triple(distance, date, time) },
+                )
+            }
+        }
+
+        compose.onNodeWithTag("profile-list").performScrollToNode(hasTestTag("race-card"))
+        compose.onNodeWithTag("race-add").performClick()
+        compose.onNodeWithTag("race-date").performTextInput("14032027")
+        compose.onNodeWithTag("race-distance").performTextClearance()
+        compose.onNodeWithTag("race-distance").performTextInput("43")
+        compose.onNodeWithTag("race-save").performClick()
+        assertThat(saved).isNull()
+        compose.onNodeWithText("Informe uma distância entre 1 e 42,2 km.").assertIsDisplayed()
+
+        compose.onNodeWithTag("race-distance").performTextClearance()
+        compose.onNodeWithTag("race-distance").performTextInput("7,55")
+        compose.onNodeWithTag("race-save").performClick()
+        assertThat(saved).isNull()
+        compose.onNodeWithText("Use até uma casa decimal (ex.: 15 ou 15,5).").assertIsDisplayed()
+
+        compose.onNodeWithTag("race-distance").performTextClearance()
+        compose.onNodeWithTag("race-distance").performTextInput("7")
+        compose.onNodeWithTag("race-save").performClick()
+        assertThat(saved).isEqualTo(Triple(RaceDistance(7_000.0), LocalDate.of(2027, 3, 14), null))
+    }
+
+    @Test
+    fun `editing a half marathon keeps the exact official meters`() {
+        var saved: Triple<RaceDistance, LocalDate, Int?>? = null
+        val event = plannedEvent().copy(distance = RaceDistance.HALF_MARATHON)
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                ProfileContent(
+                    state = state(events = listOf(event)),
+                    onEdit = {},
+                    onCalibrate = {},
+                    onOpenHealth = {},
+                    onManageData = {},
+                    onShowTutorial = {},
+                    onRaceSave = { distance, date, time -> saved = Triple(distance, date, time) },
+                )
+            }
+        }
+
+        compose.onNodeWithTag("profile-list").performScrollToNode(hasTestTag("race-card"))
+        compose.onNodeWithTag("race-edit").performClick()
+        compose.onNodeWithTag("race-distance").assertTextContains("21,1", substring = true)
+        compose.onNodeWithTag("race-save").performClick()
+
+        assertThat(saved).isEqualTo(Triple(RaceDistance.HALF_MARATHON, LocalDate.of(2027, 3, 14), 3_000))
+        assertThat((saved?.first as RaceDistance).meters).isEqualTo(21_097.5)
+    }
+
+    @Test
+    fun `race card shows numeric labels instead of half marathon and marathon names`() {
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                ProfileContent(
+                    state = state(events = listOf(plannedEvent().copy(distance = RaceDistance(15_000.0)))),
+                    onEdit = {},
+                    onCalibrate = {},
+                    onOpenHealth = {},
+                    onManageData = {},
+                    onShowTutorial = {},
+                )
+            }
+        }
+
+        compose.onNodeWithTag("profile-list").performScrollToNode(hasTestTag("race-card"))
+        compose.onNodeWithText("15 km").assertIsDisplayed()
+        compose.onAllNodesWithText("Meia maratona").assertCountEquals(0)
+        compose.onAllNodesWithText("Maratona").assertCountEquals(0)
+    }
+
+    @Test
+    fun `distance presets keep 48 dp touch targets`() {
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                ProfileContent(
+                    state = state(events = emptyList()),
+                    onEdit = {},
+                    onCalibrate = {},
+                    onOpenHealth = {},
+                    onManageData = {},
+                    onShowTutorial = {},
+                )
+            }
+        }
+
+        compose.onNodeWithTag("profile-list").performScrollToNode(hasTestTag("race-card"))
+        compose.onNodeWithTag("race-add").performClick()
+
+        RaceDistance.PRESETS.forEach { preset ->
+            val bounds = compose
+                .onNodeWithTag("race-distance-preset-${preset.name.lowercase()}")
+                .getBoundsInRoot()
+            assertThat(bounds.bottom.value - bounds.top.value).isGreaterThanOrEqualTo(48f)
+        }
+    }
+
+    @Test
+    fun `race form saves with primary action and neutral cancel in reading order`() {
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                ProfileContent(
+                    state = state(events = emptyList()),
+                    onEdit = {},
+                    onCalibrate = {},
+                    onOpenHealth = {},
+                    onManageData = {},
+                    onShowTutorial = {},
+                )
+            }
+        }
+
+        compose.onNodeWithTag("profile-list").performScrollToNode(hasTestTag("race-card"))
+        compose.onNodeWithTag("race-add").performClick()
+
+        compose.onNodeWithTag("race-save").assertIsDisplayed()
+        compose.onNodeWithTag("race-cancel").assertIsDisplayed()
+        compose.onNodeWithText("Salvar").assertIsDisplayed()
+        compose.onNodeWithText("Cancelar").assertIsDisplayed()
+        val cancel = compose.onNodeWithTag("race-cancel").getBoundsInRoot()
+        val save = compose.onNodeWithTag("race-save").getBoundsInRoot()
+        assertThat(cancel.left.value).isLessThan(save.left.value)
+        assertThat(save.bottom.value - save.top.value).isGreaterThanOrEqualTo(48f)
+        assertThat(cancel.bottom.value - cancel.top.value).isGreaterThanOrEqualTo(48f)
+
+        compose.onNodeWithTag("race-cancel").performClick()
+        compose.onNodeWithTag("race-form").assertDoesNotExist()
+    }
+
+    @Test
+    fun `time field hides the technical mask word in both units`() {
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                ProfileContent(
+                    state = state(events = emptyList()),
+                    onEdit = {},
+                    onCalibrate = {},
+                    onOpenHealth = {},
+                    onManageData = {},
+                    onShowTutorial = {},
+                )
+            }
+        }
+
+        compose.onNodeWithTag("profile-list").performScrollToNode(hasTestTag("race-card"))
+        compose.onNodeWithTag("race-add").performClick()
+        compose.onNodeWithTag("race-time-mask").assertTextEquals("Formato mm:ss")
+        compose.onNodeWithTag("race-time-unit-hours").performClick()
+        compose.onNodeWithTag("race-time-mask").assertTextEquals("Formato h:mm:ss")
+        compose.onAllNodesWithText("Máscara", substring = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun `calendar picker opens from the date field, picks a day and saves`() {
+        var saved: Triple<RaceDistance, LocalDate, Int?>? = null
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                ProfileContent(
+                    state = state(events = emptyList()),
+                    onEdit = {},
+                    onCalibrate = {},
+                    onOpenHealth = {},
+                    onManageData = {},
+                    onShowTutorial = {},
+                    onRaceSave = { distance, date, time -> saved = Triple(distance, date, time) },
+                )
+            }
+        }
+
+        compose.onNodeWithTag("profile-list").performScrollToNode(hasTestTag("race-card"))
+        compose.onNodeWithTag("race-add").performClick()
+        compose.onNodeWithTag("race-date").performTextInput("14032027")
+        compose.onNodeWithContentDescription("Escolher data no calendário").performClick()
+        compose.onNodeWithTag("race-date-picker-dialog").assertIsDisplayed()
+        compose.onNode(hasText("15", substring = true) and hasText("2027", substring = true))
+            .performClick()
+        compose.onNodeWithTag("race-date-picker-confirm").performClick()
+
+        compose.onNodeWithTag("race-date").assertTextContains("15/03/2027")
+        compose.onNodeWithTag("race-save").performClick()
+        assertThat(saved).isEqualTo(Triple(RaceDistance.TEN_K, LocalDate.of(2027, 3, 15), null))
+    }
+
+    @Test
+    fun `calendar picker defaults to today when the field is empty`() {
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                ProfileContent(
+                    state = state(events = emptyList()),
+                    onEdit = {},
+                    onCalibrate = {},
+                    onOpenHealth = {},
+                    onManageData = {},
+                    onShowTutorial = {},
+                )
+            }
+        }
+
+        compose.onNodeWithTag("profile-list").performScrollToNode(hasTestTag("race-card"))
+        compose.onNodeWithTag("race-add").performClick()
+        compose.onNodeWithTag("race-date-picker-open").performClick()
+        compose.onNodeWithTag("race-date-picker-confirm").performClick()
+        val today = LocalDate.now()
+        val expected = "%02d/%02d/%04d".format(today.dayOfMonth, today.monthValue, today.year)
+        compose.onNodeWithTag("race-date").assertTextContains(expected)
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w360dp-h800dp-xxhdpi")
+    fun `race form scrolls and keeps actions reachable at compact width and 200 percent`() {
+        RuntimeEnvironment.setFontScale(2f)
+        try {
+            compose.setContent {
+                McTheme(darkTheme = true) {
+                    ProfileContent(
+                        state = state(events = emptyList()),
+                        onEdit = {},
+                        onCalibrate = {},
+                        onOpenHealth = {},
+                        onManageData = {},
+                        onShowTutorial = {},
+                    )
+                }
+            }
+
+            compose.onNodeWithTag("profile-list").performScrollToNode(hasTestTag("race-card"))
+            compose.onNodeWithTag("race-add").performClick()
+
+            compose.onNodeWithTag("race-form-content").assert(hasScrollAction())
+            compose.onNodeWithTag("race-date").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithTag("race-time-mask").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithTag("race-save").assertIsDisplayed()
+            compose.onNodeWithTag("race-cancel").assertIsDisplayed()
+        } finally {
+            RuntimeEnvironment.setFontScale(1f)
+        }
     }
 
     private fun state(

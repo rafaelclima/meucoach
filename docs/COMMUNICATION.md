@@ -1,7 +1,7 @@
 # Reformulação da comunicação — MeuCoach
 
 **Status:** implementado na Fase 1 — varredura concluída em 2026-11-03
-**Data:** 2026-11-02 (atualizado em 2026-11-03)
+**Data:** 2026-11-02 (atualizado em 2026-12-22)
 **Responsável:** planejamento com Rafael (usuário 0)
 
 ---
@@ -233,7 +233,7 @@ A prova é um evento, não um treino. A copy nunca oferece “iniciar”, “tro
 | Onde | Texto | Intenção |
 |---|---|---|
 | Perfil — card | `PROVA` + `Adicionar prova` | Superfície explícita; não compete com o formulário de objetivo. |
-| Perfil/Hoje — distância | `5 km`, `10 km`, `Meia maratona`, `Maratona` | Só as quatro distâncias suportadas. |
+| Perfil/Hoje — distância | `5 km`, `10 km`, `21,1 km`, `42,2 km`, `7 km`, `15 km` | Sempre numeral em km; atalhos `5/10/21,1/42,2` guardam os metros oficiais exatos; custom de 1 a 42,2 km (ADR 0095). |
 | Meta declarada | `META INFORMADA` + `50:00 (meta sua, não é pace prescrito)` | A meta é declarada; não vira prescrição. |
 | Referência da meta | `REFERÊNCIA DA META` + `Ritmo médio necessário 5:00/km` + `Faixa de referência 4:51–5:09/km` + `Referência da meta, não prescrição nem garantia.` | Referência aritmética da meta; nunca alvo de treino. |
 | Auto-conclusão | `Prova concluída com a corrida importada. Se não foi a prova, você pode desfazer.` / `Não era a prova` | Inferência conservadora, auditável e corrigível. |
@@ -407,6 +407,30 @@ local do tempo de conexão do Health Connect, então a UI não repete esses núm
 Proibições: reintroduzir `30 s`, `1 min`, `2 min` ou qualquer duração fixa sem
 medição no aparelho e sem reconciliar com `PRODUCT.md` §6.1. As metas descrevem
 o efeito ou o status, não um cronômetro.
+
+### 6.17 Revisão visual dos prints (22/12/2026)
+
+A revisão dos 3 prints ajustou hierarquia visual e copy sem mudar regras de treino,
+números, prescrição ou schema. O tom continua o mesmo: direto, de corredor, sem
+culpa e com a autonomia explícita.
+
+| Onde | Texto | Intenção |
+|---|---|---|
+| Adicionar/Editar prova — tempo | `Formato mm:ss` / `Formato h:mm:ss` | Linguagem de usuário; “Máscara” é termo técnico. O comportamento da máscara não muda. |
+| Adicionar/Editar prova — data | `Escolher data no calendário` (ícone) / `Confirmar` / `Cancelar` | Deixa claro que o campo aceita digitação e seletor; o diálogo confirma em pt-BR. |
+| Hoje — oferta de baixo impacto | `Caminhar hoje` (secundária) / `Manter corrida` (ação neutra) | “Manter corrida” explicita que a recusa mantém a corrida prescrita; o corpo ainda diz `Correr como prescrito continua valendo.` e preserva a autonomia. |
+| Hoje — aviso | `Entendi` | Ação neutra dentro de um bloco de aviso com superfície própria; não compete com `Iniciar`. |
+| Plano da semana — resumo | `Você moveu o treino de quinta-feira (24/12) para quarta-feira (23/12), com a mesma duração.` | Datas em pt-BR; quando o intervalo cruza o ano, as duas datas levam o ano (`31/12/2026`, `01/01/2027`). Nunca expor ISO cru ao usuário. |
+| Plano da semana — disponibilidade | `Você indicou 20 min em sexta-feira (06/11).` / `Você indicou o treino de sexta-feira (06/11) como perdido.` | Mesmo formato de data legível nas demais explicações do plano. |
+| Plano da semana — dias sem sessão | `Descanso` (discreto) | A semana inteira (7 dias) aparece; dias sem sessão não somem em silêncio. |
+| Plano da semana — descanso prescrito | Título `Descanso`, sem repetir `Descanso prescrito`, mantendo `Era Recuperação: fácil e curto · 20 min` | Remove redundância sem perder o que mudou. |
+| Plano da semana — resumo/links | `Ver resumo completo` / `Ver menos`; `Ver o que mudou` (diff); `Por que este plano?` (explicação); `Replanejar semana` (ação principal em lima); `Ajustar dias` | Nomes distintos para propósitos distintos; `Ver o que mudou` fica reservado ao diff persistido. |
+| Plano da semana — status | `Recuperação` (contexto neutro); `Ajustado` (único destaque âmbar); `Prova atualizada` + `Prova em 2 semanas` (contexto, não chip) | Separa fase, ajuste e prova; o selo deixa de parecer filtro selecionável e não quebra no meio da palavra. |
+
+Proibições mantidas: “Máscara:”, datas ISO cruas em copy, “Descanso prescrito”
+repetido quando o título já diz “Descanso”, e “Correr como prescrito” como rótulo
+de botão concorrente (a frase de autonomia permanece no corpo). O modal mantém
+a mensagem estrita de data inválida e os erros inline existentes.
 
 ## 7. Voz do produto (27/11/2026)
 

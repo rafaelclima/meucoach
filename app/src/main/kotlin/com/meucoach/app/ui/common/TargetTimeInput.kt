@@ -65,6 +65,9 @@ fun TargetTimeUnit.maskLabel(): String = when (this) {
     TargetTimeUnit.HOURS -> "h:mm:ss"
 }
 
+/** User-facing hint for the selected format (never the technical word "máscara"). */
+fun TargetTimeUnit.formatLabel(): String = "Formato ${maskLabel()}"
+
 fun TargetTimeUnit.unitLabel(): String = when (this) {
     TargetTimeUnit.MINUTES -> "Minutos"
     TargetTimeUnit.HOURS -> "Horas"

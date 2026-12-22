@@ -83,7 +83,7 @@ A promessa central:
 - **Fase Começo (ADR 0087, Fase A):** onboarding pergunta funcional (corre 20 min seguidos conversando?) e oferece opt-in explícito; 12 semanas de caminhada-corrida, 3×/semana, 15–35 min, sem qualidade/longão/strides e sem pace/FC inventados; escada avança só por adesão, semana repete se <2/3; formatura com 25 min contínuos conversáveis ou 12 semanas; triagem PAR-Q+ adaptada informativa (sem bloqueio); calor **self-report** `HOT` troca corrida por caminhada; estado em DataStore, sem migração Room.
 - **Modo “sem relógio”:** Tendências, revisão e vazios valorizam tempo, sessões concluídas, maior tempo contínuo, esforço e dor; ritmo/FC só aparecem com fonte. Detalhe de atividade sem `movingTimeSec` declara “tempo total” e não chama o pace elapsed de pace de corrida (auditoria A-09).
 - Conclusão com evidência: corrida vinculada ou “fiz sem registro” com duração e RPE; descanso/doença encerram o dia com motivo. **Execução guiada (`GUIDED`) é futuro**, não contrato do MVP: `CompleteSession` continua recusando esse caminho até decisão/ADR próprio. O Começo da Fase A é manual (timer do celular + registro manual); `GUIDED` e `runningSec` ficam para a Fase B, depois do piloto.
-- Evento de prova (5K/10K/meia/maratona) com taper por data e dia de prova como autoridade única; a corrida importada compatível pode concluir a prova automaticamente, com origem auditável e correção, e a meta declarada gera apenas uma referência aritmética de pace/faixa/passagens (ADR 0030/0032).
+- Evento de prova de 1 a 42,2 km — inclui 5K, 10K, 21,1 km, 42,2 km e distâncias customizadas como 7 km e 15 km, exibidas em numeral — com taper por data e dia de prova como autoridade única; as regras de treino usam a classe canônica conservadora e os números de pace/faixa/passagens usam os metros exatos; a corrida importada compatível pode concluir a prova automaticamente, com origem auditável e correção, e a meta declarada gera apenas uma referência aritmética (ADR 0030/0032/0095).
 - Oferta reativa ao importar: uma corrida do próprio dia, em dia de treino ainda pendente, pergunta na hora se deve virar o treino de hoje; se o dia já foi concluído, o app avisa que ela fica apenas como treino livre. Um “fiz sem registro” pode ser corrigido pela corrida real, com confirmação explícita.
 - Tela **Saúde** como destino principal: painel de sono, FC de repouso, HRV e SpO₂, com período, fontes e aviso quando o dia atual ainda não chegou.
 - Tela **Tendências** com gráficos de evolução.
@@ -186,7 +186,7 @@ Estas decisões complementam o escopo acima e orientam o primeiro ciclo. O detal
 |---|---|
 | Captura | **Import-first**: FIT/TCX/GPX + Health Connect + entrada manual; sem GPS nativo no MVP. |
 | Perfil | **Um perfil por instalação**; sem `profileId` especulativo nem multi-perfil nesta fase. |
-| Objetivo | **Um objetivo ativo por vez**; objetivo geral ou prova (5K/10K/meia/maratona). |
+| Objetivo | **Um objetivo ativo por vez**; objetivo geral ou prova (5K/10K/meia/maratona no objetivo do perfil; o evento de prova aceita também distância customizada de 1 a 42,2 km — ADR 0095). |
 | Backend | **Sem backend obrigatório**; o app é útil offline e sem conta. Integração externa futura não é antecipada. |
 | Backup | **Exportação JSON explícita**; restauração de backup não está no MVP e exige decisão/ADR separado (D10). |
 | Motor | **Determinístico**; regra, evidência e confiança em toda recomendação. LLM não decide treino. |

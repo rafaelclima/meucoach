@@ -843,8 +843,8 @@ class TodayPlanTest {
         }
 
         val list = compose.onNodeWithTag("today-list")
-        list.performScrollToNode(hasText("Ver mais"))
-        compose.onNodeWithText("Ver mais").performClick()
+        list.performScrollToNode(hasText("Ver resumo completo"))
+        compose.onNodeWithText("Ver resumo completo").performClick()
         compose.onNodeWithText("Ver menos").assertIsDisplayed()
     }
 
@@ -864,7 +864,7 @@ class TodayPlanTest {
         val list = compose.onNodeWithTag("today-list")
         list.performScrollToNode(hasText("Semana leve."))
         compose.onNodeWithText("Semana leve.").assertIsDisplayed()
-        compose.onAllNodesWithText("Ver mais").assertCountEquals(0)
+        compose.onAllNodesWithText("Ver resumo completo").assertCountEquals(0)
         compose.onAllNodesWithText("Ver menos").assertCountEquals(0)
     }
 
@@ -1637,6 +1637,129 @@ class TodayPlanTest {
             .performScrollToNode(hasText("Prontidão atualizada"))
         compose.onNodeWithTag("first-run-tip-first-win-checkin").assertIsDisplayed()
         compose.onNodeWithText("O treino de hoje já considera este check-in.").assertIsDisplayed()
+    }
+
+    @Test
+    fun `plan card shows the week range and all seven days with discreet rest rows`() {
+        val today = LocalDate.of(2026, 11, 4)
+        val monday = LocalDate.of(2026, 11, 2)
+        val plan = planWith(monday)
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                TodayScreen(
+                    onDemoAction = {},
+                    state = demoTodayUiState(today).copy(plan = plan),
+                )
+            }
+        }
+
+        val list = compose.onNodeWithTag("today-list")
+        list.performScrollToNode(hasTestTag("plan-week-range"))
+        compose.onNodeWithTag("plan-week-range").assertTextEquals("2–8 nov")
+        compose.onNodeWithTag("plan-day-$monday").assertExists()
+        (1..6).forEach { offset ->
+            val date = monday.plusDays(offset.toLong())
+            compose.onNodeWithTag("plan-rest-$date").assertExists()
+            compose.onNodeWithTag("plan-rest-title-$date").assertTextEquals("Descanso")
+        }
+        compose.onAllNodesWithText("Descanso").assertCountEquals(6)
+    }
+
+    @Test
+    fun `plan card shows a session on every day without inventing rest rows`() {
+        val today = LocalDate.of(2026, 11, 4)
+        val monday = LocalDate.of(2026, 11, 2)
+        val sessions = (0..6).map { offset ->
+            PlannedSession(
+                date = monday.plusDays(offset.toLong()),
+                type = WorkoutType.EASY,
+                title = "Treino ${offset + 1}",
+                durationMin = 30,
+                rationale = "Base.",
+                ruleIds = listOf("R-ZONE-01"),
+                evidenceIds = listOf("EV-SEILER-2010"),
+            )
+        }
+        val plan = planWith(monday).copy(sessions = sessions, weeklyMinutes = 210)
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                TodayScreen(
+                    onDemoAction = {},
+                    state = demoTodayUiState(today).copy(plan = plan),
+                )
+            }
+        }
+
+        val list = compose.onNodeWithTag("today-list")
+        list.performScrollToNode(hasTestTag("plan-week-range"))
+        (0..6).forEach { offset ->
+            val date = monday.plusDays(offset.toLong())
+            compose.onNodeWithTag("plan-day-$date").assertExists()
+            compose.onNodeWithTag("plan-rest-$date").assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun `rest session shows the change without repeating Descanso prescrito or a dash duration`() {
+        val today = LocalDate.of(2026, 11, 6)
+        val monday = LocalDate.of(2026, 11, 2)
+        val tuesday = monday.plusDays(1)
+        val base = planWith(monday).sessions.single()
+        val plan = planWith(monday).copy(
+            sessions = listOf(
+                base.copy(date = monday),
+                base.copy(
+                    date = tuesday,
+                    type = WorkoutType.EASY,
+                    title = "Recuperação: fácil e curto",
+                    durationMin = 20,
+                    status = SessionStatus.CLOSED,
+                    closureReason =
+                    com.meucoach.core.domain.prescription.SessionClosureReason.REST_PRESCRIBED,
+                    closedAt = java.time.Instant.EPOCH,
+                ),
+                base.copy(date = monday.plusDays(4)),
+            ),
+            weeklyMinutes = 100,
+        )
+        val restPrescription = DailyPrescription(
+            date = tuesday,
+            plannedSessionId = "week-$tuesday",
+            plannedType = WorkoutType.EASY,
+            plannedTitle = "Recuperação: fácil e curto",
+            plannedDurationMin = 20,
+            prescribedType = WorkoutType.REST,
+            title = "Descanso",
+            prescribedDurationMin = null,
+            targets = PrescriptionTargets(primary = TargetKind.RPE),
+            adjustment = PrescriptionAdjustment.REST,
+            rationale = "Dia de descanso.",
+            ruleIds = listOf("R-RACE-04"),
+            evidenceIds = listOf("EV-SEILER-2010"),
+            confidence = DataConfidence.MEDIUM,
+            engineVersion = "daily-prescription-v14",
+            inputsHash = "inputs-hash",
+        )
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                TodayScreen(
+                    onDemoAction = {},
+                    state = demoTodayUiState(today).copy(
+                        plan = plan,
+                        weekPrescriptions = mapOf(tuesday to restPrescription),
+                    ),
+                )
+            }
+        }
+
+        val list = compose.onNodeWithTag("today-list")
+        list.performScrollToNode(hasTestTag("plan-session-adjusted-$tuesday"))
+        compose.onNodeWithTag("plan-session-title-$tuesday").assertTextEquals("Descanso")
+        compose.onNodeWithTag("plan-session-adjusted-$tuesday")
+            .assertTextEquals("Era Recuperação: fácil e curto · 20 min")
+        compose.onNodeWithTag("plan-session-duration-$tuesday").assertDoesNotExist()
+        compose.onNodeWithTag("plan-session-status-$tuesday").assertDoesNotExist()
+        compose.onAllNodesWithText("Descanso prescrito").assertCountEquals(0)
     }
 
     private fun tempoPlan(date: LocalDate) = planWith(date).let { plan ->

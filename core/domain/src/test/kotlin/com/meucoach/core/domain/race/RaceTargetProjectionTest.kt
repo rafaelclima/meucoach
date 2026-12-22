@@ -90,7 +90,7 @@ class RaceTargetProjectionTest {
 
     @Test
     fun `all splits are strictly increasing`() {
-        for (distance in RaceDistance.entries) {
+        for (distance in RaceDistance.PRESETS) {
             val projection = RaceTargetProjector.project(distance, 10_000)!!
 
             assertThat(projection.splits).allMatch { it.cumulativeSec > 0 }

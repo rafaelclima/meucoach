@@ -1,6 +1,7 @@
 package com.meucoach.app.ui.today
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -38,7 +39,7 @@ class TodayLowImpactOfferTest {
     private val today = LocalDate.of(2026, 10, 27)
 
     @Test
-    fun `offer shows accept and decline actions and wires both`() {
+    fun `offer shows secondary accept, neutral decline and wires both`() {
         var accepted = false
         var declined = false
         compose.setContent {
@@ -60,21 +61,36 @@ class TodayLowImpactOfferTest {
         list.performScrollToNode(hasTestTag("today-low-impact-accept"))
 
         compose.onNodeWithTag("today-low-impact-offer").assertIsDisplayed()
-        compose.onNodeWithText(
-            "Mesma duração, outro jeito de fazer: caminhada em ritmo leve — " +
-                "esteira inclinada se você preferir. Ela não conta como corrida no " +
-                "volume de corrida. Correr como prescrito continua valendo.",
-        ).assertIsDisplayed()
+        compose.onNodeWithTag("today-low-impact-rationale")
+            .assertTextEquals(
+                "Mesma duração, outro jeito de fazer: caminhada em ritmo leve — " +
+                    "esteira inclinada se você preferir.",
+            )
+        compose.onNodeWithTag("today-low-impact-autonomy")
+            .assertTextEquals(
+                "Ela não conta como corrida no volume de corrida. " +
+                    "Correr como prescrito continua valendo.",
+            )
+        compose.onNodeWithText("Caminhar hoje").assertIsDisplayed()
+        compose.onNodeWithText("Correr como prescrito").assertDoesNotExist()
 
         val acceptNode = compose.onNodeWithTag("today-low-impact-accept").fetchSemanticsNode()
-        val heightDp = with(compose.density) { acceptNode.size.height.toDp() }
-        assertThat(heightDp).isGreaterThanOrEqualTo(48.dp)
-
+        val acceptHeightDp = with(compose.density) { acceptNode.size.height.toDp() }
+        assertThat(acceptHeightDp).isGreaterThanOrEqualTo(48.dp)
         compose.onNodeWithTag("today-low-impact-accept").performClick()
         assertThat(accepted).isTrue()
 
+        list.performScrollToNode(hasTestTag("today-low-impact-decline"))
+        compose.onNodeWithText("Manter corrida").assertIsDisplayed()
+        val declineNode = compose.onNodeWithTag("today-low-impact-decline").fetchSemanticsNode()
+        val declineHeightDp = with(compose.density) { declineNode.size.height.toDp() }
+        assertThat(declineHeightDp).isGreaterThanOrEqualTo(48.dp)
         compose.onNodeWithTag("today-low-impact-decline").performClick()
         assertThat(declined).isTrue()
+
+        list.performScrollToNode(hasTestTag("today-start-cta"))
+        compose.onNodeWithTag("today-start-cta").performClick()
+        compose.onNodeWithText("Prévia da sessão").assertIsDisplayed()
     }
 
     @Test

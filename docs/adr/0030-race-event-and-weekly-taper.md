@@ -1,6 +1,6 @@
 # ADR 0030 — Evento de prova e taper semanal
 
-**Status:** Aceito em princípios de produto/autoridade diária em 2026-11-10; desenho técnico C3-G1 concluído e implementação C3-05 concluída em 2026-11-10. Revisto parcialmente pelo ADR 0032 em 2026-11-11 (auto-conclusão e referência aritmética da meta). Emendado parcialmente pelo ADR 0088 em 2026-12-19 (governança da semana da prova: sem `LONG` na semana civil/corte, micro-dose como última sessão intensa, shakeout `EASY` ≤20 min na véspera e definição de ativação 24–48 h), implementado na T-26 (`weekly-plan-v17`).
+**Status:** Aceito em princípios de produto/autoridade diária em 2026-11-10; desenho técnico C3-G1 concluído e implementação C3-05 concluída em 2026-11-10. Revisto parcialmente pelo ADR 0032 em 2026-11-11 (auto-conclusão e referência aritmética da meta). Emendado parcialmente pelo ADR 0088 em 2026-12-19 (governança da semana da prova: sem `LONG` na semana civil/corte, micro-dose como última sessão intensa, shakeout `EASY` ≤20 min na véspera e definição de ativação 24–48 h), implementado na T-26 (`weekly-plan-v17`). Emendado pelo ADR 0095 em 2026-12-22: evento de prova aceita distância customizada de 1 a 42,2 km em metros, com regras pelas classes canônicas por arredondamento conservador.
 **Data:** 2026-11-10
 **Escopo:** C3-G1/F2 do `PRD_ADAPTACAO_E_BRIEFING_v0.2.md`
 **Relacionados:** ADR 0022 (tempo/fuso), ADR 0023 (plano × prescrição), ADR 0024 (conclusão/evidência), ADR 0028 (replanejamento), ADR 0031 (fingerprint)
@@ -28,7 +28,7 @@ dia da prova.
 - A prova é um evento, não uma sessão `QUALITY` nem um `WorkoutType`.
 - Estados conceituais: `PLANNED`, `COMPLETED`, `CANCELLED`, `NO_SHOW`.
 - É possível associar o evento a uma atividade registrada; associação não automática.
-- Distâncias v1 são as quatro opções de prova existentes. `CUSTOM` não cria evento.
+- Distâncias v1 são as quatro opções de prova existentes. `CUSTOM` não cria evento. *(Emendado pelo ADR 0095: o formulário aceita também distância customizada de 1 a 42,2 km, persistida em metros; as regras continuam nas quatro classes canônicas.)*
 - `targetTimeSec` é meta declarada, nunca pace prescrito, faixa de ritmo ou previsão.
 - Não planejar `QUALITY` na semana local da prova; sem sessão de ativação 24–48 h. *(Emendado pelo ADR 0088 §2.3: ativação 24–48 h é qualquer estímulo forte/estruturado, inclusive micro-dose/strides; o shakeout `EASY` de até 20 min na véspera é permitido, sem estrutura/qualidade; ver §9.)*
 - Não automatizar recuperação pós-prova no Ciclo 3 v0.2.

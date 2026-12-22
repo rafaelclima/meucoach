@@ -2,6 +2,7 @@ package com.meucoach.core.domain.replan
 
 import com.meucoach.core.model.GoalType
 import com.meucoach.core.model.RaceDistance
+import com.meucoach.core.model.RaceDistanceClass
 import com.meucoach.core.model.RaceEvent
 import com.meucoach.core.model.RaceStatus
 import com.meucoach.core.model.TrainingGoal
@@ -29,10 +30,11 @@ object PlanningGoalResolver {
         targetDate = targetDate,
     )
 
-    private fun RaceDistance.goalType(): GoalType = when (this) {
-        RaceDistance.FIVE_K -> GoalType.FIVE_K
-        RaceDistance.TEN_K -> GoalType.TEN_K
-        RaceDistance.HALF_MARATHON -> GoalType.HALF_MARATHON
-        RaceDistance.MARATHON -> GoalType.MARATHON
+    /** Custom distances project to the conservative rule class, keeping exact meters below. */
+    private fun RaceDistance.goalType(): GoalType = when (ruleClass) {
+        RaceDistanceClass.FIVE_K -> GoalType.FIVE_K
+        RaceDistanceClass.TEN_K -> GoalType.TEN_K
+        RaceDistanceClass.HALF_MARATHON -> GoalType.HALF_MARATHON
+        RaceDistanceClass.MARATHON -> GoalType.MARATHON
     }
 }

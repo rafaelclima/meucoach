@@ -161,14 +161,16 @@ class TodayScreenshotTest {
 
     @Test
     fun todayPlanAdjustedDark() {
-        val today = LocalDate.of(2026, 10, 30)
+        val today = LocalDate.of(2026, 10, 27)
         val weekStart = today.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
         val tuesday = weekStart.plusDays(1)
         capture(
             darkTheme = true,
             file = "src/test/screenshots/today-plan-adjusted-dark.png",
             customPlan = planWithStatuses(today),
+            prescription = adjustedPrescription(today),
             weekPrescriptions = mapOf(tuesday to adjustedPrescription(tuesday)),
+            recovery = RecoveryUi(dayOfWindow = 1, totalDays = 5, until = today.plusDays(4)),
             scrollTo = "PLANO DA SEMANA",
         )
     }
@@ -176,15 +178,70 @@ class TodayScreenshotTest {
     @Test
     @Config(qualifiers = "w360dp-h800dp-xxhdpi")
     fun todayPlanAdjustedNarrow200Dark() {
-        val today = LocalDate.of(2026, 10, 30)
+        val today = LocalDate.of(2026, 10, 27)
         val weekStart = today.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
         val tuesday = weekStart.plusDays(1)
         capture(
             darkTheme = true,
             file = "src/test/screenshots/today-plan-adjusted-narrow-200-dark.png",
             customPlan = planWithStatuses(today),
+            prescription = adjustedPrescription(today),
             weekPrescriptions = mapOf(tuesday to adjustedPrescription(tuesday)),
+            recovery = RecoveryUi(dayOfWindow = 1, totalDays = 5, until = today.plusDays(4)),
             scrollTo = "PLANO DA SEMANA",
+            fontScale = 2f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-xxhdpi")
+    fun todayPlanAdjustedNarrow200Light() {
+        val today = LocalDate.of(2026, 10, 27)
+        val weekStart = today.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
+        val tuesday = weekStart.plusDays(1)
+        capture(
+            darkTheme = false,
+            file = "src/test/screenshots/today-plan-adjusted-narrow-200-light.png",
+            customPlan = planWithStatuses(today),
+            prescription = adjustedPrescription(today),
+            weekPrescriptions = mapOf(tuesday to adjustedPrescription(tuesday)),
+            recovery = RecoveryUi(dayOfWindow = 1, totalDays = 5, until = today.plusDays(4)),
+            scrollTo = "PLANO DA SEMANA",
+            fontScale = 2f,
+        )
+    }
+
+    @Test
+    fun todayLowImpactOfferDark() {
+        capture(
+            darkTheme = true,
+            file = "src/test/screenshots/today-low-impact-offer-dark.png",
+            lowImpactOffer = true,
+            completionMessage = "Plano atualizado: nova versão do coach.",
+            scrollTo = "Entendi",
+        )
+    }
+
+    @Test
+    fun todayLowImpactOfferLight() {
+        capture(
+            darkTheme = false,
+            file = "src/test/screenshots/today-low-impact-offer-light.png",
+            lowImpactOffer = true,
+            completionMessage = "Plano atualizado: nova versão do coach.",
+            scrollTo = "Entendi",
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-xxhdpi")
+    fun todayLowImpactOfferNarrow200Dark() {
+        capture(
+            darkTheme = true,
+            file = "src/test/screenshots/today-low-impact-offer-narrow-200-dark.png",
+            lowImpactOffer = true,
+            completionMessage = "Plano atualizado: nova versão do coach.",
+            scrollTo = "Entendi",
             fontScale = 2f,
         )
     }
@@ -329,6 +386,9 @@ class TodayScreenshotTest {
         weather: TodayWeatherUi? = null,
         treadmillHeatOverrideAvailable: Boolean = false,
         treadmillHeatOverride: Boolean = false,
+        lowImpactOffer: Boolean = false,
+        completionMessage: String? = null,
+        recovery: RecoveryUi? = null,
     ) {
         val today = LocalDate.of(2026, 10, 30)
         val baseState = todayState(
@@ -374,6 +434,9 @@ class TodayScreenshotTest {
             cityLabel = if (weather != null) "Natal" else raced.cityLabel,
             treadmillHeatOverrideAvailable = treadmillHeatOverrideAvailable,
             treadmillHeatOverride = treadmillHeatOverride,
+            lowImpactOfferDate = if (lowImpactOffer) today else null,
+            completionMessage = completionMessage,
+            recovery = recovery,
         )
         compose.setContent {
             val density = LocalDensity.current

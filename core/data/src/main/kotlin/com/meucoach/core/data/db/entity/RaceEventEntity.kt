@@ -31,7 +31,8 @@ import androidx.room.PrimaryKey
 )
 data class RaceEventEntity(
     @PrimaryKey val id: String,
-    val distance: String,
+    /** Exact race distance in meters (ADR 0095); `distance` enum replaced in v33. */
+    val distanceMeters: Double,
     /** Local date in the profile timezone; ISO-8601. */
     val targetDate: String,
     val targetTimeSec: Int?,

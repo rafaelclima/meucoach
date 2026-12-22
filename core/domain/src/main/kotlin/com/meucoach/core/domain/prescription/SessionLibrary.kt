@@ -2,6 +2,7 @@ package com.meucoach.core.domain.prescription
 
 import com.meucoach.core.model.Experience
 import com.meucoach.core.model.RaceDistance
+import com.meucoach.core.model.RaceDistanceClass
 
 /** Papel da sessão dentro da semana; a fiação agenda dias e durações. */
 enum class SessionRole {
@@ -250,15 +251,16 @@ object SessionLibrary {
     private fun peakIntermediate(distance: RaceDistance?): SessionTemplate =
         if (distance == null) continuous(workMin = 20) else peakRacePace(distance)
 
-    private fun peakAdvanced(distance: RaceDistance?): List<SessionTemplate> = when (distance) {
-        null -> listOf(intervals(repetitions = 6))
+    private fun peakAdvanced(distance: RaceDistance?): List<SessionTemplate> {
+        val raceClass = distance?.ruleClass ?: return listOf(intervals(repetitions = 6))
+        return when (raceClass) {
+            RaceDistanceClass.FIVE_K -> listOf(peakRacePace(distance), shortIntervals())
 
-        RaceDistance.FIVE_K -> listOf(peakRacePace(distance), shortIntervals())
-
-        RaceDistance.TEN_K,
-        RaceDistance.HALF_MARATHON,
-        RaceDistance.MARATHON,
-        -> listOf(peakRacePace(distance), continuous(workMin = 25))
+            RaceDistanceClass.TEN_K,
+            RaceDistanceClass.HALF_MARATHON,
+            RaceDistanceClass.MARATHON,
+            -> listOf(peakRacePace(distance), continuous(workMin = 25))
+        }
     }
 
     private fun easy(recovery: Boolean): SessionTemplate = SessionTemplate(
@@ -552,18 +554,19 @@ object SessionLibrary {
      * product examples (5×1 km, 3×2 km, 2×3 km, 2×5 km) are the intent, not a
      * promise that does not fit the day.
      */
-    private fun peakShape(distance: RaceDistance): PeakShape = when (distance) {
-        RaceDistance.FIVE_K -> PeakShape(repetitions = 5, workSec = 240, recoverySec = 120)
-        RaceDistance.TEN_K -> PeakShape(repetitions = 3, workSec = 480, recoverySec = 120)
-        RaceDistance.HALF_MARATHON -> PeakShape(repetitions = 2, workSec = 720, recoverySec = 180)
-        RaceDistance.MARATHON -> PeakShape(repetitions = 2, workSec = 660, recoverySec = 240)
+    private fun peakShape(distance: RaceDistance): PeakShape = when (distance.ruleClass) {
+        RaceDistanceClass.FIVE_K -> PeakShape(repetitions = 5, workSec = 240, recoverySec = 120)
+        RaceDistanceClass.TEN_K -> PeakShape(repetitions = 3, workSec = 480, recoverySec = 120)
+        RaceDistanceClass.HALF_MARATHON -> PeakShape(repetitions = 2, workSec = 720, recoverySec = 180)
+        RaceDistanceClass.MARATHON -> PeakShape(repetitions = 2, workSec = 660, recoverySec = 240)
     }
 
+    // Canonical 5K/10K keep their established short labels; half/marathon and
+    // custom distances use numeric km labels (ADR 0095).
     private fun RaceDistance.raceLabel(): String = when (this) {
         RaceDistance.FIVE_K -> "5K"
         RaceDistance.TEN_K -> "10K"
-        RaceDistance.HALF_MARATHON -> "meia maratona"
-        RaceDistance.MARATHON -> "maratona"
+        else -> displayLabel
     }
 
     private fun RaceDistance.targetLabel(): String = when (this) {
@@ -571,6 +574,7 @@ object SessionLibrary {
         RaceDistance.TEN_K -> "GOAL_10K"
         RaceDistance.HALF_MARATHON -> "GOAL_HALF"
         RaceDistance.MARATHON -> "GOAL_MARATHON"
+        else -> "GOAL_KM:${displayLabel.removeSuffix(" km")}"
     }
 
     private const val RULE_ID = "R-PER-02"

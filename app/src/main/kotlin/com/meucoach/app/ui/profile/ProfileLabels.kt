@@ -31,8 +31,8 @@ fun goalLabel(goal: GoalType): String = when (goal) {
     GoalType.GENERAL_FITNESS -> "Saúde geral"
     GoalType.FIVE_K -> "5 km"
     GoalType.TEN_K -> "10 km"
-    GoalType.HALF_MARATHON -> "Meia maratona"
-    GoalType.MARATHON -> "Maratona"
+    GoalType.HALF_MARATHON -> "21,1 km"
+    GoalType.MARATHON -> "42,2 km"
     GoalType.CUSTOM -> "Outro"
 }
 

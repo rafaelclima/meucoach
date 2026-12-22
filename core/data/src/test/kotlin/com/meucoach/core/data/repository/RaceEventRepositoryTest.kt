@@ -266,6 +266,25 @@ class RaceEventRepositoryTest {
         assertThat(event.activityId).isNull()
     }
 
+    @Test
+    fun `stores and updates custom race distances in meters`(): Unit = runBlocking {
+        val saved = (
+            events.create(NewRaceEvent(RaceDistance(7_000.0), date, targetTimeSec = 2_100))
+                as RaceEventOutcome.Saved
+            ).event
+
+        assertThat(saved.distance).isEqualTo(RaceDistance(7_000.0))
+        assertThat(events.getById(saved.id)?.distance?.meters).isEqualTo(7_000.0)
+        assertThat(saved.distance.ruleClass).isEqualTo(com.meucoach.core.model.RaceDistanceClass.TEN_K)
+
+        val updated = (
+            events.update(saved.id, NewRaceEvent(RaceDistance(15_500.0), date.plusDays(7)))
+                as RaceEventOutcome.Saved
+            ).event
+        assertThat(updated.distance).isEqualTo(RaceDistance(15_500.0))
+        assertThat(events.getPlanned()?.distance?.meters).isEqualTo(15_500.0)
+    }
+
     private fun activity() = ImportedActivity(
         source = ActivitySource.FIT,
         sport = Sport.RUNNING,

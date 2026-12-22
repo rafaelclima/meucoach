@@ -196,7 +196,8 @@ private inline fun <T> List<T>.toJsonArray(crossinline toJson: (T) -> JSONObject
 
 private fun RaceEventEntity.toJson(): JSONObject = JSONObject().apply {
     put("id", id)
-    put("distance", distance)
+    put("distanceMeters", distanceMeters)
+    put("distance", com.meucoach.core.model.RaceDistance(distanceMeters).name)
     put("targetDate", targetDate)
     putNullable("targetTimeSec", targetTimeSec)
     put("status", status)

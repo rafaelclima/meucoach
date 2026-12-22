@@ -14,6 +14,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.printToString
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import com.meucoach.core.designsystem.theme.McTheme
 import com.meucoach.core.domain.prescription.PlannedSession
 import com.meucoach.core.domain.prescription.SessionStatus
@@ -297,6 +298,39 @@ class TodayWorkoutActionsTest {
         list.performScrollToNode(hasText("Iniciar"))
         compose.onNodeWithText("Iniciar").assertIsDisplayed()
         compose.onNodeWithTag("today-workout-actions").assertIsDisplayed()
+    }
+
+    @Test
+    fun `completion notice has its own inline surface and a 48dp Entendi action`() {
+        var consumed = false
+        val state = todayState(
+            checkIn = checkIn(),
+            profile = profile(),
+            plan = plan(status = SessionStatus.PLANNED),
+            today = today,
+        ).copy(completionMessage = "Plano atualizado: nova versão do coach.")
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                TodayScreen(
+                    onDemoAction = {},
+                    state = state,
+                    onConsumeCompletionMessage = { consumed = true },
+                )
+            }
+        }
+
+        val list = compose.onNodeWithTag("today-list")
+        list.performScrollToNode(hasTestTag("completion-notice"))
+        compose.onNodeWithTag("completion-notice").assertIsDisplayed()
+        compose.onNodeWithTag("completion-message").assertIsDisplayed()
+        val button = compose.onNodeWithTag("today-consume-message")
+        button.assertIsDisplayed()
+        val heightDp = with(compose.density) {
+            button.fetchSemanticsNode().size.height.toDp()
+        }
+        assertThat(heightDp).isGreaterThanOrEqualTo(48.dp)
+        button.performClick()
+        assertThat(consumed).isTrue()
     }
 
     private fun checkIn(illnessOrInjury: Boolean = false) = DailyCheckIn(

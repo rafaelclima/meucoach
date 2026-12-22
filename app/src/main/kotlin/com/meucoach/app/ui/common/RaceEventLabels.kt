@@ -9,12 +9,7 @@ import java.util.Locale
 
 private val RACE_DATE = DateTimeFormatter.ofPattern("dd/MM/uuuu")
 
-fun raceDistanceLabel(distance: RaceDistance): String = when (distance) {
-    RaceDistance.FIVE_K -> "5 km"
-    RaceDistance.TEN_K -> "10 km"
-    RaceDistance.HALF_MARATHON -> "Meia maratona"
-    RaceDistance.MARATHON -> "Maratona"
-}
+fun raceDistanceLabel(distance: RaceDistance): String = distance.displayLabel
 
 fun raceStatusLabel(status: RaceStatus): String = when (status) {
     RaceStatus.PLANNED -> "Planejada"

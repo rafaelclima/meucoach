@@ -2,6 +2,7 @@ package com.meucoach.core.domain.prescription
 
 import com.meucoach.core.model.GoalType
 import com.meucoach.core.model.RaceDistance
+import com.meucoach.core.model.RaceDistanceClass
 import com.meucoach.core.model.RaceEvent
 import com.meucoach.core.model.TrainingGoal
 import java.time.DayOfWeek
@@ -23,12 +24,16 @@ data class RacePlan(val eventId: String, val distance: RaceDistance, val targetD
     }
 
     val taperWindowDays: Int
-        get() = if (distance == RaceDistance.MARATHON) MARATHON_TAPER_DAYS else DEFAULT_TAPER_DAYS
+        get() = if (distance.ruleClass == RaceDistanceClass.MARATHON) {
+            MARATHON_TAPER_DAYS
+        } else {
+            DEFAULT_TAPER_DAYS
+        }
 
     val qualityCutoffDays: Int
-        get() = when (distance) {
-            RaceDistance.FIVE_K, RaceDistance.TEN_K -> SHORT_RACE_QUALITY_CUTOFF_DAYS
-            RaceDistance.HALF_MARATHON, RaceDistance.MARATHON -> LONG_RACE_QUALITY_CUTOFF_DAYS
+        get() = when (distance.ruleClass) {
+            RaceDistanceClass.FIVE_K, RaceDistanceClass.TEN_K -> SHORT_RACE_QUALITY_CUTOFF_DAYS
+            RaceDistanceClass.HALF_MARATHON, RaceDistanceClass.MARATHON -> LONG_RACE_QUALITY_CUTOFF_DAYS
         }
 
     fun daysTo(date: LocalDate): Long = ChronoUnit.DAYS.between(date, targetDate)
