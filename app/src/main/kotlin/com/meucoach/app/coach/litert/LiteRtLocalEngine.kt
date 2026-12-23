@@ -71,6 +71,11 @@ class LiteRtLocalEngine @Inject constructor(
     override var lastMetrics: LocalCoachMetrics? = null
         private set
 
+    /** Records the metrics of the last finished Coach Livre session. */
+    internal fun recordMetrics(metrics: LocalCoachMetrics) {
+        lastMetrics = metrics
+    }
+
     /** Eval-only switch: force CPU to compare constrained decoding backends. */
     @Volatile
     var forceCpuForEval: Boolean = false
@@ -151,9 +156,9 @@ class LiteRtLocalEngine @Inject constructor(
         runCatching { current?.close() }
     }
 
-    private suspend fun ensureEngine(): Engine {
+    internal suspend fun ensureEngine(): Engine {
         val installed = modelStore.installed()
-            ?: throw IOException("coach model not installed")
+            ?: throw CoachLivreModelUnavailableException()
         val path = installed.path
         engine?.takeIf { it.isInitialized() && loadedPath == path }?.let { return it }
         close()
@@ -193,7 +198,7 @@ class LiteRtLocalEngine @Inject constructor(
         return created
     }
 
-    private fun Message.text(): String? {
+    internal fun Message.text(): String? {
         val joined = contents.contents
             .filterIsInstance<Content.Text>()
             .joinToString("") { it.text }
@@ -244,7 +249,7 @@ internal fun jsonRootComplete(text: CharSequence): Boolean {
     return false
 }
 
-private fun BenchmarkInfo.toMetrics(contextTokens: Int): LocalCoachMetrics = LocalCoachMetrics(
+internal fun BenchmarkInfo.toMetrics(contextTokens: Int): LocalCoachMetrics = LocalCoachMetrics(
     timeToFirstTokenMs = (timeToFirstTokenInSecond * 1_000).toLong(),
     prefillTokens = lastPrefillTokenCount,
     decodeTokens = lastDecodeTokenCount,

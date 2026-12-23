@@ -1,0 +1,584 @@
+package com.meucoach.app.coach.litert
+
+import com.meucoach.core.coach.contract.CoachLivrePrompts
+import com.meucoach.core.coach.contract.CoachLivreTools
+import com.meucoach.core.domain.coach.chat.CoachChatConversation
+import com.meucoach.core.domain.coach.chat.CoachChatMessage
+import com.meucoach.core.domain.coach.chat.CoachChatRole
+import com.meucoach.core.domain.coach.chat.CoachContextSnapshot
+import com.meucoach.core.domain.coach.chat.CoachToolLoopPolicy
+import com.meucoach.core.domain.coach.chat.CoachTracePolicy
+import com.meucoach.core.domain.coach.gateway.ActivityDetailDto
+import com.meucoach.core.domain.coach.gateway.ActivityQuery
+import com.meucoach.core.domain.coach.gateway.ActivitySeriesBucketDto
+import com.meucoach.core.domain.coach.gateway.ActivitySeriesQuery
+import com.meucoach.core.domain.coach.gateway.ActivitySummaryDto
+import com.meucoach.core.domain.coach.gateway.AppStateDto
+import com.meucoach.core.domain.coach.gateway.AppStateQuery
+import com.meucoach.core.domain.coach.gateway.CalculateDto
+import com.meucoach.core.domain.coach.gateway.CalculateQuery
+import com.meucoach.core.domain.coach.gateway.ChatHistoryQuery
+import com.meucoach.core.domain.coach.gateway.ChatTurnDto
+import com.meucoach.core.domain.coach.gateway.CoachDataGateway
+import com.meucoach.core.domain.coach.gateway.DailyHealthDto
+import com.meucoach.core.domain.coach.gateway.GatewayMeta
+import com.meucoach.core.domain.coach.gateway.GatewayResult
+import com.meucoach.core.domain.coach.gateway.HealthQuery
+import com.meucoach.core.domain.coach.gateway.KnowledgeDto
+import com.meucoach.core.domain.coach.gateway.KnowledgeQuery
+import com.meucoach.core.domain.coach.gateway.PlanQuery
+import com.meucoach.core.domain.coach.gateway.PlanResultDto
+import com.meucoach.core.domain.coach.gateway.ProfileDto
+import com.meucoach.core.domain.coach.gateway.ProfileQuery
+import com.meucoach.core.domain.coach.gateway.ProgressDto
+import com.meucoach.core.domain.coach.gateway.ProgressQuery
+import com.meucoach.core.domain.coach.gateway.RaceDto
+import com.meucoach.core.domain.coach.gateway.RacesQuery
+import com.meucoach.core.domain.coach.gateway.SearchActivitiesQuery
+import com.meucoach.core.domain.coach.gateway.TrainingHistoryDto
+import com.meucoach.core.domain.coach.gateway.TrainingHistoryQuery
+import com.meucoach.core.domain.coach.gateway.TrainingStateDto
+import com.meucoach.core.domain.coach.gateway.TrainingStateQuery
+import com.meucoach.core.domain.coach.gateway.WeatherDto
+import com.meucoach.core.domain.coach.gateway.WeatherQuery
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.runBlocking
+import org.assertj.core.api.Assertions.assertThat
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.time.Instant
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class CoachLivreEngineTest {
+
+    @Test
+    fun `two passes run planner validation gateway then streaming speaker`() = runBlocking {
+        val backend = FakeBackend()
+        val gateway = FakeGateway()
+        gateway.healthItems = listOf(DailyHealthDto(date = "2026-12-23", sleepDurationMin = 420))
+        backend.plannerResponses +=
+            """{"calls":[{"tool":"get_health","arguments":{"from":"2026-12-20","to":"2026-12-23"}},""" +
+            """{"tool":"get_profile","arguments":{}}]}"""
+        backend.speakerChunks = listOf("Você dormiu ", "420 minutos.")
+        val engine = CoachLivreEngine(backend, gateway, nowMillis = { 0L })
+
+        val events = engine.answer(request()).toList()
+
+        assertThat(events.first()).isEqualTo(CoachLivreEvent.Preparing)
+        assertThat(gateway.executed).containsExactly("get_health", "get_profile")
+        val done = events.filterIsInstance<CoachLivreEvent.Done>().single()
+        assertThat(done.text).isEqualTo("Você dormiu 420 minutos.")
+        assertThat(done.trace.map { it.tool }).containsExactly("get_health", "get_profile")
+        assertThat(events.filterIsInstance<CoachLivreEvent.TextDelta>().map { it.text })
+            .containsExactly("Você dormiu ", "420 minutos.")
+        val planner = backend.sessions.first()
+        assertThat(planner.config.systemInstruction).isEqualTo(CoachLivrePrompts.PLANNER_SYSTEM)
+        assertThat(planner.config.jsonSchema).isEqualTo(CoachLivreTools.plannerSchemaJson())
+        assertThat(planner.config.maxOutputTokens).isEqualTo(256)
+        assertThat(planner.config.temperature).isEqualTo(0.0)
+        val speaker = backend.sessions[1]
+        assertThat(speaker.config.jsonSchema).isNull()
+        assertThat(speaker.config.systemInstruction).contains("Você é o Coach")
+        assertThat(speaker.config.maxOutputTokens).isEqualTo(800)
+        assertThat(speaker.config.temperature).isEqualTo(0.6)
+        assertThat(speaker.config.topP).isEqualTo(0.95f)
+        assertThat(backend.sessions.all { it.closed }).isTrue()
+        Unit
+    }
+
+    @Test
+    fun `planner with no calls speaks without touching the gateway`() = runBlocking {
+        val backend = FakeBackend()
+        val gateway = FakeGateway()
+        backend.plannerResponses += """{"calls":[]}"""
+        backend.speakerChunks = listOf("Conversa geral.")
+        val engine = CoachLivreEngine(backend, gateway, nowMillis = { 0L })
+
+        val events = engine.answer(request("O que é taper?")).toList()
+
+        assertThat(gateway.executed).isEmpty()
+        assertThat(events.filterIsInstance<CoachLivreEvent.Done>().single().trace).isEmpty()
+        Unit
+    }
+
+    @Test
+    fun `invalid arguments are never executed`() = runBlocking {
+        val backend = FakeBackend()
+        val gateway = FakeGateway()
+        backend.plannerResponses += """{"calls":[{"tool":"get_plan","arguments":{"weekStart":"2026-12-22"}},""" +
+            """{"tool":"get_health","arguments":{"from":"2026-12-01","campoSecreto":1}},""" +
+            """{"tool":"get_health","arguments":{"from":"data-invalida"}}]}"""
+        backend.speakerChunks = listOf("Sem dados.")
+        val engine = CoachLivreEngine(backend, gateway, nowMillis = { 0L })
+
+        val events = engine.answer(request()).toList()
+
+        assertThat(gateway.executed).isEmpty()
+        assertThat(events.filterIsInstance<CoachLivreEvent.Done>()).hasSize(1)
+        Unit
+    }
+
+    @Test
+    fun `unknown tool is never executed`() = runBlocking {
+        val backend = FakeBackend()
+        val gateway = FakeGateway()
+        backend.plannerResponses += """{"calls":[{"tool":"apagar_tudo","arguments":{}}]}"""
+        backend.speakerChunks = listOf("Não apago nada.")
+        val engine = CoachLivreEngine(backend, gateway, nowMillis = { 0L })
+
+        val events = engine.answer(request()).toList()
+
+        assertThat(gateway.executed).isEmpty()
+        assertThat(events.filterIsInstance<CoachLivreEvent.Done>()).hasSize(1)
+        Unit
+    }
+
+    @Test
+    fun `malformed planner output speaks with no calls`() = runBlocking {
+        val backend = FakeBackend()
+        val gateway = FakeGateway()
+        backend.plannerResponses += "isto não é json"
+        backend.speakerChunks = listOf("Resposta geral.")
+        val engine = CoachLivreEngine(backend, gateway, nowMillis = { 0L })
+
+        val events = engine.answer(request()).toList()
+
+        assertThat(gateway.executed).isEmpty()
+        assertThat(events.filterIsInstance<CoachLivreEvent.Done>().single().text).isEqualTo("Resposta geral.")
+        Unit
+    }
+
+    @Test
+    fun `max calls cap stops planning and speaks with gathered facts`() = runBlocking {
+        val backend = FakeBackend()
+        val gateway = FakeGateway()
+        val three = """{"calls":[{"tool":"get_profile","arguments":{}},{"tool":"get_profile","arguments":{}},""" +
+            """{"tool":"get_profile","arguments":{}}]}"""
+        backend.plannerResponses += listOf(three, three, three, three)
+        backend.speakerChunks = listOf("Fatos reunidos.")
+        val engine = CoachLivreEngine(backend, gateway, nowMillis = { 0L })
+
+        val events = engine.answer(request()).toList()
+
+        assertThat(gateway.executed).hasSize(CoachToolLoopPolicy.MAX_CALLS)
+        assertThat(backend.completeCalls).isEqualTo(3)
+        assertThat(events.filterIsInstance<CoachLivreEvent.Done>()).hasSize(1)
+        Unit
+    }
+
+    @Test
+    fun `max rounds cap stops planning and speaks`() = runBlocking {
+        val backend = FakeBackend()
+        val gateway = FakeGateway()
+        val one = """{"calls":[{"tool":"get_profile","arguments":{}}]}"""
+        backend.plannerResponses += List(6) { one }
+        backend.speakerChunks = listOf("Fatos reunidos.")
+        val engine = CoachLivreEngine(backend, gateway, nowMillis = { 0L })
+
+        val events = engine.answer(request()).toList()
+
+        assertThat(backend.completeCalls).isEqualTo(CoachToolLoopPolicy.MAX_ROUNDS)
+        assertThat(gateway.executed).hasSize(CoachToolLoopPolicy.MAX_ROUNDS)
+        assertThat(events.filterIsInstance<CoachLivreEvent.Done>()).hasSize(1)
+        Unit
+    }
+
+    @Test
+    fun `deadline after executions becomes timeout without speaking`() = runBlocking {
+        val backend = FakeBackend()
+        val gateway = FakeGateway()
+        var now = 0L
+        gateway.onExecute = { now = CoachToolLoopPolicy.TOTAL_DEADLINE_MS + 1 }
+        backend.plannerResponses += """{"calls":[{"tool":"get_health","arguments":{}}]}"""
+        backend.speakerChunks = listOf("Não deveria falar.")
+        val engine = CoachLivreEngine(backend, gateway, nowMillis = { now })
+
+        val events = engine.answer(request()).toList()
+
+        assertThat(events.last()).isEqualTo(CoachLivreEvent.Error(CoachLivreErrorKind.TIMEOUT))
+        assertThat(backend.sessions).hasSize(1)
+        Unit
+    }
+
+    @Test
+    fun `cooperative cancel during tools stops before the speaker`() = runBlocking {
+        val backend = FakeBackend()
+        val gateway = FakeGateway()
+        val engine = CoachLivreEngine(backend, gateway, nowMillis = { 0L })
+        gateway.onExecute = { engine.cancel() }
+        backend.plannerResponses += """{"calls":[{"tool":"get_health","arguments":{}}]}"""
+        backend.speakerChunks = listOf("Não deveria falar.")
+
+        val events = engine.answer(request()).toList()
+
+        assertThat(events.last()).isEqualTo(CoachLivreEvent.Cancelled)
+        assertThat(backend.sessions).hasSize(1)
+        assertThat(backend.sessions.single().cancelled).isTrue()
+        Unit
+    }
+
+    @Test
+    fun `cooperative cancel during speaker streaming ends cancelled`() = runBlocking {
+        val backend = FakeBackend()
+        val gateway = FakeGateway()
+        val engine = CoachLivreEngine(backend, gateway, nowMillis = { 0L })
+        backend.plannerResponses += """{"calls":[]}"""
+        backend.speakerChunks = listOf("Primeiro ", "segundo.")
+        backend.cancelSpeakerAfterFirst = true
+        backend.onFirstSpeakerChunk = { engine.cancel() }
+
+        val events = engine.answer(request()).toList()
+
+        assertThat(events.filterIsInstance<CoachLivreEvent.TextDelta>().map { it.text })
+            .containsExactly("Primeiro ")
+        assertThat(events.last()).isEqualTo(CoachLivreEvent.Cancelled)
+        Unit
+    }
+
+    @Test
+    fun `truncated tool page is signalled in the facts`() = runBlocking {
+        val backend = FakeBackend()
+        val gateway = FakeGateway()
+        gateway.healthItems = listOf(
+            DailyHealthDto(date = "2026-12-22", sleepDurationMin = 400),
+            DailyHealthDto(date = "2026-12-23", sleepDurationMin = 420),
+        )
+        gateway.healthMeta = GatewayMeta(count = 2, truncated = true, nextCursor = "2")
+        backend.plannerResponses += """{"calls":[{"tool":"get_health","arguments":{"from":"2026-12-20"}}]}"""
+        backend.speakerChunks = listOf("Sono recente.")
+        val engine = CoachLivreEngine(backend, gateway, nowMillis = { 0L })
+
+        val events = engine.answer(request()).toList()
+
+        val speakerPrompt = backend.sessions[1].streamPrompts.single()
+        assertThat(speakerPrompt).contains("truncado")
+        val done = events.filterIsInstance<CoachLivreEvent.Done>().single()
+        assertThat(done.factsTruncated).isTrue()
+        assertThat(events.filterIsInstance<CoachLivreEvent.ToolFinished>().single().truncated).isTrue()
+        Unit
+    }
+
+    @Test
+    fun `facts over the budget keep the newest and signal the cut`() = runBlocking {
+        val backend = FakeBackend()
+        val gateway = FakeGateway()
+        gateway.chatQueue = mutableListOf(
+            listOf(
+                ChatTurnDto(
+                    id = "1",
+                    role = "YOU",
+                    body = "ANTIGO" + "a".repeat(3_000),
+                    createdAt = "x",
+                    timezone = "UTC",
+                ),
+            ),
+            listOf(
+                ChatTurnDto(
+                    id = "2",
+                    role = "YOU",
+                    body = "MEIO" + "b".repeat(3_000),
+                    createdAt = "x",
+                    timezone = "UTC",
+                ),
+            ),
+            listOf(
+                ChatTurnDto(
+                    id = "3",
+                    role = "YOU",
+                    body = "RECENTE" + "c".repeat(3_000),
+                    createdAt = "x",
+                    timezone = "UTC",
+                ),
+            ),
+        )
+        backend.plannerResponses += """{"calls":[{"tool":"get_chat_history","arguments":{}},""" +
+            """{"tool":"get_chat_history","arguments":{}},{"tool":"get_chat_history","arguments":{}}]}"""
+        backend.speakerChunks = listOf("Resumo recente.")
+        val engine = CoachLivreEngine(backend, gateway, nowMillis = { 0L })
+
+        val events = engine.answer(request()).toList()
+
+        val speakerPrompt = backend.sessions[1].streamPrompts.single()
+        assertThat(speakerPrompt).contains("RECENTE")
+        assertThat(speakerPrompt).doesNotContain("ANTIGO")
+        assertThat(speakerPrompt).contains("truncado")
+        assertThat(events.filterIsInstance<CoachLivreEvent.Done>().single().factsTruncated).isTrue()
+        Unit
+    }
+
+    @Test
+    fun `trace carries tool count and period bucket without raw values`() = runBlocking {
+        val backend = FakeBackend()
+        val gateway = FakeGateway()
+        gateway.chatItems = listOf(
+            ChatTurnDto(id = "act-secreto", role = "YOU", body = "oi", createdAt = "x", timezone = "UTC"),
+            ChatTurnDto(id = "2", role = "COACH", body = "olá", createdAt = "x", timezone = "UTC"),
+        )
+        backend.plannerResponses +=
+            """{"calls":[{"tool":"get_chat_history","arguments":{"from":"2026-12-01","searchText":"termo-secreto"}}]}"""
+        backend.speakerChunks = listOf("Achei dois turnos.")
+        val engine = CoachLivreEngine(backend, gateway, nowMillis = { 0L })
+
+        val events = engine.answer(request()).toList()
+
+        val done = events.filterIsInstance<CoachLivreEvent.Done>().single()
+        assertThat(done.trace).hasSize(1)
+        assertThat(done.trace.single().tool).isEqualTo("get_chat_history")
+        assertThat(done.trace.single().count).isEqualTo(2)
+        assertThat(done.trace.single().periodBucket).isEqualTo("2026-12")
+        val json = CoachTracePolicy.toJson(done.trace)
+        assertThat(json).doesNotContain("termo-secreto", "act-secreto")
+        Unit
+    }
+
+    @Test
+    fun `planner budget drops the oldest recent turns but never the question`() = runBlocking {
+        val backend = FakeBackend()
+        val gateway = FakeGateway()
+        backend.plannerResponses += """{"calls":[]}"""
+        backend.speakerChunks = listOf("Ok.")
+        val messages = (0..7).map { index ->
+            CoachChatMessage(
+                id = "m$index",
+                role = if (index % 2 == 0) CoachChatRole.USER else CoachChatRole.ASSISTANT,
+                body = (if (index == 7) "NOVO-" else "VELHO-$index-") + "x".repeat(500),
+                createdAt = Instant.EPOCH,
+            )
+        }
+        val engine = CoachLivreEngine(backend, gateway, nowMillis = { 0L })
+
+        engine.answer(request(messages = messages)).toList()
+
+        val planner = backend.sessions.first()
+        val plannerSeen = planner.config.initialMessages.joinToString("\n") { it.text } +
+            planner.completePrompts.joinToString("\n")
+        assertThat(plannerSeen).doesNotContain("VELHO-0-")
+        assertThat(plannerSeen).contains("NOVO-")
+        assertThat(planner.completePrompts.single()).contains("Como foi meu sono?")
+        Unit
+    }
+
+    @Test
+    fun `missing model becomes typed error without gateway calls`() = runBlocking {
+        val backend = FakeBackend()
+        backend.unavailable = true
+        val gateway = FakeGateway()
+        val engine = CoachLivreEngine(backend, gateway, nowMillis = { 0L })
+
+        val events = engine.answer(request()).toList()
+
+        assertThat(events).containsExactly(
+            CoachLivreEvent.Preparing,
+            CoachLivreEvent.Error(CoachLivreErrorKind.MODEL_UNAVAILABLE),
+        )
+        assertThat(gateway.executed).isEmpty()
+        assertThat(backend.sessions).isEmpty()
+        Unit
+    }
+
+    @Test
+    fun `speaker inference failure becomes typed error without done`() = runBlocking {
+        val backend = FakeBackend()
+        backend.streamFailure = IllegalStateException("native boom")
+        val gateway = FakeGateway()
+        backend.plannerResponses += """{"calls":[]}"""
+        val engine = CoachLivreEngine(backend, gateway, nowMillis = { 0L })
+
+        val events = engine.answer(request()).toList()
+
+        assertThat(events.last()).isEqualTo(CoachLivreEvent.Error(CoachLivreErrorKind.INFERENCE))
+        assertThat(events.filterIsInstance<CoachLivreEvent.Done>()).isEmpty()
+        Unit
+    }
+
+    @Test
+    fun `oversized fixed context becomes overflow error without opening sessions`() = runBlocking {
+        val backend = FakeBackend()
+        val gateway = FakeGateway()
+        val engine = CoachLivreEngine(backend, gateway, nowMillis = { 0L })
+
+        val events = engine.answer(request(question = "x".repeat(20_000))).toList()
+
+        assertThat(events).containsExactly(
+            CoachLivreEvent.Preparing,
+            CoachLivreEvent.Error(CoachLivreErrorKind.CONTEXT_OVERFLOW),
+        )
+        assertThat(backend.sessions).isEmpty()
+        Unit
+    }
+
+    @Test
+    fun `second concurrent answer is busy while the first runs`() = runBlocking {
+        val backend = FakeBackend()
+        backend.plannerGate = CompletableDeferred()
+        backend.plannerEntered = CompletableDeferred()
+        backend.plannerResponses += """{"calls":[]}"""
+        backend.speakerChunks = listOf("Um.")
+        val gateway = FakeGateway()
+        val engine = CoachLivreEngine(backend, gateway, nowMillis = { 0L })
+
+        val first = async { engine.answer(request()).toList() }
+        backend.plannerEntered!!.await()
+        val second = engine.answer(request()).toList()
+        assertThat(second).containsExactly(CoachLivreEvent.Error(CoachLivreErrorKind.BUSY))
+        backend.plannerGate!!.complete(Unit)
+        val firstEvents = first.await()
+        assertThat(firstEvents.filterIsInstance<CoachLivreEvent.Done>()).hasSize(1)
+        Unit
+    }
+
+    private fun request(question: String = "Como foi meu sono?", messages: List<CoachChatMessage> = emptyList()) =
+        CoachLivreTurnRequest(
+            conversation = CoachChatConversation(id = "c1", timezone = "America/Sao_Paulo", messages = messages),
+            snapshot = CoachContextSnapshot(
+                date = "2026-12-23",
+                timezone = "America/Sao_Paulo",
+                athleteName = "Atleta Teste",
+            ),
+            question = question,
+        )
+
+    private class FakeSession(val config: CoachLivreSessionConfig, private val backend: FakeBackend) :
+        CoachLivreSession {
+        val completePrompts = mutableListOf<String>()
+        val streamPrompts = mutableListOf<String>()
+        var cancelled = false
+        var closed = false
+
+        override suspend fun complete(userPrompt: String): String {
+            completePrompts += userPrompt
+            backend.completeCalls += 1
+            backend.plannerEntered?.complete(Unit)
+            backend.plannerGate?.await()
+            return backend.plannerResponses.removeFirstOrNull() ?: """{"calls":[]}"""
+        }
+
+        override fun stream(userPrompt: String): Flow<String> = flow {
+            streamPrompts += userPrompt
+            backend.streamFailure?.let { throw it }
+            backend.speakerChunks.forEachIndexed { index, chunk ->
+                if (index > 0 && backend.cancelSpeakerAfterFirst && cancelled) {
+                    throw CancellationException("cancelled by fake")
+                }
+                emit(chunk)
+                if (index == 0 && backend.cancelSpeakerAfterFirst) {
+                    backend.onFirstSpeakerChunk?.invoke()
+                }
+            }
+        }
+
+        override fun cancel() {
+            cancelled = true
+        }
+
+        override fun close() {
+            closed = true
+        }
+    }
+
+    private class FakeBackend : CoachLivreBackend {
+        val sessions = mutableListOf<FakeSession>()
+        val plannerResponses = mutableListOf<String>()
+        var speakerChunks: List<String> = listOf("Resposta.")
+        var unavailable = false
+        var streamFailure: Throwable? = null
+        var completeCalls = 0
+        var plannerGate: CompletableDeferred<Unit>? = null
+        var plannerEntered: CompletableDeferred<Unit>? = null
+        var cancelSpeakerAfterFirst = false
+        var onFirstSpeakerChunk: (() -> Unit)? = null
+
+        override val modelId: String = "fake-model"
+        override val backendName: String = "cpu"
+
+        override suspend fun openSession(config: CoachLivreSessionConfig): CoachLivreSession {
+            if (unavailable) throw CoachLivreModelUnavailableException()
+            return FakeSession(config, this).also { sessions += it }
+        }
+
+        override suspend fun warmUp() = Unit
+
+        override fun close() = Unit
+    }
+
+    private class FakeGateway : CoachDataGateway {
+        val executed = mutableListOf<String>()
+        var healthItems: List<DailyHealthDto> = emptyList()
+        var healthMeta = GatewayMeta(count = 0)
+        var chatItems: List<ChatTurnDto> = emptyList()
+        var chatQueue: MutableList<List<ChatTurnDto>> = mutableListOf()
+        var onExecute: (() -> Unit)? = null
+
+        private fun <T> result(tool: String, data: T, meta: GatewayMeta): GatewayResult<T> {
+            executed += tool
+            onExecute?.invoke()
+            return GatewayResult(data, meta)
+        }
+
+        override suspend fun getProfile(query: ProfileQuery): GatewayResult<ProfileDto?> = result(
+            "get_profile",
+            ProfileDto(
+                birthDate = "1990-01-01",
+                sex = "MALE",
+                experience = "INTERMEDIATE",
+                timezone = "America/Sao_Paulo",
+                name = "Atleta Teste",
+            ),
+            GatewayMeta(count = 1),
+        )
+
+        override suspend fun getHealth(query: HealthQuery): GatewayResult<List<DailyHealthDto>> =
+            result("get_health", healthItems, healthMeta)
+
+        override suspend fun getTrainingState(query: TrainingStateQuery): GatewayResult<TrainingStateDto?> =
+            result("get_training_state", null, GatewayMeta(count = 0, available = false))
+
+        override suspend fun getPlan(query: PlanQuery): GatewayResult<PlanResultDto> =
+            result("get_plan", PlanResultDto(), GatewayMeta(count = 0))
+
+        override suspend fun getTrainingHistory(query: TrainingHistoryQuery): GatewayResult<TrainingHistoryDto> =
+            result("get_training_history", TrainingHistoryDto(), GatewayMeta(count = 0))
+
+        override suspend fun getRaces(query: RacesQuery): GatewayResult<List<RaceDto>> =
+            result("get_races", emptyList(), GatewayMeta(count = 0))
+
+        override suspend fun getProgress(query: ProgressQuery): GatewayResult<ProgressDto> =
+            result("get_progress", ProgressDto(), GatewayMeta(count = 0))
+
+        override suspend fun getWeather(query: WeatherQuery): GatewayResult<List<WeatherDto>> =
+            result("get_weather", emptyList(), GatewayMeta(count = 0))
+
+        override suspend fun getKnowledge(query: KnowledgeQuery): GatewayResult<KnowledgeDto> =
+            result("get_knowledge", KnowledgeDto(topic = query.topic), GatewayMeta(count = 0))
+
+        override suspend fun calculate(query: CalculateQuery): GatewayResult<CalculateDto> =
+            result("calculate", CalculateDto(kind = query.kind.name), GatewayMeta(count = 1))
+
+        override suspend fun searchActivities(query: SearchActivitiesQuery): GatewayResult<List<ActivitySummaryDto>> =
+            result("search_activities", emptyList(), GatewayMeta(count = 0))
+
+        override suspend fun getActivity(query: ActivityQuery): GatewayResult<ActivityDetailDto?> =
+            result("get_activity", null, GatewayMeta(count = 0, available = false))
+
+        override suspend fun getActivitySeries(
+            query: ActivitySeriesQuery,
+        ): GatewayResult<List<ActivitySeriesBucketDto>?> =
+            result("get_activity_series", emptyList(), GatewayMeta(count = 0))
+
+        override suspend fun getChatHistory(query: ChatHistoryQuery): GatewayResult<List<ChatTurnDto>> {
+            val items = if (chatQueue.isNotEmpty()) chatQueue.removeAt(0) else chatItems
+            return result("get_chat_history", items, GatewayMeta(count = items.size))
+        }
+
+        override suspend fun getAppState(query: AppStateQuery): GatewayResult<AppStateDto> =
+            result("get_app_state", AppStateDto(date = "2026-12-23", timezone = "UTC"), GatewayMeta(count = 1))
+    }
+}
