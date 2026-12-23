@@ -44,5 +44,18 @@ class CoachMemoryPolicyTest {
             .isEqualTo(createdAt.plus(Duration.ofDays(90)))
         assertThat(CoachMemoryPolicy.turnExpiresAt(createdAt, ChatTurn.Origin.SUMMARY))
             .isEqualTo(createdAt.plus(Duration.ofDays(180)))
+        assertThat(CoachMemoryPolicy.turnExpiresAt(createdAt, ChatTurn.Origin.ANSWER))
+            .isEqualTo(createdAt.plus(Duration.ofDays(90)))
+    }
+
+    @Test
+    fun `livre chat turns never expire by TTL`() {
+        val createdAt = Instant.parse("2026-11-18T12:00:00Z")
+        val sentinel = Instant.ofEpochMilli(CoachMemoryPolicy.NO_EXPIRY_EPOCH_MILLI)
+
+        assertThat(CoachMemoryPolicy.turnExpiresAt(createdAt, ChatTurn.Origin.CHAT)).isEqualTo(sentinel)
+        assertThat(CoachMemoryPolicy.turnExpiresAt(createdAt, ChatTurn.Origin.CHAT_SUMMARY)).isEqualTo(sentinel)
+        assertThat(CoachMemoryPolicy.chatYouExpiresAt()).isEqualTo(sentinel)
+        assertThat(sentinel.toEpochMilli()).isEqualTo(Long.MAX_VALUE)
     }
 }

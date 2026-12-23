@@ -159,6 +159,8 @@ class UserDataRepositoryTest {
         assertThat(turn.getString("inputsHash")).isEqualTo("coach-hash")
         assertThat(turn.getString("title")).isEqualTo("Foco")
         assertThat(turn.getJSONArray("bullets").getString(0)).isEqualTo("Base")
+        assertThat(turn.has("traceJson")).isTrue()
+        assertThat(turn.isNull("traceJson")).isTrue()
         val weather = export.getJSONArray("weatherSnapshots").getJSONObject(0)
         assertThat(weather.getString("locationKey")).isEqualTo("-5.79,-35.21")
         assertThat(weather.getString("validAt")).isEqualTo(clock.instant().toString())
@@ -288,6 +290,41 @@ class UserDataRepositoryTest {
 
         assertThat(deletion.coachTurns).isEqualTo(1)
         assertThat(database.chatTurnDao().getAll()).isEmpty()
+    }
+
+    @Test
+    fun `export includes livre chat turns with traceJson and deleteAllData erases them`(): Unit = runBlocking {
+        database.chatTurnDao().insert(
+            ChatTurnEntity(
+                id = "chat-1",
+                role = "COACH",
+                title = "",
+                body = "Resposta livre sobre ritmo.",
+                bulletsJson = "[]",
+                origin = "CHAT",
+                inputsHash = null,
+                weekStart = null,
+                createdAt = clock.millis(),
+                expiresAt = Long.MAX_VALUE,
+                traceJson = """[{"tool":"get_health","count":3,"period":"2026-11"}]""",
+            ),
+        )
+
+        val exported = JSONObject(userData.exportJson()).getJSONArray("coachTurns").getJSONObject(0)
+
+        assertThat(exported.getString("role")).isEqualTo("COACH")
+        assertThat(exported.getString("origin")).isEqualTo("CHAT")
+        assertThat(exported.getString("body")).isEqualTo("Resposta livre sobre ritmo.")
+        assertThat(exported.getString("traceJson"))
+            .isEqualTo("""[{"tool":"get_health","count":3,"period":"2026-11"}]""")
+        assertThat(exported.getString("expiresAt"))
+            .isEqualTo(Instant.ofEpochMilli(Long.MAX_VALUE).toString())
+
+        val deletion = userData.deleteAllData()
+
+        assertThat(deletion.coachTurns).isEqualTo(1)
+        assertThat(database.chatTurnDao().getAll()).isEmpty()
+        assertThat(JSONObject(userData.exportJson()).getJSONArray("coachTurns").length()).isZero()
     }
 
     @Test

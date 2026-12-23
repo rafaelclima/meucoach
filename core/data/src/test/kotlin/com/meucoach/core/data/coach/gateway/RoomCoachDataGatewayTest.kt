@@ -516,6 +516,35 @@ class RoomCoachDataGatewayTest {
     }
 
     @Test
+    fun `get_chat_history reads a persisted livre chat turn without leaking its trace`(): Unit = runBlocking {
+        database.chatTurnDao().insert(
+            ChatTurnEntity(
+                id = "chat-1",
+                role = "COACH",
+                title = "",
+                body = "Conversa livre sobre a prova.",
+                bulletsJson = "[]",
+                origin = "CHAT",
+                weekStart = null,
+                createdAt = Instant.parse("2026-12-20T16:00:00Z").toEpochMilli(),
+                expiresAt = Long.MAX_VALUE,
+                inputsHash = null,
+                traceJson = """[{"tool":"get_races","count":1,"period":null}]""",
+            ),
+        )
+
+        val history = gateway.getChatHistory(ChatHistoryQuery(searchText = "conversa livre", limit = 20))
+
+        val chat = history.data.single()
+        assertThat(chat.id).isEqualTo("chat-1")
+        assertThat(chat.role).isEqualTo("COACH")
+        assertThat(chat.origin).isEqualTo("CHAT")
+        assertThat(chat.body).isEqualTo("Conversa livre sobre a prova.")
+        assertThat(chat.toString()).doesNotContain("get_races")
+        assertThat(chat.toString()).doesNotContain("traceJson")
+    }
+
+    @Test
     fun `get_app_state summarizes named stores and import aggregates without secrets`(): Unit = runBlocking {
         val withStores = RoomCoachDataGateway(
             database = database,

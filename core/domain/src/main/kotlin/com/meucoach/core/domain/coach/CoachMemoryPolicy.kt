@@ -47,10 +47,18 @@ object CoachMemoryPolicy {
      * Free answers (ADR 0056) are Coach turns with their own hash and live
      * 90 d like explanations.
      */
-    fun turnExpiresAt(createdAt: Instant, origin: ChatTurn.Origin): Instant = createdAt.plus(
-        when (origin) {
-            ChatTurn.Origin.SUMMARY -> summaryTtl
-            ChatTurn.Origin.EXPLAIN, ChatTurn.Origin.REVIEW, ChatTurn.Origin.ANSWER -> messageTtl
-        },
-    )
+    // Sentinel `expiresAt` of the Coach Livre conversation (D-06): Room v34
+    // keeps `expiresAt NOT NULL`, so "stays until the user deletes it" is
+    // `Long.MAX_VALUE` epoch millis — the lazy prune (`expiresAt < now`)
+    // never selects these rows, while legacy TTL rows keep expiring.
+    const val NO_EXPIRY_EPOCH_MILLI: Long = Long.MAX_VALUE
+
+    /** Expiry of a Coach Livre user turn: no TTL (D-06), unlike legacy `YOU` (90 d). */
+    fun chatYouExpiresAt(): Instant = Instant.ofEpochMilli(NO_EXPIRY_EPOCH_MILLI)
+
+    fun turnExpiresAt(createdAt: Instant, origin: ChatTurn.Origin): Instant = when (origin) {
+        ChatTurn.Origin.SUMMARY -> createdAt.plus(summaryTtl)
+        ChatTurn.Origin.EXPLAIN, ChatTurn.Origin.REVIEW, ChatTurn.Origin.ANSWER -> createdAt.plus(messageTtl)
+        ChatTurn.Origin.CHAT, ChatTurn.Origin.CHAT_SUMMARY -> chatYouExpiresAt()
+    }
 }

@@ -219,6 +219,9 @@ private fun ChatTurnEntity.toJson(): JSONObject = JSONObject().apply {
     putNullable("inputsHash", inputsHash)
     putNullable("transport", transport)
     putNullable("model", model)
+    // D-11: the closed trace is exported verbatim (tool+count+bucket only),
+    // never logged; legacy turns export explicit null.
+    putNullable("traceJson", traceJson)
     put("createdAt", Instant.ofEpochMilli(createdAt).toString())
     put("expiresAt", Instant.ofEpochMilli(expiresAt).toString())
 }

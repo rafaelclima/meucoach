@@ -24,6 +24,10 @@ interface ChatTurnDao {
     @Query("DELETE FROM chat_turns WHERE origin = :origin AND inputsHash = :inputsHash")
     suspend fun deleteByOriginAndInputsHash(origin: String, inputsHash: String): Int
 
+    /** Replaces the single current `CHAT_SUMMARY` context row (D-15). */
+    @Query("DELETE FROM chat_turns WHERE origin = :origin")
+    suspend fun deleteByOrigin(origin: String): Int
+
     @Query("DELETE FROM chat_turns WHERE id = :id")
     suspend fun deleteById(id: String): Int
 

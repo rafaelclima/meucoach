@@ -275,6 +275,10 @@ private fun TurnRow(turn: ChatTurn.Coach, zoneId: ZoneId, onDelete: () -> Unit) 
         ChatTurn.Origin.REVIEW -> "Revisão da semana · ${HISTORY_DATE.format(date)}"
 
         ChatTurn.Origin.ANSWER -> "Resposta do Coach · ${HISTORY_DATE.format(date)}"
+
+        ChatTurn.Origin.CHAT -> "Conversa · ${HISTORY_DATE.format(date)}"
+
+        ChatTurn.Origin.CHAT_SUMMARY -> "Resumo da conversa · ${HISTORY_DATE.format(date)}"
     }
     HistoryRow(
         tag = "coach-history-turn-${turn.id}",

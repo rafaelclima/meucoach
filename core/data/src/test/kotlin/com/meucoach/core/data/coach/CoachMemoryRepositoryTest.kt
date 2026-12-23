@@ -8,6 +8,7 @@ import com.meucoach.core.data.db.entity.ChatTurnEntity
 import com.meucoach.core.domain.coach.ChatTurn
 import com.meucoach.core.domain.coach.CoachMessageKind
 import com.meucoach.core.domain.coach.CoachProvenance
+import com.meucoach.core.domain.coach.chat.CoachTraceEntry
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.assertj.core.api.Assertions.assertThat
@@ -257,6 +258,109 @@ class CoachMemoryRepositoryTest {
         assertThat(memory.deleteTurn(id)).isTrue()
 
         assertThat(database.chatTurnDao().getAll()).isEmpty()
+    }
+
+    @Test
+    fun `records a livre coach turn with the closed D-11 trace and no-expiry sentinel`(): Unit = runBlocking {
+        val provenance = CoachProvenance(CoachProvenance.TRANSPORT_LOCAL, "gemma4-e2b-it")
+        val trace = listOf(
+            CoachTraceEntry("get_health", count = 3, periodBucket = "2026-11"),
+            CoachTraceEntry("get_profile", count = 1, periodBucket = null),
+        )
+
+        assertThat(memory.recordChatCoachTurn("  resposta livre  ", trace, provenance)).isTrue()
+        assertThat(memory.recordChatCoachTurn("   ", trace)).isFalse()
+
+        val row = database.chatTurnDao().getAll().single()
+        assertThat(row.role).isEqualTo("COACH")
+        assertThat(row.origin).isEqualTo("CHAT")
+        assertThat(row.title).isEmpty()
+        assertThat(row.body).isEqualTo("resposta livre")
+        assertThat(row.weekStart).isNull()
+        assertThat(row.inputsHash).isNull()
+        assertThat(row.expiresAt).isEqualTo(Long.MAX_VALUE)
+        assertThat(row.traceJson).isEqualTo(
+            "[{\"tool\":\"get_health\",\"count\":3,\"period\":\"2026-11\"}," +
+                "{\"tool\":\"get_profile\",\"count\":1,\"period\":null}]",
+        )
+
+        val turn = memory.observeTurns().first().single() as ChatTurn.Coach
+        assertThat(turn.origin).isEqualTo(ChatTurn.Origin.CHAT)
+        assertThat(turn.title).isEmpty()
+        assertThat(turn.traceJson).isEqualTo(row.traceJson)
+        assertThat(turn.provenance).isEqualTo(provenance)
+    }
+
+    @Test
+    fun `chat turns are never pruned nor hash-deduped while legacy turns keep expiring`(): Unit = runBlocking {
+        assertThat(memory.recordChatCoachTurn("um", emptyList())).isTrue()
+        clock.instant = now.plusSeconds(60)
+        assertThat(memory.recordChatCoachTurn("dois", emptyList())).isTrue()
+        database.chatTurnDao().insert(
+            turn("t-expired", "EXPLAIN", now.minus(Duration.ofDays(120))),
+        )
+
+        val pruned = memory.pruneExpired()
+
+        assertThat(pruned.turns).isEqualTo(1)
+        val rows = database.chatTurnDao().getAll()
+        assertThat(rows.map { it.body }).containsExactlyInAnyOrder("um", "dois")
+        assertThat(rows.map { it.origin }).containsExactlyInAnyOrder("CHAT", "CHAT")
+    }
+
+    @Test
+    fun `records a livre you turn uncapped with no expiry and maps it back`(): Unit = runBlocking {
+        val body = "x".repeat(600)
+
+        assertThat(memory.recordChatYouTurn("   ")).isFalse()
+        assertThat(memory.recordChatYouTurn("  $body  ")).isTrue()
+
+        val row = database.chatTurnDao().getAll().single()
+        assertThat(row.role).isEqualTo("YOU")
+        assertThat(row.origin).isNull()
+        assertThat(row.inputsHash).isNull()
+        assertThat(row.traceJson).isNull()
+        assertThat(row.body).hasSize(600)
+        assertThat(row.expiresAt).isEqualTo(Long.MAX_VALUE)
+
+        val you = memory.observeTurns().first().single() as ChatTurn.You
+        assertThat(you.body).hasSize(600)
+    }
+
+    @Test
+    fun `chat summary replaces the previous one and never collides with weekly summaries`(): Unit = runBlocking {
+        assertThat(memory.recordChatSummary(" contexto um ")).isTrue()
+        memory.recordSummary(LocalDate.of(2026, 11, 2), "review-1", "Semana", "3 de 4", emptyList())
+        clock.instant = now.plusSeconds(60)
+        assertThat(memory.recordChatSummary("contexto dois")).isTrue()
+        assertThat(memory.recordChatSummary("   ")).isFalse()
+
+        val rows = database.chatTurnDao().getAll()
+        assertThat(rows.map { it.origin }).containsExactlyInAnyOrder("CHAT_SUMMARY", "SUMMARY")
+        val summary = rows.single { it.origin == "CHAT_SUMMARY" }
+        assertThat(summary.body).isEqualTo("contexto dois")
+        assertThat(summary.weekStart).isNull()
+        assertThat(summary.inputsHash).isNull()
+        assertThat(summary.expiresAt).isEqualTo(Long.MAX_VALUE)
+
+        val turns = memory.observeTurns().first().filterIsInstance<ChatTurn.Coach>()
+        assertThat(turns.map { it.origin }).containsExactlyInAnyOrder(
+            ChatTurn.Origin.CHAT_SUMMARY,
+            ChatTurn.Origin.SUMMARY,
+        )
+    }
+
+    @Test
+    fun `known chat origins map back while a truly unknown origin stays hidden`(): Unit = runBlocking {
+        database.chatTurnDao().insert(turn("t-future", "FUTURE_ORIGIN", now))
+        database.chatTurnDao().insert(
+            turn("t-chat", "CHAT", now.minusSeconds(10), title = "", inputsHash = null),
+        )
+
+        val turns = memory.observeTurns().first()
+
+        assertThat(turns.map { it.id }).containsExactly("t-chat")
+        assertThat((turns.single() as ChatTurn.Coach).origin).isEqualTo(ChatTurn.Origin.CHAT)
     }
 
     private fun turn(

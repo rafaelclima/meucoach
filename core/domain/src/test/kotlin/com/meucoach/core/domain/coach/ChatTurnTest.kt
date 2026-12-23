@@ -242,6 +242,20 @@ class ChatTurnTest {
         assertThat(recent.map { it.id }).doesNotContain("you-old")
     }
 
+    @Test
+    fun `turnos CHAT e CHAT_SUMMARY nunca sao escondidos pelo arquivo`() {
+        val chat = turn("chat-1", ChatTurn.Origin.CHAT, null, now)
+        val summary = turn("chat-summary-1", ChatTurn.Origin.CHAT_SUMMARY, null, now.minusSeconds(60))
+
+        val visible = ChatTurns.visibleTurns(
+            turns = listOf(summary, chat),
+            currentExplainHash = "explain-current",
+            currentReviewWeek = java.time.LocalDate.of(2026, 11, 16),
+        )
+
+        assertThat(visible.map { it.id }).containsExactly("chat-1", "chat-summary-1")
+    }
+
     private fun turn(
         id: String,
         origin: ChatTurn.Origin,

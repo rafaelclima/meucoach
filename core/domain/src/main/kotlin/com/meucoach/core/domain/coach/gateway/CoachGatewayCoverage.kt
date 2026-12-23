@@ -397,6 +397,8 @@ object CoachGatewayCoverage {
                 "inputsHash" to denied,
                 "transport" to exposed,
                 "model" to exposed,
+                // D-11 trace of a CHAT answer: DB/export only, never a tool result.
+                "traceJson" to denied,
             ),
         ),
     ).associateBy { it.table }

@@ -5,9 +5,9 @@ import java.time.Instant
 /**
  * Pure conversation types of the Coach Livre (ADR 0097 §2.4/§2.5, CL-03).
  *
- * These are contract shapes only: persistence (Room v34, `traceJson`,
- * `CHAT`/`CHAT_SUMMARY` origins) is CL-04. A summary message is conversation
- * context, never a fact (D-15); absence is `null`, never zero.
+ * Persistence of these turns is Room v34 (`traceJson`, `CHAT`/`CHAT_SUMMARY`
+ * origins, CL-04b). A summary message is conversation context, never a fact
+ * (D-15); absence is `null`, never zero.
  */
 enum class CoachChatRole {
     USER,

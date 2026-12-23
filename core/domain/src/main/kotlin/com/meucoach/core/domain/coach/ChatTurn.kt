@@ -33,6 +33,12 @@ sealed interface ChatTurn {
         val inputsHash: String? = null,
         /** Transport/model that produced the validated turn; null on legacy rows. */
         val provenance: CoachProvenance? = null,
+        /**
+         * Closed D-11 trace JSON (`CoachTracePolicy.toJson`) of a Coach Livre
+         * `CHAT` answer; `null` on legacy turns, which predate Room v34.
+         * Never a gateway DTO field: the trace lives only in DB/export.
+         */
+        val traceJson: String? = null,
     ) : ChatTurn
 
     /**
@@ -44,7 +50,14 @@ sealed interface ChatTurn {
      */
     data class You(override val id: String, val body: String, override val createdAt: Instant) : ChatTurn
 
-    enum class Origin { EXPLAIN, REVIEW, SUMMARY, ANSWER }
+    /**
+     * `CHAT`/`CHAT_SUMMARY` are the Coach Livre origins (Room v34, ADR 0097):
+     * free-conversation answers and the single conversation-context summary
+     * (context only, never a fact — D-15). Both are written with
+     * `weekStart = null` and `inputsHash = null`, so they never take part in
+     * the legacy unique indexes `(origin, weekStart)`/`(origin, inputsHash)`.
+     */
+    enum class Origin { EXPLAIN, REVIEW, SUMMARY, ANSWER, CHAT, CHAT_SUMMARY }
 }
 
 /**
@@ -117,6 +130,10 @@ object ChatTurns {
 
     private fun ChatTurn.dateInZone(zone: ZoneId): LocalDate = createdAt.atZone(zone).toLocalDate()
 
+    // Legacy feed scope only: `CHAT` joins the conversational thread in the
+    // Coach Livre UI (CL-05); until then the deterministic feed/prompt keep
+    // reading `ANSWER` turns, while `CHAT` stays reachable via the archive
+    // (`visibleTurns`/`groupByDay`) and `get_chat_history`.
     private fun ChatTurn.isConversational(): Boolean = when (this) {
         is ChatTurn.You -> true
         is ChatTurn.Coach -> origin == ChatTurn.Origin.ANSWER
@@ -140,5 +157,10 @@ object ChatTurns {
             currentReviewWeek != null && turn.weekStart == currentReviewWeek
 
         ChatTurn.Origin.ANSWER -> false
+
+        // Coach Livre turns are the continuous conversation itself: never
+        // hidden by the legacy "already on screen" rules. The summary is
+        // context (D-15), shown in the archive like a legacy SUMMARY.
+        ChatTurn.Origin.CHAT, ChatTurn.Origin.CHAT_SUMMARY -> false
     }
 }

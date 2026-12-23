@@ -9,6 +9,8 @@ import com.meucoach.core.domain.coach.CoachMemoryPolicy
 import com.meucoach.core.domain.coach.CoachMessageKind
 import com.meucoach.core.domain.coach.CoachProvenance
 import com.meucoach.core.domain.coach.FreeInputParser
+import com.meucoach.core.domain.coach.chat.CoachTraceEntry
+import com.meucoach.core.domain.coach.chat.CoachTracePolicy
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import org.json.JSONArray
@@ -134,6 +136,107 @@ class CoachMemoryRepository(
         }
     }
 
+    /**
+     * Stores one Coach Livre user turn (Room v34, ADR 0097 §2.4/D-06).
+     *
+     * Unlike legacy [recordYouTurn] there is no parser cap: free text is
+     * stored trimmed and uncapped, carries the no-expiry sentinel, and is a
+     * `YOU` row with `origin = null`/`inputsHash = null`/`traceJson = null`
+     * exactly like a legacy row apart from the sentinel — the lazy prune
+     * therefore never deletes it, only explicit clear/delete does.
+     */
+    suspend fun recordChatYouTurn(body: String): Boolean = database.withTransaction {
+        val clean = body.trim()
+        if (clean.isEmpty()) {
+            false
+        } else {
+            val now = clock.millis()
+            database.chatTurnDao().deleteOlderThan(now)
+            val inserted = database.chatTurnDao().insert(
+                ChatTurnEntity(
+                    id = "chat-you-${idGenerator()}",
+                    role = TURN_ROLE_YOU,
+                    title = "",
+                    body = clean,
+                    bulletsJson = "[]",
+                    origin = null,
+                    weekStart = null,
+                    createdAt = now,
+                    expiresAt = CoachMemoryPolicy.chatYouExpiresAt().toEpochMilli(),
+                    inputsHash = null,
+                ),
+            )
+            inserted != -1L
+        }
+    }
+
+    /**
+     * Stores one Coach Livre answer with its closed D-11 trace (Room v34).
+     *
+     * `traceJson` is serialized here from the typed [CoachTraceEntry] list
+     * (`CoachTracePolicy.toJson`) so raw values/search text cannot enter by
+     * construction. The row has no title/bullets and `inputsHash = null`
+     * (D-15: conversation temperature means no hash dedup, so repeated
+     * answers on the same day coexist); the write-time prune only removes
+     * expired legacy rows, never this sentinel row.
+     */
+    suspend fun recordChatCoachTurn(
+        body: String,
+        trace: List<CoachTraceEntry>,
+        provenance: CoachProvenance? = null,
+    ): Boolean = database.withTransaction {
+        val clean = body.trim()
+        if (clean.isEmpty()) {
+            false
+        } else {
+            val now = clock.millis()
+            database.chatTurnDao().deleteOlderThan(now)
+            val inserted = database.chatTurnDao().insert(
+                turnEntity(
+                    id = "chat-${idGenerator()}",
+                    origin = ChatTurn.Origin.CHAT.name,
+                    inputsHash = null,
+                    title = "",
+                    body = clean,
+                    bullets = emptyList(),
+                    now = now,
+                    provenance = provenance,
+                    traceJson = CoachTracePolicy.toJson(trace),
+                ),
+            )
+            inserted != -1L
+        }
+    }
+
+    /**
+     * Stores the single current `CHAT_SUMMARY` context row, replacing any
+     * previous one (D-15: context, never a fact). Like `CHAT` it never
+     * expires by TTL and carries no hash/week, so it cannot collide with
+     * legacy weekly summaries.
+     */
+    suspend fun recordChatSummary(body: String): Boolean = database.withTransaction {
+        val clean = body.trim()
+        if (clean.isEmpty()) {
+            false
+        } else {
+            val now = clock.millis()
+            database.chatTurnDao().deleteOlderThan(now)
+            database.chatTurnDao().deleteByOrigin(ChatTurn.Origin.CHAT_SUMMARY.name)
+            val inserted = database.chatTurnDao().insert(
+                turnEntity(
+                    id = "chat-summary-${idGenerator()}",
+                    origin = ChatTurn.Origin.CHAT_SUMMARY.name,
+                    inputsHash = null,
+                    title = "",
+                    body = clean,
+                    bullets = emptyList(),
+                    now = now,
+                ),
+            )
+            inserted != -1L
+        }
+    }
+
     /** Revoking the opt-in erases the whole Coach memory; training data is untouched. */
     suspend fun clearAll() {
         database.withTransaction {
@@ -173,9 +276,16 @@ class CoachMemoryRepository(
     }
 
     private fun ChatTurnEntity.coachTurn(): ChatTurn.Coach? {
-        if (title.isBlank() || body.isBlank() || body.isLegacyJsonObject()) return null
+        // `CHAT`/`CHAT_SUMMARY` (v34) are known origins since CL-04b and are
+        // mapped like the legacy ones — never dropped as "unknown". A truly
+        // unknown origin string is a corrupted/future row and stays filtered
+        // with the other corruption rules below (blank body, legacy payload),
+        // so one bad row never breaks reading the whole archive.
         val turnOrigin = origin?.let { ChatTurn.Origin.entries.firstOrNull { entry -> entry.name == it } }
             ?: return null
+        if (body.isBlank()) return null
+        val livre = turnOrigin == ChatTurn.Origin.CHAT || turnOrigin == ChatTurn.Origin.CHAT_SUMMARY
+        if (!livre && (title.isBlank() || body.isLegacyJsonObject())) return null
         return ChatTurn.Coach(
             id = id,
             title = title,
@@ -186,19 +296,21 @@ class CoachMemoryRepository(
             weekStart = weekStart?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
             inputsHash = inputsHash,
             provenance = transport?.let { CoachProvenance(it, model) },
+            traceJson = traceJson,
         )
     }
 
     private fun turnEntity(
         id: String,
         origin: String,
-        inputsHash: String,
+        inputsHash: String?,
         title: String,
         body: String,
         bullets: List<String>,
         now: Long,
         weekStart: String? = null,
         provenance: CoachProvenance? = null,
+        traceJson: String? = null,
     ): ChatTurnEntity {
         val createdAt = Instant.ofEpochMilli(now)
         val turnOrigin = ChatTurn.Origin.valueOf(origin)
@@ -215,6 +327,7 @@ class CoachMemoryRepository(
             inputsHash = inputsHash,
             transport = provenance?.transport,
             model = provenance?.model,
+            traceJson = traceJson,
         )
     }
 

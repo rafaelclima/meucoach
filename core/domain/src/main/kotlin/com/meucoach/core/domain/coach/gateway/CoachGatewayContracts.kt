@@ -734,9 +734,10 @@ data class ActivitySeriesBucketDto(
 )
 
 /**
- * One existing conversation turn for `get_chat_history` (CL-02b). Only turns
- * already persisted today are read; `traceJson` (v34) is CL-04 and is never
- * invented here. `expiresAt`/`inputsHash` never appear.
+ * One existing conversation turn for `get_chat_history` (CL-02b; Coach Livre
+ * `CHAT`/`CHAT_SUMMARY` turns since Room v34/CL-04b). Only turns already
+ * persisted are read; `traceJson` stays in DB/export only (D-11) and is
+ * never invented or exposed here. `expiresAt`/`inputsHash` never appear.
  */
 data class ChatTurnDto(
     val id: String,
