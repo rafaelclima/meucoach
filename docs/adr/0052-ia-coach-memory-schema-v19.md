@@ -1,6 +1,8 @@
 # ADR 0052 — Memória local do IA Coach (schema v19, TTL e revogação)
 
 **Status:** Aceito e implementado em 2026-11-18 (IA Coach F3/Room v19).
+**Emendado por:** ADR 0097 (23/12/2026) — retenção D-06: conversa nova local até apagar com opt-in
+explícito; legado mantém TTL 90/180; `traceJson` mínimo.
 **Data:** 2026-11-18
 **Escopo:** `core/data/db/entity/Coach*`, `CoachMemoryRepository`,
 `MeuCoachDatabase.MIGRATION_18_19`, `CoachViewModel`, `UserDataRepository`,

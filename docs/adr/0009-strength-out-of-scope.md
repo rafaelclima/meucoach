@@ -1,6 +1,7 @@
 # ADR-0009 — Musculação fora do escopo
 
 **Status:** Aceito · **Data:** 27/10/2026
+**Emendado parcialmente por:** ADR 0097 (23/12/2026) — o Coach Livre pode conversar de forma educativa e genérica sobre força ligada à corrida; o app continua sem prescrever, avaliar ou rastrear rotina de musculação.
 
 ## Contexto
 

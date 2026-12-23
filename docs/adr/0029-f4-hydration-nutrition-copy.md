@@ -1,6 +1,7 @@
 # ADR 0029 — F4: conteúdo educativo de hidratação e alimentação (gate de fontes e copy)
 
 **Status:** Aceito em 2026-11-10 (C3-G2; aprovação do usuário 0) e implementado na UI na mesma data: seções de hidratação/alimentação no sheet de briefing (`SessionBriefingSheet`), copy estática em `BriefingFuelContent`, testes de regressão de copy e goldens regravados. O ramo de prova continua sem F4 (FR-404).
+**Emendado parcialmente por:** ADR 0097 (23/12/2026) — o Coach Livre pode dar educação genérica sobre hidratação/nutrição relacionada à corrida, sem números/prescrição personalizada; o briefing mantém a copy estática do ADR 0029.
 **Data:** 2026-11-10
 **Escopo:** F4 do `PRD_ADAPTACAO_E_BRIEFING_v0.2.md` (§4.4, FR-401…FR-404, D-1)
 **Relacionados:** ADR 0004 (motor determinístico), ADR 0023 (prescrição diária), `R-SAFE-03` (`SPORTS_SCIENCE.md`), `PRODUCT.md` §4

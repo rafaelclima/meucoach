@@ -4,6 +4,7 @@
 **Emendado parcialmente por:** ADR 0078 (04/12/2026) — o dossiê fixo evolui
 para pacotes de fatos read-only e o validador passa a usar `factsUsed`, com
 pace/FC verificados; a conversa aberta e a autoridade do motor continuam.
+**Substituído no novo fluxo por:** ADR 0097 (23/12/2026) — conversa local livre com ferramentas read-only, sem dossiê fixo nem validador por allow-list; a autoridade do motor permanece.
 **Data:** 2026-11-24
 **Escopo:** `core:domain/coach` (parser + validador + `CoachOpenAnswer`),
 `CoachViewModel`, `HttpCoachApi`, consentimento local, prompts do proxy.

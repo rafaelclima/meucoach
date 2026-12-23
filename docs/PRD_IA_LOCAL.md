@@ -1,13 +1,16 @@
 # PRD — IA Local no Aparelho (Coach offline)
 
-**Versão:** 0.7 · **Data:** 09/12/2026 · **Status:** **L0 executado — Nano indisponível no S24U; LiteRT é o caminho.** L1, L3, L4 e L4.1 implementados
+**Versão:** 0.8 · **Data:** 23/12/2026 · **Status:** **L0 executado — Nano indisponível no S24U; LiteRT é o caminho.** L1, L3, L4 e L4.1 implementados
 (roteamento/capability, LiteRT-LM, download + tela + Room v27, `core:coach-contract`, análise
 estruturada, projeção plana e eval 30+30/20 no S24U). O estruturado puro (ANALYSIS+APPLY)
 fechou **20/20, 0 número inventado**. O L5 parcial entregou escolha de modelo, “Dados e
 serviços”, badge de procedência e privacidade; acessibilidade segue adiada por decisão do
 usuário 0. **L5.1 (10/12/2026):** a flag virou default on — modelo instalado +
 switch → local primeiro; sem modelo → proxy/determinístico. `-PcoachLocalRouting=false`
-fica como kill switch e o token continua opcional para o fallback de nuvem.
+fica como kill switch e o token continua opcional para o fallback de nuvem. **ADR 0097 aceito
+em 23/12/2026** — o local vira o único motor de IA do novo Coach (Coach Livre), com
+ferramentas read-only, default capaz condicionado ao CL-01 e retirada do proxy após soak;
+implementação pendente (ver §22).
 **Auditoria:** `docs/archive/AUDITORIA_IA_LOCAL.md` — ledger de alegações (M/P/S/I), tensões,
 experimentos de falsificação e critérios de veredito.
 **Escopo:** `core:model`, `core:domain`, `core:data`, `core:coach-contract`, `app/coach`,
@@ -932,3 +935,34 @@ Consultas feitas e fontes efetivamente abertas (para o auditor refazer o caminho
 
 O PRD não autoriza dependência nova, módulo novo, migração ou mudança de
 contrato sem ADR.
+
+## 22. Emenda ADR 0097 — Coach Livre local-first (aceito em 23/12/2026; implementação pendente)
+
+O [ADR 0097](adr/0097-coach-livre-local-first-tools-open-chat.md) e o
+[plano de reformulação](PLANO_REFORMULACAO_COACH_LIVRE_2026-12-23.md) substituem o papel do
+modo local descrito acima no novo fluxo do Coach:
+
+- **Único motor de IA do Coach:** o modelo local responde toda a conversa, com ferramentas
+  read-only tipadas sobre todos os dados locais (15 ferramentas, paginação/tetos e denylist:
+  sem GPS/lat-lon, serial FIT/`deviceName`/arquivo bruto, foto/path, peso como base de
+  cálculo, lixeira, stores internos). Sem proxy/DeepSeek nem fallback de nuvem; sem rede no
+  fluxo do Coach. Sem modelo instalado/falha, fica o determinístico + instalar modelo.
+- **Default e requisitos:** default capaz condicionado ao spike CL-01 (Gemma 4 E2B ou
+  candidato melhor com artefato/SHA/licença fechados; 1B só modo leve explícito); requisito
+  mínimo de aparelho e texto de indisponibilidade declarados (tiers OFF/SMALL podem ficar
+  sem chat de IA). O spike mede as 15 descrições reais, tool calling, matriz
+  `enableResponseFormat`×tools×GPU/CPU, stateless×persistente, streaming, contagem de tokens
+  pré-envio, latência/RAM/térmico/offline, com gates pré-registrados e consequência escrita.
+- **Privacidade/consentimento:** local-only dispensa consentimento v4 de nuvem (ativação
+  local + licença do modelo); retenção local até apagar com opt-in explícito (D-06; legado
+  mantém TTL 90/180); logs sem payload; `traceJson` mínimo (ferramenta + contagem + bucket
+  de período); export/delete/reset completos.
+- **Contrato/arquitetura:** `core:coach-contract` mantém prompt novo + descrições/versão
+  (sem proxy compilando após a saída); persistência Room v34 aditiva (`traceJson`, origins
+  `CHAT`/`CHAT_SUMMARY`), turnos `CHAT` com `inputsHash = NULL` e sem dedup por hash;
+  retenção/privacy em D-06/D-11/D-15.
+- **Roteiro:** CL-00 (docs, concluído), CL-01 (spike on-device), CL-02a/b (gateway),
+  CL-03 (contrato puro), CL-04a/b (engine + persistência), CL-05 (VM + fluxos), CL-06 (UI
+  chat-first), CL-07 (limpeza do legado/proxy/token após soak) e CL-09 (eval final). O
+  restante deste PRD permanece como registro histórico do modo local legado; onde conflitar
+  com o ADR 0097, prevalece o ADR na fatia correspondente.

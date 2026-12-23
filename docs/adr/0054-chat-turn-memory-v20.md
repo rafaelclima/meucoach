@@ -1,6 +1,8 @@
 # ADR 0054 — Timeline única do Coach (`chat_turns`, Room v20)
 
 **Status:** Aceito e implementado em 21/11/2026 (fatias 1–4: domínio, v20, repository, histórico).
+**Emendado por:** ADR 0097 (23/12/2026) — novos origins `CHAT`/`CHAT_SUMMARY`, `traceJson`, migração
+aditiva v34 e export novo; turnos legados preservados.
 **Data:** 2026-11-21
 **Escopo:** `core/domain/coach/ChatTurn.kt`, futuro `chat_turns` (v20),
 `CoachMemoryRepository`, `CoachViewModel`, `UserDataRepository`, `MigrationTest`.

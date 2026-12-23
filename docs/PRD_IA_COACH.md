@@ -1,6 +1,6 @@
 # PRD — IA Coach de Corrida (MVP)
 
-**Versão:** 0.5 · **Data:** 04/12/2026 · **Status:** MVP + conversa aberta + Coach v4 + Fase 2 (thread do dia, histórico por dia, contexto com consentimento v3, parser SMALL_TALK/ACK) + DeepSeek live no proxy (eval pendente) + ADR 0074 + **ADR 0078 (leitura ampliada, consentimento v4; F1a de domínio implementada)**
+**Versão:** 0.6 · **Data:** 23/12/2026 · **Status:** MVP + conversa aberta + Coach v4 + Fase 2 (thread do dia, histórico por dia, contexto com consentimento v3, parser SMALL_TALK/ACK) + DeepSeek live no proxy (eval pendente) + ADR 0074 + **ADR 0078 (leitura ampliada, consentimento v4; F1a de domínio implementada)**. **ADR 0097 aceito em 23/12/2026** (Coach Livre local-first com ferramentas read-only e conversa aberta) — substitui o contrato do novo fluxo; implementação pendente a partir de CL-01 (ver §12).
 **Visão base:** `docs/archive/VISAO_PRODUTO_IA_COACH_CORRIDA.md` · **Fonte verdade:** código + `SPORTS_SCIENCE.md`
 **MVP decidido:** 3.1 explicar semana + 3.2 revisão semana anterior + 3.3 replanejar imprevisto
 
@@ -193,3 +193,43 @@ treino, carga, pace e plano.
   automática) em 04–05/12/2026; F1d (eval 29/30 válidos + 1 fallback seguro,
   validação no S24 e `dayOffset` de hoje/ontem) em 05/12/2026. Próxima fatia:
   F2 (Como aplicar o treino). Plano em `docs/archive/PLANO_COACH_LEITURA_AMPLIADA.md`.
+
+## 12. Emenda ADR 0097 — Coach Livre local-first (aceito em 23/12/2026; implementação pendente)
+
+O [ADR 0097](adr/0097-coach-livre-local-first-tools-open-chat.md) substitui o contrato
+descrito acima para o novo fluxo do Coach. Até a migração das fatias CL-01..CL-09, o
+runtime atual (proxy/consentimento v4/validador) permanece como legado atrás de
+`COACH_LOCAL_ROUTING`. Decisões aceitas pelo usuário 0 (D-01..D-15):
+
+- **Local-only:** o modelo local é o único motor de IA do Coach; sem proxy/DeepSeek,
+  sem token no APK após soak, sem rede no fluxo; fallback é determinístico + instalar modelo.
+- **Acesso total read-only:** `CoachDataGateway` tipado com ferramentas para perfil,
+  atividades/laps/séries agregadas, saúde/check-ins, carga/prontidão/zonas, plano/prescrições/
+  execuções/revisões, provas, progresso, clima, histórico, conhecimento e cálculos; paginação,
+  tetos, denylist (GPS/lat-lon, serial FIT, arquivo bruto, foto/path, peso como base de cálculo,
+  lixeira, stores internos) e cobertura testada de tabelas/stores/colunas.
+- **Conversa livre:** texto natural em streaming, sem JSON obrigatório, sem limite de 3×160,
+  sem parser-porteira nem validador semântico de tópico/número/léxico; conversa contínua
+  persistida em `chat_turns` (`CHAT`/`CHAT_SUMMARY`, `traceJson`, Room v34 aditiva), com
+  retenção local até apagar mediante opt-in explícito (legado mantém TTL 90/180).
+- **Grounding em camadas (D-03):** conhecimento geral e contas livres; números **pessoais**
+  só de resultados de ferramentas na mesma conversa, rastreados em “Dados usados”; divergência
+  é reparada/suprimida, nunca exibida em silêncio nem vira fallback genérico.
+- **Escopo (D-01/D-02):** pode conversar sobre corrida/esteira/treino/pace/provas e educação
+  genérica de força/mobilidade/nutrição/hidratação/dor/lesão/recuperação; sem diagnóstico,
+  tratamento, liberação médica ou prescrição personalizada; dor/sintomas seguem `R-SAFE-01`/
+  `R-START-02`. Pode argumentar/propor ajuste citando regra/evidência/confiança quando
+  derivado de regra, mas não substitui o motor nem passa por gate de segurança.
+- **Escrita:** nenhuma; ajustes reais pelo fluxo existente com confirmação/diff/undo.
+- **Privacidade/consentimento:** sem consentimento v4 de nuvem no caminho local (ativar Coach
+  + licença do modelo); logs sem payload; export/delete/reset com `traceJson`; remoção do
+  proxy/token após soak.
+- **Modelo/contexto/UI:** default capaz condicionado ao spike CL-01 (E2B ou melhor; 1B só
+  modo leve explícito), requisito mínimo de aparelho declarado; ferramentas/streaming/contexto
+  4k medidos no CL-01; UI chat-first com streaming, “Dados usados”, anexos determinísticos e
+  acessibilidade completa.
+
+Rollout revisado: CL-00 (documentação, concluído), CL-01 (spike debug-only), CL-02a/b (gateway),
+CL-03 (contrato puro), CL-04a/b (engine + persistência), CL-05 (VM + fluxos), CL-06 (UI),
+CL-07 (limpeza do legado) e CL-09 (eval final on-device), conforme §7 do plano
+[PLANO_REFORMULACAO_COACH_LIVRE_2026-12-23.md](PLANO_REFORMULACAO_COACH_LIVRE_2026-12-23.md).

@@ -4,6 +4,8 @@
 **Emendado parcialmente por:** ADR 0078 (04/12/2026) — o proxy continua
 stateless, mas o Coach pode enviar pacotes de fatos read-only e a resposta
 declara `factsUsed`; a chave e a cadeia de modelos não mudam.
+**Retirado do novo Coach por:** ADR 0097 (23/12/2026) — o Coach Livre é local-only e não usa
+proxy/token; a remoção do APK ocorre após soak (CL-08).
 **Data:** 2026-11-18
 **Escopo:** `infra/coach-proxy/`, `core/data/coach/CoachApi`, `AppModule`,
 `CoachConsentStore`, `CoachViewModel`, `docs/PRD_IA_COACH.md`.

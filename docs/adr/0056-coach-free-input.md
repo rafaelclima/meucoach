@@ -1,6 +1,9 @@
 # ADR 0056 — Input livre digitado na aba Coach (parser, validador, retenção)
 
 **Status:** Proposto em 21/11/2026 (sessão só desenho, sem código).
+**Substituído no novo fluxo por:** ADR 0097 (23/12/2026) — parser determinístico deixa de ser
+porteira, validação por allow-list e memória por turno/TTL legado são substituídos por conversa
+local com ferramentas read-only e retenção D-06; legado permanece até CL-08.
 **Data:** 2026-11-21
 **Escopo:** `core:domain/coach` (parser + validador), futuro `chat_turns` v22
 (`role YOU`), `CoachMemoryRepository`, `CoachViewModel`, proxy (`free-answer`),

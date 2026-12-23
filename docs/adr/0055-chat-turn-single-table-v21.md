@@ -1,6 +1,8 @@
 # ADR 0055 — Coach em tabela única (`chat_turns`, Room v21)
 
 **Status:** Aceito e implementado em 21/11/2026 (v21: escrita só em `chat_turns`).
+**Emendado por:** ADR 0097 (23/12/2026) — tabela única permanece, com origins `CHAT`/`CHAT_SUMMARY`
+e `traceJson` (v34 aditiva), nova retenção D-06 e export/delete/reset atualizados.
 **Data:** 2026-11-21
 **Escopo:** `ChatTurn`/`ChatTurns`, `ChatTurnEntity`, `CoachMemoryRepository`,
 `CoachViewModel` (histórico), `UserDataRepository`, `DataManagementViewModel`,

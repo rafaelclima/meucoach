@@ -23,6 +23,12 @@
             android:name="com.meucoach.app.coach.probe.LiteRtEvalActivity"
             android:exported="true"
             android:screenOrientation="portrait" />
+        <!-- CL-01 — spike Coach Livre: tool calling/modelo/contexto no aparelho (debug only).
+             Abrir via adb shell am start com extras run=true, arms=A,C e runId. -->
+        <activity
+            android:name="com.meucoach.app.coach.probe.LiteRtCl01SpikeActivity"
+            android:exported="true"
+            android:screenOrientation="portrait" />
     </application>
 
 </manifest>

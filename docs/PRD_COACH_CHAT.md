@@ -1,6 +1,6 @@
 # PRD — Coach como Conversa (chat com treinador)
 
-**Versão:** 0.6 · **Data:** 10/12/2026 · **Status:** v4 + Fase 2 + Fase 3 code implementadas (travas sob demanda, chips ≤3 com sheets, Flash mantido com prompt do turno 1 apertado); DeepSeek upstream live no proxy (redeploy pendente); eval parcial 3/30 + validação no aparelho pendentes; **ADR 0078 (leitura ampliada; F1a de domínio implementada)**; **P1/P2 de UI/conteúdo (10/12/2026): feed curto + “Conversa completa”, apply inline/compacto, chips ociosos, validador de 3 bolhas/160 e prompts de WhatsApp em `VERSION 3` (push publica o proxy; `/health` ok em 10/12/2026).**
+**Versão:** 0.7 · **Data:** 23/12/2026 · **Status:** v4 + Fase 2 + Fase 3 code implementadas (travas sob demanda, chips ≤3 com sheets, Flash mantido com prompt do turno 1 apertado); DeepSeek upstream live no proxy (redeploy pendente); eval parcial 3/30 + validação no aparelho pendentes; **ADR 0078 (leitura ampliada; F1a de domínio implementada)**; **P1/P2 de UI/conteúdo (10/12/2026): feed curto + “Conversa completa”, apply inline/compacto, chips ociosos, validador de 3 bolhas/160 e prompts de WhatsApp em `VERSION 3` (push publica o proxy; `/health` ok em 10/12/2026).** **ADR 0097 aceito em 23/12/2026** — Coach Livre local-first, ferramentas read-only, conversa livre/streaming e UI chat-first; implementação pendente (ver §15).
 **Base:** `docs/PRD_IA_COACH.md` (contrato IA) + `docs/archive/PRD_EVOLUCAO_COACH.md` (F1–F4) + `docs/archive/VISAO_PRODUTO_IA_COACH_CORRIDA.md` (visão original) + código
 **Fonte verdade:** código + `docs/SPORTS_SCIENCE.md`. Este PRD não muda ciência, motor ou schema. Ele muda **a cara da aba Coach**.
 **Objetivo:** sair de "dashboard que repete o app" para **"conversa no WhatsApp com meu treinador"** — o feeling planejado desde o início.
@@ -516,3 +516,29 @@ Fora deste PRD: input livre digitado, memória como contexto de prompt, "quero m
 - **Feeling alvo:** "Estou conversando com um treinador" (WhatsApp), pedido do idealizador desde o início. Complexidade/tempo não são limite; qualidade da conversa é.
 - **Autoridade:** motor decide; IA lê e narra. Nenhum número fora dos fatos citados, mesmo para soar humano (ADR 0078).
 - **Próxima fatia:** F1 timeline visual atrás do conteúdo atual, sem mudar prompts/proxy. Voz nova (F2) só após F1 validada no aparelho.
+
+---
+
+## 15. Emenda ADR 0097 — Coach Livre (aceito em 23/12/2026; implementação pendente)
+
+O [ADR 0097](adr/0097-coach-livre-local-first-tools-open-chat.md) substitui o desenho de chat
+deste PRD no novo fluxo. O que muda na experiência (a partir de CL-05/CL-06, atrás de
+`COACH_LOCAL_ROUTING`; o chat atual fica como legado até CL-07):
+
+- **Conversa primeiro, streaming e sem fatiamento:** respostas em texto natural/Markdown leve
+  com streaming, sem JSON obrigatório, sem limite de 3 bolhas de 160 caracteres, composer
+  multilinha com enviar/parar, divisórias por dia e histórico contínuo (não só sheet).
+- **Sem parser/validador como porteira:** o usuário digita qualquer pergunta de corrida;
+  quick prompts são atalhos opcionais. O modelo local consulta dados reais via ferramentas
+  read-only e a resposta traz “Dados usados nesta resposta” expansível, com links para
+  Corrida/Plano/Check-in; cards determinísticos aparecem como anexos quando pedidos.
+- **Sem consentimento v4 de nuvem no caminho local:** ativar Coach local + aceite de licença
+  do modelo; retenção local até apagar com opt-in explícito (legado mantém TTL 90/180).
+- **Sem dependência de proxy/DeepSeek:** local-only; sem modelo instalado, a tela mostra o
+  estado honesto e os cards determinísticos continuam; requisito mínimo de aparelho declarado
+  (D-12) e modelo default definido pelo spike CL-01 (D-07).
+- **Acessibilidade:** dark/light, 200% sem corte, TalkBack anunciando ferramenta/conclusão
+  (não cada token), auto-scroll que respeita leitura de mensagem antiga.
+
+O restante deste PRD permanece como registro histórico do chat legado; onde conflitar com o
+ADR 0097, prevalece o ADR até a fatia de migração correspondente.

@@ -1,6 +1,7 @@
 # ADR 0057 — Respostas de sessão no Coach (ASK_SESSION / ASK_HOW_TO_RUN)
 
 **Status:** Aceito e implementado em 22/11/2026 (fatia sessão + como correr do mapa Coach).
+**Substituído no novo fluxo por:** ADR 0097 (23/12/2026) — respostas de sessão viram perguntas naturais respondidas por ferramentas read-only e anexos determinísticos; legado permanece até CL-08.
 **Data:** 2026-11-22
 **Escopo:** `core:domain/coach` (parser + `CoachSessionAnswer` puro), `CoachViewModel.answerSession`
  (fiação), sem proxy, sem schema, sem motor/ciência.

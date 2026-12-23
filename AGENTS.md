@@ -27,7 +27,7 @@ Leia primeiro:
   - `./gradlew spotlessApply`
   - `./gradlew koverVerify`
   - `./gradlew :core:domain:test`
-  - `./install.sh` (instala no aparelho; pede o token do Coach a cada execução, vazio = sem IA)
+  - `./install.sh` (instala no aparelho; enquanto o Coach legado existir, pede o token do Coach a cada execução, vazio = sem IA; o ADR 0097 retira proxy/token no CL-08)
   - `./install.sh --export-key/--import-key` (mesmo debug keystore entre as duas máquinas; `--keystore-info` confere o SHA-256)
 - SDK local: `local.properties` (ignorado). Platform 37 e build-tools 37.0.0.
 
@@ -37,8 +37,8 @@ Leia primeiro:
 2. A UI não calcula regra de treino. Cálculo fica em use case/domain.
 3. Features não dependem de features; dependem de `core`.
 4. Toda entrada externa (FIT, TCX, GPX, CSV, Health Connect, Zepp futuro) é um **adapter** que produz o modelo canônico.
-5. Toda recomendação cita `ruleId`, `evidenceId` e `confidence`. Nada de números inventados. A análise do Coach não é recomendação de treino: ela interpreta fatos do motor, declara `factsUsed` e só cita números desses fatos (ADR 0078).
-6. O motor é **determinístico**. O LLM pode ler e analisar dados locais por uma API read-only (ADR 0078); nunca decide carga, pace ou plano. Toda mudança de treino passa pelo motor e por confirmação explícita.
+5. Toda recomendação de treino cita `ruleId`, `evidenceId` e `confidence`. Nada de números inventados. O **Coach Livre** (ADR 0097, aceito em 23/12/2026; implementação pendente) é conversa local com ferramentas read-only: conhecimento geral e contas são livres; número **pessoal** em prosa só pode vir de resultado de ferramenta na mesma conversa (trace “Dados usados”); divergência é reparada/suprimida, nunca exibida em silêncio. O motor determinístico continua sendo a única fonte de decisão/números de treino; o contrato antigo de `factsUsed`/allow-list (ADR 0078) vale só para o legado até CL-08.
+6. O motor é **determinístico**. O LLM é local-only (ADR 0097) e pode ler/analisar todos os dados locais por ferramentas read-only tipadas, com paginação e denylist (GPS/serial/arquivo/foto/peso-como-cálculo); nunca decide carga, pace ou plano e não tem ferramenta de escrita. Toda mudança de treino/perfil/check-in/conclusão passa pelo motor e por confirmação explícita, com diff e undo.
 7. Dado ausente é `null`, nunca `0`. Ausência reduz confiança; não vira recuperação ruim.
 8. Não adicionar dependência sem justificar (peso, licença, manutenção). Preferir bibliotecas AndroidX/Kotlin estáveis.
 9. Não usar `fallbackToDestructiveMigration`.
@@ -51,14 +51,15 @@ Leia primeiro:
 - Fixtures commitadas: sanitizadas (posições inválidas, serial/IDs e nomes removidos) ou sintéticas.
 - Não colar dados de saúde em issues, PRs, logs ou prompts.
 - Backup Android desativado; export/delete explícitos.
-- O Coach com leitura ampliada (ADR 0078) pode consultar dados de treino/saúde via API read-only com consentimento v4; nome, GPS, arquivo bruto e timestamps UTC exatos continuam fora do payload.
+- O Coach Livre (ADR 0097) é **local-only**, sem proxy/rede no fluxo do Coach; lê todos os dados locais por ferramentas read-only tipadas com paginação/tetos e denylist (GPS/lat-lon, serial FIT/`deviceName`/`rawFilePath`, foto/path, peso/altura como base de cálculo, lixeira, snapshots internos). Enquanto a migração não fecha (CL-08), o caminho legado com consentimento v4/proxy continua existindo atrás da flag `COACH_LOCAL_ROUTING` — ver ADR 0097; nome, GPS, arquivo bruto e timestamps UTC exatos continuam fora de payload remoto.
+- Retenção local do Coach Livre (D-06): conversa nova fica até o usuário apagar, com opt-in explícito na ativação; legado mantém TTL 90/180; `traceJson` guarda só ferramenta + contagem + bucket de período, nunca valores crus; export/delete/reset cobrem tudo.
 - Sem analytics/ads no MVP.
 
 ## 5. Ciência e produto
 
 - Fonte de verdade: `docs/SPORTS_SCIENCE.md`. Se o código divergir, atualize o doc **e** o código com justificativa.
-- Não prescrever musculação, nutrição, emagrecimento ou diagnóstico. Única exceção: copy educativa de hidratação, estática e sem números, conforme ADR 0029.
-- Força é rotina do usuário; o app só captura fadiga global no check-in.
+- Não prescrever musculação, nutrição, emagrecimento ou diagnóstico. Exceção aprovada: o **Coach Livre** (ADR 0097) pode dar **educação genérica** sobre força, mobilidade, nutrição/hidratação, dor/lesão e recuperação ligadas à corrida, sem diagnóstico/tratamento/liberação médica nem prescrição personalizada (séries/kg/dieta/medicamento); no briefing, a copy educativa de hidratação estática e sem números do ADR 0029 continua.
+- Força é rotina do usuário; o app só captura fadiga global no check-in e continua sem prescrever/avaliar/rastrear rotina de força (conversa educativa genérica pelo Coach Livre não é feature de musculação).
 - Esteira é modalidade válida para qualidade/calor.
 - Toda regra nova precisa de evidência e teste.
 - Conservador por padrão: sem dados, não aumentar carga.
@@ -129,4 +130,4 @@ Use o MCP **Context7** para documentação atual de bibliotecas (Compose, Room, 
 - Não "consertar" teste reduzindo cobertura ou removendo assert.
 - Não commitar keystore, `.env`, `local.properties` ou dados de saúde.
 - Não reescrever documentos inteiros sem necessidade; edite com precisão.
-- Não adicionar features de musculação/nutrição. A copy educativa de hidratação do ADR 0029 é conteúdo estático aprovado por gate, não uma feature de nutrição.
+- Não adicionar features de musculação/nutrição/rastreamento de força ou dieta; a conversa educativa genérica do Coach Livre (ADR 0097) e a copy estática de hidratação do ADR 0029 não são features de prescrição/rastreamento.

@@ -5,6 +5,9 @@ sem acessibilidade (estruturado 20/20, roteamento local com E2B medido, default
 do E2B decidido, RNF-01 reavaliado). **L5.1 (10/12/2026):** roteamento local
 por padrão — modelo instalado + switch → aparelho; sem modelo → proxy/determinístico;
 `-PcoachLocalRouting=false` é kill switch.
+**Substituído no novo fluxo por:** ADR 0097 (23/12/2026) — o local vira o único motor de IA do
+Coach, sem proxy/fallback de nuvem; default capaz condicionado ao CL-01; infraestrutura local,
+download, checksum e proveniência são reaproveitados. Implementação pendente.
 **Data:** 2026-12-09
 **Escopo:** `core:domain/coach`, `core:data/coach`, `core:coach-contract`, `app/coach`, `app/ui/coach`,
 `app/ui/data`, `infra/coach-proxy` (prompts compartilhados) e o harness de eval. Sem schema novo
