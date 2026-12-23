@@ -1,0 +1,165 @@
+package com.meucoach.core.coach.contract
+
+/**
+ * One Coach Livre tool in the pass-1 planner schema (ADR 0097 §2.3, CL-03).
+ *
+ * [parameters] are the argument field names exactly as validated by
+ * `core:domain/coach/chat` into the gateway queries of CL-02 — the planner
+ * schema and the typed queries must never drift apart (tested in both
+ * modules). [required] is the subset that must be present.
+ */
+data class CoachLivreToolSpec(
+    val name: String,
+    val description: String,
+    val parameters: List<String>,
+    val required: List<String> = emptyList(),
+)
+
+/**
+ * The 15 read-only tools of the Coach Livre (D-08/D-09: no write tool exists)
+ * with short pt-BR descriptions. Descriptions stay short on purpose: the
+ * CL-01 spike measured the verbose tool-calling declarations at ~1.609
+ * tokens; in the two-pass design only pass 1 pays for this schema, and the
+ * speaker (pass 2) never receives it.
+ */
+object CoachLivreTools {
+    val ALL: List<CoachLivreToolSpec> = listOf(
+        CoachLivreToolSpec(
+            "get_profile",
+            "Perfil: nome, meta, experiência, disponibilidade, cidade/fuso, limiares, zonas, VDOT, " +
+                "estágio Começo. Ausente é null.",
+            emptyList(),
+        ),
+        CoachLivreToolSpec(
+            "search_activities",
+            "Busca atividades por período, esporte e modalidade, recentes primeiro. Apagadas são excluídas.",
+            listOf("from", "to", "sport", "modality", "limit", "cursor"),
+        ),
+        CoachLivreToolSpec(
+            "get_activity",
+            "Detalhe de uma atividade: voltas, splits, metades, insights. Sem coordenadas.",
+            listOf("activityId"),
+            listOf("activityId"),
+        ),
+        CoachLivreToolSpec(
+            "get_activity_series",
+            "Série agregada por km ou 5 min: pace, FC e cadência por bucket. Sem lat/lon.",
+            listOf("activityId", "bucket", "limit", "cursor"),
+            listOf("activityId"),
+        ),
+        CoachLivreToolSpec(
+            "get_health",
+            "Saúde diária: sono, FC repouso, HRV, SpO2 e check-ins. Ausente é null, nunca 0.",
+            listOf("from", "to", "limit", "cursor"),
+        ),
+        CoachLivreToolSpec(
+            "get_training_state",
+            "Prontidão, carga, zonas e confiança pelas calculadoras do app, com regra/evidência quando houver.",
+            listOf("date"),
+        ),
+        CoachLivreToolSpec(
+            "get_plan",
+            "Plano da semana (segunda-feira) e prescrição do dia, com alvos, estrutura e regra/evidência.",
+            listOf("weekStart", "date"),
+            listOf("weekStart"),
+        ),
+        CoachLivreToolSpec(
+            "get_training_history",
+            "Execuções e revisões do plano: o que foi feito e os diffs com motivo.",
+            listOf("from", "to", "limit", "cursor"),
+        ),
+        CoachLivreToolSpec(
+            "get_races",
+            "Provas planejadas, concluídas e canceladas: metros, meta, projeção e previsão.",
+            listOf("status", "limit", "cursor"),
+        ),
+        CoachLivreToolSpec(
+            "get_progress",
+            "Revisões semanais e progresso: volume, intensidade e aderência, mesmos números de Tendências.",
+            listOf("weeks"),
+        ),
+        CoachLivreToolSpec(
+            "get_weather",
+            "Clima em cache local por data. Sem chave de localização precisa.",
+            listOf("from", "to", "limit", "cursor"),
+        ),
+        CoachLivreToolSpec(
+            "get_chat_history",
+            "Turnos antigos da conversa por período ou termo buscado.",
+            listOf("from", "to", "searchText", "limit", "cursor"),
+        ),
+        CoachLivreToolSpec(
+            "get_knowledge",
+            "Guia do app: conceito por tópico (vdot, acwr, taper, zonas, recuperação), com força e limites.",
+            listOf("topic"),
+            listOf("topic"),
+        ),
+        CoachLivreToolSpec(
+            "get_app_state",
+            "Estado resumido do app: modelo local, última sincronização/importação. " +
+                "Sem caminhos nem IDs de dispositivo.",
+            emptyList(),
+        ),
+        CoachLivreToolSpec(
+            "calculate",
+            "Conta de corrida: pace, tempo, distância ou metade do tempo (kind). Use para qualquer conta.",
+            listOf("kind", "paceSecPerKm", "distanceM", "timeSec"),
+            listOf("kind"),
+        ),
+    )
+
+    fun byName(name: String): CoachLivreToolSpec? = ALL.firstOrNull { it.name == name }
+
+    /**
+     * Compact pass-1 schema sent with [CoachLivrePrompts.PLANNER_SYSTEM]:
+     * tool names, short descriptions and argument names — deliberately far
+     * shorter than the verbose CL-01 tool-calling declarations (~1.609
+     * tokens), and paid only by pass 1. Dependency-free JSON building, like
+     * the legacy schemas (no JSON library in the APK).
+     */
+    fun plannerSchemaJson(): String = buildString {
+        append("""{"type":"object","properties":{"calls":{"type":"array","items":""")
+        append("""{"type":"object","properties":{"tool":{"type":"string","enum":[""")
+        append(ALL.joinToString(",") { quote(it.name) })
+        append("]},\"arguments\":{\"type\":\"object\",\"properties\":{")
+        ALL.forEachIndexed { index, tool ->
+            if (index > 0) append(",")
+            append(quote(tool.name))
+            append(":{\"description\":")
+            append(quote(tool.description))
+            append(",\"parameters\":{\"type\":\"object\",\"properties\":{")
+            append(tool.parameters.joinToString(",") { quote(it) + ":{}" })
+            append("},\"required\":[")
+            append(tool.required.joinToString(",") { quote(it) })
+            append("]}}")
+        }
+        append("""}},"required":["tool","arguments"]}}}},"required":["calls"]}""")
+    }
+
+    private fun quote(value: String): String = buildString {
+        append('"')
+        value.forEach { character ->
+            when (character) {
+                '"' -> append("\\\"")
+
+                '\\' -> append("\\\\")
+
+                '\n' -> append("\\n")
+
+                '\r' -> append("\\r")
+
+                '\t' -> append("\\t")
+
+                else -> {
+                    if (character < ' ') {
+                        append("\\u")
+                        append(character.code.toString(16).padStart(4, '0'))
+                    } else {
+                        append(character)
+                    }
+                }
+            }
+        }
+        append('"')
+    }
+}

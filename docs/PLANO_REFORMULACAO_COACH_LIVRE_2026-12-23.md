@@ -1,6 +1,6 @@
 # Plano de reformulação — Coach Livre (modelo local, leitura total e conversa aberta)
 
-**Versão:** 0.3 · **Data:** 23/12/2026 · **Status:** aceito pelo usuário 0 em 23/12/2026 (D-01..D-15 conforme recomendações da auditoria); **CL-00 concluído** (ADR 0097 + emendas coordenadas de docs; sem código de produção); **CL-01 concluído em 23/12/2026** (spike debug-only no S24U — [relatório](COACH_LIVRE_SPIKE_CL-01_2026-12-23.md): G1/G4 falharam ⇒ dois passes JSON; **CL-02a concluído em 23/12/2026** — gateway read-only núcleo em `core:domain`/`core:data` com denylist travada em teste (ver §7/CL-02); **CL-02b concluído em 23/12/2026** — `search_activities`/`get_activity`/`get_activity_series`/`get_app_state`/`get_chat_history` com a mesma denylist e cobertura completa das 16 tabelas (ver §7/CL-02); CL-03 aguarda novo go do usuário 0).
+**Versão:** 0.3 · **Data:** 23/12/2026 · **Status:** aceito pelo usuário 0 em 23/12/2026 (D-01..D-15 conforme recomendações da auditoria); **CL-00 concluído** (ADR 0097 + emendas coordenadas de docs; sem código de produção); **CL-01 concluído em 23/12/2026** (spike debug-only no S24U — [relatório](COACH_LIVRE_SPIKE_CL-01_2026-12-23.md): G1/G4 falharam ⇒ dois passes JSON; **CL-02a concluído em 23/12/2026** — gateway read-only núcleo em `core:domain`/`core:data` com denylist travada em teste (ver §7/CL-02); **CL-02b concluído em 23/12/2026** — `search_activities`/`get_activity`/`get_activity_series`/`get_app_state`/`get_chat_history` com a mesma denylist e cobertura completa das 16 tabelas (ver §7/CL-02); CL-03 concluído em 23/12/2026 — prompt novo, planner de contexto e política do loop de dois passes puros, com o orçamento do §4.3 revisto (ver §4.3 “Revisão CL-03” e §7/CL-03)).
 **Auditoria:** [AUDITORIA_PLANO_COACH_LIVRE_2026-12-23.md](AUDITORIA_PLANO_COACH_LIVRE_2026-12-23.md) — veredito “aprovado com ressalvas”: diagnóstico confirmado (C-01..C-14), correções aplicadas nesta versão em §3.2/§3.4/§4/§6/§7/§9/§11/§13 e achados N-01..N-21 endereçados ou virados gate do spike.
 **Decisão:** [ADR 0097](adr/0097-coach-livre-local-first-tools-open-chat.md) — Coach Livre local-first, ferramentas read-only e conversa aberta (aceito; implementação pendente).
 **Escopo:** `core:model`, `core:domain`, `core:data`, `core:coach-contract`, `app/coach`, `app/ui/coach`, `app/di`, `infra/coach-proxy` (retirada), dados/Room, docs e avaliação em aparelho.
@@ -403,6 +403,22 @@ campos por ferramenta travada em teste.
   interno não truncável no meio). O planner só pode cortar o que consegue **contar antes de
   enviar** (`getTokenCount()` é pós-envio; validar `renderMessageIntoString` no spike, N-06).
 
+  **Revisão CL-03 (23/12/2026, com os números do CL-01 §5.1/§5.3; a tabela acima fica como
+  histórico da hipótese de tool calling nativo):** as 15 declarações verbosas custam ~1.609 tokens
+  (~3,9 chars/token), então o teto “system+tools ≤ 700” está derrubado e o orçamento passa a ser
+  **por passe** no desenho de dois passes: o falante (passe 2) **não** recebe declarações — recebe
+  fatos. Orçamento revisto do passe 2 (contexto conservador de 4.096): prompt do falante ≤ 650
+  (renderizado ≈596 estimados), snapshot ≤ 120, resumo ≤ 250, turnos recentes ≤ 700, fatos de
+  ferramentas **cumulativos** ≤ 1.000, saída 800, margem ≥ 500 (soma 4.020 ≤ 4.096). Passe 1
+  (planner) paga prompt + schema compacto ≤ 1.400 (medido: prompt ≈277 + schema de 3.697 chars
+  ≈1.057 estimados), snapshot, histórico recente, pergunta, saída JSON 256 e a mesma margem.
+  Contagem pré-envio **estimada** por render + calibração declarada de 3,5 chars/token (abaixo dos
+  ~3,9 medidos, para superestimar o custo) + margem — nunca exatidão fingida, pois a AAR 0.20.1 não
+  expõe contagem pré-envio. Cortes: turnos antigos primeiro (seguem acessíveis via
+  `get_chat_history`), depois o resumo; a pergunta atual nunca é cortada — se os blocos fixos
+  sozinhos estouram, o planner reporta overflow. O planner atua na criação da conversa
+  (`Conversation` persistente não trunca o meio, CL-01 §5.3).
+
 ### 4.4 Resposta livre, grounding e transparência
 
 - **Sem JSON no chat:** a resposta final é texto natural em pt-BR (Markdown leve suportado:
@@ -685,7 +701,7 @@ e **CL-02b atividades/estado** (`search_activities`, `get_activity`, `get_activi
 agregado sem lat/lon e sem lixeira, `get_app_state` com os stores nomeados do §4.2,
 `get_chat_history`), cada uma com gate próprio.
 
-**Status (23/12/2026): CL-02a concluído** — contratos puros (`CoachDataGateway`, queries validadas, DTOs com `null` explícito, `{data, meta}`, `calculate`, `get_knowledge` sobre o catálogo) em `core/domain/.../coach/gateway/`, `RoomCoachDataGateway` read-only em `core/data/.../coach/gateway/` reusando as calculadoras puras existentes, e registro de cobertura das 16 tabelas v33 travado por teste sobre o schema exportado (denylist D-14 sem lat/lon, serial/arquivo/foto, lixeira e snapshots brutos). Tabelas de atividades/laps/blobs, `import_jobs` e `chat_turns` ficaram registradas como `DEFERRED_CL02B`/`DENIED` para a próxima subfatia. **CL-02b concluído em 23/12/2026:** as 5 ferramentas restantes (`search_activities`, `get_activity` com laps/splits/halves/insights/alternates pela `RunSplitCalculator`/`CoachRunAnalysisCalculator` existentes, `get_activity_series` agregado por km ou 5 min sem lat/lon, `get_app_state` com os stores nomeados por snapshots injetados e `import_jobs` só como contagem por status, `get_chat_history` sobre os turnos existentes sem `traceJson`) fecharam o `CoachDataGateway` com 15 métodos; nenhuma tabela segue deferida (`import_jobs.status` virou `AGGREGATE_ONLY`, o restante permanece `DENIED`) e a denylist nova está travada em teste (serial/`deviceName`/path/sha256, lat/lon dos samples, erro de importação e lixeira fora de busca/detalhe/série). **CL-02 fechado; CL-03 aguarda novo go do usuário 0.** O orçamento do §4.3 não foi revisto nestas fatias (segue para o CL-03), conforme registrado no relatório do CL-01.
+**Status (23/12/2026): CL-02a concluído** — contratos puros (`CoachDataGateway`, queries validadas, DTOs com `null` explícito, `{data, meta}`, `calculate`, `get_knowledge` sobre o catálogo) em `core/domain/.../coach/gateway/`, `RoomCoachDataGateway` read-only em `core/data/.../coach/gateway/` reusando as calculadoras puras existentes, e registro de cobertura das 16 tabelas v33 travado por teste sobre o schema exportado (denylist D-14 sem lat/lon, serial/arquivo/foto, lixeira e snapshots brutos). Tabelas de atividades/laps/blobs, `import_jobs` e `chat_turns` ficaram registradas como `DEFERRED_CL02B`/`DENIED` para a próxima subfatia. **CL-02b concluído em 23/12/2026:** as 5 ferramentas restantes (`search_activities`, `get_activity` com laps/splits/halves/insights/alternates pela `RunSplitCalculator`/`CoachRunAnalysisCalculator` existentes, `get_activity_series` agregado por km ou 5 min sem lat/lon, `get_app_state` com os stores nomeados por snapshots injetados e `import_jobs` só como contagem por status, `get_chat_history` sobre os turnos existentes sem `traceJson`) fecharam o `CoachDataGateway` com 15 métodos; nenhuma tabela segue deferida (`import_jobs.status` virou `AGGREGATE_ONLY`, o restante permanece `DENIED`) e a denylist nova está travada em teste (serial/`deviceName`/path/sha256, lat/lon dos samples, erro de importação e lixeira fora de busca/detalhe/série). **CL-02 fechado.** O orçamento do §4.3 foi revisto no CL-03 (ver “Revisão CL-03” no §4.3 e o status em §7/CL-03).
 
 - Domínio puro: DTOs/queries/results de ferramentas, validação de argumentos/paginação, formatação
   compacta, funções de cálculo; sem Android/Room/rede.
@@ -720,6 +736,18 @@ agregado sem lat/lon e sem lixeira, `get_app_state` com os stores nomeados do §
   ferramentas, argumento inválido/desconhecido, timeout/cancelamento, nome/nenhum perfil, outro
   usuário, prompt sem “Rafael”, `null` explícito, sem regras de treino dentro do chat.
 - Gate: `:core:domain:test`, `:core:coach-contract:test`, kover ≥ 85% em domain, spotless/detekt.
+
+**Status (23/12/2026): CL-03 concluído** — `core:coach-contract` ganhou o contrato Livre versionado
+à parte (`CoachLivrePrompts.VERSION = 1`, prompts dos dois passes sem nome fixo e sem JSON de
+resposta, `CoachLivreTools` com as 15 ferramentas e campos iguais às queries validadas do gateway,
+schema compacto do passe 1 e fingerprint Livre novo), sem tocar o legado (`CoachSystemPrompts.VERSION`
+segue 4; proxy/app compilam intactos até o CL-08). `core:domain/coach/chat` ganhou os tipos puros de
+conversa/trace, o `ContextWindowPlanner` com o orçamento revisto do §4.3 (por passe, cumulativo,
+estimado por render a 3,5 chars/token com margem ≥500, pergunta atual nunca cortada), a
+`CoachToolLoopPolicy` de dois passes (8 chamadas/4 rodadas/deadline 60 s declarados, cancelamento
+cooperativo, truncado sinalizado), a validação de argumentos JSON → queries tipadas (desconhecido =
+erro estruturado, nunca consulta parcial) e a política de trace fechada de D-11. **CL-04 aguarda novo
+go do usuário 0** (engine/persistência v34 e wiring dos providers de `get_app_state` no DI do app).
 
 ### CL-04 — Motor local de conversa com ferramentas, streaming e contexto — em duas subfatias
 

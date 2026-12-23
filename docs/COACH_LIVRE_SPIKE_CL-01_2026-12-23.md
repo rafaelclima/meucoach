@@ -239,6 +239,12 @@ barato; o planner não pode truncar o meio de uma conversa viva — truncamento 
     `get_chat_history`) fecharam as 15 do contrato, com a denylist de D-14 travada
     em teste também para atividades/séries/chat/estado; nenhuma decisão deste
     relatório mudou e o orçamento do §4.3 continua para revisão no CL-03.
+**CL-03 executado em 23/12/2026:** o orçamento do §4.3 foi revisto no plano
+(“Revisão CL-03”) com orçamento por passe (o falante não recebe as declarações;
+schema compacto do passe 1 de 3.697 chars ≈1.057 tokens estimados a 3,5
+chars/token, contra ~1.609 das declarações verbosas medidas aqui), fatos
+cumulativos, margem ≥500 e planner atuando na criação — nenhuma decisão D-01..D-15
+mudou.
 
 ## 6. Limitações e não verificável
 
