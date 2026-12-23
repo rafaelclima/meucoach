@@ -810,6 +810,12 @@ perguntas naturais + anexos determinísticos.
   dados determinísticos; ajuste continua exigindo confirmação/diff/undo; sem regressão em Hoje/
   Tendências/Corridas.
 
+**Status (23/12/2026): pendente** — a UI chat-first (CL-07 abaixo) foi executada antes desta
+migração com go explícito do usuário 0 (registrado no PROGRESS; no rollout do ADR 0097 §6 a UI é
+chamada CL-06). Análise/briefing/revisão como anexos determinísticos e o porte dos fluxos
+especiais para pergunta natural seguem pendentes aqui; quick prompts atuais são só texto fixo e
+“Ajustar semana” abre os sheets determinísticos existentes.
+
 ### CL-07 — UI chat-first e acessibilidade
 
 **Objetivo:** a aba Coach vira conversa de verdade, sem dashboard de cards empilhados.
@@ -827,6 +833,20 @@ perguntas naturais + anexos determinísticos.
   técnico; sem “motor”/“resumo” na fala do Coach.
 - Gate: `:app:testDebugUnitTest`, `verifyRoborazziDebug` (goldens revisados visualmente, não em
   massa), `assembleDebug`, `spotlessCheck`.
+
+**Status (23/12/2026): CL-07 concluído** — UI chat-first atrás de `COACH_LOCAL_ROUTING`
+(consumindo o `livreState` do CL-05; flag desligada mantém a tela legada intacta): timeline
+contínua em `LazyColumn` (divisórias por dia no fuso do perfil, horários, `SUMMARY` como contexto
+quieto), streaming parcial, “consultando <ferramenta amigável>”, estados
+`Preparing/Planning/Cancelled/Error` tipados com copy honesta e retry, “Dados usados nesta
+resposta” expansível do trace D-11 (fechado por padrão), composer multilinha enviar/parar sem
+parser/teto de 500, quick prompts naturais fixos + “Ajustar semana” nos sheets determinísticos
+de replan existentes, “Apagar conversa” com confirmação pelo clear existente, saudação com o nome
+do perfil e atalhos Hoje/Tendências no vazio; sem remover legado/proxy/consentimento (CL-08), sem
+anexos determinísticos (CL-06 acima), sem ADR novo e sem alterar D-01..D-15/orçamento.
+`CoachLivreScreenTest` (19) + `CoachLivreScreenshotTest` (3 goldens revisados) +
+`CoachLivreChatViewModelTest` (+1); total 5.091 `@Test` (`TESTING.md` 1.81;
+`DESIGN_SYSTEM.md` 2.16). **CL-06 aguarda novo go do usuário 0.**
 
 ### CL-08 — Limpeza das amarras, remoção do legado e privacidade local-only
 

@@ -820,6 +820,21 @@ class CoachLivreChatViewModelTest {
     }
 
     @Test
+    fun `livreActive so existe com flag ligada engine e profiles injetados`(): Unit = runBlocking {
+        saveProfile("Marina")
+        val engine = CoachLivreEngine(FakeBackend(), FakeGateway(), nowMillis = { 0L })
+
+        assertThat(viewModel(engine, routingEnabled = true).livreActive).isTrue()
+        assertThat(viewModel(engine, routingEnabled = false).livreActive).isFalse()
+        assertThat(viewModel(engine = null, routingEnabled = true).livreActive).isFalse()
+
+        // The greeting name reaches the UI state from the profile (CL-06 UI).
+        val vm = viewModel(engine, routingEnabled = true)
+        val state = awaitState(vm) { it.athleteName == "Marina" }
+        assertThat(state.athleteName).isEqualTo("Marina")
+    }
+
+    @Test
     fun `quick prompt fixo vai literal ao engine sem parser e replan nao e acionado`(): Unit = runBlocking {
         saveProfile("Marina")
         val backend = FakeBackend().apply {

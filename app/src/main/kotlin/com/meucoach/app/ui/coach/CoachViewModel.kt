@@ -299,6 +299,13 @@ class CoachViewModel @Inject constructor(
     val livreState: StateFlow<CoachLivreUiState> =
         livreController?.state ?: MutableStateFlow(CoachLivreUiState())
 
+    /**
+     * True only while the Coach Livre conversation path is active: migration
+     * flag on (`COACH_LOCAL_ROUTING`) with engine and profiles injected. The
+     * chat-first screen renders only then; off keeps the legacy screen.
+     */
+    val livreActive: Boolean get() = livreController != null
+
     private val narrative = CoachNarrativeLoader(
         consent = _consented,
         plans = sources.plans,

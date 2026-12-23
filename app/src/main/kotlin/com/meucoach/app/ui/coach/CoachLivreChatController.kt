@@ -69,10 +69,16 @@ sealed interface CoachLivreAnswerState {
     data class Error(val kind: CoachLivreErrorKind) : CoachLivreAnswerState
 }
 
-/** Reactive state of the Coach Livre: persisted timeline plus current answer. */
+/**
+ * Reactive state of the Coach Livre: persisted timeline plus current answer.
+ *
+ * [athleteName] is the profile name for the deterministic greeting (CL-06 UI);
+ * a nameless profile keeps it `null` — never a placeholder name.
+ */
 data class CoachLivreUiState(
     val messages: List<CoachLivreMessage> = emptyList(),
     val answer: CoachLivreAnswerState = CoachLivreAnswerState.Idle,
+    val athleteName: String? = null,
 ) {
     val isAnswering: Boolean
         get() = answer is CoachLivreAnswerState.Preparing ||
@@ -121,6 +127,19 @@ internal class CoachLivreChatController(
     private var cancelRequested = false
 
     init {
+        scope.launch {
+            // Greeting name (CL-06 UI): profile name or null, never placeholder.
+            val profile = try {
+                profiles.getProfile()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Log.w(TAG, "livre greeting profile error=${error.javaClass.simpleName}")
+                null
+            }
+            val name = profile?.name?.trim()?.takeIf { it.isNotEmpty() }
+            if (name != null) _state.update { it.copy(athleteName = name) }
+        }
         scope.launch {
             memory.observeTurns()
                 .catch { error ->
@@ -306,6 +325,8 @@ internal class CoachLivreChatController(
             ?.takeIf { it.isNotEmpty() }
             ?.let { runCatching { ZoneId.of(it) }.getOrNull() }
             ?: timeProvider.zoneId.value
+        val athleteName = profile?.name?.trim()?.takeIf { it.isNotEmpty() }
+        if (athleteName != null) _state.update { it.copy(athleteName = athleteName) }
         val currentStage = stage.value
         val stageLabel = if (currentStage.isStartToRun) {
             "Começo · semana ${currentStage.startToRunWeek ?: 1}"
@@ -315,7 +336,7 @@ internal class CoachLivreChatController(
         return CoachContextSnapshot(
             date = timeProvider.now().atZone(zone).toLocalDate().toString(),
             timezone = zone.id,
-            athleteName = profile?.name?.trim()?.takeIf { it.isNotEmpty() },
+            athleteName = athleteName,
             stage = stageLabel,
         )
     }

@@ -1,0 +1,583 @@
+package com.meucoach.app.ui.coach
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.meucoach.app.coach.litert.CoachLivreErrorKind
+import com.meucoach.core.designsystem.theme.McTheme
+import com.meucoach.core.domain.coach.chat.CoachChatRole
+import com.meucoach.core.domain.coach.chat.CoachTraceEntry
+import org.assertj.core.api.Assertions.assertThat
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class CoachLivreScreenTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    private val zone: ZoneId = ZoneId.of("America/Sao_Paulo")
+    private val today: LocalDate = LocalDate.of(2026, 12, 23)
+
+    private fun instant(localDateTime: String): Instant =
+        java.time.LocalDateTime.parse(localDateTime).atZone(zone).toInstant()
+
+    private fun user(id: String, body: String, at: String) = CoachLivreMessage(
+        id = id,
+        role = CoachChatRole.USER,
+        body = body,
+        createdAt = instant(at),
+    )
+
+    private fun assistant(id: String, body: String, at: String, trace: List<CoachTraceEntry> = emptyList()) =
+        CoachLivreMessage(
+            id = id,
+            role = CoachChatRole.ASSISTANT,
+            body = body,
+            createdAt = instant(at),
+            trace = trace,
+        )
+
+    /**
+     * Renders the Coach screen in Coach Livre mode (flag on). Returns the
+     * state holder so tests can walk Preparing → Tool → Generating → Done.
+     * Tall by default so whole timelines compose without lazy scrolling.
+     */
+    private fun setLivreContent(
+        initial: CoachLivreUiState,
+        tall: Boolean = true,
+        onSend: (String) -> Unit = {},
+        onCancel: () -> Unit = {},
+        onRetry: () -> Unit = {},
+        onClear: () -> Unit = {},
+        onToday: () -> Unit = {},
+        onTrends: () -> Unit = {},
+        onReplanRequest: () -> Unit = {},
+    ): MutableState<CoachLivreUiState> {
+        val state = mutableStateOf(initial)
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                Box(
+                    modifier = if (tall) {
+                        Modifier.fillMaxWidth().height(2400.dp)
+                    } else {
+                        Modifier.fillMaxSize()
+                    },
+                ) {
+                    CoachScreen(
+                        consented = true,
+                        showConsent = false,
+                        explanation = CoachExplanationState.Unavailable,
+                        onGrant = {},
+                        onDismiss = {},
+                        onRevoke = {},
+                        onRetry = {},
+                        today = today,
+                        zoneId = zone,
+                        onClearHistory = onClear,
+                        onNextToday = onToday,
+                        onProgressTrends = onTrends,
+                        onReplanRequest = onReplanRequest,
+                        livreState = state.value,
+                        onSendLivreText = onSend,
+                        onCancelLivreAnswer = onCancel,
+                        onRetryLivreAnswer = onRetry,
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+        return state
+    }
+
+    @Test
+    fun `vazia mostra saudacao do perfil atalhos e nada do feed legado`() {
+        var todayClicks = 0
+        var trendsClicks = 0
+        val state = setLivreContent(
+            CoachLivreUiState(athleteName = "Marina"),
+            onToday = { todayClicks++ },
+            onTrends = { trendsClicks++ },
+        )
+
+        compose.onNodeWithTag("coach-livre-feed").assertExists()
+        compose.onNodeWithTag("coach-feed").assertDoesNotExist()
+        compose.onNodeWithText("Oi, Marina!", substring = true).assertExists()
+        compose.onNodeWithText(CoachLivreLabels.EMPTY_HINT, substring = true).assertExists()
+        compose.onNodeWithTag("coach-livre-send").assertIsNotEnabled()
+
+        compose.onNodeWithTag("coach-livre-shortcut-today").performClick()
+        compose.onNodeWithTag("coach-livre-shortcut-trends").performClick()
+        assertThat(todayClicks).isEqualTo(1)
+        assertThat(trendsClicks).isEqualTo(1)
+
+        // Nameless profile: greeting without any placeholder name.
+        state.value = CoachLivreUiState(athleteName = null)
+        compose.waitForIdle()
+        compose.onNodeWithText("Oi! Pergunta sobre seus treinos", substring = true).assertExists()
+        compose.onNodeWithText("Oi, Marina!", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `timeline continua com divisores de dia no fuso e horarios`() {
+        setLivreContent(
+            CoachLivreUiState(
+                messages = listOf(
+                    user("m1", "Como corro hoje?", "2026-12-21T22:00:00"),
+                    assistant("m2", "Corra tranquilo hoje.", "2026-12-21T22:01:00"),
+                    user("m3", "E amanhã?", "2026-12-22T08:00:00"),
+                    assistant("m4", "Amanhã é leve.", "2026-12-22T08:01:00"),
+                    user("m5", "Valeu!", "2026-12-23T09:00:00"),
+                ),
+            ),
+        )
+
+        // Lazy timeline opens at the tail (today); older days compose on scroll.
+        compose.onNodeWithText("Hoje").assertExists()
+        compose.onNodeWithTag("coach-livre-user-m5").assertExists()
+        compose.onNodeWithText("09:00", substring = true).assertExists()
+
+        compose.onNodeWithTag("coach-livre-feed").performScrollToIndex(1)
+        compose.waitForIdle()
+        compose.onNodeWithText("21/12/2026").assertExists()
+        compose.onNodeWithTag("coach-livre-user-m1").assertExists()
+        compose.onNodeWithTag("coach-livre-assistant-m2").assertExists()
+        compose.onNodeWithText("22:00", substring = true).assertExists()
+
+        compose.onNodeWithTag("coach-livre-feed").performScrollToIndex(4)
+        compose.waitForIdle()
+        compose.onNodeWithText("Ontem").assertExists()
+    }
+
+    @Test
+    fun `dados usados fechado por padrao expande com ferramenta contagem e periodo`() {
+        setLivreContent(
+            CoachLivreUiState(
+                messages = listOf(
+                    user("m1", "Como dormi?", "2026-12-23T09:00:00"),
+                    assistant(
+                        "m2",
+                        "Você dormiu bem essa noite.",
+                        "2026-12-23T09:01:00",
+                        trace = listOf(
+                            CoachTraceEntry("get_health", 3, "2026-12"),
+                            CoachTraceEntry("search_activities", 1, null),
+                        ),
+                    ),
+                ),
+            ),
+        )
+
+        compose.onNodeWithTag("coach-livre-trace-toggle-m2")
+            .assertTextContains(CoachLivreLabels.TRACE_TITLE)
+        compose.onNodeWithTag("coach-livre-trace-entry-m2-get_health").assertDoesNotExist()
+
+        compose.onNodeWithTag("coach-livre-trace-toggle-m2").performClick()
+        compose.waitForIdle()
+
+        compose.onNodeWithTag("coach-livre-trace-entry-m2-get_health")
+            .assertTextContains("saúde, sono e check-ins: 3 registros · 12/2026")
+        compose.onNodeWithTag("coach-livre-trace-entry-m2-search_activities")
+            .assertTextContains("suas corridas: 1 registro")
+        // Raw tool identifiers never reach the surface.
+        compose.onNodeWithText("get_health", substring = true).assertDoesNotExist()
+
+        compose.onNodeWithTag("coach-livre-trace-toggle-m2").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("coach-livre-trace-entry-m2-get_health").assertDoesNotExist()
+    }
+
+    @Test
+    fun `done ao vivo mostra texto trace e truncamento e some quando persiste`() {
+        val done = CoachLivreAnswerState.Done(
+            text = "Resposta pronta sobre sua semana.",
+            trace = listOf(CoachTraceEntry("get_plan", 2, "2026-12")),
+            factsTruncated = true,
+        )
+        val question = user("m1", "Minha semana?", "2026-12-23T09:00:00")
+        val state = setLivreContent(CoachLivreUiState(messages = listOf(question), answer = done))
+
+        compose.onNodeWithTag("coach-livre-done")
+            .assertTextContains("Resposta pronta sobre sua semana.")
+        compose.onNodeWithTag("coach-livre-trace-toggle-done").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("coach-livre-trace-entry-done-get_plan")
+            .assertTextContains("seu plano: 2 registros · 12/2026")
+        compose.onNodeWithTag("coach-livre-trace-truncated-done")
+            .assertTextContains(CoachLivreLabels.TRACE_TRUNCATED)
+
+        // Once persisted, the timeline message replaces the live Done row.
+        val persisted = assistant(
+            "m2",
+            "Resposta pronta sobre sua semana.",
+            "2026-12-23T09:01:00",
+            trace = listOf(CoachTraceEntry("get_plan", 2, "2026-12")),
+        )
+        state.value = CoachLivreUiState(messages = listOf(question, persisted), answer = done)
+        compose.waitForIdle()
+
+        compose.onNodeWithTag("coach-livre-done").assertDoesNotExist()
+        compose.onNodeWithTag("coach-livre-assistant-m2").assertExists()
+        compose.onAllNodesWithTag("coach-livre-assistant-m2").assertCountEquals(1)
+    }
+
+    @Test
+    fun `preparando planejando ferramenta e streaming com parar`() {
+        var cancels = 0
+        val question = user("m1", "Analise minha semana.", "2026-12-23T09:00:00")
+        val state = setLivreContent(
+            CoachLivreUiState(messages = listOf(question)),
+            onCancel = { cancels++ },
+        )
+
+        state.value = CoachLivreUiState(
+            messages = listOf(question),
+            answer = CoachLivreAnswerState.Preparing,
+        )
+        compose.waitForIdle()
+        compose.onNodeWithTag("coach-livre-preparing-bubble")
+            .assertTextContains(CoachLivreLabels.PREPARING)
+
+        state.value = CoachLivreUiState(
+            messages = listOf(question),
+            answer = CoachLivreAnswerState.Planning(round = 2),
+        )
+        compose.waitForIdle()
+        compose.onNodeWithTag("coach-livre-planning-bubble")
+            .assertTextContains(CoachLivreLabels.PLANNING)
+
+        state.value = CoachLivreUiState(
+            messages = listOf(question),
+            answer = CoachLivreAnswerState.ConsultingTool(tool = "get_health"),
+        )
+        compose.waitForIdle()
+        compose.onNodeWithTag("coach-livre-tool-bubble")
+            .assertTextContains("Consultando saúde, sono e check-ins…")
+        compose.onNodeWithText("get_health", substring = true).assertDoesNotExist()
+        val toolNode = compose.onNodeWithTag("coach-livre-tool").fetchSemanticsNode()
+        assertThat(toolNode.config[SemanticsProperties.LiveRegion])
+            .isEqualTo(LiveRegionMode.Polite)
+
+        state.value = CoachLivreUiState(
+            messages = listOf(question),
+            answer = CoachLivreAnswerState.Generating(partialText = ""),
+        )
+        compose.waitForIdle()
+        compose.onNodeWithTag("coach-livre-generating-bubble")
+            .assertTextContains("Escrevendo…")
+
+        state.value = CoachLivreUiState(
+            messages = listOf(question),
+            answer = CoachLivreAnswerState.Generating(partialText = "Comecei a responder…"),
+        )
+        compose.waitForIdle()
+        compose.onNodeWithTag("coach-livre-streaming")
+            .assertTextContains("Comecei a responder…")
+        compose.onNodeWithTag("coach-livre-send").assertDoesNotExist()
+        compose.onNodeWithTag("coach-livre-stop")
+            .assertHasClickAction()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        assertThat(cancels).isEqualTo(1)
+    }
+
+    @Test
+    fun `cancelado e cada erro tipado mostram copy honesta com retry`() {
+        var retries = 0
+        val question = user("m1", "Pergunta longa aqui.", "2026-12-23T09:00:00")
+        val state = setLivreContent(
+            CoachLivreUiState(
+                messages = listOf(question),
+                answer = CoachLivreAnswerState.Cancelled,
+            ),
+            onRetry = { retries++ },
+        )
+
+        compose.onNodeWithText(CoachLivreLabels.CANCELLED, substring = true).assertExists()
+        compose.onNodeWithTag("coach-livre-retry").performClick()
+        assertThat(retries).isEqualTo(1)
+
+        CoachLivreErrorKind.entries.forEach { kind ->
+            state.value = CoachLivreUiState(
+                messages = listOf(question),
+                answer = CoachLivreAnswerState.Error(kind),
+            )
+            compose.waitForIdle()
+            compose.onNodeWithText(CoachLivreLabels.errorCopy(kind), substring = true)
+                .assertExists()
+            compose.onNodeWithTag("coach-livre-retry").performClick()
+        }
+        assertThat(retries).isEqualTo(1 + CoachLivreErrorKind.entries.size)
+    }
+
+    @Test
+    fun `envio longo sem teto e texto livre de saude sem recusa`() {
+        val sent = mutableListOf<String>()
+        setLivreContent(CoachLivreUiState(), onSend = { sent += it })
+
+        val longText = buildString {
+            repeat(80) { append("treino progressivo ") }
+            append("com dor leve no joelho")
+        }
+        assertThat(longText.length).isGreaterThan(500)
+        compose.onNodeWithTag("coach-livre-input").performTextInput(longText)
+        compose.onNodeWithTag("coach-livre-send").performClick()
+        assertThat(sent).containsExactly(longText.trim())
+
+        val healthText = "Tenho dor na canela e estou cansado, o que faço hoje?"
+        compose.onNodeWithTag("coach-livre-input").performTextInput(healthText)
+        compose.onNodeWithTag("coach-livre-send").performClick()
+        assertThat(sent).containsExactly(longText.trim(), healthText)
+    }
+
+    @Test
+    fun `branco nao envia e durante a resposta o enviar vira parar`() {
+        val sent = mutableListOf<String>()
+        val state = setLivreContent(CoachLivreUiState(), onSend = { sent += it })
+
+        compose.onNodeWithTag("coach-livre-input").performTextInput("   ")
+        compose.onNodeWithTag("coach-livre-send").assertIsNotEnabled()
+
+        compose.onNodeWithTag("coach-livre-input").performTextClearance()
+        compose.onNodeWithTag("coach-livre-input").performTextInput("oi")
+        compose.onNodeWithTag("coach-livre-send").assertIsEnabled()
+
+        state.value = CoachLivreUiState(
+            messages = listOf(user("m1", "oi", "2026-12-23T09:00:00")),
+            answer = CoachLivreAnswerState.Generating(partialText = "respondendo…"),
+        )
+        compose.waitForIdle()
+        compose.onNodeWithTag("coach-livre-send").assertDoesNotExist()
+        compose.onNodeWithTag("coach-livre-stop").assertExists()
+        assertThat(sent).isEmpty()
+    }
+
+    @Test
+    fun `quick prompt envia texto natural fixo e ajustar abre o fluxo de replan`() {
+        val sent = mutableListOf<String>()
+        var replanRequests = 0
+        setLivreContent(
+            CoachLivreUiState(),
+            onSend = { sent += it },
+            onReplanRequest = { replanRequests++ },
+        )
+
+        compose.onNodeWithTag("coach-livre-quick-last-run").performScrollTo().performClick()
+        assertThat(sent).containsExactly(CoachLivreQuickPrompts.LAST_RUN)
+
+        compose.onNodeWithTag("coach-livre-quick-adjust").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("coach-adjust-sheet").assertExists()
+        compose.onNodeWithTag("coach-adjust-generic").performClick()
+        compose.waitForIdle()
+        assertThat(replanRequests).isEqualTo(1)
+    }
+
+    @Test
+    fun `apagar conversa pede confirmacao antes de limpar`() {
+        var clears = 0
+        setLivreContent(
+            CoachLivreUiState(
+                messages = listOf(user("m1", "Olá", "2026-12-23T09:00:00")),
+            ),
+            onClear = { clears++ },
+        )
+
+        compose.onNodeWithTag("coach-livre-clear").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("coach-livre-clear-dialog").assertExists()
+        assertThat(clears).isEqualTo(0)
+
+        compose.onNodeWithTag("coach-livre-clear-confirm").performClick()
+        assertThat(clears).isEqualTo(1)
+    }
+
+    @Test
+    fun `resumo da conversa aparece como contexto e nao como fala`() {
+        setLivreContent(
+            CoachLivreUiState(
+                messages = listOf(
+                    CoachLivreMessage(
+                        id = "s1",
+                        role = CoachChatRole.SUMMARY,
+                        body = "Conversamos sobre a prova de fevereiro.",
+                        createdAt = instant("2026-12-22T20:00:00"),
+                    ),
+                    user("m1", "Retomando: e a prova?", "2026-12-23T09:00:00"),
+                ),
+            ),
+        )
+
+        compose.onNodeWithTag("coach-livre-summary-s1").assertExists()
+        compose.onNodeWithText("Resumo da conversa").assertExists()
+        compose.onNodeWithText("Conversamos sobre a prova de fevereiro.", substring = true)
+            .assertExists()
+        compose.onNodeWithTag("coach-livre-assistant-s1").assertDoesNotExist()
+    }
+
+    @Test
+    fun `sem estado livre a tela legada continua intacta`() {
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                CoachScreen(
+                    consented = true,
+                    showConsent = false,
+                    explanation = CoachExplanationState.Unavailable,
+                    onGrant = {},
+                    onDismiss = {},
+                    onRevoke = {},
+                    onRetry = {},
+                    today = today,
+                    zoneId = zone,
+                )
+            }
+        }
+        compose.waitForIdle()
+
+        compose.onNodeWithTag("coach-feed").assertExists()
+        compose.onNodeWithTag("coach-livre-feed").assertDoesNotExist()
+        compose.onNodeWithTag("coach-livre-input").assertDoesNotExist()
+    }
+
+    @Test
+    fun `abertura rola para a ultima mensagem sem roubar leitura`() {
+        val messages = (1..14).map { index ->
+            if (index % 2 == 1) {
+                user("m$index", "Pergunta número $index sobre o treino da semana.", "2026-12-23T09:00:00")
+            } else {
+                assistant("m$index", "Resposta número $index sobre o treino.", "2026-12-23T09:01:00")
+            }
+        }
+        setLivreContent(CoachLivreUiState(messages = messages), tall = false)
+
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.waitForIdle()
+        compose.onNodeWithTag("coach-livre-assistant-m14").assertIsDisplayed()
+    }
+
+    @Test
+    fun `alvos e descricoes de acessibilidade do composer e da conclusao`() {
+        setLivreContent(
+            CoachLivreUiState(
+                messages = listOf(
+                    user("m1", "Como foi a semana?", "2026-12-23T09:00:00"),
+                    assistant("m2", "Semana consistente, com descanso bom.", "2026-12-23T09:01:00"),
+                ),
+            ),
+        )
+
+        compose.onNodeWithContentDescription("Digite sua mensagem para o Coach").assertExists()
+        compose.onNodeWithContentDescription("Enviar mensagem")
+            .assertHasClickAction()
+            .assertHeightIsAtLeast(48.dp)
+        compose.onNodeWithContentDescription("Apagar conversa do Coach Livre").assertExists()
+
+        val conclusion = compose.onNodeWithTag("coach-livre-assistant-m2").fetchSemanticsNode()
+        assertThat(conclusion.config[SemanticsProperties.LiveRegion])
+            .isEqualTo(LiveRegionMode.Polite)
+    }
+
+    @Test
+    fun `markdown leve formata negrito titulos listas e codigo`() {
+        val bold = livreMarkdown("oi **tudo** bem")
+        assertThat(bold.text).isEqualTo("oi tudo bem")
+        assertThat(bold.spanStyles.single().item.fontWeight).isEqualTo(FontWeight.Bold)
+        assertThat(bold.spanStyles.single().start).isEqualTo(3)
+        assertThat(bold.spanStyles.single().end).isEqualTo(7)
+
+        val structured = livreMarkdown("# Título\n- primeiro item\n* segundo")
+        assertThat(structured.text).isEqualTo("Título\n• primeiro item\n• segundo")
+        assertThat(structured.spanStyles.first().item.fontWeight).isEqualTo(FontWeight.Bold)
+
+        val code = livreMarkdown("use `get_plan` aqui")
+        assertThat(code.text).isEqualTo("use get_plan aqui")
+        assertThat(code.spanStyles.single().item.fontFamily).isEqualTo(FontFamily.Monospace)
+    }
+
+    @Test
+    fun `markdown leve mantem marcador nao fechado como texto literal`() {
+        assertThat(livreMarkdown("oi **tudo").text).isEqualTo("oi **tudo")
+        assertThat(livreMarkdown("um `codigo").text).isEqualTo("um `codigo")
+        assertThat(livreMarkdown("").text).isEqualTo("")
+    }
+
+    @Test
+    fun `rotulos de ferramenta sao amigaveis e desconhecida vira generica`() {
+        assertThat(CoachLivreLabels.toolLabel("get_health"))
+            .isEqualTo("saúde, sono e check-ins")
+        assertThat(CoachLivreLabels.toolLabel("search_activities")).isEqualTo("suas corridas")
+        assertThat(CoachLivreLabels.toolLabel("calculate")).isEqualTo("a calculadora")
+        assertThat(CoachLivreLabels.toolLabel("get_plan")).isEqualTo("seu plano")
+        assertThat(CoachLivreLabels.toolLabel("ferramenta_nova")).isEqualTo("seus dados")
+        assertThat(CoachLivreLabels.consulting("get_races")).isEqualTo("Consultando suas provas…")
+    }
+
+    @Test
+    fun `copias de erro sao distintas honestas e sem codigo tecnico`() {
+        val copies = CoachLivreErrorKind.entries.map { CoachLivreLabels.errorCopy(it) }
+        assertThat(copies).doesNotHaveDuplicates()
+        assertThat(copies).allSatisfy { copy ->
+            assertThat(copy).isNotBlank()
+            assertThat(copy).doesNotContain("{")
+            assertThat(copy).doesNotContain("MODEL_")
+            assertThat(copy).doesNotContain("BUSY")
+        }
+        assertThat(CoachLivreLabels.errorCopy(CoachLivreErrorKind.MODEL_UNAVAILABLE))
+            .contains("não está instalado")
+        assertThat(CoachLivreLabels.errorCopy(CoachLivreErrorKind.CONTEXT_OVERFLOW))
+            .contains("conversa ficou longa")
+    }
+
+    @Test
+    fun `rotulos de dia periodo contagem e saudacao seguem o contrato`() {
+        assertThat(CoachLivreLabels.dayLabel(today, today)).isEqualTo("Hoje")
+        assertThat(CoachLivreLabels.dayLabel(today.minusDays(1), today)).isEqualTo("Ontem")
+        assertThat(CoachLivreLabels.dayLabel(LocalDate.of(2026, 12, 21), today))
+            .isEqualTo("21/12/2026")
+
+        assertThat(CoachLivreLabels.traceLine(CoachTraceEntry("get_health", 1, "2026-12")))
+            .isEqualTo("saúde, sono e check-ins: 1 registro · 12/2026")
+        assertThat(CoachLivreLabels.traceLine(CoachTraceEntry("get_health", 0, null)))
+            .isEqualTo("saúde, sono e check-ins: 0 registros")
+        assertThat(CoachLivreLabels.periodLabel("2026-12")).isEqualTo("12/2026")
+
+        assertThat(CoachLivreLabels.greeting("Marina")).startsWith("Oi, Marina!")
+        assertThat(CoachLivreLabels.greeting(null)).startsWith("Oi! Pergunta")
+        assertThat(CoachLivreLabels.greeting("  ")).startsWith("Oi! Pergunta")
+    }
+}

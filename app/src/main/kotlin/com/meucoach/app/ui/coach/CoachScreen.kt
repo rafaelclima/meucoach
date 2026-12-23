@@ -1,6 +1,7 @@
 package com.meucoach.app.ui.coach
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -89,6 +90,7 @@ fun CoachRoute(
     val applyWorkout by viewModel.applyWorkout.collectAsStateWithLifecycle()
     val headerStatus by viewModel.headerStatus.collectAsStateWithLifecycle()
     val showFirstOpenTip by viewModel.showFirstOpenTip.collectAsStateWithLifecycle()
+    val livreState by viewModel.livreState.collectAsStateWithLifecycle()
     LifecycleResumeEffect(Unit) {
         viewModel.refreshHeaderStatus()
         onPauseOrDispose { }
@@ -160,6 +162,12 @@ fun CoachRoute(
         onAutoAnalyzeChange = { viewModel.setAutoAnalyzeRuns(it) },
         onSettingsClick = onSettingsClick,
         onRetryPersistedTurn = { viewModel.retryPersistedQuestion(it) },
+        // Chat-first only while the Coach Livre path is active (flag on with
+        // engine/profiles); off keeps the legacy screen and its states.
+        livreState = livreState.takeIf { viewModel.livreActive },
+        onSendLivreText = { viewModel.sendLivreText(it) },
+        onCancelLivreAnswer = { viewModel.cancelLivreAnswer() },
+        onRetryLivreAnswer = { viewModel.retryLivreAnswer() },
     )
 }
 
@@ -230,6 +238,12 @@ fun CoachScreen(
     onProgressTrends: () -> Unit = {},
     onDeleteHistoryTurn: (ChatTurn) -> Unit = {},
     showFirstOpenTip: Boolean = false,
+    // Coach Livre chat-first (ADR 0097 §2.9): non-null renders the continuous
+    // conversation instead of the legacy report feed. Null keeps legacy.
+    livreState: CoachLivreUiState? = null,
+    onSendLivreText: (String) -> Unit = {},
+    onCancelLivreAnswer: () -> Unit = {},
+    onRetryLivreAnswer: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var replanSheetOpen by rememberSaveable { mutableStateOf(false) }
@@ -266,10 +280,14 @@ fun CoachScreen(
     }
     val onboarding = next is CoachNextUiState.Onboarding
     val hour = remember { LocalTime.now().hour }
-    val status = headerStatus?.label ?: if (consented && aiAvailable) {
-        "IA ligada"
+    val status = if (livreState != null) {
+        "Coach no aparelho"
     } else {
-        "plano no aparelho"
+        headerStatus?.label ?: if (consented && aiAvailable) {
+            "IA ligada"
+        } else {
+            "plano no aparelho"
+        }
     }
     val reviewAvailable = consented && review != null
     val historyAvailable = consented && history != CoachHistoryState.Hidden
@@ -289,145 +307,23 @@ fun CoachScreen(
             onSettingsClick = onSettingsClick,
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
         )
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .verticalScroll(feedScroll)
-                .padding(horizontal = 20.dp, vertical = 4.dp)
-                .testTag("coach-feed"),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            if (showFirstOpenTip) {
-                FirstRunTipCard(
-                    tipId = FirstRunTipIds.COACH_FIRST_OPEN,
-                    title = stringResource(R.string.tour_tip_coach_first_open_title),
-                    body = stringResource(R.string.tour_tip_coach_first_open_body),
-                )
-            }
-            CoachDateDivider(text = "Hoje")
-            CoachBubbleSequence(
-                texts = CoachBubbles.split(openingText(next, hour)),
-                testTag = "coach-chat-opening",
+        if (livreState != null) {
+            CoachLivreFeed(
+                state = livreState,
+                today = today ?: LocalDate.now(zoneId),
+                zoneId = zoneId,
+                onRetry = onRetryLivreAnswer,
+                onClear = onClearHistory,
+                onTodayClick = onNextToday,
+                onTrendsClick = onProgressTrends,
+                showFirstOpenTip = showFirstOpenTip,
+                modifier = Modifier.weight(1f),
             )
-            CoachNextCard(
-                state = next,
-                onRetry = onNextRetry,
-                onCheckIn = onNextCheckIn,
-                onToday = onNextToday,
-                onProfile = onOnboardingProfile,
-                onCalibration = onOnboardingCalibration,
-                onImport = onOnboardingImport,
-                onApply = onApplyWorkout,
-                showApply = true,
-            )
-            if (!onboarding) {
-                // Fase 2a: the main feed is header + plan attachment + today's
-                // timeline. Persisted turns come first (oldest), in-flight
-                // exchanges follow without duplicating what is already stored.
-                if (runOffer != null) {
-                    CoachRunAnalysisOfferCard(
-                        offer = runOffer,
-                        onAnalyze = onAnalyzeRun,
-                    )
-                }
-                if (runAnalysis.isAutomaticCard()) {
-                    CoachRunAnalysisAttachment(
-                        state = runAnalysis,
-                        onOpenActivity = onOpenRun,
-                        onToday = onNextToday,
-                        onAdjust = onReplanRequest,
-                        onRetry = onRetryRunAnalysis,
-                    )
-                }
-                val inFlightQuestions = exchanges.map { it.question }.toSet()
-                val hiddenHashes = setOfNotNull(
-                    (runAnalysis as? CoachRunAnalysisUiState.Ready)?.inputsHash,
-                    (applyWorkout as? CoachApplyWorkoutUiState.Ready)?.inputsHash,
-                )
-                val persistedThread = filterPersistedThread(todayTurns, inFlightQuestions, hiddenHashes)
-                val visibleThread = feedTail(persistedThread)
-                val applyExchangeId = applyWorkout.exchangeIdOrNull()
-                val visibleExchanges = feedExchanges(exchanges, applyExchangeId)
-                val historyTurns = (history as? CoachHistoryState.Ready)?.turns.orEmpty()
-                val fullHistoryCount = historyTurns.size
-                val showFullHistory = historyAvailable &&
-                    (persistedThread.size > visibleThread.size || fullHistoryCount > visibleThread.size)
-                val applyInline = applyExchangeId != null &&
-                    visibleExchanges.any { it.id == applyExchangeId }
-
-                if (showFullHistory) {
-                    TextButton(
-                        onClick = { historyOpen = true },
-                        modifier = Modifier.testTag("coach-full-history"),
+            if (replan.suggestion == null) {
+                replan.message?.let { message ->
+                    Box(
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
                     ) {
-                        Text(
-                            text = if (fullHistoryCount > 0) {
-                                "Ver conversa completa ($fullHistoryCount)"
-                            } else {
-                                "Ver conversa completa"
-                            },
-                            color = McTheme.colors.accentText,
-                        )
-                    }
-                }
-
-                // Only the latest persisted question can be retried. Historical
-                // orphans stay as archive, not as a column of repeated buttons.
-                val orphanRetryId = (visibleThread.lastOrNull() as? ChatTurn.You)
-                    ?.takeIf { it.body !in inFlightQuestions }
-                    ?.id
-                visibleThread.forEach { turn ->
-                    TodayTurnRow(
-                        turn = turn,
-                        zoneId = zoneId,
-                        isOrphan = turn.id == orphanRetryId,
-                        onRetryOrphan = onRetryPersistedTurn,
-                    )
-                }
-                visibleExchanges.forEach { exchange ->
-                    FreeExchangeRow(
-                        exchange = exchange,
-                        onRetryFreeAnswer = onRetryFreeAnswer,
-                        time = coachTime(exchange.createdAt, zoneId),
-                        attachment = if (exchange.id == applyExchangeId) {
-                            {
-                                CoachApplyWorkoutAttachment(
-                                    state = applyWorkout,
-                                    onToday = onNextToday,
-                                    onAnalyzeLastRun = onAnalyzeLastRun,
-                                    onRetry = onRetryApplyWorkout,
-                                )
-                            }
-                        } else {
-                            null
-                        },
-                    )
-                }
-                if (!runAnalysis.isAutomaticCard()) {
-                    CoachRunAnalysisAttachment(
-                        state = runAnalysis,
-                        onOpenActivity = onOpenRun,
-                        onToday = onNextToday,
-                        onAdjust = onReplanRequest,
-                        onRetry = onRetryRunAnalysis,
-                    )
-                }
-                // Normal path: the apply card already sits under its question.
-                // The fallback keeps a legacy/edge state visible instead of
-                // dropping the deterministic briefing.
-                if (!applyInline && applyWorkout !is CoachApplyWorkoutUiState.Hidden) {
-                    CoachApplyWorkoutAttachment(
-                        state = applyWorkout,
-                        onToday = onNextToday,
-                        onAnalyzeLastRun = onAnalyzeLastRun,
-                        onRetry = onRetryApplyWorkout,
-                    )
-                }
-                if (shouldShowGuards(next, guards)) {
-                    CoachGuardsCard(state = guards, onRetry = onGuardsRetry)
-                }
-                if (replan.suggestion == null) {
-                    replan.message?.let { message ->
                         ReplanMessageCard(
                             message = message,
                             onDismiss = onReplanConsumeMessage,
@@ -440,155 +336,327 @@ fun CoachScreen(
                         )
                     }
                 }
-                if (consented) {
-                    Column(
-                        modifier = Modifier.onGloballyPositioned {
-                            explainY = it.positionInParent().y.roundToInt()
-                        },
-                    ) {
-                        when (explanation) {
-                            // The local card covers "no plan"; a consented user without a
-                            // plan must not see a second onboarding message here.
-                            CoachExplanationState.Unavailable -> Unit
-
-                            CoachExplanationState.Loading -> {
-                                CoachBubble(
-                                    text = "Deixa eu olhar sua semana…",
-                                    testTag = "coach-explanation-loading",
-                                )
-                            }
-
-                            is CoachExplanationState.Ready -> {
-                                CoachExplanationCard(explanation)
-                            }
-
-                            is CoachExplanationState.Fallback -> {
-                                val planBubbles = CoachBubbles.split(explanation.planRationale)
-                                val visible = if (fallbackExpanded) planBubbles else planBubbles.take(2)
-                                Column(
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    CoachBubble(
-                                        text = CoachFallbackLabels.reasonCopy(explanation.reason),
-                                        testTag = "coach-fallback-reason",
-                                    )
-                                    CoachBubbleSequence(
-                                        texts = visible,
-                                        testTag = "coach-fallback-plan",
-                                    )
-                                    if (planBubbles.size > 2) {
-                                        TextButton(
-                                            onClick = { fallbackExpanded = !fallbackExpanded },
-                                            modifier = Modifier.testTag("coach-fallback-plan-toggle"),
-                                        ) {
-                                            Text(
-                                                text = if (fallbackExpanded) "Mostrar menos" else "Ver detalhes",
-                                                color = McTheme.colors.accentText,
-                                            )
-                                        }
-                                    }
-                                }
-                                TextButton(
-                                    onClick = onRetry,
-                                    modifier = Modifier.testTag("coach-fallback-retry"),
-                                ) {
-                                    Text(text = "Tentar de novo", color = McTheme.colors.accentText)
-                                }
-                            }
-                        }
-                    }
-                } else {
-                    if (aiAvailable) {
-                        CoachAiInviteCard(
-                            expanded = showConsent,
-                            onGrant = onGrant,
-                            onDismiss = onDismiss,
-                        )
-                    } else {
-                        CoachBubble(
-                            text = "A IA não está configurada neste build. Seu plano segue no aparelho.",
-                            testTag = "coach-ai-unavailable",
-                        )
-                    }
-                }
-                if (reviewAvailable && showReview) {
-                    Column(modifier = Modifier.bringIntoViewRequester(reviewBring)) {
-                        CoachReviewCard(review = review, state = reviewState)
-                    }
-                }
-                if (progressAvailable && showProgress) {
-                    Column(modifier = Modifier.bringIntoViewRequester(progressBring)) {
-                        CoachProgressCard(
-                            state = progress,
-                            onRetry = onProgressRetry,
-                            onTrends = onProgressTrends,
-                        )
-                    }
-                }
             }
-        }
-        if (!onboarding) {
-            var draft by rememberSaveable { mutableStateOf("") }
-            val busy = exchanges.any { it.answer is FreeAnswerUiState.Loading }
-            fun sendDraft() {
-                val text = draft.trim()
-                if (text.isEmpty() || busy) return
-                onSendFreeText(text)
-                draft = ""
-            }
-            Column(
+            CoachLivreComposerBar(
+                state = livreState,
+                onSend = onSendLivreText,
+                onCancel = onCancelLivreAnswer,
+                onAdjustClick = { adjustOpen = true },
                 modifier = Modifier
                     .fillMaxWidth()
                     .imePadding()
                     .padding(horizontal = 20.dp, vertical = 8.dp)
-                    .padding(bottom = bottomBarClearance)
-                    .testTag("coach-input-bar"),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                    .padding(bottom = bottomBarClearance),
+            )
+        } else {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .verticalScroll(feedScroll)
+                    .padding(horizontal = 20.dp, vertical = 4.dp)
+                    .testTag("coach-feed"),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                val typing = explanation is CoachExplanationState.Loading ||
-                    (showReview && reviewState is CoachReviewState.Loading) ||
-                    (showProgress && progress is CoachProgressUiState.Loading)
-                if (typing) CoachTyping()
-                val assistantBusy = applyWorkout is CoachApplyWorkoutUiState.Loading ||
-                    runAnalysis is CoachRunAnalysisUiState.Loading
-                // Chips only take space while the field is empty and the
-                // conversation is idle. The composer stays the primary action.
-                val idle = draft.isBlank() && !busy && !typing && !assistantBusy
-                if (idle) {
-                    CoachQuickReplies(
-                        onExplain = {
-                            onEchoQuestion("Pode explicar minha semana?")
-                            onExplain()
-                            scrollTo(explainY)
-                        },
-                        onAdjust = { adjustOpen = true },
-                        onLookBack = { lookBackOpen = true },
-                        aiAvailable = consented && aiAvailable,
-                        lookBackAvailable = reviewAvailable || progressAvailable || historyAvailable,
+                if (showFirstOpenTip) {
+                    FirstRunTipCard(
+                        tipId = FirstRunTipIds.COACH_FIRST_OPEN,
+                        title = stringResource(R.string.tour_tip_coach_first_open_title),
+                        body = stringResource(R.string.tour_tip_coach_first_open_body),
                     )
                 }
-                if (consented) {
-                    CoachComposer(
-                        value = draft,
-                        onValueChange = { draft = it },
-                        onSend = ::sendDraft,
-                        sendEnabled = !busy,
+                CoachDateDivider(text = "Hoje")
+                CoachBubbleSequence(
+                    texts = CoachBubbles.split(openingText(next, hour)),
+                    testTag = "coach-chat-opening",
+                )
+                CoachNextCard(
+                    state = next,
+                    onRetry = onNextRetry,
+                    onCheckIn = onNextCheckIn,
+                    onToday = onNextToday,
+                    onProfile = onOnboardingProfile,
+                    onCalibration = onOnboardingCalibration,
+                    onImport = onOnboardingImport,
+                    onApply = onApplyWorkout,
+                    showApply = true,
+                )
+                if (!onboarding) {
+                    // Fase 2a: the main feed is header + plan attachment + today's
+                    // timeline. Persisted turns come first (oldest), in-flight
+                    // exchanges follow without duplicating what is already stored.
+                    if (runOffer != null) {
+                        CoachRunAnalysisOfferCard(
+                            offer = runOffer,
+                            onAnalyze = onAnalyzeRun,
+                        )
+                    }
+                    if (runAnalysis.isAutomaticCard()) {
+                        CoachRunAnalysisAttachment(
+                            state = runAnalysis,
+                            onOpenActivity = onOpenRun,
+                            onToday = onNextToday,
+                            onAdjust = onReplanRequest,
+                            onRetry = onRetryRunAnalysis,
+                        )
+                    }
+                    val inFlightQuestions = exchanges.map { it.question }.toSet()
+                    val hiddenHashes = setOfNotNull(
+                        (runAnalysis as? CoachRunAnalysisUiState.Ready)?.inputsHash,
+                        (applyWorkout as? CoachApplyWorkoutUiState.Ready)?.inputsHash,
                     )
-                } else {
-                    CoachComposerHint()
+                    val persistedThread = filterPersistedThread(todayTurns, inFlightQuestions, hiddenHashes)
+                    val visibleThread = feedTail(persistedThread)
+                    val applyExchangeId = applyWorkout.exchangeIdOrNull()
+                    val visibleExchanges = feedExchanges(exchanges, applyExchangeId)
+                    val historyTurns = (history as? CoachHistoryState.Ready)?.turns.orEmpty()
+                    val fullHistoryCount = historyTurns.size
+                    val showFullHistory = historyAvailable &&
+                        (persistedThread.size > visibleThread.size || fullHistoryCount > visibleThread.size)
+                    val applyInline = applyExchangeId != null &&
+                        visibleExchanges.any { it.id == applyExchangeId }
+
+                    if (showFullHistory) {
+                        TextButton(
+                            onClick = { historyOpen = true },
+                            modifier = Modifier.testTag("coach-full-history"),
+                        ) {
+                            Text(
+                                text = if (fullHistoryCount > 0) {
+                                    "Ver conversa completa ($fullHistoryCount)"
+                                } else {
+                                    "Ver conversa completa"
+                                },
+                                color = McTheme.colors.accentText,
+                            )
+                        }
+                    }
+
+                    // Only the latest persisted question can be retried. Historical
+                    // orphans stay as archive, not as a column of repeated buttons.
+                    val orphanRetryId = (visibleThread.lastOrNull() as? ChatTurn.You)
+                        ?.takeIf { it.body !in inFlightQuestions }
+                        ?.id
+                    visibleThread.forEach { turn ->
+                        TodayTurnRow(
+                            turn = turn,
+                            zoneId = zoneId,
+                            isOrphan = turn.id == orphanRetryId,
+                            onRetryOrphan = onRetryPersistedTurn,
+                        )
+                    }
+                    visibleExchanges.forEach { exchange ->
+                        FreeExchangeRow(
+                            exchange = exchange,
+                            onRetryFreeAnswer = onRetryFreeAnswer,
+                            time = coachTime(exchange.createdAt, zoneId),
+                            attachment = if (exchange.id == applyExchangeId) {
+                                {
+                                    CoachApplyWorkoutAttachment(
+                                        state = applyWorkout,
+                                        onToday = onNextToday,
+                                        onAnalyzeLastRun = onAnalyzeLastRun,
+                                        onRetry = onRetryApplyWorkout,
+                                    )
+                                }
+                            } else {
+                                null
+                            },
+                        )
+                    }
+                    if (!runAnalysis.isAutomaticCard()) {
+                        CoachRunAnalysisAttachment(
+                            state = runAnalysis,
+                            onOpenActivity = onOpenRun,
+                            onToday = onNextToday,
+                            onAdjust = onReplanRequest,
+                            onRetry = onRetryRunAnalysis,
+                        )
+                    }
+                    // Normal path: the apply card already sits under its question.
+                    // The fallback keeps a legacy/edge state visible instead of
+                    // dropping the deterministic briefing.
+                    if (!applyInline && applyWorkout !is CoachApplyWorkoutUiState.Hidden) {
+                        CoachApplyWorkoutAttachment(
+                            state = applyWorkout,
+                            onToday = onNextToday,
+                            onAnalyzeLastRun = onAnalyzeLastRun,
+                            onRetry = onRetryApplyWorkout,
+                        )
+                    }
+                    if (shouldShowGuards(next, guards)) {
+                        CoachGuardsCard(state = guards, onRetry = onGuardsRetry)
+                    }
+                    if (replan.suggestion == null) {
+                        replan.message?.let { message ->
+                            ReplanMessageCard(
+                                message = message,
+                                onDismiss = onReplanConsumeMessage,
+                                canUndo = replan.canUndo,
+                                canCancelAnticipation = replan.canCancelAnticipation,
+                                isUndoing = replan.isUndoing,
+                                onUndo = onReplanUndo,
+                                onCancelAnticipation = onReplanCancelAnticipation,
+                                onShowChanges = replan.lastChange?.let { { replanChangesOpen = true } },
+                            )
+                        }
+                    }
+                    if (consented) {
+                        Column(
+                            modifier = Modifier.onGloballyPositioned {
+                                explainY = it.positionInParent().y.roundToInt()
+                            },
+                        ) {
+                            when (explanation) {
+                                // The local card covers "no plan"; a consented user without a
+                                // plan must not see a second onboarding message here.
+                                CoachExplanationState.Unavailable -> Unit
+
+                                CoachExplanationState.Loading -> {
+                                    CoachBubble(
+                                        text = "Deixa eu olhar sua semana…",
+                                        testTag = "coach-explanation-loading",
+                                    )
+                                }
+
+                                is CoachExplanationState.Ready -> {
+                                    CoachExplanationCard(explanation)
+                                }
+
+                                is CoachExplanationState.Fallback -> {
+                                    val planBubbles = CoachBubbles.split(explanation.planRationale)
+                                    val visible = if (fallbackExpanded) planBubbles else planBubbles.take(2)
+                                    Column(
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        CoachBubble(
+                                            text = CoachFallbackLabels.reasonCopy(explanation.reason),
+                                            testTag = "coach-fallback-reason",
+                                        )
+                                        CoachBubbleSequence(
+                                            texts = visible,
+                                            testTag = "coach-fallback-plan",
+                                        )
+                                        if (planBubbles.size > 2) {
+                                            TextButton(
+                                                onClick = { fallbackExpanded = !fallbackExpanded },
+                                                modifier = Modifier.testTag("coach-fallback-plan-toggle"),
+                                            ) {
+                                                Text(
+                                                    text = if (fallbackExpanded) "Mostrar menos" else "Ver detalhes",
+                                                    color = McTheme.colors.accentText,
+                                                )
+                                            }
+                                        }
+                                    }
+                                    TextButton(
+                                        onClick = onRetry,
+                                        modifier = Modifier.testTag("coach-fallback-retry"),
+                                    ) {
+                                        Text(text = "Tentar de novo", color = McTheme.colors.accentText)
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        if (aiAvailable) {
+                            CoachAiInviteCard(
+                                expanded = showConsent,
+                                onGrant = onGrant,
+                                onDismiss = onDismiss,
+                            )
+                        } else {
+                            CoachBubble(
+                                text = "A IA não está configurada neste build. Seu plano segue no aparelho.",
+                                testTag = "coach-ai-unavailable",
+                            )
+                        }
+                    }
+                    if (reviewAvailable && showReview) {
+                        Column(modifier = Modifier.bringIntoViewRequester(reviewBring)) {
+                            CoachReviewCard(review = review, state = reviewState)
+                        }
+                    }
+                    if (progressAvailable && showProgress) {
+                        Column(modifier = Modifier.bringIntoViewRequester(progressBring)) {
+                            CoachProgressCard(
+                                state = progress,
+                                onRetry = onProgressRetry,
+                                onTrends = onProgressTrends,
+                            )
+                        }
+                    }
+                }
+            }
+            if (!onboarding) {
+                var draft by rememberSaveable { mutableStateOf("") }
+                val busy = exchanges.any { it.answer is FreeAnswerUiState.Loading }
+                fun sendDraft() {
+                    val text = draft.trim()
+                    if (text.isEmpty() || busy) return
+                    onSendFreeText(text)
+                    draft = ""
+                }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .imePadding()
+                        .padding(horizontal = 20.dp, vertical = 8.dp)
+                        .padding(bottom = bottomBarClearance)
+                        .testTag("coach-input-bar"),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    val typing = explanation is CoachExplanationState.Loading ||
+                        (showReview && reviewState is CoachReviewState.Loading) ||
+                        (showProgress && progress is CoachProgressUiState.Loading)
+                    if (typing) CoachTyping()
+                    val assistantBusy = applyWorkout is CoachApplyWorkoutUiState.Loading ||
+                        runAnalysis is CoachRunAnalysisUiState.Loading
+                    // Chips only take space while the field is empty and the
+                    // conversation is idle. The composer stays the primary action.
+                    val idle = draft.isBlank() && !busy && !typing && !assistantBusy
+                    if (idle) {
+                        CoachQuickReplies(
+                            onExplain = {
+                                onEchoQuestion("Pode explicar minha semana?")
+                                onExplain()
+                                scrollTo(explainY)
+                            },
+                            onAdjust = { adjustOpen = true },
+                            onLookBack = { lookBackOpen = true },
+                            aiAvailable = consented && aiAvailable,
+                            lookBackAvailable = reviewAvailable || progressAvailable || historyAvailable,
+                        )
+                    }
+                    if (consented) {
+                        CoachComposer(
+                            value = draft,
+                            onValueChange = { draft = it },
+                            onSend = ::sendDraft,
+                            sendEnabled = !busy,
+                        )
+                    } else {
+                        CoachComposerHint()
+                    }
                 }
             }
         }
     }
 
     if (infoOpen) {
-        CoachHowItWorksSheet(
-            onDismiss = { infoOpen = false },
-            onRevoke = onRevoke,
-            aiActive = consented && aiAvailable,
-            autoAnalyzeRuns = autoAnalyzeRuns,
-            onAutoAnalyzeChange = onAutoAnalyzeChange,
-        )
+        if (livreState != null) {
+            CoachLivreHowItWorksSheet(
+                onDismiss = { infoOpen = false },
+                onClearConversation = onClearHistory,
+            )
+        } else {
+            CoachHowItWorksSheet(
+                onDismiss = { infoOpen = false },
+                onRevoke = onRevoke,
+                aiActive = consented && aiAvailable,
+                autoAnalyzeRuns = autoAnalyzeRuns,
+                onAutoAnalyzeChange = onAutoAnalyzeChange,
+            )
+        }
     }
     if (historyOpen) {
         ModalBottomSheet(
@@ -618,17 +686,17 @@ fun CoachScreen(
         CoachAdjustSheet(
             onPickMissed = {
                 adjustOpen = false
-                onEchoQuestion("Perdi o treino de ontem")
+                if (livreState == null) onEchoQuestion("Perdi o treino de ontem")
                 onReplanRequestMissed()
             },
             onPickLessTime = {
                 adjustOpen = false
-                onEchoQuestion("Tenho menos tempo essa semana")
+                if (livreState == null) onEchoQuestion("Tenho menos tempo essa semana")
                 onReplanRequestLessTime()
             },
             onPickGeneric = {
                 adjustOpen = false
-                onEchoQuestion("Quero ajustar a semana")
+                if (livreState == null) onEchoQuestion("Quero ajustar a semana")
                 onReplanRequest()
             },
             onDismiss = { adjustOpen = false },
