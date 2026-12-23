@@ -51,6 +51,7 @@ internal fun CoachRunAnalysisAttachment(
     onAdjust: () -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
+    deterministicOnly: Boolean = false,
 ) {
     when (state) {
         CoachRunAnalysisUiState.Hidden -> Unit
@@ -100,6 +101,7 @@ internal fun CoachRunAnalysisAttachment(
                 onAdjust = onAdjust,
                 onRetry = onRetry,
                 modifier = modifier,
+                deterministicOnly = deterministicOnly,
             )
         }
     }
@@ -113,6 +115,10 @@ internal fun CoachRunAnalysisCard(
     onAdjust: () -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
+    // Coach Livre (CL-06): the conversation answer beside the card is the
+    // narrative; this card shows only the deterministic half, with no legacy
+    // narrative block, provenance or fact-pack list.
+    deterministicOnly: Boolean = false,
 ) {
     val analysis = state.analysis
     var showAllSplits by rememberSaveable(state.inputsHash) { mutableStateOf(false) }
@@ -148,10 +154,12 @@ internal fun CoachRunAnalysisCard(
             modifier = Modifier.testTag("coach-run-analysis-summary"),
         )
 
-        NarrativeBlock(state.narrative, onRetry)
-        CoachProvenanceBadge(
-            (state.narrative as? CoachRunAnalysisNarrative.Ready)?.provenance,
-        )
+        if (!deterministicOnly) {
+            NarrativeBlock(state.narrative, onRetry)
+            CoachProvenanceBadge(
+                (state.narrative as? CoachRunAnalysisNarrative.Ready)?.provenance,
+            )
+        }
         TextButton(
             onClick = { detailsExpanded = !detailsExpanded },
             modifier = Modifier.testTag("coach-run-analysis-details-toggle"),
@@ -211,11 +219,13 @@ internal fun CoachRunAnalysisCard(
             )
         }
 
-        DataUsedBlock(
-            facts = usedFacts,
-            expanded = dataUsedExpanded,
-            onToggle = { dataUsedExpanded = !dataUsedExpanded },
-        )
+        if (!deterministicOnly) {
+            DataUsedBlock(
+                facts = usedFacts,
+                expanded = dataUsedExpanded,
+                onToggle = { dataUsedExpanded = !dataUsedExpanded },
+            )
+        }
 
         McDivider(modifier = Modifier.padding(vertical = 4.dp))
         McSecondaryButton(

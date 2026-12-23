@@ -33,6 +33,10 @@ import com.meucoach.app.coach.litert.CoachLivreErrorKind
 import com.meucoach.core.designsystem.theme.McTheme
 import com.meucoach.core.domain.coach.chat.CoachChatRole
 import com.meucoach.core.domain.coach.chat.CoachTraceEntry
+import com.meucoach.core.domain.prescription.PlannedSession
+import com.meucoach.core.domain.prescription.WeeklyPlan
+import com.meucoach.core.domain.prescription.WorkoutType
+import com.meucoach.core.model.DataConfidence
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.Rule
 import org.junit.Test
@@ -88,6 +92,7 @@ class CoachLivreScreenTest {
         onToday: () -> Unit = {},
         onTrends: () -> Unit = {},
         onReplanRequest: () -> Unit = {},
+        onRetryAttachment: () -> Unit = {},
     ): MutableState<CoachLivreUiState> {
         val state = mutableStateOf(initial)
         compose.setContent {
@@ -117,6 +122,7 @@ class CoachLivreScreenTest {
                         onSendLivreText = onSend,
                         onCancelLivreAnswer = onCancel,
                         onRetryLivreAnswer = onRetry,
+                        onRetryLivreAttachment = onRetryAttachment,
                     )
                 }
             }
@@ -579,5 +585,134 @@ class CoachLivreScreenTest {
         assertThat(CoachLivreLabels.greeting("Marina")).startsWith("Oi, Marina!")
         assertThat(CoachLivreLabels.greeting(null)).startsWith("Oi! Pergunta")
         assertThat(CoachLivreLabels.greeting("  ")).startsWith("Oi! Pergunta")
+    }
+
+    private fun weekPlanFixture(): WeeklyPlan = WeeklyPlan(
+        weekStart = LocalDate.of(2026, 12, 21),
+        sessions = listOf(
+            PlannedSession(
+                date = LocalDate.of(2026, 12, 22),
+                type = WorkoutType.EASY,
+                title = "Fácil",
+                durationMin = 120,
+                rationale = "Base",
+                ruleIds = listOf("R-ZONE-01"),
+                evidenceIds = listOf("EV-SEILER-2010"),
+            ),
+        ),
+        weeklyMinutes = 120,
+        longRunMinutes = null,
+        qualityCount = 0,
+        rationale = "Semana base: volume controlado.",
+        confidence = DataConfidence.MEDIUM,
+        ruleIds = listOf("R-PLAN-02"),
+        evidenceIds = listOf("EV-SEILER-2010"),
+        createdOn = LocalDate.of(2026, 12, 21),
+    )
+
+    @Test
+    fun `anexo deterministico aparece uma vez sob a resposta persistida`() {
+        setLivreContent(
+            CoachLivreUiState(
+                messages = listOf(
+                    user("m1", CoachLivreQuickPrompts.EXPLAIN_WEEK, "2026-12-23T09:00:00"),
+                    assistant("m2", "Semana base e consistente.", "2026-12-23T09:01:00"),
+                ),
+                answer = CoachLivreAnswerState.Done("Semana base e consistente.", emptyList(), false),
+                attachment = CoachLivreAttachmentState.ReadyExplainWeek(plan = weekPlanFixture()),
+            ),
+        )
+
+        compose.onNodeWithTag("coach-livre-attachment-explain").assertExists()
+        compose.onAllNodesWithTag("coach-livre-attachment-explain").assertCountEquals(1)
+        compose.onNodeWithText("Semana base: volume controlado.").assertExists()
+        compose.onNodeWithText("120 min planejados na semana.").assertExists()
+        // The live Done bubble is suppressed by the persisted ASSISTANT (CL-05 dedup).
+        compose.onNodeWithText("Semana base e consistente.").assertExists()
+    }
+
+    @Test
+    fun `anexo carregando aparece na linha ao vivo durante a geracao`() {
+        setLivreContent(
+            CoachLivreUiState(
+                messages = listOf(
+                    user("m1", CoachLivreQuickPrompts.LAST_RUN, "2026-12-23T09:00:00"),
+                ),
+                answer = CoachLivreAnswerState.Generating("Quase lá"),
+                attachment = CoachLivreAttachmentState.Loading(CoachLivreAttachmentKind.LAST_RUN),
+            ),
+        )
+
+        compose.onNodeWithTag("coach-livre-streaming").assertExists()
+        compose.onNodeWithTag("coach-livre-attachment-loading").assertExists()
+        compose.onNodeWithText("Lendo sua última corrida…").assertExists()
+    }
+
+    @Test
+    fun `anexo vazio honesto nao finge dado e erro oferece retry do anexo`() {
+        var attachmentRetries = 0
+        val state = setLivreContent(
+            CoachLivreUiState(
+                messages = listOf(
+                    user("m1", CoachLivreQuickPrompts.LAST_RUN, "2026-12-23T09:00:00"),
+                ),
+                answer = CoachLivreAnswerState.Done("Ainda sem corridas.", emptyList(), false),
+                attachment = CoachLivreAttachmentState.Empty(
+                    CoachLivreAttachmentKind.LAST_RUN,
+                    "Nenhuma corrida registrada ainda.",
+                ),
+            ),
+            onRetryAttachment = { attachmentRetries++ },
+        )
+
+        compose.onNodeWithTag("coach-livre-attachment-empty-copy").assertExists()
+        compose.onNodeWithText("Nenhuma corrida registrada ainda.").assertExists()
+        compose.onNodeWithTag("coach-run-analysis-card").assertDoesNotExist()
+
+        state.value = CoachLivreUiState(
+            messages = listOf(
+                user("m1", CoachLivreQuickPrompts.LAST_RUN, "2026-12-23T09:00:00"),
+            ),
+            answer = CoachLivreAnswerState.Done("Ainda sem corridas.", emptyList(), false),
+            attachment = CoachLivreAttachmentState.Error(
+                CoachLivreAttachmentKind.LAST_RUN,
+                "Não consegui carregar sua última corrida. Tenta de novo?",
+            ),
+        )
+        compose.waitForIdle()
+        compose.onNodeWithTag("coach-livre-attachment-retry").assertHeightIsAtLeast(48.dp)
+        compose.onNodeWithTag("coach-livre-attachment-retry").performClick()
+        assertThat(attachmentRetries).isEqualTo(1)
+    }
+
+    @Test
+    fun `cancelado nao renderiza anexo orfao`() {
+        setLivreContent(
+            CoachLivreUiState(
+                messages = listOf(
+                    user("m1", CoachLivreQuickPrompts.LAST_RUN, "2026-12-23T09:00:00"),
+                ),
+                answer = CoachLivreAnswerState.Cancelled,
+                attachment = CoachLivreAttachmentState.ReadyExplainWeek(plan = weekPlanFixture()),
+            ),
+        )
+
+        compose.onNodeWithTag("coach-livre-cancelled").assertExists()
+        compose.onNodeWithTag("coach-livre-attachment-explain").assertDoesNotExist()
+    }
+
+    @Test
+    fun `matcher e copies do anexo seguem o contrato visual`() {
+        assertThat(CoachLivreAttachmentCopy.loadingTitle(CoachLivreAttachmentKind.LAST_RUN))
+            .isEqualTo("Lendo sua última corrida…")
+        assertThat(CoachLivreAttachmentCopy.emptyCopy(CoachLivreAttachmentKind.APPLY_TODAY))
+            .contains("Não encontrei uma prescrição para hoje")
+        assertThat(CoachLivreAttachmentCopy.errorCopy(CoachLivreAttachmentKind.PROGRESS))
+            .contains("carregar sua evolução")
+        CoachLivreAttachmentKind.entries.forEach { kind ->
+            assertThat(CoachLivreAttachmentCopy.loadingTitle(kind)).isNotBlank()
+            assertThat(CoachLivreAttachmentCopy.emptyCopy(kind)).isNotBlank()
+            assertThat(CoachLivreAttachmentCopy.errorCopy(kind)).isNotBlank()
+        }
     }
 }

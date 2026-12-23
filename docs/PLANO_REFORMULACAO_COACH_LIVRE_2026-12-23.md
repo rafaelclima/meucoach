@@ -789,7 +789,7 @@ CL-04b pode correr em paralelo ao CL-03/CL-04a em ramo próprio.
   usados; anexos; concorrência (uma resposta por vez); estado de modelo ausente; usuário sem nome.
 - Gate: testes de VM/coordenadores; nenhuma chamada HTTP; `assembleDebug`.
 
-**Status (23/12/2026): CL-05 concluído** — `CoachLivreChatController` + `CoachLivreRouting` (reusa `COACH_LOCAL_ROUTING`) consumindo os eventos tipados do CL-04a e persistindo via CL-04b atrás da flag: estado reativo da conversa contínua (`observeTurns`: `YOU`→USER, `COACH/CHAT`→ASSISTANT com trace D-11 reidratado + provenance, `CHAT_SUMMARY`→SUMMARY como contexto, legado fora do contexto novo e intacto no arquivo), snapshot do perfil/fuso com nome ausente sem placeholder e estágio Começo, envio livre sem parser/teto de 500 com `YOU` persistido antes da inferência, streaming parcial, “consultando <ferramenta>” sem payload, `Done` persistido uma vez com trace/provenance local, `Cancelled`/`Error` sem persistir parcial nem COACH, cancelamento cooperativo do engine, retry como nova inferência sem dedup por hash, uma inferência por vez (`BUSY` tipado), erros tipados por causa, quick prompts naturais fixos e replan no `ReplanController` existente; flag desligada mantém o caminho legado (parser/validador/prompts v4/proxy/consentimento) e nenhum payload novo em log. Sem UI (próxima fatia), sem dependências, schema, motor ou regra científica alterada; D-01..D-15 e o orçamento do §4.3 inalterados. `CoachLivreChatViewModelTest` (+19 `@Test`; total 5.068; `TESTING.md` 1.80); **CL-06 aguarda novo go do usuário 0**.
+**Status (23/12/2026): CL-05 concluído** — `CoachLivreChatController` + `CoachLivreRouting` (reusa `COACH_LOCAL_ROUTING`) consumindo os eventos tipados do CL-04a e persistindo via CL-04b atrás da flag: estado reativo da conversa contínua (`observeTurns`: `YOU`→USER, `COACH/CHAT`→ASSISTANT com trace D-11 reidratado + provenance, `CHAT_SUMMARY`→SUMMARY como contexto, legado fora do contexto novo e intacto no arquivo), snapshot do perfil/fuso com nome ausente sem placeholder e estágio Começo, envio livre sem parser/teto de 500 com `YOU` persistido antes da inferência, streaming parcial, “consultando <ferramenta>” sem payload, `Done` persistido uma vez com trace/provenance local, `Cancelled`/`Error` sem persistir parcial nem COACH, cancelamento cooperativo do engine, retry como nova inferência sem dedup por hash, uma inferência por vez (`BUSY` tipado), erros tipados por causa, quick prompts naturais fixos e replan no `ReplanController` existente; flag desligada mantém o caminho legado (parser/validador/prompts v4/proxy/consentimento) e nenhum payload novo em log. Sem UI (próxima fatia), sem dependências, schema, motor ou regra científica alterada; D-01..D-15 e o orçamento do §4.3 inalterados. `CoachLivreChatViewModelTest` (+19 `@Test`; total 5.068; `TESTING.md` 1.80); **CL-06 concluído depois (ver acima)**.
 
 ### CL-06 — Migrar fluxos especiais para a conversa + ferramentas
 
@@ -810,11 +810,22 @@ perguntas naturais + anexos determinísticos.
   dados determinísticos; ajuste continua exigindo confirmação/diff/undo; sem regressão em Hoje/
   Tendências/Corridas.
 
-**Status (23/12/2026): pendente** — a UI chat-first (CL-07 abaixo) foi executada antes desta
-migração com go explícito do usuário 0 (registrado no PROGRESS; no rollout do ADR 0097 §6 a UI é
-chamada CL-06). Análise/briefing/revisão como anexos determinísticos e o porte dos fluxos
-especiais para pergunta natural seguem pendentes aqui; quick prompts atuais são só texto fixo e
-“Ajustar semana” abre os sheets determinísticos existentes.
+**Status (23/12/2026): CL-06 concluído** — cada fluxo especial virou pergunta natural + anexo
+determinístico só no caminho livre (flag ligada), reusando os cards/sources do motor com paridade
+de números e sem narrativa legada (`CoachApi`/validador/prompts v4 não são chamados no caminho
+livre): explicação da semana (rationale do plano), revisão da semana fechada, análise da última
+corrida e briefing “como aplicar hoje” (cards legados com `deterministicOnly`, default desligado) e
+progresso de 4 semanas. Disparo: os 5 quick prompts fixos casam sempre e equivalentes livres claros
+também; o matcher é conservador e **só anexa** (nunca bloqueia/recusa/trunca a pergunta, que sempre
+vai intacta ao engine; ambiguidade prefere não anexar). O anexo é estado efêmero do controller
+(token monotônico): aparece na linha ao vivo e uma única vez sob a resposta persistida, é limpo em
+cancelado/erro (sem órfão) e um retry recarrega anexo+resposta sem novo `YOU`; sem dados vira
+ausência honesta. Replan continua só nos sheets determinísticos com confirmação/diff/undo.
+`CoachNarrativeLoader`, os coordinators de análise/aplicação e `CoachOpenFlow` saíram do caminho
+livre sem serem apagados (o `refresh()` proativo legado roda só flag-off); parser/validador/prompts
+v4/proxy/consentimento seguem atrás da flag desligada até o CL-08. Sem ADR novo e sem alterar
+D-01..D-15/orçamento. +16 `@Test` (total 5.107; `TESTING.md` 1.82; `DESIGN_SYSTEM.md` 2.17);
+nenhum golden novo (197 verificados).
 
 ### CL-07 — UI chat-first e acessibilidade
 
@@ -843,10 +854,10 @@ resposta” expansível do trace D-11 (fechado por padrão), composer multilinha
 parser/teto de 500, quick prompts naturais fixos + “Ajustar semana” nos sheets determinísticos
 de replan existentes, “Apagar conversa” com confirmação pelo clear existente, saudação com o nome
 do perfil e atalhos Hoje/Tendências no vazio; sem remover legado/proxy/consentimento (CL-08), sem
-anexos determinísticos (CL-06 acima), sem ADR novo e sem alterar D-01..D-15/orçamento.
+anexos determinísticos (entregues no CL-06 acima, depois desta UI), sem ADR novo e sem alterar D-01..D-15/orçamento.
 `CoachLivreScreenTest` (19) + `CoachLivreScreenshotTest` (3 goldens revisados) +
 `CoachLivreChatViewModelTest` (+1); total 5.091 `@Test` (`TESTING.md` 1.81;
-`DESIGN_SYSTEM.md` 2.16). **CL-06 aguarda novo go do usuário 0.**
+`DESIGN_SYSTEM.md` 2.16).
 
 ### CL-08 — Limpeza das amarras, remoção do legado e privacidade local-only
 

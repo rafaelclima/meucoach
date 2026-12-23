@@ -79,6 +79,12 @@ data class CoachLivreUiState(
     val messages: List<CoachLivreMessage> = emptyList(),
     val answer: CoachLivreAnswerState = CoachLivreAnswerState.Idle,
     val athleteName: String? = null,
+    /**
+     * Deterministic attachment of the current exchange (CL-06): ephemeral
+     * session state, never persisted — a reopened tab has no attachment
+     * instead of resurrecting stale numbers under an old question.
+     */
+    val attachment: CoachLivreAttachmentState? = null,
 ) {
     val isAnswering: Boolean
         get() = answer is CoachLivreAnswerState.Preparing ||
@@ -116,12 +122,19 @@ internal class CoachLivreChatController(
     private val timeProvider: TimeProvider,
     private val stage: StateFlow<CoachStageContext>,
     private val scope: CoroutineScope,
+    private val attachmentLoader: CoachLivreAttachmentLoader? = null,
 ) {
     private val _state = MutableStateFlow(CoachLivreUiState())
     val state: StateFlow<CoachLivreUiState> = _state.asStateFlow()
 
     private var activeJob: Job? = null
     private var lastQuestion: String? = null
+
+    /** Monotonic guard: only the latest attachment load may publish. */
+    @Volatile
+    private var attachmentToken = 0L
+
+    private var lastAttachmentKind: CoachLivreAttachmentKind? = null
 
     @Volatile
     private var cancelRequested = false
@@ -163,6 +176,7 @@ internal class CoachLivreChatController(
         }
         lastQuestion = clean
         cancelRequested = false
+        startAttachmentFor(clean)
         activeJob = scope.launch { runAnswer(clean, recordYou = true) }
     }
 
@@ -173,7 +187,75 @@ internal class CoachLivreChatController(
             return
         }
         cancelRequested = false
+        startAttachmentFor(question)
         activeJob = scope.launch { runAnswer(question, recordYou = false) }
+    }
+
+    /**
+     * Reloads the deterministic attachment after a source `Error`/`Empty`
+     * (CL-06). A `Ready` attachment or an in-flight load is left untouched;
+     * the answer itself is never re-inferred here — that is [retry].
+     */
+    fun retryAttachment() {
+        val current = _state.value.attachment
+        val kind = (current as? CoachLivreAttachmentState.Error)?.kind
+            ?: (current as? CoachLivreAttachmentState.Empty)?.kind
+            ?: lastAttachmentKind
+            ?: return
+        val loader = attachmentLoader ?: return
+        val reloadable = current == null ||
+            current is CoachLivreAttachmentState.Error ||
+            current is CoachLivreAttachmentState.Empty
+        if (!reloadable) return
+        val token = ++attachmentToken
+        lastAttachmentKind = kind
+        _state.update { it.copy(attachment = CoachLivreAttachmentState.Loading(kind)) }
+        scope.launch {
+            val loaded = loader.load(kind)
+            publishAttachment(token, loaded)
+        }
+    }
+
+    /**
+     * Starts the parallel deterministic load for [question] (CL-06 matcher:
+     * at most one kind, ambiguity attaches nothing; the question itself is
+     * never altered — it always goes to the engine unchanged).
+     */
+    private fun startAttachmentFor(question: String) {
+        val token = ++attachmentToken
+        val loader = attachmentLoader
+        val kind = if (loader != null) CoachLivreAttachmentMatcher.match(question) else null
+        lastAttachmentKind = kind
+        _state.update {
+            it.copy(attachment = kind?.let(CoachLivreAttachmentState::Loading))
+        }
+        if (loader == null || kind == null) return
+        scope.launch {
+            val loaded = loader.load(kind)
+            publishAttachment(token, loaded)
+        }
+    }
+
+    private fun publishAttachment(token: Long, loaded: CoachLivreAttachmentState) {
+        // Cancelled/Error answers clear the attachment and bump the token, so
+        // a late load can never resurrect an orphan card beside a failure. A
+        // stale Error from a previous exchange must not block this load: the
+        // token is the only guard (the load may finish before Preparing).
+        if (token != attachmentToken) return
+        _state.update { current ->
+            if (current.attachment is CoachLivreAttachmentState.Loading) {
+                current.copy(attachment = loaded)
+            } else {
+                current
+            }
+        }
+    }
+
+    /** Drops the attachment with its answer (cancel/error/reset): no orphans. */
+    private fun clearAttachment() {
+        attachmentToken++
+        lastAttachmentKind = null
+        _state.update { it.copy(attachment = null) }
     }
 
     /** Cooperative cancel of the running answer (`Conversation.cancelProcess`). */
@@ -187,12 +269,14 @@ internal class CoachLivreChatController(
         val job = activeJob
         activeJob = null
         lastQuestion = null
+        attachmentToken++
+        lastAttachmentKind = null
         cancelRequested = false
         if (job?.isActive == true) {
             engine.cancel()
             job.cancel()
         }
-        _state.update { it.copy(answer = CoachLivreAnswerState.Idle) }
+        _state.update { it.copy(answer = CoachLivreAnswerState.Idle, attachment = null) }
     }
 
     private suspend fun runAnswer(question: String, recordYou: Boolean) {
@@ -232,6 +316,7 @@ internal class CoachLivreChatController(
             throw cancelled
         } catch (error: Exception) {
             Log.w(TAG, "livre controller error=${error.javaClass.simpleName}")
+            clearAttachment()
             _state.update { it.copy(answer = CoachLivreAnswerState.Error(CoachLivreErrorKind.INFERENCE)) }
         } finally {
             if (activeJob === job) activeJob = null
@@ -258,9 +343,15 @@ internal class CoachLivreChatController(
 
             is CoachLivreEvent.Done -> return onDone(event, persistedDone)
 
-            CoachLivreEvent.Cancelled -> setAnswer(CoachLivreAnswerState.Cancelled)
+            CoachLivreEvent.Cancelled -> {
+                clearAttachment()
+                setAnswer(CoachLivreAnswerState.Cancelled)
+            }
 
-            is CoachLivreEvent.Error -> setAnswer(CoachLivreAnswerState.Error(event.kind))
+            is CoachLivreEvent.Error -> {
+                clearAttachment()
+                setAnswer(CoachLivreAnswerState.Error(event.kind))
+            }
         }
         return persistedDone
     }
@@ -269,6 +360,7 @@ internal class CoachLivreChatController(
         if (persistedDone) return true
         val body = event.text.trim()
         if (body.isEmpty()) {
+            clearAttachment()
             setAnswer(CoachLivreAnswerState.Error(CoachLivreErrorKind.INFERENCE))
             return true
         }
@@ -284,6 +376,7 @@ internal class CoachLivreChatController(
         if (saved) {
             setAnswer(CoachLivreAnswerState.Done(event.text, event.trace, event.factsTruncated))
         } else {
+            clearAttachment()
             setAnswer(CoachLivreAnswerState.Error(CoachLivreErrorKind.INFERENCE))
         }
         return true

@@ -56,8 +56,10 @@ import com.meucoach.core.data.repository.DailyMetricsRepository
 import com.meucoach.core.data.repository.ProfileRepository
 import com.meucoach.core.data.repository.RaceEventRepository
 import com.meucoach.core.data.repository.SessionExecutionRepository
+import com.meucoach.core.data.repository.StoredActivity
 import com.meucoach.core.data.repository.TrainingPlanRepository
 import com.meucoach.core.data.start.StartToRunStore
+import com.meucoach.core.domain.briefing.SessionBriefingEngine
 import com.meucoach.core.domain.coach.ChatTurn
 import com.meucoach.core.domain.coach.CoachMessageKind
 import com.meucoach.core.domain.coach.CoachProvenance
@@ -103,9 +105,28 @@ import com.meucoach.core.domain.coach.gateway.TrainingStateDto
 import com.meucoach.core.domain.coach.gateway.TrainingStateQuery
 import com.meucoach.core.domain.coach.gateway.WeatherDto
 import com.meucoach.core.domain.coach.gateway.WeatherQuery
+import com.meucoach.core.domain.feedback.SessionComparisonCalculator
+import com.meucoach.core.domain.prescription.DailyPrescription
+import com.meucoach.core.domain.prescription.PlannedSession
+import com.meucoach.core.domain.prescription.PrescriptionAdjustment
+import com.meucoach.core.domain.prescription.PrescriptionTargets
+import com.meucoach.core.domain.prescription.SessionStatus
+import com.meucoach.core.domain.prescription.TargetKind
+import com.meucoach.core.domain.prescription.WeeklyPlan
+import com.meucoach.core.domain.prescription.WorkoutType
+import com.meucoach.core.domain.review.WeeklyAdherence
 import com.meucoach.core.domain.review.WeeklyReview
+import com.meucoach.core.domain.review.WeeklyReviewStatus
+import com.meucoach.core.domain.review.WeeklyVolume
+import com.meucoach.core.model.ActivitySource
+import com.meucoach.core.model.ActivitySummary
 import com.meucoach.core.model.AthleteProfile
+import com.meucoach.core.model.DataConfidence
+import com.meucoach.core.model.Distance
+import com.meucoach.core.model.ImportedActivity
+import com.meucoach.core.model.Pace
 import com.meucoach.core.model.Sex
+import com.meucoach.core.model.Sport
 import com.meucoach.core.model.TrainingStage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -854,6 +875,287 @@ class CoachLivreChatViewModelTest {
         assertThat(vm.replan.value.suggestion).isNull()
         assertThat(memory.observeTurns().first().filterIsInstance<ChatTurn.Coach>().single().origin)
             .isEqualTo(ChatTurn.Origin.CHAT)
+    }
+
+    @Test
+    fun `quick prompt de ultima corrida anexa analise deterministica junto da resposta`(): Unit = runBlocking {
+        saveProfile("Marina")
+        lastRun.value = livreLastRunData()
+        val backend = FakeBackend().apply {
+            plannerResponses += """{"calls":[]}"""
+            speakerChunks = listOf("Foi uma corrida firme.")
+        }
+        val engine = CoachLivreEngine(backend, FakeGateway(), nowMillis = { 0L })
+        val vm = viewModel(engine)
+
+        vm.sendFreeText(CoachLivreQuickPrompts.LAST_RUN)
+        val done = awaitDone(vm)
+        assertThat(done.text).isEqualTo("Foi uma corrida firme.")
+        val state = awaitState(vm) { it.attachment is CoachLivreAttachmentState.ReadyLastRun }
+        val attachment = state.attachment as CoachLivreAttachmentState.ReadyLastRun
+        // Paridade com o card legado: mesmas métricas do calculador puro e
+        // nenhuma narrativa de modelo dentro do anexo.
+        assertThat(attachment.cardState.analysis.activityId).isEqualTo("run-1")
+        assertThat(attachment.cardState.analysis.distanceKm).isEqualTo(5.0)
+        assertThat(attachment.cardState.narrative)
+            .isInstanceOf(CoachRunAnalysisNarrative.Fallback::class.java)
+        assertThat(memory.observeTurns().first().filterIsInstance<ChatTurn.Coach>().single().origin)
+            .isEqualTo(ChatTurn.Origin.CHAT)
+    }
+
+    @Test
+    fun `pergunta livre equivalente anexa o briefing de hoje sem chamar a IA legada`(): Unit = runBlocking {
+        saveProfile("Marina")
+        val prescription = livreTodayPrescription()
+        val briefing = requireNotNull(SessionBriefingEngine().brief(prescription, SessionStatus.PLANNED))
+        todayWorkout.value = CoachTodayWorkoutData(
+            today = LocalDate.of(2026, 12, 23),
+            prescription = prescription,
+            briefing = briefing,
+            reference = null,
+            sessionStatus = SessionStatus.PLANNED,
+        )
+        val api = FakeCoachApi(CoachRawResponse(title = "T", body = "Ok."))
+        val backend = FakeBackend().apply { speakerChunks = listOf("Hoje é rodagem leve.") }
+        val engine = CoachLivreEngine(backend, FakeGateway(), nowMillis = { 0L })
+        val vm = viewModel(engine, api = api)
+
+        vm.sendFreeText("como aplicar o treino de hoje?")
+        awaitDone(vm)
+        val state = awaitState(vm) { it.attachment is CoachLivreAttachmentState.ReadyApplyToday }
+        val attachment = state.attachment as CoachLivreAttachmentState.ReadyApplyToday
+        assertThat(attachment.cardState.briefing.title).isEqualTo(briefing.title)
+        assertThat(attachment.cardState.briefing.isRest).isFalse()
+        assertThat(attachment.cardState.facts).isNotEmpty()
+        assertThat(api.freeAnswerCalls).isZero()
+    }
+
+    @Test
+    fun `explicar a semana e revisao anexam plano e semana fechada deterministicos`(): Unit = runBlocking {
+        saveProfile("Marina")
+        plans.value = CoachPlanContext(livreWeekPlan(), "hash-s")
+        reviews.value = livreClosedReview()
+        progress.value = CoachProgressContext(
+            weeks = listOf(livreClosedReview()),
+            easyPercent28d = null,
+            intensitySessions28d = 0,
+            profile = null,
+            today = LocalDate.of(2026, 12, 23),
+        )
+        val backend = FakeBackend().apply { speakerChunks = listOf("Semana base e consistente.") }
+        val engine = CoachLivreEngine(backend, FakeGateway(), nowMillis = { 0L })
+        val vm = viewModel(engine)
+
+        vm.sendFreeText(CoachLivreQuickPrompts.EXPLAIN_WEEK)
+        awaitState(vm) {
+            (it.answer as? CoachLivreAnswerState.Done)?.text == "Semana base e consistente."
+        }
+        val explain = awaitState(vm) { it.attachment is CoachLivreAttachmentState.ReadyExplainWeek }
+        assertThat((explain.attachment as CoachLivreAttachmentState.ReadyExplainWeek).plan.rationale)
+            .isEqualTo("Semana base: volume controlado.")
+        assertThat((explain.attachment as CoachLivreAttachmentState.ReadyExplainWeek).plan.weeklyMinutes)
+            .isEqualTo(120)
+
+        backend.speakerChunks = listOf("Semana passada fechou bem.")
+        vm.sendFreeText(CoachLivreQuickPrompts.REVIEW_WEEK)
+        awaitState(vm) {
+            (it.answer as? CoachLivreAnswerState.Done)?.text == "Semana passada fechou bem."
+        }
+        val review = awaitState(vm) { it.attachment is CoachLivreAttachmentState.ReadyReviewWeek }
+        assertThat((review.attachment as CoachLivreAttachmentState.ReadyReviewWeek).review.adherence?.done)
+            .isEqualTo(3)
+
+        backend.speakerChunks = listOf("Você evoluiu bem.")
+        vm.sendFreeText(CoachLivreQuickPrompts.PROGRESS)
+        awaitState(vm) {
+            (it.answer as? CoachLivreAnswerState.Done)?.text == "Você evoluiu bem."
+        }
+        val progressState = awaitState(vm) { it.attachment is CoachLivreAttachmentState.ReadyProgress }
+        val ready = (progressState.attachment as CoachLivreAttachmentState.ReadyProgress).progressState
+        assertThat(ready.summary.availableWeeks).isEqualTo(1)
+        assertThat(ready.summary.doneSessions).isEqualTo(3)
+    }
+
+    @Test
+    fun `sem corrida para analisar o anexo e ausencia honesta e a resposta continua`(): Unit = runBlocking {
+        saveProfile("Marina")
+        val backend = FakeBackend().apply { speakerChunks = listOf("Ainda sem corridas.") }
+        val engine = CoachLivreEngine(backend, FakeGateway(), nowMillis = { 0L })
+        val vm = viewModel(engine)
+
+        vm.sendFreeText(CoachLivreQuickPrompts.LAST_RUN)
+        awaitDone(vm)
+        val state = awaitState(vm) { it.attachment is CoachLivreAttachmentState.Empty }
+        val empty = state.attachment as CoachLivreAttachmentState.Empty
+        assertThat(empty.kind).isEqualTo(CoachLivreAttachmentKind.LAST_RUN)
+        assertThat(empty.copy).contains("Nenhuma corrida registrada")
+    }
+
+    @Test
+    fun `pergunta de outro tema nao ganha anexo nem e recusada`(): Unit = runBlocking {
+        saveProfile("Marina")
+        lastRun.value = livreLastRunData()
+        val backend = FakeBackend().apply { speakerChunks = listOf("Pace é o ritmo por km.") }
+        val engine = CoachLivreEngine(backend, FakeGateway(), nowMillis = { 0L })
+        val vm = viewModel(engine)
+
+        vm.sendFreeText("o que é pace?")
+        val done = awaitDone(vm)
+        assertThat(done.text).isEqualTo("Pace é o ritmo por km.")
+        assertThat(vm.livreState.value.attachment).isNull()
+    }
+
+    @Test
+    fun `erro do modelo limpa o anexo e retry recarrega anexo e resposta`(): Unit = runBlocking {
+        saveProfile("Marina")
+        lastRun.value = livreLastRunData()
+        val backend = FakeBackend().apply { unavailable = true }
+        val engine = CoachLivreEngine(backend, FakeGateway(), nowMillis = { 0L })
+        val vm = viewModel(engine)
+
+        vm.sendFreeText(CoachLivreQuickPrompts.LAST_RUN)
+        val failed = awaitState(vm) { it.answer is CoachLivreAnswerState.Error }
+        assertThat(failed.attachment).isNull()
+
+        backend.unavailable = false
+        backend.speakerChunks = listOf("Analisei sua corrida.")
+        vm.retryLivreAnswer()
+        awaitDone(vm)
+        val retried = awaitState(vm) { it.attachment is CoachLivreAttachmentState.ReadyLastRun }
+        assertThat((retried.attachment as CoachLivreAttachmentState.ReadyLastRun).cardState.analysis.distanceKm)
+            .isEqualTo(5.0)
+        // Retry da resposta não duplica a pergunta persistida.
+        assertThat(memory.observeTurns().first().filterIsInstance<ChatTurn.You>()).hasSize(1)
+    }
+
+    @Test
+    fun `retry do anexo carrega dado que chegou depois do vazio honesto`(): Unit = runBlocking {
+        saveProfile("Marina")
+        val backend = FakeBackend().apply { speakerChunks = listOf("Sem corrida ainda.") }
+        val engine = CoachLivreEngine(backend, FakeGateway(), nowMillis = { 0L })
+        val vm = viewModel(engine)
+
+        vm.sendFreeText(CoachLivreQuickPrompts.LAST_RUN)
+        awaitDone(vm)
+        awaitState(vm) { it.attachment is CoachLivreAttachmentState.Empty }
+
+        lastRun.value = livreLastRunData()
+        vm.retryLivreAttachment()
+        val loaded = awaitState(vm) { it.attachment is CoachLivreAttachmentState.ReadyLastRun }
+        assertThat((loaded.attachment as CoachLivreAttachmentState.ReadyLastRun).cardState.analysis.activityId)
+            .isEqualTo("run-1")
+    }
+
+    private fun livreWeekPlan(): WeeklyPlan = WeeklyPlan(
+        weekStart = LocalDate.of(2026, 12, 21),
+        sessions = listOf(
+            PlannedSession(
+                date = LocalDate.of(2026, 12, 22),
+                type = WorkoutType.EASY,
+                title = "Fácil",
+                durationMin = 120,
+                rationale = "Base",
+                ruleIds = listOf("R-ZONE-01"),
+                evidenceIds = listOf("EV-SEILER-2010"),
+            ),
+        ),
+        weeklyMinutes = 120,
+        longRunMinutes = null,
+        qualityCount = 0,
+        rationale = "Semana base: volume controlado.",
+        confidence = DataConfidence.MEDIUM,
+        ruleIds = listOf("R-PLAN-02"),
+        evidenceIds = listOf("EV-SEILER-2010"),
+        createdOn = LocalDate.of(2026, 12, 21),
+    )
+
+    private fun livreClosedReview(): WeeklyReview {
+        val weekStart = LocalDate.of(2026, 12, 14)
+        return WeeklyReview(
+            weekStart = weekStart,
+            weekEnd = weekStart.plusDays(6),
+            status = WeeklyReviewStatus.AVAILABLE,
+            adherence = WeeklyAdherence(planned = 4, done = 3, verified = 3, manual = 0, legacy = 0, skipped = 1),
+            volume = WeeklyVolume(plannedMin = 120, executedMin = 110, percentOfPlan = 92),
+            intensity = null,
+            intensitySessions = 0,
+            readiness = null,
+            sleep = null,
+            observations = emptyList(),
+            ruleIds = listOf("R-REV-01"),
+            evidenceIds = emptyList(),
+            confidence = DataConfidence.MEDIUM,
+        )
+    }
+
+    private fun livreTodayPrescription() = DailyPrescription(
+        date = LocalDate.of(2026, 12, 23),
+        plannedSessionId = "session-1",
+        plannedType = WorkoutType.EASY,
+        plannedTitle = "Rodagem",
+        plannedDurationMin = 40,
+        prescribedType = WorkoutType.EASY,
+        title = "Rodagem",
+        prescribedDurationMin = 40,
+        targets = PrescriptionTargets(primary = TargetKind.RPE, rpe = 4),
+        adjustment = PrescriptionAdjustment.KEEP,
+        rationale = "Dia verde, mantém a rodagem.",
+        ruleIds = listOf("R-PRESC-01"),
+        evidenceIds = listOf("EV-SEILER-2010"),
+        confidence = DataConfidence.HIGH,
+        engineVersion = "daily-prescription-v6",
+        inputsHash = "hash-p",
+    )
+
+    private fun livreLastRunData(id: String = "run-1", date: LocalDate = LocalDate.of(2026, 11, 4)): CoachLastRunData {
+        val start = Instant.parse("2026-11-04T10:00:00Z")
+        val imported = ImportedActivity(
+            source = ActivitySource.FIT,
+            sport = Sport.RUNNING,
+            startTime = start,
+            durationSec = 1_800,
+            distanceM = 5_000.0,
+            movingTimeSec = 1_750,
+            averageHeartRate = 150,
+            maxHeartRate = 170,
+            averagePace = Pace.fromSecondsPerKm(360),
+            averageCadenceSpm = 170,
+            elevationGainM = 40.0,
+            deviceName = "Garmin",
+        )
+        val summary = ActivitySummary(
+            id = id,
+            source = ActivitySource.FIT,
+            sport = Sport.RUNNING,
+            startTime = start,
+            durationSec = 1_800,
+            distance = Distance(5_000.0),
+            averageHeartRate = 150,
+            maxHeartRate = 170,
+            averagePace = Pace.fromSecondsPerKm(360),
+            averageCadenceSpm = 170,
+        )
+        return CoachLastRunData(
+            activity = StoredActivity(
+                id = id,
+                imported = imported,
+                importedAt = start,
+                rawFilePath = "imports/run.fit",
+                sourceFileSha256 = null,
+                zoneId = "UTC",
+                localDate = date,
+            ),
+            summary = summary,
+            localDate = date,
+            session = null,
+            prescription = null,
+            execution = null,
+            comparison = SessionComparisonCalculator.compare(linkedPlan = null, activity = summary),
+            readiness = null,
+            checkIn = null,
+            nextSession = null,
+            today = date,
+        )
     }
 
     @Test

@@ -42,6 +42,7 @@ internal fun CoachApplyWorkoutAttachment(
     onAnalyzeLastRun: () -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
+    deterministicOnly: Boolean = false,
 ) {
     when (state) {
         CoachApplyWorkoutUiState.Hidden -> Unit
@@ -90,6 +91,7 @@ internal fun CoachApplyWorkoutAttachment(
                 onAnalyzeLastRun = onAnalyzeLastRun,
                 onRetry = onRetry,
                 modifier = modifier,
+                deterministicOnly = deterministicOnly,
             )
         }
     }
@@ -102,6 +104,10 @@ internal fun CoachApplyWorkoutCard(
     onAnalyzeLastRun: () -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
+    // Coach Livre (CL-06): the conversation answer beside the card is the
+    // narrative; this card shows only the deterministic briefing (targets,
+    // structure, motive and reference stay under "Ver detalhes").
+    deterministicOnly: Boolean = false,
 ) {
     val briefing = state.briefing
     var dataUsedExpanded by rememberSaveable(state.inputsHash) { mutableStateOf(false) }
@@ -129,10 +135,12 @@ internal fun CoachApplyWorkoutCard(
             modifier = Modifier.testTag("coach-apply-date"),
         )
 
-        CoachProvenanceBadge(
-            (state.narrative as? CoachApplyWorkoutNarrative.Ready)?.provenance,
-        )
-        NarrativeBlock(state.narrative, onRetry)
+        if (!deterministicOnly) {
+            CoachProvenanceBadge(
+                (state.narrative as? CoachApplyWorkoutNarrative.Ready)?.provenance,
+            )
+            NarrativeBlock(state.narrative, onRetry)
+        }
 
         TextButton(
             onClick = { detailsExpanded = !detailsExpanded },
@@ -257,11 +265,13 @@ internal fun CoachApplyWorkoutCard(
                 }
             }
 
-            DataUsedBlock(
-                facts = usedFacts,
-                expanded = dataUsedExpanded,
-                onToggle = { dataUsedExpanded = !dataUsedExpanded },
-            )
+            if (!deterministicOnly) {
+                DataUsedBlock(
+                    facts = usedFacts,
+                    expanded = dataUsedExpanded,
+                    onToggle = { dataUsedExpanded = !dataUsedExpanded },
+                )
+            }
         }
 
         McDivider(modifier = Modifier.padding(vertical = 4.dp))

@@ -290,6 +290,16 @@ class CoachViewModel @Inject constructor(
                 timeProvider = timeProvider,
                 stage = stage,
                 scope = viewModelScope,
+                // CL-06: deterministic attachments are produced from the same
+                // read-only sources as the legacy cards; no legacy narrative
+                // coordinator runs on the Livre path.
+                attachmentLoader = CoachLivreAttachmentLoader(
+                    plans = sources.plans,
+                    reviews = sources.reviews,
+                    lastRun = sources.lastRun,
+                    todayWorkout = sources.todayWorkout,
+                    progress = sources.progress,
+                ),
             )
         } else {
             null
@@ -429,7 +439,9 @@ class CoachViewModel @Inject constructor(
         observeGuards()
         observeProgress()
         observeTodayTurns()
-        runAnalysisCoordinator.refresh()
+        // CL-06: the proactive legacy run-analysis refresh (offer/auto card)
+        // is a flag-off path only; the Livre conversation never triggers it.
+        if (livreController == null) runAnalysisCoordinator.refresh()
         viewModelScope.launch {
             combine(_consented, historyRetryTick) { isConsented, tick -> isConsented to tick }
                 .collectLatest { (isConsented, _) ->
@@ -567,7 +579,7 @@ class CoachViewModel @Inject constructor(
     fun grant() {
         coachPrefs.consent.grant()
         _consented.value = true
-        runAnalysisCoordinator.refresh(autoWhenAllowed = true)
+        if (livreController == null) runAnalysisCoordinator.refresh(autoWhenAllowed = true)
     }
 
     fun revoke() {
@@ -635,6 +647,11 @@ class CoachViewModel @Inject constructor(
     /** Free send of the Coach Livre path; blank text does not persist nor infer. */
     fun sendLivreText(text: String) {
         livreController?.send(text)
+    }
+
+    /** Reloads a failed/empty deterministic attachment (CL-06); never re-infers. */
+    fun retryLivreAttachment() {
+        livreController?.retryAttachment()
     }
 
     /**

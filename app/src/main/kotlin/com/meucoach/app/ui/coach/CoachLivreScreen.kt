@@ -79,6 +79,9 @@ internal fun CoachLivreFeed(
     onTrendsClick: () -> Unit,
     modifier: Modifier = Modifier,
     showFirstOpenTip: Boolean = false,
+    onRetryAttachment: () -> Unit = {},
+    onOpenRun: (String) -> Unit = {},
+    onAnalyzeLastRun: () -> Unit = {},
 ) {
     val rows = computeLivreRows(state.messages, zoneId)
     val live = state.answer
@@ -161,6 +164,15 @@ internal fun CoachLivreFeed(
                 }
             }
         }
+        // The current exchange's deterministic attachment (CL-06) sits under
+        // its answer exactly once: in the live row while streaming, then
+        // under the persisted ASSISTANT once `Done` has been saved (the same
+        // dedup that suppresses the live `Done` bubble).
+        val attachmentTargetId = if (donePersisted) {
+            state.messages.lastOrNull()?.takeIf { it.role == CoachChatRole.ASSISTANT }?.id
+        } else {
+            null
+        }
         items(rows.size, key = { index -> rows[index].key }) { index ->
             when (val row = rows[index]) {
                 is LivreRow.Divider -> CoachDateDivider(text = CoachLivreLabels.dayLabel(row.date, today))
@@ -170,6 +182,12 @@ internal fun CoachLivreFeed(
                     zoneId = zoneId,
                     announceConclusion = index == rows.size - 1 &&
                         row.message.role == CoachChatRole.ASSISTANT,
+                    attachment = state.attachment.takeIf { row.message.id == attachmentTargetId },
+                    onRetryAttachment = onRetryAttachment,
+                    onOpenRun = onOpenRun,
+                    onTodayClick = onTodayClick,
+                    onTrendsClick = onTrendsClick,
+                    onAnalyzeLastRun = onAnalyzeLastRun,
                 )
             }
         }
@@ -178,6 +196,14 @@ internal fun CoachLivreFeed(
                 CoachLivreLiveRow(
                     answer = live,
                     onRetry = onRetry,
+                    attachment = state.attachment.takeUnless {
+                        live is CoachLivreAnswerState.Cancelled || live is CoachLivreAnswerState.Error
+                    },
+                    onRetryAttachment = onRetryAttachment,
+                    onOpenRun = onOpenRun,
+                    onTodayClick = onTodayClick,
+                    onTrendsClick = onTrendsClick,
+                    onAnalyzeLastRun = onAnalyzeLastRun,
                 )
             }
         }
@@ -298,6 +324,12 @@ private fun LivreMessageRow(
     zoneId: ZoneId,
     announceConclusion: Boolean,
     modifier: Modifier = Modifier,
+    attachment: CoachLivreAttachmentState? = null,
+    onRetryAttachment: () -> Unit = {},
+    onOpenRun: (String) -> Unit = {},
+    onTodayClick: () -> Unit = {},
+    onTrendsClick: () -> Unit = {},
+    onAnalyzeLastRun: () -> Unit = {},
 ) {
     val time = CoachLivreLabels.time(message.createdAt, zoneId)
     Column(
@@ -324,6 +356,16 @@ private fun LivreMessageRow(
                 )
                 CoachProvenanceBadge(message.provenance)
                 CoachMessageTimeLine(time)
+                attachment?.let { current ->
+                    CoachLivreAttachmentRow(
+                        attachment = current,
+                        onRetryAttachment = onRetryAttachment,
+                        onOpenRun = onOpenRun,
+                        onToday = onTodayClick,
+                        onTrends = onTrendsClick,
+                        onAnalyzeLastRun = onAnalyzeLastRun,
+                    )
+                }
             }
 
             CoachChatRole.SUMMARY -> Column(
@@ -461,7 +503,17 @@ internal fun CoachLivreTrace(
 }
 
 @Composable
-private fun CoachLivreLiveRow(answer: CoachLivreAnswerState, onRetry: () -> Unit, modifier: Modifier = Modifier) {
+private fun CoachLivreLiveRow(
+    answer: CoachLivreAnswerState,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+    attachment: CoachLivreAttachmentState? = null,
+    onRetryAttachment: () -> Unit = {},
+    onOpenRun: (String) -> Unit = {},
+    onTodayClick: () -> Unit = {},
+    onTrendsClick: () -> Unit = {},
+    onAnalyzeLastRun: () -> Unit = {},
+) {
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -536,6 +588,16 @@ private fun CoachLivreLiveRow(answer: CoachLivreAnswerState, onRetry: () -> Unit
                 )
                 CoachLivreRetryButton(onRetry)
             }
+        }
+        attachment?.let { current ->
+            CoachLivreAttachmentRow(
+                attachment = current,
+                onRetryAttachment = onRetryAttachment,
+                onOpenRun = onOpenRun,
+                onToday = onTodayClick,
+                onTrends = onTrendsClick,
+                onAnalyzeLastRun = onAnalyzeLastRun,
+            )
         }
     }
 }

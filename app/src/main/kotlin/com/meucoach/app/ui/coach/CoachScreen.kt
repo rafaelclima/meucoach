@@ -168,6 +168,7 @@ fun CoachRoute(
         onSendLivreText = { viewModel.sendLivreText(it) },
         onCancelLivreAnswer = { viewModel.cancelLivreAnswer() },
         onRetryLivreAnswer = { viewModel.retryLivreAnswer() },
+        onRetryLivreAttachment = { viewModel.retryLivreAttachment() },
     )
 }
 
@@ -244,6 +245,7 @@ fun CoachScreen(
     onSendLivreText: (String) -> Unit = {},
     onCancelLivreAnswer: () -> Unit = {},
     onRetryLivreAnswer: () -> Unit = {},
+    onRetryLivreAttachment: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var replanSheetOpen by rememberSaveable { mutableStateOf(false) }
@@ -317,6 +319,9 @@ fun CoachScreen(
                 onTodayClick = onNextToday,
                 onTrendsClick = onProgressTrends,
                 showFirstOpenTip = showFirstOpenTip,
+                onRetryAttachment = onRetryLivreAttachment,
+                onOpenRun = onOpenRun,
+                onAnalyzeLastRun = { onSendLivreText(RUN_ANALYSIS_QUESTION) },
                 modifier = Modifier.weight(1f),
             )
             if (replan.suggestion == null) {
