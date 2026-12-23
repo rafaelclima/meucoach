@@ -4,12 +4,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.meucoach.app.BuildConfig
 import com.meucoach.app.coach.CoachGuardsContext
+import com.meucoach.app.coach.CoachLivreRouting
 import com.meucoach.app.coach.CoachModelCatalog
 import com.meucoach.app.coach.CoachNextContext
 import com.meucoach.app.coach.CoachPreferences
 import com.meucoach.app.coach.CoachProgressContext
 import com.meucoach.app.coach.CoachProgressSource
 import com.meucoach.app.coach.CoachSources
+import com.meucoach.app.coach.litert.CoachLivreEngine
 import com.meucoach.app.di.ApplicationScope
 import com.meucoach.app.replan.ReplanControllerFactory
 import com.meucoach.app.time.TimeProvider
@@ -23,6 +25,7 @@ import com.meucoach.core.data.coach.CoachMemoryRepository
 import com.meucoach.core.data.coach.CoachRuntimeTier
 import com.meucoach.core.data.coach.DisabledCoachApi
 import com.meucoach.core.data.coach.RoutingCoachApi
+import com.meucoach.core.data.repository.ProfileRepository
 import com.meucoach.core.domain.coach.ChatTurn
 import com.meucoach.core.domain.coach.ChatTurns
 import com.meucoach.core.domain.coach.CoachFreeAnswerPrompt
@@ -242,6 +245,9 @@ class CoachViewModel @Inject constructor(
     @ApplicationScope private val appScope: CoroutineScope,
     replanFactory: ReplanControllerFactory,
     private val firstRunTips: com.meucoach.app.firstrun.FirstRunTipStore? = null,
+    private val livreEngine: CoachLivreEngine? = null,
+    private val profiles: ProfileRepository? = null,
+    private val livreRouting: CoachLivreRouting = CoachLivreRouting(),
 ) : ViewModel() {
     private val _consented = MutableStateFlow(coachPrefs.consent.isConsented())
     val consented: StateFlow<Boolean> = _consented
@@ -269,6 +275,29 @@ class CoachViewModel @Inject constructor(
         started = SharingStarted.Eagerly,
         initialValue = CoachStageContext.STANDARD,
     )
+
+    /**
+     * Coach Livre conversation controller (CL-05), active only while the
+     * migration flag is on (`COACH_LOCAL_ROUTING`, off = legacy path). The
+     * engine/profiles are absent in legacy-only test constructions.
+     */
+    private val livreController: CoachLivreChatController? =
+        if (livreRouting.enabled && livreEngine != null && profiles != null) {
+            CoachLivreChatController(
+                engine = livreEngine,
+                memory = memory,
+                profiles = profiles,
+                timeProvider = timeProvider,
+                stage = stage,
+                scope = viewModelScope,
+            )
+        } else {
+            null
+        }
+
+    /** Reactive continuous conversation of the Coach Livre (CL-05; UI is CL-06). */
+    val livreState: StateFlow<CoachLivreUiState> =
+        livreController?.state ?: MutableStateFlow(CoachLivreUiState())
 
     private val narrative = CoachNarrativeLoader(
         consent = _consented,
@@ -543,6 +572,7 @@ class CoachViewModel @Inject constructor(
         // an answer that is still in flight and would settle later.
         _exchanges.value = emptyList()
         _freeAnswer.value = FreeAnswerUiState.Idle
+        livreController?.cancelAndReset()
         runAnalysisCoordinator.revoke()
         applyWorkoutCoordinator.revoke()
         // App scope: the deletion must finish even if the tab/ViewModel goes away.
@@ -573,7 +603,8 @@ class CoachViewModel @Inject constructor(
 
     /** Erases messages and summaries only; training data and consent are untouched. */
     fun clearHistory() {
-        if (!_consented.value) return
+        if (!_consented.value && livreController == null) return
+        livreController?.cancelAndReset()
         appScope.launch {
             runCatching { memory.clearAll() }
                 .onFailure {
@@ -588,18 +619,29 @@ class CoachViewModel @Inject constructor(
         memory.deleteTurn(turn.id)
     }
 
+    /** Cooperative cancel of the running Coach Livre answer. */
+    fun cancelLivreAnswer() = livreController?.cancel()
+
+    /** Retries the last Coach Livre question as a new inference (no new YOU row). */
+    fun retryLivreAnswer() = livreController?.retry()
+
+    /** Free send of the Coach Livre path; blank text does not persist nor infer. */
+    fun sendLivreText(text: String) {
+        livreController?.send(text)
+    }
+
     /**
      * Typed message from the composer (ADR 0056).
      *
-     * The parser decides locally; the question is always persisted as a
-     * `YOU` turn first. Deterministic intents answer without any network;
-     * week/review questions call `free-answer` and only validated copy is
-     * shown and persisted. Adjustments route to the existing replan machine
-     * and never apply anything alone. One send at a time: while an exchange
-     * is loading, new sends are ignored so answers can never overwrite each
-     * other (ADR 0057 item 2).
+     * With the Coach Livre flag active this is a free send to the local
+     * conversation (no parser, no 500 cap). With the flag off the legacy
+     * parser/intent route below stays intact.
      */
     fun sendFreeText(text: String, recordQuestion: Boolean = true, dedupeQuestion: Boolean = false) {
+        livreController?.let { controller ->
+            controller.send(text)
+            return
+        }
         if (!_consented.value) return
         if (_exchanges.value.any { it.answer is FreeAnswerUiState.Loading }) return
         val parsed = FreeInputParser.parse(text, timeProvider.currentDate().dayOfWeek)
@@ -683,10 +725,17 @@ class CoachViewModel @Inject constructor(
      * is not necessarily the one the athlete tapped.
      */
     fun retryFreeAnswer(exchangeId: String) {
+        livreController?.let { controller ->
+            controller.retry()
+            return
+        }
         if (!_consented.value) return
         val pending = _exchanges.value.firstOrNull { it.id == exchangeId } ?: return
-        if (pending.answer !is FreeAnswerUiState.Fallback) return
-        if (_exchanges.value.any { it.answer is FreeAnswerUiState.Loading }) return
+        if (pending.answer !is FreeAnswerUiState.Fallback ||
+            _exchanges.value.any { it.answer is FreeAnswerUiState.Loading }
+        ) {
+            return
+        }
         viewModelScope.launch {
             val parsed = FreeInputParser.parse(pending.question, timeProvider.currentDate().dayOfWeek)
             settle(pending.id, FreeAnswerUiState.Loading)
@@ -1058,7 +1107,7 @@ class CoachViewModel @Inject constructor(
     }
 
     private fun deleteHistoryEntry(delete: suspend () -> Unit) {
-        if (!_consented.value) return
+        if (!_consented.value && livreController == null) return
         appScope.launch {
             runCatching { delete() }
                 .onFailure {
