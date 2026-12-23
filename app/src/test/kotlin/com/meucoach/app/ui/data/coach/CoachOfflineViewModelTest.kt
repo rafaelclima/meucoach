@@ -92,7 +92,8 @@ class CoachOfflineViewModelTest {
         assertThat(store.deleted).isEqualTo(1)
         assertThat(store.deletedModel).isEqualTo(CoachModelCatalog.default)
         assertThat(runtime.closed).isTrue()
-        assertThat(viewModel.uiState.value.message).contains("Gemma 3 1B apagado")
+        assertThat(viewModel.uiState.value.message)
+            .contains("${CoachModelCatalog.default.displayName} apagado")
     }
 
     @Test

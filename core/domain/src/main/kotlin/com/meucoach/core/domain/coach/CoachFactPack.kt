@@ -64,21 +64,11 @@ data class CoachFactNumbers(
         heartRates = heartRates + other.heartRates,
     )
 
-    fun toAllowList(): CoachNumberAllowList = CoachNumberAllowList(
-        minutes = minutes,
-        percents = percents,
-        distancesKm = distancesKm,
-        counts = counts,
-        decimals = decimals,
-        paces = paces,
-        heartRates = heartRates,
-    )
-
     companion object {
         /**
          * Extracts every numeric token the pack text prints. Counts also cover
          * bare integers inside typed tokens (a pace "6:15" contributes 6 and
-         * 15), matching how [CoachOpenAnswer] keeps the dossier echoable.
+         * 15), matching how the legacy prompt builders kept the dossier echoable.
          */
         fun fromText(text: String): CoachFactNumbers = CoachFactNumbers(
             minutes = CoachNumberPatterns.minutes.findAll(text)
@@ -124,7 +114,7 @@ data class CoachFactNumbers(
 /**
  * One auditable, read-only bundle of facts (ADR 0078 §2.2).
  *
- * The text is what the model reads; [numbers] is what the validator allows;
+ * The text is what the model reads; [numbers] lists every number the text prints;
  * [sourceLabel] is the human label the card shows under "Dados usados". The ID
  * is stable for the same fact so `factsUsed` can be checked and previews cached.
  */

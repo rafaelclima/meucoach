@@ -69,13 +69,6 @@ class CoachLivreScreenshotTest {
             ) {
                 McTheme(darkTheme = darkTheme) {
                     CoachScreen(
-                        consented = true,
-                        showConsent = false,
-                        explanation = CoachExplanationState.Unavailable,
-                        onGrant = {},
-                        onDismiss = {},
-                        onRevoke = {},
-                        onRetry = {},
                         today = LocalDate.of(2026, 12, 23),
                         zoneId = zone,
                         livreState = state,

@@ -24,7 +24,6 @@ import com.meucoach.core.designsystem.component.McDivider
 import com.meucoach.core.designsystem.component.McSecondaryButton
 import com.meucoach.core.designsystem.theme.McTextStyles
 import com.meucoach.core.designsystem.theme.McTheme
-import com.meucoach.core.domain.coach.CoachFactPack
 import com.meucoach.core.domain.coach.CoachSection
 
 /**
@@ -42,7 +41,6 @@ internal fun CoachApplyWorkoutAttachment(
     onAnalyzeLastRun: () -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
-    deterministicOnly: Boolean = false,
 ) {
     when (state) {
         CoachApplyWorkoutUiState.Hidden -> Unit
@@ -89,9 +87,7 @@ internal fun CoachApplyWorkoutAttachment(
                 state = state,
                 onToday = onToday,
                 onAnalyzeLastRun = onAnalyzeLastRun,
-                onRetry = onRetry,
                 modifier = modifier,
-                deterministicOnly = deterministicOnly,
             )
         }
     }
@@ -102,21 +98,11 @@ internal fun CoachApplyWorkoutCard(
     state: CoachApplyWorkoutUiState.Ready,
     onToday: () -> Unit,
     onAnalyzeLastRun: () -> Unit,
-    onRetry: () -> Unit,
     modifier: Modifier = Modifier,
-    // Coach Livre (CL-06): the conversation answer beside the card is the
-    // narrative; this card shows only the deterministic briefing (targets,
-    // structure, motive and reference stay under "Ver detalhes").
-    deterministicOnly: Boolean = false,
 ) {
     val briefing = state.briefing
-    var dataUsedExpanded by rememberSaveable(state.inputsHash) { mutableStateOf(false) }
     var detailsExpanded by rememberSaveable(state.inputsHash) { mutableStateOf(false) }
-    val sections = (state.narrative as? CoachApplyWorkoutNarrative.Ready)
-        ?.sections
-        ?.takeIf { it.isNotEmpty() }
-        ?: CoachApplyWorkoutLabels.deterministicSections(briefing)
-    val usedFacts = usedFacts(state)
+    val sections = CoachApplyWorkoutLabels.deterministicSections(briefing)
 
     CoachAttachment(
         testTag = "coach-apply-card",
@@ -134,13 +120,6 @@ internal fun CoachApplyWorkoutCard(
             color = McTheme.colors.textTertiary,
             modifier = Modifier.testTag("coach-apply-date"),
         )
-
-        if (!deterministicOnly) {
-            CoachProvenanceBadge(
-                (state.narrative as? CoachApplyWorkoutNarrative.Ready)?.provenance,
-            )
-            NarrativeBlock(state.narrative, onRetry)
-        }
 
         TextButton(
             onClick = { detailsExpanded = !detailsExpanded },
@@ -264,14 +243,6 @@ internal fun CoachApplyWorkoutCard(
                     )
                 }
             }
-
-            if (!deterministicOnly) {
-                DataUsedBlock(
-                    facts = usedFacts,
-                    expanded = dataUsedExpanded,
-                    onToggle = { dataUsedExpanded = !dataUsedExpanded },
-                )
-            }
         }
 
         McDivider(modifier = Modifier.padding(vertical = 4.dp))
@@ -290,67 +261,6 @@ internal fun CoachApplyWorkoutCard(
                 .testTag("coach-apply-analyze-last"),
         )
     }
-}
-
-@Composable
-private fun NarrativeBlock(narrative: CoachApplyWorkoutNarrative, onRetry: () -> Unit) {
-    when (narrative) {
-        CoachApplyWorkoutNarrative.Loading -> {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.testTag("coach-apply-narrative-loading"),
-            ) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(16.dp),
-                    strokeWidth = 2.dp,
-                    color = McTheme.colors.accent,
-                )
-                Text(
-                    text = "O Coach está preparando a explicação…",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = McTheme.colors.textSecondary,
-                )
-            }
-        }
-
-        is CoachApplyWorkoutNarrative.Ready -> {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-                modifier = Modifier.testTag("coach-apply-narrative"),
-            ) {
-                // The card already has its own heading ("Como aplicar hoje");
-                // the model's title would repeat a report-style line. Show the
-                // body as the actual answer and leave targets/structure under
-                // "Ver detalhes".
-                Text(
-                    text = narrative.body.ifBlank { narrative.title },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = McTheme.colors.textSecondary,
-                )
-            }
-        }
-
-        is CoachApplyWorkoutNarrative.Fallback -> {
-            Notice(text = narrative.copy, tag = "coach-apply-narrative-fallback")
-            RetryButton(onRetry)
-        }
-
-        is CoachApplyWorkoutNarrative.Error -> {
-            Notice(text = narrative.copy, tag = "coach-apply-narrative-error")
-            RetryButton(onRetry)
-        }
-    }
-}
-
-@Composable
-private fun Notice(text: String, tag: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.bodySmall,
-        color = McTheme.colors.textSecondary,
-        modifier = Modifier.testTag(tag),
-    )
 }
 
 @Composable
@@ -402,40 +312,5 @@ private fun MetricRow(label: String, value: String) {
             color = McTheme.colors.textPrimary,
             modifier = Modifier.weight(1f),
         )
-    }
-}
-
-private fun usedFacts(state: CoachApplyWorkoutUiState.Ready) = (state.narrative as? CoachApplyWorkoutNarrative.Ready)
-    ?.factsUsed
-    ?.takeIf { it.isNotEmpty() }
-    ?.let { ids -> state.facts.filter { it.id in ids } }
-    ?: state.facts
-
-@Composable
-private fun DataUsedBlock(facts: List<CoachFactPack>, expanded: Boolean, onToggle: () -> Unit) {
-    TextButton(
-        onClick = onToggle,
-        modifier = Modifier
-            .heightIn(min = 48.dp)
-            .testTag("coach-apply-data-used-toggle"),
-    ) {
-        Text(
-            text = if (expanded) "Ocultar dados usados" else "Dados usados",
-            color = McTheme.colors.accentText,
-        )
-    }
-    if (expanded) {
-        Column(
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-            modifier = Modifier.testTag("coach-apply-data-used"),
-        ) {
-            facts.forEach { fact ->
-                Text(
-                    text = "• ${fact.sourceLabel}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = McTheme.colors.textSecondary,
-                )
-            }
-        }
     }
 }

@@ -52,7 +52,9 @@ data class CoachModel(
 }
 
 /**
- * Shortlist of `docs/PRD_IA_LOCAL.md` §3.2 / ADR 0084: Gemma 3 1B first.
+ * Shortlist of `docs/PRD_IA_LOCAL.md` §3.2 / ADR 0084. Since CL-08 the
+ * default is the capable Gemma 4 E2B (ADR 0097 D-07, gated by the CL-01
+ * two-pass spike); the 1B stays as an explicit lightweight choice.
  * The pinned file is the official int4 `.litertlm` (584,417,280 bytes,
  * SHA-256 `1325ae…98be`), not the `.task` MediaPipe format.
  */
@@ -79,9 +81,9 @@ object CoachModelCatalog {
      * LARGE-tier candidate measured in L4/L5 (ADR 0084). Apache-2.0, 4k
      * context on the device, generic build, 2.59 GB. The `-gpu` build of the
      * same repo fails constrained decoding on the S24U Adreno. The L5
-     * measurement (10/12/2026) kept the 1B as the default download; this model
-     * is an explicit choice in the picker and the only one that can attempt
-     * ANALYSIS/APPLY locally.
+     * measurement kept the 1B as the default download; CL-01 (two-pass JSON
+     * planner) measured this model as the capable default, so CL-08 makes it
+     * `default` and demotes the 1B to an explicit lightweight choice.
      */
     val Gemma4_E2B = CoachModel(
         id = "gemma4-e2b-it",
@@ -99,7 +101,7 @@ object CoachModelCatalog {
         structuredAnalysis = true,
     )
 
-    val default: CoachModel = Gemma3_1B
+    val default: CoachModel = Gemma4_E2B
 
     /** Both choices shown in the offline settings screen. */
     val all: List<CoachModel> = listOf(Gemma3_1B, Gemma4_E2B)

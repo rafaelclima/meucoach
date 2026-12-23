@@ -7,7 +7,6 @@ import com.meucoach.app.coach.CoachLocalRuntime
 import com.meucoach.app.coach.CoachLocalSettings
 import com.meucoach.app.coach.CoachModelDownloadWorker
 import com.meucoach.app.coach.CoachModelStore
-import com.meucoach.app.coach.CoachNewRunStore
 import com.meucoach.app.firstrun.FirstRunMetricsStore
 import com.meucoach.app.firstrun.FirstRunTipStore
 import com.meucoach.app.health.HealthSyncCoordinator
@@ -117,11 +116,14 @@ class DataResetCoordinator @Inject constructor(
             cleanup("oferta de corrida importada") { importedRunPrompts.reset() }?.let(failures::add)
             cleanup("recusa de auto-conclusão de prova") { raceAutoCompletions.reset() }?.let(failures::add)
             cleanup("sugestão de replanejamento") { replanSuggestions.reset() }?.let(failures::add)
-            cleanup("consentimento do Coach") {
-                context.getSharedPreferences("meucoach_coach", Context.MODE_PRIVATE).edit().clear().apply()
-            }?.let(failures::add)
-            cleanup("preferências de análise do Coach") {
-                context.getSharedPreferences(CoachNewRunStore.PREFS_NAME, Context.MODE_PRIVATE)
+            // Legacy Coach prefs files (consent v4 / new-run analysis, removed in
+            // CL-08) are still wiped so a reset leaves no orphan store behind.
+            cleanup("preferências legadas do Coach") {
+                context.getSharedPreferences("meucoach_coach", Context.MODE_PRIVATE)
+                    .edit()
+                    .clear()
+                    .apply()
+                context.getSharedPreferences("meucoach_coach_new_run", Context.MODE_PRIVATE)
                     .edit()
                     .clear()
                     .apply()

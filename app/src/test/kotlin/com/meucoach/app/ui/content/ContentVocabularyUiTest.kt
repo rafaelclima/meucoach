@@ -9,12 +9,8 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.core.app.ApplicationProvider
 import com.meucoach.app.coach.CoachNextContext
-import com.meucoach.app.ui.coach.CoachCheckInLabels
 import com.meucoach.app.ui.coach.CoachDoneLabels
-import com.meucoach.app.ui.coach.CoachFallbackLabels
 import com.meucoach.app.ui.coach.CoachImportLabels
-import com.meucoach.app.ui.coach.CoachNextLabels
-import com.meucoach.app.ui.coach.CoachOpeningLabels
 import com.meucoach.app.ui.coach.CoachProgressLabels
 import com.meucoach.app.ui.common.RacePredictionBlock
 import com.meucoach.app.ui.common.readinessLabel
@@ -427,84 +423,6 @@ class ContentVocabularyUiTest {
     }
 
     @Test
-    fun `coach next labels stay clean`() {
-        val texts = mutableListOf<CheckedText>()
-        fun add(label: String, value: String?) {
-            if (value != null) texts += CheckedText("$COACH_NEXT_LABELS [$label]", value)
-        }
-        add("headline null", CoachNextLabels.headline(context(subject = null)))
-        add("statusLine null", CoachNextLabels.statusLine(context(subject = null)))
-        add("headline raceToday", CoachNextLabels.headline(context(subject = race(TODAY))))
-        add("statusLine raceToday", CoachNextLabels.statusLine(context(subject = race(TODAY))))
-        add("headline raceTomorrow", CoachNextLabels.headline(context(subject = race(TODAY.plusDays(1)))))
-        add("statusLine raceLater", CoachNextLabels.statusLine(context(subject = race(TODAY.plusDays(10)))))
-        add("headline trainingFuture", CoachNextLabels.headline(context(subject = training(TODAY.plusDays(2)))))
-        add("statusLine trainingFuture", CoachNextLabels.statusLine(context(subject = training(TODAY.plusDays(2)))))
-        add(
-            "statusLine trainingFutureSoon",
-            CoachNextLabels.statusLine(context(subject = training(TODAY.plusDays(1)))),
-        )
-        add("headline planned", CoachNextLabels.headline(context(subject = training(TODAY), prescription = null)))
-        add("plannedLine kept", CoachNextLabels.plannedLine(context(subject = training(TODAY), prescription = kept())))
-        add("statusLine kept", CoachNextLabels.statusLine(context(subject = training(TODAY), prescription = kept())))
-        PrescriptionAdjustment.entries.forEach { adjustment ->
-            val prescription = kept().copy(adjustment = adjustment)
-            add(
-                "statusLine $adjustment",
-                CoachNextLabels.statusLine(context(subject = training(TODAY), prescription = prescription)),
-            )
-        }
-        QualityBlockReason.entries.forEach { reason ->
-            add("blockCopy $reason", CoachNextLabels.blockCopy(reason))
-            add("unlockCopy $reason", CoachNextLabels.unlockCopy(reason))
-            val prescription = kept().copy(
-                adjustment = PrescriptionAdjustment.DOWNGRADE,
-                prescribedType = WorkoutType.EASY,
-                qualityBlockReason = reason,
-                decisionDetail = "detalhe",
-                unlockHint = "dica",
-            )
-            add(
-                "actionLine $reason",
-                CoachNextLabels.actionLine(context(subject = training(TODAY), prescription = prescription)),
-            )
-            add(
-                "statusLine $reason",
-                CoachNextLabels.statusLine(context(subject = training(TODAY), prescription = prescription)),
-            )
-        }
-        add("readinessLine absent", CoachNextLabels.readinessLine(context(subject = training(TODAY))))
-        add(
-            "readinessLine unmeasured",
-            CoachNextLabels.readinessLine(
-                context(
-                    subject = training(TODAY),
-                    readiness = readiness(flags = setOf(ReadinessFlag.INSUFFICIENT_DATA)),
-                ),
-            ),
-        )
-        add(
-            "readinessLine full",
-            CoachNextLabels.readinessLine(
-                context(
-                    subject = training(TODAY),
-                    readiness = readiness(flags = setOf(ReadinessFlag.SHORT_SLEEP)),
-                    hasCheckIn = false,
-                    sleepMinutes = 300,
-                ),
-            ),
-        )
-        add(
-            "readinessLine future",
-            CoachNextLabels.readinessLine(
-                context(subject = training(TODAY.plusDays(1)), readiness = readiness()),
-            ),
-        )
-        assertThat(CoachNextLabels.readinessLevel(context(subject = training(TODAY)))).isNull()
-        UiVocabularyGate.assertClean(texts, COACH_NEXT_LABELS)
-    }
-
-    @Test
     fun `race prediction block stays clean`() {
         val origin = "$RACE_PREDICTION_BLOCK"
         val high = RacePrediction(
@@ -603,86 +521,10 @@ class ContentVocabularyUiTest {
     @Test
     fun `coach voice labels stay clean`() {
         val texts = mutableListOf<CheckedText>()
-        listOf(
-            "codigo" to "código interno",
-            "metrica" to "métrica proibida",
-            "pace" to "quis falar de pace aqui",
-            "fc" to "quis falar de fc aqui",
-            "duracao" to "duração não planejada aqui",
-            "porcentagem" to "porcentagem não calculada aqui",
-            "numero" to "número fora do contexto aqui",
-            "distancia" to "distância fora do plano aqui",
-            "escopo" to "escopo do coach aqui",
-            "longa" to "longa demais aqui",
-            "desconhecido" to "algo nunca visto",
-            "offline" to "Sem conexão aqui — te mostro o plano direto do app.",
-            "direto" to "Me enrolei aqui — te mostro o plano direto.",
-        ).forEach { (slug, reason) ->
-            texts +=
-                CheckedText(
-                    "$COACH_FALLBACK_LABELS [freeAnswerReasonCopy $slug]",
-                    CoachFallbackLabels.freeAnswerReasonCopy(reason),
-                )
-            texts += CheckedText("$COACH_FALLBACK_LABELS [reasonCopy $slug]", CoachFallbackLabels.reasonCopy(reason))
-        }
-        listOf(6, 13, 20).forEach { hour ->
-            texts += CheckedText("$COACH_OPENING_LABELS [greeting $hour]", CoachOpeningLabels.greeting(hour))
-        }
-        texts += CheckedText(
-            "$COACH_OPENING_LABELS [opening raceToday]",
-            CoachOpeningLabels.opening(context(subject = race(TODAY)), 9),
-        )
-        texts += CheckedText(
-            "$COACH_OPENING_LABELS [opening raceTomorrow]",
-            CoachOpeningLabels.opening(context(subject = race(TODAY.plusDays(1))), 9),
-        )
-        texts += CheckedText(
-            "$COACH_OPENING_LABELS [opening raceLater]",
-            CoachOpeningLabels.opening(context(subject = race(TODAY.plusDays(10))), 9),
-        )
-        texts += CheckedText(
-            "$COACH_OPENING_LABELS [opening trainingFuture]",
-            CoachOpeningLabels.opening(context(subject = training(TODAY.plusDays(3))), 9),
-        )
-        texts += CheckedText(
-            "$COACH_OPENING_LABELS [opening missingCheckIn]",
-            CoachOpeningLabels.opening(context(subject = training(TODAY)), 9),
-        )
-        texts += CheckedText(
-            "$COACH_OPENING_LABELS [opening null]",
-            CoachOpeningLabels.opening(context(subject = null), 9),
-        )
         texts += CheckedText("$COACH_DONE_LABELS [systemLine]", CoachDoneLabels.SYSTEM_LINE)
         texts += CheckedText(
             "$COACH_DONE_LABELS [cheer]",
             CoachDoneLabels.cheer(context(subject = training(TODAY), todaySession = doneSession()))!!,
-        )
-        texts += CheckedText("$COACH_CHECKIN_LABELS [systemLine]", CoachCheckInLabels.SYSTEM_LINE)
-        texts += CheckedText(
-            "$COACH_CHECKIN_LABELS [ack kept]",
-            CoachCheckInLabels.ack(
-                context(subject = training(TODAY), hasCheckIn = true, prescription = kept()),
-            )!!,
-        )
-        texts += CheckedText(
-            "$COACH_CHECKIN_LABELS [ack downgraded]",
-            CoachCheckInLabels.ack(
-                context(
-                    subject = training(TODAY),
-                    hasCheckIn = true,
-                    prescription = kept().copy(
-                        adjustment = PrescriptionAdjustment.DOWNGRADE,
-                        prescribedType = WorkoutType.EASY,
-                        qualityBlockReason = QualityBlockReason.SHORT_SLEEP,
-                        decisionDetail = "detalhe",
-                        unlockHint = "dica",
-                    ),
-                ),
-            )!!,
-        )
-        texts += CheckedText(
-            "$COACH_CHECKIN_LABELS [ack noPrescription]",
-            CoachCheckInLabels.ack(context(subject = training(TODAY), hasCheckIn = true))!!,
         )
         texts += CheckedText("$COACH_IMPORT_LABELS [systemLine]", CoachImportLabels.SYSTEM_LINE)
         texts += CheckedText(
@@ -749,10 +591,7 @@ class ContentVocabularyUiTest {
             CoachProgressLabels.vdotLine(vdotProfile(source = VdotSource.TRAINING_ESTIMATE), TODAY),
         )
         fun scoped(scope: String) = texts.filter { it.origin.startsWith(scope) }
-        UiVocabularyGate.assertClean(scoped(COACH_FALLBACK_LABELS), COACH_FALLBACK_LABELS)
-        UiVocabularyGate.assertClean(scoped(COACH_OPENING_LABELS), COACH_OPENING_LABELS)
         UiVocabularyGate.assertClean(scoped(COACH_DONE_LABELS), COACH_DONE_LABELS)
-        UiVocabularyGate.assertClean(scoped(COACH_CHECKIN_LABELS), COACH_CHECKIN_LABELS)
         UiVocabularyGate.assertClean(scoped(COACH_IMPORT_LABELS), COACH_IMPORT_LABELS)
         UiVocabularyGate.assertClean(scoped(COACH_PROGRESS_LABELS), COACH_PROGRESS_LABELS)
     }
@@ -1030,14 +869,10 @@ class ContentVocabularyUiTest {
         const val DAY_PREFERENCE_COPY = "app/src/main/kotlin/com/meucoach/app/ui/common/DayPreferencePicker.kt"
         const val MOVE_COPY = "app/src/main/kotlin/com/meucoach/app/ui/today/MoveSessionSheet.kt"
         const val REPLAN_FLOW_COPY = "app/src/main/kotlin/com/meucoach/app/ui/replan/ReplanFlow.kt"
-        const val COACH_NEXT_LABELS = "app/src/main/kotlin/com/meucoach/app/ui/coach/CoachNextLabels.kt"
         const val RACE_PREDICTION_BLOCK = "app/src/main/kotlin/com/meucoach/app/ui/common/RacePredictionBlock.kt"
         const val WEEKLY_REVIEW_FORMAT = "app/src/main/kotlin/com/meucoach/app/ui/review/WeeklyReviewFormat.kt"
         const val CYCLE_OVERVIEW_FORMAT = "app/src/main/kotlin/com/meucoach/app/ui/today/CycleOverviewFormat.kt"
-        const val COACH_FALLBACK_LABELS = "app/src/main/kotlin/com/meucoach/app/ui/coach/CoachFallbackLabels.kt"
-        const val COACH_OPENING_LABELS = "app/src/main/kotlin/com/meucoach/app/ui/coach/CoachOpeningLabels.kt"
         const val COACH_DONE_LABELS = "app/src/main/kotlin/com/meucoach/app/ui/coach/CoachDoneLabels.kt"
-        const val COACH_CHECKIN_LABELS = "app/src/main/kotlin/com/meucoach/app/ui/coach/CoachCheckInLabels.kt"
         const val COACH_IMPORT_LABELS = "app/src/main/kotlin/com/meucoach/app/ui/coach/CoachImportLabels.kt"
         const val COACH_PROGRESS_LABELS = "app/src/main/kotlin/com/meucoach/app/ui/coach/CoachProgressLabels.kt"
     }

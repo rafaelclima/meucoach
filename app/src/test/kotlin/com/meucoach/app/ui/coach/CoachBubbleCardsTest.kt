@@ -45,34 +45,6 @@ class CoachBubbleCardsTest {
     @get:Rule
     val compose = createComposeRule()
 
-    private val longBody = "Reorganizei o resto da semana sem aumentar carga: o longo de 34 min já está feito " +
-        "e os dois leves seguem leves. Faltam 25 min e 40 min de leve, então não consigo comparar o feito " +
-        "com o planejado. Confere aqui se esses dois dias ainda cabem na sua semana?"
-
-    @Test
-    fun `explicacao vira bolhas curtas e bullets ficam em ver detalhes`() {
-        setContent {
-            CoachExplanationCard(
-                state = CoachExplanationState.Ready(
-                    title = "Semana reorganizada sem aumentar carga",
-                    body = longBody,
-                    bullets = listOf("Longo: 34 min, feito", "Leve: 25 min, a fazer"),
-                ),
-            )
-        }
-
-        val bubbles = compose.onAllNodesWithTag("coach-explanation-bubble").fetchSemanticsNodes()
-        assertThat(bubbles.size).isGreaterThan(1)
-        val texts = bubbles.map { node ->
-            node.config[SemanticsProperties.Text].joinToString(" ") { it.text }
-        }
-        assertThat(texts).allMatch { it.length <= CoachBubbles.MAX_CHARS }
-
-        compose.onNodeWithTag("coach-explanation-bullets").assertDoesNotExist()
-        compose.onNodeWithTag("coach-explanation-toggle").performScrollTo().performClick()
-        compose.onNodeWithText("• Longo: 34 min, feito").performScrollTo().assertIsDisplayed()
-    }
-
     @Test
     fun `review colapsa os numeros e mantem as observacoes acessiveis`() {
         setContent {
@@ -143,40 +115,6 @@ class CoachBubbleCardsTest {
         compose.onNodeWithText("Fácil", substring = true).assertDoesNotExist()
         compose.onNodeWithText("Índice de aptidão", substring = true).assertDoesNotExist()
         compose.onNodeWithText("3 de 4 sessões do plano (75%)").assertIsDisplayed()
-    }
-
-    @Test
-    fun `bolhas suportam fonte 200 porcento`() {
-        setContent(fontScale = 2f) {
-            CoachExplanationCard(
-                state = CoachExplanationState.Ready(
-                    title = "Semana reorganizada",
-                    body = longBody,
-                    bullets = emptyList(),
-                ),
-            )
-        }
-
-        compose.onAllNodesWithTag("coach-explanation-bubble").fetchSemanticsNodes().forEach { node ->
-            assertThat(node.config[SemanticsProperties.Text].joinToString(" ") { it.text })
-                .isNotBlank()
-        }
-    }
-
-    @Test
-    fun `bolhas aparecem no tema claro`() {
-        setContent(dark = false) {
-            CoachExplanationCard(
-                state = CoachExplanationState.Ready(
-                    title = "Semana atual",
-                    body = "Plano da semana.",
-                    bullets = emptyList(),
-                ),
-            )
-        }
-
-        compose.onNodeWithTag("coach-explanation-card").performScrollTo().assertIsDisplayed()
-        compose.onAllNodesWithTag("coach-explanation-bubble").onFirst().assertIsDisplayed()
     }
 
     private fun setContent(

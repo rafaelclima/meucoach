@@ -16,6 +16,10 @@ import kotlinx.coroutines.flow.first
 import java.text.Normalizer
 import java.time.LocalDate
 
+internal const val RUN_ANALYSIS_QUESTION = "Analise minha última corrida."
+
+internal const val APPLY_WORKOUT_QUESTION = "Como aplico o treino de hoje?"
+
 /** Deterministic attachment kinds of the Coach Livre (plan §7 CL-06). */
 enum class CoachLivreAttachmentKind {
     EXPLAIN_WEEK,
@@ -72,7 +76,7 @@ sealed interface CoachLivreAttachmentState {
  * Conservative matcher from a free question to at most one deterministic
  * attachment (CL-06 decision, recorded here and in PROGRESS).
  *
- * This is NOT the legacy `FreeInputParser` gate: it never blocks, refuses,
+ * This is NOT a lexical gate: it never blocks, refuses,
  * truncates or replaces the question — the text always goes to the Coach
  * Livre engine unchanged, and a match only *adds* the deterministic card
  * beside the answer. Ambiguity (zero or several kinds) always prefers no
@@ -190,13 +194,12 @@ object CoachLivreAttachmentCopy {
 /**
  * Deterministic producer of the Coach Livre attachments (CL-06).
  *
- * Reuses the same read-only sources and pure builders/calculators as the
- * legacy cards — `CoachRunAnalysisCalculator`/`CoachApplyWorkoutPackBuilder`
- * for facts, `CoachProgress.summarize` for the rollup — so the numbers are
- * the legacy ones by construction. No legacy narrative (`CoachApi`,
- * validator, prompts v4) is invoked: the model prose of the conversation is
- * the engine answer beside the card, and the card carries only the
- * deterministic half (`deterministicOnly` rendering). Failures become typed
+ * Reuses the same read-only sources and pure calculators as the
+ * deterministic cards — `CoachRunAnalysisCalculator` for the analysis,
+ * `CoachProgress.summarize` for the rollup — so the numbers are the motor's
+ * by construction. No model narrative is invoked here: the prose of the
+ * conversation is the engine answer beside the card, and the card carries
+ * only the deterministic half. Failures become typed
  * `Error` states; only the exception class name is logged, never payload.
  */
 internal class CoachLivreAttachmentLoader(
@@ -244,15 +247,8 @@ internal class CoachLivreAttachmentLoader(
         )
         val analysis: CoachRunAnalysis =
             com.meucoach.core.domain.coach.CoachRunAnalysisCalculator.calculate(data.toRunInput())
-        val facts: List<CoachFactPack> = listOfNotNull(
-            com.meucoach.core.domain.coach.CoachRunAnalysisPackBuilder.build(analysis),
-            com.meucoach.core.domain.coach.CoachStagePackBuilder.build(analysis.stage),
-        )
         val cardState = CoachRunAnalysisUiState.Ready(
             analysis = analysis,
-            facts = facts,
-            // Never rendered in deterministicOnly mode; carries no model prose.
-            narrative = CoachRunAnalysisNarrative.Fallback(""),
             inputsHash = runAttachmentKey(data.activity.id, data.localDate),
             question = RUN_ANALYSIS_QUESTION,
             automatic = false,
@@ -265,20 +261,9 @@ internal class CoachLivreAttachmentLoader(
             CoachLivreAttachmentKind.APPLY_TODAY,
             CoachLivreAttachmentCopy.emptyCopy(CoachLivreAttachmentKind.APPLY_TODAY),
         )
-        val facts: List<CoachFactPack> = listOfNotNull(
-            com.meucoach.core.domain.coach.CoachApplyWorkoutPackBuilder.build(
-                data.briefing,
-                data.reference,
-                data.stage,
-            ),
-            com.meucoach.core.domain.coach.CoachStagePackBuilder.build(data.stage),
-        )
         val cardState = CoachApplyWorkoutUiState.Ready(
             briefing = data.briefing,
             reference = data.reference,
-            facts = facts,
-            // Never rendered in deterministicOnly mode; carries no model prose.
-            narrative = CoachApplyWorkoutNarrative.Fallback(""),
             inputsHash = applyAttachmentKey(data.today, data.prescription.id ?: data.prescription.inputsHash),
             question = APPLY_WORKOUT_QUESTION,
             stage = data.stage,

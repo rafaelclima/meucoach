@@ -1,30 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- L0 — probe do Gemini Nano. Debug only, fora do release e sem entrada no launcher.
-        Abrir via: adb shell am start -n com.meucoach.app/com.meucoach.app.coach.probe.NanoProbeActivity -->
     <application>
-        <activity
-            android:name="com.meucoach.app.coach.probe.NanoProbeActivity"
-            android:exported="true" />
-        <!-- L3 — probe do LiteRT-LM (debug only, sem entrada no launcher).
-             Abrir via: adb shell am start -n com.meucoach.app/com.meucoach.app.coach.probe.LiteRtProbeActivity -->
-        <activity
-            android:name="com.meucoach.app.coach.probe.LiteRtProbeActivity"
-            android:exported="true" />
-        <!-- L4 — probe do contexto real e do custo de tokens (debug only).
-             Abrir via: adb shell am start -n com.meucoach.app/com.meucoach.app.coach.probe.LiteRtContextProbeActivity -->
-        <activity
-            android:name="com.meucoach.app.coach.probe.LiteRtContextProbeActivity"
-            android:exported="true" />
-        <!-- L4 — eval on-device dos 30 cenários com o CoachApi local (debug only).
-             Abrir via adb shell am start com o extra booleano run=true. -->
-        <activity
-            android:name="com.meucoach.app.coach.probe.LiteRtEvalActivity"
-            android:exported="true"
-            android:screenOrientation="portrait" />
-        <!-- CL-01 — spike Coach Livre: tool calling/modelo/contexto no aparelho (debug only).
-             Abrir via adb shell am start com extras run=true, arms=A,C e runId. -->
         <activity
             android:name="com.meucoach.app.coach.probe.LiteRtCl01SpikeActivity"
             android:exported="true"

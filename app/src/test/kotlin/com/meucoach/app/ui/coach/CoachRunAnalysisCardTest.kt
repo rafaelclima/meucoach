@@ -24,9 +24,7 @@ import androidx.compose.ui.unit.dp
 import com.meucoach.core.designsystem.theme.McTheme
 import com.meucoach.core.domain.coach.CoachRunAnalysis
 import com.meucoach.core.domain.coach.CoachRunAnalysisCalculator
-import com.meucoach.core.domain.coach.CoachRunAnalysisPackBuilder
 import com.meucoach.core.domain.coach.CoachRunInput
-import com.meucoach.core.domain.coach.CoachSection
 import com.meucoach.core.domain.coach.CoachStageContext
 import com.meucoach.core.model.ActivityLap
 import com.meucoach.core.model.Pace
@@ -48,7 +46,7 @@ class CoachRunAnalysisCardTest {
     val compose = createComposeRule()
 
     @Test
-    fun `card mostra dados, secoes e dados usados`() {
+    fun `card mostra dados e secoes deterministicas`() {
         setContent(state = readyState())
 
         compose.onNodeWithTag("coach-run-analysis-card").performScrollTo().assertIsDisplayed()
@@ -63,11 +61,6 @@ class CoachRunAnalysisCardTest {
         compose.onNodeWithText("Como aplicar").assertExists()
         compose.onNodeWithTag("coach-run-section-O que foi bem")
             .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
-
-        compose.onNodeWithTag("coach-run-data-used").assertDoesNotExist()
-        compose.onNodeWithTag("coach-run-data-used-toggle").performScrollTo().performClick()
-        compose.onNodeWithTag("coach-run-data-used").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("• Corrida de quarta").assertIsDisplayed()
     }
 
     @Test
@@ -81,57 +74,21 @@ class CoachRunAnalysisCardTest {
     }
 
     @Test
-    fun `acoes seguras chamam navegacao e ajuste`() {
+    fun `acoes seguras chamam navegacao`() {
         var opened: String? = null
         var today = 0
-        var adjust = 0
         setContent(
             state = readyState(),
             onOpenActivity = { opened = it },
             onToday = { today++ },
-            onAdjust = { adjust++ },
         )
 
         compose.onNodeWithTag("coach-run-open").performScrollTo().performClick()
         compose.onNodeWithTag("coach-run-today").performScrollTo().performClick()
-        compose.onNodeWithTag("coach-run-adjust").performScrollTo().performClick()
 
         assertThat(opened).isEqualTo("run-1")
         assertThat(today).isEqualTo(1)
-        assertThat(adjust).isEqualTo(1)
-    }
-
-    @Test
-    fun `loading mantem o card deterministico e o aviso da narrativa`() {
-        setContent(
-            state = readyState().copy(
-                narrative = CoachRunAnalysisNarrative.Loading,
-            ),
-        )
-
-        compose.onNodeWithTag("coach-run-analysis-card").assertIsDisplayed()
-        compose.onNodeWithTag("coach-run-narrative-loading").assertIsDisplayed()
-        compose.onNodeWithTag("coach-run-analysis-details-toggle").performScrollTo().performClick()
-        compose.onNodeWithText("O que foi bem").assertExists()
-        compose.onNodeWithText("Ritmo constante", substring = true).assertExists()
-    }
-
-    @Test
-    fun `fallback preserva as secoes determinísticas e oferece retry`() {
-        var retries = 0
-        setContent(
-            state = readyState().copy(
-                narrative = CoachRunAnalysisNarrative.Fallback("Sem conexão com a leitura da IA."),
-            ),
-            onRetry = { retries++ },
-        )
-
-        compose.onNodeWithTag("coach-run-narrative-fallback").assertIsDisplayed()
-        compose.onNodeWithTag("coach-run-analysis-details-toggle").performScrollTo().performClick()
-        compose.onNodeWithText("Ritmo constante", substring = true).assertExists()
-        compose.onNodeWithTag("coach-run-retry").performScrollTo().performClick()
-
-        assertThat(retries).isEqualTo(1)
+        compose.onNodeWithTag("coach-run-adjust").assertDoesNotExist()
     }
 
     @Test
@@ -155,32 +112,7 @@ class CoachRunAnalysisCardTest {
 
         compose.onNodeWithTag("coach-run-analysis-card").performScrollTo().assertIsDisplayed()
         compose.onNodeWithTag("coach-run-open").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithTag("coach-run-adjust").performScrollTo().assertIsDisplayed()
-    }
-
-    @Test
-    fun `oferta mostra a corrida nova e chama a analise`() {
-        var analyzed = 0
-        compose.setContent {
-            McTheme(darkTheme = true) {
-                CoachRunAnalysisOfferCard(
-                    offer = CoachRunAnalysisOffer(
-                        activityId = "run-1",
-                        date = RUN_DATE,
-                        sport = Sport.RUNNING,
-                        distanceKm = 5.0,
-                        durationSec = 1_800,
-                    ),
-                    onAnalyze = { analyzed++ },
-                )
-            }
-        }
-
-        compose.onNodeWithTag("coach-run-offer").assertIsDisplayed()
-        compose.onNodeWithText("Você tem uma corrida nova. Quer a análise?").assertIsDisplayed()
-        compose.onNodeWithTag("coach-run-offer-action").performClick()
-
-        assertThat(analyzed).isEqualTo(1)
+        compose.onNodeWithTag("coach-run-adjust").assertDoesNotExist()
     }
 
     private fun setContent(
@@ -188,7 +120,6 @@ class CoachRunAnalysisCardTest {
         fontScale: Float = 1f,
         onOpenActivity: (String) -> Unit = {},
         onToday: () -> Unit = {},
-        onAdjust: () -> Unit = {},
         onRetry: () -> Unit = {},
     ) {
         compose.setContent {
@@ -207,7 +138,6 @@ class CoachRunAnalysisCardTest {
                             state = state,
                             onOpenActivity = onOpenActivity,
                             onToday = onToday,
-                            onAdjust = onAdjust,
                             onRetry = onRetry,
                         )
                     }
@@ -216,28 +146,12 @@ class CoachRunAnalysisCardTest {
         }
     }
 
-    private fun readyState(): CoachRunAnalysisUiState.Ready {
-        val analysis = analysis()
-        val pack = CoachRunAnalysisPackBuilder.build(analysis)
-        return CoachRunAnalysisUiState.Ready(
-            analysis = analysis,
-            facts = listOf(pack),
-            narrative = CoachRunAnalysisNarrative.Ready(
-                title = "Sua corrida",
-                body = "Você fez 5,0 km em 30 min e sustentou o ritmo.",
-                sections = listOf(
-                    CoachSection("O que foi bem", "Ritmo constante do começo ao fim."),
-                    CoachSection("O que observar", "A FC subiu no final."),
-                    CoachSection("Como aplicar", "No próximo treino, comece tranquilo."),
-                ),
-                factsUsed = listOf(pack.id),
-                suggestedAction = "ADJUST_WEEK",
-            ),
-            inputsHash = "run|run-1|no-prescription|no-engine|run-analysis-v1",
-            question = "Analise minha última corrida.",
-            automatic = false,
-        )
-    }
+    private fun readyState(): CoachRunAnalysisUiState.Ready = CoachRunAnalysisUiState.Ready(
+        analysis = analysis(),
+        inputsHash = "run|run-1|no-prescription|no-engine|run-analysis-v1",
+        question = "Analise minha última corrida.",
+        automatic = false,
+    )
 
     private fun analysis(
         movingTimeSec: Int? = 1_750,

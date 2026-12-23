@@ -1,6 +1,6 @@
 # PRIVACIDADE.md — Privacidade e segurança de dados
 
-**Versão:** 1.1 · **Data:** 23/12/2026 · **Escopo:** fonte interna para a política
+**Versão:** 1.2 · **Data:** 23/12/2026 · CL-08 local: sem portão de consentimento v4 exportado e default E2B; a linha do proxy segue como legado em retirada até o soak (D-05) · **Escopo:** fonte interna para a política
 de privacidade e para o formulário de Data Safety da Play. Não é texto jurídico
 publicado; qualquer publicação deve passar por revisão legal.
 
@@ -27,7 +27,7 @@ ações explícitas.
 - Modelo do Coach offline (`.litertlm`), em `filesDir/coach/models/<id>/`, fora
   do backup e apagável por modelo.
 - Export JSON e arquivos de story/arte só existem depois de uma ação do usuário.
-- O export JSON inclui o estado local não relacional no bloco `localState` (fase Começo, consentimento do Coach, opt-in de clima, tutorial). Ele não contém segredos — o token do proxy é configuração de build, nunca preferência salva — e ainda não reconstrói o app sozinho: restore continua fora do MVP.
+- O export JSON inclui o estado local não relacional no bloco `localState` (fase Começo, opt-in de clima, tutorial). Desde o CL-08 o consentimento v4 de nuvem não existe mais como preferência exportada: o Coach Livre é local e não tem portão de consentimento (a retenção D-06 é opt-in na ativação). Ele não contém segredos — o token do proxy é configuração de build, nunca preferência salva — e ainda não reconstrói o app sozinho: restore continua fora do MVP.
 
 ## 2. O que pode sair do aparelho
 
@@ -54,17 +54,17 @@ Gemma 4 E2B respondeu a uma pergunta livre no aparelho em 10,1 s, com o selo
 
 - O modelo é um download explícito, com licença e SHA-256; nunca vai no APK.
 - A tela **Dados e serviços → Coach offline** deixa o usuário escolher:
-  - **Gemma 3 1B** (≈584 MB, Termos do Gemma): conversa, explicações e revisões
-    no aparelho; não faz análise estruturada de corrida.
-  - **Gemma 4 E2B** (≈2,59 GB, Apache-2.0): também analisa corridas e monta o
-    “como aplicar” no aparelho; usa mais espaço, bateria e memória.
-- **ADR 0097 (a implementar):** o Coach Livre exige um modelo default capaz definido
-  pelo gate do spike CL-01 (candidato atual Gemma 4 E2B ou melhor; 1B só modo leve
-  explícito); requisito mínimo de aparelho e texto de indisponibilidade são declarados
-  na UX (D-12). A infraestrutura local atual é reaproveitada.
-- Apagar um modelo remove só aquele arquivo; o outro, se instalado, continua.
-- “Apagar tudo” remove os dois modelos e o histórico (incluindo `CHAT`/`traceJson` no
-  Coach Livre); o Health Connect externo não é alterado.
+  - **Gemma 4 E2B (default desde o CL-08)** (≈2,59 GB, Apache-2.0): conversa
+    livre com ferramentas no aparelho; usa mais espaço, bateria e memória.
+  - **Gemma 3 1B** (≈584 MB, Termos do Gemma): modo leve explícito; conversa,
+    explicações e revisões no aparelho; não faz análise estruturada de corrida.
+- **ADR 0097/CL-08:** o modelo default é o **Gemma 4 E2B** (≈2,59 GB, Apache-2.0),
+  definido pelo gate do spike CL-01 (dois passes JSON); o Gemma 3 1B (≈584 MB,
+  Termos do Gemma) fica como escolha explícita de modo leve. Requisito mínimo de
+  aparelho e texto de indisponibilidade são declarados na UX (D-12). Apagar um
+  modelo remove só aquele arquivo; “apagar tudo” remove os dois modelos e o
+  histórico (incluindo `CHAT`/`traceJson`).
+  O Health Connect externo não é alterado pelo “apagar tudo”.
 
 ## 4. Data Safety (Play) — pontos a confirmar no formulário
 

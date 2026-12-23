@@ -861,6 +861,16 @@ anexos determinísticos (entregues no CL-06 acima, depois desta UI), sem ADR nov
 
 ### CL-08 — Limpeza das amarras, remoção do legado e privacidade local-only
 
+**Status (23/12/2026): fatia local concluída; proxy/token pendentes do soak.** Removidas
+parser/validador/allow-list como gates, flows/coordinators/narrativa legada, feed legado,
+consentimento v4 como portão e o caminho local antigo; default do catálogo vira o E2B.
+**Não removido nesta fatia (trava D-05/D-13):** `HttpCoachApi`/`RoutingCoachApi`/
+`DisabledCoachApi`, `BuildConfig.COACH_PROXY_*`, `install.sh` e os DTOs/contrato v4 que o
+proxy consome continuam compilando fora do caminho livre — a remoção do APK só ocorre
+após soak com critério escrito (N sessões/dias sem fallback legado + aceite do usuário 0)
+e decisão operacional sobre `infra/coach-proxy`, ainda não registrados. Rollback do
+legado removido passa a ser downgrade de APK (D-13). Detalhe e inventário no PROGRESS.
+
 **Objetivo:** apagar o que causou a frustração e deixar um único caminho de IA local.
 
 - Remover do código de produção: `FreeInputParser` como porteira (e o uso no VM), `CoachResponse

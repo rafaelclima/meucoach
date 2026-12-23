@@ -1,13 +1,10 @@
 package com.meucoach.core.domain.coach
 
 /**
- * Numeric tokens shared by the free-answer validator and the open dossier.
- *
- * The validator uses them to bar any number the answer was not allowed to
- * cite; [CoachOpenAnswer] uses the same patterns to make every number it
- * writes into `engineContext` citable. Keeping one definition avoids the
- * dossier and the allow-lists drifting apart (a number printed by the engine
- * but rejected in the answer).
+ * Numeric token patterns shared by the proxy fact-pack extraction
+ * (`CoachFactNumbers.fromText`). Kept with the proxy payload contracts
+ * until the D-05 soak slice; the Coach Livre path never matches numbers
+ * against an allow-list.
  */
 internal object CoachNumberPatterns {
     val minutes = Regex("""(\d{1,4})\s?min""", RegexOption.IGNORE_CASE)

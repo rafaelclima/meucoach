@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.meucoach.app.time.FakeTimeProvider
+import com.meucoach.app.ui.coach.CoachApplyWorkoutLabels
 import com.meucoach.core.data.db.MeuCoachDatabase
 import com.meucoach.core.data.db.entity.plannedSessionId
 import com.meucoach.core.data.repository.ActivityRepository
@@ -11,7 +12,6 @@ import com.meucoach.core.data.repository.CheckInRepository
 import com.meucoach.core.data.repository.DailyMetricsRepository
 import com.meucoach.core.data.repository.SessionExecutionRepository
 import com.meucoach.core.data.repository.TrainingPlanRepository
-import com.meucoach.core.domain.coach.CoachApplyWorkoutPackBuilder
 import com.meucoach.core.domain.coach.CoachNextSubject
 import com.meucoach.core.domain.coach.CoachStageContext
 import com.meucoach.core.domain.prescription.BlockKind
@@ -194,20 +194,22 @@ class RoomCoachTodayWorkoutSourceTest {
     }
 
     @Test
-    fun `the pack never carries device, raw file or GPS`(): Unit = runBlocking {
+    fun `the deterministic apply card never carries device, raw file or GPS`(): Unit = runBlocking {
         val run = saveRun("2026-11-15T10:00:00Z")
         recordRun(date = LocalDate.of(2026, 11, 15), activityId = run)
         givenToday(prescription = prescription(type = WorkoutType.EASY))
 
         val data = requireNotNull(source.load())
-        val pack = CoachApplyWorkoutPackBuilder.build(data.briefing, data.reference)
+        val sections = CoachApplyWorkoutLabels.deterministicSections(data.briefing)
+            .joinToString("\n") { "${it.heading} ${it.text}" }
+        val reference = data.reference?.let { CoachApplyWorkoutLabels.referenceLine(it) } ?: ""
 
-        assertThat(pack.text).doesNotContain("Garmin")
-        assertThat(pack.text).doesNotContain("imports/run.fit")
-        assertThat(pack.text).doesNotContain("-23.5")
-        assertThat(pack.text).doesNotContain("-46.6")
-        assertThat(pack.text).doesNotContain("2026-11-15T10:00:00Z")
-        assertThat(pack.text).contains("REFERÊNCIA")
+        assertThat(sections).doesNotContain("Garmin")
+        assertThat(sections).doesNotContain("imports/run.fit")
+        assertThat(sections).doesNotContain("-23.5")
+        assertThat(sections).doesNotContain("-46.6")
+        assertThat(sections).doesNotContain("2026-11-15T10:00:00Z")
+        assertThat(reference).doesNotContain("Garmin", "imports/run.fit", "-23.5", "-46.6")
     }
 
     private fun givenToday(

@@ -48,10 +48,8 @@ internal fun CoachRunAnalysisAttachment(
     state: CoachRunAnalysisUiState,
     onOpenActivity: (String) -> Unit,
     onToday: () -> Unit,
-    onAdjust: () -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
-    deterministicOnly: Boolean = false,
 ) {
     when (state) {
         CoachRunAnalysisUiState.Hidden -> Unit
@@ -98,10 +96,7 @@ internal fun CoachRunAnalysisAttachment(
                 state = state,
                 onOpenActivity = onOpenActivity,
                 onToday = onToday,
-                onAdjust = onAdjust,
-                onRetry = onRetry,
                 modifier = modifier,
-                deterministicOnly = deterministicOnly,
             )
         }
     }
@@ -112,23 +107,12 @@ internal fun CoachRunAnalysisCard(
     state: CoachRunAnalysisUiState.Ready,
     onOpenActivity: (String) -> Unit,
     onToday: () -> Unit,
-    onAdjust: () -> Unit,
-    onRetry: () -> Unit,
     modifier: Modifier = Modifier,
-    // Coach Livre (CL-06): the conversation answer beside the card is the
-    // narrative; this card shows only the deterministic half, with no legacy
-    // narrative block, provenance or fact-pack list.
-    deterministicOnly: Boolean = false,
 ) {
     val analysis = state.analysis
     var showAllSplits by rememberSaveable(state.inputsHash) { mutableStateOf(false) }
-    var dataUsedExpanded by rememberSaveable(state.inputsHash) { mutableStateOf(false) }
     var detailsExpanded by rememberSaveable(state.inputsHash) { mutableStateOf(false) }
-    val sections = (state.narrative as? CoachRunAnalysisNarrative.Ready)
-        ?.sections
-        ?.takeIf { it.isNotEmpty() }
-        ?: CoachRunAnalysisLabels.deterministicSections(analysis)
-    val usedFacts = usedFacts(state)
+    val sections = CoachRunAnalysisLabels.deterministicSections(analysis)
 
     CoachAttachment(
         testTag = "coach-run-analysis-card",
@@ -154,12 +138,6 @@ internal fun CoachRunAnalysisCard(
             modifier = Modifier.testTag("coach-run-analysis-summary"),
         )
 
-        if (!deterministicOnly) {
-            NarrativeBlock(state.narrative, onRetry)
-            CoachProvenanceBadge(
-                (state.narrative as? CoachRunAnalysisNarrative.Ready)?.provenance,
-            )
-        }
         TextButton(
             onClick = { detailsExpanded = !detailsExpanded },
             modifier = Modifier.testTag("coach-run-analysis-details-toggle"),
@@ -219,14 +197,6 @@ internal fun CoachRunAnalysisCard(
             )
         }
 
-        if (!deterministicOnly) {
-            DataUsedBlock(
-                facts = usedFacts,
-                expanded = dataUsedExpanded,
-                onToggle = { dataUsedExpanded = !dataUsedExpanded },
-            )
-        }
-
         McDivider(modifier = Modifier.padding(vertical = 4.dp))
         McSecondaryButton(
             text = "Ver corrida",
@@ -242,79 +212,7 @@ internal fun CoachRunAnalysisCard(
                 .fillMaxWidth()
                 .testTag("coach-run-today"),
         )
-        val action = (state.narrative as? CoachRunAnalysisNarrative.Ready)?.suggestedAction
-        CoachRunAnalysisLabels.actionLabel(action)?.let { label ->
-            McPrimaryButton(
-                text = label,
-                onClick = onAdjust,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("coach-run-adjust"),
-            )
-        }
     }
-}
-
-@Composable
-private fun NarrativeBlock(narrative: CoachRunAnalysisNarrative, onRetry: () -> Unit) {
-    when (narrative) {
-        CoachRunAnalysisNarrative.Loading -> {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.testTag("coach-run-narrative-loading"),
-            ) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(16.dp),
-                    strokeWidth = 2.dp,
-                    color = McTheme.colors.accent,
-                )
-                Text(
-                    text = "O Coach está escrevendo a leitura…",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = McTheme.colors.textSecondary,
-                )
-            }
-        }
-
-        is CoachRunAnalysisNarrative.Ready -> {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-                modifier = Modifier.testTag("coach-run-narrative"),
-            ) {
-                Text(
-                    text = narrative.title,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = McTheme.colors.textPrimary,
-                )
-                Text(
-                    text = narrative.body,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = McTheme.colors.textSecondary,
-                )
-            }
-        }
-
-        is CoachRunAnalysisNarrative.Fallback -> {
-            Notice(text = narrative.copy, tag = "coach-run-narrative-fallback")
-            RetryButton(onRetry)
-        }
-
-        is CoachRunAnalysisNarrative.Error -> {
-            Notice(text = narrative.copy, tag = "coach-run-narrative-error")
-            RetryButton(onRetry)
-        }
-    }
-}
-
-@Composable
-private fun Notice(text: String, tag: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.bodySmall,
-        color = McTheme.colors.textSecondary,
-        modifier = Modifier.testTag(tag),
-    )
 }
 
 @Composable
@@ -404,80 +302,5 @@ private fun SplitsBlock(analysis: CoachRunAnalysis, showAll: Boolean, onToggle: 
                 color = McTheme.colors.accentText,
             )
         }
-    }
-}
-
-private fun usedFacts(state: CoachRunAnalysisUiState.Ready) = (state.narrative as? CoachRunAnalysisNarrative.Ready)
-    ?.factsUsed
-    ?.takeIf { it.isNotEmpty() }
-    ?.let { ids -> state.facts.filter { it.id in ids } }
-    ?: state.facts
-
-@Composable
-private fun DataUsedBlock(
-    facts: List<com.meucoach.core.domain.coach.CoachFactPack>,
-    expanded: Boolean,
-    onToggle: () -> Unit,
-) {
-    TextButton(
-        onClick = onToggle,
-        modifier = Modifier
-            .heightIn(min = 48.dp)
-            .testTag("coach-run-data-used-toggle"),
-    ) {
-        Text(
-            text = if (expanded) "Ocultar dados usados" else "Dados usados",
-            color = McTheme.colors.accentText,
-        )
-    }
-    if (expanded) {
-        Column(
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-            modifier = Modifier.testTag("coach-run-data-used"),
-        ) {
-            facts.forEach { fact ->
-                Text(
-                    text = "• ${fact.sourceLabel}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = McTheme.colors.textSecondary,
-                )
-            }
-        }
-    }
-}
-
-/**
- * New-run offer (ADR 0078 §8.2). It appears only while the latest run has no
- * saved narrative and the automatic analysis is off or unavailable.
- */
-@Composable
-internal fun CoachRunAnalysisOfferCard(
-    offer: CoachRunAnalysisOffer,
-    onAnalyze: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    CoachAttachment(testTag = "coach-run-offer", modifier = modifier) {
-        Text(
-            text = "Corrida nova",
-            style = McTextStyles.overline,
-            color = McTheme.colors.textTertiary,
-        )
-        Text(
-            text = "Você tem uma corrida nova. Quer a análise?",
-            style = MaterialTheme.typography.titleSmall,
-            color = McTheme.colors.textPrimary,
-        )
-        Text(
-            text = CoachRunAnalysisLabels.offerLine(offer),
-            style = MaterialTheme.typography.bodySmall,
-            color = McTheme.colors.textSecondary,
-        )
-        McPrimaryButton(
-            text = "Analisar minha corrida",
-            onClick = onAnalyze,
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("coach-run-offer-action"),
-        )
     }
 }

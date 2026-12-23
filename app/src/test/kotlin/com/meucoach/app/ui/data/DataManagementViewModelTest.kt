@@ -4,7 +4,6 @@ import android.content.Context
 import android.net.Uri
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
-import com.meucoach.app.coach.CoachConsentStore
 import com.meucoach.app.data.DataResetResult
 import com.meucoach.app.data.DataResetter
 import com.meucoach.app.firstrun.FirstRunMetricsStore
@@ -69,7 +68,6 @@ class DataManagementViewModelTest {
     private lateinit var staging: ImportStaging
     private lateinit var firstRunMetrics: FirstRunMetricsStore
     private lateinit var startToRun: StartToRunStore
-    private lateinit var coachConsent: CoachConsentStore
     private lateinit var tutorial: TutorialStore
     private lateinit var viewModel: DataManagementViewModel
     private val clock = Clock.fixed(Instant.parse("2026-11-03T12:00:00Z"), ZoneOffset.UTC)
@@ -106,10 +104,6 @@ class DataManagementViewModelTest {
         staging = ImportStaging(context)
         startToRun = StartToRunStore(context)
         runBlocking { startToRun.reset() }
-        coachConsent = CoachConsentStore(
-            context,
-            prefsName = "data-management-consent-${System.nanoTime()}",
-        )
         tutorial = TutorialStore(
             context,
             clock = clock,
@@ -130,7 +124,6 @@ class DataManagementViewModelTest {
             },
             firstRunMetrics = firstRunMetrics,
             startToRun = startToRun,
-            coachConsent = coachConsent,
             tutorial = tutorial,
             context = context,
             timeProvider = FakeTimeProvider(clock.instant(), ZoneOffset.UTC),
@@ -163,7 +156,6 @@ class DataManagementViewModelTest {
     fun `export includes the start phase and local preferences`(): Unit = runBlocking {
         seedProfileAndActivity()
         startToRun.start(LocalDate.of(2026, 11, 2), TriageResult.POSITIVE)
-        coachConsent.grant()
         weatherOptIn.setEnabled(true)
         tutorial.markIntroDone()
         val file = File(context.cacheDir, "backup-local-state.json").apply { delete() }
@@ -180,9 +172,6 @@ class DataManagementViewModelTest {
         assertThat(start.getString("triageResult")).isEqualTo("POSITIVE")
         assertThat(start.getBoolean("graduated")).isFalse()
         assertThat(start.get("graduatedOn")).isEqualTo(JSONObject.NULL)
-        val consent = localState.getJSONObject("coachConsent")
-        assertThat(consent.getBoolean("consented")).isTrue()
-        assertThat(consent.getInt("version")).isEqualTo(CoachConsentStore.CONSENT_VERSION)
         assertThat(localState.getJSONObject("weather").getBoolean("enabled")).isTrue()
         assertThat(localState.getJSONObject("tutorial").getBoolean("introDone")).isTrue()
     }

@@ -294,6 +294,9 @@ Ordem revisada após auditoria (detalhe em §7 do plano):
 - **CL-07:** limpeza do legado por inventário (parser/validador/prompts/fact packs/proxy/consent v4/
   hardcode), token/URL fora do APK após soak, contagem de `@Test` antes/depois por módulo e gates de
   cobertura (domínio/data ≥85%, app ≥78%).
+  *(Nota 23/12/2026, sem renumerar: a fatia local do CL-08 do plano §7 foi executada —
+  legado/UI antiga removidos, proxy/token mantidos fora do caminho até o soak de
+  D-05/D-13 ser registrado e cumprido. Ver plano §7 e PROGRESS.)*
 - **CL-09:** eval final on-device 30+ conversa/20+ ferramentas, performance/offline/200%/TalkBack e
   fechamento de docs.
 

@@ -4,7 +4,6 @@ import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.meucoach.app.coach.CoachConsentStore
 import com.meucoach.app.data.DataResetResult
 import com.meucoach.app.data.DataResetter
 import com.meucoach.app.firstrun.FirstRunMetricsStore
@@ -73,7 +72,6 @@ class DataManagementViewModel @Inject constructor(
     private val resetCoordinator: DataResetter,
     private val firstRunMetrics: FirstRunMetricsStore,
     private val startToRun: StartToRunStore,
-    private val coachConsent: CoachConsentStore,
     private val tutorial: TutorialStore,
     @ApplicationContext private val context: Context,
     private val timeProvider: TimeProvider,
@@ -135,12 +133,6 @@ class DataManagementViewModel @Inject constructor(
                     .put("triageVersion", start.triageVersion)
                     .put("graduated", start.graduated)
                     .put("graduatedOn", start.graduatedOn?.toString() ?: JSONObject.NULL),
-            )
-            .put(
-                "coachConsent",
-                JSONObject()
-                    .put("consented", coachConsent.isConsented())
-                    .put("version", coachConsent.consentVersion()),
             )
             .put("weather", JSONObject().put("enabled", weatherOptIn.isEnabled()))
             .put(

@@ -73,7 +73,8 @@ class FileCoachModelStoreTest {
         }
         store.reportInstalled(catalog, part, store.modelFile(catalog))
 
-        store.selectModel(CoachModelCatalog.Gemma4_E2B)
+        val other = CoachModelCatalog.all.first { it != catalog }
+        store.selectModel(other)
         assertThat(store.installed()).isNull()
 
         store.selectModel(null)

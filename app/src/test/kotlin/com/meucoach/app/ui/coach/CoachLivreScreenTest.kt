@@ -105,13 +105,6 @@ class CoachLivreScreenTest {
                     },
                 ) {
                     CoachScreen(
-                        consented = true,
-                        showConsent = false,
-                        explanation = CoachExplanationState.Unavailable,
-                        onGrant = {},
-                        onDismiss = {},
-                        onRevoke = {},
-                        onRetry = {},
                         today = today,
                         zoneId = zone,
                         onClearHistory = onClear,
@@ -454,30 +447,6 @@ class CoachLivreScreenTest {
         compose.onNodeWithText("Conversamos sobre a prova de fevereiro.", substring = true)
             .assertExists()
         compose.onNodeWithTag("coach-livre-assistant-s1").assertDoesNotExist()
-    }
-
-    @Test
-    fun `sem estado livre a tela legada continua intacta`() {
-        compose.setContent {
-            McTheme(darkTheme = true) {
-                CoachScreen(
-                    consented = true,
-                    showConsent = false,
-                    explanation = CoachExplanationState.Unavailable,
-                    onGrant = {},
-                    onDismiss = {},
-                    onRevoke = {},
-                    onRetry = {},
-                    today = today,
-                    zoneId = zone,
-                )
-            }
-        }
-        compose.waitForIdle()
-
-        compose.onNodeWithTag("coach-feed").assertExists()
-        compose.onNodeWithTag("coach-livre-feed").assertDoesNotExist()
-        compose.onNodeWithTag("coach-livre-input").assertDoesNotExist()
     }
 
     @Test

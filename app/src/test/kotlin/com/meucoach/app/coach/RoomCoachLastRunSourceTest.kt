@@ -5,6 +5,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.meucoach.app.application.GetSessionComparison
 import com.meucoach.app.time.FakeTimeProvider
+import com.meucoach.app.ui.coach.CoachRunAnalysisLabels
 import com.meucoach.core.data.db.MeuCoachDatabase
 import com.meucoach.core.data.repository.ActivityRepository
 import com.meucoach.core.data.repository.CheckInRepository
@@ -14,7 +15,6 @@ import com.meucoach.core.data.repository.SessionExecutionRepository
 import com.meucoach.core.data.repository.TrainingPlanRepository
 import com.meucoach.core.domain.coach.CoachNextSubject
 import com.meucoach.core.domain.coach.CoachRunAnalysisCalculator
-import com.meucoach.core.domain.coach.CoachRunAnalysisPackBuilder
 import com.meucoach.core.domain.feedback.SessionComparisonKind
 import com.meucoach.core.domain.prescription.DailyPrescription
 import com.meucoach.core.domain.prescription.PlannedSession
@@ -211,16 +211,18 @@ class RoomCoachLastRunSourceTest {
     }
 
     @Test
-    fun `the fact pack never carries device, raw file or GPS`(): Unit = runBlocking {
+    fun `the deterministic analysis card never carries device, raw file or GPS`(): Unit = runBlocking {
         saveRun(start = "2026-11-17T10:00:00Z", withSamples = true)
 
         val data = source.load()
         val input = data!!.toRunInput()
-        val pack = CoachRunAnalysisPackBuilder.build(CoachRunAnalysisCalculator.calculate(input))
+        val analysis = CoachRunAnalysisCalculator.calculate(input)
+        val sections = CoachRunAnalysisLabels.deterministicSections(analysis)
+            .joinToString("\n") { "${it.heading} ${it.text}" }
 
         assertThat(input.laps).isNotEmpty()
         assertThat(input.samples).isNotEmpty()
-        assertThat(pack.text)
+        assertThat(sections)
             .doesNotContain("Garmin")
             .doesNotContain("imports/run.fit")
             .doesNotContain("-23.5")

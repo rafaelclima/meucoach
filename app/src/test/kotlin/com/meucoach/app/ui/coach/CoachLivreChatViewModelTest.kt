@@ -11,18 +11,14 @@ import com.meucoach.app.application.ReplanContextBuilder
 import com.meucoach.app.application.TrainingSignalSource
 import com.meucoach.app.application.UndoReplan
 import com.meucoach.app.application.UndoSessionAnticipation
-import com.meucoach.app.coach.CoachConsentStore
 import com.meucoach.app.coach.CoachGuardsContext
 import com.meucoach.app.coach.CoachGuardsSource
 import com.meucoach.app.coach.CoachLastRunData
 import com.meucoach.app.coach.CoachLastRunSource
-import com.meucoach.app.coach.CoachLivreRouting
-import com.meucoach.app.coach.CoachNewRunStore
 import com.meucoach.app.coach.CoachNextContext
 import com.meucoach.app.coach.CoachNextSource
 import com.meucoach.app.coach.CoachPlanContext
 import com.meucoach.app.coach.CoachPlanSource
-import com.meucoach.app.coach.CoachPreferences
 import com.meucoach.app.coach.CoachProgressContext
 import com.meucoach.app.coach.CoachProgressSource
 import com.meucoach.app.coach.CoachReviewSource
@@ -48,7 +44,6 @@ import com.meucoach.core.data.coach.CoachCapabilitySource
 import com.meucoach.core.data.coach.CoachDeviceCapability
 import com.meucoach.core.data.coach.CoachMemoryRepository
 import com.meucoach.core.data.coach.CoachRuntimeTier
-import com.meucoach.core.data.coach.FakeCoachApi
 import com.meucoach.core.data.db.MeuCoachDatabase
 import com.meucoach.core.data.repository.ActivityRepository
 import com.meucoach.core.data.repository.CheckInRepository
@@ -183,8 +178,6 @@ class CoachLivreChatViewModelTest {
         }
     }
 
-    private lateinit var consent: CoachConsentStore
-    private lateinit var newRuns: CoachNewRunStore
     private lateinit var plans: MutableStateFlow<CoachPlanContext?>
     private lateinit var reviews: MutableStateFlow<WeeklyReview?>
     private lateinit var next: MutableStateFlow<CoachNextContext>
@@ -207,8 +200,6 @@ class CoachLivreChatViewModelTest {
     @Before
     fun setUp() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        consent = CoachConsentStore(context, "livre-vm-${System.nanoTime()}")
-        newRuns = CoachNewRunStore(context, "livre-new-run-${System.nanoTime()}")
         plans = MutableStateFlow(null)
         reviews = MutableStateFlow(null)
         next = MutableStateFlow(emptyNextContext())
@@ -269,16 +260,10 @@ class CoachLivreChatViewModelTest {
         database.close()
     }
 
-    private fun viewModel(
-        engine: CoachLivreEngine?,
-        routingEnabled: Boolean = true,
-        api: CoachApi = FakeCoachApi(CoachRawResponse(title = "T", body = "Ok.")),
-        viewTimeProvider: TimeProvider = timeProvider,
-    ): CoachViewModel {
+    private fun viewModel(engine: CoachLivreEngine?, viewTimeProvider: TimeProvider = timeProvider): CoachViewModel {
         val appScope = CoroutineScope(dispatcher)
         appScopes += appScope
         val vm = CoachViewModel(
-            coachPrefs = CoachPreferences(consent, newRuns),
             sources = CoachSources(
                 plans = object : CoachPlanSource {
                     override fun observeCurrent() = plans
@@ -305,28 +290,12 @@ class CoachLivreChatViewModelTest {
                     override val stage = coachStage
                 },
             ),
-            api = api,
-            capabilitySource = object : CoachCapabilitySource {
-                override suspend fun evaluate() = CoachDeviceCapability(
-                    tier = CoachRuntimeTier.OFF,
-                    totalRamBytes = 11_350_000_000L,
-                    freeStorageBytes = 53_000_000_000L,
-                    isArm64 = true,
-                    isLowRamDevice = false,
-                    nanoStatus = null,
-                    modelId = null,
-                    modelBytes = null,
-                )
-            },
             memory = memory,
             timeProvider = viewTimeProvider,
             appScope = appScope,
             replanFactory = replanFactory,
             livreEngine = engine,
             profiles = profiles,
-            livreRouting = object : CoachLivreRouting() {
-                override val enabled: Boolean = routingEnabled
-            },
         )
         viewModels += vm
         return vm
@@ -368,8 +337,7 @@ class CoachLivreChatViewModelTest {
         }
         val gateway = FakeGateway()
         val engine = CoachLivreEngine(backend, gateway, nowMillis = { 0L })
-        val api = FakeCoachApi(CoachRawResponse(title = "T", body = "Ok."))
-        val vm = viewModel(engine, api = api)
+        val vm = viewModel(engine)
         val longText = "estou com dor no joelho e arritmia? " + "x".repeat(620)
 
         vm.sendFreeText(longText)
@@ -378,14 +346,12 @@ class CoachLivreChatViewModelTest {
         assertThat(persistedBeforeAnswer.filterIsInstance<ChatTurn.You>().map { it.body })
             .containsExactly(longText.trim())
         assertThat(vm.livreState.value.answer).isInstanceOf(CoachLivreAnswerState.Planning::class.java)
-        assertThat(api.freeAnswerCalls).isZero()
 
         backend.plannerGate!!.complete(Unit)
         val done = awaitDone(vm)
 
         assertThat(done.text).isEqualTo("Resposta livre.")
         assertThat(backend.sessions.first().completePrompts.single()).contains(longText.trim())
-        assertThat(api.freeAnswerCalls).isZero()
         vm.sendFreeText("   ")
         assertThat(memory.observeTurns().first().filterIsInstance<ChatTurn.You>()).hasSize(1)
     }
@@ -489,7 +455,7 @@ class CoachLivreChatViewModelTest {
         }
         val vm = viewModel(CoachLivreEngine(backend, FakeGateway(), nowMillis = { 0L }))
 
-        vm.requestApplyWorkout()
+        vm.sendFreeText(CoachLivreQuickPrompts.APPLY_TODAY)
         awaitDone(vm)
 
         assertThat(backend.sessions.first().completePrompts.single())
@@ -703,15 +669,35 @@ class CoachLivreChatViewModelTest {
         setNow(Instant.parse("2026-12-22T10:02:00Z"))
         memory.recordChatSummary("resumo de contexto de ontem")
         setNow(Instant.parse("2026-12-23T10:00:00Z"))
-        memory.recordYouTurn("pergunta legada")
-        memory.recordMessage(
-            kind = CoachMessageKind.ANSWER,
-            inputsHash = "legacy-hash",
-            title = "Título legado",
-            body = "Resposta legada",
-            bullets = emptyList(),
+        val legacyNow = Instant.parse("2026-12-23T10:00:00Z").toEpochMilli()
+        database.chatTurnDao().insert(
+            com.meucoach.core.data.db.entity.ChatTurnEntity(
+                id = "legacy-you",
+                role = "YOU",
+                title = "",
+                body = "pergunta legada",
+                bulletsJson = "[]",
+                origin = null,
+                weekStart = null,
+                createdAt = legacyNow,
+                expiresAt = Long.MAX_VALUE,
+                inputsHash = null,
+            ),
         )
-        consent.grant()
+        database.chatTurnDao().insert(
+            com.meucoach.core.data.db.entity.ChatTurnEntity(
+                id = "legacy-answer",
+                role = "COACH",
+                title = "Título legado",
+                body = "Resposta legada",
+                bulletsJson = "[]",
+                origin = "ANSWER",
+                weekStart = null,
+                createdAt = legacyNow + 1,
+                expiresAt = Long.MAX_VALUE,
+                inputsHash = "legacy-hash",
+            ),
+        )
         val vm = viewModel(CoachLivreEngine(FakeBackend(), FakeGateway(), nowMillis = { 0L }))
 
         val state = awaitState(vm) { it.messages.size >= 4 }
@@ -731,10 +717,9 @@ class CoachLivreChatViewModelTest {
         assertThat(state.messages[2].body).isEqualTo("resumo de contexto de ontem")
         assertThat(state.messages[3].body).isEqualTo("pergunta legada")
 
-        val history = withTimeout(5_000) {
-            vm.history.first { it is CoachHistoryState.Ready }
-        } as CoachHistoryState.Ready
-        val legacy = history.turns.filterIsInstance<ChatTurn.Coach>()
+        // The legacy ANSWER stays out of the Livre timeline but remains
+        // readable through the repository (history file/export).
+        val legacy = memory.observeTurns().first().filterIsInstance<ChatTurn.Coach>()
             .first { it.origin == ChatTurn.Origin.ANSWER }
         assertThat(legacy.title).isEqualTo("Título legado")
         assertThat(legacy.body).isEqualTo("Resposta legada")
@@ -812,45 +797,15 @@ class CoachLivreChatViewModelTest {
     }
 
     @Test
-    fun `flag desligada mantem o caminho legado mesmo com engine disponivel`(): Unit = runBlocking {
-        saveProfile("Marina")
-        val backend = FakeBackend().apply { speakerChunks = listOf("Não deveria.") }
-        val engine = CoachLivreEngine(backend, FakeGateway(), nowMillis = { 0L })
-        val api = FakeCoachApi(CoachRawResponse(title = "T", body = "Ok."))
-        consent.grant()
-        val vm = viewModel(engine, routingEnabled = false, api = api)
-        val longText = "estou com dor no joelho " + "x".repeat(700)
-
-        vm.sendFreeText(longText)
-        val state = withTimeout(5_000) {
-            vm.freeAnswer.first {
-                it !is FreeAnswerUiState.Idle && it !is FreeAnswerUiState.Loading
-            }
-        }
-
-        assertThat(state).isInstanceOf(FreeAnswerUiState.Ready::class.java)
-        assertThat((state as FreeAnswerUiState.Ready).texts.joinToString(" ")).contains("não faço por aqui")
-        assertThat(backend.completeCalls).isZero()
-        assertThat(api.freeAnswerCalls).isZero()
-        val turns = memory.observeTurns().first()
-        val you = turns.filterIsInstance<ChatTurn.You>().single()
-        assertThat(you.body).hasSize(500)
-        val coach = turns.filterIsInstance<ChatTurn.Coach>().single()
-        assertThat(coach.origin).isEqualTo(ChatTurn.Origin.ANSWER)
-        assertThat(vm.livreState.value.messages).isEmpty()
-    }
-
-    @Test
-    fun `livreActive so existe com flag ligada engine e profiles injetados`(): Unit = runBlocking {
+    fun `livreActive so existe com engine e profiles injetados`(): Unit = runBlocking {
         saveProfile("Marina")
         val engine = CoachLivreEngine(FakeBackend(), FakeGateway(), nowMillis = { 0L })
 
-        assertThat(viewModel(engine, routingEnabled = true).livreActive).isTrue()
-        assertThat(viewModel(engine, routingEnabled = false).livreActive).isFalse()
-        assertThat(viewModel(engine = null, routingEnabled = true).livreActive).isFalse()
+        assertThat(viewModel(engine).livreActive).isTrue()
+        assertThat(viewModel(engine = null).livreActive).isFalse()
 
         // The greeting name reaches the UI state from the profile (CL-06 UI).
-        val vm = viewModel(engine, routingEnabled = true)
+        val vm = viewModel(engine)
         val state = awaitState(vm) { it.athleteName == "Marina" }
         assertThat(state.athleteName).isEqualTo("Marina")
     }
@@ -897,8 +852,7 @@ class CoachLivreChatViewModelTest {
         // nenhuma narrativa de modelo dentro do anexo.
         assertThat(attachment.cardState.analysis.activityId).isEqualTo("run-1")
         assertThat(attachment.cardState.analysis.distanceKm).isEqualTo(5.0)
-        assertThat(attachment.cardState.narrative)
-            .isInstanceOf(CoachRunAnalysisNarrative.Fallback::class.java)
+        assertThat(attachment.cardState.analysis.durationSec).isEqualTo(1_800)
         assertThat(memory.observeTurns().first().filterIsInstance<ChatTurn.Coach>().single().origin)
             .isEqualTo(ChatTurn.Origin.CHAT)
     }
@@ -915,10 +869,9 @@ class CoachLivreChatViewModelTest {
             reference = null,
             sessionStatus = SessionStatus.PLANNED,
         )
-        val api = FakeCoachApi(CoachRawResponse(title = "T", body = "Ok."))
         val backend = FakeBackend().apply { speakerChunks = listOf("Hoje é rodagem leve.") }
         val engine = CoachLivreEngine(backend, FakeGateway(), nowMillis = { 0L })
-        val vm = viewModel(engine, api = api)
+        val vm = viewModel(engine)
 
         vm.sendFreeText("como aplicar o treino de hoje?")
         awaitDone(vm)
@@ -926,8 +879,6 @@ class CoachLivreChatViewModelTest {
         val attachment = state.attachment as CoachLivreAttachmentState.ReadyApplyToday
         assertThat(attachment.cardState.briefing.title).isEqualTo(briefing.title)
         assertThat(attachment.cardState.briefing.isRest).isFalse()
-        assertThat(attachment.cardState.facts).isNotEmpty()
-        assertThat(api.freeAnswerCalls).isZero()
     }
 
     @Test
@@ -1179,6 +1130,21 @@ class CoachLivreChatViewModelTest {
         }
         assertThat(logs).noneMatch { it.contains("SEGREDO-PERGUNTA-918273") }
         assertThat(logs).noneMatch { it.contains("SEGREDO-RESPOSTA-564738") }
+    }
+
+    @Test
+    fun `o caminho livre nao tem CoachApi injetavel nem faz rede no fluxo do Coach`() {
+        // Observable no-network gate (CL-08 local slice): the VM graph that
+        // drives the Livre conversation cannot reach the proxy transport.
+        // HttpCoachApi/RoutingCoachApi still compile in core:data (soak
+        // slice), but nothing in the livre path may depend on them.
+        val vmParamTypes = CoachViewModel::class.java.constructors.flatMap { it.parameterTypes.toList() }
+        assertThat(vmParamTypes.map { it.simpleName })
+            .doesNotContain("CoachApi", "HttpCoachApi", "RoutingCoachApi", "DisabledCoachApi")
+        val controllerParamTypes =
+            CoachLivreChatController::class.java.constructors.flatMap { it.parameterTypes.toList() }
+        assertThat(controllerParamTypes.map { it.simpleName })
+            .doesNotContain("CoachApi", "HttpCoachApi", "RoutingCoachApi", "DisabledCoachApi")
     }
 
     private fun emptyNextContext() = CoachNextContext(

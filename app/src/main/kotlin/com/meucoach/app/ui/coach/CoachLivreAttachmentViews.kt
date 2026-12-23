@@ -97,9 +97,6 @@ internal fun CoachLivreAttachmentRow(
                     state = attachment.cardState,
                     onOpenActivity = onOpenRun,
                     onToday = onToday,
-                    onAdjust = {},
-                    onRetry = {},
-                    deterministicOnly = true,
                 )
             }
 
@@ -108,8 +105,6 @@ internal fun CoachLivreAttachmentRow(
                     state = attachment.cardState,
                     onToday = onToday,
                     onAnalyzeLastRun = onAnalyzeLastRun,
-                    onRetry = {},
-                    deterministicOnly = true,
                 )
             }
 

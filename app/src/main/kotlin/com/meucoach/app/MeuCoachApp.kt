@@ -294,16 +294,8 @@ private fun MainContent() {
                         }
                         composable(AppDestination.Coach.route) {
                             CoachRoute(
-                                onCheckInClick = { navController.navigate(CHECK_IN_ROUTE) },
                                 onTodayClick = { navController.navigateToTab(AppDestination.Today.route) },
                                 onTrendsClick = { navController.navigateToTab(AppDestination.Trends.route) },
-                                onOnboardingProfile = {
-                                    navController.navigateToTab(AppDestination.Profile.route)
-                                },
-                                onOnboardingCalibration = { navController.navigate(calibrationRoute()) },
-                                onOnboardingImport = {
-                                    navController.navigateToTab(AppDestination.Activities.route)
-                                },
                                 onActivityClick = { activityId ->
                                     navController.navigate(activityDetailRoute(activityId))
                                 },

@@ -15,7 +15,6 @@ import com.meucoach.app.coach.FileCoachModelStore
 import com.meucoach.app.coach.WorkManagerCoachDownloadScheduler
 import com.meucoach.app.coach.litert.CoachLivreBackend
 import com.meucoach.app.coach.litert.CoachLivreEngine
-import com.meucoach.app.coach.litert.LiteRtCoachApi
 import com.meucoach.app.coach.litert.LiteRtCoachLivreBackend
 import com.meucoach.app.coach.litert.LiteRtLocalEngine
 import com.meucoach.app.coach.litert.LocalCoachEngine
@@ -93,11 +92,13 @@ object CoachModule {
 
     @Provides
     @Singleton
-    fun provideLiteRtCoachApi(engine: LocalCoachEngine): LiteRtCoachApi = LiteRtCoachApi(engine)
+    fun provideCoachLocalRuntime(engine: LiteRtLocalEngine): CoachLocalRuntime = object : CoachLocalRuntime {
+        override val lastMetrics = engine.lastMetrics
 
-    @Provides
-    @Singleton
-    fun provideCoachLocalRuntime(api: LiteRtCoachApi): CoachLocalRuntime = api
+        override suspend fun warmUp() = engine.warmUp()
+
+        override fun close() = engine.close()
+    }
 
     @Provides
     @Singleton

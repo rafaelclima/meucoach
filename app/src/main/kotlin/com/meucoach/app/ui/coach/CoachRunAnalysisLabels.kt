@@ -30,13 +30,6 @@ internal object CoachRunAnalysisLabels {
     fun dateLabel(date: LocalDate): String =
         DATE.format(date).replaceFirstChar { if (it.isLowerCase()) it.titlecase(PT_BR) else it.toString() }
 
-    fun offerLine(offer: CoachRunAnalysisOffer): String = buildList {
-        add(dateLabel(offer.date))
-        add(sportLabel(offer.sport))
-        distance(offer.distanceKm)?.let(::add)
-        add(duration(offer.durationSec))
-    }.joinToString(" · ")
-
     fun summaryLine(analysis: CoachRunAnalysis): String = buildList {
         distance(analysis.distanceKm)?.let(::add)
         if (analysis.stage.isStartToRun || analysis.movingTimeSec == null) {
@@ -204,12 +197,5 @@ internal object CoachRunAnalysisLabels {
         } else {
             String.format(Locale.US, "%d:%02d", minutes, remaining)
         }
-    }
-
-    private fun sportLabel(sport: Sport): String = when (sport) {
-        Sport.RUNNING -> "Corrida"
-        Sport.TREADMILL -> "Esteira"
-        Sport.WALKING -> "Caminhada"
-        Sport.OTHER -> "Atividade"
     }
 }

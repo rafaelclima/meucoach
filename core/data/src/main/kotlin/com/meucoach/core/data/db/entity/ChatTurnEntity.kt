@@ -7,8 +7,8 @@ import androidx.room.PrimaryKey
 /**
  * One persisted turn of the Coach conversation (Room v20, ADR 0054).
  *
- * Unifies `coach_messages` and `coach_summaries`: both only ever hold text
- * that already passed `CoachResponseValidator`, so a turn is copy context,
+ * Unifies `coach_messages` and `coach_summaries`: legacy rows hold text
+ * written by the former validated paths, so a turn is copy context,
  * never a source of numbers, pace, heart rate or load. `role` is `COACH` for
  * motor turns and `YOU` for the athlete's typed turns (Room v22, ADR 0056);
  * `SYSTEM` stays ephemeral. `origin` is `NULL` on `YOU` rows, which never

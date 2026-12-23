@@ -6,10 +6,8 @@ import com.meucoach.app.application.GetSessionComparison
 import com.meucoach.app.application.LowImpactWalkStore
 import com.meucoach.app.application.TrainingSignalSource
 import com.meucoach.app.application.WeeklyReviewAssembler
-import com.meucoach.app.coach.CoachConsentStore
 import com.meucoach.app.coach.CoachGuardsSource
 import com.meucoach.app.coach.CoachLastRunSource
-import com.meucoach.app.coach.CoachNewRunStore
 import com.meucoach.app.coach.CoachNextSource
 import com.meucoach.app.coach.CoachPlanSource
 import com.meucoach.app.coach.CoachProgressSource
@@ -201,14 +199,6 @@ object DataModule {
     @Singleton
     fun provideReplanSuggestionStore(@ApplicationContext context: Context): ReplanSuggestionStore =
         ReplanSuggestionStore(context)
-
-    @Provides
-    @Singleton
-    fun provideCoachConsentStore(@ApplicationContext context: Context): CoachConsentStore = CoachConsentStore(context)
-
-    @Provides
-    @Singleton
-    fun provideCoachNewRunStore(@ApplicationContext context: Context): CoachNewRunStore = CoachNewRunStore(context)
 
     @Provides
     @Singleton

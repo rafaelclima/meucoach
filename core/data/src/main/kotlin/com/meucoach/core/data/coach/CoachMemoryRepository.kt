@@ -8,7 +8,6 @@ import com.meucoach.core.domain.coach.ChatTurn
 import com.meucoach.core.domain.coach.CoachMemoryPolicy
 import com.meucoach.core.domain.coach.CoachMessageKind
 import com.meucoach.core.domain.coach.CoachProvenance
-import com.meucoach.core.domain.coach.FreeInputParser
 import com.meucoach.core.domain.coach.chat.CoachTraceEntry
 import com.meucoach.core.domain.coach.chat.CoachTracePolicy
 import kotlinx.coroutines.flow.Flow
@@ -26,8 +25,8 @@ data class CoachMemoryPruneResult(val turns: Int) {
 /**
  * Local memory of the IA Coach (Room v21, ADR 0055).
  *
- * The repository only stores text that already passed
- * [com.meucoach.core.domain.coach.CoachResponseValidator]. It never produces
+ * The repository stores Coach Livre turns (and reads legacy rows back for
+ * history/export). It never produces
  * training content and never feeds load, pace or planning: reading a memory
  * back is copy context, and the engine remains the only authority.
  *
@@ -44,102 +43,9 @@ class CoachMemoryRepository(
     }
 
     /**
-     * Stores a validated turn. The same `(origin, inputsHash)` is replaced in
-     * place: reopening the tab does not duplicate the conversation, and a
-     * successful retry replaces the deterministic fallback answer (D9).
-     */
-    suspend fun recordMessage(
-        kind: CoachMessageKind,
-        inputsHash: String,
-        title: String,
-        body: String,
-        bullets: List<String>,
-        provenance: CoachProvenance? = null,
-    ): Boolean = database.withTransaction {
-        val now = clock.millis()
-        database.chatTurnDao().deleteOlderThan(now)
-        database.chatTurnDao().deleteByOriginAndInputsHash(kind.name, inputsHash)
-        val inserted = database.chatTurnDao().insert(
-            turnEntity(
-                id = "message-${idGenerator()}",
-                origin = kind.name,
-                inputsHash = inputsHash,
-                title = title,
-                body = body,
-                bullets = bullets,
-                now = now,
-                provenance = provenance,
-            ),
-        )
-        inserted != -1L
-    }
-
-    /** One compact summary per closed week; the latest validated narrative wins. */
-    suspend fun recordSummary(
-        weekStart: LocalDate,
-        inputsHash: String,
-        title: String,
-        body: String,
-        bullets: List<String>,
-        provenance: CoachProvenance? = null,
-    ) {
-        database.withTransaction {
-            val now = clock.millis()
-            database.chatTurnDao().deleteOlderThan(now)
-            database.chatTurnDao().deleteById("summary-$weekStart")
-            database.chatTurnDao().insert(
-                turnEntity(
-                    id = "summary-$weekStart",
-                    origin = ChatTurn.Origin.SUMMARY.name,
-                    inputsHash = inputsHash,
-                    title = title,
-                    body = body,
-                    bullets = bullets,
-                    now = now,
-                    weekStart = weekStart.toString(),
-                    provenance = provenance,
-                ),
-            )
-        }
-    }
-
-    /**
-     * Stores the athlete's typed turn next to the answers (Room v22, ADR 0056).
-     *
-     * The UI passes the parser-sanitized text; the repository trims and caps
-     * it again defensively and stores nothing when it is blank. `YOU` rows
-     * carry no origin or motor hash, live 90 days and are wiped by the same
-     * `clearAll`/revocation path as Coach turns. They never enter a prompt.
-     */
-    suspend fun recordYouTurn(body: String): Boolean = database.withTransaction {
-        val clean = body.trim().take(FreeInputParser.MAX_CHARS)
-        if (clean.isEmpty()) {
-            false
-        } else {
-            val now = clock.millis()
-            database.chatTurnDao().deleteOlderThan(now)
-            database.chatTurnDao().insert(
-                ChatTurnEntity(
-                    id = "you-${idGenerator()}",
-                    role = TURN_ROLE_YOU,
-                    title = "",
-                    body = clean,
-                    bulletsJson = "[]",
-                    origin = null,
-                    weekStart = null,
-                    createdAt = now,
-                    expiresAt = CoachMemoryPolicy.youExpiresAt(Instant.ofEpochMilli(now)).toEpochMilli(),
-                    inputsHash = null,
-                ),
-            )
-            true
-        }
-    }
-
-    /**
      * Stores one Coach Livre user turn (Room v34, ADR 0097 §2.4/D-06).
      *
-     * Unlike legacy [recordYouTurn] there is no parser cap: free text is
+     * There is no parser cap: free text is
      * stored trimmed and uncapped, carries the no-expiry sentinel, and is a
      * `YOU` row with `origin = null`/`inputsHash = null`/`traceJson = null`
      * exactly like a legacy row apart from the sentinel — the lazy prune

@@ -73,20 +73,4 @@ class CoachFactPackTest {
             )
         }.isInstanceOf(IllegalArgumentException::class.java)
     }
-
-    @Test
-    fun `fact numbers become the validator allow list`() {
-        val allowed = CoachFactNumbers(
-            minutes = setOf(30),
-            percents = setOf(4),
-            distancesKm = setOf(4.8),
-            counts = setOf(172),
-            paces = setOf(375),
-            heartRates = setOf(152),
-        ).toAllowList()
-
-        assertThat(allowed.minutes).containsExactly(30)
-        assertThat(allowed.paces).containsExactly(375)
-        assertThat(allowed.heartRates).containsExactly(152)
-    }
 }

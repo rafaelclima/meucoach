@@ -13,13 +13,14 @@ class CoachModelCatalogTest {
         assertThat(e2b.bytes).isEqualTo(2_588_147_712L)
         assertThat(e2b.sha256).hasSize(64)
         assertThat(CoachModelCatalog.byId(e2b.id)).isSameAs(e2b)
-        assertThat(CoachModelCatalog.default.structuredAnalysis).isFalse()
+        assertThat(CoachModelCatalog.default.structuredAnalysis).isTrue()
     }
 
     @Test
-    fun `gemma 3 1b stays the default download after the l5 measurement`() {
-        assertThat(CoachModelCatalog.default).isSameAs(CoachModelCatalog.Gemma3_1B)
-        assertThat(CoachModelCatalog.default.id).isEqualTo("gemma3-1b-it-int4")
+    fun `gemma 4 e2b is the default download since CL-08`() {
+        assertThat(CoachModelCatalog.default).isSameAs(CoachModelCatalog.Gemma4_E2B)
+        assertThat(CoachModelCatalog.default.id).isEqualTo("gemma4-e2b-it")
+        assertThat(CoachModelCatalog.Gemma3_1B.structuredAnalysis).isFalse()
         assertThat(CoachModelCatalog.all).containsExactly(
             CoachModelCatalog.Gemma3_1B,
             CoachModelCatalog.Gemma4_E2B,

@@ -15,9 +15,7 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import com.meucoach.core.designsystem.theme.McTheme
 import com.meucoach.core.domain.coach.CoachRunAnalysis
 import com.meucoach.core.domain.coach.CoachRunAnalysisCalculator
-import com.meucoach.core.domain.coach.CoachRunAnalysisPackBuilder
 import com.meucoach.core.domain.coach.CoachRunInput
-import com.meucoach.core.domain.coach.CoachSection
 import com.meucoach.core.model.ActivityLap
 import com.meucoach.core.model.Pace
 import com.meucoach.core.model.Sport
@@ -72,8 +70,6 @@ class CoachRunAnalysisScreenshotTest {
                             state = readyState(),
                             onOpenActivity = {},
                             onToday = {},
-                            onAdjust = {},
-                            onRetry = {},
                         )
                     }
                 }
@@ -83,28 +79,12 @@ class CoachRunAnalysisScreenshotTest {
         compose.onNodeWithTag("coach-run-analysis-card").captureRoboImage(file)
     }
 
-    private fun readyState(): CoachRunAnalysisUiState.Ready {
-        val analysis = analysis()
-        val pack = CoachRunAnalysisPackBuilder.build(analysis)
-        return CoachRunAnalysisUiState.Ready(
-            analysis = analysis,
-            facts = listOf(pack),
-            narrative = CoachRunAnalysisNarrative.Ready(
-                title = "Sua corrida",
-                body = "Você fez 5,0 km em 30 min e sustentou o ritmo.",
-                sections = listOf(
-                    CoachSection("O que foi bem", "Ritmo constante do começo ao fim."),
-                    CoachSection("O que observar", "A FC subiu no final; acompanhe nas próximas."),
-                    CoachSection("Como aplicar", "No próximo treino, comece tranquilo e mantenha a respiração."),
-                ),
-                factsUsed = listOf(pack.id),
-                suggestedAction = "ADJUST_WEEK",
-            ),
-            inputsHash = "run|run-1|no-prescription|no-engine|run-analysis-v1",
-            question = "Analise minha última corrida.",
-            automatic = false,
-        )
-    }
+    private fun readyState(): CoachRunAnalysisUiState.Ready = CoachRunAnalysisUiState.Ready(
+        analysis = analysis(),
+        inputsHash = "run|run-1|no-prescription|no-engine|run-analysis-v1",
+        question = "Analise minha última corrida.",
+        automatic = false,
+    )
 
     private fun analysis(): CoachRunAnalysis = CoachRunAnalysisCalculator.calculate(
         CoachRunInput(

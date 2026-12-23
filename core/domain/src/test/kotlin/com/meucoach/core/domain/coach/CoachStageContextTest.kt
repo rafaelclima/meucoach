@@ -9,9 +9,8 @@ import java.time.LocalDate
 
 class CoachStageContextTest {
     @Test
-    fun `standard stage has no prompt line or fact`() {
+    fun `standard stage has no prompt line`() {
         assertThat(CoachStageContext.STANDARD.promptLine()).isEmpty()
-        assertThat(CoachStagePackBuilder.build(CoachStageContext.STANDARD)).isNull()
     }
 
     @Test
@@ -26,20 +25,14 @@ class CoachStageContextTest {
         )
 
         val stage = CoachStageContext.from(state)
-        val fact = requireNotNull(CoachStagePackBuilder.build(stage))
 
         assertThat(stage.isStartToRun).isTrue()
         assertThat(stage.startToRunWeek).isEqualTo(3)
         assertThat(stage.promptLine()).contains("Começo", "semana 3 de 12", "caminhada-corrida")
-        assertThat(fact.kind).isEqualTo(CoachFactKind.TRAINING_STAGE)
-        assertThat(fact.text).contains("Começo", "15–35 min", "25 min", "12 semanas")
-        assertThat(fact.text).doesNotContain("triagem", "positivo", "médico")
-        assertThat(fact.numbers.minutes).contains(15, 25, 30, 35)
-        assertThat(fact.numbers.counts).contains(2, 3, 12)
     }
 
     @Test
-    fun `graduated athlete is standard and has no start fact`() {
+    fun `graduated athlete is standard`() {
         val state = StartToRunState(
             stage = TrainingStage.STANDARD,
             graduated = true,
@@ -50,6 +43,5 @@ class CoachStageContextTest {
 
         assertThat(stage.isStartToRun).isFalse()
         assertThat(stage.startToRunWeek).isNull()
-        assertThat(CoachStagePackBuilder.build(stage)).isNull()
     }
 }

@@ -17,8 +17,6 @@ import com.meucoach.core.designsystem.theme.McTheme
 import com.meucoach.core.domain.briefing.SessionBriefing
 import com.meucoach.core.domain.briefing.SessionBriefingEngine
 import com.meucoach.core.domain.coach.CoachApplyReference
-import com.meucoach.core.domain.coach.CoachApplyWorkoutPackBuilder
-import com.meucoach.core.domain.coach.CoachSection
 import com.meucoach.core.domain.prescription.BlockKind
 import com.meucoach.core.domain.prescription.DailyPrescription
 import com.meucoach.core.domain.prescription.PaceTarget
@@ -48,12 +46,11 @@ class CoachApplyWorkoutCardTest {
     val compose = createComposeRule()
 
     @Test
-    fun `card mostra briefing alvos estrutura referencia e dados usados`() {
+    fun `card mostra briefing alvos estrutura e referencia`() {
         setContent(state = readyState())
 
         compose.onNodeWithTag("coach-apply-card").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Como aplicar hoje").assertIsDisplayed()
-        compose.onNodeWithText("Comece solto e feche inteiro.").assertIsDisplayed()
         compose.onNodeWithText("Rodagem · 40 min").assertDoesNotExist()
         compose.onNodeWithTag("coach-apply-summary").assertDoesNotExist()
         compose.onNodeWithTag("coach-apply-targets").assertDoesNotExist()
@@ -67,11 +64,6 @@ class CoachApplyWorkoutCardTest {
         compose.onNodeWithText("ESTRUTURA").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Aqueça 10 min em ritmo leve.", substring = true).assertIsDisplayed()
         compose.onNodeWithText("pace médio 6:15/km", substring = true).performScrollTo().assertIsDisplayed()
-
-        compose.onNodeWithTag("coach-apply-data-used").assertDoesNotExist()
-        compose.onNodeWithTag("coach-apply-data-used-toggle").performScrollTo().performClick()
-        compose.onNodeWithTag("coach-apply-data-used").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("• Treino de quarta", substring = true).assertIsDisplayed()
     }
 
     @Test
@@ -89,37 +81,6 @@ class CoachApplyWorkoutCardTest {
 
         assertThat(today).isEqualTo(1)
         assertThat(analyze).isEqualTo(1)
-    }
-
-    @Test
-    fun `loading mantem o deterministico e o aviso da narrativa`() {
-        setContent(
-            state = readyState().copy(narrative = CoachApplyWorkoutNarrative.Loading),
-        )
-
-        compose.onNodeWithTag("coach-apply-card").assertIsDisplayed()
-        compose.onNodeWithTag("coach-apply-narrative-loading").assertIsDisplayed()
-        compose.onNodeWithTag("coach-apply-details-toggle").performScrollTo().performClick()
-        compose.onNodeWithText("Como executar").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("esforço fácil", substring = true).assertIsDisplayed()
-    }
-
-    @Test
-    fun `fallback preserva o deterministico e oferece retry`() {
-        var retries = 0
-        setContent(
-            state = readyState().copy(
-                narrative = CoachApplyWorkoutNarrative.Fallback("Sem conexão agora."),
-            ),
-            onRetry = { retries++ },
-        )
-
-        compose.onNodeWithTag("coach-apply-narrative-fallback").assertIsDisplayed()
-        compose.onNodeWithTag("coach-apply-details-toggle").performScrollTo().performClick()
-        compose.onNodeWithText("esforço fácil", substring = true).performScrollTo().assertIsDisplayed()
-        compose.onNodeWithTag("coach-apply-retry").performScrollTo().performClick()
-
-        assertThat(retries).isEqualTo(1)
     }
 
     @Test
@@ -197,22 +158,9 @@ class CoachApplyWorkoutCardTest {
             averageHeartRate = 152,
             rpe = 5,
         )
-        val pack = CoachApplyWorkoutPackBuilder.build(briefing, reference)
         return CoachApplyWorkoutUiState.Ready(
             briefing = briefing,
             reference = reference,
-            facts = listOf(pack),
-            narrative = CoachApplyWorkoutNarrative.Ready(
-                title = "Rode leve hoje",
-                body = "Comece solto e feche inteiro.",
-                sections = listOf(
-                    CoachSection("Como executar", "Comece solto e encaixe o ritmo."),
-                    CoachSection("O que observar", "Mantenha o esforço fácil."),
-                    CoachSection("Se apertar", "Reduza e feche leve."),
-                ),
-                factsUsed = listOf(pack.id),
-                suggestedAction = "NONE",
-            ),
             inputsHash = "apply|2026-12-02|rx-1|daily-prescription-v10|session-briefing-v2|apply-workout-v1",
             question = "Como aplico o treino de hoje?",
         )
@@ -232,12 +180,9 @@ class CoachApplyWorkoutCardTest {
             howToRun = "Descanse hoje.",
             ifHard = "Se estiver difícil, mantenha o descanso.",
         )
-        val pack = CoachApplyWorkoutPackBuilder.build(briefing, null)
         return CoachApplyWorkoutUiState.Ready(
             briefing = briefing,
             reference = null,
-            facts = listOf(pack),
-            narrative = CoachApplyWorkoutNarrative.Fallback("Os alvos e a estrutura abaixo são do seu treino de hoje."),
             inputsHash = "apply|2026-12-02|rest|daily-prescription-v10|session-briefing-v2|apply-workout-v1",
             question = "Como aplico o treino de hoje?",
         )

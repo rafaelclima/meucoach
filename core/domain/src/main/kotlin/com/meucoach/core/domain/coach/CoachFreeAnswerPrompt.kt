@@ -4,6 +4,28 @@ import com.meucoach.core.model.TrainingStage
 import java.time.DayOfWeek
 
 /**
+ * Intent carried by the legacy proxy payload ([CoachFreeAnswerPrompt]).
+ * Kept with the DTO until the D-05 soak slice removes the proxy path; the
+ * Coach Livre never builds intents.
+ */
+enum class FreeInputIntent {
+    ASK_WEEK,
+    ASK_SESSION,
+    ASK_HOW_TO_RUN,
+    ASK_REVIEW,
+    ASK_PROGRESS,
+    ANALYZE_LAST_RUN,
+    ASK_COACHING,
+    REPORT_DONE,
+    REQUEST_ADJUST,
+    ASK_CAPABILITIES,
+    ASK_CLARIFY,
+    OUT_OF_SCOPE,
+    SMALL_TALK,
+    ACK,
+}
+
+/**
  * One conversational turn of today sent as chat context (Fase 2b, ADR 0074).
  *
  * Only the sanitized text travels: `YOU` is the parser-capped question,
@@ -19,7 +41,8 @@ data class CoachRecentTurn(val speaker: Speaker, val text: String) {
     }
 
     companion object {
-        const val MAX_CHARS = FreeInputParser.MAX_CHARS
+        /** Legacy proxy-payload cap, kept with the DTO until the D-05 soak slice. */
+        const val MAX_CHARS = 500
 
         /** Maps a persisted thread turn to prompt context; non-conversational turns return null. */
         fun fromTurn(turn: ChatTurn): CoachRecentTurn? = when (turn) {
