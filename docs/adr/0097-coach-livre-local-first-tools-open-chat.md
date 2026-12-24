@@ -65,8 +65,23 @@ gerar ação que abre o fluxo existente (D-08, D-02).
   retorna ao Coach legado/determinístico; **depois do CL-08** (legado removido), rollback é
   downgrade de APK — schema v34 aditivo tolera. A remoção do proxy/token do APK (`HttpCoachApi`,
   `RoutingCoachApi`, `BuildConfig.COACH_PROXY_*`, `install.sh`) ocorre só após soak com critério
-  escrito (uso do usuário 0 por N dias/sessões sem fallback legado + aceite) e decisão operacional
-  separada para `infra/coach-proxy` (D-05).
+  escrito **e cumprido** e decisão operacional separada para `infra/coach-proxy` (D-05).
+  **Critério de soak registrado em 23/12/2026**, por decisão explícita do usuário 0 que
+  operacionaliza D-05/D-13 sem alterar as decisões D-01..D-15: (i) marco inicial = primeiro dia
+  em que a build pós-CL-08 está instalada como único caminho no aparelho de uso diário do
+  usuário 0, declarado e datado no `PROGRESS.md` (antes disso a contagem é 0); (ii) ≥14 dias
+  corridos desde o marco inicial, com ≥10 dias-calendário distintos (fuso do perfil) de uso
+  real do Coach Livre — ≥1 pergunta real enviada por dia, excluídos eval/spike/debug (o CL-09
+  não conta); (iii) ≥20 respostas `Done` persistidas em uso real no período; (iv) 0 fallback
+  legado no período — sem downgrade de APK pré-CL-08 para restaurar a IA legada, sem reativar
+  `CoachApi`/proxy no caminho do Coach e sem abandonar o Livre como único caminho de IA por
+  defeito bloqueante (cards determinísticos sem modelo e erro/cancelamento/retry do próprio
+  Livre não são fallback); (v) aceite explícito final do usuário 0, registrado no `PROGRESS.md`
+  com o consolidado agregado (data do marco inicial, dias distintos contados, total de `Done`,
+  fallbacks = 0) — sem texto de conversa nem dado de saúde, sem telemetria/analytics (o app não
+  conta sessões para fora do aparelho). Cumpridos (i)–(v), a fatia de remoção do proxy/token
+  ainda exige a decisão operacional separada sobre `infra/coach-proxy` (D-05); registrado o
+  critério, nenhum item de proxy/token é removido antes do cumprimento.
 - O modelo default mínimo do Coach Livre é **condicionado ao gate do CL-01** (D-07): o spike deve
   provar tool calling/pt-BR/qualidade; o candidato atual medido é Gemma 4 E2B (ou candidato melhor
   com artefato `.litertlm`, SHA-256 e licença verificados). `Gemma 3 1B` deixa de ser default
@@ -236,7 +251,7 @@ Saúde continuam com suas telas e links.
 | D-02 | Modelo pode argumentar/propor ajustes em texto, citando regra/evidência/confiança quando derivado de regra; nunca substitui o motor nem passa por gate de segurança; ajuste real só via fluxo existente com confirmação/diff/undo. |
 | D-03 | Números em camadas: gerais/didáticos/contas livres; pessoais só de resultado de ferramenta na mesma conversa (trace); divergência → reparo/supressão, nunca exibição silenciosa nem rejeição da resposta inteira. |
 | D-04 | Remover consentimento v4 de nuvem do caminho local; ativar Coach local + aceite de licença do modelo; manter v4 só no fallback legado durante a migração. |
-| D-05 | Retirar proxy/token/rotas de nuvem do novo Coach após soak com critério escrito; `infra/coach-proxy` fica fora do caminho do app; OFF/SMALL sem chat de IA (limitação declarada). |
+| D-05 | Retirar proxy/token/rotas de nuvem do novo Coach após soak com critério escrito; critério operacional registrado em 23/12/2026 (§2.2: marco inicial declarado no `PROGRESS.md` + ≥14 dias corridos, ≥10 dias distintos de uso real, ≥20 `Done`, 0 fallback e aceite explícito), cumprimento pendente; `infra/coach-proxy` fica fora do caminho do app; OFF/SMALL sem chat de IA (limitação declarada). |
 | D-06 | Retenção local até o usuário apagar, com opt-in explícito na ativação (não silenciosa); legado mantém TTL 90/180; sentinela/fim de poda para turnos novos; `traceJson` mínimo. |
 | D-07 | Default capaz condicionado ao gate do CL-01 (E2B ou melhor); 1B só modo leve explícito; requisito mínimo de aparelho declarado na UX. |
 | D-08 | Nunca escrita pelo modelo; apenas ferramentas read-only e ações propostas; confirmação/diff/undo do motor. |
@@ -244,7 +259,7 @@ Saúde continuam com suas telas e links.
 | D-10 | Manter `core:coach-contract` puro com prompt novo/descrições/versão e fingerprint; proxy deixa de compilar contra ele quando sair do app. |
 | D-11 | `traceJson` mínimo e fechado: nome da ferramenta + contagem + bucket de período; nunca valores crus/resultados/texto livre; incluído no export; nunca em log. |
 | D-12 | Declarar requisito mínimo (RAM/armazenamento/modelo), texto exato de indisponibilidade, destino do 1B instalado (modo leve explícito ou oferta de troca) e que OFF/SMALL ficam sem chat de IA. |
-| D-13 | Reusar `COACH_LOCAL_ROUTING` como flag de migração; antes do CL-08 desligar volta ao legado/determinístico, depois rollback é downgrade de APK (v34 aditiva); remoção do proxy após soak com critério escrito. |
+| D-13 | Reusar `COACH_LOCAL_ROUTING` como flag de migração; antes do CL-08 desligar volta ao legado/determinístico, depois rollback é downgrade de APK (v34 aditiva); remoção do proxy após soak com critério escrito e cumprido (critério operacionalizado em §2.2 em 23/12/2026; cumprimento pendente). |
 | D-14 | GPS/séries: agregados sem lat/lon; operações em `sample_blobs` sem coordenadas; peso/altura só valor cadastrado se perguntado, nunca base de cálculo/conselho (M-11); foto = `hasPhoto` booleano; lixeira excluída; stores/arquivos mapeados e testados. |
 | D-15 | `CHAT_SUMMARY` é contexto de conversa, nunca fato; turnos `CHAT` nascem com `inputsHash = NULL` (sem dedup por hash); temperatura de conversa ≠ eval (seed fixa só no eval). |
 
@@ -295,8 +310,11 @@ Ordem revisada após auditoria (detalhe em §7 do plano):
   hardcode), token/URL fora do APK após soak, contagem de `@Test` antes/depois por módulo e gates de
   cobertura (domínio/data ≥85%, app ≥78%).
   *(Nota 23/12/2026, sem renumerar: a fatia local do CL-08 do plano §7 foi executada —
-  legado/UI antiga removidos, proxy/token mantidos fora do caminho até o soak de
-  D-05/D-13 ser registrado e cumprido. Ver plano §7 e PROGRESS.)*
+  legado/UI antiga removidos, proxy/token mantidos fora do caminho. Critério de soak de
+  D-05/D-13 registrado em 23/12/2026 (§2.2: marco inicial declarado no `PROGRESS.md` +
+  ≥14 dias corridos, ≥10 dias distintos de uso real, ≥20 `Done`, 0 fallback e aceite
+  explícito); cumprimento pendente, com a contagem em 0 até o marco inicial ser declarado.
+  Ver plano §7 e PROGRESS.)*
 - **CL-09:** eval final on-device 30+ conversa/20+ ferramentas, performance/offline/200%/TalkBack e
   fechamento de docs.
 

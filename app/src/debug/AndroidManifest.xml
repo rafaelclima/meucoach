@@ -6,6 +6,10 @@
             android:name="com.meucoach.app.coach.probe.LiteRtCl01SpikeActivity"
             android:exported="true"
             android:screenOrientation="portrait" />
+        <activity
+            android:name="com.meucoach.app.coach.probe.LiteRtCl09EvalActivity"
+            android:exported="true"
+            android:screenOrientation="portrait" />
     </application>
 
 </manifest>

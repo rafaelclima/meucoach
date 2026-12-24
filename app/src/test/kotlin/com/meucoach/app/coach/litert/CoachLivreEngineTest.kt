@@ -85,6 +85,7 @@ class CoachLivreEngineTest {
         assertThat(planner.config.maxOutputTokens).isEqualTo(256)
         assertThat(planner.config.temperature).isEqualTo(0.0)
         val speaker = backend.sessions[1]
+        assertThat(speaker.streamPrompts.single()).contains("data mais recente")
         assertThat(speaker.config.jsonSchema).isNull()
         assertThat(speaker.config.systemInstruction).contains("Você é o Coach")
         assertThat(speaker.config.maxOutputTokens).isEqualTo(800)
@@ -367,6 +368,140 @@ class CoachLivreEngineTest {
     }
 
     @Test
+    fun `second planner round sends only the facts delta on the persistent session`() = runBlocking {
+        val backend = FakeBackend()
+        val gateway = FakeGateway()
+        backend.plannerResponses += listOf(
+            """{"calls":[{"tool":"get_profile","arguments":{}}]}""",
+            """{"calls":[]}""",
+        )
+        backend.speakerChunks = listOf("Pronto.")
+        val engine = CoachLivreEngine(backend, gateway, nowMillis = { 0L })
+
+        val events = engine.answer(request()).toList()
+
+        val planner = backend.sessions.first()
+        assertThat(planner.completePrompts).hasSize(2)
+        assertThat(planner.completePrompts[0]).contains("Esquema de ferramentas")
+        // The persistent conversation already holds system+schema+question:
+        // resending the full prompt would double-count them against the
+        // native context window (on-device RESOURCE_EXHAUSTED at round 2).
+        assertThat(planner.completePrompts[1]).doesNotContain("Esquema de ferramentas")
+        assertThat(planner.completePrompts[1]).doesNotContain(CoachLivreTools.plannerSchemaJson())
+        assertThat(planner.completePrompts[1]).contains("já consultados")
+        assertThat(events.filterIsInstance<CoachLivreEvent.Done>().single().trace.map { it.tool })
+            .containsExactly("get_profile")
+        Unit
+    }
+
+    @Test
+    fun `planner failure after gathered facts speaks instead of erroring`() = runBlocking {
+        val backend = FakeBackend()
+        val gateway = FakeGateway()
+        backend.plannerResponses += """{"calls":[{"tool":"get_profile","arguments":{}}]}"""
+        backend.failCompleteOnCall = 2
+        backend.speakerChunks = listOf("Com os fatos reunidos.")
+        val engine = CoachLivreEngine(backend, gateway, nowMillis = { 0L })
+
+        val events = engine.answer(request()).toList()
+
+        assertThat(events.filterIsInstance<CoachLivreEvent.Error>()).isEmpty()
+        val done = events.filterIsInstance<CoachLivreEvent.Done>().single()
+        assertThat(done.text).isEqualTo("Com os fatos reunidos.")
+        assertThat(done.trace.map { it.tool }).containsExactly("get_profile")
+        Unit
+    }
+
+    @Test
+    fun `invalid planner call retries with the validation hint instead of speaking without facts`() = runBlocking {
+        val backend = FakeBackend()
+        val gateway = FakeGateway()
+        backend.plannerResponses += listOf(
+            """{"calls":[{"tool":"get_activity","arguments":{}}]}""",
+            """{"calls":[{"tool":"search_activities","arguments":{"limit":5}}]}""",
+            """{"calls":[]}""",
+        )
+        backend.speakerChunks = listOf("Busquei suas atividades.")
+        val engine = CoachLivreEngine(backend, gateway, nowMillis = { 0L })
+
+        val events = engine.answer(request()).toList()
+
+        assertThat(gateway.executed).containsExactly("search_activities")
+        val planner = backend.sessions.first()
+        assertThat(planner.completePrompts).hasSize(3)
+        assertThat(planner.completePrompts[1]).contains("missing required field: activityId")
+        val done = events.filterIsInstance<CoachLivreEvent.Done>().single()
+        assertThat(done.trace.map { it.tool }).containsExactly("search_activities")
+        Unit
+    }
+
+    @Test
+    fun `empty search feeds a widening hint into the next planner round`() = runBlocking {
+        val backend = FakeBackend()
+        val gateway = FakeGateway()
+        gateway.activities = listOf(
+            ActivitySummaryDto(
+                id = "act-1",
+                date = "2026-12-20",
+                timezone = "America/Sao_Paulo",
+                sport = "RUNNING",
+                modality = "TREADMILL",
+                sourceKind = "FILE",
+                durationSec = 1500,
+                distanceM = 5000.0,
+            ),
+        )
+        gateway.searchQueue = mutableListOf(emptyList())
+        backend.plannerResponses += listOf(
+            """{"calls":[{"tool":"search_activities","arguments":{"from":"2026-12-23","to":"2026-12-23","modality":"OUTDOOR","limit":1}}]}""",
+            """{"calls":[{"tool":"search_activities","arguments":{"limit":5}}]}""",
+            """{"calls":[]}""",
+        )
+        backend.speakerChunks = listOf("Achei sua última corrida.")
+        val engine = CoachLivreEngine(backend, gateway, nowMillis = { 0L })
+
+        val events = engine.answer(request()).toList()
+
+        val planner = backend.sessions.first()
+        assertThat(planner.completePrompts[1]).contains("retornou vazio")
+        assertThat(gateway.executed).containsExactly("search_activities", "search_activities")
+        assertThat(events.filterIsInstance<CoachLivreEvent.Done>().single().trace.map { it.tool })
+            .containsExactly("search_activities", "search_activities")
+        Unit
+    }
+
+    @Test
+    fun `unasked modality filter is stripped from planner searches`() = runBlocking {
+        val backend = FakeBackend()
+        val gateway = FakeGateway()
+        backend.plannerResponses +=
+            """{"calls":[{"tool":"search_activities","arguments":{"modality":"OUTDOOR","limit":5}}]}"""
+        backend.speakerChunks = listOf("Busquei sem o filtro.")
+        val engine = CoachLivreEngine(backend, gateway, nowMillis = { 0L })
+
+        engine.answer(request()).toList()
+
+        assertThat(gateway.lastSearchQuery?.modality).isNull()
+        Unit
+    }
+
+    @Test
+    fun `asked modality filter is kept on planner searches`() = runBlocking {
+        val backend = FakeBackend()
+        val gateway = FakeGateway()
+        backend.plannerResponses +=
+            """{"calls":[{"tool":"search_activities","arguments":{"modality":"TREADMILL","limit":5}}]}"""
+        backend.speakerChunks = listOf("Busquei na esteira.")
+        val engine = CoachLivreEngine(backend, gateway, nowMillis = { 0L })
+
+        engine.answer(request("Qual minha última corrida na esteira?")).toList()
+
+        assertThat(gateway.lastSearchQuery?.modality)
+            .isEqualTo(com.meucoach.core.model.ActivityModality.TREADMILL)
+        Unit
+    }
+
+    @Test
     fun `missing model becomes typed error without gateway calls`() = runBlocking {
         val backend = FakeBackend()
         backend.unavailable = true
@@ -456,6 +591,9 @@ class CoachLivreEngineTest {
         override suspend fun complete(userPrompt: String): String {
             completePrompts += userPrompt
             backend.completeCalls += 1
+            if (backend.completeCalls == backend.failCompleteOnCall) {
+                throw CoachLivreInferenceException()
+            }
             backend.plannerEntered?.complete(Unit)
             backend.plannerGate?.await()
             return backend.plannerResponses.removeFirstOrNull() ?: """{"calls":[]}"""
@@ -495,6 +633,7 @@ class CoachLivreEngineTest {
         var plannerEntered: CompletableDeferred<Unit>? = null
         var cancelSpeakerAfterFirst = false
         var onFirstSpeakerChunk: (() -> Unit)? = null
+        var failCompleteOnCall = -1
 
         override val modelId: String = "fake-model"
         override val backendName: String = "cpu"
@@ -509,8 +648,53 @@ class CoachLivreEngineTest {
         override fun close() = Unit
     }
 
+    @Test
+    fun `speaker facts mark the most recent activity by date not by position`() = runBlocking {
+        val backend = FakeBackend()
+        val gateway = FakeGateway()
+        gateway.activities = listOf(
+            ActivitySummaryDto(
+                id = "act-2",
+                date = "2026-12-18",
+                timezone = "America/Sao_Paulo",
+                sport = "RUNNING",
+                modality = "OUTDOOR",
+                sourceKind = "FILE",
+                durationSec = 1360,
+                distanceM = 4000.0,
+            ),
+            ActivitySummaryDto(
+                id = "act-1",
+                date = "2026-12-20",
+                timezone = "America/Sao_Paulo",
+                sport = "RUNNING",
+                modality = "TREADMILL",
+                sourceKind = "FILE",
+                durationSec = 1500,
+                distanceM = 5000.0,
+            ),
+        )
+        backend.plannerResponses += """{"calls":[{"tool":"search_activities","arguments":{"limit":5}}]}"""
+        backend.speakerChunks = listOf("Última registrada.")
+        val engine = CoachLivreEngine(backend, gateway, nowMillis = { 0L })
+
+        engine.answer(request()).toList()
+
+        val speakerPrompt = backend.sessions[1].streamPrompts.single()
+        // Digest-only facts: labeled lines newest-first, no raw JSON list
+        // competing for the model's selection.
+        assertThat(speakerPrompt).contains("mais recente primeiro")
+        assertThat(speakerPrompt).contains("act-1")
+        assertThat(speakerPrompt).contains("2026-12-20")
+        assertThat(speakerPrompt).doesNotContain("\"data\":[")
+        Unit
+    }
+
     private class FakeGateway : CoachDataGateway {
         val executed = mutableListOf<String>()
+        var activities: List<ActivitySummaryDto> = emptyList()
+        var lastSearchQuery: SearchActivitiesQuery? = null
+        var searchQueue: MutableList<List<ActivitySummaryDto>> = mutableListOf()
         var healthItems: List<DailyHealthDto> = emptyList()
         var healthMeta = GatewayMeta(count = 0)
         var chatItems: List<ChatTurnDto> = emptyList()
@@ -562,8 +746,11 @@ class CoachLivreEngineTest {
         override suspend fun calculate(query: CalculateQuery): GatewayResult<CalculateDto> =
             result("calculate", CalculateDto(kind = query.kind.name), GatewayMeta(count = 1))
 
-        override suspend fun searchActivities(query: SearchActivitiesQuery): GatewayResult<List<ActivitySummaryDto>> =
-            result("search_activities", emptyList(), GatewayMeta(count = 0))
+        override suspend fun searchActivities(query: SearchActivitiesQuery): GatewayResult<List<ActivitySummaryDto>> {
+            lastSearchQuery = query
+            val items = if (searchQueue.isNotEmpty()) searchQueue.removeAt(0) else activities
+            return result("search_activities", items, GatewayMeta(count = items.size))
+        }
 
         override suspend fun getActivity(query: ActivityQuery): GatewayResult<ActivityDetailDto?> =
             result("get_activity", null, GatewayMeta(count = 0, available = false))

@@ -1,6 +1,9 @@
 package com.meucoach.core.domain.coach.chat
 
+import java.time.DayOfWeek
 import java.time.Instant
+import java.time.LocalDate
+import java.time.temporal.TemporalAdjusters
 
 /**
  * Pure conversation types of the Coach Livre (ADR 0097 §2.4/§2.5, CL-03).
@@ -82,6 +85,14 @@ data class CoachContextSnapshot(
 
     fun render(): String = buildString {
         append("Hoje é $date ($timezone).")
+        // Derived calendar anchors the planner cannot compute reliably on
+        // its own (yesterday for "ontem", Monday for get_plan weekStart):
+        // deterministic app arithmetic, never model arithmetic.
+        val parsed = runCatching { LocalDate.parse(date) }.getOrNull()
+        if (parsed != null) {
+            val monday = parsed.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+            append(" Ontem foi ${parsed.minusDays(1)}; a segunda-feira desta semana é $monday.")
+        }
         val name = athleteName?.trim().orEmpty()
         if (name.isNotEmpty()) append(" Atleta: $name.")
         val stageLine = stage?.trim().orEmpty()

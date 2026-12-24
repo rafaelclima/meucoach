@@ -252,7 +252,9 @@ object CoachToolArguments {
     private inline fun <reified T : Enum<T>> enumOrNull(args: Map<String, Any?>, field: String): T? {
         val raw = str(args, field) ?: return null
         val match = enumEntries<T>().firstOrNull { it.name == raw }
-        require(match != null) { "$field must be a valid value" }
+        require(match != null) {
+            "$field must be a valid value (${enumEntries<T>().joinToString(", ") { it.name }})"
+        }
         return match
     }
 

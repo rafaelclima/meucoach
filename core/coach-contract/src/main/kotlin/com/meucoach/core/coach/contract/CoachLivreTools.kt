@@ -111,6 +111,44 @@ object CoachLivreTools {
     fun byName(name: String): CoachLivreToolSpec? = ALL.firstOrNull { it.name == name }
 
     /**
+     * Bounded numeric parameters carry their validator range in the grammar
+     * itself (gateway limit 1..20; progress weeks 1..20), and enum parameters
+     * carry their valid values (mirroring the validated query enums; a
+     * domain test guards the drift), so constrained decoding cannot emit a
+     * value the typed query would discard whole. Every other parameter
+     * stays untyped (`{}`): the validator remains the authority for types
+     * and dates. Bounds carry no "type" key (compact); enums carry
+     * `"type":"string"` — without it the grammar still let the planner emit
+     * a non-string enum value the validator discarded (CL-09 eval r5).
+     * ContextWindowPlannerTest pins the rendered ceiling.
+     */
+    private fun parameterSchema(parameter: String): String = when (parameter) {
+        "limit", "weeks" -> """{"minimum":1,"maximum":20}"""
+
+        "sport" -> enumSchema(listOf("RUNNING", "TREADMILL", "WALKING", "OTHER"))
+
+        "modality" -> enumSchema(listOf("OUTDOOR", "TREADMILL", "UNKNOWN"))
+
+        "status" -> enumSchema(listOf("PLANNED", "COMPLETED", "CANCELLED", "NO_SHOW"))
+
+        "bucket" -> enumSchema(listOf("KM", "FIVE_MINUTES"))
+
+        "kind" -> enumSchema(
+            listOf(
+                "PACE_FROM_TIME_DISTANCE",
+                "TIME_FROM_PACE_DISTANCE",
+                "DISTANCE_FROM_PACE_TIME",
+                "HALF_TIME",
+            ),
+        )
+
+        else -> "{}"
+    }
+
+    private fun enumSchema(values: List<String>): String =
+        values.joinToString(",") { quote(it) }.let { """{"type":"string","enum":[$it]}""" }
+
+    /**
      * Compact pass-1 schema sent with [CoachLivrePrompts.PLANNER_SYSTEM]:
      * tool names, short descriptions and argument names — deliberately far
      * shorter than the verbose CL-01 tool-calling declarations (~1.609
@@ -128,12 +166,16 @@ object CoachLivreTools {
             append(":{\"description\":")
             append(quote(tool.description))
             append(",\"parameters\":{\"type\":\"object\",\"properties\":{")
-            append(tool.parameters.joinToString(",") { quote(it) + ":{}" })
+            append(
+                tool.parameters.joinToString(",") { parameter ->
+                    quote(parameter) + ":" + parameterSchema(parameter)
+                },
+            )
             append("},\"required\":[")
             append(tool.required.joinToString(",") { quote(it) })
             append("]}}")
         }
-        append("""}},"required":["tool","arguments"]}}}},"required":["calls"]}""")
+        append("""}}},"required":["tool","arguments"]}}},"required":["calls"]}""")
     }
 
     private fun quote(value: String): String = buildString {

@@ -55,9 +55,14 @@ object CoachContextBudget {
     /**
      * Pass 1 fixed block ceiling: planner system + compact tool schema.
      * The CL-03 schema renders well under the ~1.609 tokens of the verbose
-     * CL-01 declarations; the test suite pins its rendered size.
+     * CL-01 declarations; the test suite pins its rendered size. Revised in
+     * CL-09 (23/12/2026) from 1400 to 1500 after the schema gained typed
+     * numeric bounds and enum values in the grammar (measured 1465 est.),
+     * then to 1600 with the anti-restriction planner rule (measured
+     * 1541 est.); the runtime planner total still reserves output 256 +
+     * margin 500 inside the 4096 context (see [planPlannerContext]).
      */
-    const val PLANNER_FIXED_MAX: Int = 1400
+    const val PLANNER_FIXED_MAX: Int = 1600
 
     fun estimateTokens(text: String): Int = if (text.isEmpty()) {
         0

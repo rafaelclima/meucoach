@@ -86,8 +86,18 @@ class CoachLivreContractTest {
     @Test
     fun `planner schema is valid json with every tool and field`() {
         val schema = JSONObject(CoachLivreTools.plannerSchemaJson())
-        val toolEnum = schema.getJSONObject("properties")
+        // Regression (on-device LLGuidance failure): the item's `required`
+        // must sit beside `properties`, never inside it — inside, it parses
+        // as a property whose value is an array, and the native constrained
+        // decoder rejects the schema ("must be an object or boolean").
+        val items = schema.getJSONObject("properties")
             .getJSONObject("calls").getJSONObject("items")
+        assertThat(items.getJSONArray("required").toList())
+            .containsExactly("tool", "arguments")
+        assertThat(items.getJSONObject("properties").keys().asSequence().toList())
+            .containsExactlyInAnyOrder("tool", "arguments")
+        assertThat(schema.getJSONArray("required").toList()).containsExactly("calls")
+        val toolEnum = items
             .getJSONObject("properties").getJSONObject("tool")
             .getJSONArray("enum")
         assertThat(toolEnum.toList()).containsExactlyElementsOf(CoachLivreTools.ALL.map { it.name })
@@ -98,8 +108,43 @@ class CoachLivreContractTest {
         CoachLivreTools.ALL.forEach { tool ->
             val entry = arguments.getJSONObject(tool.name)
             assertThat(entry.getString("description")).isEqualTo(tool.description)
-            assertThat(entry.getJSONObject("parameters").getJSONObject("properties").keys().asSequence().toList())
+            val properties = entry.getJSONObject("parameters").getJSONObject("properties")
+            assertThat(properties.keys().asSequence().toList())
                 .containsExactlyInAnyOrderElementsOf(tool.parameters)
+            // Bounded numeric parameters are typed in the grammar itself, so
+            // constrained decoding cannot emit a value the validator would
+            // discard whole (on-device: limit outside 1..20).
+            if ("limit" in tool.parameters) {
+                val limit = properties.getJSONObject("limit")
+                assertThat(limit.getInt("minimum")).isEqualTo(1)
+                assertThat(limit.getInt("maximum")).isEqualTo(20)
+            }
+            if ("weeks" in tool.parameters) {
+                val weeks = properties.getJSONObject("weeks")
+                assertThat(weeks.getInt("minimum")).isEqualTo(1)
+                assertThat(weeks.getInt("maximum")).isEqualTo(20)
+            }
+            // Enum parameters carry their valid values in the grammar itself,
+            // so constrained decoding cannot emit a value the validator
+            // would discard whole (on-device: sport/modality/kind invalid).
+            val enumParams = mapOf(
+                "sport" to listOf("RUNNING", "TREADMILL", "WALKING", "OTHER"),
+                "modality" to listOf("OUTDOOR", "TREADMILL", "UNKNOWN"),
+                "status" to listOf("PLANNED", "COMPLETED", "CANCELLED", "NO_SHOW"),
+                "bucket" to listOf("KM", "FIVE_MINUTES"),
+                "kind" to listOf(
+                    "PACE_FROM_TIME_DISTANCE",
+                    "TIME_FROM_PACE_DISTANCE",
+                    "DISTANCE_FROM_PACE_TIME",
+                    "HALF_TIME",
+                ),
+            )
+            enumParams.forEach { (parameter, values) ->
+                if (parameter in tool.parameters) {
+                    assertThat(properties.getJSONObject(parameter).getJSONArray("enum").toList())
+                        .containsExactlyElementsOf(values)
+                }
+            }
         }
     }
 
@@ -122,6 +167,6 @@ class CoachLivreContractTest {
     }
 
     private companion object {
-        const val EXPECTED_FINGERPRINT = "5aea7014a385e52694fd56e848aa648c236b4e29eae7a91172c0a761b2e6af33"
+        const val EXPECTED_FINGERPRINT = "77d332b772e9dbc51375aeb05d13db0b50821a01043667837d35a164b08f1429"
     }
 }

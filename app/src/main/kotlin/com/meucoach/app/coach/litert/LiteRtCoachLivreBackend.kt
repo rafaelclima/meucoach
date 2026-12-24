@@ -36,7 +36,10 @@ class LiteRtCoachLivreBackend(private val engine: LiteRtLocalEngine) : CoachLivr
     override val backendName: String
         get() = engine.backend
 
-    override suspend fun openSession(config: CoachLivreSessionConfig): CoachLivreSession {
+    // Engine creation and conversation creation are blocking native calls;
+    // keep them off the collector dispatcher (view-model Main) so the first
+    // question does not freeze the UI while the GPU delegate initializes.
+    override suspend fun openSession(config: CoachLivreSessionConfig): CoachLivreSession = withContext(Dispatchers.IO) {
         val active = try {
             engine.ensureEngine()
         } catch (typed: CoachLivreModelUnavailableException) {
@@ -44,6 +47,7 @@ class LiteRtCoachLivreBackend(private val engine: LiteRtLocalEngine) : CoachLivr
         } catch (error: CancellationException) {
             throw error
         } catch (error: Throwable) {
+            logLivreFailure("open-ensure", error)
             throw CoachLivreInferenceException(error)
         }
         val conversation = try {
@@ -74,9 +78,10 @@ class LiteRtCoachLivreBackend(private val engine: LiteRtLocalEngine) : CoachLivr
         } catch (error: CancellationException) {
             throw error
         } catch (error: Throwable) {
+            logLivreFailure("open-create", error)
             throw CoachLivreInferenceException(error)
         }
-        return LiteRtCoachLivreSession(conversation, config.jsonSchema, engine)
+        LiteRtCoachLivreSession(conversation, config.jsonSchema, engine)
     }
 
     override suspend fun warmUp() {
@@ -85,6 +90,18 @@ class LiteRtCoachLivreBackend(private val engine: LiteRtLocalEngine) : CoachLivr
 
     /** The shared engine stays owned by the legacy `LocalCoachEngine` lifecycle. */
     override fun close() = Unit
+}
+
+/**
+ * Structural diagnostic for native failures: stage + cause class chain only
+ * (never message, prompt, schema or generated text), so an on-device failure
+ * can be attributed to ensure/create/send without logging any payload.
+ */
+private fun logLivreFailure(stage: String, error: Throwable) {
+    val chain = generateSequence(error) { it.cause }
+        .take(3)
+        .joinToString(">") { it.javaClass.simpleName }
+    Log.w("MeuCoachCoachLivre", "livre stage=$stage cause=$chain")
 }
 
 @OptIn(ExperimentalApi::class)
@@ -105,6 +122,7 @@ private class LiteRtCoachLivreSession(
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (error: Throwable) {
+        logLivreFailure("complete-send", error)
         throw CoachLivreInferenceException(error)
     }
 
@@ -117,6 +135,7 @@ private class LiteRtCoachLivreSession(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Throwable) {
+            logLivreFailure("stream-send", error)
             throw CoachLivreInferenceException(error)
         }
     }.flowOn(Dispatchers.IO)
@@ -129,11 +148,19 @@ private class LiteRtCoachLivreSession(
     override fun close() {
         if (closed) return
         closed = true
+        // Stage markers around the two native calls: on device the benchmark
+        // call takes ~6-8 s per session while conversation.close() is
+        // instant; keeping the stages attributed guides future hang reports.
+        val planner = jsonSchema != null
+        Log.i(TAG, "livre close-begin bench planner=$planner")
         runCatching {
             conversation.getBenchmarkInfo().toMetrics(conversation.getTokenCount())
         }.onSuccess { engine.recordMetrics(it) }
+        Log.i(TAG, "livre close-end bench planner=$planner")
+        Log.i(TAG, "livre close-begin native planner=$planner")
         runCatching { conversation.close() }
             .onFailure { Log.w(TAG, "coach livre conversation close failed (${it.javaClass.simpleName})") }
+        Log.i(TAG, "livre close-end native planner=$planner")
     }
 
     private fun responseFormat() = jsonSchema?.let(ResponseFormat::json)

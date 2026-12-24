@@ -2,7 +2,13 @@ package com.meucoach.core.domain.coach.chat
 
 import com.meucoach.core.coach.contract.CoachLivrePrompts
 import com.meucoach.core.coach.contract.CoachLivreTools
+import com.meucoach.core.domain.coach.gateway.CalculateKind
+import com.meucoach.core.domain.coach.gateway.SeriesBucket
+import com.meucoach.core.model.ActivityModality
+import com.meucoach.core.model.RaceStatus
+import com.meucoach.core.model.Sport
 import org.assertj.core.api.Assertions.assertThat
+import org.json.JSONObject
 import org.junit.Test
 import java.time.Instant
 
@@ -128,9 +134,34 @@ class ContextWindowPlannerTest {
         val rendered = CoachContextSnapshot("2026-12-23", "America/Sao_Paulo").render()
         assertThat(rendered).doesNotContain("[", "]", "Atleta:")
         assertThat(rendered).contains("2026-12-23", "America/Sao_Paulo")
+        // Derived anchors: 2026-12-23 is a Wednesday.
+        assertThat(rendered).contains("2026-12-22", "2026-12-21")
         val named = CoachContextSnapshot("2026-12-23", "America/Sao_Paulo", athleteName = "Marina").render()
         assertThat(named).contains("Atleta: Marina")
         assertThat(named).doesNotContain("Rafael")
+    }
+
+    @Test
+    fun `planner schema enums match the validated query enums`() {
+        fun schemaEnum(tool: String, parameter: String): List<Any?> {
+            val properties = JSONObject(CoachLivreTools.plannerSchemaJson())
+                .getJSONObject("properties").getJSONObject("calls").getJSONObject("items")
+                .getJSONObject("properties").getJSONObject("arguments")
+                .getJSONObject("properties").getJSONObject(tool)
+                .getJSONObject("parameters").getJSONObject("properties")
+            return properties.getJSONObject(parameter).getJSONArray("enum").toList()
+        }
+
+        assertThat(schemaEnum("search_activities", "sport"))
+            .containsExactlyElementsOf(Sport.entries.map { it.name })
+        assertThat(schemaEnum("search_activities", "modality"))
+            .containsExactlyElementsOf(ActivityModality.entries.map { it.name })
+        assertThat(schemaEnum("get_races", "status"))
+            .containsExactlyElementsOf(RaceStatus.entries.map { it.name })
+        assertThat(schemaEnum("get_activity_series", "bucket"))
+            .containsExactlyElementsOf(SeriesBucket.entries.map { it.name })
+        assertThat(schemaEnum("calculate", "kind"))
+            .containsExactlyElementsOf(CalculateKind.entries.map { it.name })
     }
 
     @Test

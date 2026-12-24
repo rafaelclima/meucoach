@@ -2,6 +2,7 @@ package com.meucoach.app.coach.litert
 
 import android.content.Context
 import android.util.Log
+import com.google.ai.edge.litertlm.ActivationDataType
 import com.google.ai.edge.litertlm.Backend
 import com.google.ai.edge.litertlm.BenchmarkInfo
 import com.google.ai.edge.litertlm.Content
@@ -79,6 +80,15 @@ class LiteRtLocalEngine @Inject constructor(
     /** Eval-only switch: force CPU to compare constrained decoding backends. */
     @Volatile
     var forceCpuForEval: Boolean = false
+
+    /**
+     * Eval-only override: activation data type for engine creation (null =
+     * bundle default). CL-09 A/B for the Adreno FP16 digit-scrambling
+     * report (LiteRT-LM issue #4001); production stays null unless the
+     * spike proves FLOAT32 materially more faithful on device.
+     */
+    @Volatile
+    var activationDataTypeForEval: ActivationDataType? = null
 
     override fun generate(request: LocalCoachRequest): Flow<String> = flow {
         val active = ensureEngine()
@@ -185,6 +195,7 @@ class LiteRtLocalEngine @Inject constructor(
             modelPath = path,
             backend = backend,
             cacheDir = cacheDir.absolutePath,
+            activationDataType = activationDataTypeForEval,
         )
         val created = Engine(config)
         try {

@@ -417,7 +417,13 @@ campos por ferramenta travada em teste.
   expõe contagem pré-envio. Cortes: turnos antigos primeiro (seguem acessíveis via
   `get_chat_history`), depois o resumo; a pergunta atual nunca é cortada — se os blocos fixos
   sozinhos estouram, o planner reporta overflow. O planner atua na criação da conversa
-  (`Conversation` persistente não trunca o meio, CL-01 §5.3).
+  (`Conversation` persistente não trunca o meio, CL-01 §5.3). **Revisão CL-09 (23/12/2026):** o
+  schema compacto ganha limites numéricos (`limit`/`weeks` 1–20) e enums (`sport`, `modality`,
+  `status`, `bucket`, `kind`) na própria gramática — medido em ≈1.465 estimados (system+schema),
+  o teto declarado do bloco fixo do passe 1 (`PLANNER_FIXED_MAX`) foi revisado de 1.400 para 1.500
+  e depois para 1.600 com a regra anti-restrição do planner (medido ≈1.541);
+  a matemática total do passe 1 não muda (saída 256 + margem 500 dentro dos 4.096, snapshot/turnos
+  com o restante).
 
 ### 4.4 Resposta livre, grounding e transparência
 
@@ -867,8 +873,12 @@ consentimento v4 como portão e o caminho local antigo; default do catálogo vir
 **Não removido nesta fatia (trava D-05/D-13):** `HttpCoachApi`/`RoutingCoachApi`/
 `DisabledCoachApi`, `BuildConfig.COACH_PROXY_*`, `install.sh` e os DTOs/contrato v4 que o
 proxy consome continuam compilando fora do caminho livre — a remoção do APK só ocorre
-após soak com critério escrito (N sessões/dias sem fallback legado + aceite do usuário 0)
-e decisão operacional sobre `infra/coach-proxy`, ainda não registrados. Rollback do
+após soak com critério escrito **e cumprido**: critério operacional registrado em
+23/12/2026 por decisão do usuário 0 (ADR 0097 §2.2 — marco inicial declarado no
+`PROGRESS.md`, ≥14 dias corridos, ≥10 dias distintos de uso real, ≥20 `Done` persistidas,
+0 fallback legado e aceite explícito final; registro só agregado, sem texto/saúde e sem
+telemetria). Cumprimento pendente (contagem em 0 até o marco inicial ser declarado) e
+decisão operacional sobre `infra/coach-proxy` ainda pendente e separada. Rollback do
 legado removido passa a ser downgrade de APK (D-13). Detalhe e inventário no PROGRESS.
 
 **Objetivo:** apagar o que causou a frustração e deixar um único caminho de IA local.
@@ -973,9 +983,11 @@ utilizável.
 - **Rollback (por fase, D-13):** **antes** do CL-08, desligar a flag volta ao Coach legado/determinístico;
   migração v34 é compatível (coluna nullable). **Depois** do CL-08 (legado removido), rollback é
   **downgrade de APK** — o schema aditiva tolera, mas não existe “voltar o legado” por flag; o plano
-  v0.1 prometia os dois ao mesmo tempo. Remoção do proxy/token só após soak com critério escrito no
-  ADR (ex.: N dias de uso do usuário 0 sem fallback + aceite explícito). Não há downgrade de schema
-  destrutivo.
+  v0.1 prometia os dois ao mesmo tempo. Remoção do proxy/token só após soak com critério escrito
+  **e cumprido** no ADR 0097 §2.2 (registrado em 23/12/2026: marco inicial declarado no
+  `PROGRESS.md` + ≥14 dias corridos, ≥10 dias distintos de uso real, ≥20 `Done`, 0 fallback
+  legado e aceite explícito final do usuário 0) e decisão operacional separada sobre
+  `infra/coach-proxy`. Não há downgrade de schema destrutivo.
 - **Onboarding:** novo usuário entende que o Coach é local, opcional e precisa do modelo; primeiro
   uso não chama IA sozinho; tela de dados/serviços mostra espaço/RAM/licença.
 
