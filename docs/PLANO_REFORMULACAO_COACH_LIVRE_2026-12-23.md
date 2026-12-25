@@ -423,7 +423,11 @@ campos por ferramenta travada em teste.
   o teto declarado do bloco fixo do passe 1 (`PLANNER_FIXED_MAX`) foi revisado de 1.400 para 1.500
   e depois para 1.600 com a regra anti-restrição do planner (medido ≈1.541);
   a matemática total do passe 1 não muda (saída 256 + margem 500 dentro dos 4.096, snapshot/turnos
-  com o restante).
+  com o restante). **Revisão CL-09 (25/12/2026):** a regra de formato de pace no prompt do falante
+  (min:seg/km, nunca segundos por quilômetro — medido em aparelho: o speaker citava “500 s/km”
+  copiando os fatos) elevou o prompt renderizado a ≈669 estimados; o teto declarado
+  (`SPEAKER_SYSTEM_MAX`) foi revisado de 650 para 680, e a soma do passe 2 vai a 4.050 ≤ 4.096
+  com a margem de 500 intacta.
 
 ### 4.4 Resposta livre, grounding e transparência
 

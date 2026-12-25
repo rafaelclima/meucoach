@@ -22,11 +22,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.automirrored.outlined.ShowChart
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
@@ -83,6 +85,7 @@ import java.util.Locale
 fun TrendsScreen(
     modifier: Modifier = Modifier,
     onCheckInClick: () -> Unit = {},
+    onComparePeriodsClick: () -> Unit = {},
     viewModel: TrendsViewModel = hiltViewModel(),
     historyViewModel: ReadinessHistoryViewModel = hiltViewModel(),
 ) {
@@ -94,6 +97,7 @@ fun TrendsScreen(
         readinessHistory = history.days,
         onPeriodSelected = viewModel::selectPeriod,
         onCheckInClick = onCheckInClick,
+        onComparePeriodsClick = onComparePeriodsClick,
     )
 }
 
@@ -104,6 +108,7 @@ internal fun TrendsContent(
     readinessHistory: List<ReadinessHistoryDay> = emptyList(),
     onPeriodSelected: (TrendsPeriod) -> Unit = {},
     onCheckInClick: () -> Unit = {},
+    onComparePeriodsClick: () -> Unit = {},
 ) {
     val colors = McTheme.colors
     Box(
@@ -162,6 +167,7 @@ internal fun TrendsContent(
                 period = state.period,
                 onPeriodSelected = onPeriodSelected,
                 lthr = state.profile.lactateThresholdHeartRate,
+                onComparePeriodsClick = onComparePeriodsClick,
             )
         }
     }
@@ -179,6 +185,7 @@ private fun LoadDetails(
     period: TrendsPeriod,
     onPeriodSelected: (TrendsPeriod) -> Unit,
     lthr: Int?,
+    onComparePeriodsClick: () -> Unit,
 ) {
     val colors = McTheme.colors
     val bottomBarClearance = LocalBottomBarClearance.current
@@ -213,6 +220,9 @@ private fun LoadDetails(
                     color = colors.textSecondary,
                 )
             }
+        }
+        item {
+            ComparePeriodsEntryCard(onClick = onComparePeriodsClick)
         }
         item {
             LoadSummaryCard(snapshot = snapshot, onHelpClick = { loadHelpOpen = true })
@@ -270,6 +280,53 @@ private fun LoadDetails(
     }
     if (loadHelpOpen) {
         LoadHelpSheet(onDismiss = { loadHelpOpen = false })
+    }
+}
+
+@Composable
+private fun ComparePeriodsEntryCard(onClick: () -> Unit) {
+    val colors = McTheme.colors
+    McCard(
+        onClick = onClick,
+        modifier = Modifier.testTag("trends-compare-entry"),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(colors.accentSoft),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Outlined.ShowChart,
+                    contentDescription = null,
+                    tint = colors.accentText,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Compare seus períodos",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = colors.textPrimary,
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = "Veja o que mudou entre meses em volume, ritmo e FC.",
+                    style = McTextStyles.caption,
+                    color = colors.textSecondary,
+                )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Icon(
+                imageVector = Icons.AutoMirrored.Outlined.ArrowForward,
+                contentDescription = null,
+                tint = colors.textSecondary,
+                modifier = Modifier.size(20.dp),
+            )
+        }
     }
 }
 

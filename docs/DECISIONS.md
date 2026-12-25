@@ -1,6 +1,8 @@
 # DECISIONS.md — Índice de decisões
 
-**Versão:** 2.42 · **Data:** 25/12/2026
+**Versão:** 2.43 · **Data:** 25/12/2026
+
+> Revisão 2.43 (25/12/2026): **ADR 0098 aceito e implementado** — **Comparar períodos** em Tendências: tela secundária `trends/compare` (entrada “Compare seus períodos”, sem barra inferior) compara dois meses do calendário A×B; domínio puro `PeriodComparisonCalculator` (volume, FC média, ritmo e m/batimento por rua/esteira, mês parcial normalizado por dias decorridos, `null` para ausência, deltas neutros com piso de 3 corridas), `R-TRENDS-01` no §14, gráficos `McBarChart`/`McLineChart` com descrições acessíveis, sheet de ajuda, 7 goldens novos e 6 regravados; sem schema, motor, LLM, rede ou persistência.
 
 > Revisão 2.42 (25/12/2026): **ADR 0096 revisado (geometria compacta; acessibilidade adiada)** — a pedido do usuário 0, a bottom bar reduz para pílula de 56 dp de conteúdo mínimo (era 72), padding vertical do item 6/6 dp (era 8/12) e respiro inferior mantido em 12 dp (o ajuste a 8 dp encostou no handle de gestos do S24U e voltou a 12 dp em 25/12/2026), mantendo margens laterais 12 dp, largura máxima 480 dp, cápsula 48×30 dp, ícone 20 dp, labels em até 2 linhas, alvos ≥48 dp e `LocalBottomBarClearance`; `TourTabMap` espelhado; goldens `bottom-bar-*`, `tour-components-*` e `tutorial-3-*` revisados; a revisão plena de acessibilidade (quebra de palavra/altura em 200%, TalkBack, validação manual) fica explicitamente em segundo plano para reavaliação futura quando o usuário 0 julgar viável; sem schema, motor ou dados alterados.
 

@@ -724,16 +724,16 @@ class CoachLivreEngine(
     }
 
     /**
-     * Pace as raw s/km plus the clock form precomputed by the engine
-     * ("300 s/km (5:00/km)"): on device the speaker kept converting 300 s/km
-     * to a wrong "3 minutos por km" gloss (r32–r37); handing it the formatted
-     * value removes the arithmetic it kept getting wrong.
+     * Pace in clock form only ("5:00/km"): the form runners actually use.
+     * Precomputing it removes the conversion the speaker kept getting wrong
+     * on device ("3 minutos por km" for 300 s/km, r32–r37), and the raw
+     * seconds equivalence is kept out of the facts entirely — useless to
+     * runners and a waste of prompt; the planner converts from the user's
+     * own numbers when it needs seconds for calculate.
      */
     private fun paceText(item: Any): String {
         val pace = fieldString(item, "averagePaceSecPerKm")?.toIntOrNull() ?: return "—"
-        val minutes = pace / 60
-        val seconds = (pace % 60).toString().padStart(2, '0')
-        return "$pace s/km ($minutes:$seconds/km)"
+        return PlanDigest.clockPace(pace)
     }
 
     private fun fieldString(target: Any, name: String): String? = fieldValue(target, name)?.toString()

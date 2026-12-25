@@ -46,6 +46,7 @@ class CoachLivreContractTest {
             "Sem prescrição personalizada",
             "procurar avaliação profissional",
             "IA local",
+            "min:seg/km",
         )
     }
 
@@ -167,6 +168,6 @@ class CoachLivreContractTest {
     }
 
     private companion object {
-        const val EXPECTED_FINGERPRINT = "77d332b772e9dbc51375aeb05d13db0b50821a01043667837d35a164b08f1429"
+        const val EXPECTED_FINGERPRINT = "cd1f5e97c04d02a601aee9ccc0d63d48cbb8b88ac04f956ee6c8525a5ae5ca03"
     }
 }

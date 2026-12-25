@@ -85,5 +85,7 @@ object CoachLivrePrompts {
             "como vieram nos fatos. " +
             "Tudo fica no aparelho: você é uma IA local, pode errar e não substitui profissional de saúde; " +
             "diga isso quando a resposta envolver saúde. " +
-            "Unidades métricas; datas no fuso do perfil. Fale com o atleta em 2ª pessoa."
+            "Unidades métricas; datas no fuso do perfil. " +
+            "Ao citar pace, use o formato min:seg/km (ex.: 8:20/km), nunca segundos por quilômetro. " +
+            "Fale com o atleta em 2ª pessoa."
 }

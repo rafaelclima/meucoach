@@ -1,0 +1,475 @@
+package com.meucoach.app.ui.trends
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.TrendingDown
+import androidx.compose.material.icons.automirrored.outlined.TrendingFlat
+import androidx.compose.material.icons.automirrored.outlined.TrendingUp
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.meucoach.core.designsystem.component.McCard
+import com.meucoach.core.designsystem.component.McCompactPill
+import com.meucoach.core.designsystem.component.McDivider
+import com.meucoach.core.designsystem.theme.McCardShape
+import com.meucoach.core.designsystem.theme.McTextStyles
+import com.meucoach.core.designsystem.theme.McTheme
+import com.meucoach.core.domain.trends.ModalitySummary
+import com.meucoach.core.domain.trends.PeriodComparison
+import com.meucoach.core.domain.trends.PeriodSummary
+import java.time.YearMonth
+import java.util.Locale
+
+private val PT_BR = Locale.forLanguageTag("pt-BR")
+
+/**
+ * Hero of the comparison: the current distance value with a neutral delta.
+ * No colour says that more volume is good; the delta is data, not a verdict.
+ */
+@Composable
+internal fun ComparisonHeroCard(
+    comparison: PeriodComparison,
+    monthA: YearMonth,
+    monthB: YearMonth,
+    modifier: Modifier = Modifier,
+) {
+    val colors = McTheme.colors
+    val distance = comparison.distanceKm
+    val aKm = comparison.a.volume.distanceKm
+    val bKm = comparison.b.volume.distanceKm
+    val largeText = LocalDensity.current.fontScale >= 1.5f
+    val samePeriod = monthA == monthB
+    val caption = when {
+        samePeriod -> "Sem outro mês de corridas para comparar por enquanto."
+
+        aKm != null && bKm != null -> "${PeriodComparisonFormat.monthName(monthA)}: " +
+            "${PeriodComparisonFormat.formatKm(aKm)} · diferença de " +
+            PeriodComparisonFormat.signedKm(distance.absolute ?: 0.0)
+
+        aKm == null && bKm != null ->
+            "Sem distância registrada em " +
+                "${PeriodComparisonFormat.monthName(monthA)} para comparar."
+
+        aKm != null && bKm == null ->
+            "Sem distância registrada em " +
+                "${PeriodComparisonFormat.monthName(monthB)}."
+
+        else -> "Sem distância registrada nos dois períodos."
+    }
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(McCardShape)
+            .background(Brush.linearGradient(listOf(colors.surfaceElevated, colors.surface)))
+            .drawBehind {
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(colors.accent.copy(alpha = 0.16f), Color.Transparent),
+                        center = Offset(size.width * 0.92f, size.height * 0.05f),
+                        radius = size.width * 0.72f,
+                    ),
+                    radius = size.width * 0.72f,
+                    center = Offset(size.width * 0.92f, size.height * 0.05f),
+                )
+            }
+            .border(1.dp, colors.borderSubtle, McCardShape)
+            .padding(20.dp)
+            .testTag("compare-hero"),
+    ) {
+        Column {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "DISTÂNCIA NO PERÍODO",
+                    style = McTextStyles.overline,
+                    color = colors.textTertiary,
+                    modifier = Modifier.weight(1f),
+                )
+                val percent = distance.percent
+                val absolute = distance.absolute
+                val deltaText = when {
+                    samePeriod || aKm == null || bKm == null -> null
+                    percent != null -> PeriodComparisonFormat.signedPercent(percent)
+                    else -> absolute?.let(PeriodComparisonFormat::signedKm)
+                }
+                if (deltaText != null && absolute != null) {
+                    DeltaPill(
+                        text = deltaText,
+                        direction = absolute.direction(),
+                        description = "${PeriodComparisonFormat.monthName(monthB)} contra " +
+                            "${PeriodComparisonFormat.monthName(monthA)}: $deltaText.",
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = PeriodComparisonFormat.formatKm(bKm),
+                style = if (largeText) MaterialTheme.typography.headlineLarge else McTextStyles.metricHero,
+                color = colors.textPrimary,
+                modifier = Modifier.testTag("compare-hero-value"),
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = caption,
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.textSecondary,
+                modifier = Modifier.testTag("compare-hero-caption"),
+            )
+        }
+    }
+}
+
+@Composable
+internal fun DeltaPill(text: String, direction: TrendDirection, description: String, modifier: Modifier = Modifier) {
+    val colors = McTheme.colors
+    val icon = when (direction) {
+        TrendDirection.UP -> Icons.AutoMirrored.Outlined.TrendingUp
+        TrendDirection.DOWN -> Icons.AutoMirrored.Outlined.TrendingDown
+        TrendDirection.FLAT -> Icons.AutoMirrored.Outlined.TrendingFlat
+    }
+    McCompactPill(
+        text = text,
+        modifier = modifier,
+        containerColor = colors.surfaceInset,
+        contentColor = colors.textSecondary,
+        contentDescription = description,
+        leadingIcon = icon,
+        textStyle = McTextStyles.caption.copy(fontFeatureSettings = "tnum"),
+    )
+}
+
+/** One metric row: label + neutral delta above, A and B values below, optional coverage note. */
+@Composable
+internal fun MetricComparisonRow(
+    row: MetricRowUi,
+    monthA: YearMonth,
+    monthB: YearMonth,
+    modifier: Modifier = Modifier,
+) {
+    val colors = McTheme.colors
+    val highlightA = periodHighlightA(colors)
+    val highlightB = periodHighlightB(colors)
+    val largeText = LocalDensity.current.fontScale >= 1.5f
+    val valueStyle = MaterialTheme.typography.titleSmall.copy(
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 13.sp,
+        lineHeight = 18.sp,
+        fontFeatureSettings = "tnum",
+    )
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clearAndSetSemantics { contentDescription = row.description }
+            .padding(vertical = 12.dp),
+    ) {
+        if (largeText) {
+            Text(
+                text = row.label,
+                style = MaterialTheme.typography.titleSmall,
+                color = colors.textPrimary,
+            )
+            if (row.delta != null) {
+                Spacer(modifier = Modifier.height(6.dp))
+                DeltaPill(
+                    text = row.delta,
+                    direction = row.direction,
+                    description = row.deltaDescription(monthA, monthB),
+                )
+            }
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = row.label,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = colors.textPrimary,
+                    modifier = Modifier.weight(1f),
+                )
+                if (row.delta != null) {
+                    DeltaPill(
+                        text = row.delta,
+                        direction = row.direction,
+                        description = row.deltaDescription(monthA, monthB),
+                    )
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(6.dp))
+        if (largeText) {
+            ValueLine(monthA, row.aValue, highlightA, colors.textSecondary, valueStyle)
+            Spacer(modifier = Modifier.height(3.dp))
+            ValueLine(monthB, row.bValue, highlightB, colors.textPrimary, valueStyle)
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ValueColumn(
+                    month = monthA,
+                    value = row.aValue,
+                    dotColor = highlightA,
+                    valueColor = colors.textSecondary,
+                    valueStyle = valueStyle,
+                    alignEnd = false,
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+                ValueColumn(
+                    month = monthB,
+                    value = row.bValue,
+                    dotColor = highlightB,
+                    valueColor = colors.textPrimary,
+                    valueStyle = valueStyle,
+                    alignEnd = true,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+        if (row.footnote != null) {
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = row.footnote,
+                style = McTextStyles.caption,
+                color = colors.textTertiary,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ValueColumn(
+    month: YearMonth,
+    value: String,
+    dotColor: Color,
+    valueColor: Color,
+    valueStyle: androidx.compose.ui.text.TextStyle,
+    alignEnd: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val colors = McTheme.colors
+    Column(
+        modifier = modifier,
+        horizontalAlignment = if (alignEnd) Alignment.End else Alignment.Start,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            PeriodDot(color = dotColor)
+            Text(
+                text = PeriodComparisonFormat.shortMonth(month).uppercase(PT_BR),
+                style = McTextStyles.overline,
+                color = colors.textTertiary,
+            )
+        }
+        Spacer(modifier = Modifier.height(2.dp))
+        Text(
+            text = value,
+            style = valueStyle,
+            color = valueColor,
+            textAlign = if (alignEnd) TextAlign.End else TextAlign.Start,
+        )
+    }
+}
+
+@Composable
+private fun ValueLine(
+    month: YearMonth,
+    value: String,
+    dotColor: Color,
+    valueColor: Color,
+    valueStyle: androidx.compose.ui.text.TextStyle,
+) {
+    val colors = McTheme.colors
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        PeriodDot(color = dotColor)
+        Spacer(modifier = Modifier.width(5.dp))
+        Text(
+            text = "${PeriodComparisonFormat.shortMonth(month)} · $value",
+            style = valueStyle,
+            color = valueColor,
+        )
+    }
+}
+
+@Composable
+internal fun PeriodDot(color: Color) {
+    Box(
+        modifier = Modifier
+            .size(6.dp)
+            .clip(CircleShape)
+            .background(color),
+    )
+}
+
+@Composable
+internal fun VolumeComparisonCard(
+    comparison: PeriodComparison,
+    monthA: YearMonth,
+    monthB: YearMonth,
+    modifier: Modifier = Modifier,
+) {
+    val colors = McTheme.colors
+    val rows = PeriodComparisonFormat.volumeRows(comparison, monthA, monthB)
+    McCard(modifier = modifier.testTag("compare-volume-card")) {
+        Text(
+            text = "VOLUME E ROTINA",
+            style = McTextStyles.overline,
+            color = colors.textTertiary,
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = "Quanto você correu",
+            style = MaterialTheme.typography.titleMedium,
+            color = colors.textPrimary,
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = "Corridas importadas de rua e esteira; caminhadas e outras atividades ficam fora.",
+            style = McTextStyles.caption,
+            color = colors.textSecondary,
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        rows.forEachIndexed { index, row ->
+            if (index > 0) McDivider()
+            MetricComparisonRow(row = row, monthA = monthA, monthB = monthB)
+        }
+    }
+}
+
+@Composable
+internal fun IntensityComparisonCard(
+    comparison: PeriodComparison,
+    monthA: YearMonth,
+    monthB: YearMonth,
+    modifier: Modifier = Modifier,
+) {
+    val colors = McTheme.colors
+    val heartRateRow = PeriodComparisonFormat.heartRateRow(comparison, monthA, monthB)
+    McCard(modifier = modifier.testTag("compare-intensity-card")) {
+        Text(
+            text = "RITMO, FC E ECONOMIA",
+            style = McTextStyles.overline,
+            color = colors.textTertiary,
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = "Como foi o esforço",
+            style = MaterialTheme.typography.titleMedium,
+            color = colors.textPrimary,
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = "FC média de todas as corridas; ritmo e economia separados por modalidade. " +
+                "Calor, sono e duração mudam a FC.",
+            style = McTextStyles.caption,
+            color = colors.textSecondary,
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        MetricComparisonRow(row = heartRateRow, monthA = monthA, monthB = monthB)
+        ComparisonModality.entries.forEach { modality ->
+            val a = comparison.a.modality(modality)
+            val b = comparison.b.modality(modality)
+            McDivider(modifier = Modifier.padding(vertical = 8.dp))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(colors.surfaceInset)
+                    .border(1.dp, colors.borderSubtle, RoundedCornerShape(18.dp))
+                    .padding(horizontal = 14.dp)
+                    .testTag("compare-modality-${modality.name.lowercase(Locale.US)}"),
+            ) {
+                Spacer(modifier = Modifier.height(12.dp))
+                Text(
+                    text = modality.title.uppercase(PT_BR),
+                    style = McTextStyles.overline,
+                    color = colors.textTertiary,
+                )
+                if (a.runs == 0 && b.runs == 0) {
+                    Text(
+                        text = "Sem corridas de ${modality.phrase} nesses meses.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.textSecondary,
+                        modifier = Modifier.padding(vertical = 12.dp),
+                    )
+                } else {
+                    val rows = PeriodComparisonFormat.modalityRows(
+                        comparison = comparison,
+                        modality = modality,
+                        monthA = monthA,
+                        monthB = monthB,
+                    )
+                    rows.forEachIndexed { index, row ->
+                        if (index > 0) McDivider()
+                        MetricComparisonRow(row = row, monthA = monthA, monthB = monthB)
+                    }
+                }
+            }
+        }
+        PeriodComparisonFormat.unknownModalityNote(comparison, monthA, monthB)?.let { note ->
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(modifier = Modifier.testTag("compare-unknown-modality-note")) {
+                Icon(
+                    imageVector = Icons.Outlined.Info,
+                    contentDescription = null,
+                    tint = colors.textTertiary,
+                    modifier = Modifier
+                        .padding(top = 1.dp)
+                        .size(15.dp),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = note,
+                    style = McTextStyles.caption,
+                    color = colors.textTertiary,
+                )
+            }
+        }
+    }
+}
+
+private fun MetricRowUi.deltaDescription(monthA: YearMonth, monthB: YearMonth): String {
+    val delta = delta ?: return label
+    return "$label: ${PeriodComparisonFormat.monthName(monthB)} contra " +
+        "${PeriodComparisonFormat.monthName(monthA)}: $delta."
+}
+
+private fun Double.direction(): TrendDirection = when {
+    this > 0.0 -> TrendDirection.UP
+    this < 0.0 -> TrendDirection.DOWN
+    else -> TrendDirection.FLAT
+}
+
+private fun PeriodSummary.modality(modality: ComparisonModality): ModalitySummary = when (modality) {
+    ComparisonModality.OUTDOOR -> outdoor
+    ComparisonModality.TREADMILL -> treadmill
+}

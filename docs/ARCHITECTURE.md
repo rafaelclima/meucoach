@@ -277,6 +277,15 @@ Hoje (um card) ──► CompleteSession ──► SessionExecution + completion
   regra/evidência/confiança e estados `AVAILABLE`/`EMPTY_NO_PLAN`/`EMPTY_NO_DATA`.
   Nada é persistido. O `TrendsViewModel` alimenta a calculadora com a última semana
   fechada e o card em Tendências só renderiza o que existe (ADR 0034).
+- **Comparação de períodos (ADR 0098):** `PeriodComparisonCalculator` puro em
+  `core:domain/trends` agrega dois meses do calendário (A×B) a partir de
+  `ActivitySummary` e fuso do perfil: volume, FC média, ritmo e m/batimento por
+  modalidade (`R-MOD-01`), mês em andamento clipado em `today` e normalizado por
+  dias decorridos, ausência como `null` e deltas neutros (piso de 3 corridas para
+  FC/ritmo/economia). Nada é persistido; `PeriodComparisonViewModel` só combina
+  fluxos e chama o domínio; a rota secundária `trends/compare` em `:app` só
+  seleciona meses e renderiza cards/gráficos com tokens existentes. Sem motor,
+  schema, rede ou LLM.
 - **Nutrição (F4):** copy educativa estática aprovada pelo ADR 0029 e exibida no
   sheet de briefing. O conteúdo não sai do motor, não altera prescrição/confiança e
   o ramo de prova continua sem dicas (FR-404).

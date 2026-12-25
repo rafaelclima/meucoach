@@ -376,8 +376,10 @@ class TrendsScreenTest {
 
         val list = compose.onNodeWithTag("trends-list")
         list.performScrollToNode(hasText("Revisão da semana"))
-        compose.onNodeWithText("Revisão da semana").assertIsDisplayed()
+        compose.onNodeWithText("Revisão da semana").assertExists()
+        list.performScrollToNode(hasText("Semana de 19/10 a 25/10"))
         compose.onNodeWithText("Semana de 19/10 a 25/10").assertIsDisplayed()
+        list.performScrollToNode(hasText("Confiança média"))
         compose.onNodeWithText("Confiança média").assertIsDisplayed()
 
         list.performScrollToNode(hasText("2 de 4 sessões concluídas"))
@@ -506,6 +508,8 @@ class TrendsScreenTest {
 
         val list = compose.onNodeWithTag("trends-list")
         list.performScrollToNode(hasText("Revisão da semana"))
+        compose.onNodeWithText("Revisão da semana").assertExists()
+        list.performScrollToNode(hasText("Ainda não há dados desta semana."))
         compose.onNodeWithText("Ainda não há dados desta semana.").assertIsDisplayed()
         compose.onNodeWithText("Sem plano registrado nesta semana.").assertDoesNotExist()
         compose.onNodeWithText("Confiança baixa").assertDoesNotExist()
@@ -636,6 +640,29 @@ class TrendsScreenTest {
         averagePace = Pace.fromSecondsPerKm(360),
         averageHeartRate = 150,
     )
+
+    @Test
+    fun `opens the period comparison from the trends entry card`() {
+        var opened = false
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                TrendsContent(
+                    state = TrendsUiState(
+                        isLoading = false,
+                        profile = profile(),
+                        snapshot = snapshot(hasData = true),
+                    ),
+                    onComparePeriodsClick = { opened = true },
+                )
+            }
+        }
+
+        compose.onNodeWithTag("trends-compare-entry").assertIsDisplayed()
+        compose.onNodeWithText("Compare seus períodos").assertIsDisplayed()
+        compose.onNodeWithTag("trends-compare-entry").performClick()
+
+        assertThat(opened).isTrue()
+    }
 
     @Test
     fun `explains every load number on demand`() {

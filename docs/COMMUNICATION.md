@@ -432,6 +432,28 @@ repetido quando o título já diz “Descanso”, e “Correr como prescrito” 
 de botão concorrente (a frase de autonomia permanece no corpo). O modal mantém
 a mensagem estrita de data inválida e os erros inline existentes.
 
+### 6.18 Comparar períodos (25/12/2026, ADR 0098)
+
+A tela descreve o que mudou entre dois meses, sem veredito. A copy fixa do
+domínio e dos formatadores é a fonte de verdade; números ausentes viram `—` e a
+diferença não é calculada, nunca “0” inventado.
+
+| Onde | Texto | Intenção |
+|---|---|---|
+| Entrada em Tendências | `Compare seus períodos` / `Veja o que mudou entre meses em volume, ritmo e FC.` | Convite neutro; não promete nota nem meta. |
+| Cabeçalho | `EVOLUÇÃO` / `Comparar períodos` / `O que mudou no seu treino entre dois meses. Números descritivos, sem nota.` | Explica o escopo descritivo. |
+| Seletor | `PERÍODO A` / `PERÍODO B`; `mês fechado · N dias`; `em andamento · até dd mmm`; `Desde o início`; `Mês a mês`; `Toque em um período para escolher outro mês.` | A e B nomeados; status do mês sem ambigüidade. |
+| Mês parcial | `Maio está em andamento: entram só os dias até 25/05; os volumes por semana normalizam pelos dias decorridos.` | Explica a normalização sem esconder o corte. |
+| Hero | `DISTÂNCIA NO PERÍODO`; `Fevereiro: 19,0 km · diferença de +17,0 km`; `Sem distância registrada em … para comparar.` | Delta factual, não “você evoluiu”. |
+| Volume | `Quanto você correu`; `Corridas importadas de rua e esteira; caminhadas e outras atividades ficam fora.`; `Sem dado nos dois períodos.` / `Fevereiro sem dado; diferença não calculada.` | Escopo explícito e ausência honesta. |
+| FC e economia | `Como foi o esforço`; `FC média de todas as corridas; ritmo e economia separados por modalidade. Calor, sono e duração mudam a FC.`; `Amostra pequena (menos de 3 corridas em um período): diferença não exibida.`; `Metros por batimento` / `É um proxy: compare condições parecidas.` | Evita ler FC baixa como “melhorou” e m/batimento como medida direta. |
+| Gráficos | `Evolução mensal` / `Mês a mês`; chips `Distância`, `Tempo`, `Corridas`, `FC média`; `Meses sem corrida registrada ficam sem barra.`; `Escala ampliada (…) para destacar diferenças pequenas; não é uma nota de condicionamento.` | Uma pergunta por gráfico, lacuna é lacuna, eixo ampliado avisado. |
+| Ajuda e rodapé | `Como ler estes números` (sheet) e `Números descritivos, não uma nota. Sem dados, a diferença não é calculada.` | Fecha a leitura sem culpa. |
+
+Proibições: “melhorou/piorou” para volume/FC, cor de sucesso/perigo em delta,
+streak, meta, diagnóstico, jargão `R-`/`EV-` na superfície, `0` para dado
+ausente, gráfico com dois eixos y, pizza ou comparação entre pessoas.
+
 ## 7. Voz do produto (27/11/2026)
 
 **Um só grau de informalidade em todo o produto** — a fala de corredor. Não

@@ -68,6 +68,7 @@ import com.meucoach.app.ui.profile.GuideScreen
 import com.meucoach.app.ui.profile.ProfileGateViewModel
 import com.meucoach.app.ui.profile.ProfileScreen
 import com.meucoach.app.ui.today.TodayRoute
+import com.meucoach.app.ui.trends.PeriodComparisonScreen
 import com.meucoach.app.ui.trends.TrendsScreen
 import com.meucoach.app.ui.tutorial.TourSpotlightAnchors
 import com.meucoach.app.ui.tutorial.TourSpotlightHost
@@ -114,6 +115,7 @@ private const val COACH_OFFLINE_ROUTE = "profile/data/coach"
 private const val GUIDE_ROUTE = "profile/guide"
 private const val CHECK_IN_ROUTE = "check-in"
 private const val TUTORIAL_ROUTE = "tutorial"
+private const val PERIOD_COMPARISON_ROUTE = "trends/compare"
 
 private fun activityDetailRoute(activityId: String): String = "activity/${Uri.encode(activityId)}"
 
@@ -194,6 +196,7 @@ private fun MainContent() {
         currentRoute != COACH_OFFLINE_ROUTE &&
         currentRoute != CHECK_IN_ROUTE &&
         currentRoute != TUTORIAL_ROUTE &&
+        currentRoute != PERIOD_COMPARISON_ROUTE &&
         currentRoute != AppDestination.Profile.route &&
         !imeVisible
     val showGear = showBottomBar &&
@@ -290,7 +293,13 @@ private fun MainContent() {
                             )
                         }
                         composable(AppDestination.Trends.route) {
-                            TrendsScreen(onCheckInClick = { navController.navigate(CHECK_IN_ROUTE) })
+                            TrendsScreen(
+                                onCheckInClick = { navController.navigate(CHECK_IN_ROUTE) },
+                                onComparePeriodsClick = { navController.navigate(PERIOD_COMPARISON_ROUTE) },
+                            )
+                        }
+                        composable(PERIOD_COMPARISON_ROUTE) {
+                            PeriodComparisonScreen(onBack = { navController.popBackStack() })
                         }
                         composable(AppDestination.Coach.route) {
                             CoachRoute(

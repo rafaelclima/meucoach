@@ -16,6 +16,17 @@ import java.time.LocalDate
  */
 internal object PlanDigest {
 
+    /**
+     * Clock form of a pace in s/km ("8:20/km"): the only pace form the
+     * digests carry. The raw-seconds equivalence is deliberately absent —
+     * useless to runners and a waste of prompt tokens (user 0, 25/12/2026).
+     */
+    fun clockPace(totalSec: Int): String {
+        val minutes = totalSec / 60
+        val seconds = (totalSec % 60).toString().padStart(2, '0')
+        return "$minutes:$seconds/km"
+    }
+
     fun block(tool: String, count: Int, truncated: Boolean, data: Any?, snapshotDate: String): String? {
         if (tool != "get_plan") return null
         val plan = data?.let { fieldValue(it, "plan") }
@@ -75,7 +86,8 @@ internal object PlanDigest {
         val title = fieldString(session, "title") ?: "?"
         val duration = fieldString(session, "durationMin") ?: "—"
         val targets = fieldValue(session, "targets")
-        val pace = nestedString(targets, "paceSlowSecPerKm") ?: "—"
+        val paceSec = nestedString(targets, "paceSlowSecPerKm")?.toIntOrNull()
+        val pace = paceSec?.let { clockPace(it) } ?: "—"
         val distance = nestedString(targets, "distanceKm") ?: "—"
         val rpe = nestedString(targets, "rpe") ?: "—"
         val structure = fieldValue(session, "structure")
@@ -85,7 +97,7 @@ internal object PlanDigest {
         val status = fieldString(session, "status") ?: "—"
         val marker = relativeMarker(sessionDate(session), today)
         val id = fieldString(session, "id") ?: "?"
-        return "$date | $type | $title | $duration min | pace lento $pace s/km | $distance km | RPE $rpe | " +
+        return "$date | $type | $title | $duration min | pace lento $pace | $distance km | RPE $rpe | " +
             "estrutura $warmup+$cooldown/$total min | $status$marker | id $id"
     }
 
@@ -95,12 +107,13 @@ internal object PlanDigest {
         val title = fieldString(prescription, "title") ?: "?"
         val duration = fieldString(prescription, "prescribedDurationMin") ?: "—"
         val targets = fieldValue(prescription, "targets")
-        val pace = nestedString(targets, "paceSlowSecPerKm") ?: "—"
+        val paceSec = nestedString(targets, "paceSlowSecPerKm")?.toIntOrNull()
+        val pace = paceSec?.let { clockPace(it) } ?: "—"
         val distance = nestedString(targets, "distanceKm") ?: "—"
         val rpe = nestedString(targets, "rpe") ?: "—"
         val sessionId = fieldString(prescription, "plannedSessionId") ?: "—"
         val confidence = fieldString(prescription, "confidence") ?: "—"
-        return "$date: $type \"$title\" $duration min | pace lento $pace s/km | $distance km | RPE $rpe | " +
+        return "$date: $type \"$title\" $duration min | pace lento $pace | $distance km | RPE $rpe | " +
             "sessão $sessionId | confiança $confidence"
     }
 

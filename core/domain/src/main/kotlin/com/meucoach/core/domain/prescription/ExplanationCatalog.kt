@@ -173,6 +173,10 @@ object ExplanationCatalog {
             "R-REVIEW-01",
             "A semana é um retrato do que aconteceu; o que falta de dado aparece como falta",
         ),
+        "R-TRENDS-01" to RuleExplanation(
+            "R-TRENDS-01",
+            "Comparar meses descreve o que mudou, sem nota nem julgamento",
+        ),
     )
 
     private val evidence = mapOf(

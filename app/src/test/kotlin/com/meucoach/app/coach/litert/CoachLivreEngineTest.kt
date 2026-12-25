@@ -736,7 +736,8 @@ class CoachLivreEngineTest {
         engine.answer(request()).toList()
 
         val speakerPrompt = backend.sessions[1].streamPrompts.single()
-        assertThat(speakerPrompt).contains("pace 300 s/km (5:00/km)")
+        assertThat(speakerPrompt).contains("pace 5:00/km")
+        assertThat(speakerPrompt).doesNotContain("s/km")
         Unit
     }
 
@@ -790,7 +791,9 @@ class CoachLivreEngineTest {
         val speakerPrompt = backend.sessions[1].streamPrompts.single()
         assertThat(speakerPrompt).contains("2026-12-26")
         assertThat(speakerPrompt).contains("Longão de sábado")
-        assertThat(speakerPrompt).contains("pace lento 370 s/km")
+        assertThat(speakerPrompt).contains("pace lento 6:10/km")
+        assertThat(speakerPrompt).contains("pace lento 6:00/km")
+        assertThat(speakerPrompt).doesNotContain("s/km")
         assertThat(speakerPrompt).contains("prescrição 2026-12-25")
         assertThat(speakerPrompt).doesNotContain("\"sessions\":[")
         assertThat(speakerPrompt).contains("passado | id plan-mon")

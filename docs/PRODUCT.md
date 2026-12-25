@@ -1,6 +1,6 @@
 # PRODUCT.md — MeuCoach
 
-**Versão:** 1.8 · **Data:** 14/12/2026 · **Status:** aprovado para a Fase 1; revisão 1.8 registra a Fase A do Começo (ADR 0087): opt-in/triagem informativa, 12 semanas de caminhada-corrida sem qualidade/longão/strides, escada por adesão, formatura 25 min, calor self-report e modo sem relógio. As revisões 1.7 (dias preferidos, ADR 0082), 1.6 (clima, ADR 0079) e 1.5 (ciclo/prova, ADR 0072) seguem vigentes.
+**Versão:** 1.9 · **Data:** 25/12/2026 · **Status:** aprovado para a Fase 1; revisão 1.9 registra **Comparar períodos** (ADR 0098): rota secundária de Tendências com comparação A×B de dois meses do calendário (volume, FC média, ritmo e economia por modalidade, gráficos de evolução mensal/economia, deltas neutros, ausência como ausência, piso de 3 corridas para FC/ritmo/economia; sem persistência, schema, motor ou LLM). As revisões 1.8 (Fase A do Começo, ADR 0087), 1.7 (dias preferidos, ADR 0082), 1.6 (clima, ADR 0079) e 1.5 (ciclo/prova, ADR 0072) seguem vigentes.
 
 **Histórico de revisão**
 
@@ -15,6 +15,7 @@
 | 1.6 | 04/12/2026 | Clima como contexto ambiental da Fase 2 (ADR 0079): opt-in Open-Meteo, cidade em centroide, previsão na janela do treino, pré-preenchimento do calor do check-in e snapshots em Room; clima não entra em carga, prontidão ou plano. |
 | 1.7 | 08/12/2026 | Preferência de dias (ADR 0082): dias preferidos de longão/forte no perfil (padrão das próximas semanas) e “Ajustar dias” no Hoje (ajuste só desta semana, com prévia/diff/undo); preferência soft, `R-PLAN-12` `LIMITED`, sem regra fisiológica nova. |
 | 1.8 | 14/12/2026 | Fase A do Começo (ADR 0087): opt-in explícito, triagem PAR-Q+ adaptada informativa, 12 semanas walk-run 15–35 min sem qualidade/longão/strides, escada por adesão, formatura 25 min ou 12 semanas, calor self-report→caminhada, modo sem relógio e copy de tempo total; sem Room v29. |
+| 1.9 | 25/12/2026 | Comparar períodos (ADR 0098): tela secundária em Tendências para escolher dois meses A/B e ver volume, FC média, ritmo e economia (m/batimento por rua/esteira) com gráficos de evolução mensal e economia; mês em andamento normalizado; dado ausente vira `—`/lacuna; deltas neutros e piso de 3 corridas para FC/ritmo/economia; sem persistência, schema, motor ou LLM. |
 
 ## 1. Visão
 
@@ -86,7 +87,7 @@ A promessa central:
 - Evento de prova de 1 a 42,2 km — inclui 5K, 10K, 21,1 km, 42,2 km e distâncias customizadas como 7 km e 15 km, exibidas em numeral — com taper por data e dia de prova como autoridade única; as regras de treino usam a classe canônica conservadora e os números de pace/faixa/passagens usam os metros exatos; a corrida importada compatível pode concluir a prova automaticamente, com origem auditável e correção, e a meta declarada gera apenas uma referência aritmética (ADR 0030/0032/0095).
 - Oferta reativa ao importar: uma corrida do próprio dia, em dia de treino ainda pendente, pergunta na hora se deve virar o treino de hoje; se o dia já foi concluído, o app avisa que ela fica apenas como treino livre. Um “fiz sem registro” pode ser corrigido pela corrida real, com confirmação explícita.
 - Tela **Saúde** como destino principal: painel de sono, FC de repouso, HRV e SpO₂, com período, fontes e aviso quando o dia atual ainda não chegou.
-- Tela **Tendências** com gráficos de evolução.
+- Tela **Tendências** com gráficos de evolução e o card de entrada **“Compare seus períodos”**, que abre a tela secundária **Comparar períodos** (`trends/compare`): o usuário escolhe dois meses do calendário (A e B; presets “Desde o início” e “Mês a mês”) e vê volume/rotina, FC média, ritmo e economia por modalidade (rua/esteira), com gráfico mensal (Distância/Tempo/Corridas/FC média) e gráfico de economia (m/batimento), cobertura, aviso de mês em andamento e piso de 3 corridas para deltas de FC/ritmo/economia. É descritivo: dado ausente é `—`/lacuna, sem nota, streak ou prescrição; nada é persistido e não há LLM (ADR 0098).
 - Notificações locais: treino do dia, lembrete de check-in, **prévia da próxima semana no domingo** e **import concluído** (sucesso, duplicado ou falha). O horário de treino/check-in segue o horário habitual; sem ele, 07h e 18h.
 - Exportação JSON explícita e exclusão de todos os dados, com lixeira de 7 dias para atividades e reset imediato. **Restauração de backup não está no MVP**; o JSON é uma exportação, não um round-trip prometido.
 - Funcionar offline — exceto o mapa do story (tiles do `OpenStreetMap`, `ADR-0015`) e, na Fase 2, o clima local opt-in (`Open-Meteo`, ADR 0079).

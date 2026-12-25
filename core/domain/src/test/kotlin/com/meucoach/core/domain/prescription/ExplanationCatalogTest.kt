@@ -54,6 +54,7 @@ class ExplanationCatalogTest {
             "R-PLAN-15",
             "R-FEEDBACK-01",
             "R-REVIEW-01",
+            "R-TRENDS-01",
             "R-RACE-04",
             "R-READY-06",
             "R-ACT-01",
