@@ -1,6 +1,18 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 25/12/2026 (Coach Livre: acesso ao plano diagnosticado e corrigido no aparelho — digest do `get_plan` + consulta determinística garantida; fix commitado (`9feb5322`) e reinstalado como caminho único do soak; conversa do Coach Livre zerada no aparelho a pedido do usuário em 25/12/2026; seleção de sessão/data segue classe residual do speaker; soak D-05/D-13 com marco em 25/12/2026)
+**Atualizado:** 25/12/2026 (Coach Livre: “próximo treino” apontando sessão passada corrigido no digest do plano — marcadores passado/hoje/futuro + linha “a partir de hoje” calculada pelo engine, verificado on-device; fix commitado (`90c4095b`) e reinstalado como caminho único do soak; conversa zerada novamente em 25/12/2026 a pedido do usuário; soak D-05/D-13 com marco em 25/12/2026)
+
+## Sessão 2026-12-25 — Coach Livre: “próximo treino” apontava sessão passada (21/12)
+
+**Relato do usuário 0:** perguntou qual era o próximo treino e o Coach respondeu que era o de 21 de dezembro, sendo hoje 25/12/2026 (sexta, dia de descanso no plano). Reproduzido no aparelho (conversa pós-wipe, pergunta equivalente via UI com log estrutural): o planner consultou o plano (count=4) e o speaker elegeu a linha da segunda-feira (21/12, passada) como “próximo treino”, ignorando o “Hoje é 2026-12-25” do snapshot — seleção de referente entre linhas do digest cronológico, que lista sessões passadas primeiro sem nenhuma marcação temporal.
+
+**Correção (determinística, no `PlanDigest`):** cada linha de sessão ganha marcador relativo ao snapshot (`| passado`, `| hoje`, `| futuro` — omitido sem data válida) e o bloco ganha a linha calculada pelo engine `a partir de hoje (<hoje>): <primeira sessão com data >= hoje>` (ou `nenhuma sessão restante nesta semana`). O speaker passa a ler a resposta de “próximo treino” pronta nos fatos, em vez de comparar datas de cabeça. `renderResult` passa a receber a data do snapshot (único chamador é `executeCall`).
+
+**Testes (+1 `@Test`: 4.566→4.567 canônicos; `app` 2.311→2.312):** asserts acrescidos no teste do digest do plano (marcadores passado/futuro e linha “a partir de hoje (2026-12-23)” com a sessão de sábado) sem `@Test` novo, e +1 teste novo (semana só com sessões passadas → “nenhuma sessão restante nesta semana”), escritos antes e falhando. `TESTING.md` 1.94. Goldens 197 mantidos.
+
+**Verificação:** TDD vermelho→verde; `./gradlew check spotlessCheck koverVerify :app:assembleDebug` verdes no estado final (na 1ª rodada completa, dois testes de `DataManagementViewModelTest` de clima falharam sob carga e passaram isolados e na rerun completa — flake de timing já conhecido, sem relação com esta fatia); on-device, mesma pergunta após o fix: planner consultou o plano e a resposta distinguiu a sessão seguinte (longa, citada com seus alvos da linha digest) do descanso de hoje (25/12 REST), sem eleger a sessão passada de 21/12 — passes desta execução; a variância entre execuções do E2B segue como classe residual. Um `LiteRtLmJniException` instantâneo no primeiro envio pós-instalação (ambiente; harness de controle S3 normal na mesma build) não se repetiu nos envios seguintes. Fix commitado em `90c4095b`, build reinstalada como caminho único do soak e conversa zerada novamente no aparelho a pedido do usuário 0 em 25/12/2026 (estado inicial vazio verificado em tela; os turnos de teste desta reverificação foram apagados junto, e os `Done` deles deixaram de estar persistidos para a contagem do soak).
+
+**Pendências / próximo passo exato:** (1) commitado em `90c4095b`, reinstalado como caminho único do soak e conversa zerada — pendência cumprida nesta sessão; (2) seleção/fidelidade do speaker (sessão/data/dígitos) segue a classe residual aceita no CL-09 — reparo D-03 é a fatia estrutural candidata; (3) soak segue com marco em 25/12/2026 (mínimo 08/01/2027), proxy intacto.
 
 ## Sessão 2026-12-25 — Coach Livre sem acesso ao próprio plano: diagnóstico no aparelho e correção
 
