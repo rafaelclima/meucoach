@@ -333,7 +333,7 @@ class CoachLivreEngine(
         }
         run.trace += CoachTracePolicy.entry(call, result.meta)
         if (result.meta.truncated) run.factsTruncated = true
-        run.factBlocks += renderResult(call.tool, result)
+        run.factBlocks += renderResult(call.tool, result, run.request.snapshot.date)
         emit(CoachLivreEvent.ToolFinished(call.tool, result.meta.count, result.meta.truncated))
         Log.i(
             TAG,
@@ -619,7 +619,7 @@ class CoachLivreEngine(
         return CappedFacts(text = signal + ordered.joinToString("\n"), truncated = truncated)
     }
 
-    private fun renderResult(tool: String, result: GatewayResult<*>): String {
+    private fun renderResult(tool: String, result: GatewayResult<*>, snapshotDate: String): String {
         val meta = result.meta
         val pageMarker = if (meta.truncated) FACT_TRUNCATED_MARKER + "\n" else ""
         // Activity/history lists render as engine-labeled digest lines
@@ -637,7 +637,7 @@ class CoachLivreEngine(
         // plan overflowed the facts cap and was head-trimmed, losing the
         // later sessions (on device the speaker then claimed it had no
         // access to the workout the app itself had prepared).
-        PlanDigest.block(tool, meta.count, meta.truncated, result.data)?.let { digest ->
+        PlanDigest.block(tool, meta.count, meta.truncated, result.data, snapshotDate)?.let { digest ->
             return buildString {
                 append(digest)
                 append("\n")

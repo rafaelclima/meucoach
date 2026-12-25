@@ -1,17 +1,22 @@
 package com.meucoach.app.coach.litert
 
+import java.time.LocalDate
+
 /**
  * Digest-only rendering for get_plan results: one labeled line per planned
  * session (chronological) plus the selected prescription, instead of the
  * raw weekly-plan JSON that overflowed the facts cap and was head-trimmed,
  * losing the later sessions (on device the speaker then claimed it had no
- * access to the workout the app itself had prepared). Reflection-based,
- * like the activity digest; null when the result has neither plan nor
- * prescription (the JSON path in the engine stays).
+ * access to the workout the app itself had prepared). Sessions are also
+ * tagged relative to the snapshot date (passado/hoje/futuro) and the first
+ * session from today on is repeated on its own line: on device the speaker
+ * picked the Monday (past) line as the "next workout" when asked on Friday.
+ * Reflection-based, like the activity digest; null when the result has
+ * neither plan nor prescription (the JSON path in the engine stays).
  */
 internal object PlanDigest {
 
-    fun block(tool: String, count: Int, truncated: Boolean, data: Any?): String? {
+    fun block(tool: String, count: Int, truncated: Boolean, data: Any?, snapshotDate: String): String? {
         if (tool != "get_plan") return null
         val plan = data?.let { fieldValue(it, "plan") }
         val prescription = data?.let { fieldValue(it, "prescription") }
@@ -29,15 +34,42 @@ internal object PlanDigest {
             }
         }.sortedBy { fieldString(it, "date") ?: "" }
         val truncNote = if (truncated) ", há mais itens — refine a consulta ou use o cursor" else ""
+        val today = runCatching { LocalDate.parse(snapshotDate) }.getOrNull()
         return buildString {
             append("[ferramenta get_plan — plano semanal e prescrição, $count no total$truncNote]")
             append("\nsemana $weekStart | $weeklyMinutes min previstos")
-            sessions.forEach { session -> append("\n- ${sessionLine(session)}") }
+            if (today != null) {
+                append("\na partir de hoje ($today): ${nextSessionLine(sessions, today)}")
+            }
+            sessions.forEach { session -> append("\n- ${sessionLine(session, today)}") }
             prescription?.let { append("\nprescrição ${prescriptionLine(it)}") }
         }
     }
 
-    private fun sessionLine(session: Any): String {
+    /** First session dated today or later (sessions sorted ascending), engine-computed. */
+    private fun nextSessionLine(sessions: List<Any>, today: LocalDate): String {
+        val next = sessions.firstOrNull { session ->
+            val date = sessionDate(session)
+            date != null && !date.isBefore(today)
+        }
+        return next?.let { sessionLine(it, today) } ?: "nenhuma sessão restante nesta semana"
+    }
+
+    private fun sessionDate(session: Any): LocalDate? {
+        val raw = fieldString(session, "date") ?: return null
+        return runCatching { LocalDate.parse(raw) }.getOrNull()
+    }
+
+    private fun relativeMarker(date: LocalDate?, today: LocalDate?): String {
+        if (date == null || today == null) return ""
+        return when {
+            date.isBefore(today) -> " | passado"
+            date.isAfter(today) -> " | futuro"
+            else -> " | hoje"
+        }
+    }
+
+    private fun sessionLine(session: Any, today: LocalDate?): String {
         val date = fieldString(session, "date") ?: "?"
         val type = fieldString(session, "type") ?: "?"
         val title = fieldString(session, "title") ?: "?"
@@ -51,9 +83,10 @@ internal object PlanDigest {
         val cooldown = nestedString(structure, "cooldownMin") ?: "—"
         val total = nestedString(structure, "totalMin") ?: "—"
         val status = fieldString(session, "status") ?: "—"
+        val marker = relativeMarker(sessionDate(session), today)
         val id = fieldString(session, "id") ?: "?"
         return "$date | $type | $title | $duration min | pace lento $pace s/km | $distance km | RPE $rpe | " +
-            "estrutura $warmup+$cooldown/$total min | $status | id $id"
+            "estrutura $warmup+$cooldown/$total min | $status$marker | id $id"
     }
 
     private fun prescriptionLine(prescription: Any): String {

@@ -793,6 +793,40 @@ class CoachLivreEngineTest {
         assertThat(speakerPrompt).contains("pace lento 370 s/km")
         assertThat(speakerPrompt).contains("prescrição 2026-12-25")
         assertThat(speakerPrompt).doesNotContain("\"sessions\":[")
+        assertThat(speakerPrompt).contains("passado | id plan-mon")
+        assertThat(speakerPrompt).contains("futuro | id plan-sat")
+        assertThat(speakerPrompt).contains("a partir de hoje (2026-12-23): 2026-12-26 | LONG | Longão de sábado")
+        Unit
+    }
+
+    @Test
+    fun `plan digest reports no remaining session when every session is in the past`() = runBlocking {
+        val backend = FakeBackend()
+        val gateway = FakeGateway()
+        gateway.planResult = PlanResultDto(
+            plan = WeeklyPlanDto(
+                weekStart = "2026-12-21",
+                weeklyMinutes = 60,
+                sessions = listOf(
+                    PlannedSessionDto(
+                        id = "plan-mon",
+                        date = "2026-12-21",
+                        type = "EASY",
+                        title = "Corrida leve",
+                        durationMin = 30,
+                        status = "DONE",
+                    ),
+                ),
+            ),
+        )
+        backend.plannerResponses += """{"calls":[{"tool":"get_plan","arguments":{"weekStart":"2026-12-21"}}]}"""
+        backend.speakerChunks = listOf("Não há sessões restantes nesta semana.")
+        val engine = CoachLivreEngine(backend, gateway, nowMillis = { 0L })
+
+        engine.answer(request("Qual é o meu próximo treino?")).toList()
+
+        val speakerPrompt = backend.sessions[1].streamPrompts.single()
+        assertThat(speakerPrompt).contains("a partir de hoje (2026-12-23): nenhuma sessão restante nesta semana")
         Unit
     }
 
