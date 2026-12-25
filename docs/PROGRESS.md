@@ -1,6 +1,10 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 25/12/2026 (CL-09 encerrado com aceite medido do usuário 0 sobre r35–r39: pace formatado no digest unit-verificado, reverificação on-device inconclusiva por wedge de init do delegate em 2 tentativas; limitações residuais nomeadas abaixo; soak D-05/D-13 sem marco inicial, independente; nada commitado)
+**Atualizado:** 25/12/2026 (soak D-05/D-13: **marco inicial declarado em 25/12/2026** — build `40205ba2` como caminho único no aparelho do usuário 0; contagem aberta (14 dias corridos até 08/01/2027, ≥10 dias distintos, ≥20 `Done`, 0 fallback); proxy/token intactos até cumprir + aceite final + decisão sobre `infra/coach-proxy`)
+
+## Sessão 2026-12-25 — Soak D-05/D-13: marco inicial declarado
+
+**Marco inicial do soak declarado em 25/12/2026** (critério do ADR 0097 §2.2/D-05/D-13, registrado na sessão de 23/12/2026): a build pós-CL-08 commitada `40205ba2` foi instalada como caminho único no aparelho de uso diário do usuário 0 (S24U) e a abertura foi verificada no aparelho logo após a instalação, sem crash. A partir desta data contam-se, em uso real: (ii) ≥14 dias corridos (cumprimento mínimo em 08/01/2027, desde que os demais itens fechem junto), (iii) ≥10 dias-calendário distintos (fuso do perfil) com ≥1 pergunta real enviada ao Coach Livre por dia — eval/spike/debug e o CL-09 não contam —, (iv) ≥20 respostas `Done` persistidas e (v) 0 fallback legado (sem downgrade de APK pré-CL-08, sem reativar `CoachApi`/proxy no caminho do Coach; cards determinísticos sem modelo e erro/cancelamento/retry do Livre não são fallback). Cumpridos (ii)–(v), a remoção de proxy/token/URL do APK ainda exige o aceite explícito final do usuário 0 com consolidado agregado neste arquivo (data do marco, dias distintos, total de `Done`, fallbacks = 0; sem texto de conversa nem dado de saúde, sem telemetria) **e** decisão operacional separada sobre `infra/coach-proxy` (D-05). Proxy/token/DTOs/contrato v4 seguem intactos e compilando de propósito até lá.
 
 ## Sessão 2026-12-25 — CL-09 (pace formatado no digest + encerramento com aceite medido)
 
