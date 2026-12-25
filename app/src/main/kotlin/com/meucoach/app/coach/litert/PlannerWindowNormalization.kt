@@ -119,6 +119,18 @@ internal object PlannerWindowNormalization {
         return LAST_RUN_PHRASES.any { lowered.contains(it) }
     }
 
+    /**
+     * Plan-intent wording ("treino de sábado", "próximo treino", "meu
+     * plano"): the engine guarantees one get_plan consult for these even
+     * when the planner skipped it (on device the planner variably flailed
+     * into knowledge/search instead, and the speaker then claimed it had
+     * no access to the workout the app itself prepared).
+     */
+    fun asksForPlan(question: String): Boolean {
+        val lowered = question.lowercase()
+        return PLAN_PHRASES.any { lowered.contains(it) }
+    }
+
     private fun widenFrom(from: String?, quotedMin: String): String? =
         if (from == null || from <= quotedMin) from else quotedMin
 
@@ -189,6 +201,28 @@ internal object PlannerWindowNormalization {
         "última sessao",
         "ultima sessao",
         "mais recente",
+    )
+
+    /** Plan-intent phrases (accented and unaccented spellings), day-specific first. */
+    private val PLAN_PHRASES = listOf(
+        "treino de hoje",
+        "treino de amanhã",
+        "treino de amanha",
+        "treino de sábado",
+        "treino de sabado",
+        "treino de domingo",
+        "treino de segunda",
+        "treino de terça",
+        "treino de terca",
+        "treino de quarta",
+        "treino de quinta",
+        "treino de sexta",
+        "próximo treino",
+        "proximo treino",
+        "meu plano",
+        "minha semana",
+        "plano da semana",
+        "como aplicar",
     )
 
     /** Numeric quoted dates: "20/12", "20/12/2026" (a 2-digit year is tolerated). */

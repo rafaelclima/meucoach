@@ -1,0 +1,83 @@
+package com.meucoach.app.coach.litert
+
+/**
+ * Digest-only rendering for get_plan results: one labeled line per planned
+ * session (chronological) plus the selected prescription, instead of the
+ * raw weekly-plan JSON that overflowed the facts cap and was head-trimmed,
+ * losing the later sessions (on device the speaker then claimed it had no
+ * access to the workout the app itself had prepared). Reflection-based,
+ * like the activity digest; null when the result has neither plan nor
+ * prescription (the JSON path in the engine stays).
+ */
+internal object PlanDigest {
+
+    fun block(tool: String, count: Int, truncated: Boolean, data: Any?): String? {
+        if (tool != "get_plan") return null
+        val plan = data?.let { fieldValue(it, "plan") }
+        val prescription = data?.let { fieldValue(it, "prescription") }
+        if (plan == null && prescription == null) return null
+        val weekStart = nestedString(plan, "weekStart") ?: "?"
+        val weeklyMinutes = nestedString(plan, "weeklyMinutes") ?: "—"
+        val sessionsRaw = plan?.let { fieldValue(it, "sessions") }
+        val sessions = when (sessionsRaw) {
+            is Iterable<*> -> sessionsRaw.filterNotNull()
+
+            else -> if (sessionsRaw?.javaClass?.isArray == true) {
+                (sessionsRaw as Array<*>).filterNotNull()
+            } else {
+                emptyList()
+            }
+        }.sortedBy { fieldString(it, "date") ?: "" }
+        val truncNote = if (truncated) ", há mais itens — refine a consulta ou use o cursor" else ""
+        return buildString {
+            append("[ferramenta get_plan — plano semanal e prescrição, $count no total$truncNote]")
+            append("\nsemana $weekStart | $weeklyMinutes min previstos")
+            sessions.forEach { session -> append("\n- ${sessionLine(session)}") }
+            prescription?.let { append("\nprescrição ${prescriptionLine(it)}") }
+        }
+    }
+
+    private fun sessionLine(session: Any): String {
+        val date = fieldString(session, "date") ?: "?"
+        val type = fieldString(session, "type") ?: "?"
+        val title = fieldString(session, "title") ?: "?"
+        val duration = fieldString(session, "durationMin") ?: "—"
+        val targets = fieldValue(session, "targets")
+        val pace = nestedString(targets, "paceSlowSecPerKm") ?: "—"
+        val distance = nestedString(targets, "distanceKm") ?: "—"
+        val rpe = nestedString(targets, "rpe") ?: "—"
+        val structure = fieldValue(session, "structure")
+        val warmup = nestedString(structure, "warmupMin") ?: "—"
+        val cooldown = nestedString(structure, "cooldownMin") ?: "—"
+        val total = nestedString(structure, "totalMin") ?: "—"
+        val status = fieldString(session, "status") ?: "—"
+        val id = fieldString(session, "id") ?: "?"
+        return "$date | $type | $title | $duration min | pace lento $pace s/km | $distance km | RPE $rpe | " +
+            "estrutura $warmup+$cooldown/$total min | $status | id $id"
+    }
+
+    private fun prescriptionLine(prescription: Any): String {
+        val date = fieldString(prescription, "date") ?: "?"
+        val type = fieldString(prescription, "prescribedType") ?: "?"
+        val title = fieldString(prescription, "title") ?: "?"
+        val duration = fieldString(prescription, "prescribedDurationMin") ?: "—"
+        val targets = fieldValue(prescription, "targets")
+        val pace = nestedString(targets, "paceSlowSecPerKm") ?: "—"
+        val distance = nestedString(targets, "distanceKm") ?: "—"
+        val rpe = nestedString(targets, "rpe") ?: "—"
+        val sessionId = fieldString(prescription, "plannedSessionId") ?: "—"
+        val confidence = fieldString(prescription, "confidence") ?: "—"
+        return "$date: $type \"$title\" $duration min | pace lento $pace s/km | $distance km | RPE $rpe | " +
+            "sessão $sessionId | confiança $confidence"
+    }
+
+    private fun nestedString(target: Any?, name: String): String? = target?.let { fieldString(it, name) }
+
+    private fun fieldString(target: Any, name: String): String? = fieldValue(target, name)?.toString()
+
+    private fun fieldValue(target: Any, name: String): Any? = runCatching {
+        val field = target.javaClass.getDeclaredField(name)
+        field.isAccessible = true
+        field.get(target)
+    }.getOrNull()
+}

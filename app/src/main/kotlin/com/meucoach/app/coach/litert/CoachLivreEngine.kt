@@ -22,6 +22,7 @@ import com.meucoach.core.domain.coach.chat.PlannedContext
 import com.meucoach.core.domain.coach.gateway.CoachDataGateway
 import com.meucoach.core.domain.coach.gateway.GatewayMeta
 import com.meucoach.core.domain.coach.gateway.GatewayResult
+import com.meucoach.core.domain.coach.gateway.PlanQuery
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -149,8 +150,13 @@ class CoachLivreEngine(
         try {
             val outcome = runPlannerRounds(run)
             when (outcome) {
-                is RoundOutcome.Speak -> speak(run)
+                is RoundOutcome.Speak -> {
+                    ensurePlanConsulted(run)
+                    speak(run)
+                }
+
                 RoundOutcome.Cancelled -> emit(CoachLivreEvent.Cancelled)
+
                 RoundOutcome.TimedOut -> emit(CoachLivreEvent.Error(CoachLivreErrorKind.TIMEOUT))
             }
         } catch (error: CoachLivreModelUnavailableException) {
@@ -335,6 +341,29 @@ class CoachLivreEngine(
                 "latencyMs=${nowMillis() - started}",
         )
         return 1
+    }
+
+    /**
+     * Deterministic plan guarantee: a plan-intent question whose planner
+     * rounds never consulted get_plan still gets one consult before
+     * speaking (week anchored on the snapshot Monday, same derivation as
+     * the snapshot render). Skipped when the planner already asked, the
+     * question is not plan-intent, the run was cancelled, or the snapshot
+     * date cannot anchor a week. This deliberately sits outside the round
+     * caps: exactly one read-only call, only when the plan is missing.
+     */
+    private suspend fun FlowCollector<CoachLivreEvent>.ensurePlanConsulted(run: AnswerRun) {
+        if (cancelRequested) return
+        if (run.trace.any { it.tool == "get_plan" }) return
+        if (!PlannerWindowNormalization.asksForPlan(run.request.question)) return
+        val monday = mondayOf(run.request.snapshot.date) ?: return
+        executeCall(run, CoachToolCall.GetPlan(PlanQuery(weekStart = monday)))
+    }
+
+    private fun mondayOf(snapshotDate: String): String? {
+        val parsed = runCatching { java.time.LocalDate.parse(snapshotDate) }.getOrNull() ?: return null
+        val monday = parsed.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
+        return monday.toString()
     }
 
     private suspend fun FlowCollector<CoachLivreEvent>.speak(run: AnswerRun) {
@@ -598,6 +627,17 @@ class CoachLivreEngine(
         // selecting the second JSON item as "the last one" despite ordering
         // notes and recency markers, so the competing raw list is gone.
         digestListBlock(tool, meta, result.data)?.let { digest ->
+            return buildString {
+                append(digest)
+                append("\n")
+                append(pageMarker)
+            }.trimEnd()
+        }
+        // Plan results also render as digest lines: as raw JSON the weekly
+        // plan overflowed the facts cap and was head-trimmed, losing the
+        // later sessions (on device the speaker then claimed it had no
+        // access to the workout the app itself had prepared).
+        PlanDigest.block(tool, meta.count, meta.truncated, result.data)?.let { digest ->
             return buildString {
                 append(digest)
                 append("\n")

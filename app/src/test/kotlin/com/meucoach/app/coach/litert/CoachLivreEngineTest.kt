@@ -28,6 +28,8 @@ import com.meucoach.core.domain.coach.gateway.KnowledgeDto
 import com.meucoach.core.domain.coach.gateway.KnowledgeQuery
 import com.meucoach.core.domain.coach.gateway.PlanQuery
 import com.meucoach.core.domain.coach.gateway.PlanResultDto
+import com.meucoach.core.domain.coach.gateway.PlannedSessionDto
+import com.meucoach.core.domain.coach.gateway.PrescriptionDto
 import com.meucoach.core.domain.coach.gateway.ProfileDto
 import com.meucoach.core.domain.coach.gateway.ProfileQuery
 import com.meucoach.core.domain.coach.gateway.ProgressDto
@@ -35,12 +37,15 @@ import com.meucoach.core.domain.coach.gateway.ProgressQuery
 import com.meucoach.core.domain.coach.gateway.RaceDto
 import com.meucoach.core.domain.coach.gateway.RacesQuery
 import com.meucoach.core.domain.coach.gateway.SearchActivitiesQuery
+import com.meucoach.core.domain.coach.gateway.StructureDto
+import com.meucoach.core.domain.coach.gateway.TargetsDto
 import com.meucoach.core.domain.coach.gateway.TrainingHistoryDto
 import com.meucoach.core.domain.coach.gateway.TrainingHistoryQuery
 import com.meucoach.core.domain.coach.gateway.TrainingStateDto
 import com.meucoach.core.domain.coach.gateway.TrainingStateQuery
 import com.meucoach.core.domain.coach.gateway.WeatherDto
 import com.meucoach.core.domain.coach.gateway.WeatherQuery
+import com.meucoach.core.domain.coach.gateway.WeeklyPlanDto
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
@@ -736,6 +741,125 @@ class CoachLivreEngineTest {
     }
 
     @Test
+    fun `plan facts render as digest lines with every session reachable`() = runBlocking {
+        val backend = FakeBackend()
+        val gateway = FakeGateway()
+        gateway.planResult = PlanResultDto(
+            plan = WeeklyPlanDto(
+                weekStart = "2026-12-21",
+                weeklyMinutes = 150,
+                sessions = listOf(
+                    PlannedSessionDto(
+                        id = "plan-mon",
+                        date = "2026-12-21",
+                        type = "EASY",
+                        title = "Corrida leve",
+                        durationMin = 30,
+                        targets = TargetsDto(paceSlowSecPerKm = 360, distanceKm = 5.0, rpe = 4),
+                        status = "PLANNED",
+                        structure = StructureDto(warmupMin = 5, cooldownMin = 5, totalMin = 30),
+                    ),
+                    PlannedSessionDto(
+                        id = "plan-sat",
+                        date = "2026-12-26",
+                        type = "LONG",
+                        title = "Longão de sábado",
+                        durationMin = 50,
+                        targets = TargetsDto(paceSlowSecPerKm = 370, distanceKm = 8.0, rpe = 5),
+                        status = "PLANNED",
+                        structure = StructureDto(warmupMin = 5, cooldownMin = 5, totalMin = 50),
+                    ),
+                ),
+            ),
+            prescription = PrescriptionDto(
+                date = "2026-12-25",
+                prescribedType = "EASY",
+                title = "Corrida leve",
+                prescribedDurationMin = 30,
+                plannedSessionId = "plan-mon",
+                targets = TargetsDto(paceSlowSecPerKm = 360, distanceKm = 5.0, rpe = 4),
+                confidence = "HIGH",
+            ),
+        )
+        backend.plannerResponses += """{"calls":[{"tool":"get_plan","arguments":{"weekStart":"2026-12-21"}}]}"""
+        backend.speakerChunks = listOf("Seu sábado tem longão.")
+        val engine = CoachLivreEngine(backend, gateway, nowMillis = { 0L })
+
+        engine.answer(request("Como faço o treino de sábado na esteira?")).toList()
+
+        val speakerPrompt = backend.sessions[1].streamPrompts.single()
+        assertThat(speakerPrompt).contains("2026-12-26")
+        assertThat(speakerPrompt).contains("Longão de sábado")
+        assertThat(speakerPrompt).contains("pace lento 370 s/km")
+        assertThat(speakerPrompt).contains("prescrição 2026-12-25")
+        assertThat(speakerPrompt).doesNotContain("\"sessions\":[")
+        Unit
+    }
+
+    @Test
+    fun `plan-intent question forces a plan consult when the planner skips it`() = runBlocking {
+        val backend = FakeBackend()
+        val gateway = FakeGateway()
+        gateway.planResult = PlanResultDto(
+            plan = WeeklyPlanDto(
+                weekStart = "2026-12-21",
+                weeklyMinutes = 150,
+                sessions = listOf(
+                    PlannedSessionDto(
+                        id = "plan-sat",
+                        date = "2026-12-26",
+                        type = "LONG",
+                        title = "Longão de sábado",
+                        durationMin = 50,
+                        targets = TargetsDto(paceSlowSecPerKm = 370, distanceKm = 8.0, rpe = 5),
+                        status = "PLANNED",
+                        structure = StructureDto(warmupMin = 5, cooldownMin = 5, totalMin = 50),
+                    ),
+                ),
+            ),
+        )
+        backend.plannerResponses += """{"calls":[]}"""
+        backend.speakerChunks = listOf("O treino de sábado é o longão.")
+        val engine = CoachLivreEngine(backend, gateway, nowMillis = { 0L })
+
+        engine.answer(request("Como faço o treino de sábado na esteira?")).toList()
+
+        assertThat(gateway.executed).contains("get_plan")
+        val speakerPrompt = backend.sessions[1].streamPrompts.single()
+        assertThat(speakerPrompt).contains("2026-12-26")
+        assertThat(speakerPrompt).contains("Longão de sábado")
+        Unit
+    }
+
+    @Test
+    fun `non-plan question does not force a plan consult`() = runBlocking {
+        val backend = FakeBackend()
+        val gateway = FakeGateway()
+        backend.plannerResponses += """{"calls":[]}"""
+        backend.speakerChunks = listOf("Taper é a redução antes da prova.")
+        val engine = CoachLivreEngine(backend, gateway, nowMillis = { 0L })
+
+        engine.answer(request("O que é taper?")).toList()
+
+        assertThat(gateway.executed).doesNotContain("get_plan")
+        Unit
+    }
+
+    @Test
+    fun `plan consult is not duplicated when the planner already asked`() = runBlocking {
+        val backend = FakeBackend()
+        val gateway = FakeGateway()
+        backend.plannerResponses += """{"calls":[{"tool":"get_plan","arguments":{"weekStart":"2026-12-21"}}]}"""
+        backend.speakerChunks = listOf("Olhei seu plano.")
+        val engine = CoachLivreEngine(backend, gateway, nowMillis = { 0L })
+
+        engine.answer(request("Como faço o treino de sábado na esteira?")).toList()
+
+        assertThat(gateway.executed.count { it == "get_plan" }).isEqualTo(1)
+        Unit
+    }
+
+    @Test
     fun `missing model becomes typed error without gateway calls`() = runBlocking {
         val backend = FakeBackend()
         backend.unavailable = true
@@ -960,8 +1084,12 @@ class CoachLivreEngineTest {
         override suspend fun getTrainingState(query: TrainingStateQuery): GatewayResult<TrainingStateDto?> =
             result("get_training_state", null, GatewayMeta(count = 0, available = false))
 
-        override suspend fun getPlan(query: PlanQuery): GatewayResult<PlanResultDto> =
-            result("get_plan", PlanResultDto(), GatewayMeta(count = 0))
+        var planResult: PlanResultDto = PlanResultDto()
+
+        override suspend fun getPlan(query: PlanQuery): GatewayResult<PlanResultDto> {
+            val empty = planResult.plan == null && planResult.prescription == null
+            return result("get_plan", planResult, GatewayMeta(count = if (empty) 0 else 1))
+        }
 
         override suspend fun getTrainingHistory(query: TrainingHistoryQuery): GatewayResult<TrainingHistoryDto> {
             lastHistoryQuery = query
