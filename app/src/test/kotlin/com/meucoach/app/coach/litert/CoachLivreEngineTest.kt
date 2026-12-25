@@ -502,6 +502,240 @@ class CoachLivreEngineTest {
     }
 
     @Test
+    fun `single-day search window is widened to cover both dates quoted in the question`() = runBlocking {
+        val backend = FakeBackend()
+        val gateway = FakeGateway()
+        backend.plannerResponses +=
+            """{"calls":[{"tool":"search_activities","arguments":{"from":"2026-12-20","to":"2026-12-20","sport":"RUNNING","limit":10}}]}"""
+        backend.speakerChunks = listOf("Comparei as duas corridas.")
+        val engine = CoachLivreEngine(backend, gateway, nowMillis = { 0L })
+
+        engine.answer(request("Minha corrida de 20/12 foi mais rápida que a de 18/12?")).toList()
+
+        assertThat(gateway.lastSearchQuery?.from).isEqualTo("2026-12-18")
+        assertThat(gateway.lastSearchQuery?.to).isEqualTo("2026-12-20")
+        Unit
+    }
+
+    @Test
+    fun `search window already covering quoted dates is left untouched`() = runBlocking {
+        val backend = FakeBackend()
+        val gateway = FakeGateway()
+        backend.plannerResponses +=
+            """{"calls":[{"tool":"search_activities","arguments":{"from":"2026-12-01","to":"2026-12-31","limit":10}}]}"""
+        backend.speakerChunks = listOf("Comparei as duas corridas.")
+        val engine = CoachLivreEngine(backend, gateway, nowMillis = { 0L })
+
+        engine.answer(request("Minha corrida de 20/12 foi mais rápida que a de 18/12?")).toList()
+
+        assertThat(gateway.lastSearchQuery?.from).isEqualTo("2026-12-01")
+        assertThat(gateway.lastSearchQuery?.to).isEqualTo("2026-12-31")
+        Unit
+    }
+
+    @Test
+    fun `planner window is kept when the question quotes no dates and asks no last run`() = runBlocking {
+        val backend = FakeBackend()
+        val gateway = FakeGateway()
+        backend.plannerResponses +=
+            """{"calls":[{"tool":"search_activities","arguments":{"from":"2026-12-20","to":"2026-12-20","limit":5}}]}"""
+        backend.speakerChunks = listOf("Achei suas corridas.")
+        val engine = CoachLivreEngine(backend, gateway, nowMillis = { 0L })
+
+        engine.answer(request("Quais corridas estão registradas esta semana?")).toList()
+
+        assertThat(gateway.lastSearchQuery?.from).isEqualTo("2026-12-20")
+        assertThat(gateway.lastSearchQuery?.to).isEqualTo("2026-12-20")
+        Unit
+    }
+
+    @Test
+    fun `textual quoted dates widen the search window`() = runBlocking {
+        val backend = FakeBackend()
+        val gateway = FakeGateway()
+        backend.plannerResponses +=
+            """{"calls":[{"tool":"search_activities","arguments":{"from":"2026-12-20","to":"2026-12-20","limit":10}}]}"""
+        backend.speakerChunks = listOf("Comparei as duas corridas.")
+        val engine = CoachLivreEngine(backend, gateway, nowMillis = { 0L })
+
+        val question = "Minha corrida de 20 de dezembro foi mais rápida que a de 18 de dezembro?"
+        engine.answer(request(question)).toList()
+
+        assertThat(gateway.lastSearchQuery?.from).isEqualTo("2026-12-18")
+        assertThat(gateway.lastSearchQuery?.to).isEqualTo("2026-12-20")
+        Unit
+    }
+
+    @Test
+    fun `training history window is widened to cover quoted dates`() = runBlocking {
+        val backend = FakeBackend()
+        val gateway = FakeGateway()
+        backend.plannerResponses +=
+            """{"calls":[{"tool":"get_training_history","arguments":{"from":"2026-12-20","to":"2026-12-20","limit":10}}]}"""
+        backend.speakerChunks = listOf("Comparei as duas corridas.")
+        val engine = CoachLivreEngine(backend, gateway, nowMillis = { 0L })
+
+        engine.answer(request("Minha corrida de 20/12 foi mais rápida que a de 18/12?")).toList()
+
+        assertThat(gateway.lastHistoryQuery?.from).isEqualTo("2026-12-18")
+        assertThat(gateway.lastHistoryQuery?.to).isEqualTo("2026-12-20")
+        Unit
+    }
+
+    @Test
+    fun `bounded window is dropped for last-run questions without quoted dates`() = runBlocking {
+        val backend = FakeBackend()
+        val gateway = FakeGateway()
+        backend.plannerResponses +=
+            """{"calls":[{"tool":"search_activities","arguments":{"from":"2026-12-21","to":"2026-12-23","limit":5}}]}"""
+        backend.speakerChunks = listOf("Achei sua última corrida.")
+        val engine = CoachLivreEngine(backend, gateway, nowMillis = { 0L })
+
+        engine.answer(request("Como foi meu pace por km na última corrida?")).toList()
+
+        assertThat(gateway.lastSearchQuery?.from).isNull()
+        assertThat(gateway.lastSearchQuery?.to).isNull()
+        Unit
+    }
+
+    @Test
+    fun `bounded window is kept for yesterday questions without last-run wording`() = runBlocking {
+        val backend = FakeBackend()
+        val gateway = FakeGateway()
+        backend.plannerResponses +=
+            """{"calls":[{"tool":"search_activities","arguments":{"from":"2026-12-22","to":"2026-12-22","limit":5}}]}"""
+        backend.speakerChunks = listOf("Busquei a corrida de ontem.")
+        val engine = CoachLivreEngine(backend, gateway, nowMillis = { 0L })
+
+        engine.answer(request("Qual foi o pace da minha corrida de ontem?")).toList()
+
+        assertThat(gateway.lastSearchQuery?.from).isEqualTo("2026-12-22")
+        assertThat(gateway.lastSearchQuery?.to).isEqualTo("2026-12-22")
+        Unit
+    }
+
+    @Test
+    fun `quoted dates take precedence over last-run unbounding`() = runBlocking {
+        val backend = FakeBackend()
+        val gateway = FakeGateway()
+        backend.plannerResponses +=
+            """{"calls":[{"tool":"search_activities","arguments":{"from":"2026-12-21","to":"2026-12-23","limit":5}}]}"""
+        backend.speakerChunks = listOf("Achei a corrida do dia 20.")
+        val engine = CoachLivreEngine(backend, gateway, nowMillis = { 0L })
+
+        engine.answer(request("Qual foi minha última corrida em 20/12?")).toList()
+
+        assertThat(gateway.lastSearchQuery?.from).isEqualTo("2026-12-20")
+        assertThat(gateway.lastSearchQuery?.to).isEqualTo("2026-12-23")
+        Unit
+    }
+
+    @Test
+    fun `bounded history window is dropped for last-run questions`() = runBlocking {
+        val backend = FakeBackend()
+        val gateway = FakeGateway()
+        backend.plannerResponses +=
+            """{"calls":[{"tool":"get_training_history","arguments":{"from":"2026-12-22","to":"2026-12-23","limit":5}}]}"""
+        backend.speakerChunks = listOf("Achei seu histórico.")
+        val engine = CoachLivreEngine(backend, gateway, nowMillis = { 0L })
+
+        engine.answer(request("Qual foi minha última corrida?")).toList()
+
+        assertThat(gateway.lastHistoryQuery?.from).isNull()
+        assertThat(gateway.lastHistoryQuery?.to).isNull()
+        Unit
+    }
+
+    @Test
+    fun `multi-date comparison floors the search limit`() = runBlocking {
+        val backend = FakeBackend()
+        val gateway = FakeGateway()
+        backend.plannerResponses +=
+            """{"calls":[{"tool":"search_activities","arguments":{"from":"2026-12-18","to":"2026-12-20","limit":1}}]}"""
+        backend.speakerChunks = listOf("Comparei as duas corridas.")
+        val engine = CoachLivreEngine(backend, gateway, nowMillis = { 0L })
+
+        engine.answer(request("Qual corrida durou mais: a de 20/12 ou a de 18/12?")).toList()
+
+        assertThat(gateway.lastSearchQuery?.from).isEqualTo("2026-12-18")
+        assertThat(gateway.lastSearchQuery?.to).isEqualTo("2026-12-20")
+        assertThat(gateway.lastSearchQuery?.limit).isEqualTo(4)
+        Unit
+    }
+
+    @Test
+    fun `single-date question keeps the planner limit`() = runBlocking {
+        val backend = FakeBackend()
+        val gateway = FakeGateway()
+        backend.plannerResponses +=
+            """{"calls":[{"tool":"search_activities","arguments":{"from":"2026-12-20","to":"2026-12-20","limit":1}}]}"""
+        backend.speakerChunks = listOf("Achei a corrida do dia 20.")
+        val engine = CoachLivreEngine(backend, gateway, nowMillis = { 0L })
+
+        engine.answer(request("Como foi meu pace na corrida de 20/12?")).toList()
+
+        assertThat(gateway.lastSearchQuery?.limit).isEqualTo(1)
+        Unit
+    }
+
+    @Test
+    fun `search digest carries max heart rate`() = runBlocking {
+        val backend = FakeBackend()
+        val gateway = FakeGateway()
+        gateway.activities = listOf(
+            ActivitySummaryDto(
+                id = "act-1",
+                date = "2026-12-20",
+                timezone = "America/Sao_Paulo",
+                sport = "RUNNING",
+                modality = "TREADMILL",
+                sourceKind = "FILE",
+                durationSec = 1500,
+                distanceM = 5000.0,
+                averageHeartRate = 145,
+                maxHeartRate = 158,
+            ),
+        )
+        backend.plannerResponses += """{"calls":[{"tool":"search_activities","arguments":{"limit":5}}]}"""
+        backend.speakerChunks = listOf("Sua FC máxima foi registrada.")
+        val engine = CoachLivreEngine(backend, gateway, nowMillis = { 0L })
+
+        engine.answer(request()).toList()
+
+        val speakerPrompt = backend.sessions[1].streamPrompts.single()
+        assertThat(speakerPrompt).contains("FC máx 158 bpm")
+        Unit
+    }
+
+    @Test
+    fun `search digest carries pace formatted as clock time`() = runBlocking {
+        val backend = FakeBackend()
+        val gateway = FakeGateway()
+        gateway.activities = listOf(
+            ActivitySummaryDto(
+                id = "act-1",
+                date = "2026-12-20",
+                timezone = "America/Sao_Paulo",
+                sport = "RUNNING",
+                modality = "TREADMILL",
+                sourceKind = "FILE",
+                durationSec = 1500,
+                distanceM = 5000.0,
+                averagePaceSecPerKm = 300,
+            ),
+        )
+        backend.plannerResponses += """{"calls":[{"tool":"search_activities","arguments":{"limit":5}}]}"""
+        backend.speakerChunks = listOf("Seu pace foi registrado.")
+        val engine = CoachLivreEngine(backend, gateway, nowMillis = { 0L })
+
+        engine.answer(request()).toList()
+
+        val speakerPrompt = backend.sessions[1].streamPrompts.single()
+        assertThat(speakerPrompt).contains("pace 300 s/km (5:00/km)")
+        Unit
+    }
+
+    @Test
     fun `missing model becomes typed error without gateway calls`() = runBlocking {
         val backend = FakeBackend()
         backend.unavailable = true
@@ -694,6 +928,7 @@ class CoachLivreEngineTest {
         val executed = mutableListOf<String>()
         var activities: List<ActivitySummaryDto> = emptyList()
         var lastSearchQuery: SearchActivitiesQuery? = null
+        var lastHistoryQuery: TrainingHistoryQuery? = null
         var searchQueue: MutableList<List<ActivitySummaryDto>> = mutableListOf()
         var healthItems: List<DailyHealthDto> = emptyList()
         var healthMeta = GatewayMeta(count = 0)
@@ -728,8 +963,10 @@ class CoachLivreEngineTest {
         override suspend fun getPlan(query: PlanQuery): GatewayResult<PlanResultDto> =
             result("get_plan", PlanResultDto(), GatewayMeta(count = 0))
 
-        override suspend fun getTrainingHistory(query: TrainingHistoryQuery): GatewayResult<TrainingHistoryDto> =
-            result("get_training_history", TrainingHistoryDto(), GatewayMeta(count = 0))
+        override suspend fun getTrainingHistory(query: TrainingHistoryQuery): GatewayResult<TrainingHistoryDto> {
+            lastHistoryQuery = query
+            return result("get_training_history", TrainingHistoryDto(), GatewayMeta(count = 0))
+        }
 
         override suspend fun getRaces(query: RacesQuery): GatewayResult<List<RaceDto>> =
             result("get_races", emptyList(), GatewayMeta(count = 0))

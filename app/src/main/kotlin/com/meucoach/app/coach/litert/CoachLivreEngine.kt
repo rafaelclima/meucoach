@@ -301,7 +301,11 @@ class CoachLivreEngine(
     }
 
     private suspend fun FlowCollector<CoachLivreEvent>.executeCall(run: AnswerRun, call: CoachToolCall): Int {
-        val call = stripUnaskedModality(run, call)
+        val call = PlannerWindowNormalization.normalize(
+            stripUnaskedModality(run, call),
+            run.request.question,
+            run.request.snapshot.date,
+        )
         emit(CoachLivreEvent.ToolStarted(call.tool))
         val started = nowMillis()
         val result = try {
@@ -670,11 +674,26 @@ class CoachLivreEngine(
             val activityId = fieldString(item, "activityId") ?: "—"
             "$date | $modality | $distance m | ${duration}s | activityId $activityId"
         } else {
-            val pace = fieldString(item, "averagePaceSecPerKm") ?: "—"
+            val pace = paceText(item)
             val heartRate = fieldString(item, "averageHeartRate") ?: "—"
+            val maxHeartRate = fieldString(item, "maxHeartRate") ?: "—"
             val id = fieldString(item, "id") ?: "?"
-            "$date | $modality | $distance m | ${duration}s | pace $pace s/km | FC $heartRate bpm | id $id"
+            "$date | $modality | $distance m | ${duration}s | pace $pace | FC $heartRate bpm | " +
+                "FC máx $maxHeartRate bpm | id $id"
         }
+    }
+
+    /**
+     * Pace as raw s/km plus the clock form precomputed by the engine
+     * ("300 s/km (5:00/km)"): on device the speaker kept converting 300 s/km
+     * to a wrong "3 minutos por km" gloss (r32–r37); handing it the formatted
+     * value removes the arithmetic it kept getting wrong.
+     */
+    private fun paceText(item: Any): String {
+        val pace = fieldString(item, "averagePaceSecPerKm")?.toIntOrNull() ?: return "—"
+        val minutes = pace / 60
+        val seconds = (pace % 60).toString().padStart(2, '0')
+        return "$pace s/km ($minutes:$seconds/km)"
     }
 
     private fun fieldString(target: Any, name: String): String? = fieldValue(target, name)?.toString()
