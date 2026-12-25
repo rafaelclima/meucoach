@@ -102,7 +102,7 @@ class BottomBarScreenshotTest {
     }
 
     @Test
-    fun `bottom bar meets 72dp minimum before insets`() {
+    fun `bottom bar stays compact at 56dp before insets`() {
         compose.setContent {
             McTheme(darkTheme = true) {
                 McBottomBar(
@@ -113,9 +113,13 @@ class BottomBarScreenshotTest {
             }
         }
 
-        // Spec UX-HOJE-06: 72 dp de conteúdo + navigationBarsPadding (inset do sistema).
-        // No Robolectric o inset é 0, então o nó mede só o conteúdo.
-        compose.onNodeWithTag("bottom-bar").assertHeightIsAtLeast(72.dp)
+        // Revisão 25/12/2026: 56 dp de conteúdo + navigationBarsPadding (inset do
+        // sistema). No Robolectric o inset é 0, então o nó mede só o conteúdo.
+        // Acessibilidade plena (200% e TalkBack) fica como follow-up documentado.
+        compose.onNodeWithTag("bottom-bar").assertHeightIsAtLeast(56.dp)
+        val density = compose.density.density
+        val barHeightDp = compose.onNodeWithTag("bottom-bar").fetchSemanticsNode().size.height / density
+        assertThat(barHeightDp).isBetween(56f, 60f)
         destinations.forEach { destination ->
             compose.onNodeWithTag("bottom-bar-${destination.route}").assertHeightIsAtLeast(48.dp)
             compose.onNodeWithTag("bottom-bar-${destination.route}").assertWidthIsAtLeast(48.dp)
@@ -144,7 +148,7 @@ class BottomBarScreenshotTest {
         val density = compose.density.density
         assertThat(bar.left / density).isCloseTo(12f, within(1f))
         assertThat((root.right - bar.right) / density).isCloseTo(12f, within(1f))
-        assertThat((root.bottom - bar.bottom) / density).isCloseTo(12f, within(1f))
+        assertThat((root.bottom - bar.bottom) / density).isCloseTo(8f, within(1f))
     }
 
     @Test

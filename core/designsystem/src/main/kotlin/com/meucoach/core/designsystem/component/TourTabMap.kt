@@ -70,7 +70,7 @@ fun TourTabMap(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 72.dp)
+                    .heightIn(min = 56.dp)
                     .testTag("tour-tab-map")
                     .selectableGroup(),
                 horizontalArrangement = Arrangement.SpaceEvenly,
@@ -81,7 +81,7 @@ fun TourTabMap(
                     Column(
                         modifier = Modifier
                             .weight(1f)
-                            .heightIn(min = 72.dp)
+                            .heightIn(min = 56.dp)
                             .testTag("tour-tab-${item.route}")
                             .semantics {
                                 contentDescription = "${item.label}, aba ${index + 1} de ${items.size}"
@@ -92,7 +92,7 @@ fun TourTabMap(
                                 role = Role.Tab,
                             )
                             .padding(horizontal = 2.dp)
-                            .padding(top = 8.dp, bottom = 12.dp),
+                            .padding(vertical = 6.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {

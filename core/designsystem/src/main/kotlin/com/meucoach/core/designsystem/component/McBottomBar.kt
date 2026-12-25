@@ -60,7 +60,7 @@ fun McBottomBar(
             .fillMaxWidth()
             .navigationBarsPadding()
             .padding(horizontal = 12.dp)
-            .padding(bottom = 12.dp),
+            .padding(bottom = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
         McLiquidGlassSurface(
@@ -74,7 +74,7 @@ fun McBottomBar(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 72.dp)
+                    .heightIn(min = 56.dp)
                     .testTag("bottom-bar")
                     .selectableGroup(),
                 horizontalArrangement = Arrangement.SpaceEvenly,
@@ -85,7 +85,7 @@ fun McBottomBar(
                     Column(
                         modifier = Modifier
                             .weight(1f)
-                            .heightIn(min = 72.dp)
+                            .heightIn(min = 56.dp)
                             .testTag("bottom-bar-${item.route}")
                             .selectable(
                                 selected = selected,
@@ -93,7 +93,7 @@ fun McBottomBar(
                                 role = Role.Tab,
                             )
                             .padding(horizontal = 2.dp)
-                            .padding(top = 8.dp, bottom = 12.dp),
+                            .padding(vertical = 6.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {
