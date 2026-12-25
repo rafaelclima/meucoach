@@ -60,7 +60,7 @@ fun McBottomBar(
             .fillMaxWidth()
             .navigationBarsPadding()
             .padding(horizontal = 12.dp)
-            .padding(bottom = 8.dp),
+            .padding(bottom = 12.dp),
         contentAlignment = Alignment.Center,
     ) {
         McLiquidGlassSurface(

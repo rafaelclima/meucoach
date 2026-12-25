@@ -148,7 +148,7 @@ class BottomBarScreenshotTest {
         val density = compose.density.density
         assertThat(bar.left / density).isCloseTo(12f, within(1f))
         assertThat((root.right - bar.right) / density).isCloseTo(12f, within(1f))
-        assertThat((root.bottom - bar.bottom) / density).isCloseTo(8f, within(1f))
+        assertThat((root.bottom - bar.bottom) / density).isCloseTo(12f, within(1f))
     }
 
     @Test
