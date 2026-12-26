@@ -5,7 +5,9 @@
 pacotes de fatos read-only (corrida completa, plano, prescrições, saúde e guia);
 o contexto do dia e o histórico continuam válidos.
 **Substituído no novo fluxo por:** ADR 0097 (23/12/2026) — conversa contínua local entre dias;
-consentimento v4 de nuvem fica só no legado durante a migração.
+consentimento v4 de nuvem fica só no legado durante a migração. **Nota (ADR 0099, 26/12/2026):** já
+superseded pelo ADR 0097; nada é reaberto além da menção — o consentimento v4 legado não retorna
+e o modo nuvem novo exige DP-16.
 **Data:** 2026-12-01
 **Escopo:** `core:domain/coach` (parser + `ChatTurns` + `CoachFreeAnswerPrompt`/`CoachRecentTurn`),
 `core:data/coach` (payload), `infra/coach-proxy` (histórico como mensagens),

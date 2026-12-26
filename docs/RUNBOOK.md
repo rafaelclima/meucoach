@@ -1,6 +1,6 @@
 # RUNBOOK.md — MeuCoach
 
-**Versão:** 1.0 · **Data:** 27/10/2026
+**Versão:** 1.1 · **Data:** 26/12/2026 · Coach Livre (ADR 0097/0099): proxy stateless permanece produção; rota nova `/api/v1/coach/livre/chat` e envs correspondentes são alvo do CP-03 (a implementar — nada abaixo afirma rota/deploy já feitos); soak D-05/D-13 cessado em 26/12/2026.
 
 ## 1. Pré-requisitos
 
@@ -107,17 +107,18 @@ emulator -avd meucoach_api35
 5. No app, conceda permissões do Health Connect.
 6. Sincronize o Zepp → Health Connect antes de abrir o MeuCoach.
 
-### 4.2 Instalação com IA Coach
+### 4.2 Instalação com IA Coach (Coach Livre e proxy — ADR 0097/0099)
 
 O script da raiz pergunta o token do proxy a cada reinstalação; ele não fica salvo no projeto nem no histórico do shell:
 
 ```bash
 ./install.sh
-# Cole o token do Coach (Enter vazio = instalar sem IA):
+# Cole o token do Coach (Enter vazio = instalar sem nuvem):
 ```
 
-- Token válido: a aba Coach chama o proxy configurado (`COACH_PROXY_URL`, padrão de produção) e grava histórico local com opt-in.
-- Enter vazio: instala o APK sem token; a aba Coach usa o fallback determinístico.
+- **Token preenchido:** o APK recebe `COACH_PROXY_TOKEN`/`COACH_PROXY_URL` para a fronteira de rede do Coach. Hoje o modo local do Coach Livre (ADR 0097) funciona no aparelho; o token habilita a nuvem DeepSeek somente depois da rota `/api/v1/coach/livre/chat` (CP-03), do flip nomeado pós-CP-08 + aceite e do consentimento DP-16 — implementação pendente.
+- **Enter vazio:** instala o APK sem token (sem nuvem); o Coach Livre usa o modo local e os cards determinísticos.
+- O `COACH_PROXY_TOKEN` é segredo compartilhado de portador embutido em `BuildConfig` e extraível do APK (risco aceito só no single-tenant; rotação em DP-19); nunca é salvo no projeto/histórico. `DEEPSEEK_API_KEY` nunca é pedida no APK/`install.sh`: fica só no servidor do proxy. O texto do script será atualizado no CP-09 (vazio = sem nuvem; presente = DeepSeek habilitado; nunca pedir chave DeepSeek no APK).
 - O script usa `mise exec` quando disponível (JDK 17.x), encontra o `adb` em `ADB`/`ANDROID_HOME`/`ANDROID_SDK_ROOT`/`local.properties` e usa `adb install -r` para preservar os dados.
 - Para trocar a URL: `COACH_PROXY_URL=https://... ./install.sh`.
 - Para habilitar o botão direto “Instagram Story” (ADR 0076), use um Facebook App ID: `INSTAGRAM_APP_ID=<id> ./install.sh`. Sem ele, o botão fica oculto e o Compartilhar genérico continua.
@@ -221,6 +222,48 @@ Migrações: `./gradlew :backend:flywayMigrate` ou entrypoint do container.
   8. Monitorar disco e logs.
 - **Nunca** subir o backend sem TLS e sem backup.
 
+### 9.1 Proxy do Coach (produção — ADR 0051/0073/0099)
+
+O proxy Ktor em `infra/coach-proxy` é a única fronteira de rede/segredo do Coach e **permanece
+como produção** (o soak D-05/D-13 foi formalmente cessado em 26/12/2026; ADR 0099 §3). A rota nova
+do Coach Livre **`POST /api/v1/coach/livre/chat`** — DeepSeek-only, NDJSON, auth `X-Coach-Token`,
+modelo/tools/thinking disabled/`max_tokens` pinados no servidor, denylist explícita, timeouts de
+inatividade e total separados, rate limit por rodada, teto de custo por resposta DP-20 e logs
+estruturais sem payload — **ainda não existe e será implementada no CP-03**; esta seção registra o
+alvo operacional, sem afirmar rota/deploy feitos. Antes disso, o próximo passo é **CP-03-pre**
+(deixar o proxy verde).
+
+- **Env existentes (somente nomes; nenhum valor secreto no repo):** `COACH_PROXY_TOKEN`
+  (mínimo 32 chars, comparação em tempo constante), `DEEPSEEK_API_KEY` (só no ambiente do
+  servidor; nunca no APK/`build.gradle`/`install.sh`/log), `COACH_MONTHLY_BUDGET_USD` (default
+  10), `COACH_BUDGET_*` (alerta 80/100%; `COACH_BUDGET_BLOCKING` opt-in, avaliar escopo na rota
+  livre) e as envs legadas de upstream.
+- **Env novas planejadas (nomes propostos; defaults finais fechados no CP-03 a partir da
+  calibração do CP-01 — nenhum valor é inventado aqui):** `COACH_LIVRE_MODEL` (default
+  `deepseek-flash`; `deepseek-v4-pro` só por env após eval), `COACH_LIVRE_MAX_OUTPUT_TOKENS`
+  (sempre explícito), `COACH_LIVRE_TIMEOUT_MS`/timeouts separados de inatividade e total
+  (compatíveis com o deadline de 8 chamadas/4 rodadas/60 s ou política medida),
+  `COACH_LIVRE_MAX_BODY_BYTES`/limites de mensagens e contexto calculados do teto calibrado,
+  temperatura fixa (proposta 0.6, nunca `top_p` junto em flash), rate limit da rota contado por
+  rodada com `Retry-After` e teto de custo por resposta DP-20. `.env.example` e
+  `docker-compose.yml` entram no CP-03.
+- **Deploy Dokploy (produção):** TLS/Traefik e segredos somente nas variáveis do Dokploy; o
+  redeploy do proxy com as envs novas + smoke **é pré-condição operável do CP-08** (sem deploy o
+  eval mede fallback, não DeepSeek). Smoke previsto depois do CP-03/deploy:
+  - `GET /health` e `GET /health?probe=true` sem autenticação/segredo, apenas estruturais,
+    devem responder 200; o `?probe=true` só checa a prontidão da rota nova após o CP-03.
+  - 1 pergunta sintética real pelo app/proxy com o token do usuário 0 (opt-in, fora do CI), com
+    dono e rollback registrados no relatório/`PROGRESS.md` do CP-08; nenhum payload/dado real em log.
+- **Rotação/rollback (DP-19):** `DEEPSEEK_API_KEY` rotaciona só no servidor; `COACH_PROXY_TOKEN`
+  rotaciona trocando a env no Dokploy e reconstruindo/reinstalando o app com o token novo (ou
+  vazio = sem nuvem). Token nunca logado; 401 tipado → fallback local/erro. Rollback: preferência
+  LOCAL no app, token/URL vazio, ou rota/budget desligados no servidor; `infra/coach-proxy` não é
+  removido e não há downgrade de schema. Retenção no provedor é desconhecida (DP-18); uso atual é
+  single-tenant (DP-17); nunca logar payload, pergunta, resposta, argumentos/resultados, reasoning
+  ou segredo.
+- **Comandos do proxy (gates CP-03-pre/CP-03):** `./gradlew -p infra/coach-proxy test --no-parallel`
+  a partir da raiz (build standalone do proxy).
+
 ## 10. Troubleshooting
 
 | Sintoma | Causa provável | Ação |
@@ -258,4 +301,6 @@ adb shell dumpsys package com.meucoach.app | grep version
 - Não usar dados reais em screenshots.
 - Não desativar TLS ou backup para "resolver rápido".
 - Revisar dependências novas antes de adicionar.
+- `DEEPSEEK_API_KEY` só no ambiente do servidor do proxy; nunca no APK/`build.gradle`/`install.sh`/repo/log. `COACH_PROXY_TOKEN` é segredo compartilhado extraível (single-tenant; rotação DP-19) e nunca é logado.
+- Logs do app/proxy só estruturais (tokens, cache hit/miss, latência, status, contagens): nunca payload, pergunta, resposta, argumentos/resultados de ferramentas, `reasoning_content`, headers ou token. Retenção no provedor é desconhecida (DP-18); publicar/distribuir exige revisão legal/PRIVACY/Data Safety (DP-17).
 - Rodar `./gradlew check` antes de qualquer commit.

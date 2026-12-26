@@ -1,6 +1,6 @@
 # PRD — IA Coach de Corrida (MVP)
 
-**Versão:** 0.6 · **Data:** 23/12/2026 · **Status:** MVP + conversa aberta + Coach v4 + Fase 2 (thread do dia, histórico por dia, contexto com consentimento v3, parser SMALL_TALK/ACK) + DeepSeek live no proxy (eval pendente) + ADR 0074 + **ADR 0078 (leitura ampliada, consentimento v4; F1a de domínio implementada)**. **ADR 0097 aceito em 23/12/2026** (Coach Livre local-first com ferramentas read-only e conversa aberta) — substitui o contrato do novo fluxo; implementação pendente a partir de CL-01 (ver §12).
+**Versão:** 0.7 · **Data:** 26/12/2026 · **Status:** MVP + conversa aberta + Coach v4 + Fase 2 (thread do dia, histórico por dia, contexto com consentimento v3, parser SMALL_TALK/ACK) + DeepSeek live no proxy (eval pendente) + ADR 0074 + **ADR 0078 (leitura ampliada, consentimento v4; F1a de domínio implementada)**. **ADR 0097 aceito em 23/12/2026** (Coach Livre local-first com ferramentas read-only e conversa aberta) — modo local entregue em CL-00..CL-09; **ADR 0099 aceito em 26/12/2026** acrescenta o modo nuvem DeepSeek via proxy existente ao lado do local (implementação pendente, ver §12).
 **Visão base:** `docs/archive/VISAO_PRODUTO_IA_COACH_CORRIDA.md` · **Fonte verdade:** código + `SPORTS_SCIENCE.md`
 **MVP decidido:** 3.1 explicar semana + 3.2 revisão semana anterior + 3.3 replanejar imprevisto
 
@@ -194,15 +194,23 @@ treino, carga, pace e plano.
   validação no S24 e `dayOffset` de hoje/ontem) em 05/12/2026. Próxima fatia:
   F2 (Como aplicar o treino). Plano em `docs/archive/PLANO_COACH_LEITURA_AMPLIADA.md`.
 
-## 12. Emenda ADR 0097 — Coach Livre local-first (aceito em 23/12/2026; implementação pendente)
+## 12. Emenda ADR 0097 — Coach Livre local-first (aceito em 23/12/2026; modo local entregue em CL-00..CL-09)
 
 O [ADR 0097](adr/0097-coach-livre-local-first-tools-open-chat.md) substitui o contrato
-descrito acima para o novo fluxo do Coach. Até a migração das fatias CL-01..CL-09, o
-runtime atual (proxy/consentimento v4/validador) permanece como legado atrás de
-`COACH_LOCAL_ROUTING`. Decisões aceitas pelo usuário 0 (D-01..D-15):
+descrito acima para o novo fluxo do Coach. O modo local foi implementado em CL-01..CL-09
+(o legado de UI foi retirado em CL-08; `HttpCoachApi`/DTOs/`COACH_LOCAL_ROUTING` seguem
+compilando até limpeza com inventário e fatia próprios, CP-09 ou posterior). Decisões
+aceitas pelo usuário 0 (D-01..D-15):
 
-- **Local-only:** o modelo local é o único motor de IA do Coach; sem proxy/DeepSeek,
-  sem token no APK após soak, sem rede no fluxo; fallback é determinístico + instalar modelo.
+- **Modo local (entregue) e modo nuvem (ADR 0099, a implementar):** no modo LOCAL o modelo
+  local (LiteRT-LM) responde no aparelho com ferramentas read-only, sem rede nem token; o
+  [ADR 0099](adr/0099-coach-livre-deepseek-cloud.md) (aceito em 26/12/2026) adiciona o modo
+  NUVEM opcional com a DeepSeek via proxy existente (`POST /api/v1/coach/livre/chat`, rota a
+  implementar no CP-03), com function calling nativo. O local continua opção/fallback; o
+  default de preferência é **LOCAL** até o flip nomeado posterior ao CP-08 + aceite
+  explícito. O soak D-05/D-13 foi formalmente cessado em 26/12/2026 e `infra/coach-proxy`
+  permanece produção; a flag `COACH_LOCAL_ROUTING` não governa o novo roteamento e fica
+  intocada até CP-09.
 - **Acesso total read-only:** `CoachDataGateway` tipado com ferramentas para perfil,
   atividades/laps/séries agregadas, saúde/check-ins, carga/prontidão/zonas, plano/prescrições/
   execuções/revisões, provas, progresso, clima, histórico, conhecimento e cálculos; paginação,
@@ -221,9 +229,13 @@ runtime atual (proxy/consentimento v4/validador) permanece como legado atrás de
   `R-START-02`. Pode argumentar/propor ajuste citando regra/evidência/confiança quando
   derivado de regra, mas não substitui o motor nem passa por gate de segurança.
 - **Escrita:** nenhuma; ajustes reais pelo fluxo existente com confirmação/diff/undo.
-- **Privacidade/consentimento:** sem consentimento v4 de nuvem no caminho local (ativar Coach
-  + licença do modelo); logs sem payload; export/delete/reset com `traceJson`; remoção do
-  proxy/token após soak.
+- **Privacidade/consentimento:** o modo LOCAL dispensa o consentimento v4 de nuvem (ativação
+  local + licença do modelo); o modo NUVEM exige consentimento/ativação explícito, versionado e
+  in-app na primeira utilização (DP-16), com recusa/revogação voltando a LOCAL; a retenção no
+  provedor é desconhecida (DP-18), a waiver do usuário 0 é single-tenant (DP-17), o
+  `COACH_PROXY_TOKEN` é segredo compartilhado extraível com rotação em DP-19 e há teto de custo
+  por resposta (DP-20). Logs sem payload; export/delete/reset cobrem a cópia local (incluindo
+  `traceJson`); o consentimento v4 legado não retorna.
 - **Modelo/contexto/UI:** default capaz condicionado ao spike CL-01 (E2B ou melhor; 1B só
   modo leve explícito), requisito mínimo de aparelho declarado; ferramentas/streaming/contexto
   4k medidos no CL-01; UI chat-first com streaming, “Dados usados”, anexos determinísticos e
@@ -231,5 +243,13 @@ runtime atual (proxy/consentimento v4/validador) permanece como legado atrás de
 
 Rollout revisado: CL-00 (documentação, concluído), CL-01 (spike debug-only), CL-02a/b (gateway),
 CL-03 (contrato puro), CL-04a/b (engine + persistência), CL-05 (VM + fluxos), CL-06 (UI),
-CL-07 (limpeza do legado) e CL-09 (eval final on-device), conforme §7 do plano
-[PLANO_REFORMULACAO_COACH_LIVRE_2026-12-23.md](PLANO_REFORMULACAO_COACH_LIVRE_2026-12-23.md).
+CL-07 (limpeza do legado), CL-08 (fatia local, UI legada removida) e CL-09 (eval final
+on-device, encerrado com aceite medido em 25/12/2026) — executados no modo local. **Caminho
+nuvem (ADR 0099):** CP-00b (docs, concluído), CP-03-pre (proxy verde), CP-01 (spike DeepSeek,
+go/no-go), CP-02 (contrato puro), CP-03 (rota `/api/v1/coach/livre/chat` NDJSON), CP-04a1/a2/b
+(interface/engine/streaming), CP-05a/b (roteamento/UI; default LOCAL), CP-06a (contexto/cache),
+CP-07 (guardião D-03 com buffer), CP-08 (eval/deploy/smoke/aceite), flip nomeado do default e
+CP-09 (fechamento). Plano local:
+[PLANO_REFORMULACAO_COACH_LIVRE_2026-12-23.md](PLANO_REFORMULACAO_COACH_LIVRE_2026-12-23.md);
+plano nuvem:
+[PLANO_COACH_LIVRE_DEEPSEEK_2026-12-26.md](PLANO_COACH_LIVRE_DEEPSEEK_2026-12-26.md).

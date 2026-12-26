@@ -1,6 +1,6 @@
 # PRD — Coach como Conversa (chat com treinador)
 
-**Versão:** 0.7 · **Data:** 23/12/2026 · **Status:** v4 + Fase 2 + Fase 3 code implementadas (travas sob demanda, chips ≤3 com sheets, Flash mantido com prompt do turno 1 apertado); DeepSeek upstream live no proxy (redeploy pendente); eval parcial 3/30 + validação no aparelho pendentes; **ADR 0078 (leitura ampliada; F1a de domínio implementada)**; **P1/P2 de UI/conteúdo (10/12/2026): feed curto + “Conversa completa”, apply inline/compacto, chips ociosos, validador de 3 bolhas/160 e prompts de WhatsApp em `VERSION 3` (push publica o proxy; `/health` ok em 10/12/2026).** **ADR 0097 aceito em 23/12/2026** — Coach Livre local-first, ferramentas read-only, conversa livre/streaming e UI chat-first; implementação pendente (ver §15).
+**Versão:** 0.8 · **Data:** 26/12/2026 · **Status:** v4 + Fase 2 + Fase 3 code implementadas (travas sob demanda, chips ≤3 com sheets, Flash mantido com prompt do turno 1 apertado); DeepSeek upstream live no proxy (redeploy pendente); eval parcial 3/30 + validação no aparelho pendentes; **ADR 0078 (leitura ampliada; F1a de domínio implementada)**; **P1/P2 de UI/conteúdo (10/12/2026): feed curto + “Conversa completa”, apply inline/compacto, chips ociosos, validador de 3 bolhas/160 e prompts de WhatsApp em `VERSION 3` (push publica o proxy; `/health` ok em 10/12/2026).** **ADR 0097 aceito em 23/12/2026** — Coach Livre local-first, ferramentas read-only, conversa livre/streaming e UI chat-first; modo local entregue (CL-00..CL-09). **ADR 0099 aceito em 26/12/2026** — modo nuvem opcional DeepSeek via proxy existente ao lado do local, a implementar (local como opção/fallback; default LOCAL até flip pós-CP-08 + aceite; ver §15).
 **Base:** `docs/PRD_IA_COACH.md` (contrato IA) + `docs/archive/PRD_EVOLUCAO_COACH.md` (F1–F4) + `docs/archive/VISAO_PRODUTO_IA_COACH_CORRIDA.md` (visão original) + código
 **Fonte verdade:** código + `docs/SPORTS_SCIENCE.md`. Este PRD não muda ciência, motor ou schema. Ele muda **a cara da aba Coach**.
 **Objetivo:** sair de "dashboard que repete o app" para **"conversa no WhatsApp com meu treinador"** — o feeling planejado desde o início.
@@ -519,11 +519,12 @@ Fora deste PRD: input livre digitado, memória como contexto de prompt, "quero m
 
 ---
 
-## 15. Emenda ADR 0097 — Coach Livre (aceito em 23/12/2026; implementação pendente)
+## 15. Emenda ADR 0097 — Coach Livre (aceito em 23/12/2026; modo local entregue; nuvem ADR 0099 a implementar)
 
 O [ADR 0097](adr/0097-coach-livre-local-first-tools-open-chat.md) substitui o desenho de chat
-deste PRD no novo fluxo. O que muda na experiência (a partir de CL-05/CL-06, atrás de
-`COACH_LOCAL_ROUTING`; o chat atual fica como legado até CL-07):
+deste PRD no novo fluxo. O modo local foi entregue em CL-01..CL-09 (o legado de UI foi
+removido em CL-08; `HttpCoachApi`/DTOs/`COACH_LOCAL_ROUTING` seguem compilando até limpeza
+com inventário e fatia próprios, CP-09 ou posterior). O que muda na experiência:
 
 - **Conversa primeiro, streaming e sem fatiamento:** respostas em texto natural/Markdown leve
   com streaming, sem JSON obrigatório, sem limite de 3 bolhas de 160 caracteres, composer
@@ -532,13 +533,21 @@ deste PRD no novo fluxo. O que muda na experiência (a partir de CL-05/CL-06, at
   quick prompts são atalhos opcionais. O modelo local consulta dados reais via ferramentas
   read-only e a resposta traz “Dados usados nesta resposta” expansível, com links para
   Corrida/Plano/Check-in; cards determinísticos aparecem como anexos quando pedidos.
-- **Sem consentimento v4 de nuvem no caminho local:** ativar Coach local + aceite de licença
+- **Sem consentimento v4 de nuvem no modo local:** ativar Coach local + aceite de licença
   do modelo; retenção local até apagar com opt-in explícito (legado mantém TTL 90/180).
-- **Sem dependência de proxy/DeepSeek:** local-only; sem modelo instalado, a tela mostra o
-  estado honesto e os cards determinísticos continuam; requisito mínimo de aparelho declarado
-  (D-12) e modelo default definido pelo spike CL-01 (D-07).
+- **Modo local e modo nuvem (ADR 0099):** o modo local não usa proxy/DeepSeek nem rede;
+  sem modelo instalado, a tela mostra o estado honesto e os cards determinísticos continuam;
+  requisito mínimo de aparelho declarado (D-12) e modelo default definido pelo spike CL-01
+  (D-07). O [ADR 0099](adr/0099-coach-livre-deepseek-cloud.md) (aceito em 26/12/2026)
+  adiciona o modo nuvem opcional com a DeepSeek via proxy existente
+  (`POST /api/v1/coach/livre/chat`, a implementar no CP-03), com consentimento de ativação
+  DP-16, retenção no provedor desconhecida (DP-18), waiver single-tenant (DP-17), rotação do
+  `COACH_PROXY_TOKEN` (DP-19) e teto de custo por resposta (DP-20); o local continua
+  opção/fallback e o default é **LOCAL** até o flip nomeado pós-CP-08 + aceite. O soak
+  D-05/D-13 foi cessado em 26/12/2026 e o proxy permanece produção; `COACH_LOCAL_ROUTING`
+  não governa o novo roteamento.
 - **Acessibilidade:** dark/light, 200% sem corte, TalkBack anunciando ferramenta/conclusão
   (não cada token), auto-scroll que respeita leitura de mensagem antiga.
 
-O restante deste PRD permanece como registro histórico do chat legado; onde conflitar com o
-ADR 0097, prevalece o ADR até a fatia de migração correspondente.
+O restante deste PRD permanece como registro histórico do chat legado; onde conflitar com os
+ADRs 0097/0099, prevalecem os ADRs.

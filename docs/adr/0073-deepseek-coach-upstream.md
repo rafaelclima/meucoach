@@ -1,7 +1,8 @@
 # ADR 0073 — DeepSeek como upstream direto do Coach
 
 **Status:** Aceito e implementado no proxy em 2026-12-01; deploy no Dokploy pendente.
-**Retirado do novo Coach por:** ADR 0097 (23/12/2026) — o Coach Livre é local-only; proxy/DeepSeek não fazem parte do novo fluxo do app.
+**Retirado do novo Coach por:** ADR 0097 (23/12/2026) — histórico: o Coach Livre daquela decisão era local-only; proxy/DeepSeek ficavam fora do novo fluxo do app.
+**Reativado em rota nova por:** ADR 0099 (aceito em 26/12/2026; rota `/api/v1/coach/livre/chat` a implementar no CP-03) — a DeepSeek volta como upstream de uma rota nova DeepSeek-only do Coach Livre (não ressuscita o contrato legado `{kind}`/JSON/validador); modelo inicial `deepseek-flash` non-thinking explícito, chave só no servidor, proxy stateless.
 **Data:** 2026-12-01
 **Escopo:** `infra/coach-proxy` (roteamento de modelo, corpo da chamada, telemetria e alerta de orçamento). O app não muda.
 **Relacionados:** ADR 0051 (proxy stateless), ADR 0063 (conversa aberta), plano `2026-12-01-coach-v2-deepseek.md`, PRD_COACH_CHAT v0.2.

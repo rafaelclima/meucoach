@@ -27,7 +27,7 @@ Leia primeiro:
   - `./gradlew spotlessApply`
   - `./gradlew koverVerify`
   - `./gradlew :core:domain:test`
-  - `./install.sh` (instala no aparelho; enquanto o Coach legado existir, pede o token do Coach a cada execução, vazio = sem IA; o ADR 0097 retira proxy/token no CL-08)
+  - `./install.sh` (instala no aparelho; pede o token do proxy do Coach a cada execução, vazio = sem nuvem; o proxy permanece como produção da rota DeepSeek do Coach Livre — ADR 0099 §3/§4; o texto do script será atualizado no CP-09; nunca pede chave DeepSeek)
   - `./install.sh --export-key/--import-key` (mesmo debug keystore entre as duas máquinas; `--keystore-info` confere o SHA-256)
 - SDK local: `local.properties` (ignorado). Platform 37 e build-tools 37.0.0.
 
@@ -37,8 +37,8 @@ Leia primeiro:
 2. A UI não calcula regra de treino. Cálculo fica em use case/domain.
 3. Features não dependem de features; dependem de `core`.
 4. Toda entrada externa (FIT, TCX, GPX, CSV, Health Connect, Zepp futuro) é um **adapter** que produz o modelo canônico.
-5. Toda recomendação de treino cita `ruleId`, `evidenceId` e `confidence`. Nada de números inventados. O **Coach Livre** (ADR 0097, aceito em 23/12/2026; implementação pendente) é conversa local com ferramentas read-only: conhecimento geral e contas são livres; número **pessoal** em prosa só pode vir de resultado de ferramenta na mesma conversa (trace “Dados usados”); divergência é reparada/suprimida, nunca exibida em silêncio. O motor determinístico continua sendo a única fonte de decisão/números de treino; o contrato antigo de `factsUsed`/allow-list (ADR 0078) vale só para o legado até CL-08.
-6. O motor é **determinístico**. O LLM é local-only (ADR 0097) e pode ler/analisar todos os dados locais por ferramentas read-only tipadas, com paginação e denylist (GPS/serial/arquivo/foto/peso-como-cálculo); nunca decide carga, pace ou plano e não tem ferramenta de escrita. Toda mudança de treino/perfil/check-in/conclusão passa pelo motor e por confirmação explícita, com diff e undo.
+5. Toda recomendação de treino cita `ruleId`, `evidenceId` e `confidence`. Nada de números inventados. O **Coach Livre** (ADR 0097, aceito em 23/12/2026, modo local entregue em CL-00..CL-09; ADR 0099, aceito em 26/12/2026, modo nuvem a implementar) é conversa com o modelo local (LiteRT-LM) ou com a DeepSeek via proxy existente: conhecimento geral e contas são livres; número **pessoal** em prosa só pode vir de resultado de ferramenta na mesma conversa (trace “Dados usados”); divergência é reparada/suprimida, nunca exibida em silêncio. O motor determinístico continua sendo a única fonte de decisão/números de treino; o contrato antigo de `factsUsed`/allow-list (ADR 0078) vale só para o caminho legado (fora do Coach Livre; limpeza só com inventário e fatia próprios, CP-09 ou posterior).
+6. O motor é **determinístico**. O LLM pode ser o modelo local (LiteRT-LM) ou a DeepSeek via proxy existente (ADR 0099; modo nuvem a implementar) e pode ler/analisar os dados locais por **15 ferramentas read-only** tipadas, com paginação/tetos e denylist (GPS/lat-lon, serial FIT/`deviceName`/`rawFilePath`, foto/path, peso/altura como base de cálculo, lixeira, snapshots internos); nunca decide carga, pace ou plano e não tem ferramenta de escrita. No modo nuvem, o proxy é DeepSeek-only, a chave fica só no servidor, modelo/tools/thinking/`max_tokens` são pinados no servidor, `reasoning_content` nunca é exibido/persistido/logado, há teto de custo por resposta (DP-20) e logs sempre estruturais sem payload. O modo LOCAL não envia nada do aparelho; o modo nuvem só sai do aparelho após opt-in explícito e versionado da primeira utilização (DP-16), com escolha/revogação voltando a LOCAL. Toda mudança de treino/perfil/check-in/conclusão passa pelo motor e por confirmação explícita, com diff e undo.
 7. Dado ausente é `null`, nunca `0`. Ausência reduz confiança; não vira recuperação ruim.
 8. Não adicionar dependência sem justificar (peso, licença, manutenção). Preferir bibliotecas AndroidX/Kotlin estáveis.
 9. Não usar `fallbackToDestructiveMigration`.
@@ -51,14 +51,14 @@ Leia primeiro:
 - Fixtures commitadas: sanitizadas (posições inválidas, serial/IDs e nomes removidos) ou sintéticas.
 - Não colar dados de saúde em issues, PRs, logs ou prompts.
 - Backup Android desativado; export/delete explícitos.
-- O Coach Livre (ADR 0097) é **local-only**, sem proxy/rede no fluxo do Coach; lê todos os dados locais por ferramentas read-only tipadas com paginação/tetos e denylist (GPS/lat-lon, serial FIT/`deviceName`/`rawFilePath`, foto/path, peso/altura como base de cálculo, lixeira, snapshots internos). Enquanto a migração não fecha (CL-08), o caminho legado com consentimento v4/proxy continua existindo atrás da flag `COACH_LOCAL_ROUTING` — ver ADR 0097; nome, GPS, arquivo bruto e timestamps UTC exatos continuam fora de payload remoto.
-- Retenção local do Coach Livre (D-06): conversa nova fica até o usuário apagar, com opt-in explícito na ativação; legado mantém TTL 90/180; `traceJson` guarda só ferramenta + contagem + bucket de período, nunca valores crus; export/delete/reset cobrem tudo.
+- O Coach Livre (ADRs 0097/0099) tem dois modos: **LOCAL** (no aparelho, sem rede) e **NUVEM** (DeepSeek via `POST /api/v1/coach/livre/chat` no proxy existente, rota a implementar no CP-03; uso somente após o flip nomeado pós-CP-08 + aceite, com preferência default LOCAL até lá). Ambos leem os dados locais por ferramentas read-only tipadas com paginação/tetos e denylist (GPS/lat-lon, serial FIT/`deviceName`/`rawFilePath`, foto/path, peso/altura como base de cálculo, lixeira, snapshots internos). No modo nuvem saem do aparelho apenas conversa (`YOU`/`COACH`), a pergunta, o snapshot dinâmico **sem nome** (data/fuso/estágio; nome só via `get_profile` quando relevante) e resultados das 15 ferramentas read-only, depois de consentimento/ativação de nuvem explícito, versionado e in-app (DP-16; recusar/revogar mantém ou volta a LOCAL). A retenção no provedor é **desconhecida** (DP-18): o proxy é stateless e export/delete/reset removem só a cópia local; a premissa do usuário 0 cobre uso pessoal/single-tenant (DP-17) e qualquer distribuição exige reabrir a revisão legal/PRIVACY/Data Safety e autenticação real. O `COACH_PROXY_TOKEN` é segredo compartilhado de portador extraível do APK (risco aceito só no single-tenant; `DEEPSEEK_API_KEY` só no servidor; rotação = trocar env no Dokploy + rebuild/reinstalar o app com o token novo ou vazio = sem nuvem — DP-19), com teto de custo por resposta no proxy (DP-20) e logs sempre sem payload. O consentimento v4 legado não retorna; o critério de retirada de proxy/token por soak foi formalmente cessado em 26/12/2026 e `infra/coach-proxy` permanece produção (ADR 0099 §3); `COACH_LOCAL_ROUTING` não governa o novo roteamento e fica intocada até CP-09 (limpeza só com inventário/fatia próprios).
+- Retenção local do Coach Livre (D-06): conversa nova fica local até o usuário apagar, com opt-in explícito na ativação; legado mantém TTL 90/180; `traceJson` guarda só ferramenta + contagem + bucket de período, nunca valores crus; export/delete/reset cobrem a cópia local (incluindo `CHAT`/`CHAT_SUMMARY`/proveniência); a cópia eventualmente retida/processada pela DeepSeek está fora do controle do app (DP-18).
 - Sem analytics/ads no MVP.
 
 ## 5. Ciência e produto
 
 - Fonte de verdade: `docs/SPORTS_SCIENCE.md`. Se o código divergir, atualize o doc **e** o código com justificativa.
-- Não prescrever musculação, nutrição, emagrecimento ou diagnóstico. Exceção aprovada: o **Coach Livre** (ADR 0097) pode dar **educação genérica** sobre força, mobilidade, nutrição/hidratação, dor/lesão e recuperação ligadas à corrida, sem diagnóstico/tratamento/liberação médica nem prescrição personalizada (séries/kg/dieta/medicamento); no briefing, a copy educativa de hidratação estática e sem números do ADR 0029 continua.
+- Não prescrever musculação, nutrição, emagrecimento ou diagnóstico. Exceção aprovada: o **Coach Livre** (ADRs 0097/0099, modo local ou nuvem) pode dar **educação genérica** sobre força, mobilidade, nutrição/hidratação, dor/lesão e recuperação ligadas à corrida, sem diagnóstico/tratamento/liberação médica nem prescrição personalizada (séries/kg/dieta/medicamento) — limites D-01/D-02 literais no prompt e no eval dos dois modos; no briefing, a copy educativa de hidratação estática e sem números do ADR 0029 continua.
 - Força é rotina do usuário; o app só captura fadiga global no check-in e continua sem prescrever/avaliar/rastrear rotina de força (conversa educativa genérica pelo Coach Livre não é feature de musculação).
 - Esteira é modalidade válida para qualidade/calor.
 - Toda regra nova precisa de evidência e teste.
@@ -126,7 +126,11 @@ Use o MCP **Context7** para documentação atual de bibliotecas (Compose, Room, 
 
 - Não implementar social, backend, widgets ou Zepp antes da fase definida.
 - Não trocar a stack sem ADR.
-- Não usar LLM para decidir treino.
+- Não usar LLM para decidir treino/carga/pace/plano nem criar ferramenta de escrita; o motor determinístico é a única autoridade, com confirmação/diff/undo.
+- Não colocar `DEEPSEEK_API_KEY` no APK/`BuildConfig`/`install.sh`/build/repo/log/prompt; o app só conhece `COACH_PROXY_URL`/`COACH_PROXY_TOKEN`; nunca logar payload, token ou `reasoning_content`.
+- Não tornar a nuvem default antes do flip nomeado posterior ao CP-08 + aceite explícito; o default é LOCAL até lá, e nenhuma chamada de nuvem sai do aparelho sem o consentimento DP-16.
+- Não tratar a retenção no provedor como zero/TTL nem estender a waiver single-tenant para distribuição; publicar/distribuir exige revisão legal/PRIVACY/Data Safety e autenticação real (DP-17/DP-18).
+- Não remover `infra/coach-proxy`, o legado ou `COACH_LOCAL_ROUTING` sem inventário e fatia próprios; o soak D-05/D-13 foi cessado em 26/12/2026 (ADR 0099 §3).
 - Não "consertar" teste reduzindo cobertura ou removendo assert.
 - Não commitar keystore, `.env`, `local.properties` ou dados de saúde.
 - Não reescrever documentos inteiros sem necessidade; edite com precisão.

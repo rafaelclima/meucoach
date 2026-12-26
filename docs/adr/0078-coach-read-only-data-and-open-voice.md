@@ -1,7 +1,7 @@
 # ADR 0078 — Coach com leitura ampliada e fala livre
 
 **Status:** Aceito em 04/12/2026; **F1 encerrada em 05/12/2026** com F1a–F1d implementadas. O eval dos 30 cenários fechou em 29 válidos + 1 fallback seguro e a validação no S24 foi feita; o push publica o proxy automaticamente. Reexecução do eval/R10, 200% global e TalkBack físico ficam deferidos a pedido do usuário; próxima fatia é a F2 (Como aplicar o treino).
-**Substituído no novo fluxo por:** ADR 0097 (23/12/2026) — fact packs/allow-list/validador/consentimento v4 são substituídos por ferramentas read-only + conversa livre local; permanecem a autoridade do motor, a leitura read-only e os cards determinísticos. Implementação pendente (CL-01+).
+**Substituído no novo fluxo por:** ADR 0097 (23/12/2026) — fact packs/allow-list/validador/consentimento v4 são substituídos por ferramentas read-only + conversa livre; permanecem a autoridade do motor, a leitura read-only e os cards determinísticos. **Nota (ADR 0099, 26/12/2026):** já superseded pelo ADR 0097; nada é reaberto além da menção — fact packs/allow-list/validador semântico/consent v4 legados não retornam ao caminho novo.
 **Data:** 2026-12-04
 **Escopo:** `core:domain/coach` (pacotes de fatos, análise, validador),
 `core:data/coach` (payload/API), `app/coach` (fontes somente leitura),

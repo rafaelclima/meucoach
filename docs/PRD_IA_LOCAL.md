@@ -1,6 +1,6 @@
 # PRD — IA Local no Aparelho (Coach offline)
 
-**Versão:** 0.8 · **Data:** 23/12/2026 · **Status:** **L0 executado — Nano indisponível no S24U; LiteRT é o caminho.** L1, L3, L4 e L4.1 implementados
+**Versão:** 0.9 · **Data:** 26/12/2026 · **Status:** **L0 executado — Nano indisponível no S24U; LiteRT é o caminho.** L1, L3, L4 e L4.1 implementados
 (roteamento/capability, LiteRT-LM, download + tela + Room v27, `core:coach-contract`, análise
 estruturada, projeção plana e eval 30+30/20 no S24U). O estruturado puro (ANALYSIS+APPLY)
 fechou **20/20, 0 número inventado**. O L5 parcial entregou escolha de modelo, “Dados e
@@ -8,9 +8,11 @@ serviços”, badge de procedência e privacidade; acessibilidade segue adiada p
 usuário 0. **L5.1 (10/12/2026):** a flag virou default on — modelo instalado +
 switch → local primeiro; sem modelo → proxy/determinístico. `-PcoachLocalRouting=false`
 fica como kill switch e o token continua opcional para o fallback de nuvem. **ADR 0097 aceito
-em 23/12/2026** — o local vira o único motor de IA do novo Coach (Coach Livre), com
-ferramentas read-only, default capaz condicionado ao CL-01 e retirada do proxy após soak;
-implementação pendente (ver §22).
+em 23/12/2026** — Coach Livre local-first com ferramentas read-only, default capaz condicionado
+ao CL-01 e eval CL-09 encerrado em 25/12/2026; **modo local entregue em CL-00..CL-09**. **ADR 0099
+aceito em 26/12/2026** — o local volta a ser opção/fallback ao lado do modo nuvem DeepSeek via
+proxy existente (a implementar; default LOCAL até o flip nomeado pós-CP-08 + aceite; soak
+D-05/D-13 cessado); ver §22.
 **Auditoria:** `docs/archive/AUDITORIA_IA_LOCAL.md` — ledger de alegações (M/P/S/I), tensões,
 experimentos de falsificação e critérios de veredito.
 **Escopo:** `core:model`, `core:domain`, `core:data`, `core:coach-contract`, `app/coach`,
@@ -936,33 +938,49 @@ Consultas feitas e fontes efetivamente abertas (para o auditor refazer o caminho
 O PRD não autoriza dependência nova, módulo novo, migração ou mudança de
 contrato sem ADR.
 
-## 22. Emenda ADR 0097 — Coach Livre local-first (aceito em 23/12/2026; implementação pendente)
+## 22. Emenda ADR 0097 — Coach Livre local-first (aceito em 23/12/2026; modo local entregue; nuvem ADR 0099 a implementar)
 
 O [ADR 0097](adr/0097-coach-livre-local-first-tools-open-chat.md) e o
 [plano de reformulação](PLANO_REFORMULACAO_COACH_LIVRE_2026-12-23.md) substituem o papel do
 modo local descrito acima no novo fluxo do Coach:
 
-- **Único motor de IA do Coach:** o modelo local responde toda a conversa, com ferramentas
-  read-only tipadas sobre todos os dados locais (15 ferramentas, paginação/tetos e denylist:
-  sem GPS/lat-lon, serial FIT/`deviceName`/arquivo bruto, foto/path, peso como base de
-  cálculo, lixeira, stores internos). Sem proxy/DeepSeek nem fallback de nuvem; sem rede no
-  fluxo do Coach. Sem modelo instalado/falha, fica o determinístico + instalar modelo.
+- **Modo local (entregue) e modo nuvem (ADR 0099):** no modo LOCAL o modelo local responde
+  toda a conversa no aparelho, com ferramentas read-only tipadas sobre todos os dados locais
+  (15 ferramentas, paginação/tetos e denylist: sem GPS/lat-lon, serial FIT/`deviceName`/arquivo
+  bruto, foto/path, peso como base de cálculo, lixeira, stores internos), sem proxy/DeepSeek e
+  sem rede no fluxo; sem modelo instalado/falha, ficam o determinístico + instalar modelo. O
+  [ADR 0099](adr/0099-coach-livre-deepseek-cloud.md) (aceito em 26/12/2026) adiciona o modo
+  NUVEM opcional com a DeepSeek via proxy existente (`POST /api/v1/coach/livre/chat`, rota a
+  implementar no CP-03; function calling nativo, modelo `deepseek-flash` non-thinking explícito
+  pinado no servidor); o local volta a ser opção/fallback, o default de preferência é LOCAL até o
+  flip nomeado pós-CP-08 + aceite, e o soak D-05/D-13 foi cessado em 26/12/2026
+  (`infra/coach-proxy` permanece produção).
 - **Default e requisitos:** default capaz condicionado ao spike CL-01 (Gemma 4 E2B ou
   candidato melhor com artefato/SHA/licença fechados; 1B só modo leve explícito); requisito
   mínimo de aparelho e texto de indisponibilidade declarados (tiers OFF/SMALL podem ficar
   sem chat de IA). O spike mede as 15 descrições reais, tool calling, matriz
   `enableResponseFormat`×tools×GPU/CPU, stateless×persistente, streaming, contagem de tokens
   pré-envio, latência/RAM/térmico/offline, com gates pré-registrados e consequência escrita.
-- **Privacidade/consentimento:** local-only dispensa consentimento v4 de nuvem (ativação
+- **Privacidade/consentimento:** o modo local dispensa consentimento v4 de nuvem (ativação
   local + licença do modelo); retenção local até apagar com opt-in explícito (D-06; legado
   mantém TTL 90/180); logs sem payload; `traceJson` mínimo (ferramenta + contagem + bucket
-  de período); export/delete/reset completos.
-- **Contrato/arquitetura:** `core:coach-contract` mantém prompt novo + descrições/versão
-  (sem proxy compilando após a saída); persistência Room v34 aditiva (`traceJson`, origins
-  `CHAT`/`CHAT_SUMMARY`), turnos `CHAT` com `inputsHash = NULL` e sem dedup por hash;
-  retenção/privacy em D-06/D-11/D-15.
-- **Roteiro:** CL-00 (docs, concluído), CL-01 (spike on-device), CL-02a/b (gateway),
-  CL-03 (contrato puro), CL-04a/b (engine + persistência), CL-05 (VM + fluxos), CL-06 (UI
-  chat-first), CL-07 (limpeza do legado/proxy/token após soak) e CL-09 (eval final). O
-  restante deste PRD permanece como registro histórico do modo local legado; onde conflitar
-  com o ADR 0097, prevalece o ADR na fatia correspondente.
+  de período); export/delete/reset cobrem a cópia local. O modo nuvem exige
+  consentimento/ativação explícito e versionado DP-16 (recusar/revogar volta a LOCAL); a
+  retenção no provedor é desconhecida (DP-18); waiver single-tenant (DP-17); `COACH_PROXY_TOKEN`
+  é segredo compartilhado extraível com rotação (DP-19); teto de custo por resposta (DP-20); o
+  consentimento v4 legado não retorna.
+- **Contrato/arquitetura:** `core:coach-contract` mantém prompt novo + descrições/versão; o
+  proxy continua compilando o contrato compartilhado para a rota nova (D-10 superseded pelo
+  ADR 0099); persistência Room v34 aditiva (`traceJson`, origins `CHAT`/`CHAT_SUMMARY`), turnos
+  `CHAT` com `inputsHash = NULL` e sem dedup por hash; retenção/privacy em D-06/D-11/D-15; sem
+  schema novo para a nuvem.
+- **Roteiro:** CL-00..CL-09 executados no modo local (documentação, spike, gateway, contrato
+  puro, engine + persistência, VM + fluxos, UI chat-first, fatia local/remoção da UI legada e
+  eval final on-device). **Nuvem (ADR 0099):** CP-00b (docs), CP-03-pre (proxy verde), CP-01
+  (spike DeepSeek go/no-go), CP-02 (contrato puro), CP-03 (rota NDJSON), CP-04a1/a2/b
+  (interface/engine/streaming), CP-05a/b (roteamento/UI; default LOCAL), CP-06a (contexto/cache),
+  CP-07 (guardião D-03 com buffer), CP-08 (eval/deploy/smoke/aceite), flip do default e CP-09
+  (fechamento). O soak de retirada de proxy/token foi cessado; limpeza de legado/
+  `COACH_LOCAL_ROUTING` só com inventário e fatia próprios (CP-09 ou posterior). O restante
+  deste PRD permanece como registro histórico do modo local legado; onde conflitar com os ADRs
+  0097/0099, prevalecem os ADRs.

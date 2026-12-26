@@ -4,8 +4,14 @@
 **Emendado parcialmente por:** ADR 0078 (04/12/2026) — o proxy continua
 stateless, mas o Coach pode enviar pacotes de fatos read-only e a resposta
 declara `factsUsed`; a chave e a cadeia de modelos não mudam.
-**Retirado do novo Coach por:** ADR 0097 (23/12/2026) — o Coach Livre é local-only e não usa
-proxy/token; a remoção do APK ocorre após soak (CL-08).
+**Retirado do novo Coach por:** ADR 0097 (23/12/2026) — histórico: o Coach Livre era local-only e
+não usava proxy/token; a remoção do APK ocorreria após soak.
+**Emendado por:** ADR 0099 (aceito em 26/12/2026; CP-00b) — o proxy stateless permanece como
+produção e recebe a rota nova DeepSeek-only do Coach Livre (`/api/v1/coach/livre/chat`, a
+implementar no CP-03); o opt-in v4 do legado é substituído pelo consentimento de ativação de nuvem
+DP-16 (v4 não retorna); a retenção no provedor fica registrada como **desconhecida** (DP-18, não
+mais “risco aceito no MVP”); modelo de ameaça/rotação do `COACH_PROXY_TOKEN` em DP-19; o critério
+de retirada de proxy/token por soak foi formalmente cessado (ADR 0099 §3).
 **Data:** 2026-11-18
 **Escopo:** `infra/coach-proxy/`, `core/data/coach/CoachApi`, `AppModule`,
 `CoachConsentStore`, `CoachViewModel`, `docs/PRD_IA_COACH.md`.

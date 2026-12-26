@@ -1,9 +1,9 @@
 # ADR 0099 — Coach Livre com backend DeepSeek (nuvem) ao lado do modelo local
 
 **Status:** **Aceito em 26/12/2026 pelo usuário 0 (CP-00a, docs-only).** O rascunho foi aceito
-explicitamente na sessão de 26/12/2026; nenhum código de produção, doc de emenda ou chamada de API
-foi alterado nesta fatia. **Implementação pendente:** CP-00b (emendas coordenadas de docs),
-CP-03-pre (proxy verde), CP-01 (spike debug-only) e fatias seguintes.
+explicitamente na sessão de 26/12/2026; nenhum código de produção ou chamada de API foi alterado
+no CP-00a. **CP-00b (emendas coordenadas de docs) concluído em 26/12/2026**, sem `.kt`.
+**Implementação pendente:** CP-03-pre (proxy verde), CP-01 (spike debug-only) e fatias seguintes.
 **Data:** 2026-12-26
 **Escopo:** `core:coach-contract`, `core:domain/coach/chat`, `core:data/coach` (integração),
 `app/coach`, `app/ui/coach`, `app/ui/data`, `app/di`, `infra/coach-proxy`, testes/goldens e docs.

@@ -1,9 +1,15 @@
 # ADR 0097 — Coach Livre local-first: leitura total por ferramentas e conversa aberta
 
 **Status:** **Aceito em 23/12/2026 pelo usuário 0** (aceite explícito do pacote D-01..D-15
-recomendado pela auditoria independente). **CL-00 concluído** (ADR + emendas de docs; nenhum
-código de produção alterado). **Implementação pendente**, começando pelo spike CL-01
-(debug-only) e só depois CL-02+ com go/no-go registrado.
+recomendado pela auditoria independente). **CL-00 concluído** (ADR + emendas de docs); **modo
+local implementado em CL-01..CL-09** (15 ferramentas read-only, engine, Room v34, UI, eval com
+aceite medido em 25/12/2026). **Superseded por seção pelo ADR 0099** (aceito em 26/12/2026):
+§2.1 (camada Falar admite local ou DeepSeek via proxy), §2.2/D-05/D-13 (o soak D-05/D-13 foi
+formalmente cessado em 26/12/2026 — ADR 0099 §3 — e `infra/coach-proxy` permanece produção), D-04
+(o consentimento v4 de nuvem não retorna; nuvem exige DP-16), D-10 (o proxy continua compilando
+`core:coach-contract` para a rota nova) e D-13/`COACH_LOCAL_ROUTING` (a flag não governa o novo
+roteamento AUTO/LOCAL; fica intocada até CP-09, limpeza só com inventário/fatia próprios). O
+histórico abaixo permanece como registro da decisão de 23/12/2026.
 **Data:** 2026-12-23
 **Escopo:** substitui o contrato do IA Coach em `core:coach-contract`, `core:domain/coach`,
 `core:data/coach`, `core:data/db`, `app/coach`, `app/ui/coach`, `app/di`, `app/ui/data`,
