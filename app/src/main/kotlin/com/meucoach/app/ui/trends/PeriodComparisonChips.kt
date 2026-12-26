@@ -22,10 +22,12 @@ internal fun ComparisonChoiceChip(
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     val colors = McTheme.colors
     FilterChip(
         selected = selected,
+        enabled = enabled,
         onClick = onClick,
         label = { Text(text = label) },
         modifier = modifier.heightIn(min = 48.dp),

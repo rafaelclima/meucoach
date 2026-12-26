@@ -427,7 +427,13 @@ campos por ferramenta travada em teste.
   (min:seg/km, nunca segundos por quilômetro — medido em aparelho: o speaker citava “500 s/km”
   copiando os fatos) elevou o prompt renderizado a ≈669 estimados; o teto declarado
   (`SPEAKER_SYSTEM_MAX`) foi revisado de 650 para 680, e a soma do passe 2 vai a 4.050 ≤ 4.096
-  com a margem de 500 intacta.
+  com a margem de 500 intacta. **Revisão 25/12/2026 (check-in):** a descrição de `get_health` no
+  schema explícita o check-in e a ordem “mais recentes primeiro”, e o prompt do falante lista
+  `check-in` entre os números pessoais; medidos ≈1.563 estimados no bloco fixo do passe 1 (≤1.600)
+  e ≈678 no falante com nome (≤680). **Revisão 25/12/2026 (sono):** o digest formata sono em horas
+  e minutos (`6h47`/`7h`/`45 min`, sem minutos totais) e o prompt do falante ganha a regra
+  correspondente; medidos 692 estimados sem nome e 698 com nome, teto do falante revisado de 680
+  para 700 e soma do passe 2 em 4.070 ≤ 4.096 com a margem de 500 intacta.
 
 ### 4.4 Resposta livre, grounding e transparência
 

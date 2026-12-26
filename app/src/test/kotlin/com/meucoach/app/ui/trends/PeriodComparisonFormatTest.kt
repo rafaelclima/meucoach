@@ -33,11 +33,14 @@ class PeriodComparisonFormatTest {
         assertThat(PeriodComparisonFormat.shortMonth(february, includeYear = true)).isEqualTo("Fev/26")
 
         val comparison = comparison(baseRuns() + mayRuns())
-        assertThat(PeriodComparisonFormat.periodStatus(comparison.a)).isEqualTo("mês fechado · 28 dias")
+        assertThat(PeriodComparisonFormat.periodStatus(comparison.a))
+            .isEqualTo("começou em 3 fev · 26 dias registrados")
         assertThat(PeriodComparisonFormat.periodStatus(comparison.b)).isEqualTo("em andamento · até 25 mai")
         assertThat(PeriodComparisonFormat.partialNote(comparison, february, may))
             .isEqualTo(
-                "Maio está em andamento: entram só os dias até 25/05; " +
+                "Fevereiro começou em 03/02 (primeira corrida registrada); " +
+                    "as taxas por semana consideram só os dias desde então. " +
+                    "Maio está em andamento: entram só os dias até 25/05; " +
                     "os volumes por semana normalizam pelos dias decorridos.",
             )
     }
@@ -61,17 +64,19 @@ class PeriodComparisonFormatTest {
         assertThat(distance.bValue).isEqualTo("24,0 km")
         assertThat(distance.delta).isEqualTo("+14,0 km")
         assertThat(distance.direction).isEqualTo(TrendDirection.UP)
-        assertThat(distance.footnote).isEqualTo("Variação de +140% sobre Fevereiro.")
+        assertThat(distance.footnote)
+            .isEqualTo("Totais de janelas diferentes; a variação está na taxa por semana.")
         assertThat(distance.description).contains(
             "Distância total. Fevereiro de 2026: 10,0 km. Maio de 2026: 24,0 km. " +
-                "Diferença: +14,0 km. Variação de +140% sobre Fevereiro.",
+                "Diferença: +14,0 km. Totais de janelas diferentes; a variação está na taxa por semana.",
         )
 
         val duration = rows[1]
         assertThat(duration.aValue).isEqualTo("1h")
         assertThat(duration.bValue).isEqualTo("2h15")
         assertThat(duration.delta).isEqualTo("+1h15")
-        assertThat(duration.footnote).isEqualTo("Variação de +125% sobre Fevereiro.")
+        assertThat(duration.footnote)
+            .isEqualTo("Totais de janelas diferentes; a variação está na taxa por semana.")
 
         val runs = rows[2]
         assertThat(runs.aValue).isEqualTo("2")
@@ -80,9 +85,9 @@ class PeriodComparisonFormatTest {
         assertThat(runs.footnote).isNull()
 
         assertThat(rows[3].delta).isEqualTo("+1 dia")
-        assertThat(rows[4].aValue).isEqualTo("2,5 km")
+        assertThat(rows[4].aValue).isEqualTo("2,7 km")
         assertThat(rows[4].bValue).isEqualTo("6,7 km")
-        assertThat(rows[4].delta).isEqualTo("+4,2 km")
+        assertThat(rows[4].delta).isEqualTo("+4,0 km")
         assertThat(rows[5].aValue).isEqualTo("5,0 km")
         assertThat(rows[5].bValue).isEqualTo("8,0 km")
         assertThat(rows[5].delta).isEqualTo("+3,0 km")
@@ -100,7 +105,9 @@ class PeriodComparisonFormatTest {
         assertThat(rows[0].aValue).isEqualTo("—")
         assertThat(rows[0].bValue).isEqualTo("24,0 km")
         assertThat(rows[0].delta).isNull()
-        assertThat(rows[0].footnote).isEqualTo("Fevereiro sem dado; diferença não calculada.")
+        assertThat(rows[0].footnote).isEqualTo(
+            "Distância registrada em Fev 0 de 1 e Mai 3 de 3 corridas; diferença não calculada.",
+        )
         assertThat(rows[0].description).contains("Fevereiro de 2026: sem dado.")
         assertThat(rows[0].direction).isEqualTo(TrendDirection.FLAT)
     }
@@ -261,21 +268,76 @@ class PeriodComparisonFormatTest {
         val series = economySeries(trajectory, ComparisonModality.OUTDOOR)
         assertThat(series).hasSize(4)
         val februarySummary = trajectory[0]
-        assertThat(series[0]).isCloseTo(
-            (februarySummary.outdoor.efficiencyMetersPerBeat ?: 0.0),
-            within(0.0001),
-        )
-        assertThat(series[0]).isCloseTo(
+        // February has only two comparable runs: the value exists but stays out of the line.
+        assertThat(februarySummary.outdoor.efficiencyMetersPerBeat).isCloseTo(
             ((60_000.0 / 360.0) / 150.0 + (60_000.0 / 360.0) / 160.0) / 2.0,
             within(0.0001),
         )
+        assertThat(series[0]).isNull()
         assertThat(series[1]).isNull()
         assertThat(series[2]).isNull()
         assertThat(series[3]).isNotNull()
         assertThat(trajectory.hasEconomyData()).isTrue()
         assertThat(economyChartDescription(trajectory, february, may))
-            .contains("Maio de 2026 (período B): rua 1,21 m/batimento; esteira sem dado")
+            .contains(
+                "Fevereiro de 2026 (período A): rua 1,08 m/batimento em 2 corridas; " +
+                    "ponto omitido por amostra pequena",
+            )
+            .contains("Maio de 2026 (período B): rua 1,21 m/batimento em 3 corridas; esteira sem dado")
         assertThat(ComparisonChartMetric.HEART_RATE.emptyLabel()).contains("Sem FC")
+    }
+
+    @Test
+    fun `builds a deterministic summary only from comparable metrics`() {
+        val runs = listOf(
+            outdoor("f1", "2026-02-03T10:00:00Z", paceSec = 360, heartRate = 150),
+            outdoor("f2", "2026-02-04T10:00:00Z", paceSec = 360, heartRate = 150),
+            outdoor("f3", "2026-02-05T10:00:00Z", paceSec = 360, heartRate = 150),
+            outdoor("m1", "2026-05-03T10:00:00Z", paceSec = 330, heartRate = 150),
+            outdoor("m2", "2026-05-04T10:00:00Z", paceSec = 330, heartRate = 150),
+            outdoor("m3", "2026-05-05T10:00:00Z", paceSec = 330, heartRate = 150),
+        )
+
+        val lines = PeriodComparisonFormat.summaryLines(comparison(runs), february, may)
+
+        assertThat(lines).hasSize(3)
+        assertThat(lines[0]).contains("Volume por semana:")
+        assertThat(lines[1]).contains("FC média: 150 bpm em Fevereiro → 150 bpm em Maio (3 de 3 e 3 de 3 com FC)")
+        assertThat(lines[2]).contains("Rua: ritmo 6:00 /km → 5:30 /km e economia")
+        assertThat(PeriodComparisonFormat.summaryLines(comparison(baseRuns()), february, may)).isEmpty()
+    }
+
+    @Test
+    fun `suppresses distance deltas when coverage is incomplete`() {
+        val runs = listOf(
+            activity("feb-distance", "2026-02-03T10:00:00Z", distanceM = 5_000.0),
+            activity("feb-no-distance", "2026-02-05T10:00:00Z", distanceM = 0.0),
+            activity("may-1", "2026-05-03T10:00:00Z", distanceM = 5_000.0),
+            activity("may-2", "2026-05-05T10:00:00Z", distanceM = 5_000.0),
+            activity("may-3", "2026-05-07T10:00:00Z", distanceM = 5_000.0),
+        )
+
+        val rows = PeriodComparisonFormat.volumeRows(comparison(runs), february, may)
+
+        assertThat(rows[0].aValue).isEqualTo("5,0 km")
+        assertThat(rows[0].delta).isNull()
+        assertThat(rows[0].footnote).isEqualTo(
+            "Distância registrada em Fev 1 de 2 e Mai 3 de 3 corridas; diferença não calculada.",
+        )
+        assertThat(rows[4].delta).isNull()
+    }
+
+    @Test
+    fun `keeps the arrow flat when the displayed delta rounds to zero`() {
+        val runs = listOf(
+            activity("feb", "2026-02-03T10:00:00Z", distanceM = 10_000.0),
+            activity("may", "2026-05-03T10:00:00Z", distanceM = 10_010.0),
+        )
+
+        val rows = PeriodComparisonFormat.volumeRows(comparison(runs), february, may)
+
+        assertThat(rows[0].delta).isEqualTo("0,0 km")
+        assertThat(rows[0].direction).isEqualTo(TrendDirection.FLAT)
     }
 
     private fun comparison(runs: List<ActivitySummary>): PeriodComparison = calculator.compare(

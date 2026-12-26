@@ -199,7 +199,10 @@ class RoomCoachDataGateway(
         val checkInsByDate = checkIns.getAll()
             .filter { inRange(it.date, from, to) }
             .associateBy { it.date }
-        val dates = (metricsByDate.keys + checkInsByDate.keys).sorted()
+        // Newest first: a default page must carry today's check-in instead of
+        // the oldest rows in the database (observed on device: get_health
+        // without dates hid recent check-ins behind old metric rows).
+        val dates = (metricsByDate.keys + checkInsByDate.keys).sortedDescending()
         val all = dates.map { date ->
             val row = metricsByDate[date]
             DailyHealthDto(

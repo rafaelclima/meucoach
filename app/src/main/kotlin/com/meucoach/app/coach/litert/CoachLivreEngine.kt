@@ -152,6 +152,7 @@ class CoachLivreEngine(
             when (outcome) {
                 is RoundOutcome.Speak -> {
                     ensurePlanConsulted(run)
+                    ensureHealthConsulted(run)
                     speak(run)
                 }
 
@@ -364,6 +365,22 @@ class CoachLivreEngine(
         val parsed = runCatching { java.time.LocalDate.parse(snapshotDate) }.getOrNull() ?: return null
         val monday = parsed.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
         return monday.toString()
+    }
+
+    /**
+     * Deterministic health/check-in guarantee: a health-intent question
+     * whose planner rounds never consulted get_health still gets one consult
+     * before speaking (quoted dates, relative day or the recent week — see
+     * [PlannerWindowNormalization.healthQueryFor]). Skipped when the planner
+     * already asked or the question is not health-intent. Outside the round
+     * caps by design, like the plan guarantee: one read-only call only when
+     * the health facts are missing.
+     */
+    private suspend fun FlowCollector<CoachLivreEvent>.ensureHealthConsulted(run: AnswerRun) {
+        if (cancelRequested || run.trace.any { it.tool == "get_health" }) return
+        if (!PlannerWindowNormalization.asksForHealth(run.request.question)) return
+        val query = PlannerWindowNormalization.healthQueryFor(run.request.question, run.request.snapshot.date)
+        executeCall(run, CoachToolCall.GetHealth(query))
     }
 
     private suspend fun FlowCollector<CoachLivreEvent>.speak(run: AnswerRun) {
@@ -633,11 +650,11 @@ class CoachLivreEngine(
                 append(pageMarker)
             }.trimEnd()
         }
-        // Plan results also render as digest lines: as raw JSON the weekly
-        // plan overflowed the facts cap and was head-trimmed, losing the
-        // later sessions (on device the speaker then claimed it had no
-        // access to the workout the app itself had prepared).
-        PlanDigest.block(tool, meta.count, meta.truncated, result.data, snapshotDate)?.let { digest ->
+        // Plan and health results render as labeled digest lines: raw plan
+        // JSON overflowed the facts cap and hid later sessions, and the raw
+        // nested get_health check-in was ignored by the speaker even when the
+        // trace showed the tool ran.
+        FactsDigest.block(tool, meta.count, meta.truncated, result.data, snapshotDate)?.let { digest ->
             return buildString {
                 append(digest)
                 append("\n")

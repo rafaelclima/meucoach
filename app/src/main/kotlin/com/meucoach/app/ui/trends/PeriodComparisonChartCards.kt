@@ -48,6 +48,7 @@ internal fun EvolutionChartCard(
     selectedMetric: ComparisonChartMetric,
     onMetricSelected: (ComparisonChartMetric) -> Unit,
     modifier: Modifier = Modifier,
+    outsideMonth: YearMonth? = null,
 ) {
     val colors = McTheme.colors
     val months = trajectory.map { YearMonth.from(it.period.start) }
@@ -67,14 +68,21 @@ internal fun EvolutionChartCard(
     val numeric = values.filterNotNull()
     val axis = when {
         selectedMetric == ComparisonChartMetric.HEART_RATE && numeric.isNotEmpty() -> {
-            val min = floor((numeric.min() - 5.0) / 10.0).toInt() * 10
-            val max = ceil((numeric.max() + 5.0) / 10.0).toInt() * 10
+            val min = floor((numeric.min() - 10.0) / 10.0).toInt() * 10
+            val max = ceil((numeric.max() + 10.0) / 10.0).toInt() * 10
             val minAxis = min.coerceAtLeast(0).toDouble()
             val maxAxis = maxOf(max, minAxis.toInt() + 20).toDouble()
             ChartAxis(minAxis, maxAxis, showNote = minAxis > 0.0)
         }
 
         else -> ChartAxis(0.0, null, showNote = false)
+    }
+    val includeYearAB = monthA.year != monthB.year
+    val rangeTitle = if (monthA == monthB) {
+        PeriodComparisonFormat.shortMonth(monthA, includeYear = true)
+    } else {
+        "${PeriodComparisonFormat.shortMonth(monthA, includeYearAB)} → " +
+            PeriodComparisonFormat.shortMonth(monthB, includeYearAB)
     }
 
     McCard(modifier = modifier.testTag("compare-evolution-card")) {
@@ -85,13 +93,25 @@ internal fun EvolutionChartCard(
         )
         Spacer(modifier = Modifier.height(4.dp))
         Text(
-            text = "Mês a mês",
+            text = rangeTitle,
             style = MaterialTheme.typography.titleMedium,
             color = colors.textPrimary,
         )
         Spacer(modifier = Modifier.height(4.dp))
         Text(
-            text = "Uma métrica por vez. As barras de A e B ficam destacadas; meses sem dado ficam vazios.",
+            text = buildString {
+                append("Uma métrica por vez. ")
+                append(
+                    if (selectedMetric == ComparisonChartMetric.HEART_RATE) {
+                        "Pontos de meses com menos de 3 corridas com FC são omitidos."
+                    } else {
+                        "Meses sem dado ficam vazios."
+                    },
+                )
+                outsideMonth?.let {
+                    append(" ${PeriodComparisonFormat.monthName(it)} ficou fora desta janela de até 24 meses.")
+                }
+            },
             style = McTextStyles.caption,
             color = colors.textSecondary,
         )
@@ -110,7 +130,7 @@ internal fun EvolutionChartCard(
             }
         }
         Spacer(modifier = Modifier.height(12.dp))
-        if (months.isNotEmpty()) {
+        if (months.isNotEmpty() && selectedMetric != ComparisonChartMetric.HEART_RATE) {
             ChartLegend(months = months, monthA = monthA, monthB = monthB)
             Spacer(modifier = Modifier.height(8.dp))
         }
@@ -119,24 +139,58 @@ internal fun EvolutionChartCard(
                 .fillMaxWidth()
                 .testTag("compare-evolution-chart"),
         ) {
-            McBarChart(
-                values = values,
-                labels = labels,
-                pointColors = pointColors,
-                ySuffix = selectedMetric.ySuffix,
-                yDecimals = selectedMetric.yDecimals,
-                minY = axis.min,
-                maxY = axis.max,
-                labelSpacing = labelSpacing(months.size),
-                height = 176.dp,
-                contentDescription = chartContentDescription(
-                    metric = selectedMetric,
-                    trajectory = trajectory,
-                    monthA = monthA,
-                    monthB = monthB,
-                ),
-                emptyLabel = selectedMetric.emptyLabel(),
-            )
+            if (selectedMetric == ComparisonChartMetric.HEART_RATE) {
+                // FC is an interval scale: dots on a declared axis, never truncated bars.
+                McLineChart(
+                    series = listOf(
+                        McChartSeries(
+                            label = selectedMetric.label,
+                            values = values,
+                            color = colors.blue,
+                            showPoints = true,
+                            legend = false,
+                        ),
+                    ),
+                    xLabels = labels,
+                    ySuffix = selectedMetric.ySuffix,
+                    yDecimals = selectedMetric.yDecimals,
+                    minY = axis.min,
+                    maxY = axis.max,
+                    labelSpacing = labelSpacing(months.size),
+                    height = 176.dp,
+                    showLegend = false,
+                    contentDescription = chartContentDescription(
+                        metric = selectedMetric,
+                        trajectory = trajectory,
+                        monthA = monthA,
+                        monthB = monthB,
+                    ),
+                    emptyLabel = if (trajectory.any { it.heartRate.averageBpm != null }) {
+                        "Sem meses com pelo menos 3 corridas com FC para desenhar o gráfico."
+                    } else {
+                        selectedMetric.emptyLabel()
+                    },
+                )
+            } else {
+                McBarChart(
+                    values = values,
+                    labels = labels,
+                    pointColors = pointColors,
+                    ySuffix = selectedMetric.ySuffix,
+                    yDecimals = selectedMetric.yDecimals,
+                    minY = axis.min,
+                    maxY = axis.max,
+                    labelSpacing = labelSpacing(months.size),
+                    height = 176.dp,
+                    contentDescription = chartContentDescription(
+                        metric = selectedMetric,
+                        trajectory = trajectory,
+                        monthA = monthA,
+                        monthB = monthB,
+                    ),
+                    emptyLabel = selectedMetric.emptyLabel(),
+                )
+            }
         }
         if (axis.showNote) {
             Spacer(modifier = Modifier.height(8.dp))
@@ -150,7 +204,11 @@ internal fun EvolutionChartCard(
         }
         Spacer(modifier = Modifier.height(8.dp))
         Text(
-            text = "Meses sem corrida registrada ficam sem barra.",
+            text = if (selectedMetric == ComparisonChartMetric.HEART_RATE) {
+                "Meses sem FC comparável ficam sem ponto."
+            } else {
+                "Meses sem corrida registrada ficam sem barra."
+            },
             style = McTextStyles.caption,
             color = colors.textTertiary,
         )
@@ -167,12 +225,13 @@ internal fun EconomyTrendCard(
     monthA: YearMonth,
     monthB: YearMonth,
     modifier: Modifier = Modifier,
+    outsideMonth: YearMonth? = null,
 ) {
     val colors = McTheme.colors
     val months = trajectory.map { YearMonth.from(it.period.start) }
     val includeYear = months.firstOrNull()?.year != months.lastOrNull()?.year
     val labels = months.map { PeriodComparisonFormat.shortMonth(it, includeYear) }
-    val highlightB = periodHighlightB(colors)
+    // Modality owns its own colours here; lavanda/lima stay reserved for periods A/B.
     val outdoorSeries = economySeries(trajectory, ComparisonModality.OUTDOOR)
     val treadmillSeries = economySeries(trajectory, ComparisonModality.TREADMILL)
     val series = buildList {
@@ -181,7 +240,7 @@ internal fun EconomyTrendCard(
                 McChartSeries(
                     label = "Rua",
                     values = outdoorSeries,
-                    color = highlightB,
+                    color = colors.blue,
                     showPoints = true,
                 ),
             )
@@ -191,7 +250,7 @@ internal fun EconomyTrendCard(
                 McChartSeries(
                     label = "Esteira",
                     values = treadmillSeries,
-                    color = periodHighlightA(colors),
+                    color = colors.cyan,
                     showPoints = true,
                 ),
             )
@@ -223,7 +282,11 @@ internal fun EconomyTrendCard(
         Spacer(modifier = Modifier.height(12.dp))
         if (series.isEmpty()) {
             Text(
-                text = "Sem corridas com pace e FC nos meses do gráfico.",
+                text = if (trajectory.hasEconomyData()) {
+                    "Sem meses com pelo menos 3 corridas com pace e FC para desenhar a economia."
+                } else {
+                    "Sem corridas com pace e FC nos meses do gráfico."
+                },
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.textSecondary,
                 modifier = Modifier.testTag("compare-economy-empty"),
@@ -264,9 +327,19 @@ internal fun EconomyTrendCard(
                 )
             }
         }
+        outsideMonth?.let { outside ->
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = "${PeriodComparisonFormat.monthName(outside)} ficou fora da janela de até 24 meses " +
+                    "deste gráfico.",
+                style = McTextStyles.caption,
+                color = colors.textTertiary,
+            )
+        }
         Spacer(modifier = Modifier.height(8.dp))
         Text(
-            text = "Com menos de 3 corridas comparáveis em um dos períodos, a diferença não aparece nos cartões.",
+            text = "Meses com menos de 3 corridas com pace e FC ficam sem ponto; " +
+                "a diferença nos cartões segue o mesmo piso.",
             style = McTextStyles.caption,
             color = colors.textTertiary,
         )
@@ -322,4 +395,8 @@ private fun LegendItem(color: Color, label: String) {
 
 private data class ChartAxis(val min: Double, val max: Double?, val showNote: Boolean)
 
-private fun labelSpacing(count: Int): Int = if (count > 6) 2 else 1
+private fun labelSpacing(count: Int): Int = when {
+    count > 12 -> 4
+    count > 6 -> 2
+    else -> 1
+}

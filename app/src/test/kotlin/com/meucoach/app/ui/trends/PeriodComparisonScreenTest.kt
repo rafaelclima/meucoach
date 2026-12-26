@@ -7,6 +7,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -84,14 +85,19 @@ class PeriodComparisonScreenTest {
         compose.onNodeWithText("Comparar períodos").assertIsDisplayed()
         compose.onNodeWithText("Fevereiro").assertIsDisplayed()
         compose.onNodeWithText("Maio").assertIsDisplayed()
-        compose.onNodeWithText("2026 · mês fechado · 28 dias").assertIsDisplayed()
+        compose.onNodeWithText("2026 · começou em 3 fev · 26 dias registrados").assertIsDisplayed()
         compose.onNodeWithText("2026 · em andamento · até 25 mai").assertIsDisplayed()
 
         val list = compose.onNodeWithTag("compare-list")
         list.performScrollToNode(hasTestTag("compare-hero"))
         compose.onNodeWithTag("compare-hero-value").assertIsDisplayed()
         compose.onNodeWithText("36,0 km").assertIsDisplayed()
-        compose.onNodeWithText("Fevereiro: 19,0 km · diferença de +17,0 km").assertIsDisplayed()
+        compose.onNodeWithText("diferença de +5,0 km por semana", substring = true).assertExists()
+        list.performScrollToNode(hasTestTag("compare-summary-card"))
+        compose.onNodeWithTag("compare-summary-card").assertIsDisplayed()
+        compose.onNodeWithText("Volume por semana:", substring = true).assertExists()
+        compose.onNodeWithText("FC média: 151 bpm em Fevereiro → 153 bpm em Maio", substring = true)
+            .assertExists()
 
         list.performScrollToNode(hasTestTag("compare-evolution-card"))
         compose.onNodeWithTag("compare-evolution-card").assertIsDisplayed()
@@ -176,6 +182,48 @@ class PeriodComparisonScreenTest {
     }
 
     @Test
+    fun `shows a single month without self comparison rows when A equals B`() {
+        val runs = listOf(
+            outdoor("feb-1", "2026-02-03T10:00:00Z", 5_000.0, 1_800, 360, 150),
+            outdoor("feb-2", "2026-02-05T10:00:00Z", 5_000.0, 1_800, 360, 150),
+            outdoor("feb-3", "2026-02-07T10:00:00Z", 5_000.0, 1_800, 360, 150),
+        )
+        val calculator = PeriodComparisonCalculator()
+        val summary = calculator.summarize(
+            runs,
+            ComparisonPeriod.ofMonth(february),
+            zoneId,
+            today,
+        )
+        setContent(
+            PeriodComparisonUiState(
+                isLoading = false,
+                profile = profile(),
+                availableMonths = listOf(february),
+                periodA = february,
+                periodB = february,
+                preset = PeriodComparisonPreset.SINCE_START,
+                comparison = calculator.compare(
+                    runs,
+                    ComparisonPeriod.ofMonth(february),
+                    ComparisonPeriod.ofMonth(february),
+                    zoneId,
+                    today,
+                ),
+                trajectory = listOf(summary),
+                runsByMonth = mapOf(february to 3),
+            ),
+        )
+
+        compose.onNodeWithTag("compare-summary-card").assertDoesNotExist()
+        val list = compose.onNodeWithTag("compare-list")
+        list.performScrollToNode(hasTestTag("compare-volume-card"))
+        compose.onNodeWithText("Um só mês com corridas por enquanto.", substring = true).assertIsDisplayed()
+        list.performScrollToNode(hasTestTag("compare-intensity-card"))
+        compose.onNodeWithText("Sem outro mês para comparar ritmo, FC e economia.").assertIsDisplayed()
+    }
+
+    @Test
     fun `opens month picker, reports the chosen month and closes`() {
         var picked: YearMonth? = null
         setContent(readyState(), onSelectPeriodA = { picked = it })
@@ -183,6 +231,11 @@ class PeriodComparisonScreenTest {
         compose.onNodeWithTag("compare-period-a").performClick()
 
         compose.onNodeWithText("Escolher período A").assertIsDisplayed()
+        compose.onNodeWithText("Período B atual").assertExists()
+        assertThat(
+            compose.onAllNodesWithText("sem corridas registradas")
+                .fetchSemanticsNodes(),
+        ).hasSize(2)
         compose.onNodeWithTag("compare-month-2026-03").performClick()
 
         assertThat(picked).isEqualTo(YearMonth.of(2026, 3))
@@ -303,6 +356,7 @@ class PeriodComparisonScreenTest {
                 today,
             ),
             trajectory = trajectory,
+            runsByMonth = mapOf(february to 4, YearMonth.of(2026, 3) to 0, YearMonth.of(2026, 4) to 0, may to 5),
         )
     }
 

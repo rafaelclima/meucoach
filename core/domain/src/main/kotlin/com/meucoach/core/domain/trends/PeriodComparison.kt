@@ -126,10 +126,21 @@ data class ModalitySummary(
     }
 }
 
+val HeartRateSummary.hasComparableSample: Boolean
+    get() = runs >= PeriodComparisonCalculator.MIN_COMPARABLE_RUNS
+
+val ModalitySummary.hasComparablePaceSample: Boolean
+    get() = paceRuns >= PeriodComparisonCalculator.MIN_COMPARABLE_RUNS
+
+val ModalitySummary.hasComparableEfficiencySample: Boolean
+    get() = efficiencyRuns >= PeriodComparisonCalculator.MIN_COMPARABLE_RUNS
+
 /**
- * One local-date period summarized for comparison. [elapsedDays] is the
- * denominator for weekly rates: full calendar days for closed periods and only
- * days up to today for a period in progress ([isPartial]).
+ * One local-date period summarized for comparison. [elapsedDays] counts the
+ * calendar days covered (up to today for a period in progress); [exposureDays]
+ * counts only the observable window, which starts at the first recorded run
+ * when that run falls inside the period ([startedOn]). Weekly rates use the
+ * observable window and are suppressed for short observable windows.
  */
 data class PeriodSummary(
     val period: ComparisonPeriod,
@@ -139,11 +150,17 @@ data class PeriodSummary(
     val heartRate: HeartRateSummary,
     val outdoor: ModalitySummary,
     val treadmill: ModalitySummary,
+    val exposureDays: Int = elapsedDays,
+    val startedOn: LocalDate? = null,
 ) {
     init {
         require(elapsedDays in 1..period.days) { "Elapsed days must fit the period" }
         require(isPartial == (elapsedDays < period.days)) {
             "Partial periods must have fewer elapsed days than calendar days"
+        }
+        require(exposureDays in 1..elapsedDays) { "Exposure days must fit the elapsed days" }
+        require(startedOn == null || (startedOn.isAfter(period.start) && !startedOn.isAfter(coveredUntil))) {
+            "Started-on date must be the first recorded run inside the period"
         }
         require(outdoor.runs + treadmill.runs <= volume.runs) {
             "Declared modalities cannot exceed recorded runs"
@@ -152,19 +169,35 @@ data class PeriodSummary(
 
     val coveredUntil: LocalDate get() = period.start.plusDays(elapsedDays - 1L)
 
-    private val weekFraction: Double get() = elapsedDays / 7.0
+    /**
+     * Weekly extrapolation from a short observable window (a month in progress
+     * or a first month that began mid-month) is not a stable rate.
+     */
+    val isWeeklyRateReliable: Boolean
+        get() = !(
+            exposureDays < PeriodComparisonCalculator.MIN_RELIABLE_WEEKLY_DAYS &&
+                (isPartial || startedOn != null)
+            )
+
+    private val weekFraction: Double get() = exposureDays / 7.0
 
     val durationMin: Double? get() = volume.totalDurationSec?.let { it / 60.0 }
 
-    val distanceKmPerWeek: Double? get() = volume.distanceKm?.let { it / weekFraction }
+    val distanceKmPerWeek: Double?
+        get() = if (isWeeklyRateReliable) volume.distanceKm?.let { it / weekFraction } else null
 
-    val durationMinPerWeek: Double? get() = durationMin?.let { it / weekFraction }
+    val durationMinPerWeek: Double?
+        get() = if (isWeeklyRateReliable) durationMin?.let { it / weekFraction } else null
 
     val runsPerWeek: Double get() = volume.runs / weekFraction
 
     val activeDaysPerWeek: Double get() = volume.activeDays / weekFraction
 
     val unknownModalityRuns: Int get() = volume.runs - outdoor.runs - treadmill.runs
+
+    /** Every recorded run has a distance, so distance sums cover the whole period. */
+    val hasCompleteDistanceCoverage: Boolean
+        get() = volume.runs > 0 && volume.runsWithDistance == volume.runs
 }
 
 /**
@@ -193,4 +226,24 @@ data class PeriodComparison(val a: PeriodSummary, val b: PeriodSummary) {
         a.treadmill.efficiencyMetersPerBeat,
         b.treadmill.efficiencyMetersPerBeat,
     )
+
+    /** A delta only becomes comparable with the sample floor met on both sides. */
+    val heartRateComparable: Boolean
+        get() = averageHeartRate.hasBoth && a.heartRate.hasComparableSample && b.heartRate.hasComparableSample
+
+    val outdoorPaceComparable: Boolean
+        get() = outdoorAveragePaceSecPerKm.hasBoth &&
+            a.outdoor.hasComparablePaceSample && b.outdoor.hasComparablePaceSample
+
+    val outdoorEfficiencyComparable: Boolean
+        get() = outdoorEfficiency.hasBoth &&
+            a.outdoor.hasComparableEfficiencySample && b.outdoor.hasComparableEfficiencySample
+
+    val treadmillPaceComparable: Boolean
+        get() = treadmillAveragePaceSecPerKm.hasBoth &&
+            a.treadmill.hasComparablePaceSample && b.treadmill.hasComparablePaceSample
+
+    val treadmillEfficiencyComparable: Boolean
+        get() = treadmillEfficiency.hasBoth &&
+            a.treadmill.hasComparableEfficiencySample && b.treadmill.hasComparableEfficiencySample
 }

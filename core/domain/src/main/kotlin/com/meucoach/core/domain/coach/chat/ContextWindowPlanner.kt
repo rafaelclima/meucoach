@@ -31,10 +31,12 @@ object CoachContextBudget {
     /**
      * Pass 2 fixed block: speaker system prompt (CL-03 renders ~596 est.).
      * Revised in CL-09 (25/12/2026) from 650 to 680 after the pace-format
-     * rule joined the speaker prompt (measured 669 est.); the full speaker
-     * budget still sums under the 4096 context with the margin intact.
+     * rule joined the speaker prompt (measured 669 est.), then to 700 after
+     * the sleep hours-and-minutes rule (measured 698 est. with a name); the
+     * full speaker budget still sums under the 4096 context with the margin
+     * intact.
      */
-    const val SPEAKER_SYSTEM_MAX: Int = 680
+    const val SPEAKER_SYSTEM_MAX: Int = 700
 
     /** Automatic snapshot block (date, timezone, name, stage). */
     const val SNAPSHOT_MAX: Int = 120

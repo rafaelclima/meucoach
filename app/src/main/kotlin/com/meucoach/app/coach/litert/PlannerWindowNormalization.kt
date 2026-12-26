@@ -2,7 +2,9 @@ package com.meucoach.app.coach.litert
 
 import com.meucoach.core.domain.coach.chat.CoachToolCall
 import com.meucoach.core.domain.coach.gateway.GatewayPagination
+import com.meucoach.core.domain.coach.gateway.HealthQuery
 import java.time.LocalDate
+import java.time.temporal.ChronoUnit
 
 /**
  * Deterministic normalization of planner activity windows, in two rules
@@ -20,9 +22,13 @@ import java.time.LocalDate
  *    hiding the newest run and producing a false absence; the empty-search
  *    hint did not reliably recover). Relative-day questions ("ontem") keep
  *    their window: no last-run wording, no unbounding.
+ * 3. Quoted dates also widen get_health and raise its page to cover the whole
+ *    span (one row per day, newest first), so an older quoted day cannot fall
+ *    beyond the page; `healthQueryFor` builds the deterministic fallback
+ *    window used by the check-in/health guarantee.
  *
- * Only `from`/`to` ever move; unbounded sides, already-correct windows and
- * paginated calls (cursor set, window normalized on the first page) pass
+ * Only `from`/`to`/`limit` ever move; unbounded sides, already-correct windows
+ * and paginated calls (cursor set, window normalized on the first page) pass
  * through untouched.
  */
 internal object PlannerWindowNormalization {
@@ -49,46 +55,55 @@ internal object PlannerWindowNormalization {
             null
         }
         return when (call) {
-            is CoachToolCall.SearchActivities -> {
-                val query = call.query
-                if (query.cursor != null) {
-                    call
-                } else {
-                    val from = widenFrom(query.from, quotedMin)
-                    val to = widenTo(query.to, quotedMax)
-                    val limit = limitFloor?.let { floor -> maxOf(query.limit, floor) } ?: query.limit
-                    if (from == query.from &&
-                        to == query.to &&
-                        limit == query.limit
-                    ) {
-                        call
-                    } else {
-                        call.copy(query = query.copy(from = from, to = to, limit = limit))
-                    }
-                }
-            }
-
-            is CoachToolCall.GetTrainingHistory -> {
-                val query = call.query
-                if (query.cursor != null) {
-                    call
-                } else {
-                    val from = widenFrom(query.from, quotedMin)
-                    val to = widenTo(query.to, quotedMax)
-                    val limit = limitFloor?.let { floor -> maxOf(query.limit, floor) } ?: query.limit
-                    if (from == query.from &&
-                        to == query.to &&
-                        limit == query.limit
-                    ) {
-                        call
-                    } else {
-                        call.copy(query = query.copy(from = from, to = to, limit = limit))
-                    }
-                }
-            }
-
+            is CoachToolCall.SearchActivities -> widenSearch(call, quotedMin, quotedMax, limitFloor)
+            is CoachToolCall.GetTrainingHistory -> widenHistory(call, quotedMin, quotedMax, limitFloor)
+            is CoachToolCall.GetHealth -> widenHealth(call, quotedMin, quotedMax)
             else -> call
         }
+    }
+
+    private fun widenSearch(
+        call: CoachToolCall.SearchActivities,
+        quotedMin: String,
+        quotedMax: String,
+        limitFloor: Int?,
+    ): CoachToolCall {
+        val query = call.query
+        if (query.cursor != null) return call
+        val from = widenFrom(query.from, quotedMin)
+        val to = widenTo(query.to, quotedMax)
+        val limit = limitFloor?.let { floor -> maxOf(query.limit, floor) } ?: query.limit
+        if (from == query.from && to == query.to && limit == query.limit) return call
+        return call.copy(query = query.copy(from = from, to = to, limit = limit))
+    }
+
+    private fun widenHistory(
+        call: CoachToolCall.GetTrainingHistory,
+        quotedMin: String,
+        quotedMax: String,
+        limitFloor: Int?,
+    ): CoachToolCall {
+        val query = call.query
+        if (query.cursor != null) return call
+        val from = widenFrom(query.from, quotedMin)
+        val to = widenTo(query.to, quotedMax)
+        val limit = limitFloor?.let { floor -> maxOf(query.limit, floor) } ?: query.limit
+        if (from == query.from && to == query.to && limit == query.limit) return call
+        return call.copy(query = query.copy(from = from, to = to, limit = limit))
+    }
+
+    private fun widenHealth(call: CoachToolCall.GetHealth, quotedMin: String, quotedMax: String): CoachToolCall {
+        val query = call.query
+        if (query.cursor != null) return call
+        // Health returns one row per day newest-first: bound an open side at
+        // the quoted range and raise the page to cover the whole widened span
+        // so an older quoted day cannot fall beyond the page (max limit cap).
+        val from = widenFrom(query.from, quotedMin) ?: quotedMin
+        val to = widenTo(query.to, quotedMax) ?: quotedMax
+        val span = ChronoUnit.DAYS.between(LocalDate.parse(from), LocalDate.parse(to)).toInt() + 1
+        val limit = maxOf(query.limit, span.coerceIn(1, GatewayPagination.MAX_LIMIT))
+        if (from == query.from && to == query.to && limit == query.limit) return call
+        return call.copy(query = query.copy(from = from, to = to, limit = limit))
     }
 
     /** Drops both bounds for last-run questions; a paginated call keeps its window. */
@@ -129,6 +144,56 @@ internal object PlannerWindowNormalization {
     fun asksForPlan(question: String): Boolean {
         val lowered = question.lowercase()
         return PLAN_PHRASES.any { lowered.contains(it) }
+    }
+
+    /**
+     * Health/check-in intent wording ("meu check-in", "como dormi", "meu
+     * sono"): the engine guarantees one get_health consult for these even
+     * when the planner skipped it, so the speaker never claims to lack the
+     * check-in the user just saved.
+     */
+    fun asksForHealth(question: String): Boolean {
+        val lowered = question.lowercase()
+        return HEALTH_PHRASES.any { lowered.contains(it) }
+    }
+
+    /**
+     * Deterministic get_health query for the fallback consult: quoted dates
+     * bound the exact range; relative days ("hoje", "ontem", "anteontem")
+     * bound that day; anything else asks for the last 7 days ending on the
+     * snapshot date (enough for a check-in or recent sleep question).
+     */
+    fun healthQueryFor(question: String, snapshotDate: String): HealthQuery {
+        val today = runCatching { LocalDate.parse(snapshotDate) }.getOrNull()
+        val quoted = quotedDates(question, snapshotDate)
+        if (quoted.isNotEmpty()) {
+            val from = quoted.min()
+            val to = quoted.max()
+            val days = ChronoUnit.DAYS.between(from, to).toInt() + 1
+            return HealthQuery(
+                from = from.toString(),
+                to = to.toString(),
+                limit = days.coerceIn(1, GatewayPagination.MAX_LIMIT),
+            )
+        }
+        if (today != null) {
+            val lowered = question.lowercase()
+            val namedDay = when {
+                lowered.contains("anteontem") -> today.minusDays(2)
+                lowered.contains("ontem") -> today.minusDays(1)
+                lowered.contains("hoje") -> today
+                else -> null
+            }
+            if (namedDay != null) {
+                return HealthQuery(from = namedDay.toString(), to = namedDay.toString())
+            }
+            return HealthQuery(
+                from = today.minusDays(6).toString(),
+                to = today.toString(),
+                limit = RECENT_HEALTH_DAYS,
+            )
+        }
+        return HealthQuery(limit = RECENT_HEALTH_DAYS)
     }
 
     private fun widenFrom(from: String?, quotedMin: String): String? =
@@ -224,6 +289,35 @@ internal object PlannerWindowNormalization {
         "plano da semana",
         "como aplicar",
     )
+
+    /** Health/check-in data-intent phrases (accented and unaccented spellings). */
+    private val HEALTH_PHRASES = listOf(
+        "check-in",
+        "checkin",
+        "check in",
+        "como me sinto",
+        "como estou me sentindo",
+        "como eu estou me sentindo",
+        "meu sono",
+        "minha noite de sono",
+        "quanto dormi",
+        "como dormi",
+        "horas de sono",
+        "como foi meu sono",
+        "como está meu sono",
+        "como esta meu sono",
+        "meu hrv",
+        "minha hrv",
+        "meu spo2",
+        "minha spo2",
+        "fc de repouso",
+        "frequência cardíaca de repouso",
+        "frequencia cardiaca de repouso",
+        "histórico de saúde",
+        "historico de saude",
+    )
+
+    private const val RECENT_HEALTH_DAYS = 7
 
     /** Numeric quoted dates: "20/12", "20/12/2026" (a 2-digit year is tolerated). */
     private val NUMERIC_QUOTED_DATE = Regex("""\b(\d{1,2})/(\d{1,2})(?:/(\d{4}|\d{2}))?\b""")

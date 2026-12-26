@@ -45,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -191,6 +192,15 @@ internal fun PeriodComparisonContent(
                             monthB = monthB,
                         )
                     }
+                    if (monthA != monthB) {
+                        item {
+                            ComparisonSummaryCard(
+                                comparison = comparison,
+                                monthA = monthA,
+                                monthB = monthB,
+                            )
+                        }
+                    }
                     item {
                         EvolutionChartCard(
                             trajectory = state.trajectory,
@@ -198,6 +208,7 @@ internal fun PeriodComparisonContent(
                             monthB = monthB,
                             selectedMetric = chartMetric,
                             onMetricSelected = { chartMetricName = it.name },
+                            outsideMonth = state.outsideTrajectoryMonth,
                         )
                     }
                     item {
@@ -219,6 +230,7 @@ internal fun PeriodComparisonContent(
                             trajectory = state.trajectory,
                             monthA = monthA,
                             monthB = monthB,
+                            outsideMonth = state.outsideTrajectoryMonth,
                         )
                     }
                     item {
@@ -255,6 +267,15 @@ internal fun PeriodComparisonContent(
             targetLabel = if (editingA) "período A" else "período B",
             selected = if (editingA) monthA else monthB,
             months = state.availableMonths,
+            disabledMonth = if (monthA == monthB) {
+                null
+            } else if (editingA) {
+                monthB
+            } else {
+                monthA
+            },
+            disabledLabel = if (editingA) "Período B atual" else "Período A atual",
+            runsByMonth = state.runsByMonth,
             onSelect = { month ->
                 if (editingA) onSelectPeriodA(month) else onSelectPeriodB(month)
                 pickerSlot = null
@@ -310,33 +331,59 @@ private fun PeriodSelectorCard(
     val highlightA = periodHighlightA(colors)
     val highlightB = periodHighlightB(colors)
     val comparison = state.comparison
+    val largeText = LocalDensity.current.fontScale >= 1.5f
     McCard(modifier = Modifier.testTag("compare-periods-card")) {
-        Row(
-            modifier = Modifier.height(IntrinsicSize.Min),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            PeriodSlotCard(
-                slot = "A",
-                month = monthA,
-                status = comparison?.let { PeriodComparisonFormat.periodStatus(it.a) }.orEmpty(),
-                accent = highlightA,
-                onClick = onEditA,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .testTag("compare-period-a"),
-            )
-            PeriodSlotCard(
-                slot = "B",
-                month = monthB,
-                status = comparison?.let { PeriodComparisonFormat.periodStatus(it.b) }.orEmpty(),
-                accent = highlightB,
-                onClick = onEditB,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .testTag("compare-period-b"),
-            )
+        if (largeText) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                PeriodSlotCard(
+                    slot = "A",
+                    month = monthA,
+                    status = comparison?.let { PeriodComparisonFormat.periodStatus(it.a) }.orEmpty(),
+                    accent = highlightA,
+                    onClick = onEditA,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("compare-period-a"),
+                )
+                PeriodSlotCard(
+                    slot = "B",
+                    month = monthB,
+                    status = comparison?.let { PeriodComparisonFormat.periodStatus(it.b) }.orEmpty(),
+                    accent = highlightB,
+                    onClick = onEditB,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("compare-period-b"),
+                )
+            }
+        } else {
+            Row(
+                modifier = Modifier.height(IntrinsicSize.Min),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                PeriodSlotCard(
+                    slot = "A",
+                    month = monthA,
+                    status = comparison?.let { PeriodComparisonFormat.periodStatus(it.a) }.orEmpty(),
+                    accent = highlightA,
+                    onClick = onEditA,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .testTag("compare-period-a"),
+                )
+                PeriodSlotCard(
+                    slot = "B",
+                    month = monthB,
+                    status = comparison?.let { PeriodComparisonFormat.periodStatus(it.b) }.orEmpty(),
+                    accent = highlightB,
+                    onClick = onEditB,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .testTag("compare-period-b"),
+                )
+            }
         }
         Spacer(modifier = Modifier.height(12.dp))
         FlowRow(
@@ -352,6 +399,7 @@ private fun PeriodSelectorCard(
             ComparisonChoiceChip(
                 label = "Mês a mês",
                 selected = state.preset == PeriodComparisonPreset.MONTH_TO_MONTH,
+                enabled = state.availableMonths.size > 2,
                 onClick = { onSelectPreset(PeriodComparisonPreset.MONTH_TO_MONTH) },
                 modifier = Modifier.testTag("compare-preset-month"),
             )
@@ -361,7 +409,7 @@ private fun PeriodSelectorCard(
             text = if (state.availableMonths.size <= 1) {
                 "Só há um mês de corridas registrado; compare quando houver outro."
             } else {
-                "Toque em um período para escolher outro mês."
+                "A é a base e B é comparado a A. Toque em um período para escolher outro mês."
             },
             style = McTextStyles.caption,
             color = colors.textTertiary,

@@ -42,12 +42,22 @@ class PeriodComparisonCalculator {
         val isPartial = period.endInclusive.isAfter(today)
         val coveredUntil = if (isPartial) today else period.endInclusive
         val elapsedDays = ChronoUnit.DAYS.between(period.start, coveredUntil).toInt() + 1
+        var firstRunDate: LocalDate? = null
         val entries = activities.mapNotNull { activity ->
             val modality = activity.runningModalityOrNull() ?: return@mapNotNull null
             val date = activity.startTime.atZone(zoneId).toLocalDate()
+            if (!date.isAfter(today) && (firstRunDate == null || date.isBefore(firstRunDate))) {
+                firstRunDate = date
+            }
             val inPeriod = !date.isBefore(period.start) && !date.isAfter(coveredUntil)
             if (inPeriod) RunEntry(activity, date, modality) else null
         }
+        val startedOn = firstRunDate?.takeIf {
+            it.isAfter(period.start) && !it.isAfter(coveredUntil)
+        }
+        val exposureStart = startedOn ?: period.start
+        val exposureDays = (ChronoUnit.DAYS.between(exposureStart, coveredUntil).toInt() + 1)
+            .coerceIn(1, elapsedDays)
         return PeriodSummary(
             period = period,
             elapsedDays = elapsedDays,
@@ -56,6 +66,8 @@ class PeriodComparisonCalculator {
             heartRate = heartRate(entries),
             outdoor = modality(entries, ActivityModality.OUTDOOR),
             treadmill = modality(entries, ActivityModality.TREADMILL),
+            exposureDays = exposureDays,
+            startedOn = startedOn,
         )
     }
 
@@ -88,11 +100,13 @@ class PeriodComparisonCalculator {
             ?.average()
             ?.roundToInt()
             ?.let(Pace::fromSecondsPerKm)
-        val efficiencies = activities.mapNotNull { activity ->
-            val pace = activity.averagePace ?: return@mapNotNull null
-            val heartRate = activity.averageHeartRate ?: return@mapNotNull null
-            efficiencyMetersPerBeat(pace, heartRate)
-        }
+        val efficiencies = entries
+            .filter { it.modality == expected }
+            .mapNotNull { entry ->
+                val pace = entry.activity.averagePace ?: return@mapNotNull null
+                val heartRate = entry.activity.averageHeartRate ?: return@mapNotNull null
+                PaceHeartRatePoint(entry.date, pace, heartRate).efficiencyMetersPerBeat
+            }
         return ModalitySummary(
             runs = activities.size,
             paceRuns = paceValues.size,
@@ -115,7 +129,13 @@ class PeriodComparisonCalculator {
         /** Descriptive product policy registered in SPORTS_SCIENCE §14 (ADR 0098). */
         const val RULE_ID = "R-TRENDS-01"
 
-        private fun efficiencyMetersPerBeat(pace: Pace, heartRate: Int): Double =
-            (60_000.0 / pace.secondsPerKm) / heartRate
+        /** Reuses the three-run floor already used by intensity confidence (`R-ZONE-02`). */
+        const val MIN_COMPARABLE_RUNS = 3
+
+        /** Observable days needed before a weekly rate is shown for a short window. */
+        const val MIN_RELIABLE_WEEKLY_DAYS = 14
+
+        /** Trajectory window shown by the monthly charts. */
+        const val TRAJECTORY_MONTHS = 24L
     }
 }

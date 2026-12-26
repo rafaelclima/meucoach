@@ -69,8 +69,28 @@ internal fun ComparisonHeroCard(
     val bKm = comparison.b.volume.distanceKm
     val largeText = LocalDensity.current.fontScale >= 1.5f
     val samePeriod = monthA == monthB
+    val isPartial = comparison.a.isPartial || comparison.b.isPartial
+    val weeklyReliable = comparison.a.isWeeklyRateReliable && comparison.b.isWeeklyRateReliable
+    val completeCoverage = comparison.a.hasCompleteDistanceCoverage && comparison.b.hasCompleteDistanceCoverage
+    val weekly = comparison.distanceKmPerWeek
+    val weeklyAbsolute = weekly.absolute
     val caption = when {
         samePeriod -> "Sem outro mês de corridas para comparar por enquanto."
+
+        aKm != null && bKm != null && !completeCoverage ->
+            "${PeriodComparisonFormat.monthName(monthA)}: ${PeriodComparisonFormat.formatKm(aKm)} · " +
+                "distância incompleta em um dos períodos; diferença não calculada."
+
+        aKm != null && bKm != null && isPartial && weeklyReliable && weeklyAbsolute != null ->
+            "${PeriodComparisonFormat.monthName(monthA)}: ${PeriodComparisonFormat.formatKm(aKm)} · " +
+                "${PeriodComparisonFormat.monthName(monthB)} até dia ${comparison.b.coveredUntil.dayOfMonth}: " +
+                "${PeriodComparisonFormat.formatKm(bKm)} · diferença de " +
+                "${PeriodComparisonFormat.signedKm(weeklyAbsolute)} por semana."
+
+        aKm != null && bKm != null && isPartial ->
+            "${PeriodComparisonFormat.monthName(monthA)}: ${PeriodComparisonFormat.formatKm(aKm)} · " +
+                "${PeriodComparisonFormat.monthName(monthB)} até dia ${comparison.b.coveredUntil.dayOfMonth}: " +
+                "${PeriodComparisonFormat.formatKm(bKm)} · taxa por semana ainda não exibida."
 
         aKm != null && bKm != null -> "${PeriodComparisonFormat.monthName(monthA)}: " +
             "${PeriodComparisonFormat.formatKm(aKm)} · diferença de " +
@@ -109,22 +129,30 @@ internal fun ComparisonHeroCard(
         Column {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = "DISTÂNCIA NO PERÍODO",
+                    text = if (comparison.b.isPartial) "DISTÂNCIA ATÉ HOJE" else "DISTÂNCIA NO PERÍODO",
                     style = McTextStyles.overline,
                     color = colors.textTertiary,
                     modifier = Modifier.weight(1f),
                 )
-                val percent = distance.percent
-                val absolute = distance.absolute
+                // A partial window never gets a raw-total percent: only the weekly rate compares.
+                val rawPercent = distance.percent
                 val deltaText = when {
-                    samePeriod || aKm == null || bKm == null -> null
-                    percent != null -> PeriodComparisonFormat.signedPercent(percent)
-                    else -> absolute?.let(PeriodComparisonFormat::signedKm)
+                    samePeriod || aKm == null || bKm == null || !completeCoverage -> null
+
+                    isPartial && weeklyReliable ->
+                        weekly.percent?.let(PeriodComparisonFormat::signedPercent)
+                            ?: weeklyAbsolute?.let(PeriodComparisonFormat::signedKm)
+
+                    isPartial -> null
+
+                    rawPercent != null -> PeriodComparisonFormat.signedPercent(rawPercent)
+
+                    else -> distance.absolute?.let(PeriodComparisonFormat::signedKm)
                 }
-                if (deltaText != null && absolute != null) {
+                if (deltaText != null) {
                     DeltaPill(
                         text = deltaText,
-                        direction = absolute.direction(),
+                        direction = deltaText.directionFromText(),
                         description = "${PeriodComparisonFormat.monthName(monthB)} contra " +
                             "${PeriodComparisonFormat.monthName(monthA)}: $deltaText.",
                     )
@@ -149,7 +177,13 @@ internal fun ComparisonHeroCard(
 }
 
 @Composable
-internal fun DeltaPill(text: String, direction: TrendDirection, description: String, modifier: Modifier = Modifier) {
+internal fun DeltaPill(
+    text: String,
+    direction: TrendDirection,
+    description: String,
+    modifier: Modifier = Modifier,
+    nested: Boolean = false,
+) {
     val colors = McTheme.colors
     val icon = when (direction) {
         TrendDirection.UP -> Icons.AutoMirrored.Outlined.TrendingUp
@@ -159,12 +193,62 @@ internal fun DeltaPill(text: String, direction: TrendDirection, description: Str
     McCompactPill(
         text = text,
         modifier = modifier,
-        containerColor = colors.surfaceInset,
+        containerColor = if (nested) colors.surface else colors.surfaceInset,
         contentColor = colors.textSecondary,
         contentDescription = description,
         leadingIcon = icon,
         textStyle = McTextStyles.caption.copy(fontFeatureSettings = "tnum"),
     )
+}
+
+/** Deterministic one-glance summary; only comparable metrics are phrased. */
+@Composable
+internal fun ComparisonSummaryCard(
+    comparison: PeriodComparison,
+    monthA: YearMonth,
+    monthB: YearMonth,
+    modifier: Modifier = Modifier,
+) {
+    val colors = McTheme.colors
+    val lines = PeriodComparisonFormat.summaryLines(comparison, monthA, monthB)
+    McCard(modifier = modifier.testTag("compare-summary-card")) {
+        Text(
+            text = "RESUMO",
+            style = McTextStyles.overline,
+            color = colors.textTertiary,
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = "O que mudou",
+            style = MaterialTheme.typography.titleMedium,
+            color = colors.textPrimary,
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        if (lines.isEmpty()) {
+            Text(
+                text = "Sem métricas comparáveis nos dois períodos. Os valores, a cobertura e os avisos " +
+                    "estão nos cartões abaixo.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.textSecondary,
+            )
+        } else {
+            lines.forEachIndexed { index, line ->
+                if (index > 0) Spacer(modifier = Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.Top) {
+                    Box(modifier = Modifier.padding(top = 7.dp)) {
+                        PeriodDot(color = colors.accentText)
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = line,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.textPrimary,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
+    }
 }
 
 /** One metric row: label + neutral delta above, A and B values below, optional coverage note. */
@@ -174,6 +258,7 @@ internal fun MetricComparisonRow(
     monthA: YearMonth,
     monthB: YearMonth,
     modifier: Modifier = Modifier,
+    nested: Boolean = false,
 ) {
     val colors = McTheme.colors
     val highlightA = periodHighlightA(colors)
@@ -203,6 +288,7 @@ internal fun MetricComparisonRow(
                     text = row.delta,
                     direction = row.direction,
                     description = row.deltaDescription(monthA, monthB),
+                    nested = nested,
                 )
             }
         } else {
@@ -218,6 +304,7 @@ internal fun MetricComparisonRow(
                         text = row.delta,
                         direction = row.direction,
                         description = row.deltaDescription(monthA, monthB),
+                        nested = nested,
                     )
                 }
             }
@@ -358,9 +445,21 @@ internal fun VolumeComparisonCard(
             color = colors.textSecondary,
         )
         Spacer(modifier = Modifier.height(8.dp))
-        rows.forEachIndexed { index, row ->
-            if (index > 0) McDivider()
-            MetricComparisonRow(row = row, monthA = monthA, monthB = monthB)
+        if (monthA == monthB) {
+            val distanceText = comparison.a.volume.distanceKm?.let {
+                " e ${PeriodComparisonFormat.formatKm(it)} registrados"
+            }.orEmpty()
+            Text(
+                text = "Um só mês com corridas por enquanto. Em ${PeriodComparisonFormat.monthName(monthA)}: " +
+                    "${comparison.a.volume.runs} corridas$distanceText.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.textSecondary,
+            )
+        } else {
+            rows.forEachIndexed { index, row ->
+                if (index > 0) McDivider()
+                MetricComparisonRow(row = row, monthA = monthA, monthB = monthB)
+            }
         }
     }
 }
@@ -388,12 +487,20 @@ internal fun IntensityComparisonCard(
         )
         Spacer(modifier = Modifier.height(4.dp))
         Text(
-            text = "FC média de todas as corridas; ritmo e economia separados por modalidade. " +
-                "Calor, sono e duração mudam a FC.",
+            text = "FC média das corridas com FC; médias simples por corrida, sem ponderar pela duração. " +
+                "Ritmo e economia separados por modalidade. Calor, sono e duração mudam a FC.",
             style = McTextStyles.caption,
             color = colors.textSecondary,
         )
         Spacer(modifier = Modifier.height(8.dp))
+        if (monthA == monthB) {
+            Text(
+                text = "Sem outro mês para comparar ritmo, FC e economia.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.textSecondary,
+            )
+            return@McCard
+        }
         MetricComparisonRow(row = heartRateRow, monthA = monthA, monthB = monthB)
         ComparisonModality.entries.forEach { modality ->
             val a = comparison.a.modality(modality)
@@ -430,7 +537,7 @@ internal fun IntensityComparisonCard(
                     )
                     rows.forEachIndexed { index, row ->
                         if (index > 0) McDivider()
-                        MetricComparisonRow(row = row, monthA = monthA, monthB = monthB)
+                        MetricComparisonRow(row = row, monthA = monthA, monthB = monthB, nested = true)
                     }
                 }
             }
@@ -463,9 +570,9 @@ private fun MetricRowUi.deltaDescription(monthA: YearMonth, monthB: YearMonth): 
         "${PeriodComparisonFormat.monthName(monthA)}: $delta."
 }
 
-private fun Double.direction(): TrendDirection = when {
-    this > 0.0 -> TrendDirection.UP
-    this < 0.0 -> TrendDirection.DOWN
+private fun String.directionFromText(): TrendDirection = when {
+    startsWith("+") -> TrendDirection.UP
+    startsWith("−") -> TrendDirection.DOWN
     else -> TrendDirection.FLAT
 }
 

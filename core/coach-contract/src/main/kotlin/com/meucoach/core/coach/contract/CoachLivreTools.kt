@@ -49,7 +49,8 @@ object CoachLivreTools {
         ),
         CoachLivreToolSpec(
             "get_health",
-            "Saúde diária: sono, FC repouso, HRV, SpO2 e check-ins. Ausente é null, nunca 0.",
+            "Saúde diária, mais recentes primeiro: check-in (sono, fadiga, dor, estresse, " +
+                "doença/lesão, calor), sono, FC repouso, HRV e SpO2. Ausente é null, nunca 0.",
             listOf("from", "to", "limit", "cursor"),
         ),
         CoachLivreToolSpec(

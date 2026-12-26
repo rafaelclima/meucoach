@@ -36,6 +36,10 @@ data class PeriodComparisonUiState(
     val comparison: PeriodComparison? = null,
     /** Monthly summaries from the chart window, oldest first; current month may be partial. */
     val trajectory: List<PeriodSummary> = emptyList(),
+    /** Recorded runs per selectable month, including zero for gap months. */
+    val runsByMonth: Map<YearMonth, Int> = emptyMap(),
+    /** The older selected month when it falls before the chart window. */
+    val outsideTrajectoryMonth: YearMonth? = null,
 )
 
 private data class PeriodSelection(val a: YearMonth? = null, val b: YearMonth? = null)
@@ -91,21 +95,16 @@ class PeriodComparisonViewModel @Inject constructor(
 
     private fun selectMonth(month: YearMonth, slot: PeriodSlot) {
         val state = uiState.value
-        if (month !in state.availableMonths) return
-        val currentA = state.periodA ?: return
-        val currentB = state.periodB ?: return
+        val currentA = state.periodA
+        val currentB = state.periodB
+        // The other slot's month stays disabled in the picker; picking it here is a no-op.
+        val missingState = currentA == null || currentB == null || month !in state.availableMonths
+        val otherSlotMonth = if (slot == PeriodSlot.A) currentB else currentA
+        val blocked = missingState || (month == otherSlotMonth && currentA != currentB)
+        if (blocked || currentA == null || currentB == null) return
         selection.value = when (slot) {
-            PeriodSlot.A -> if (month == currentB && currentA != month) {
-                PeriodSelection(a = month, b = currentA)
-            } else {
-                PeriodSelection(a = month, b = currentB)
-            }
-
-            PeriodSlot.B -> if (month == currentA && currentB != month) {
-                PeriodSelection(a = currentB, b = month)
-            } else {
-                PeriodSelection(a = currentA, b = month)
-            }
+            PeriodSlot.A -> PeriodSelection(a = month, b = currentB)
+            PeriodSlot.B -> PeriodSelection(a = currentA, b = month)
         }
     }
 
@@ -117,11 +116,11 @@ class PeriodComparisonViewModel @Inject constructor(
     ): PeriodComparisonUiState {
         if (profile == null) return PeriodComparisonUiState(isLoading = false)
         val zone = runCatching { ZoneId.of(profile.timezone) }.getOrDefault(ZoneId.systemDefault())
-        val firstRunDate = activities
+        val runDates = activities
             .filter { it.sport == Sport.RUNNING || it.sport == Sport.TREADMILL }
             .map { it.startTime.atZone(zone).toLocalDate() }
             .filter { !it.isAfter(today) }
-            .minOrNull()
+        val firstRunDate = runDates.minOrNull()
         if (firstRunDate == null) {
             return PeriodComparisonUiState(isLoading = false, profile = profile)
         }
@@ -130,35 +129,33 @@ class PeriodComparisonViewModel @Inject constructor(
         val monthsAscending = generateSequence(firstMonth) { it.plusMonths(1) }
             .takeWhile { !it.isAfter(latestMonth) }
             .toList()
-        val effectiveB = chosen.b?.takeIf { it in monthsAscending } ?: latestMonth
-        val requestedA = chosen.a?.takeIf { it in monthsAscending } ?: firstMonth
-        val effectiveA = if (requestedA == effectiveB && firstMonth != latestMonth) firstMonth else requestedA
-        val comparison = calculator.compare(
+        val (effectiveA, effectiveB) = orderedPeriods(firstMonth, latestMonth, monthsAscending, chosen)
+        val trajectory = buildTrajectory(
             activities = activities,
-            periodA = ComparisonPeriod.ofMonth(effectiveA),
-            periodB = ComparisonPeriod.ofMonth(effectiveB),
-            zoneId = zone,
+            zone = zone,
             today = today,
+            firstMonth = firstMonth,
+            effectiveA = effectiveA,
+            effectiveB = effectiveB,
         )
-        val later = if (effectiveA.isAfter(effectiveB)) effectiveA else effectiveB
-        val trajectoryStart = maxOf(firstMonth, later.minusMonths(TRAJECTORY_MONTHS - 1L))
-        val trajectory = generateSequence(trajectoryStart) { it.plusMonths(1) }
-            .takeWhile { !it.isAfter(later) }
-            .map { month ->
-                calculator.summarize(
-                    activities = activities,
-                    period = ComparisonPeriod.ofMonth(month),
-                    zoneId = zone,
-                    today = today,
-                )
-            }
-            .toList()
+        fun summaryFor(month: YearMonth): PeriodSummary = trajectory.summariesByMonth[month]
+            ?: calculator.summarize(
+                activities = activities,
+                period = ComparisonPeriod.ofMonth(month),
+                zoneId = zone,
+                today = today,
+            )
+        val comparison = PeriodComparison(
+            a = summaryFor(effectiveA),
+            b = summaryFor(effectiveB),
+        )
         val previousMonth = monthsAscending.getOrNull(monthsAscending.lastIndex - 1) ?: firstMonth
         val preset = when {
             effectiveA == firstMonth && effectiveB == latestMonth -> PeriodComparisonPreset.SINCE_START
             effectiveA == previousMonth && effectiveB == latestMonth -> PeriodComparisonPreset.MONTH_TO_MONTH
             else -> null
         }
+        val runsPerMonth = runDates.groupingBy { YearMonth.from(it) }.eachCount()
         return PeriodComparisonUiState(
             isLoading = false,
             profile = profile,
@@ -167,12 +164,70 @@ class PeriodComparisonViewModel @Inject constructor(
             periodB = effectiveB,
             preset = preset,
             comparison = comparison,
-            trajectory = trajectory,
+            trajectory = trajectory.months.mapNotNull { trajectory.summariesByMonth[it] },
+            runsByMonth = monthsAscending.associateWith { runsPerMonth[it] ?: 0 },
+            outsideTrajectoryMonth = trajectory.outsideMonth,
         )
     }
 
+    private data class TrajectoryBuild(
+        val months: List<YearMonth>,
+        val summariesByMonth: Map<YearMonth, PeriodSummary>,
+        val outsideMonth: YearMonth?,
+    )
+
+    private fun buildTrajectory(
+        activities: List<com.meucoach.core.model.ActivitySummary>,
+        zone: ZoneId,
+        today: LocalDate,
+        firstMonth: YearMonth,
+        effectiveA: YearMonth,
+        effectiveB: YearMonth,
+    ): TrajectoryBuild {
+        val trajectoryStart = maxOf(
+            firstMonth,
+            effectiveB.minusMonths(PeriodComparisonCalculator.TRAJECTORY_MONTHS - 1L),
+        )
+        val months = generateSequence(trajectoryStart) { it.plusMonths(1) }
+            .takeWhile { !it.isAfter(effectiveB) }
+            .toList()
+        val summariesByMonth = months.associateWith { month ->
+            calculator.summarize(
+                activities = activities,
+                period = ComparisonPeriod.ofMonth(month),
+                zoneId = zone,
+                today = today,
+            )
+        }
+        return TrajectoryBuild(
+            months = months,
+            summariesByMonth = summariesByMonth,
+            outsideMonth = effectiveA.takeIf { it.isBefore(trajectoryStart) },
+        )
+    }
+
+    private fun orderedPeriods(
+        firstMonth: YearMonth,
+        latestMonth: YearMonth,
+        monthsAscending: List<YearMonth>,
+        chosen: PeriodSelection,
+    ): Pair<YearMonth, YearMonth> {
+        val rawA = chosen.a?.takeIf { it in monthsAscending } ?: firstMonth
+        val rawB = chosen.b?.takeIf { it in monthsAscending } ?: latestMonth
+        // A is always the older base and B the newer compared period.
+        val unordered = if (rawA == rawB && firstMonth != latestMonth) {
+            firstMonth to latestMonth
+        } else {
+            rawA to rawB
+        }
+        return if (unordered.first.isAfter(unordered.second)) {
+            unordered.second to unordered.first
+        } else {
+            unordered
+        }
+    }
+
     private companion object {
-        const val TRAJECTORY_MONTHS = 8L
         const val STOP_TIMEOUT_MILLIS = 5_000L
     }
 }

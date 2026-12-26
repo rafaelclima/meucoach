@@ -96,6 +96,24 @@ class PeriodComparisonViewModelTest {
         assertThat(state.trajectory.first().volume.distanceKm).isEqualTo(5.0)
         assertThat(state.trajectory[1].volume.distanceKm).isNull()
         assertThat(state.trajectory.last().isPartial).isTrue()
+        assertThat(state.runsByMonth).containsEntry(YearMonth.of(2026, 2), 1)
+            .containsEntry(YearMonth.of(2026, 4), 0)
+        assertThat(state.outsideTrajectoryMonth).isNull()
+    }
+
+    @Test
+    fun `chart window spans twenty four months and reports an older selected month outside it`(): Unit = runBlocking {
+        profiles.saveProfile(profile())
+        save("old", Instant.parse("2024-02-03T10:00:00Z"))
+        save("new", Instant.parse("2026-05-03T10:00:00Z"))
+        val viewModel = viewModel()
+
+        val state = viewModel.uiState.first { !it.isLoading && it.trajectory.isNotEmpty() }
+
+        assertThat(state.trajectory).hasSize(24)
+        assertThat(YearMonth.from(state.trajectory.first().period.start)).isEqualTo(YearMonth.of(2024, 6))
+        assertThat(state.periodA).isEqualTo(YearMonth.of(2024, 2))
+        assertThat(state.outsideTrajectoryMonth).isEqualTo(YearMonth.of(2024, 2))
     }
 
     @Test
@@ -138,7 +156,7 @@ class PeriodComparisonViewModelTest {
     }
 
     @Test
-    fun `selects a month, swaps on the other slot and ignores months outside the range`(): Unit = runBlocking {
+    fun `selects a month in chronological order and ignores the other slot and outside months`(): Unit = runBlocking {
         profiles.saveProfile(profile())
         save("feb", Instant.parse("2026-02-03T10:00:00Z"))
         save("mar", Instant.parse("2026-03-03T10:00:00Z"))
@@ -151,19 +169,26 @@ class PeriodComparisonViewModelTest {
         assertThat(custom.periodB).isEqualTo(YearMonth.of(2026, 5))
         assertThat(custom.preset).isNull()
 
-        // Picking the month already in B swaps the slots instead of comparing a month to itself.
+        // The month already in B is disabled for A: picking it changes nothing.
         viewModel.selectPeriodA(YearMonth.of(2026, 5))
-        val swapped = viewModel.uiState.first { it.periodA == YearMonth.of(2026, 5) }
-        assertThat(swapped.periodB).isEqualTo(YearMonth.of(2026, 3))
+        val unchangedAfterOtherSlot = viewModel.uiState.first { it.periodB == YearMonth.of(2026, 5) }
+        assertThat(unchangedAfterOtherSlot.periodA).isEqualTo(YearMonth.of(2026, 3))
 
+        // Choosing April for B makes March move to B and April becomes the newer side only
+        // when it is not compared with May; with B currently May, April becomes the base.
         viewModel.selectPeriodB(YearMonth.of(2026, 4))
         val gapMonth = viewModel.uiState.first { it.periodB == YearMonth.of(2026, 4) }
-        assertThat(gapMonth.periodA).isEqualTo(YearMonth.of(2026, 5))
+        assertThat(gapMonth.periodA).isEqualTo(YearMonth.of(2026, 3))
         assertThat(gapMonth.comparison?.b?.volume?.runs).isZero()
 
         viewModel.selectPeriodA(YearMonth.of(2025, 1))
-        val unchanged = viewModel.uiState.first { it.periodA == YearMonth.of(2026, 5) }
-        assertThat(unchanged.periodB).isEqualTo(YearMonth.of(2026, 4))
+        val unchanged = viewModel.uiState.first { it.periodB == YearMonth.of(2026, 4) }
+        assertThat(unchanged.periodA).isEqualTo(YearMonth.of(2026, 3))
+
+        // Choosing a newer month for A reassigns it to B, keeping A as the older base.
+        viewModel.selectPeriodA(YearMonth.of(2026, 5))
+        val reordered = viewModel.uiState.first { it.periodB == YearMonth.of(2026, 5) }
+        assertThat(reordered.periodA).isEqualTo(YearMonth.of(2026, 4))
     }
 
     @Test

@@ -87,6 +87,35 @@ class PeriodComparisonScreenshotTest {
     }
 
     @Test
+    fun comparisonEvolutionLight() {
+        capture(
+            darkTheme = false,
+            file = "src/test/screenshots/period-comparison-evolution-light.png",
+            scrollToTag = "compare-evolution-card",
+        )
+    }
+
+    @Test
+    fun comparisonEconomyLight() {
+        capture(
+            darkTheme = false,
+            file = "src/test/screenshots/period-comparison-economy-light.png",
+            scrollToTag = "compare-economy-card",
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-xxhdpi")
+    fun comparisonNarrow200TopDark() {
+        capture(
+            darkTheme = true,
+            file = "src/test/screenshots/period-comparison-narrow-200-top-dark.png",
+            fontScale = 2f,
+            scrollToTag = "compare-periods-card",
+        )
+    }
+
+    @Test
     @Config(qualifiers = "w360dp-h800dp-xxhdpi")
     fun comparisonNarrow200Dark() {
         capture(

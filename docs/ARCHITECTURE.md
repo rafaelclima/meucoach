@@ -277,13 +277,16 @@ Hoje (um card) ──► CompleteSession ──► SessionExecution + completion
   regra/evidência/confiança e estados `AVAILABLE`/`EMPTY_NO_PLAN`/`EMPTY_NO_DATA`.
   Nada é persistido. O `TrendsViewModel` alimenta a calculadora com a última semana
   fechada e o card em Tendências só renderiza o que existe (ADR 0034).
-- **Comparação de períodos (ADR 0098):** `PeriodComparisonCalculator` puro em
-  `core:domain/trends` agrega dois meses do calendário (A×B) a partir de
-  `ActivitySummary` e fuso do perfil: volume, FC média, ritmo e m/batimento por
-  modalidade (`R-MOD-01`), mês em andamento clipado em `today` e normalizado por
-  dias decorridos, ausência como `null` e deltas neutros (piso de 3 corridas para
-  FC/ritmo/economia). Nada é persistido; `PeriodComparisonViewModel` só combina
-  fluxos e chama o domínio; a rota secundária `trends/compare` em `:app` só
+- **Comparação de períodos (ADR 0098, emenda §6.1):** `PeriodComparisonCalculator` puro em
+  `core:domain/trends` agrega dois meses do calendário (A base mais antiga × B comparado
+  recente) a partir de `ActivitySummary` e fuso do perfil: volume, FC média, ritmo e
+  m/batimento por modalidade (`R-MOD-01`), mês em andamento clipado em `today`, taxas
+  por semana pela janela observável (`exposureDays`/`startedOn`, suprimidas com <14 dias
+  em janela parcial/de estreia), ausência como `null`, cobertura de distância exposta e
+  deltas neutros com o piso de 3 corridas no domínio (`*Comparable`), válido para tabelas
+  e pontos dos gráficos. Nada é persistido; `PeriodComparisonViewModel` só combina
+  fluxos, ordena A≤B e chama o domínio (janela de trajetória de até 24 meses, com o mês
+  fora dela sinalizado); a rota secundária `trends/compare` em `:app` só
   seleciona meses e renderiza cards/gráficos com tokens existentes. Sem motor,
   schema, rede ou LLM.
 - **Nutrição (F4):** copy educativa estática aprovada pelo ADR 0029 e exibida no

@@ -47,6 +47,8 @@ class CoachLivreContractTest {
             "procurar avaliação profissional",
             "IA local",
             "min:seg/km",
+            "sono, check-in, carga",
+            "horas e minutos",
         )
     }
 
@@ -81,6 +83,8 @@ class CoachLivreContractTest {
         assertThat(CoachLivreTools.byName("calculate")?.parameters)
             .containsExactly("kind", "paceSecPerKm", "distanceM", "timeSec")
         assertThat(CoachLivreTools.byName("get_plan")?.required).containsExactly("weekStart")
+        assertThat(CoachLivreTools.byName("get_health")?.description)
+            .contains("check-in", "mais recentes primeiro")
         assertThat(CoachLivreTools.byName("delete_data")).isNull()
     }
 
@@ -168,6 +172,6 @@ class CoachLivreContractTest {
     }
 
     private companion object {
-        const val EXPECTED_FINGERPRINT = "cd1f5e97c04d02a601aee9ccc0d63d48cbb8b88ac04f956ee6c8525a5ae5ca03"
+        const val EXPECTED_FINGERPRINT = "340556e979b711ea7785798a71dabb5ad26102d08aafe5bba3e6c911192f01c6"
     }
 }

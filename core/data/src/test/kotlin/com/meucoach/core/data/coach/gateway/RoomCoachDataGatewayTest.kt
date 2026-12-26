@@ -162,35 +162,40 @@ class RoomCoachDataGatewayTest {
         val firstPage = gateway.getHealth(
             HealthQuery(from = "2026-12-19", to = "2026-12-22", limit = 2),
         )
-        assertThat(firstPage.data.map { it.date }).containsExactly("2026-12-19", "2026-12-20")
+        // Newest first: recent check-ins must be reachable on the first page.
+        assertThat(firstPage.data.map { it.date }).containsExactly("2026-12-22", "2026-12-21")
         assertThat(firstPage.meta.truncated).isTrue()
         assertThat(firstPage.meta.nextCursor).isEqualTo("2")
-        // 19th: check-in only, every metric null (never 0).
-        assertThat(firstPage.data[0].sleepDurationMin).isNull()
-        assertThat(firstPage.data[0].checkIn).isNotNull
-        assertThat(firstPage.data[0].checkIn?.painLevel0to10).isNull()
-        // 20th: metrics only, no check-in.
-        assertThat(firstPage.data[1].sleepDurationMin).isEqualTo(400)
-        assertThat(firstPage.data[1].checkIn).isNull()
-
-        val secondPage = gateway.getHealth(
-            HealthQuery(from = "2026-12-19", to = "2026-12-22", limit = 2, cursor = "2"),
-        )
-        assertThat(secondPage.data.map { it.date }).containsExactly("2026-12-21", "2026-12-22")
-        assertThat(secondPage.meta.truncated).isFalse()
-        // 21st: all-null metrics row stays null; check-in focal fields null.
-        val day21 = secondPage.data[0]
-        assertThat(day21.sleepDurationMin).isNull()
-        assertThat(day21.restingHeartRate).isNull()
-        assertThat(day21.hrvRmssdMs).isNull()
-        assertThat(day21.checkIn?.gaitAltered).isNull()
         // 22nd: full data.
-        val day22 = secondPage.data[1]
+        val day22 = firstPage.data[0]
         assertThat(day22.sleepDurationMin).isEqualTo(432)
         assertThat(day22.restingHeartRate).isEqualTo(54.0)
         assertThat(day22.checkIn?.painLevel0to10).isEqualTo(7)
         assertThat(day22.checkIn?.heatLevel).isEqualTo("HOT")
         assertThat(day22.checkIn?.hooperSum).isEqualTo(9)
+        // 21st: all-null metrics row stays null; check-in focal fields null.
+        val day21 = firstPage.data[1]
+        assertThat(day21.sleepDurationMin).isNull()
+        assertThat(day21.restingHeartRate).isNull()
+        assertThat(day21.hrvRmssdMs).isNull()
+        assertThat(day21.checkIn?.gaitAltered).isNull()
+
+        val secondPage = gateway.getHealth(
+            HealthQuery(from = "2026-12-19", to = "2026-12-22", limit = 2, cursor = "2"),
+        )
+        assertThat(secondPage.data.map { it.date }).containsExactly("2026-12-20", "2026-12-19")
+        assertThat(secondPage.meta.truncated).isFalse()
+        // 20th: metrics only, no check-in.
+        assertThat(secondPage.data[0].sleepDurationMin).isEqualTo(400)
+        assertThat(secondPage.data[0].checkIn).isNull()
+        // 19th: check-in only, every metric null (never 0).
+        assertThat(secondPage.data[1].sleepDurationMin).isNull()
+        assertThat(secondPage.data[1].checkIn).isNotNull
+        assertThat(secondPage.data[1].checkIn?.painLevel0to10).isNull()
+
+        val latest = gateway.getHealth(HealthQuery(limit = 2))
+        assertThat(latest.data.map { it.date }).containsExactly("2026-12-22", "2026-12-21")
+        assertThat(latest.meta.truncated).isTrue()
     }
 
     @Test

@@ -99,6 +99,21 @@ uma futura leitura por ferramenta read-only exigiria ADR próprio e ficaria fora
   6 existentes regravados por causa do novo card/scroll (`trends-{dark,light}`, `trends-{efficiency,readiness,volume}-dark`,
   `trends-weekly-review-narrow-dark`); total 204.
 
+## 6.1 Emenda pós-revisão (25/12/2026)
+
+Revisão independente apontou leituras enganosas para o iniciante. Decisões incorporadas, sem mudar o escopo (sem schema/motor/LLM):
+
+- **Ordem:** A é sempre a base mais antiga e B o comparado mais recente; a seleção é reordenada no ViewModel e o picker desabilita o mês do outro slot (com rótulo), mostrando meses sem corridas.
+- **Janela observável:** `PeriodSummary.exposureDays`/`startedOn` — a taxa semanal conta a partir da primeira corrida registrada quando ela cai dentro do período; com menos de 14 dias observáveis em janela parcial ou de estreia, a taxa semanal é `null` (sem extrapolação).
+- **Parcial no hero:** sem percentual de total bruto quando qualquer lado é parcial — só o percentual da taxa semanal, com cobertura completa e janela confiável; abaixo disso, nenhum pill.
+- **Cobertura de distância:** `runsWithDistance < runs` em qualquer lado rotula a linha ("Distância registrada em n de total…") e suprime delta de distância total/semana/maior corrida.
+- **Piso no domínio:** `MIN_COMPARABLE_RUNS = 3` e flags `*Comparable` em `PeriodComparison`; gráficos omitem pontos/barras abaixo do piso (lacuna), mantendo valor e `n` nas descrições.
+- **FC fora das barras:** série de pontos/linha com eixo truncado declarado; barras desde zero ficam para medidas de razão (distância/tempo/corridas).
+- **Janela dos gráficos:** até 24 meses terminando no mês mais recente; acima disso, o mês A fora da janela é nomeado na copy em vez de prometido em destaque.
+- **Cores:** lavanda/lima ficam só com períodos A/B; a economia usa azul (rua) e ciano (esteira), ambos sólidos — o tracejado foi descartado porque pontos isolados pelo piso não renderizam nesse estilo.
+- **Resumo:** card determinístico no topo com no máximo três frases factuais, só de métricas comparáveis, sem veredito.
+- **Preset duplicado:** com dois meses de calendário, "Mês a mês" fica desabilitado (selecionaria o mesmo par que "Desde o início").
+
 ## 7. Referências
 
 - `docs/PRODUCT.md` (Tendências — comparação de períodos)

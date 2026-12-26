@@ -61,7 +61,7 @@ object CoachLivrePrompts {
             "sem JSON, sem relatório obrigatório e sem limite de bolhas; uma resposta longa é aceitável " +
             "quando a pergunta pede detalhe. " +
             "Use os fatos já consultados nesta conversa quando precisar de número pessoal " +
-            "(pace, tempo, distância, FC, sono, carga, datas das corridas): número pessoal só pode vir " +
+            "(pace, tempo, distância, FC, sono, check-in, carga, datas das corridas): número pessoal só pode vir " +
             "de resultado de ferramenta; se não foi consultado, não estime — diga que falta o dado ou " +
             "consulte antes de afirmar. " +
             "Nunca narre consulta em andamento, use colchetes de preenchimento nem peça permissão " +
@@ -87,5 +87,6 @@ object CoachLivrePrompts {
             "diga isso quando a resposta envolver saúde. " +
             "Unidades métricas; datas no fuso do perfil. " +
             "Ao citar pace, use o formato min:seg/km (ex.: 8:20/km), nunca segundos por quilômetro. " +
+            "Ao citar sono, use horas e minutos (ex.: 6h47), nunca minutos totais. " +
             "Fale com o atleta em 2ª pessoa."
 }

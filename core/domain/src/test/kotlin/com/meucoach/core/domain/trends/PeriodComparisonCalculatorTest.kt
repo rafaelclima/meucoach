@@ -43,9 +43,28 @@ class PeriodComparisonCalculatorTest {
         assertThat(summary.volume.totalDurationSec).isEqualTo(4_500)
         assertThat(summary.volume.longestDistanceKm).isEqualTo(5.0)
         assertThat(summary.durationMin).isEqualTo(75.0)
-        assertThat(summary.distanceKmPerWeek).isEqualTo(2.0)
-        assertThat(summary.runsPerWeek).isEqualTo(0.75)
-        assertThat(summary.activeDaysPerWeek).isEqualTo(0.5)
+        // Weekly rates use the observable window, which starts at the first recorded run.
+        assertThat(summary.startedOn).isEqualTo(LocalDate.of(2026, 2, 3))
+        assertThat(summary.exposureDays).isEqualTo(26)
+        assertThat(summary.distanceKmPerWeek).isCloseTo(8.0 / (26.0 / 7.0), within(0.0001))
+        assertThat(summary.runsPerWeek).isCloseTo(3.0 / (26.0 / 7.0), within(0.0001))
+        assertThat(summary.activeDaysPerWeek).isCloseTo(2.0 / (26.0 / 7.0), within(0.0001))
+    }
+
+    @Test
+    fun `suppresses weekly rates when the observable window is shorter than two weeks`() {
+        val period = ComparisonPeriod.ofMonth(YearMonth.of(2026, 2))
+        val runs = listOf(
+            activity("late-start", "2026-02-20T10:00:00Z", distanceM = 5_000.0, durationSec = 1_800),
+        )
+
+        val summary = calculator.summarize(runs, period, zone, today)
+
+        assertThat(summary.startedOn).isEqualTo(LocalDate.of(2026, 2, 20))
+        assertThat(summary.exposureDays).isEqualTo(9)
+        assertThat(summary.isWeeklyRateReliable).isFalse()
+        assertThat(summary.distanceKmPerWeek).isNull()
+        assertThat(summary.volume.distanceKm).isEqualTo(5.0)
     }
 
     @Test
@@ -90,8 +109,11 @@ class PeriodComparisonCalculatorTest {
         assertThat(summary.coveredUntil).isEqualTo(today)
         assertThat(summary.volume.runs).isEqualTo(2)
         assertThat(summary.volume.distanceKm).isEqualTo(11.0)
-        assertThat(summary.distanceKmPerWeek).isCloseTo(11.0 / (25.0 / 7.0), within(0.0001))
-        assertThat(summary.runsPerWeek).isCloseTo(2.0 / (25.0 / 7.0), within(0.0001))
+        // The first recorded run is May 2nd, so the observable window has 24 days.
+        assertThat(summary.startedOn).isEqualTo(LocalDate.of(2026, 5, 2))
+        assertThat(summary.exposureDays).isEqualTo(24)
+        assertThat(summary.distanceKmPerWeek).isCloseTo(11.0 / (24.0 / 7.0), within(0.0001))
+        assertThat(summary.runsPerWeek).isCloseTo(2.0 / (24.0 / 7.0), within(0.0001))
     }
 
     @Test
@@ -281,6 +303,8 @@ class PeriodComparisonCalculatorTest {
         assertThat(comparison.averageHeartRate.a).isEqualTo(155.0)
         assertThat(comparison.averageHeartRate.b).isEqualTo(150.0)
         assertThat(comparison.averageHeartRate.absolute).isEqualTo(-5.0)
+        assertThat(comparison.heartRateComparable).isFalse()
+        assertThat(comparison.a.hasCompleteDistanceCoverage).isTrue()
     }
 
     @Test

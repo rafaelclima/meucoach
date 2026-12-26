@@ -41,6 +41,9 @@ internal fun MonthPickerSheet(
     onSelect: (YearMonth) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    disabledMonth: YearMonth? = null,
+    disabledLabel: String = "",
+    runsByMonth: Map<YearMonth, Int> = emptyMap(),
 ) {
     val colors = McTheme.colors
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -75,12 +78,15 @@ internal fun MonthPickerSheet(
             ) {
                 items(months, key = { it.toString() }) { month ->
                     val isSelected = month == selected
+                    val isDisabled = month == disabledMonth
+                    val hasNoRuns = runsByMonth[month] == 0
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 56.dp)
                             .selectable(
                                 selected = isSelected,
+                                enabled = !isDisabled,
                                 onClick = { onSelect(month) },
                                 role = Role.RadioButton,
                             )
@@ -88,17 +94,35 @@ internal fun MonthPickerSheet(
                             .padding(vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            text = PeriodComparisonFormat.monthLabel(month),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = if (isSelected) colors.accentText else colors.textPrimary,
-                            modifier = Modifier.weight(1f),
-                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = PeriodComparisonFormat.monthLabel(month),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = when {
+                                    isDisabled -> colors.textTertiary
+                                    isSelected -> colors.accentText
+                                    else -> colors.textPrimary
+                                },
+                            )
+                            if (hasNoRuns) {
+                                Text(
+                                    text = "sem corridas registradas",
+                                    style = McTextStyles.caption,
+                                    color = colors.textSecondary,
+                                )
+                            }
+                        }
                         if (isSelected) {
                             Icon(
                                 imageVector = Icons.Outlined.Check,
                                 contentDescription = "Selecionado",
                                 tint = colors.accent,
+                            )
+                        } else if (isDisabled) {
+                            Text(
+                                text = disabledLabel,
+                                style = McTextStyles.caption,
+                                color = colors.textSecondary,
                             )
                         }
                     }
@@ -152,13 +176,14 @@ internal fun ComparisonHelpSheet(onDismiss: () -> Unit, modifier: Modifier = Mod
             )
             HelpItem(
                 title = "FC média",
-                description = "Média das corridas que registraram FC. Calor, sono, duração e terreno " +
-                    "mudam a FC; por isso o número não é uma nota de condicionamento.",
+                description = "Média simples das corridas que registraram FC, sem ponderar pela duração. " +
+                    "Calor, sono, duração e terreno mudam a FC; por isso o número não é uma nota de condicionamento.",
             )
             HelpItem(
                 title = "Ritmo e economia",
-                description = "Ritmo é a média das corridas com pace. Metros por batimento usa pace e " +
-                    "FC médios — um proxy de economia, não uma medida direta. Rua e esteira ficam separadas.",
+                description = "Ritmo é a média simples das corridas com pace, sem ponderar pela duração. " +
+                    "Metros por batimento usa pace e FC médios — um proxy de economia, não uma medida direta. " +
+                    "Rua e esteira ficam separadas.",
             )
             HelpItem(
                 title = "Amostra pequena",

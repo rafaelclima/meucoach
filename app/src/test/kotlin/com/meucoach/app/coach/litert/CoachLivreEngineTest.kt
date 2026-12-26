@@ -19,6 +19,7 @@ import com.meucoach.core.domain.coach.gateway.CalculateDto
 import com.meucoach.core.domain.coach.gateway.CalculateQuery
 import com.meucoach.core.domain.coach.gateway.ChatHistoryQuery
 import com.meucoach.core.domain.coach.gateway.ChatTurnDto
+import com.meucoach.core.domain.coach.gateway.CheckInDto
 import com.meucoach.core.domain.coach.gateway.CoachDataGateway
 import com.meucoach.core.domain.coach.gateway.DailyHealthDto
 import com.meucoach.core.domain.coach.gateway.GatewayMeta
@@ -69,6 +70,7 @@ class CoachLivreEngineTest {
         val backend = FakeBackend()
         val gateway = FakeGateway()
         gateway.healthItems = listOf(DailyHealthDto(date = "2026-12-23", sleepDurationMin = 420))
+        gateway.healthMeta = GatewayMeta(count = 1)
         backend.plannerResponses +=
             """{"calls":[{"tool":"get_health","arguments":{"from":"2026-12-20","to":"2026-12-23"}},""" +
             """{"tool":"get_profile","arguments":{}}]}"""
@@ -90,7 +92,7 @@ class CoachLivreEngineTest {
         assertThat(planner.config.maxOutputTokens).isEqualTo(256)
         assertThat(planner.config.temperature).isEqualTo(0.0)
         val speaker = backend.sessions[1]
-        assertThat(speaker.streamPrompts.single()).contains("data mais recente")
+        assertThat(speaker.streamPrompts.single()).contains("mais recente para o mais antigo")
         assertThat(speaker.config.jsonSchema).isNull()
         assertThat(speaker.config.systemInstruction).contains("Você é o Coach")
         assertThat(speaker.config.maxOutputTokens).isEqualTo(800)
@@ -368,7 +370,7 @@ class CoachLivreEngineTest {
             planner.completePrompts.joinToString("\n")
         assertThat(plannerSeen).doesNotContain("VELHO-0-")
         assertThat(plannerSeen).contains("NOVO-")
-        assertThat(planner.completePrompts.single()).contains("Como foi meu sono?")
+        assertThat(planner.completePrompts.single()).contains("Me ajude com uma dúvida.")
         Unit
     }
 
@@ -965,7 +967,7 @@ class CoachLivreEngineTest {
         Unit
     }
 
-    private fun request(question: String = "Como foi meu sono?", messages: List<CoachChatMessage> = emptyList()) =
+    private fun request(question: String = "Me ajude com uma dúvida.", messages: List<CoachChatMessage> = emptyList()) =
         CoachLivreTurnRequest(
             conversation = CoachChatConversation(id = "c1", timezone = "America/Sao_Paulo", messages = messages),
             snapshot = CoachContextSnapshot(
@@ -1085,11 +1087,192 @@ class CoachLivreEngineTest {
         Unit
     }
 
+    @Test
+    fun `health facts render check-in as labeled digest newest first`() = runBlocking {
+        val backend = FakeBackend()
+        val gateway = FakeGateway()
+        gateway.healthItems = listOf(
+            DailyHealthDto(date = "2026-12-22", sleepDurationMin = null),
+            DailyHealthDto(
+                date = "2026-12-23",
+                sleepDurationMin = 420,
+                restingHeartRate = 56.0,
+                hrvRmssdMs = 68.0,
+                spo2Avg = 98.0,
+                checkIn = CheckInDto(
+                    sleepQuality = 4,
+                    fatigue = 2,
+                    soreness = 1,
+                    stress = 2,
+                    hooperSum = 9,
+                    illnessOrInjury = false,
+                    heatLevel = "NONE",
+                    painLevel0to10 = 3,
+                    gaitAltered = false,
+                    painWorseNextDay = null,
+                ),
+            ),
+        )
+        gateway.healthMeta = GatewayMeta(count = 2)
+        backend.plannerResponses +=
+            """{"calls":[{"tool":"get_health","arguments":{"from":"2026-12-22","to":"2026-12-23"}}]}"""
+        backend.speakerChunks = listOf("Check-in de hoje.")
+        val engine = CoachLivreEngine(backend, gateway, nowMillis = { 0L })
+
+        engine.answer(request("Como está meu check-in?")).toList()
+
+        val speakerPrompt = backend.sessions[1].streamPrompts.single()
+        assertThat(speakerPrompt).contains("saúde diária do mais recente para o mais antigo")
+        assertThat(speakerPrompt).contains(
+            "2026-12-23 | sono 7h | FC repouso 56 bpm | HRV 68 ms | SpO2 98%",
+        )
+        assertThat(speakerPrompt).contains(
+            "check-in: Sono 4/5, Fadiga 2/5, Dor muscular 1/5, Estresse 2/5, Recuperação 9/20",
+        )
+        assertThat(speakerPrompt).contains("doença/lesão não, calor não, dor em um ponto 3/10")
+        assertThat(speakerPrompt).contains("passada alterada não, piorou no dia seguinte não respondi")
+        assertThat(speakerPrompt).contains(
+            "2026-12-22 | sono — | FC repouso — | HRV — | SpO2 — | check-in não registrado",
+        )
+        assertThat(speakerPrompt.indexOf("- 2026-12-23")).isLessThan(speakerPrompt.indexOf("- 2026-12-22"))
+        assertThat(speakerPrompt).doesNotContain("\"checkIn\":")
+        Unit
+    }
+
+    @Test
+    fun `check-in question forces a health consult for today when the planner skips it`() = runBlocking {
+        val backend = FakeBackend()
+        val gateway = FakeGateway()
+        gateway.healthItems = listOf(
+            DailyHealthDto(
+                date = "2026-12-23",
+                sleepDurationMin = 420,
+                checkIn = CheckInDto(
+                    sleepQuality = 4,
+                    fatigue = 2,
+                    soreness = 1,
+                    stress = 2,
+                    hooperSum = 9,
+                ),
+            ),
+        )
+        gateway.healthMeta = GatewayMeta(count = 1)
+        backend.plannerResponses += """{"calls":[]}"""
+        backend.speakerChunks = listOf("Seu check-in está nos fatos.")
+        val engine = CoachLivreEngine(backend, gateway, nowMillis = { 0L })
+
+        val events = engine.answer(request("Já fiz meu check-in de hoje, como estou me sentindo?")).toList()
+
+        assertThat(gateway.executed).containsExactly("get_health")
+        assertThat(gateway.lastHealthQuery?.from).isEqualTo("2026-12-23")
+        assertThat(gateway.lastHealthQuery?.to).isEqualTo("2026-12-23")
+        val speakerPrompt = backend.sessions[1].streamPrompts.single()
+        assertThat(speakerPrompt).contains("check-in: Sono 4/5", "Recuperação 9/20")
+        val done = events.filterIsInstance<CoachLivreEvent.Done>().single()
+        assertThat(done.trace.map { it.tool }).containsExactly("get_health")
+        Unit
+    }
+
+    @Test
+    fun `health digest formats sleep in hours and minutes instead of total minutes`() = runBlocking {
+        val backend = FakeBackend()
+        val gateway = FakeGateway()
+        gateway.healthItems = listOf(
+            DailyHealthDto(date = "2026-12-23", sleepDurationMin = 407),
+            DailyHealthDto(date = "2026-12-22", sleepDurationMin = 420),
+            DailyHealthDto(date = "2026-12-21", sleepDurationMin = 45),
+        )
+        gateway.healthMeta = GatewayMeta(count = 3)
+        backend.plannerResponses +=
+            """{"calls":[{"tool":"get_health","arguments":{"from":"2026-12-21","to":"2026-12-23"}}]}"""
+        backend.speakerChunks = listOf("Você dormiu 6h47.")
+        val engine = CoachLivreEngine(backend, gateway, nowMillis = { 0L })
+
+        engine.answer(request("Como dormi?")).toList()
+
+        val speakerPrompt = backend.sessions[1].streamPrompts.single()
+        assertThat(speakerPrompt).contains("2026-12-23 | sono 6h47 |")
+        assertThat(speakerPrompt).contains("2026-12-22 | sono 7h |")
+        assertThat(speakerPrompt).contains("2026-12-21 | sono 45 min |")
+        assertThat(speakerPrompt).doesNotContain("407 min", "420 min")
+        Unit
+    }
+
+    @Test
+    fun `health question without a day forces the recent week window`() = runBlocking {
+        val backend = FakeBackend()
+        val gateway = FakeGateway()
+        gateway.healthItems = listOf(DailyHealthDto(date = "2026-12-23", sleepDurationMin = 420))
+        gateway.healthMeta = GatewayMeta(count = 1)
+        backend.plannerResponses += """{"calls":[]}"""
+        backend.speakerChunks = listOf("Você dormiu 420 minutos.")
+        val engine = CoachLivreEngine(backend, gateway, nowMillis = { 0L })
+
+        engine.answer(request("Como está meu sono?")).toList()
+
+        assertThat(gateway.executed).containsExactly("get_health")
+        assertThat(gateway.lastHealthQuery?.from).isEqualTo("2026-12-17")
+        assertThat(gateway.lastHealthQuery?.to).isEqualTo("2026-12-23")
+        assertThat(gateway.lastHealthQuery?.limit).isEqualTo(7)
+        Unit
+    }
+
+    @Test
+    fun `quoted health date widens the planner window and page`() = runBlocking {
+        val backend = FakeBackend()
+        val gateway = FakeGateway()
+        gateway.healthItems = listOf(DailyHealthDto(date = "2026-12-15", sleepDurationMin = 400))
+        gateway.healthMeta = GatewayMeta(count = 1)
+        backend.plannerResponses +=
+            """{"calls":[{"tool":"get_health","arguments":{"from":"2026-12-23","to":"2026-12-23"}}]}"""
+        backend.speakerChunks = listOf("No dia 15 você dormiu 400 minutos.")
+        val engine = CoachLivreEngine(backend, gateway, nowMillis = { 0L })
+
+        engine.answer(request("Quanto dormi no dia 15/12?")).toList()
+
+        assertThat(gateway.lastHealthQuery?.from).isEqualTo("2026-12-15")
+        assertThat(gateway.lastHealthQuery?.to).isEqualTo("2026-12-23")
+        assertThat(gateway.lastHealthQuery?.limit).isEqualTo(9)
+        Unit
+    }
+
+    @Test
+    fun `non-health question does not force a health consult`() = runBlocking {
+        val backend = FakeBackend()
+        val gateway = FakeGateway()
+        backend.plannerResponses += """{"calls":[]}"""
+        backend.speakerChunks = listOf("Taper é a redução antes da prova.")
+        val engine = CoachLivreEngine(backend, gateway, nowMillis = { 0L })
+
+        engine.answer(request("O que é taper?")).toList()
+
+        assertThat(gateway.executed).doesNotContain("get_health")
+        Unit
+    }
+
+    @Test
+    fun `health consult is not duplicated when the planner already asked`() = runBlocking {
+        val backend = FakeBackend()
+        val gateway = FakeGateway()
+        gateway.healthItems = listOf(DailyHealthDto(date = "2026-12-23", sleepDurationMin = 420))
+        gateway.healthMeta = GatewayMeta(count = 1)
+        backend.plannerResponses +=
+            """{"calls":[{"tool":"get_health","arguments":{"from":"2026-12-23","to":"2026-12-23"}}]}"""
+        backend.speakerChunks = listOf("Olhei seu check-in.")
+        val engine = CoachLivreEngine(backend, gateway, nowMillis = { 0L })
+
+        engine.answer(request("Já fiz meu check-in de hoje.")).toList()
+
+        assertThat(gateway.executed.count { it == "get_health" }).isEqualTo(1)
+        Unit
+    }
+
     private class FakeGateway : CoachDataGateway {
         val executed = mutableListOf<String>()
         var activities: List<ActivitySummaryDto> = emptyList()
         var lastSearchQuery: SearchActivitiesQuery? = null
         var lastHistoryQuery: TrainingHistoryQuery? = null
+        var lastHealthQuery: HealthQuery? = null
         var searchQueue: MutableList<List<ActivitySummaryDto>> = mutableListOf()
         var healthItems: List<DailyHealthDto> = emptyList()
         var healthMeta = GatewayMeta(count = 0)
@@ -1115,8 +1298,10 @@ class CoachLivreEngineTest {
             GatewayMeta(count = 1),
         )
 
-        override suspend fun getHealth(query: HealthQuery): GatewayResult<List<DailyHealthDto>> =
-            result("get_health", healthItems, healthMeta)
+        override suspend fun getHealth(query: HealthQuery): GatewayResult<List<DailyHealthDto>> {
+            lastHealthQuery = query
+            return result("get_health", healthItems, healthMeta)
+        }
 
         override suspend fun getTrainingState(query: TrainingStateQuery): GatewayResult<TrainingStateDto?> =
             result("get_training_state", null, GatewayMeta(count = 0, available = false))

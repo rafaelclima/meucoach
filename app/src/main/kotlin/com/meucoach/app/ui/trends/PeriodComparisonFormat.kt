@@ -3,6 +3,7 @@ package com.meucoach.app.ui.trends
 import com.meucoach.core.domain.trends.MetricDelta
 import com.meucoach.core.domain.trends.ModalitySummary
 import com.meucoach.core.domain.trends.PeriodComparison
+import com.meucoach.core.domain.trends.PeriodComparisonCalculator
 import com.meucoach.core.domain.trends.PeriodSummary
 import com.meucoach.core.model.Pace
 import java.time.YearMonth
@@ -59,8 +60,6 @@ internal object PeriodComparisonFormat {
     private val MONTH_NAME = DateTimeFormatter.ofPattern("MMMM", PT_BR)
     private val MONTH_SHORT = DateTimeFormatter.ofPattern("MMM", PT_BR)
 
-    private const val MIN_COMPARABLE_RUNS = 3
-
     fun monthLabel(month: YearMonth): String = capitalize(month.format(MONTH_YEAR))
 
     fun monthName(month: YearMonth): String = capitalize(month.format(MONTH_NAME))
@@ -71,16 +70,40 @@ internal object PeriodComparisonFormat {
     }
 
     fun periodStatus(summary: PeriodSummary): String {
+        if (summary.volume.runs == 0) {
+            return if (summary.isPartial) {
+                "em andamento · sem corridas registradas"
+            } else {
+                "sem corridas registradas"
+            }
+        }
         val covered = summary.coveredUntil
-        return if (summary.isPartial) {
-            "em andamento · até ${covered.dayOfMonth} ${shortMonth(YearMonth.from(covered)).lowercase(PT_BR)}"
-        } else {
-            "mês fechado · ${summary.elapsedDays} dias"
+        val started = summary.startedOn
+        return when {
+            started != null && summary.isPartial ->
+                "começou em ${dayMonthLabel(started)} · em andamento até ${dayMonthLabel(covered)}"
+
+            started != null -> {
+                val days = if (summary.exposureDays == 1) {
+                    "1 dia registrado"
+                } else {
+                    "${summary.exposureDays} dias registrados"
+                }
+                "começou em ${dayMonthLabel(started)} · $days"
+            }
+
+            summary.isPartial -> "em andamento · até ${dayMonthLabel(covered)}"
+
+            else -> "mês fechado · ${summary.elapsedDays} dias"
         }
     }
 
     fun partialNote(comparison: PeriodComparison, monthA: YearMonth, monthB: YearMonth): String? {
         val notes = buildList {
+            startedSentence(monthName(monthA), comparison.a)?.let(::add)
+            if (monthB != monthA) {
+                startedSentence(monthName(monthB), comparison.b)?.let(::add)
+            }
             if (comparison.a.isPartial) {
                 add(partialSentence("${monthName(monthA)} está em andamento", comparison.a))
             }
@@ -89,6 +112,38 @@ internal object PeriodComparisonFormat {
             }
         }
         return notes.takeIf { it.isNotEmpty() }?.joinToString(" ")
+    }
+
+    /**
+     * Short deterministic summary with only comparable metrics. Volume uses the
+     * weekly rate (complete distance coverage required); FC, pace and economy
+     * follow the domain sample floor. No verdict words are produced.
+     */
+    fun summaryLines(comparison: PeriodComparison, monthA: YearMonth, monthB: YearMonth): List<String> {
+        if (monthA == monthB) return emptyList()
+        val a = comparison.a
+        val b = comparison.b
+        val weeklyVolume = weeklyVolumePair(a, b)
+        return buildList {
+            if (weeklyVolume != null) {
+                val suffix = if (b.isPartial) " (até dia ${b.coveredUntil.dayOfMonth})" else ""
+                add(
+                    "Volume por semana: ${formatKm(weeklyVolume.first)} em ${monthName(monthA)} → " +
+                        "${formatKm(weeklyVolume.second)} em ${monthName(monthB)}$suffix.",
+                )
+            }
+            if (comparison.heartRateComparable) {
+                add(
+                    "FC média: ${a.heartRate.averageBpm} bpm em ${monthName(monthA)} → " +
+                        "${b.heartRate.averageBpm} bpm em ${monthName(monthB)} " +
+                        "(${a.heartRate.runs} de ${a.volume.runs} e ${b.heartRate.runs} de ${b.volume.runs} com FC).",
+                )
+            }
+            listOf(ComparisonModality.OUTDOOR, ComparisonModality.TREADMILL)
+                .mapNotNull { modality -> modalityPhrase(comparison, modality) }
+                .takeIf { it.isNotEmpty() }
+                ?.let { phrases -> add(phrases.joinToString(" ")) }
+        }
     }
 
     fun unknownModalityNote(comparison: PeriodComparison, monthA: YearMonth, monthB: YearMonth): String? {
@@ -103,6 +158,8 @@ internal object PeriodComparisonFormat {
         val a = comparison.a
         val b = comparison.b
         val months = MonthPair(monthA, monthB)
+        val isPartial = a.isPartial || b.isPartial
+        val distanceCoverageNote = distanceCoverageNote(comparison, monthA, monthB)
         return listOf(
             row(
                 RowSpec(
@@ -110,8 +167,12 @@ internal object PeriodComparisonFormat {
                     aValue = formatKm(a.volume.distanceKm),
                     bValue = formatKm(b.volume.distanceKm),
                     delta = comparison.distanceKm,
-                    deltaText = comparison.distanceKm.absolute?.let(::signedKm),
-                    footnote = volumeFootnote(comparison.distanceKm, monthA, monthB),
+                    deltaText = if (distanceCoverageNote == null) {
+                        comparison.distanceKm.absolute?.let(::signedKm)
+                    } else {
+                        null
+                    },
+                    footnote = distanceCoverageNote ?: volumeFootnote(comparison.distanceKm, monthA, monthB, isPartial),
                 ),
                 months,
             ),
@@ -122,7 +183,7 @@ internal object PeriodComparisonFormat {
                     bValue = formatDuration(b.volume.totalDurationSec),
                     delta = comparison.durationMin,
                     deltaText = comparison.durationMin.absolute?.let(::signedDurationMinutes),
-                    footnote = volumeFootnote(comparison.durationMin, monthA, monthB),
+                    footnote = volumeFootnote(comparison.durationMin, monthA, monthB, isPartial),
                 ),
                 months,
             ),
@@ -154,8 +215,14 @@ internal object PeriodComparisonFormat {
                     aValue = formatKm(a.distanceKmPerWeek),
                     bValue = formatKm(b.distanceKmPerWeek),
                     delta = comparison.distanceKmPerWeek,
-                    deltaText = comparison.distanceKmPerWeek.absolute?.let(::signedKm),
-                    footnote = missingSideNote(comparison.distanceKmPerWeek, monthA, monthB),
+                    deltaText = if (distanceCoverageNote == null) {
+                        comparison.distanceKmPerWeek.absolute?.let(::signedKm)
+                    } else {
+                        null
+                    },
+                    footnote = distanceCoverageNote
+                        ?: weeklyShortWindowNote(comparison, monthA, monthB)
+                        ?: missingSideNote(comparison.distanceKmPerWeek, monthA, monthB),
                 ),
                 months,
             ),
@@ -165,8 +232,12 @@ internal object PeriodComparisonFormat {
                     aValue = formatKm(a.volume.longestDistanceKm),
                     bValue = formatKm(b.volume.longestDistanceKm),
                     delta = comparison.longestDistanceKm,
-                    deltaText = comparison.longestDistanceKm.absolute?.let(::signedKm),
-                    footnote = missingSideNote(comparison.longestDistanceKm, monthA, monthB),
+                    deltaText = if (distanceCoverageNote == null) {
+                        comparison.longestDistanceKm.absolute?.let(::signedKm)
+                    } else {
+                        null
+                    },
+                    footnote = distanceCoverageNote ?: missingSideNote(comparison.longestDistanceKm, monthA, monthB),
                 ),
                 months,
             ),
@@ -178,9 +249,7 @@ internal object PeriodComparisonFormat {
         val b = comparison.b
         val months = MonthPair(monthA, monthB)
         val delta = comparison.averageHeartRate
-        val comparable = delta.absolute != null &&
-            a.heartRate.runs >= MIN_COMPARABLE_RUNS &&
-            b.heartRate.runs >= MIN_COMPARABLE_RUNS
+        val comparable = comparison.heartRateComparable
         val samples = SamplePair(
             a = SampleCounts(a.heartRate.runs, a.volume.runs),
             b = SampleCounts(b.heartRate.runs, b.volume.runs),
@@ -237,6 +306,10 @@ internal object PeriodComparisonFormat {
                 ),
                 samples = runs,
                 months = months,
+                comparable = when (modality) {
+                    ComparisonModality.OUTDOOR -> comparison.outdoorPaceComparable
+                    ComparisonModality.TREADMILL -> comparison.treadmillPaceComparable
+                },
             ),
             modalityRow(
                 label = "Economia",
@@ -250,6 +323,10 @@ internal object PeriodComparisonFormat {
                 ),
                 samples = efficiencyRuns,
                 months = months,
+                comparable = when (modality) {
+                    ComparisonModality.OUTDOOR -> comparison.outdoorEfficiencyComparable
+                    ComparisonModality.TREADMILL -> comparison.treadmillEfficiencyComparable
+                },
             ),
         )
     }
@@ -344,10 +421,8 @@ internal object PeriodComparisonFormat {
         values: SampleValues,
         samples: SamplePair,
         months: MonthPair,
+        comparable: Boolean,
     ): MetricRowUi {
-        val comparable = values.delta.absolute != null &&
-            samples.a.count >= MIN_COMPARABLE_RUNS &&
-            samples.b.count >= MIN_COMPARABLE_RUNS
         val footnote = buildString {
             append(
                 coverageNote(
@@ -379,11 +454,12 @@ internal object PeriodComparisonFormat {
     }
 
     private fun row(spec: RowSpec, months: MonthPair): MetricRowUi {
-        val absolute = spec.delta.absolute
+        // The arrow follows the displayed (rounded) delta, never the suppressed raw value.
         val direction = when {
-            absolute == null || absolute == 0.0 -> TrendDirection.FLAT
-            absolute > 0.0 -> TrendDirection.UP
-            else -> TrendDirection.DOWN
+            spec.deltaText == null -> TrendDirection.FLAT
+            spec.deltaText.startsWith("+") -> TrendDirection.UP
+            spec.deltaText.startsWith("−") -> TrendDirection.DOWN
+            else -> TrendDirection.FLAT
         }
         val description = buildString {
             append(spec.label)
@@ -417,11 +493,40 @@ internal object PeriodComparisonFormat {
         )
     }
 
-    private fun volumeFootnote(delta: MetricDelta, monthA: YearMonth, monthB: YearMonth): String? {
+    private fun volumeFootnote(
+        delta: MetricDelta,
+        monthA: YearMonth,
+        monthB: YearMonth,
+        isPartial: Boolean = false,
+    ): String? {
         val missing = missingSideNote(delta, monthA, monthB)
         if (missing != null) return missing
+        if (isPartial) return "Totais de janelas diferentes; a variação está na taxa por semana."
         val percent = delta.percent ?: return null
         return "Variação de ${signedPercent(percent)} sobre ${monthName(monthA)}."
+    }
+
+    private fun distanceCoverageNote(comparison: PeriodComparison, monthA: YearMonth, monthB: YearMonth): String? {
+        val a = comparison.a
+        val b = comparison.b
+        val completeA = a.volume.runs == 0 || a.hasCompleteDistanceCoverage
+        val completeB = b.volume.runs == 0 || b.hasCompleteDistanceCoverage
+        if (completeA && completeB) return null
+        fun side(month: YearMonth, summary: PeriodSummary): String = if (summary.volume.runs == 0) {
+            "${shortMonth(month)} sem corridas"
+        } else {
+            "${shortMonth(month)} ${summary.volume.runsWithDistance} de ${summary.volume.runs}"
+        }
+        return "Distância registrada em ${side(monthA, a)} e ${side(monthB, b)} corridas; diferença não calculada."
+    }
+
+    private fun weeklyShortWindowNote(comparison: PeriodComparison, monthA: YearMonth, monthB: YearMonth): String? {
+        val shortMonths = buildList {
+            if (!comparison.a.isWeeklyRateReliable && comparison.a.volume.distanceKm != null) add(monthName(monthA))
+            if (!comparison.b.isWeeklyRateReliable && comparison.b.volume.distanceKm != null) add(monthName(monthB))
+        }
+        if (shortMonths.isEmpty()) return null
+        return "Taxa por semana não exibida: janela observável curta em ${shortMonths.joinToString(" e ")}."
     }
 
     private fun missingSideNote(delta: MetricDelta, monthA: YearMonth, monthB: YearMonth): String? = when {
@@ -453,17 +558,73 @@ internal object PeriodComparisonFormat {
 
         !hasDelta -> "Diferença não calculada."
 
-        aCount < MIN_COMPARABLE_RUNS || bCount < MIN_COMPARABLE_RUNS ->
-            "Amostra pequena (menos de $MIN_COMPARABLE_RUNS corridas em um período): diferença não exibida."
+        aCount < PeriodComparisonCalculator.MIN_COMPARABLE_RUNS ||
+            bCount < PeriodComparisonCalculator.MIN_COMPARABLE_RUNS ->
+            "Amostra pequena (menos de ${PeriodComparisonCalculator.MIN_COMPARABLE_RUNS} corridas em um " +
+                "período): diferença não exibida."
 
         else -> null
+    }
+
+    private fun startedSentence(month: String, summary: PeriodSummary): String? {
+        val started = summary.startedOn ?: return null
+        val date = "${started.dayOfMonth.toString().padStart(2, '0')}/${started.monthValue.toString().padStart(2, '0')}"
+        val weekly = if (summary.isWeeklyRateReliable) {
+            "as taxas por semana consideram só os dias desde então"
+        } else {
+            "a taxa por semana não é exibida por a janela observável ser curta"
+        }
+        return "$month começou em $date (primeira corrida registrada); $weekly."
+    }
+
+    private fun dayMonthLabel(date: java.time.LocalDate): String =
+        "${date.dayOfMonth} ${shortMonth(YearMonth.from(date)).lowercase(PT_BR)}"
+
+    private fun weeklyVolumePair(a: PeriodSummary, b: PeriodSummary): Pair<Double, Double>? {
+        if (!a.hasCompleteDistanceCoverage || !b.hasCompleteDistanceCoverage) return null
+        val weeklyA = a.distanceKmPerWeek ?: return null
+        val weeklyB = b.distanceKmPerWeek ?: return null
+        return weeklyA to weeklyB
+    }
+
+    private fun modalityPhrase(comparison: PeriodComparison, modality: ComparisonModality): String? {
+        val a = comparison.a.modality(modality)
+        val b = comparison.b.modality(modality)
+        val paceComparable = when (modality) {
+            ComparisonModality.OUTDOOR -> comparison.outdoorPaceComparable
+            ComparisonModality.TREADMILL -> comparison.treadmillPaceComparable
+        }
+        val efficiencyComparable = when (modality) {
+            ComparisonModality.OUTDOOR -> comparison.outdoorEfficiencyComparable
+            ComparisonModality.TREADMILL -> comparison.treadmillEfficiencyComparable
+        }
+        if (!paceComparable && !efficiencyComparable) return null
+        val parts = buildList {
+            if (paceComparable) {
+                add("ritmo ${formatPace(a.averagePace)} → ${formatPace(b.averagePace)}")
+            }
+            if (efficiencyComparable) {
+                add(
+                    "economia ${formatEfficiency(a.efficiencyMetersPerBeat)} → " +
+                        "${formatEfficiency(b.efficiencyMetersPerBeat)}",
+                )
+            }
+        }
+        val coverageRuns = if (efficiencyComparable) a.efficiencyRuns to b.efficiencyRuns else a.paceRuns to b.paceRuns
+        val noun = if (efficiencyComparable) "com pace e FC" else "com ritmo"
+        return "${modality.title}: ${parts.joinToString(" e ")} " +
+            "(${coverageRuns.first} de ${a.runs} e ${coverageRuns.second} de ${b.runs} corridas $noun)."
     }
 
     private fun partialSentence(prefix: String, summary: PeriodSummary): String {
         val covered = summary.coveredUntil
         val day = covered.dayOfMonth.toString().padStart(2, '0')
         val month = covered.monthValue.toString().padStart(2, '0')
-        return "$prefix: entram só os dias até $day/$month; os volumes por semana normalizam pelos dias decorridos."
+        return if (summary.isWeeklyRateReliable) {
+            "$prefix: entram só os dias até $day/$month; os volumes por semana normalizam pelos dias decorridos."
+        } else {
+            "$prefix: entram só os dias até $day/$month; por ser uma janela curta, a taxa por semana não é exibida."
+        }
     }
 
     private fun signed(value: Double, decimals: Int, suffix: String): String {
