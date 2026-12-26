@@ -3,7 +3,14 @@
 **Status:** **Aceito em 26/12/2026 pelo usuário 0 (CP-00a, docs-only).** O rascunho foi aceito
 explicitamente na sessão de 26/12/2026; nenhum código de produção ou chamada de API foi alterado
 no CP-00a. **CP-00b (emendas coordenadas de docs) concluído em 26/12/2026**, sem `.kt`.
-**Implementação pendente:** CP-03-pre (proxy verde), CP-01 (spike debug-only) e fatias seguintes.
+**CP-03-pre (proxy verde) concluído localmente em 26/12/2026:** checksums de
+`kotlinx-coroutines-bom:1.8.0` e `kotlinx-serialization-bom:1.8.0` adicionados a
+`infra/coach-proxy/gradle/verification-metadata.xml` via
+`--write-verification-metadata sha256` e conferidos contra o Maven Central;
+`./gradlew -p infra/coach-proxy test --no-parallel` verde localmente (67 testes), sem `.kt`
+nem mudança de comportamento do proxy; job `proxy` do CI existe, mas o estado para a árvore
+corrigida é **NÃO VERIFICÁVEL** até commit/push (mudança local não commitada).
+**Implementação pendente:** CP-01 (spike debug-only/opt-in) e fatias seguintes.
 **Data:** 2026-12-26
 **Escopo:** `core:coach-contract`, `core:domain/coach/chat`, `core:data/coach` (integração),
 `app/coach`, `app/ui/coach`, `app/ui/data`, `app/di`, `infra/coach-proxy`, testes/goldens e docs.
