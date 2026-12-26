@@ -1,6 +1,6 @@
 # RUNBOOK.md — MeuCoach
 
-**Versão:** 1.1 · **Data:** 26/12/2026 · Coach Livre (ADR 0097/0099): proxy stateless permanece produção; rota nova `/api/v1/coach/livre/chat` e envs correspondentes são alvo do CP-03 (a implementar — nada abaixo afirma rota/deploy já feitos); soak D-05/D-13 cessado em 26/12/2026.
+**Versão:** 1.3 · **Data:** 26/12/2026 · Coach Livre (ADR 0097/0099): proxy stateless permanece produção; rota `/api/v1/coach/livre/chat`, limites e envs foram implementados no CP-03 em `infra/coach-proxy` (local, sem commit/deploy); **redeploy Dokploy + smoke da rota ainda são pré-condição do CP-08** — nada abaixo afirma deploy feito; configuração do build no Dokploy explicitada (contexto = raiz do repo); soak D-05/D-13 cessado em 26/12/2026.
 
 ## 1. Pré-requisitos
 
@@ -225,33 +225,56 @@ Migrações: `./gradlew :backend:flywayMigrate` ou entrypoint do container.
 ### 9.1 Proxy do Coach (produção — ADR 0051/0073/0099)
 
 O proxy Ktor em `infra/coach-proxy` é a única fronteira de rede/segredo do Coach e **permanece
-como produção** (o soak D-05/D-13 foi formalmente cessado em 26/12/2026; ADR 0099 §3). A rota nova
-do Coach Livre **`POST /api/v1/coach/livre/chat`** — DeepSeek-only, NDJSON, auth `X-Coach-Token`,
-modelo/tools/thinking disabled/`max_tokens` pinados no servidor, denylist explícita, timeouts de
-inatividade e total separados, rate limit por rodada, teto de custo por resposta DP-20 e logs
-estruturais sem payload — **ainda não existe e será implementada no CP-03**; esta seção registra o
-alvo operacional, sem afirmar rota/deploy feitos. Antes disso, o próximo passo é **CP-03-pre**
-(deixar o proxy verde).
+como produção** (o soak D-05/D-13 foi formalmente cessado em 26/12/2026; ADR 0099 §3). A rota
+do Coach Livre **`POST /api/v1/coach/livre/chat`** foi implementada no **CP-03** (código local,
+`./gradlew -p infra/coach-proxy test --no-parallel` verde): DeepSeek-only (sem fallback
+Go/OpenRouter), auth `X-Coach-Token` existente, corpo do app somente `messages` com validação
+estrita/denylist explícita, NDJSON `text_delta|tool_calls|done|error`, modelo/tools
+canônicas/`tool_choice:auto`/`thinking:{"type":"disabled"}`/`max_tokens`/`temperature`/
+`stream_options.include_usage` pinados no servidor (sem `top_p`/`response_format`), timeouts de
+inatividade e total por request, rate limit por rodada com `Retry-After`, teto de custo/tokens
+DP-20, budget mensal/alerta existentes (`COACH_BUDGET_BLOCKING` escopado na rota) e logs
+estruturais sem payload. **O redeploy Dokploy com as envs novas + smoke da rota continuam
+pendentes e são pré-condição do CP-08** (sem deploy o eval mede fallback, não DeepSeek); as
+rotas legadas `/api/v1/coach/{kind}` e `/health` seguem intactas.
 
 - **Env existentes (somente nomes; nenhum valor secreto no repo):** `COACH_PROXY_TOKEN`
   (mínimo 32 chars, comparação em tempo constante), `DEEPSEEK_API_KEY` (só no ambiente do
   servidor; nunca no APK/`build.gradle`/`install.sh`/log), `COACH_MONTHLY_BUDGET_USD` (default
-  10), `COACH_BUDGET_*` (alerta 80/100%; `COACH_BUDGET_BLOCKING` opt-in, avaliar escopo na rota
-  livre) e as envs legadas de upstream.
-- **Env novas planejadas (nomes propostos; defaults finais fechados no CP-03 a partir da
-  calibração do CP-01 — nenhum valor é inventado aqui):** `COACH_LIVRE_MODEL` (default
-  `deepseek-flash`; `deepseek-v4-pro` só por env após eval), `COACH_LIVRE_MAX_OUTPUT_TOKENS`
-  (sempre explícito), `COACH_LIVRE_TIMEOUT_MS`/timeouts separados de inatividade e total
-  (compatíveis com o deadline de 8 chamadas/4 rodadas/60 s ou política medida),
-  `COACH_LIVRE_MAX_BODY_BYTES`/limites de mensagens e contexto calculados do teto calibrado,
-  temperatura fixa (proposta 0.6, nunca `top_p` junto em flash), rate limit da rota contado por
-  rodada com `Retry-After` e teto de custo por resposta DP-20. `.env.example` e
-  `docker-compose.yml` entram no CP-03.
+  10), `COACH_BUDGET_*` (alerta 80/100%; `COACH_BUDGET_BLOCKING` opt-in, avaliado por rota) e as
+  envs legadas de upstream (`DEEPSEEK_URL` também é o endpoint upstream da rota livre).
+- **Env novas do CP-03 (nomes/defaults; `.env.example` e `docker-compose.yml` atualizados; sem
+  segredos novos):**
+  - `COACH_LIVRE_MODEL` (default `deepseek-flash`; `deepseek-v4-pro` só por env após eval;
+    preço por tabela pinada);
+  - `COACH_LIVRE_MAX_OUTPUT_TOKENS` (default 1200; sempre explícito; teto duro 8192);
+  - `COACH_LIVRE_TEMPERATURE` (default 0.6; nunca envia `top_p` junto);
+  - `COACH_LIVRE_CONTEXT_TOKENS` (default 32000), `COACH_LIVRE_CHARS_PER_TOKEN` (default 3.5),
+    `COACH_LIVRE_MARGIN_TOKENS` (default 500), `COACH_LIVRE_MESSAGE_OVERHEAD_TOKENS` (default 8):
+    orçamento calibrável de contexto/mensagens (inclui definições das 15 tools + reserva de
+    saída + margem);
+  - `COACH_LIVRE_MAX_MESSAGES` (default 128), `COACH_LIVRE_MAX_TOOL_CALLS` (default 32),
+    `COACH_LIVRE_MAX_BODY_BYTES` (vazio = derivado do contexto + tools + envelope; não usa o
+    default legado de 256 KB);
+  - `COACH_LIVRE_INACTIVITY_TIMEOUT_MS` (default 15000) e `COACH_LIVRE_TOTAL_TIMEOUT_MS`
+    (default 45000; compatível com o deadline de 8 chamadas/4 rodadas/60 s do app);
+  - `COACH_LIVRE_RATE_LIMIT` (default 120) e `COACH_LIVRE_RATE_WINDOW_SECONDS` (default 60):
+    limitador próprio da rota contado por rodada (cada POST é uma rodada), com `Retry-After`.
 - **Deploy Dokploy (produção):** TLS/Traefik e segredos somente nas variáveis do Dokploy; o
   redeploy do proxy com as envs novas + smoke **é pré-condição operável do CP-08** (sem deploy o
-  eval mede fallback, não DeepSeek). Smoke previsto depois do CP-03/deploy:
+  eval mede fallback, não DeepSeek).
+  - **Contexto de build obrigatório:** `infra/coach-proxy/Dockerfile` compila
+    `core/coach-contract/src` da raiz do repositório (ADR 0084 D10). No Dokploy use Build Type
+    `Dockerfile` com Dockerfile Path `infra/coach-proxy/Dockerfile` e **Docker Context/Base
+    Directory na raiz do repositório (`.`)** — nunca `infra/coach-proxy` (o erro
+    `failed to compute cache key: "/core/coach-contract/src": not found` é esse contexto
+    incorreto). Alternativa: Build Type `Docker Compose` apontando
+    `infra/coach-proxy/docker-compose.yml` (o compose já define `build.context: ../..`). O CI
+    usa o mesmo build a partir da raiz: `docker build -f infra/coach-proxy/Dockerfile .`.
+  - Smoke previsto para o CP-08 (depois do redeploy):
   - `GET /health` e `GET /health?probe=true` sem autenticação/segredo, apenas estruturais,
-    devem responder 200; o `?probe=true` só checa a prontidão da rota nova após o CP-03.
+    devem responder 200; o `?probe=true` continua só checando a configuração dos upstreams
+    (sem chave/segredo).
   - 1 pergunta sintética real pelo app/proxy com o token do usuário 0 (opt-in, fora do CI), com
     dono e rollback registrados no relatório/`PROGRESS.md` do CP-08; nenhum payload/dado real em log.
 - **Rotação/rollback (DP-19):** `DEEPSEEK_API_KEY` rotaciona só no servidor; `COACH_PROXY_TOKEN`
@@ -262,7 +285,7 @@ alvo operacional, sem afirmar rota/deploy feitos. Antes disso, o próximo passo 
   single-tenant (DP-17); nunca logar payload, pergunta, resposta, argumentos/resultados, reasoning
   ou segredo.
 - **Comandos do proxy (gates CP-03-pre/CP-03):** `./gradlew -p infra/coach-proxy test --no-parallel`
-  a partir da raiz (build standalone do proxy).
+  a partir da raiz (build standalone do proxy; cobre a rota nova e as legadas sem rede externa).
 
 ## 10. Troubleshooting
 

@@ -18,8 +18,16 @@ atuais”): alvo B nativo em loop único, `deepseek-flash` non-thinking explíci
 26/12/2026:** `CLOUD_SYSTEM`/`CLOUD_VERSION`, `cloudToolsJson()`, `CloudContextPlanner`/calibrável,
 `CloudMessage`/`CloudPassback`, protocolo NDJSON fechado e `CloudFact`/`CloudGroundingFacts`; +25
 `@Test` canônicos (4.656); gates de contrato/domínio, proxy 67 testes e `check spotlessCheck
-:app:assembleDebug` verdes, sem rota/schema/motor/`SPORTS_SCIENCE`/dependência. **Próxima fatia:**
-CP-03 (rota `/api/v1/coach/livre/chat`, não iniciada).
+:app:assembleDebug` verdes, sem rota/schema/motor/`SPORTS_SCIENCE`/dependência. **CP-03 (rota
+`POST /api/v1/coach/livre/chat`) implementado localmente em 26/12/2026** no proxy: streaming
+NDJSON, DeepSeek-only, auth/limites/denylist, corpo upstream pinado pelo servidor, timeouts de
+inatividade/total, parser SSE/usage/finish_reason, cancelamento propagado, teto DP-20/budget/logs
+estruturais e envs/documentação; corrigido `}` excedente no `done` do `CoachLivreCloudProtocol`
+com assert no teste existente; +49 `@Test` no proxy (67→116; canônicos **4.705**), proxy 116
+verdes, `:core:coach-contract:check`, `spotlessCheck`, `check_docs` e `git diff --check` verdes;
+sem app/schema/motor/`SPORTS_SCIENCE`/dependência e sem chamada paga; deploy Dokploy + smoke da
+rota continuam pendentes (pré-condição do CP-08) e nada foi commitado. **Próxima fatia:** CP-04a1
+(interface `CoachLivreAnswerEngine` com proveniência real no `Done`, sem mudar comportamento).
 **Data:** 2026-12-26
 **Escopo:** `core:coach-contract`, `core:domain/coach/chat`, `core:data/coach` (integração),
 `app/coach`, `app/ui/coach`, `app/ui/data`, `app/di`, `infra/coach-proxy`, testes/goldens e docs.

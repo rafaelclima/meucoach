@@ -162,6 +162,7 @@ class CoachLivreCloudContractTest {
                 totalTokens = 120,
             ),
         ).toNdjsonLine()
+        assertThat(line).endsWith("}}")
         val json = JSONObject(line)
         assertThat(json.keys().asSequence().toList())
             .containsExactlyInAnyOrder("type", "finish_reason", "model", "usage")

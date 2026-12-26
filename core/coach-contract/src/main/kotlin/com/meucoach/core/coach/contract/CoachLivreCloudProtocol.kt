@@ -139,7 +139,7 @@ sealed interface CoachLivreCloudEvent {
             append(usage.promptCacheMissTokens)
             append(""","total_tokens":""")
             append(usage.totalTokens)
-            append("}}}")
+            append("}}")
         }
     }
 

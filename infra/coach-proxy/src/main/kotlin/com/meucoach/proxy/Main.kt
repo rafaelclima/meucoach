@@ -126,6 +126,7 @@ fun main() {
         "DEEPSEEK_API_KEY, OPENROUTER_API_KEY or COACH_GO_API_KEY required"
     }
     requireProxyToken(proxyToken)
+    val livreConfig = parseLivreChatConfig(System.getenv(), deepSeekUrl, deepSeekKey)
     val chain = buildChain(
         openRouterKey = openRouterKey,
         openRouterModels = models,
@@ -211,6 +212,14 @@ fun main() {
         )
     }
 
+    val livreRoute = LivreChatRoute(
+        config = livreConfig,
+        proxyToken = proxyToken,
+        client = upstream,
+        budget = budget,
+        budgetBlocking = budgetBlocking,
+    )
+
     embeddedServer(Netty, port = port) {
         routing {
             get("/health") {
@@ -221,6 +230,9 @@ fun main() {
                 }
                 val (status, body) = healthReport(chain.map { it.label }, reachability)
                 call.respondText(body, ContentType.Text.Plain, status = status)
+            }
+            post(LIVRE_CHAT_PATH) {
+                livreRoute.handle(call)
             }
             post("/api/v1/coach/{kind}") {
                 if (!isAuthorized(call.request.headers["X-Coach-Token"], proxyToken)) {
@@ -593,8 +605,9 @@ private const val OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completion
 internal const val DEFAULT_DEEPSEEK_URL = "https://api.deepseek.com/chat/completions"
 
 /**
- * DeepSeek's current Flash model (V4.1-Flash-1017). The Pro model can be set
- * via `DEEPSEEK_MODELS` or `DEEPSEEK_OPEN_MODEL` after the quality eval.
+ * DeepSeek's current Flash model (V4.1-Flash-1214, pricing table pinned in
+ * DeepSeekPricing.kt). The Pro model can be set via `DEEPSEEK_MODELS`,
+ * `DEEPSEEK_OPEN_MODEL` or `COACH_LIVRE_MODEL` after the quality eval.
  */
 internal val DEFAULT_DEEPSEEK_MODELS = listOf("deepseek-flash")
 
@@ -900,21 +913,5 @@ internal fun parseUsage(body: String): ModelUsage? = runCatching {
         cacheHitTokens = usage["prompt_cache_hit_tokens"]?.jsonPrimitive?.content?.toIntOrNull(),
     )
 }.getOrNull()
-
-/**
- * Conservative peak-price estimate (USD) for DeepSeek usage. The proxy is
- * stateless; the budget tracker is an operational alert, not billing.
- */
-internal fun estimateDeepSeekCostUsd(model: String, usage: ModelUsage): Double {
-    val pro = model.contains("pro", ignoreCase = true)
-    val inputMiss = if (pro) 1.32 else 0.30
-    val inputHit = if (pro) 0.044 else 0.006
-    val output = if (pro) 3.96 else 1.20
-    val prompt = usage.promptTokens ?: 0
-    val hit = (usage.cacheHitTokens ?: 0).coerceIn(0, prompt)
-    val miss = (prompt - hit).coerceAtLeast(0)
-    val completion = usage.completionTokens ?: 0
-    return (miss * inputMiss + hit * inputHit + completion * output) / 1_000_000.0
-}
 
 private fun elapsedMs(startedAtNanos: Long): Long = (System.nanoTime() - startedAtNanos) / 1_000_000
