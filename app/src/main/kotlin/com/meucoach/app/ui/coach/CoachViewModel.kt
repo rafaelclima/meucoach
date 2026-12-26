@@ -3,7 +3,7 @@ package com.meucoach.app.ui.coach
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.meucoach.app.coach.CoachSources
-import com.meucoach.app.coach.litert.CoachLivreEngine
+import com.meucoach.app.coach.litert.CoachLivreAnswerEngine
 import com.meucoach.app.di.ApplicationScope
 import com.meucoach.app.replan.ReplanControllerFactory
 import com.meucoach.app.time.TimeProvider
@@ -77,7 +77,7 @@ class CoachViewModel @Inject constructor(
     @ApplicationScope private val appScope: CoroutineScope,
     replanFactory: ReplanControllerFactory,
     private val firstRunTips: com.meucoach.app.firstrun.FirstRunTipStore? = null,
-    private val livreEngine: CoachLivreEngine? = null,
+    private val livreEngine: CoachLivreAnswerEngine? = null,
     private val profiles: ProfileRepository? = null,
 ) : ViewModel() {
     /** One-time tip armed by the first opening of this tab. */
@@ -97,9 +97,10 @@ class CoachViewModel @Inject constructor(
 
     /**
      * Coach Livre conversation controller (CL-05), the single Coach path
-     * after the CL-08 local cleanup: free text goes to the local two-pass
-     * engine with no parser gate and no consent gate. The engine/profiles
-     * are absent in test constructions that do not exercise the conversation.
+     * after the CL-08 local cleanup: free text goes to the answer engine
+     * (local two-pass today, ADR 0099 interface) with no parser gate and no
+     * consent gate. The engine/profiles are absent in test constructions that
+     * do not exercise the conversation.
      */
     private val livreController: CoachLivreChatController? =
         if (livreEngine != null && profiles != null) {

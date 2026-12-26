@@ -26,9 +26,11 @@ import com.meucoach.app.coach.CoachSources
 import com.meucoach.app.coach.CoachStageSource
 import com.meucoach.app.coach.CoachTodayWorkoutData
 import com.meucoach.app.coach.CoachTodayWorkoutSource
+import com.meucoach.app.coach.litert.CoachLivreAnswerEngine
 import com.meucoach.app.coach.litert.CoachLivreBackend
 import com.meucoach.app.coach.litert.CoachLivreEngine
 import com.meucoach.app.coach.litert.CoachLivreErrorKind
+import com.meucoach.app.coach.litert.CoachLivreEvent
 import com.meucoach.app.coach.litert.CoachLivreModelUnavailableException
 import com.meucoach.app.coach.litert.CoachLivreSession
 import com.meucoach.app.coach.litert.CoachLivreSessionConfig
@@ -260,7 +262,10 @@ class CoachLivreChatViewModelTest {
         database.close()
     }
 
-    private fun viewModel(engine: CoachLivreEngine?, viewTimeProvider: TimeProvider = timeProvider): CoachViewModel {
+    private fun viewModel(
+        engine: CoachLivreAnswerEngine?,
+        viewTimeProvider: TimeProvider = timeProvider,
+    ): CoachViewModel {
         val appScope = CoroutineScope(dispatcher)
         appScopes += appScope
         val vm = CoachViewModel(
@@ -400,6 +405,39 @@ class CoachLivreChatViewModelTest {
         assertThat(assistant.trace).containsExactly(CoachTraceEntry("get_health", 2, "2026-12"))
         assertThat(assistant.provenance).isEqualTo(CoachProvenance(CoachProvenance.TRANSPORT_LOCAL, "fake-model"))
         assertThat(memory.observeTurns().first()).hasSize(2)
+    }
+
+    @Test
+    fun `Done persistido usa a proveniencia do evento e nao deriva fixa do engine`(): Unit = runBlocking {
+        saveProfile("Marina")
+        val provenance = CoachProvenance(CoachProvenance.TRANSPORT_PROXY, "deepseek-flash")
+        val engine = FakeAnswerEngine(
+            modelId = "modelo-do-engine-ignorado",
+            events = listOf(
+                CoachLivreEvent.Preparing,
+                CoachLivreEvent.Generating,
+                CoachLivreEvent.TextDelta("Resposta da nuvem."),
+                CoachLivreEvent.Done(
+                    text = "Resposta da nuvem.",
+                    trace = emptyList(),
+                    factsTruncated = false,
+                    provenance = provenance,
+                ),
+            ),
+        )
+        val vm = viewModel(engine)
+
+        vm.sendFreeText("Oi")
+        val done = awaitDone(vm)
+
+        assertThat(done.text).isEqualTo("Resposta da nuvem.")
+        val coach = memory.observeTurns().first().filterIsInstance<ChatTurn.Coach>().single()
+        assertThat(coach.origin).isEqualTo(ChatTurn.Origin.CHAT)
+        assertThat(coach.provenance).isEqualTo(provenance)
+        val state = awaitState(vm) {
+            it.messages.any { message -> message.role == CoachChatRole.ASSISTANT }
+        }
+        assertThat(state.messages.last().provenance).isEqualTo(provenance)
     }
 
     @Test
@@ -1202,6 +1240,17 @@ class CoachLivreChatViewModelTest {
 
         override fun close() {
             closed = true
+        }
+    }
+
+    private class FakeAnswerEngine(override val modelId: String, private val events: List<CoachLivreEvent>) :
+        CoachLivreAnswerEngine {
+        override suspend fun warmUp() = Unit
+
+        override fun cancel() = Unit
+
+        override fun answer(request: CoachLivreTurnRequest): Flow<CoachLivreEvent> = flow {
+            events.forEach { emit(it) }
         }
     }
 

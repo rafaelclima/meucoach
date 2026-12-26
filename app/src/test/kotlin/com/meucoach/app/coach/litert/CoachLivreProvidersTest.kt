@@ -12,6 +12,38 @@ import com.meucoach.app.di.CoachModule
 import com.meucoach.app.weather.TreadmillHeatOverrideStore
 import com.meucoach.core.data.health.HealthSyncStore
 import com.meucoach.core.data.start.StartToRunStore
+import com.meucoach.core.domain.coach.gateway.ActivityDetailDto
+import com.meucoach.core.domain.coach.gateway.ActivityQuery
+import com.meucoach.core.domain.coach.gateway.ActivitySeriesBucketDto
+import com.meucoach.core.domain.coach.gateway.ActivitySeriesQuery
+import com.meucoach.core.domain.coach.gateway.ActivitySummaryDto
+import com.meucoach.core.domain.coach.gateway.AppStateDto
+import com.meucoach.core.domain.coach.gateway.AppStateQuery
+import com.meucoach.core.domain.coach.gateway.CalculateDto
+import com.meucoach.core.domain.coach.gateway.CalculateQuery
+import com.meucoach.core.domain.coach.gateway.ChatHistoryQuery
+import com.meucoach.core.domain.coach.gateway.ChatTurnDto
+import com.meucoach.core.domain.coach.gateway.CoachDataGateway
+import com.meucoach.core.domain.coach.gateway.DailyHealthDto
+import com.meucoach.core.domain.coach.gateway.GatewayResult
+import com.meucoach.core.domain.coach.gateway.HealthQuery
+import com.meucoach.core.domain.coach.gateway.KnowledgeDto
+import com.meucoach.core.domain.coach.gateway.KnowledgeQuery
+import com.meucoach.core.domain.coach.gateway.PlanQuery
+import com.meucoach.core.domain.coach.gateway.PlanResultDto
+import com.meucoach.core.domain.coach.gateway.ProfileDto
+import com.meucoach.core.domain.coach.gateway.ProfileQuery
+import com.meucoach.core.domain.coach.gateway.ProgressDto
+import com.meucoach.core.domain.coach.gateway.ProgressQuery
+import com.meucoach.core.domain.coach.gateway.RaceDto
+import com.meucoach.core.domain.coach.gateway.RacesQuery
+import com.meucoach.core.domain.coach.gateway.SearchActivitiesQuery
+import com.meucoach.core.domain.coach.gateway.TrainingHistoryDto
+import com.meucoach.core.domain.coach.gateway.TrainingHistoryQuery
+import com.meucoach.core.domain.coach.gateway.TrainingStateDto
+import com.meucoach.core.domain.coach.gateway.TrainingStateQuery
+import com.meucoach.core.domain.coach.gateway.WeatherDto
+import com.meucoach.core.domain.coach.gateway.WeatherQuery
 import com.meucoach.core.model.TrainingStage
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -112,6 +144,65 @@ class CoachLivreProvidersTest {
         assertThat(started?.stage).isEqualTo(TrainingStage.START_TO_RUN)
         assertThat(started?.week).isEqualTo(1)
         Unit
+    }
+
+    @Test
+    fun `livre engine provider delivers the local engine behind the answer engine interface`() {
+        val backend = UnusedBackend("local-model")
+
+        val engine = CoachModule.provideCoachLivreEngine(backend, UnusedGateway)
+
+        assertThat(engine).isInstanceOf(CoachLivreEngine::class.java)
+        assertThat(engine.modelId).isEqualTo("local-model")
+    }
+
+    private class UnusedBackend(private val id: String) : CoachLivreBackend {
+        override val modelId: String = id
+
+        override suspend fun openSession(config: CoachLivreSessionConfig): CoachLivreSession =
+            error("unused in provider test")
+
+        override suspend fun warmUp() = Unit
+
+        override fun close() = Unit
+    }
+
+    private object UnusedGateway : CoachDataGateway {
+        private fun unused(): Nothing = error("unused in provider test")
+
+        override suspend fun getProfile(query: ProfileQuery): GatewayResult<ProfileDto?> = unused()
+
+        override suspend fun getHealth(query: HealthQuery): GatewayResult<List<DailyHealthDto>> = unused()
+
+        override suspend fun getTrainingState(query: TrainingStateQuery): GatewayResult<TrainingStateDto?> = unused()
+
+        override suspend fun getPlan(query: PlanQuery): GatewayResult<PlanResultDto> = unused()
+
+        override suspend fun getTrainingHistory(query: TrainingHistoryQuery): GatewayResult<TrainingHistoryDto> =
+            unused()
+
+        override suspend fun getRaces(query: RacesQuery): GatewayResult<List<RaceDto>> = unused()
+
+        override suspend fun getProgress(query: ProgressQuery): GatewayResult<ProgressDto> = unused()
+
+        override suspend fun getWeather(query: WeatherQuery): GatewayResult<List<WeatherDto>> = unused()
+
+        override suspend fun getKnowledge(query: KnowledgeQuery): GatewayResult<KnowledgeDto> = unused()
+
+        override suspend fun calculate(query: CalculateQuery): GatewayResult<CalculateDto> = unused()
+
+        override suspend fun searchActivities(query: SearchActivitiesQuery): GatewayResult<List<ActivitySummaryDto>> =
+            unused()
+
+        override suspend fun getActivity(query: ActivityQuery): GatewayResult<ActivityDetailDto?> = unused()
+
+        override suspend fun getActivitySeries(
+            query: ActivitySeriesQuery,
+        ): GatewayResult<List<ActivitySeriesBucketDto>?> = unused()
+
+        override suspend fun getChatHistory(query: ChatHistoryQuery): GatewayResult<List<ChatTurnDto>> = unused()
+
+        override suspend fun getAppState(query: AppStateQuery): GatewayResult<AppStateDto> = unused()
     }
 
     private class FakeModelStore : CoachModelStore {

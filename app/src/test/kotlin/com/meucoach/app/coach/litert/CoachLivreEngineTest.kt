@@ -2,6 +2,7 @@ package com.meucoach.app.coach.litert
 
 import com.meucoach.core.coach.contract.CoachLivrePrompts
 import com.meucoach.core.coach.contract.CoachLivreTools
+import com.meucoach.core.domain.coach.CoachProvenance
 import com.meucoach.core.domain.coach.chat.CoachChatConversation
 import com.meucoach.core.domain.coach.chat.CoachChatMessage
 import com.meucoach.core.domain.coach.chat.CoachChatRole
@@ -99,6 +100,24 @@ class CoachLivreEngineTest {
         assertThat(speaker.config.temperature).isEqualTo(0.6)
         assertThat(speaker.config.topP).isEqualTo(0.95f)
         assertThat(backend.sessions.all { it.closed }).isTrue()
+        Unit
+    }
+
+    @Test
+    fun `local engine implements answer engine and Done carries local provenance with model id`() = runBlocking {
+        val backend = FakeBackend()
+        val engine: CoachLivreAnswerEngine = CoachLivreEngine(backend, FakeGateway(), nowMillis = { 0L })
+        backend.plannerResponses += """{"calls":[]}"""
+        backend.speakerChunks = listOf("Oi.")
+
+        val events = engine.answer(request()).toList()
+
+        assertThat(engine).isInstanceOf(CoachLivreEngine::class.java)
+        assertThat(engine.modelId).isEqualTo(backend.modelId)
+        val done = events.filterIsInstance<CoachLivreEvent.Done>().single()
+        assertThat(done.provenance).isEqualTo(
+            CoachProvenance(CoachProvenance.TRANSPORT_LOCAL, backend.modelId),
+        )
         Unit
     }
 

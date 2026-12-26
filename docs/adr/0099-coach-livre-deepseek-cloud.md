@@ -26,8 +26,16 @@ estruturais e envs/documentação; corrigido `}` excedente no `done` do `CoachLi
 com assert no teste existente; +49 `@Test` no proxy (67→116; canônicos **4.705**), proxy 116
 verdes, `:core:coach-contract:check`, `spotlessCheck`, `check_docs` e `git diff --check` verdes;
 sem app/schema/motor/`SPORTS_SCIENCE`/dependência e sem chamada paga; deploy Dokploy + smoke da
-rota continuam pendentes (pré-condição do CP-08) e nada foi commitado. **Próxima fatia:** CP-04a1
-(interface `CoachLivreAnswerEngine` com proveniência real no `Done`, sem mudar comportamento).
+rota continuam pendentes (pré-condição do CP-08). **CP-04a1 (interface `CoachLivreAnswerEngine`
+com proveniência real no `Done`) concluído em 26/12/2026:** `CoachLivreAnswerEngine` (`modelId`,
+`warmUp`, `cancel`, `answer`) extraído, `CoachLivreEvent.Done` ganha `provenance: CoachProvenance`
+não nula, `CoachLivreEngine` local implementa a interface sem mudar comportamento e emite
+`CoachProvenance(TRANSPORT_LOCAL, modelId)`, controller persiste `event.provenance` (sem derivação
+fixa), ViewModel/DI dependem da interface; +3 `@Test` canônicos (4.708), `check`/`spotlessCheck`/
+`:app:assembleDebug`/`check_docs`/`git diff --check` verdes, suíte existente verde sem retoques de
+assert; sem proxy/schema/motor/`SPORTS_SCIENCE`/`install.sh`/dependência e sem chamada de nuvem;
+nada commitado. **Próxima fatia:** CP-04a2 (cliente HTTP do app + `DeepSeekCoachLivreEngine` atrás
+da interface com loop de function calling nativo, non-streaming primeiro, mantendo default LOCAL).
 **Data:** 2026-12-26
 **Escopo:** `core:coach-contract`, `core:domain/coach/chat`, `core:data/coach` (integração),
 `app/coach`, `app/ui/coach`, `app/ui/data`, `app/di`, `infra/coach-proxy`, testes/goldens e docs.

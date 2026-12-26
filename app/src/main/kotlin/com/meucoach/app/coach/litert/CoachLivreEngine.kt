@@ -4,6 +4,7 @@ import android.os.SystemClock
 import android.util.Log
 import com.meucoach.core.coach.contract.CoachLivrePrompts
 import com.meucoach.core.coach.contract.CoachLivreTools
+import com.meucoach.core.domain.coach.CoachProvenance
 import com.meucoach.core.domain.coach.chat.CoachChatConversation
 import com.meucoach.core.domain.coach.chat.CoachChatMessage
 import com.meucoach.core.domain.coach.chat.CoachChatRole
@@ -70,8 +71,14 @@ sealed interface CoachLivreEvent {
      * Terminal success. [trace] is the closed D-11 trace of this answer
      * (tool + count + period bucket only); persistence is CL-04b.
      * [factsTruncated] is true when a tool page or the facts cap cut data.
+     * [provenance] is the real origin of the engine that answered (ADR 0099).
      */
-    data class Done(val text: String, val trace: List<CoachTraceEntry>, val factsTruncated: Boolean) : CoachLivreEvent
+    data class Done(
+        val text: String,
+        val trace: List<CoachTraceEntry>,
+        val factsTruncated: Boolean,
+        val provenance: CoachProvenance,
+    ) : CoachLivreEvent
 
     data object Cancelled : CoachLivreEvent
 
@@ -105,7 +112,7 @@ class CoachLivreEngine(
     private val backend: CoachLivreBackend,
     private val gateway: CoachDataGateway,
     private val nowMillis: () -> Long = { SystemClock.elapsedRealtime() },
-) {
+) : CoachLivreAnswerEngine {
     private val inference = Mutex()
 
     @Volatile
@@ -117,21 +124,21 @@ class CoachLivreEngine(
     @Volatile
     private var speakerSession: CoachLivreSession? = null
 
-    val modelId: String
+    override val modelId: String
         get() = backend.modelId
 
-    suspend fun warmUp() {
+    override suspend fun warmUp() {
         backend.warmUp()
     }
 
     /** Cooperative cancel of the running answer; stopping takes ~28 ms on device (CL-01). */
-    fun cancel() {
+    override fun cancel() {
         cancelRequested = true
         runCatching { plannerSession?.cancel() }
         runCatching { speakerSession?.cancel() }
     }
 
-    fun answer(request: CoachLivreTurnRequest): Flow<CoachLivreEvent> = flow {
+    override fun answer(request: CoachLivreTurnRequest): Flow<CoachLivreEvent> = flow {
         if (!inference.tryLock()) {
             emit(CoachLivreEvent.Error(CoachLivreErrorKind.BUSY))
             return@flow
@@ -426,7 +433,8 @@ class CoachLivreEngine(
         }
         val truncated = run.factsTruncated || capped.truncated
         Log.i(TAG, "livre pass=speaker chars=${builder.length} trace=${run.trace.size} factsTruncated=$truncated")
-        emit(CoachLivreEvent.Done(builder.toString(), run.trace.toList(), truncated))
+        val provenance = CoachProvenance(CoachProvenance.TRANSPORT_LOCAL, modelId)
+        emit(CoachLivreEvent.Done(builder.toString(), run.trace.toList(), truncated, provenance))
     }
 
     private fun canCall(run: AnswerRun): CoachLoopDecision =

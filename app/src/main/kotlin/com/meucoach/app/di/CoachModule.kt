@@ -13,6 +13,7 @@ import com.meucoach.app.coach.CoachModelState
 import com.meucoach.app.coach.CoachModelStore
 import com.meucoach.app.coach.FileCoachModelStore
 import com.meucoach.app.coach.WorkManagerCoachDownloadScheduler
+import com.meucoach.app.coach.litert.CoachLivreAnswerEngine
 import com.meucoach.app.coach.litert.CoachLivreBackend
 import com.meucoach.app.coach.litert.CoachLivreEngine
 import com.meucoach.app.coach.litert.LiteRtCoachLivreBackend
@@ -136,7 +137,7 @@ object CoachModule {
 
     @Provides
     @Singleton
-    fun provideCoachLivreEngine(backend: CoachLivreBackend, gateway: CoachDataGateway): CoachLivreEngine =
+    fun provideCoachLivreEngine(backend: CoachLivreBackend, gateway: CoachDataGateway): CoachLivreAnswerEngine =
         CoachLivreEngine(backend, gateway)
 
     /** Reads the persisted Start phase for `get_profile`/`get_app_state`. */

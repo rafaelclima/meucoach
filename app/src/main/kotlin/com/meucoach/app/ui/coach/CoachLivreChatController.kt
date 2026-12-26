@@ -1,7 +1,7 @@
 package com.meucoach.app.ui.coach
 
 import android.util.Log
-import com.meucoach.app.coach.litert.CoachLivreEngine
+import com.meucoach.app.coach.litert.CoachLivreAnswerEngine
 import com.meucoach.app.coach.litert.CoachLivreErrorKind
 import com.meucoach.app.coach.litert.CoachLivreEvent
 import com.meucoach.app.coach.litert.CoachLivreTurnRequest
@@ -111,12 +111,12 @@ object CoachLivreQuickPrompts {
  * stay in the existing archive untouched. Free sends persist the `YOU` turn
  * before inference (no parser, no 500 cap; blank sends nothing), stream deltas
  * into state, answer tool events with "consultando <ferramenta>" and persist
- * the `COACH` turn exactly once on `Done` with the local provenance. Cancelled
- * and Error discard the partial text and persist no answer. No prompt, text,
- * argument, result or trace content is ever logged.
+ * the `COACH` turn exactly once on `Done` with the provenance carried by the
+ * event. Cancelled and Error discard the partial text and persist no answer.
+ * No prompt, text, argument, result or trace content is ever logged.
  */
 internal class CoachLivreChatController(
-    private val engine: CoachLivreEngine,
+    private val engine: CoachLivreAnswerEngine,
     private val memory: CoachMemoryRepository,
     private val profiles: ProfileRepository,
     private val timeProvider: TimeProvider,
@@ -364,9 +364,8 @@ internal class CoachLivreChatController(
             setAnswer(CoachLivreAnswerState.Error(CoachLivreErrorKind.INFERENCE))
             return true
         }
-        val provenance = CoachProvenance(CoachProvenance.TRANSPORT_LOCAL, engine.modelId)
         val saved = try {
-            memory.recordChatCoachTurn(body = body, trace = event.trace, provenance = provenance)
+            memory.recordChatCoachTurn(body = body, trace = event.trace, provenance = event.provenance)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
