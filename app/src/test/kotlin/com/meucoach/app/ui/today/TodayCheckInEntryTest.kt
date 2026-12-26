@@ -1,6 +1,9 @@
 package com.meucoach.app.ui.today
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertAny
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasAnyAncestor
@@ -11,6 +14,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.meucoach.core.designsystem.theme.McTheme
 import com.meucoach.core.domain.prescription.DailyPrescription
@@ -48,7 +52,7 @@ class TodayCheckInEntryTest {
     private val today = LocalDate.of(2026, 11, 2)
 
     @Test
-    fun `pending shortcut lives in the readiness card with arrow and 48dp target`() {
+    fun `pending status and callout stand out in readiness with secondary action`() {
         var checkedIn = false
         compose.setContent {
             McTheme(darkTheme = true) {
@@ -60,23 +64,32 @@ class TodayCheckInEntryTest {
             }
         }
 
-        compose.onNodeWithText("A prontidão ainda não inclui o check-in de hoje.").assertExists()
+        compose.onNodeWithTag("readiness-checkin-status").assertIsDisplayed()
+        compose.onNodeWithText("Check-in pendente").assertIsDisplayed()
+
         val list = compose.onNodeWithTag("today-list")
         list.performScrollToNode(hasTestTag("readiness-checkin-pending"))
-        compose.onNodeWithTag("readiness-checkin-pending", useUnmergedTree = true).assertIsDisplayed()
-        compose.onAllNodes(hasTestTag("mc-link-arrow"), useUnmergedTree = true)
-            .assertAny(hasAnyAncestor(hasTestTag("readiness-checkin-pending")))
-        val node = compose.onNodeWithTag("readiness-checkin-pending", useUnmergedTree = true)
+        compose.onNodeWithTag("readiness-checkin-pending").assertIsDisplayed()
+        compose.onNodeWithText("Falta o check-in de hoje").assertIsDisplayed()
+        compose.onNodeWithText("Responda 4 perguntas para ajustar o treino.").assertIsDisplayed()
+        compose.onNodeWithTag("readiness-checkin-action", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithText("Fazer check-in").assertIsDisplayed()
+        val node = compose.onNodeWithTag("readiness-checkin-action", useUnmergedTree = true)
             .fetchSemanticsNode()
         val heightDp = with(compose.density) { node.size.height.toDp() }
         assertThat(heightDp).isGreaterThanOrEqualTo(48.dp)
+        // The action is a secondary button, not one of the neutral navigation links.
+        compose.onAllNodes(
+            hasTestTag("mc-link-arrow") and hasAnyAncestor(hasTestTag("readiness-checkin-action")),
+            useUnmergedTree = true,
+        ).assertCountEquals(0)
 
-        compose.onNodeWithTag("readiness-checkin-pending", useUnmergedTree = true).performClick()
+        compose.onNodeWithTag("readiness-checkin-action", useUnmergedTree = true).performClick()
         assertThat(checkedIn).isTrue()
     }
 
     @Test
-    fun `checked in hides the readiness shortcut`() {
+    fun `checked in hides the pending status and readiness callout`() {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
@@ -86,10 +99,62 @@ class TodayCheckInEntryTest {
             }
         }
 
-        compose.onNodeWithText("A prontidão ainda não inclui o check-in de hoje.")
-            .assertDoesNotExist()
+        compose.onNodeWithTag("readiness-checkin-status").assertDoesNotExist()
+        compose.onNodeWithText("Falta o check-in de hoje").assertDoesNotExist()
         compose.onNodeWithTag("readiness-checkin-pending", useUnmergedTree = true)
             .assertDoesNotExist()
+    }
+
+    @Test
+    fun `readiness without data shows no-data callout with secondary action`() {
+        var checkedIn = false
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                TodayScreen(
+                    onDemoAction = {},
+                    state = demoTodayUiState(today).copy(hasCheckedIn = false, readinessHasData = false),
+                    onCheckInClick = { checkedIn = true },
+                )
+            }
+        }
+
+        compose.onNodeWithTag("readiness-checkin-status").assertIsDisplayed()
+        compose.onNodeWithTag("readiness-no-data").assertIsDisplayed()
+        compose.onNodeWithText("Sem dados").assertIsDisplayed()
+        compose.onNodeWithText("Ainda não há check-in ou métricas de recuperação hoje.").assertIsDisplayed()
+        compose.onNodeWithTag("readiness-checkin-pending", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithTag("readiness-check-in", useUnmergedTree = true).assertIsDisplayed()
+        val node = compose.onNodeWithTag("readiness-check-in", useUnmergedTree = true).fetchSemanticsNode()
+        val heightDp = with(compose.density) { node.size.height.toDp() }
+        assertThat(heightDp).isGreaterThanOrEqualTo(48.dp)
+        compose.onNodeWithTag("readiness-check-in", useUnmergedTree = true).performClick()
+        assertThat(checkedIn).isTrue()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-xxhdpi")
+    fun `pending callout stays reachable and clickable at 200 percent`() {
+        var checkedIn = false
+        compose.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density.density, fontScale = 2f),
+            ) {
+                McTheme(darkTheme = true) {
+                    TodayScreen(
+                        onDemoAction = {},
+                        state = demoTodayUiState(today).copy(hasCheckedIn = false),
+                        onCheckInClick = { checkedIn = true },
+                    )
+                }
+            }
+        }
+
+        val list = compose.onNodeWithTag("today-list")
+        list.performScrollToNode(hasTestTag("readiness-checkin-action"))
+        compose.onNodeWithTag("readiness-checkin-action", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithTag("readiness-checkin-action", useUnmergedTree = true).performClick()
+        assertThat(checkedIn).isTrue()
     }
 
     @Test

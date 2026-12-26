@@ -31,6 +31,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Assignment
 import androidx.compose.material.icons.automirrored.outlined.DirectionsRun
 import androidx.compose.material.icons.automirrored.outlined.TrendingDown
 import androidx.compose.material.icons.automirrored.outlined.TrendingFlat
@@ -73,6 +74,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -911,6 +913,8 @@ private fun ReadinessCard(
 ) {
     val colors = McTheme.colors
     val largeText = LocalDensity.current.fontScale >= 1.5f
+    val pendingCheckIn = !state.hasCheckedIn
+    val hasCheckInCallout = !state.readinessHasData || pendingCheckIn
     McCard(variant = McCardVariant.ELEVATED) {
         if (largeText) {
             Column(modifier = Modifier.testTag("readiness-large-text")) {
@@ -921,6 +925,10 @@ private fun ReadinessCard(
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 McConfidenceBadge(confidence = state.readinessConfidence)
+                if (pendingCheckIn) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    ReadinessCheckInStatus()
+                }
             }
         } else {
             Row(
@@ -934,6 +942,10 @@ private fun ReadinessCard(
                     color = colors.textTertiary,
                 )
                 McConfidenceBadge(confidence = state.readinessConfidence)
+            }
+            if (pendingCheckIn) {
+                Spacer(modifier = Modifier.height(8.dp))
+                ReadinessCheckInStatus()
             }
         }
         Spacer(modifier = Modifier.height(10.dp))
@@ -979,52 +991,34 @@ private fun ReadinessCard(
                     }
                 }
             }
-        } else {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("readiness-no-data"),
-            ) {
-                Text(
-                    text = "Sem dados",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = colors.textPrimary,
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "Ainda não há check-in ou métricas de recuperação hoje.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.textSecondary,
-                )
-                McTextButton(
-                    text = "Fazer check-in",
-                    onClick = onCheckInClick,
-                    trailingArrow = true,
-                    contentColor = colors.textSecondary,
-                    modifier = Modifier.heightIn(min = 48.dp).testTag("readiness-check-in"),
+            if (pendingCheckIn) {
+                Spacer(modifier = Modifier.height(12.dp))
+                ReadinessCheckInCallout(
+                    title = "Falta o check-in de hoje",
+                    body = "Responda 4 perguntas para ajustar o treino.",
+                    actionLabel = "Fazer check-in",
+                    onAction = onCheckInClick,
+                    containerTag = "readiness-checkin-pending",
+                    actionTag = "readiness-checkin-action",
                 )
             }
-        }
-        if (state.readinessHasData && !state.hasCheckedIn) {
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = "A prontidão ainda não inclui o check-in de hoje.",
-                style = McTextStyles.caption,
-                color = colors.textSecondary,
-                modifier = Modifier.testTag("readiness-checkin-pending-note"),
-            )
-            McTextButton(
-                text = "Fazer check-in",
-                onClick = onCheckInClick,
-                trailingArrow = true,
-                contentColor = colors.textSecondary,
-                modifier = Modifier
-                    .align(Alignment.Start)
-                    .heightIn(min = 48.dp)
-                    .testTag("readiness-checkin-pending"),
+        } else {
+            ReadinessCheckInCallout(
+                title = "Sem dados",
+                body = "Ainda não há check-in ou métricas de recuperação hoje.",
+                actionLabel = "Fazer check-in",
+                onAction = onCheckInClick,
+                containerTag = "readiness-no-data",
+                actionTag = "readiness-check-in",
             )
         }
-        Spacer(modifier = Modifier.height(4.dp))
+        if (hasCheckInCallout) {
+            Spacer(modifier = Modifier.height(12.dp))
+            McDivider()
+            Spacer(modifier = Modifier.height(4.dp))
+        } else {
+            Spacer(modifier = Modifier.height(4.dp))
+        }
         McTextButton(
             text = "Por que esta prontidão?",
             onClick = onWhyClick,
@@ -1042,6 +1036,74 @@ private fun ReadinessCard(
                 .heightIn(min = 48.dp)
                 .testTag("readiness-health-link"),
         )
+    }
+}
+
+@Composable
+private fun ReadinessCheckInStatus(modifier: Modifier = Modifier) {
+    val colors = McTheme.colors
+    // UX-HOJE-13: accentSoft background is allowed for phase/event pills; text stays
+    // textPrimary (never lime/accentText) to keep AA on both brands.
+    McCompactPill(
+        text = "Check-in pendente",
+        containerColor = colors.accentSoft,
+        contentColor = colors.textPrimary,
+        modifier = modifier.testTag("readiness-checkin-status"),
+    )
+}
+
+@Composable
+private fun ReadinessCheckInCallout(
+    title: String,
+    body: String,
+    actionLabel: String,
+    onAction: () -> Unit,
+    containerTag: String,
+    actionTag: String,
+    modifier: Modifier = Modifier,
+) {
+    val colors = McTheme.colors
+    Surface(
+        modifier = modifier.fillMaxWidth().testTag(containerTag),
+        shape = MaterialTheme.shapes.medium,
+        color = colors.accentSoft,
+        border = BorderStroke(1.dp, colors.accent.copy(alpha = 0.35f)),
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Outlined.Assignment,
+                    contentDescription = null,
+                    tint = colors.textPrimary,
+                    modifier = Modifier.padding(top = 1.dp).size(20.dp),
+                )
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = colors.textPrimary,
+                    modifier = Modifier.semantics { heading() },
+                )
+            }
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = body,
+                style = McTextStyles.caption,
+                color = colors.textSecondary,
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            McSecondaryButton(
+                text = actionLabel,
+                onClick = onAction,
+                minHeight = 48.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .testTag(actionTag),
+            )
+        }
     }
 }
 

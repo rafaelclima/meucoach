@@ -57,6 +57,15 @@ class TodayColorRolesTest {
     }
 
     @Test
+    fun `check-in callout title and body meet AA on accentSoft`() {
+        // Título em textPrimary e corpo em textSecondary sobre accentSoft, nas duas marcas.
+        assertThat(contrast("#F4F6F7", "#2A3310")).isGreaterThanOrEqualTo(4.5)
+        assertThat(contrast("#A2A9B0", "#2A3310")).isGreaterThanOrEqualTo(4.5)
+        assertThat(contrast("#0A0B0D", "#F1FBCB")).isGreaterThanOrEqualTo(4.5)
+        assertThat(contrast("#5C646D", "#F1FBCB")).isGreaterThanOrEqualTo(4.5)
+    }
+
+    @Test
     fun `phase pill carries text not only color`() {
         compose.setContent {
             McTheme(darkTheme = true) {
