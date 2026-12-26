@@ -10,7 +10,16 @@ no CP-00a. **CP-00b (emendas coordenadas de docs) concluído em 26/12/2026**, se
 `./gradlew -p infra/coach-proxy test --no-parallel` verde localmente (67 testes), sem `.kt`
 nem mudança de comportamento do proxy; job `proxy` do CI existe, mas o estado para a árvore
 corrigida é **NÃO VERIFICÁVEL** até commit/push (mudança local não commitada).
-**Implementação pendente:** CP-01 (spike debug-only/opt-in) e fatias seguintes.
+**CP-01 (gate) concluído em 26/12/2026 com smoke opt-in parcial (4 cenários × A+B; custo real
+US$ 0,007620312; B 4 clean/0 falha crítica × A 3 clean/1 falha crítica; protocolo completo/rubrica
+n=40 pendentes) e gate go/no-go aceito pelo usuário 0 em 26/12/2026 (“pode avançar com os achados
+atuais”): alvo B nativo em loop único, `deepseek-flash` non-thinking explícito, schema completo das
+15 tools sem `strict`, digest, contexto 32k calibrável. **CP-02 (contrato puro) concluído em
+26/12/2026:** `CLOUD_SYSTEM`/`CLOUD_VERSION`, `cloudToolsJson()`, `CloudContextPlanner`/calibrável,
+`CloudMessage`/`CloudPassback`, protocolo NDJSON fechado e `CloudFact`/`CloudGroundingFacts`; +25
+`@Test` canônicos (4.656); gates de contrato/domínio, proxy 67 testes e `check spotlessCheck
+:app:assembleDebug` verdes, sem rota/schema/motor/`SPORTS_SCIENCE`/dependência. **Próxima fatia:**
+CP-03 (rota `/api/v1/coach/livre/chat`, não iniciada).
 **Data:** 2026-12-26
 **Escopo:** `core:coach-contract`, `core:domain/coach/chat`, `core:data/coach` (integração),
 `app/coach`, `app/ui/coach`, `app/ui/data`, `app/di`, `infra/coach-proxy`, testes/goldens e docs.

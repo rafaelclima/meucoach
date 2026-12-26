@@ -1,0 +1,40 @@
+package com.meucoach.core.domain.coach.chat
+
+import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.junit.Test
+
+class CloudFactsTest {
+
+    @Test
+    fun `only successful tool results ground and failed calls stay out`() {
+        val success = CloudFact("get_health", "[ferramenta get_health] sono 6h47", truncated = true)
+        val failure = CloudFact("delete_all", """{"error":"unknown tool"}""", failed = true)
+        val knownFailure = CloudFact("get_plan", """{"error":"invalid arguments"}""", failed = true)
+        val facts = CloudGroundingFacts(
+            question = "Como foi meu sono?",
+            facts = listOf(success, failure, knownFailure),
+        )
+        assertThat(facts.usableFacts).containsExactly(success)
+        assertThat(facts.usableText()).isEqualTo("[ferramenta get_health] sono 6h47")
+        assertThat(facts.factsTruncated).isTrue()
+        assertThat(facts.question).isEqualTo("Como foi meu sono?")
+    }
+
+    @Test
+    fun `successful unknown tool and blank fields are rejected`() {
+        assertThatThrownBy { CloudFact("delete_all", "conteúdo") }
+            .isInstanceOf(IllegalArgumentException::class.java)
+            .hasMessageContaining("15 read-only")
+        assertThatThrownBy { CloudFact(" ", "conteúdo") }
+            .isInstanceOf(IllegalArgumentException::class.java)
+        assertThatThrownBy { CloudFact("get_health", " ") }
+            .isInstanceOf(IllegalArgumentException::class.java)
+        assertThatThrownBy { CloudGroundingFacts(" ") }
+            .isInstanceOf(IllegalArgumentException::class.java)
+        val empty = CloudGroundingFacts(question = "Pergunta")
+        assertThat(empty.usableFacts).isEmpty()
+        assertThat(empty.usableText()).isEmpty()
+        assertThat(empty.factsTruncated).isFalse()
+    }
+}

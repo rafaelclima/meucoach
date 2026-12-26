@@ -205,4 +205,110 @@ object CoachLivreTools {
         }
         append('"')
     }
+
+    private val cloudEnumValues: Map<String, List<String>> = mapOf(
+        "sport" to listOf("RUNNING", "TREADMILL", "WALKING", "OTHER"),
+        "modality" to listOf("OUTDOOR", "TREADMILL", "UNKNOWN"),
+        "status" to listOf("PLANNED", "COMPLETED", "CANCELLED", "NO_SHOW"),
+        "bucket" to listOf("KM", "FIVE_MINUTES"),
+        "kind" to listOf(
+            "PACE_FROM_TIME_DISTANCE",
+            "TIME_FROM_PACE_DISTANCE",
+            "DISTANCE_FROM_PACE_TIME",
+            "HALF_TIME",
+        ),
+    )
+
+    /**
+     * Full JSON Schema of the 15 read-only tools for native function calling
+     * (DeepSeek Chat Completions `tools` format, ADR 0099 DP-07). Every
+     * parameters object carries `additionalProperties:false`; `strict` is
+     * deliberately absent (optional tool fields were not redesigned for
+     * strict beta). Compact dependency-free JSON, like the local planner
+     * schema; types/enums/bounds mirror [CoachLivreToolSpec] and the final
+     * authority stays `CoachToolArguments` in `core:domain` (anti-drift
+     * tested there).
+     */
+    fun cloudToolsJson(): String = buildString {
+        append('[')
+        ALL.forEachIndexed { index, tool ->
+            if (index > 0) append(',')
+            append("""{"type":"function","function":{"name":""")
+            append(quote(tool.name))
+            append(""","description":""")
+            append(quote(tool.description))
+            append(""","parameters":{"type":"object","properties":{""")
+            tool.parameters.forEachIndexed { parameterIndex, parameter ->
+                if (parameterIndex > 0) append(',')
+                append(quote(parameter))
+                append(':')
+                append(cloudParameterSchema(parameter))
+            }
+            append("},\"additionalProperties\":false")
+            if (tool.required.isNotEmpty()) {
+                append(",\"required\":[")
+                append(tool.required.joinToString(",") { quote(it) })
+                append(']')
+            }
+            append("}}}")
+        }
+        append(']')
+    }
+
+    private fun cloudParameterSchema(parameter: String): String {
+        cloudEnumValues[parameter]?.let { values ->
+            val description = when (parameter) {
+                "kind" -> "Tipo de conta de corrida."
+                "sport" -> "Esporte da atividade; omita se não pedido."
+                "modality" -> "Modalidade; omita se a pergunta não pediu."
+                "status" -> "Status da prova."
+                else -> "Bucket da série."
+            }
+            return buildString {
+                append("""{"type":"string","enum":[""")
+                append(values.joinToString(",") { quote(it) })
+                append("""],"description":""")
+                append(quote(description))
+                append('}')
+            }
+        }
+        return when (parameter) {
+            "limit", "weeks" -> {
+                val description = if (parameter == "limit") {
+                    "Limite de itens (1 a 20)."
+                } else {
+                    "Semanas de progresso (1 a 20)."
+                }
+                """{"type":"integer","minimum":1,"maximum":20,"description":${quote(description)}}"""
+            }
+
+            "from", "to", "date" -> stringCloudSchema("Data local no formato yyyy-MM-dd.")
+
+            "weekStart" -> stringCloudSchema("Segunda-feira da semana no formato yyyy-MM-dd.")
+
+            "activityId" -> stringCloudSchema(
+                "ID da atividade obtido em search_activities ou get_training_history; nunca invente.",
+            )
+
+            "cursor" -> stringCloudSchema("Cursor opaco da página anterior.")
+
+            "searchText" -> stringCloudSchema("Termo de busca no histórico de conversa.")
+
+            "topic" -> stringCloudSchema("Tópico do guia do app (ex.: vdot, acwr, taper, zonas, recuperação).")
+
+            "paceSecPerKm" -> integerCloudSchema("Pace em segundos por quilômetro.")
+
+            "timeSec" -> integerCloudSchema("Tempo em segundos.")
+
+            "distanceM" -> """{"type":"number","description":${quote("Distância em metros.")}}"""
+
+            else -> """{"type":"string"}"""
+        }
+    }
+
+    private fun stringCloudSchema(description: String): String =
+        """{"type":"string","description":${quote(description)}}"""
+
+    private fun integerCloudSchema(description: String): String =
+        """{"type":"integer","description":${quote(description)}}"""
 }

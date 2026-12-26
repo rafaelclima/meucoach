@@ -13,9 +13,10 @@ class CoachLivreContractTest {
     }
 
     /**
-     * The livre fingerprint covers both prompts and the 15 tool specs.
-     * Changing a word without bumping [CoachLivrePrompts.VERSION] fails
-     * here — the conscious-update reminder, same rule as the legacy hash.
+     * The livre fingerprint covers the local and cloud prompts, the 15 tool
+     * specs, the local planner schema and the cloud JSON Schema. Changing a
+     * word without bumping the matching version fails here — the
+     * conscious-update reminder, same rule as the legacy hash.
      */
     @Test
     fun `livre contract fingerprint is stable`() {
@@ -158,6 +159,8 @@ class CoachLivreContractTest {
             appendLine("livreVersion=${CoachLivrePrompts.VERSION}")
             appendLine("planner=${CoachLivrePrompts.PLANNER_SYSTEM}")
             appendLine("speakerNoName=${CoachLivrePrompts.speakerSystem(null)}")
+            appendLine("cloudVersion=${CoachLivrePrompts.CLOUD_VERSION}")
+            appendLine("cloudSystem=${CoachLivrePrompts.CLOUD_SYSTEM}")
             CoachLivreTools.ALL.forEach { tool ->
                 appendLine(
                     "tool=${tool.name}|${tool.description}|${tool.parameters.joinToString(",")}" +
@@ -165,6 +168,7 @@ class CoachLivreContractTest {
                 )
             }
             appendLine("plannerSchema=${CoachLivreTools.plannerSchemaJson()}")
+            appendLine("cloudTools=${CoachLivreTools.cloudToolsJson()}")
         }
         return MessageDigest.getInstance("SHA-256")
             .digest(material.toByteArray(Charsets.UTF_8))
@@ -172,6 +176,6 @@ class CoachLivreContractTest {
     }
 
     private companion object {
-        const val EXPECTED_FINGERPRINT = "340556e979b711ea7785798a71dabb5ad26102d08aafe5bba3e6c911192f01c6"
+        const val EXPECTED_FINGERPRINT = "9122b301e89618411d2fdd0f1cc27a624271ea3bb6348aa17441dc59c2e86b2e"
     }
 }

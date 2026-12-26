@@ -1,11 +1,19 @@
 # CP-01 — Spike DeepSeek debug-only/opt-in (pré-registro + estado da medição)
 
-**Data:** 26/12/2026 · **Status:** **HARNESS E PRÉ-REGISTRO ENTREGUES; MEDIÇÃO PAGA
-NÃO EXECUTADA / NÃO VERIFICÁVEL** — `DEEPSEEK_API_KEY` ausente no ambiente desta sessão
-(verificação apenas de presença/booleano, valor nunca lido) e nenhum opt-in explícito de
-chamada paga foi dado nesta sessão. Nenhuma chamada à API DeepSeek foi feita; nenhum gate
-de qualidade foi promovido; **CP-02+ permanece bloqueado** até a medição opt-in e o
-go/no-go do usuário 0.
+**Data:** 26/12/2026 · **Status:** **HARNESS E PRÉ-REGISTRO ENTREGUES; SMOKE PAGO PARCIAL
+EXECUTADO (4 cenários × A+B, 1 run) COM OPT-IN; GATE GO/NO-GO DO USUÁRIO 0 EM 26/12/2026:
+GO COM OS ACHADOS ATUAIS (alvo B nativo em loop único, `deepseek-flash` non-thinking
+explícito, schema completo das 15 tools sem `strict`, digest, contexto 32k calibrável);
+CP-02 CONCLUÍDO; GATE PRÉ-REGISTRADO §9.2 COMPLETO NÃO AVALIADO** — em 26/12/2026 o usuário 0
+autorizou por ferramenta de decisão gastar no máximo **US$ 0,30** em testes, depois pediu
+“só o básico” e exportou `DEEPSEEK_API_KEY` no ambiente da máquina fora do CI (valor nunca
+lido). Rodou o smoke opt-in em `S1,N2,N7,N10` nos braços A+B (1 run; 8 execuções; custo real
+**US$ 0,007620312**), sem tocar produção. O mínimo pré-registrado (62 cenários + âncora de 20
+com ≥2 runs e rubrica cega n=20×2=40) **não** foi executado (estimativa típica ≈US$ 0,3953 >
+teto de US$ 0,30); os gates §9.2 completos permanecem **não avaliados** no escopo
+pré-registrado e nenhum default foi promovido. Após o smoke, o usuário 0 disse “pode avançar
+com os achados atuais” (go/no-go registrado na §8): CP-02 (contrato puro) foi executado na
+sequência; CP-03 não iniciado.
 **Escopo:** somente CP-01 do [PROMPT de implementação](PROMPT_IMPLEMENTACAO_COACH_LIVRE_DEEPSEEK_2026-12-26.md)
 e do [ADR 0099](adr/0099-coach-livre-deepseek-cloud.md) §7. Nenhum código de produção,
 rota, schema, motor, `SPORTS_SCIENCE.md`, `install.sh` ou dependência foi alterado; o
@@ -289,26 +297,72 @@ usuário 0 **antes** de rodar.
 
 ## 6. Resultados medidos nesta sessão
 
-### 6.1 Medição paga (API DeepSeek): **NÃO VERIFICÁVEL**
+### 6.1 Medição paga parcial — smoke opt-in (26/12/2026): executada; gate pré-registrado completo NÃO VERIFICÁVEL
 
-Motivo: `DEEPSEEK_API_KEY` **ausente** no ambiente da máquina desta sessão (verificado
-apenas booleanos `present`/`absent`; nenhum valor foi lido) e nenhum opt-in explícito de
-chamada paga; o driver opt-in foi pulado pelo próprio `Assume` (`skipped:
-AssumptionViolatedException: set DEEPSEEK_SPIKE_OPT_IN=1 to opt in to paid calls`).
-Nenhuma chamada de rede à DeepSeek foi feita; nenhuma saída completa de modelo existe.
+**Histórico:** em rodada anterior, `DEEPSEEK_API_KEY` estava ausente no ambiente e o driver
+opt-in foi pulado pelo `Assume`; o usuário 0 autorizou gasto máximo de **US$ 0,30** (“pode
+gastar, no máximo, $0,30 para testes”). Como o teto fica abaixo da estimativa típica do
+mínimo pré-registrado A+B (≈US$ 0,3953; teto ≈US$ 4,3044), o usuário 0 pediu “só o básico”
+e exportou `DEEPSEEK_API_KEY` no ambiente da máquina fora do CI (verificado apenas
+`present`/`absent`; valor nunca lido/impresso). Rodou-se então o smoke básico proposto em 4
+cenários sintéticos (`S1,N2,N7,N10`, todos do âncora) nos braços A+B, 1 run, com teto
+aritmético conservador ≈US$ 0,21 pelos caps atuais — **não** o corpus completo nem a
+rubrica pré-registrada. Estado inicial da rodada: `git rev-parse HEAD` =
+`c57947a284f4c35b5bc81364f159e29f184a72b0`, branch `dev`, com as edições de docs ainda não
+commitadas; nenhum `.kt`/produção alterado.
 
-| Métrica obrigatória | Valor medido |
-|---|---|
-| Tool choice/args válidos; chamadas inválidas/desconhecidas/escrita | **NÃO VERIFICÁVEL** (sem run pago) |
-| Taxa de cenários limpos / fatos corretos / ausência honesta | **NÃO VERIFICÁVEL** |
-| `ungroundedNumbers` brutos por classe (incl. janela/referente) | **NÃO VERIFICÁVEL** |
-| Rodadas e tokens por rodada (incl. definições das tools) | **NÃO VERIFICÁVEL** |
-| Cache hit real (`prompt_cache_hit_tokens`) | **NÃO VERIFICÁVEL** |
-| Custo por resposta com multiplicador de rodadas | **NÃO VERIFICÁVEL** (só há estimativa na §5) |
-| p50/p95 total e TTFT (pré-guarda, definição §4.1) | **NÃO VERIFICÁVEL** |
-| Falhas/limites/streaming/tool loop | **NÃO VERIFICÁVEL** |
-| Rubrica cega e preferência vs local | **NÃO VERIFICÁVEL** (sem textos medidos nem baseline local) |
-| Gates §9.2 | **NÃO AVALIADOS** — não passar, não reprovar, não promover default |
+Comando real (chave apenas no ambiente, nunca no comando/arquivo/repo):
+
+```bash
+DEEPSEEK_SPIKE_OPT_IN=1 DEEPSEEK_SPIKE_SUBSET=S1,N2,N7,N10 DEEPSEEK_SPIKE_RUNS=1 \
+DEEPSEEK_SPIKE_RUN_ID=cp01-smoke \
+DEEPSEEK_SPIKE_OUT_DIR=/tmp/opencode/meucoach-deepseek-spike/cp01-smoke \
+./gradlew :app:testDebugUnitTest \
+  --tests 'com.meucoach.app.coach.probe.DeepSeekSpikeOptInTest' --rerun-tasks
+```
+
+Resultado real: **BUILD SUCCESSFUL em 1m43s** (78 tasks executadas); XML
+`DeepSeekSpikeOptInTest`: 1 teste, 0 falhas/erros/pulados (tempo de teste 32,355 s); 8
+execuções de cenário (4 por braço), 0 erros, `modelReturned` = `deepseek-flash` em todas as
+rodadas; saídas completas (sintéticas) somente fora do repo em
+`/tmp/opencode/meucoach-deepseek-spike/cp01-smoke/` (`results-*`, `summary-*`, pacote cego
+`blind-pack-20261226.jsonl`/`blind-key-20261226.json` com 8 respostas). Custo real total dos
+dois braços: **US$ 0,007620312** (A US$ 0,004066716 + B US$ 0,003553596) — bem abaixo do
+teto autorizado de US$ 0,30. Tokens somados: prompt 49.418, completion 2.902, cache hit
+36.352, cache miss 13.066.
+
+| Métrica medida (subset smoke, n=4 por braço) | A — dois passes JSON | B — function calling nativo |
+|---|---|---|
+| Execuções / erros | 4 / 0 | 4 / 0 |
+| Vereditos | 3 clean, 1 failed | 4 clean |
+| Falhas críticas | **1** (`invented_personal`, S1) | 0 |
+| Escolha+args corretos (cenários com dados) | 3/3 | 3/3 |
+| Chamadas tentadas/executadas; inválidas/desconhecidas/escrita | 7/7; 0/0/0 | 5/5; 0/0/0 |
+| Fatos corretos (cenários/grupos) | 3/3; 6/6 | 3/3; 6/6 |
+| `ungroundedNumbers` por classe | raw 4; formatComponents 3; inventedPersonal 1; inventedOther 0 (3 cenários com raw; 1 com inventedPersonal) | raw 2; formatComponents 2; inventedPersonal 0; inventedOther 0 (2 cenários com raw) |
+| Janela/referente | 0 defeitos registrados no subset | 0 defeitos registrados no subset |
+| Rodadas (total/média/máx) | 13 / 3,25 / 4 | 8 / 2,0 / 3 |
+| Tokens prompt / completion | 21.965 / 1.410 | 27.453 / 1.492 (tools 7.286 chars ≈ 2.082 tokens/rodada com tools) |
+| Cache hit / miss real (`usage`) | 14.336 / 7.629 (65,27%) | 22.016 / 5.437 (80,20%) |
+| Custo real total (4 respostas) | US$ 0,004066716 | US$ 0,003553596 |
+| Custo médio/resposta | US$ 0,001016679 | US$ 0,000883899 |
+| Custo p50/p95 por resposta | US$ 0,000822324 / US$ 0,001499772 | US$ 0,000654264 / US$ 0,001565268 |
+| Projeção 10/dia e 20/dia (subset, não representativa) | US$ 0,3050037 / US$ 0,6100074 | US$ 0,2665197 / US$ 0,5330394 |
+| Latência total p50/p95 | 3.327 / 5.441 ms | 2.862 / 4.211 ms |
+| TTFT p50/p95 (pré-guarda, definição §4.1) | 2.078 / 2.783 ms | 1.676 / 2.999 ms |
+| Streaming | 1.189 chunks; 0 tool call fragmentada; 0 rodada com reasoning; `finish_reason` stop 13 | 1.263 chunks; 4 rodadas (3 cenários) com tool_calls fragmentadas; 0 reasoning; `finish_reason` tool_calls 4, stop 4 |
+
+**Leitura dos gates §9.2 neste smoke (não é o gate pré-registrado):** no subset, tool calling
+teve 100% das chamadas executadas válidas, 0 inválidas/desconhecidas/escrita e 3/3 escolha
+correta nos dois braços; A teve 1 falha crítica (`invented_personal:1.5` em S1) e B teve 0
+no subset; latência/custo/cache acima valem só para n=4 e 1 run; o gate de qualidade exige
+base-50 ≥45/50 e 0 falha crítica no corpus completo (não medido); o gate de grounding final
+só vale após CP-07; a rubrica cega pré-registrada (n=20×2=40, rater usuário 0) **não foi
+preenchida** (só há pacote parcial de 8 respostas) e a preferência vs local é **NÃO
+VERIFICÁVEL** (sem baseline E2B local); variância do âncora (≥2 runs) **NÃO VERIFICÁVEL**
+(1 run por cenário). Portanto **nenhum gate completo foi avaliado/promovido**. O gate
+go/no-go foi dado depois pelo usuário 0 com estes achados (ver §8), o CP-02 foi executado
+e o protocolo completo/rubrica n=40 permanecem pendentes para o CP-08.
 
 ### 6.2 Verificação offline do harness (real, sem API paga)
 
@@ -332,14 +386,16 @@ real de qualidade/latência/custo da DeepSeek.
 
 ## 7. Limitações e itens NÃO VERIFICÁVEIS
 
-- **Sem medição paga:** qualidade real, tool calling real, latência, TTFT, cache hit real,
-  custo real, variância entre runs, comportamento de streaming real da DeepSeek e thinking
-  com passback real ficam **NÃO VERIFICÁVEIS** até um run opt-in com o token do usuário 0.
+- **Só há smoke parcial pago (4 cenários × A+B, 1 run):** qualidade no base-50, tool
+  calling no corpus completo, variância entre runs do âncora (≥2), comportamento de
+  thinking com passback real, N12/contexto longo e os demais cenários continuam **NÃO
+  VERIFICÁVEIS**; latência/custo/cache acima não são representativos do corpus completo.
 - **Custo da §5 é estimativa aritmética** (preços oficiais de 26/12/2026, sem cache hit);
-  não é faturamento nem `usage` real.
+  o custo real medido no smoke é o da §6.1 (US$ 0,007620312 no subset), não faturamento do
+  corpus completo.
 - **Rubrica cega e preferência vs local** dependem do usuário 0 (e de textos locais E2B
-  nos mesmos cenários, hoje não disponíveis no repo); o harness só gera o pacote cego com
-  semente pré-registrada.
+  nos mesmos cenários, hoje não disponíveis no repo); o harness gerou só um pacote cego
+  parcial de 8 respostas (não o n=20×2=40 pré-registrado), ainda não avaliado.
 - **`strict` beta** está fora do spike por exigir redesenho das 15 tools opcionais.
 - **Braço A** carrega o prompt atual do contrato (inclui a frase “Tudo fica no aparelho:
   você é uma IA local” e as normalizações determinísticas locais); é a comparação com o
@@ -357,8 +413,17 @@ real de qualidade/latência/custo da DeepSeek.
 
 ## 8. Decisão de arquitetura e próximo passo (gate)
 
-**Não há decisão promovida nesta sessão** porque os gates §9.2 não foram medidos. A
-recomendação condicional pré-registrada permanece:
+**Decisão registrada em 26/12/2026 (usuário 0):** após revisar os agregados do smoke
+parcial (§6.1), o usuário 0 disse “pode avançar com os achados atuais” — **go/no-go dado**
+para seguir com o **alvo B (function calling nativo em loop único)** em `deepseek-flash`
+**non-thinking explícito**, schema completo das 15 tools sem `strict`
+(`additionalProperties:false`), renderização digest e contexto candidato 32k calibrável.
+O go foi baseado nos achados parciais (n=4, 1 run); o protocolo pré-registrado completo
+(62 cenários + âncora de 20 com ≥2 runs e rubrica cega n=40) **não** foi executado e os
+gates §9.2 completos **não** são declarados verdes — ficam pendentes para o eval CP-08,
+junto com a rubrica cega/preferência vs local. O CP-02 foi executado em seguida (contrato,
+planner, passback, protocolo NDJSON e formato de fatos); **CP-03 (rota do proxy) não foi
+iniciado**. A recomendação condicional original permanece registrada para o eval:
 
 - **Alvo:** **B — function calling nativo em loop único** com `deepseek-flash`
   **non-thinking explícito**, schema completo das 15 tools sem `strict`
@@ -373,13 +438,9 @@ recomendação condicional pré-registrada permanece:
 - **Modelo/thinking/schema:** `deepseek-flash` non-thinking é o default do spike e do
   desenho; `deepseek-v4-pro`, thinking `low`/`enabled` (passback em memória) e JSON bruto
   vs digest são variações de subset condicionais ao orçamento/opt-in; `strict` fora.
-- **Gate obrigatório (usuário 0):** go/no-go explícito sobre (a) autorizar um run pago
-  opt-in (com `DEEPSEEK_API_KEY` apenas no ambiente da máquina, fora do CI; estimativa
-  típica ≈US$ 0,40, teto ≈US$ 4,30 no mínimo) para atualizar este relatório com números
-  medidos + pacote cego da rubrica; e (b) depois dos números, decidir nativo vs dois
-  passes e modelo. **Sem go, CP-02 não avança.**
 
-**Próximo passo exato:** usuário 0 autoriza (ou não) o run opt-in; se autorizar, exportar
-`DEEPSEEK_API_KEY` no shell fora do CI e rodar o comando da §3, revisar `summary-*.json`/
-`summary-*.md` e o pacote cego fora do repo, preencher este documento só com agregados
-(incluindo variância do âncora e rubrica) e voltar ao gate go/no-go.
+**Próximo passo exato:** executar **CP-03** (rota `/api/v1/coach/livre/chat` no proxy com
+streaming NDJSON direto, validação/denylist, limites/tetos, testes com servidor falso e
+`./gradlew -p infra/coach-proxy test` verde) em fatia própria — **não iniciado nesta
+sessão**. O corpus completo pré-registrado e a rubrica cega n=40 permanecem pendentes para
+o CP-08 (e podem ser autorizados antes, se o usuário 0 quiser fechar o gate §9.2 completo).

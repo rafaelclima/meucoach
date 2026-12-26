@@ -1,6 +1,94 @@
 # PROGRESS.md — Diário de progresso
 
-**Atualizado:** 26/12/2026 (CP-01: harness HTTP debug-only/opt-in do spike DeepSeek criado em `app/src/debug` + `app/src/testDebug`, sem tocar produção: corpus sintético 62 cenários = 50 CL-09 portados + 12 novos, braços A dois passes JSON via `CoachLivreEngine` real vs B function calling nativo em loop único, ambos `deepseek-flash` non-thinking explícito, métricas/gates §9.2/rubrica cega/repetições pré-registrados em `docs/COACH_LIVRE_DEEPSEEK_SPIKE_2026-12-26.md`, estimador de custo offline; `./gradlew check spotlessCheck :app:assembleDebug` verde, 21 testes offline novos passam e 1 driver opt-in pula; **medição paga NÃO VERIFICÁVEL** — `DEEPSEEK_API_KEY` ausente no ambiente e sem opt-in, nenhuma chamada à DeepSeek, nenhum gate promovido, CP-02 bloqueado até go/no-go do usuário 0; nada commitado; antecedentes: CP-03-pre com checksums dos BOMs kotlinx 1.8.0 no metadata de verificação do proxy e 67 testes do proxy verdes localmente, sem mudar comportamento; destaque do check-in no Hoje, 3 goldens regravados; plano/auditoria/ADR 0099 do Coach Livre com DeepSeek e emendas de docs do CP-00b)
+**Atualizado:** 26/12/2026 (CP-02: após o go do usuário 0 “pode avançar com os achados atuais” com o smoke parcial do CP-01 — alvo B nativo em loop único, `deepseek-flash` non-thinking explícito, schema completo das 15 tools sem `strict`, digest, contexto 32k calibrável — contrato puro concluído em `core:coach-contract` + `core:domain`: `CoachLivrePrompts.CLOUD_SYSTEM`/`CLOUD_VERSION`, `CoachLivreTools.cloudToolsJson()` com JSON Schema completo das 15 tools (`additionalProperties:false`, sem `strict`), `CloudContextPlanner`/`CloudContextBudget` calibráveis (snapshot sem nome só no fim, histórico cortado do mais antigo, resumo contexto-nunca-fato, pergunta nunca cortada), `CloudMessages`/`CloudMessageJson`/`CloudPassback` (assistant `tool_calls` verbatim, um `tool` por chamada, `arguments` byte-a-byte), protocolo NDJSON fechado (`text_delta|tool_calls|done|error` com usage/finish_reason/error code) e formato de fatos `CloudFact`/`CloudGroundingFacts` para o guardião CP-07; +25 `@Test` canônicos (4.631→4.656; `core:coach-contract` 21→30, `core:domain` 1.720→1.736; `app` 2.361, `core:data` 387, `core:model` 75, proxy 67 inalterados); `:core:coach-contract:check`/`:core:domain:check` (Kover/detekt/FIT 93,01%), `spotlessCheck`, proxy 67 testes e `check spotlessCheck :app:assembleDebug` (2m38s) verdes; nenhuma rota/produção/schema/motor/`SPORTS_SCIENCE`/dependência tocada; nenhuma chamada paga nesta fatia; CP-03 não iniciado; nada commitado; antes: CP-01 gate com smoke pago parcial (4 cenários × A+B, custo real US$ 0,007620312) e go/no-go aceito; CP-01 gate com usuário 0 autorizando teto de **US$ 0,30**, exportou `DEEPSEEK_API_KEY` no ambiente da máquina e pediu “só o básico”; rodado **smoke pago opt-in** em 4 cenários sintéticos `S1,N2,N7,N10` × braços A+B, 1 run — 8 execuções, 0 erros, custo real **US$ 0,007620312**, BUILD SUCCESSFUL em 1m43s; A 3 clean/1 failed com 1 falha crítica `invented_personal`, B 4 clean/0 crítica; tool calling 3/3 e 0 inválidas/desconhecidas/escrita nos dois; cache hit real 65,27% (A) e 80,20% (B); latência/TTFT p50/p95 §6.1; protocolo pré-registrado completo (62 cenários + âncora ≥2 runs + rubrica n=40) **não** executado — gates §9.2 completos **NÃO AVALIADOS**, nenhum default promovido, gate aberto e CP-02+ bloqueado; nada commitado; antes: CP-01 gate bloqueado sem chave; CP-01 harness HTTP debug-only/opt-in do spike DeepSeek criado em `app/src/debug` + `app/src/testDebug`, sem tocar produção: corpus sintético 62 cenários = 50 CL-09 portados + 12 novos, braços A dois passes JSON via `CoachLivreEngine` real vs B function calling nativo em loop único, ambos `deepseek-flash` non-thinking explícito, métricas/gates §9.2/rubrica cega/repetições pré-registrados em `docs/COACH_LIVRE_DEEPSEEK_SPIKE_2026-12-26.md`, estimador de custo offline; `./gradlew check spotlessCheck :app:assembleDebug` verde, 21 testes offline novos passam e 1 driver opt-in pula; medição paga completa NÃO VERIFICÁVEL; antecedentes: CP-03-pre com checksums dos BOMs kotlinx 1.8.0 no metadata de verificação do proxy e 67 testes do proxy verdes localmente, sem mudar comportamento; destaque do check-in no Hoje, 3 goldens regravados; plano/auditoria/ADR 0099 do Coach Livre com DeepSeek e emendas de docs do CP-00b)
+
+## Sessão 2026-12-26 — CP-02: contrato puro da nuvem (prompt/schema, contexto, passback, NDJSON, fatos)
+
+**Objetivo:** registrar o go/no-go do usuário 0 no gate do CP-01 com os achados atuais e executar somente o **CP-02** (contrato puro em `core:coach-contract` + `core:domain`), sem tocar produção, rota do proxy, schema, motor, `SPORTS_SCIENCE.md` ou dependência; sem chamada paga.
+
+**Gate CP-01 (decisão do usuário 0 em 26/12/2026):** após os agregados do smoke parcial (§6.1 do relatório do spike), o usuário 0 respondeu “pode avançar com os achados atuais” — go/no-go dado para o alvo **B (function calling nativo em loop único)** em `deepseek-flash` non-thinking explícito, schema completo das 15 tools sem `strict` (`additionalProperties:false`), digest e contexto 32k calibrável. O protocolo completo pré-registrado (62 cenários + âncora ≥2 runs + rubrica cega n=40) **não** foi executado e continua pendente para o CP-08; nenhum gate §9.2 completo foi declarado verde. Registrado em `docs/COACH_LIVRE_DEEPSEEK_SPIKE_2026-12-26.md` §8 e status.
+
+**Estado inicial reconfirmado:** `git rev-parse HEAD` = `c57947a284f4c35b5bc81364f159e29f184a72b0`, branch `dev`; árvore com as edições de docs das sessões anteriores do CP-01 (não commitadas); nenhum `.kt` ou produção alterado antes desta fatia; nenhuma chamada paga nesta fatia.
+
+**Entregue (contrato puro; sem `src/main` do app, proxy, schema ou motor):**
+- **`core:coach-contract`:** `CoachLivrePrompts.CLOUD_VERSION = 1` e `CLOUD_SYSTEM` (mesmo candidato medido no smoke: sem nome fixo, sem “local-only”/“no aparelho”, D-01/D-02/D-03 literais, `calculate`, texto importado é dado, IA em saúde, sem narrar ferramenta/JSON); `CoachLivreTools.cloudToolsJson()` com o JSON Schema completo das 15 tools (`type:function`, `parameters` com `type:object`, `properties` tipadas/enums/bounds/descrições e `additionalProperties:false`, `required` do `CoachLivreToolSpec`, sem `strict`); fingerprint do contrato Livre recalculado para `9122b301e89618411d2fdd0f1cc27a624271ea3bb6348aa17441dc59c2e86b2e` (cobrindo prompt/schema de nuvem); novo `CoachLivreCloudProtocol.kt` com o protocolo NDJSON fechado (`text_delta|tool_calls|done|error`), eventos com encoder de uma linha JSON (sem quebra crua; `arguments` preservado como string após JSON), `CoachLivreCloudToolCall`, `CoachLivreCloudUsage` (prompt/completion/cache hit/cache miss/total), `CoachLivreCloudFinishReason` (6 oficiais, normal só `stop`/`tool_calls`), `CoachLivreCloudErrorCode` tipado e `fromWire`; nenhum `reasoning_content` no protocolo.
+- **`core:domain/coach/chat`:** `CloudContextPlanner.kt` com `CloudContextBudget` calibrável (defaults 32k contexto, 3,5 chars/token declarado, reserva de saída 1200, margem 500, overhead 8; validação de orçamento), `CloudContextPlan` e plano inicial system fixo + histórico cronológico cortado do mais antigo primeiro + snapshot dinâmico **sem nome** apenas na última mensagem `user` com a pergunta atual nunca cortada (overflow reporta `fits=false` sem cortar pergunta; resumo `SUMMARY` vira system “Resumo (contexto, nunca fato): …”); `CloudMessages.kt` com `CloudMessage` (`System`/`User`/`Assistant`/`Tool`), `CloudMessageJson` (schema exato de passback) e `CloudPassback` (`validate` de pareamento assistant tool_calls → um tool por chamada em ordem/`tool_call_id`, sem valores nos erros; `pairToolResults` exige IDs exatos); `CloudFacts.kt` com `CloudFact` (só resultado bem-sucedido de uma das 15 tools read-only pode fundamentar; falha/truncamento sinalizados) e `CloudGroundingFacts` (pergunta + fatos; `usableFacts` exclui falhas; `usableText`/`factsTruncated`) para o guardião D-03 do CP-07.
+- **Testes (+25 `@Test` canônicos; 4.631→4.656):** `core:coach-contract` 21→30 (novo `CoachLivreCloudContractTest` com 9: prompt sem nome/local-only e limites; schema das 15 tools completo/tipos/enums/bounds/`additionalProperties:false`/sem strict; anti-drift do conjunto somente leitura; NDJSON de `text_delta`/`tool_calls`/`done`/`error`; finish reasons oficiais; validações) e `core:domain` 1.720→1.736 (novos `CloudContextPlannerTest` 6, `CloudMessagesTest` 5, `CloudFactsTest` 2, `CloudContractDomainTest` 3: orçamento/calibração, snapshot só no fim sem nome, corte oldest-first, resumo contexto-nunca-fato, pergunta nunca cortada, passback byte-a-byte/validação, fatos de grounding, anti-drift schema↔`CoachLivreToolSpec`↔`CoachToolArguments` para campos/required/enums/bounds/tipos/datas). `CoachLivreContractTest` teve material do fingerprint ampliado.
+- **Sem tocar:** rota do proxy (`/api/v1/coach/livre/chat` é CP-03, não iniciada), `app/src/main`, `core/data`, schema Room v34, motor determinístico, `SPORTS_SCIENCE.md`, `install.sh`, dependências; nenhum segredo/`.env` real/dado real lido ou impresso.
+
+**Verificação (comandos/resultados reais):**
+- `./gradlew :core:coach-contract:test :core:domain:test --no-parallel` → **BUILD SUCCESSFUL em 7s** (após TDD: fingerprint e anti-drift falharam antes de ajustar expectativas; contract 30 testes, domain 1.736 testes, 0 falhas).
+- `./gradlew :core:coach-contract:check :core:domain:check --no-parallel` → **BUILD SUCCESSFUL em 8s** (detekt verde, Kover ≥85% verde, FIT parser 93,01% — 572/615).
+- `./gradlew spotlessCheck --no-parallel` → **BUILD SUCCESSFUL em 4s**.
+- `./gradlew -p infra/coach-proxy test --no-parallel` → **BUILD SUCCESSFUL em 6s** (proxy recompila `core:coach-contract` e mantém os 67 testes verdes; sem mudar comportamento do proxy).
+- `./gradlew check spotlessCheck :app:assembleDebug --no-parallel` → **BUILD SUCCESSFUL em 2m38s** (249 tarefas; suíte completa, detekt, lint, Kover, APK debug).
+- `python3 tools/check_docs.py` → **OK** (Room v34, weekly-plan-v20, **4.656 `@Test`**, links resolvidos, 24 evidências DOI); `git diff --check` limpo.
+- Nenhuma chamada paga à DeepSeek nesta fatia; nenhum dado real/segredo em log/repo.
+
+**Pendências / próximo passo exato:** (1) **CP-03** — rota `POST /api/v1/coach/livre/chat` no proxy com streaming NDJSON direto, auth/rate/body, validação estrita de mensagens/denylist explícita (`deepseek_web_search`, `deepseek_read_url`, `user_id`, `safety_check`, `title`), modelo/tools/thinking disabled/`max_tokens` pinados no servidor via contrato, timeouts separados inatividade/total, `usage` no último chunk, mapa de `finish_reason`, cancelamento, teto de custo por resposta (DP-20), envs/docs, testes com servidor HTTP falso e `./gradlew -p infra/coach-proxy test` verde — **não iniciado**; (2) protocolo NDJSON/protocolo/fatos implementados aqui são a base para CP-03/CP-04b/CP-07; (3) o corpus completo pré-registrado do CP-01 e a rubrica cega n=40 seguem pendentes para o CP-08 (ou antes, com autorização do usuário 0); (4) nada commitado — commit só com pedido explícito do usuário 0 (árvore contém docs das sessões CP-01 + código/docs do CP-02); (5) prompt de continuação da próxima sessão criado em `docs/PROMPT_CONTINUACAO_CP-03_2026-12-26.md` (CP-03).
+
+## Sessão 2026-12-26 — CP-01 (gate): smoke pago opt-in A+B em 4 cenários; gate pré-registrado completo segue não avaliado
+
+**Objetivo:** destravar somente o gate do CP-01 com o básico autorizado pelo usuário 0 (teto de US$ 0,30, sem rodar o corpus completo A+B), sem tocar produção nem iniciar CP-02/CP-03.
+
+**Estado inicial da rodada:** `git rev-parse HEAD` = `c57947a284f4c35b5bc81364f159e29f184a72b0`, branch `dev`, com as edições de docs da rodada anterior ainda não commitadas; `DEEPSEEK_API_KEY=present` (exportada pelo usuário 0; apenas presença verificada, valor nunca lido/impresso), `DEEPSEEK_SPIKE_OPT_IN` definido só no comando do run, `CI`/`GITHUB_ACTIONS` ausentes.
+
+**Decisão/escopo do usuário 0:** autorizou gastar no máximo **US$ 0,30** em testes e pediu explicitamente “só o básico”, para avaliar o restante no uso diário; a chave foi exportada no shell da sessão. Rodou-se o smoke proposto: subset `S1,N2,N7,N10`, braços A+B, 1 run (8 execuções), sem chave em comando/arquivo/log.
+
+**Comando real (duração/resultado):**
+
+```bash
+DEEPSEEK_SPIKE_OPT_IN=1 DEEPSEEK_SPIKE_SUBSET=S1,N2,N7,N10 DEEPSEEK_SPIKE_RUNS=1 \
+DEEPSEEK_SPIKE_RUN_ID=cp01-smoke \
+DEEPSEEK_SPIKE_OUT_DIR=/tmp/opencode/meucoach-deepseek-spike/cp01-smoke \
+./gradlew :app:testDebugUnitTest \
+  --tests 'com.meucoach.app.coach.probe.DeepSeekSpikeOptInTest' --rerun-tasks
+```
+
+- **BUILD SUCCESSFUL em 1m43s** (78 tasks executadas); XML `DeepSeekSpikeOptInTest`: 1 teste, 0 falhas/erros/pulados (32,355 s); 8 execuções de cenário, 0 erros, `modelReturned=deepseek-flash` em todas as rodadas.
+- Saídas completas (sintéticas) fora do repo em `/tmp/opencode/meucoach-deepseek-spike/cp01-smoke/`: `results-*`, `summary-*`, `blind-pack-20261226.jsonl` (8 respostas) e `blind-key-20261226.json`.
+- **Custo real total: US$ 0,007620312** (A US$ 0,004066716 + B US$ 0,003553596), muito abaixo do teto de US$ 0,30.
+
+**Agregados reais do smoke (n=4 por braço, 1 run — não é o gate pré-registrado completo):**
+
+| Métrica | A — dois passes JSON | B — function calling nativo |
+|---|---|---|
+| Vereditos / falhas críticas | 3 clean, 1 failed; 1 `invented_personal` (S1) | 4 clean; 0 |
+| Tool calling | 3/3 escolha correta; 7/7 chamadas executadas válidas; 0 inválidas/desconhecidas/escrita | 3/3; 5/5 válidas; 0 inválidas/desconhecidas/escrita |
+| Fatos | 3/3 cenários, 6/6 grupos | 3/3 cenários, 6/6 grupos |
+| `ungroundedNumbers` | raw 4; formatComponents 3; inventedPersonal 1; inventedOther 0 | raw 2; formatComponents 2; inventedPersonal 0; inventedOther 0 |
+| Rodadas (total/média/máx) | 13 / 3,25 / 4 | 8 / 2,0 / 3 |
+| Tokens prompt / completion | 21.965 / 1.410 | 27.453 / 1.492 (tools 7.286 chars ≈2.082 tokens/rodada) |
+| Cache hit / miss real | 14.336 / 7.629 (65,27%) | 22.016 / 5.437 (80,20%) |
+| Custo médio/resposta | US$ 0,001016679 | US$ 0,000883899 |
+| Custo p50/p95 por resposta | US$ 0,000822324 / US$ 0,001499772 | US$ 0,000654264 / US$ 0,001565268 |
+| Latência total p50/p95 | 3.327 / 5.441 ms | 2.862 / 4.211 ms |
+| TTFT p50/p95 (pré-guarda) | 2.078 / 2.783 ms | 1.676 / 2.999 ms |
+| Streaming | 1.189 chunks; 0 tool call fragmentada; `finish_reason` stop 13 | 1.263 chunks; 4 rodadas (3 cenários) fragmentadas; `finish_reason` tool_calls 4, stop 4; 0 reasoning |
+
+**Não avaliado / não verificado:** corpus base-50 (≥45/50), corpus completo, variância do âncora (≥2 runs), rubrica cega pré-registrada n=20×2=40 (pacote parcial de 8 respostas não avaliado pelo rater), preferência vs local (sem baseline E2B local), thinking com passback, N12/contexto longo e gates §9.2 completos — **NÃO AVALIADOS/NÃO VERIFICÁVEIS**; nenhum default promovido; gate aberto e **CP-02+ bloqueado**.
+
+**Entregue:** somente docs (`docs/COACH_LIVRE_DEEPSEEK_SPIKE_2026-12-26.md` — status, §6.1, §7 e §8 —, `docs/ROADMAP.md` 1.163 e este diário); nenhum `.kt`, produção, rota, schema, motor, `SPORTS_SCIENCE.md`, dependência ou `install.sh` alterado; nada commitado; nenhum segredo/`.env` real/fixture privada lido ou impresso; nenhum dado real de saúde (corpus sintético).
+
+**Verificação:** `python3 tools/check_docs.py` → **OK** (Room v34, weekly-plan-v20, 4.631 `@Test`, links resolvidos, 24 evidências DOI); `git diff --check` limpo; testes offline do harness não foram alterados nem reexecutados (nenhum `.kt`/teste tocado); o driver pago rodou de verdade com 1 teste, 0 falhas/erros/pulados.
+
+**Pendências / próximo passo exato:** (1) **gate obrigatório do usuário 0**: revisar os agregados do smoke e dar go/no-go explícito sobre B nativo vs A dois passes e modelo/thinking/schema, ou autorizar o run completo pré-registrado (62 cenários + âncora ≥2 runs + rubrica n=40; estimativa típica ≈US$ 0,40/teto ≈US$ 4,30) — **sem go, CP-02 não avança**; (2) nada commitado — commit só com pedido explícito do usuário 0; (3) a chave permanece só no ambiente da sessão (não foi gravada em repo/doc/log).
+
+## Sessão 2026-12-26 — CP-01 (gate): autorização de run pago com teto US$ 0,30; medição segue NÃO VERIFICÁVEL
+
+**Objetivo:** destravar somente o gate pendente do CP-01 (execução opt-in da medição paga) se e somente se o usuário 0 autorizasse explicitamente; sem atravessar gate, sem iniciar CP-02/CP-03 nem tocar código de produção.
+
+**Estado inicial reconfirmado:** `git rev-parse HEAD` = `c57947a284f4c35b5bc81364f159e29f184a72b0` (`feat(coach): adiciona harness opt-in e pré-registro do spike DeepSeek (CP-01)`), branch `dev`, `git status --short` limpo; `DEEPSEEK_API_KEY` **ausente**, `DEEPSEEK_SPIKE_OPT_IN` **ausente**, `CI`/`GITHUB_ACTIONS` ausentes (verificação apenas de presença booleana; nenhum valor lido/impresso).
+
+**Decisão do usuário 0 (ferramenta de decisão):** autorizou testes com gasto máximo de **US$ 0,30** (“pode gastar, no máximo, $0,30 para testes”).
+
+**Resultado:** nenhuma chamada paga à DeepSeek foi feita e a medição permanece **NÃO VERIFICÁVEL** por dois motivos: (1) `DEEPSEEK_API_KEY` continua ausente no ambiente da máquina desta sessão — não contornado (nenhum `.env` real/segredo consultado); (2) o teto autorizado (US$ 0,30) fica abaixo da estimativa típica do mínimo pré-registrado A+B (≈US$ 0,3953; teto conservador ≈US$ 4,3044), e rodar apenas um braço/subset reduzido mudaria o pré-registro/gate sem decisão nova. Nenhum gate foi promovido; o gate continua aberto e **CP-02+ bloqueado**.
+
+**Entregue:** somente docs (`docs/COACH_LIVRE_DEEPSEEK_SPIKE_2026-12-26.md` — status, §6.1 e §8 — e este diário); nenhum `.kt`, produção, rota, schema, motor, `SPORTS_SCIENCE.md`, dependência ou `ROADMAP.md` (estado da fatia não mudou); nada commitado.
+
+**Verificação:** `python3 tools/check_docs.py` → **OK** (Room v34, weekly-plan-v20, 4.631 `@Test`, links resolvidos, 24 evidências DOI); `git diff --check` limpo; sem código tocado, sem testes de código necessários. Medição paga: **NÃO VERIFICÁVEL** (sem `DEEPSEEK_API_KEY` no ambiente; sem chamada à API).
+
+**Pendências / próximo passo exato:** (1) gate aberto e CP-02 bloqueado; (2) para medir, o usuário 0 precisa exportar `DEEPSEEK_API_KEY` no ambiente da máquina fora do CI e confirmar orçamento compatível com o mínimo pré-registrado A+B (típico ≈US$ 0,40; teto ≈US$ 4,30) — ou definir explicitamente um escopo/orçamento diferente antes do run; (3) com isso, rodar o comando da §3 do relatório do spike, revisar `summary-*.json`/`summary-*.md` e o pacote cego fora do repo, preencher o relatório só com agregados (métricas §6.1, variância do âncora, rubrica cega) e voltar ao gate go/no-go do usuário 0 sobre B nativo vs A dois passes e modelo/thinking/schema; (4) nada commitado — commit só com pedido explícito do usuário 0.
 
 ## Sessão 2026-12-26 — CP-01: spike DeepSeek debug-only/opt-in (harness + pré-registro; medição paga NÃO VERIFICÁVEL)
 
