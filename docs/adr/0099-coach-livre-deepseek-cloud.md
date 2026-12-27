@@ -115,9 +115,32 @@ proxy 116 inalterados); goldens 207→208 (9 regravados após revisão visual + 
 alheio `MetricsImportViewModelTest`, provado isolado em 11s), `spotlessCheck` 6s,
 `:app:assembleDebug` 21s, `:app:detekt` e `check_docs` verdes; sem proxy/contrato/domínio/schema/
 motor/`SPORTS_SCIENCE`/`install.sh`/dependência/debug, sem chamada de nuvem; nada commitado.
-**Próxima fatia:** CP-06a (contexto/cache no caminho pago: calibrar `CloudContextPlanner` contra
-`usage` real do spike, prefixo estável com snapshot só no fim, prova de cache por
-`prompt_cache_hit_tokens` medido, sem schema novo).
+**CP-06a (contexto/cache no caminho pago) concluído localmente em 26/12/2026:**
+`CloudContextBudget`/`CloudContextPlanner` mantêm defaults 32.000 tokens/3,5 chars/token/1.200
+reserva/500 margem/8 overhead validados e configuráveis, com KDoc registrando a taxa declarada 3,5
+vs evidência agregada do smoke CP-01 (A prompt 21.965/completion 1.410, cache hit 14.336/miss
+7.629 = 65,27%; B prompt 27.453/completion 1.492, cache hit 22.016/miss 5.437 = 80,20%; tools
+7.280 chars hoje/7.286 no spike ≈2.082 tokens/rodada) e declarando a calibração exata **NÃO
+VERIFICÁVEL** sem `usage`/chars por request medidos no CP-08 (sem inventar precisão/flag/env
+nova); planejador com snapshot sem nome só no fim, prefixo estável byte-reprodutível (system fixo
++ histórico cronológico + pergunta final), corte oldest-first, pergunta nunca cortada, resumo
+`CHAT_SUMMARY` contexto-nunca-fato e orientação determinística `get_chat_history` com
+`historyIncluded`/`historyDropped` quando há corte; auxiliares puros `estimateRequestPromptTokens`/
+`fitsInBudget` para o loop; `DeepSeekCoachLivreEngine` reconstrói cada rodada como plano base +
+passback verbatim, aplica o budget calibrado em todas as rodadas (overflow inicial/de passback →
+`Error(CONTEXT_OVERFLOW)` sem rede nem fallback condenado), preserva `factsTruncated` e loga
+`usage` real (`promptTokens`/`completionTokens`/`cacheHitTokens`/`cacheMissTokens`/`totalTokens`/
+latência) só estruturalmente como prova de cache por `prompt_cache_hit_tokens`/`miss` medidos,
+nunca por comparação de string e sem payload; +16 `@Test` canônicos (**4.843**, `core:domain`
+1.736→1.745, `app` 2.483→2.490; `core:data` 387, `core:model` 75, `core:coach-contract` 30, proxy
+116 inalterados), goldens 208 inalterados; TDD vermelho 2s, focado verde 11s (flake alheio
+`CoachLivreChatViewModelTest` provado isolado em 1m04s), `:app:detekt`/`core:domain:detekt`
+verdes, `spotlessCheck` 5s, `:app:assembleDebug` 11s, `check` 3m21s (226 tarefas) e `check_docs`
+OK; sem proxy/contrato/`core:data`/schema/motor/UI/`SPORTS_SCIENCE`/`install.sh`/dependência/debug,
+sem chamada de nuvem; nada commitado.
+**Próxima fatia:** CP-07 (guardião determinístico D-03 puro com buffer do turno final já
+existente, normalização de equivalências, reparo de 1 tentativa com tetos nomeados e supressão por
+frase com fecho determinístico, log só de contagens — não iniciado).
 **Data:** 2026-12-26
 **Escopo:** `core:coach-contract`, `core:domain/coach/chat`, `core:data/coach` (integração),
 `app/coach`, `app/ui/coach`, `app/ui/data`, `app/di`, `infra/coach-proxy`, testes/goldens e docs.
@@ -321,7 +344,7 @@ registra a divergência no `PROGRESS.md`.
 | DP-05 | **ACEITAR condicionado a CP-01** | Function calling nativo em loop único é o alvo, condicionado ao gate ≥90% do spike com repetição. Dois passes JSON ficam como braço A do spike/alternativa pré-registrada se o gate falhar, não como plano padrão. Passback exato de mensagens fechado em CP-02 (assistant `tool_calls` verbatim → um `tool` por id, `arguments` byte-a-byte); tools canônicas no contrato/proxy. `strict` beta só se redesenhar as tools opcionais; senão fica declarado fora do spike. |
 | DP-06 | **ACEITAR** | Produção **non-thinking explícito** (`thinking:{"type":"disabled"}` sempre; default oficial é thinking ligado/`high`). Thinking só como braço de spike com passback integral de `reasoning_content` (inclusive turnos sem tool call) ou fica fora; `reasoning_content` nunca exibido/persistido/logado. `max_tokens` sempre explícito; sem `top_p` junto de `temperature` em flash. |
 | DP-07 | **ACEITAR** | JSON Schema completo das 15 tools em `core:coach-contract` (types, enums, bounds, required, descrições, `additionalProperties:false` já no schema não-strict); validação `CoachToolArguments` como autoridade final; chamada inválida/desconhecida → erro estruturado ao modelo sem execução, contando no limite; testes anti-drift schema↔spec↔validação; schema compacto local intocado; não depender do beta `strict`. |
-| DP-08 | **AJUSTAR** | Orçamento de contexto **calibrável** no CP-01: taxa chars/token declarada e ajustada contra `usage` real; proposta inicial ~32k estimados, justificada por custo/foco/cache, não pela capacidade de 1M. Snapshot dinâmico só no fim; prefixo estável/tools fixas/histórico reproduzível; cache best-effort provado por `prompt_cache_hit_tokens` medido em CP-01/CP-08, não por comparação de string; pergunta atual nunca cortada; corte oldest-first; `CHAT_SUMMARY` contexto-nunca-fato, CP-06b só depois do CP-08 e condicional (gatilho/custo/falha nomeados), senão `get_chat_history`. Sem schema novo. |
+| DP-08 | **AJUSTAR** | Orçamento de contexto **calibrável** no CP-01: taxa chars/token declarada e ajustada contra `usage` real; proposta inicial ~32k estimados, justificada por custo/foco/cache, não pela capacidade de 1M. Snapshot dinâmico só no fim; prefixo estável/tools fixas/histórico reproduzível; cache best-effort provado por `prompt_cache_hit_tokens` medido em CP-01/CP-08, não por comparação de string; pergunta atual nunca cortada; corte oldest-first; `CHAT_SUMMARY` contexto-nunca-fato, CP-06b só depois do CP-08 e condicional (gatilho/custo/falha nomeados), senão `get_chat_history`. Sem schema novo. **CP-06a:** taxa declarada 3,5 mantida (exata NÃO VERIFICÁVEL sem `usage`/chars por request; medir no CP-08), budget validado e aplicado em todas as rodadas do loop, snapshot sem nome só no fim, orientação `get_chat_history`, logs de `usage`/cache estruturais sem payload. |
 | DP-09 | **AJUSTAR** | Guardião D-03 determinístico pós-resposta (CP-07) **com buffer do turno final até aprovação** (P0-1), reparo de 1 tentativa com prompt e tetos de custo/deadline nomeados, supressão por frase com fecho determinístico e vazio → erro tipado/fallback nomeado. Normaliza equivalências e `null`≠0; permite didáticos/`calculate`/pergunta; não é o validador semântico legado. Meta de falsos positivos pré-registrada sobre respostas limpas; log só com contagens. Formato de fatos/streaming decididos em CP-02/CP-04b. |
 | DP-10 | **ACEITAR** | Autoridade do motor determinístico, 15 tools read-only e proibição de escrita **inalteradas**: nenhuma ferramenta de escrita; ajustes reais só pelo fluxo existente com confirmação/diff/undo; D-01/D-02 literais no prompt e no eval (educação genérica, sem diagnóstico/tratamento/liberação/prescrição personalizada); texto importado é dado. |
 | DP-11 | **AJUSTAR** | Fallback nuvem→local (se instalado/habilitado, com sonda sem inferência condenada)→cards/erro tipado **só antes do primeiro `TextDelta` visível**; depois do primeiro delta, falha vira erro tipado (sem troca de motor no meio). Deadline compartilhado com divisão explícita nuvem→local; cancelamento não faz fallback; uma resposta por vez (`BUSY`); retry manual sem novo `YOU`; contagem de fallback separa “local respondeu” de “erro tipado honesto”. Preferência default LOCAL até o flip. |

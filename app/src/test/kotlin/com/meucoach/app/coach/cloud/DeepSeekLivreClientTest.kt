@@ -300,6 +300,57 @@ class DeepSeekLivreClientTest {
     }
 
     @Test
+    fun `done usage cache counters propagate and malformed cache fields fail protocol cleanly`() = runBlocking {
+        val validDone = """{"type":"done","finish_reason":"stop","model":"deepseek-flash","usage":{""" +
+            """"prompt_tokens":20,"completion_tokens":6,"prompt_cache_hit_tokens":14,""" +
+            """"prompt_cache_miss_tokens":6,"total_tokens":26}}""" + "\n"
+        withServer(response = validDone) { url ->
+            val events = CopyOnWriteArrayList<CoachLivreCloudEvent>()
+            val result = DeepSeekLivreClient(baseUrl = url, token = "token-secreto")
+                .send(listOf(CloudMessage.User("q")), remainingMs = 5_000) { events += it }
+            val completed = result as CoachLivreCloudRoundResult.Completed
+            val expectedUsage = CoachLivreCloudUsage(
+                promptTokens = 20,
+                completionTokens = 6,
+                promptCacheHitTokens = 14,
+                promptCacheMissTokens = 6,
+                totalTokens = 26,
+            )
+            assertThat(completed.usage).isEqualTo(expectedUsage)
+            assertThat(events.last()).isEqualTo(
+                CoachLivreCloudEvent.Done(
+                    finishReason = CoachLivreCloudFinishReason.STOP,
+                    model = "deepseek-flash",
+                    usage = expectedUsage,
+                ),
+            )
+        }
+        val malformed = listOf(
+            """{"type":"done","finish_reason":"stop","model":"m","usage":{""" +
+                """"prompt_tokens":1,"completion_tokens":1,"prompt_cache_miss_tokens":1,"total_tokens":2}}""",
+            """{"type":"done","finish_reason":"stop","model":"m","usage":{""" +
+                """"prompt_tokens":1,"completion_tokens":1,"prompt_cache_hit_tokens":-1,""" +
+                """"prompt_cache_miss_tokens":1,"total_tokens":2}}""",
+            """{"type":"done","finish_reason":"stop","model":"m","usage":{""" +
+                """"prompt_tokens":1,"completion_tokens":1,"prompt_cache_hit_tokens":0,""" +
+                """"prompt_cache_miss_tokens":1.5,"total_tokens":2}}""",
+        )
+        malformed.forEach { line ->
+            ShadowLog.clear()
+            withServer(response = line + "\n") { url ->
+                val events = CopyOnWriteArrayList<CoachLivreCloudEvent>()
+                val result = DeepSeekLivreClient(baseUrl = url, token = "token-secreto")
+                    .send(listOf(CloudMessage.User("q")), remainingMs = 5_000) { events += it }
+                assertThat(result).isEqualTo(CoachLivreCloudRoundResult.Failed(DeepSeekLivreFailure.PROTOCOL))
+                assertThat(events).isEmpty()
+            }
+            val logs = ShadowLog.getLogs().joinToString("\n") { it.msg.orEmpty() }
+            assertThat(logs).doesNotContain("SEGREDO", "token-secreto")
+        }
+        Unit
+    }
+
+    @Test
     fun `malformed ndjson lines or missing done become typed protocol failure without leaking payload`() = runBlocking {
         val usage = """"usage":{"prompt_tokens":1,"completion_tokens":1,"prompt_cache_hit_tokens":0,""" +
             """"prompt_cache_miss_tokens":0,"total_tokens":2}"""

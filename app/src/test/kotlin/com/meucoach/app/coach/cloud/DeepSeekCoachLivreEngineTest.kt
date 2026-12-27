@@ -16,6 +16,7 @@ import com.meucoach.core.domain.coach.chat.CloudMessage
 import com.meucoach.core.domain.coach.chat.CloudPassback
 import com.meucoach.core.domain.coach.chat.CoachChatConversation
 import com.meucoach.core.domain.coach.chat.CoachChatMessage
+import com.meucoach.core.domain.coach.chat.CoachChatRole
 import com.meucoach.core.domain.coach.chat.CoachContextSnapshot
 import com.meucoach.core.domain.coach.chat.CoachToolLoopPolicy
 import com.meucoach.core.domain.coach.chat.CoachTracePolicy
@@ -67,6 +68,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLog
 import java.net.InetSocketAddress
+import java.time.Instant
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -1052,6 +1054,205 @@ class DeepSeekCoachLivreEngineTest {
         assertThat(events.filterIsInstance<CoachLivreEvent.TextDelta>()).isEmpty()
         assertThat(events.filterIsInstance<CoachLivreEvent.Done>()).isEmpty()
         assertThat(client.cancelCalls).isEqualTo(1)
+        Unit
+    }
+
+    @Test
+    fun `round requests preserve the plan prefix and append passback verbatim`() = runBlocking {
+        val call = call("c_1", "get_profile", "{}")
+        val client = FakeClient()
+        client.enqueue(
+            completed(
+                text = "Vou consultar.",
+                calls = listOf(call),
+                finish = CoachLivreCloudFinishReason.TOOL_CALLS,
+            ),
+            completed(text = "Pronto."),
+        )
+        val engine = DeepSeekCoachLivreEngine(client, FakeGateway(), nowMillis = { 0L })
+
+        engine.answer(request()).toList()
+
+        assertThat(client.sent).hasSize(2)
+        val first = client.sent[0]
+        val second = client.sent[1]
+        assertThat(second.take(first.size)).isEqualTo(first)
+        assertThat(second.drop(first.size)).hasSize(2)
+        val assistant = second[second.size - 2] as CloudMessage.Assistant
+        assertThat(assistant.content).isEqualTo("Vou consultar.")
+        assertThat(assistant.toolCalls).containsExactly(call)
+        val tool = second.last() as CloudMessage.Tool
+        assertThat(tool.toolCallId).isEqualTo("c_1")
+        assertThat(first.first()).isEqualTo(CloudMessage.System(CoachLivrePrompts.CLOUD_SYSTEM))
+        val finalUser = first.last() as CloudMessage.User
+        assertThat(finalUser.content).contains("2026-12-23", "America/Sao_Paulo", "Pergunta sintética.")
+        assertThat(finalUser.content).doesNotContain("Atleta Teste")
+        Unit
+    }
+
+    @Test
+    fun `long conversation cut uses budget guidance and keeps recent turns and question`() = runBlocking {
+        val messages = (1..30).map { index ->
+            CoachChatMessage(
+                id = "t$index",
+                role = if (index % 2 == 0) CoachChatRole.ASSISTANT else CoachChatRole.USER,
+                body = "turno $index " + "x".repeat(300),
+                createdAt = Instant.parse("2026-12-23T12:00:00Z"),
+            )
+        }
+        val client = FakeClient()
+        client.enqueue(completed(text = "Resposta final."))
+        val engine = DeepSeekCoachLivreEngine(
+            client = client,
+            gateway = FakeGateway(),
+            nowMillis = { 0L },
+            budget = CloudContextBudget(contextMaxTokens = 6000),
+        )
+
+        engine.answer(request("Como estou?", messages)).toList()
+
+        val sent = client.sent.single()
+        val finalUser = sent.last() as CloudMessage.User
+        assertThat(finalUser.content).contains("Como estou?", "get_chat_history")
+        val history = sent.drop(1).dropLast(1)
+        assertThat(history).isNotEmpty()
+        assertThat(history.size).isLessThan(messages.size)
+        assertThat(history.joinToString { messageText(it) }).doesNotContain("turno 1 ", "get_chat_history")
+        assertThat(messageText(history.last())).contains("turno 30 ")
+        Unit
+    }
+
+    @Test
+    fun `summary stays context only and never becomes grounding fact`() = runBlocking {
+        val summary = CoachChatMessage(
+            id = "s1",
+            role = CoachChatRole.SUMMARY,
+            body = "Resumo antigo: pace 3:00/km e plano inventado.",
+            createdAt = Instant.parse("2026-12-23T12:00:00Z"),
+        )
+        var seenFacts: List<String> = emptyList()
+        val gate = CoachLivreFinalTurnGate { text, grounding ->
+            seenFacts = grounding.usableFacts.map { it.tool }
+            assertThat(grounding.usableText()).doesNotContain("3:00", "Resumo antigo")
+            text
+        }
+        val client = FakeClient()
+        client.enqueue(completed(text = "Não tenho esse dado."))
+        val engine = DeepSeekCoachLivreEngine(
+            client = client,
+            gateway = FakeGateway(),
+            nowMillis = { 0L },
+            finalTurnGate = gate,
+        )
+
+        val events = engine.answer(request("Qual meu pace?", listOf(summary))).toList()
+
+        assertThat(seenFacts).isEmpty()
+        val sent = client.sent.single()
+        val summaryMessage = sent.filterIsInstance<CloudMessage.System>()
+            .single { it.content.startsWith("Resumo (contexto, nunca fato): ") }
+        assertThat(summaryMessage.content).contains("3:00/km")
+        assertThat(sent.last()).isInstanceOf(CloudMessage.User::class.java)
+        assertThat(events.filterIsInstance<CoachLivreEvent.Done>().single().trace).isEmpty()
+        Unit
+    }
+
+    @Test
+    fun `round budget overflow fails typed before sending another request`() = runBlocking {
+        val client = FakeClient()
+        client.enqueue(
+            completed(
+                text = "",
+                calls = listOf(call("c_1", "get_chat_history", "{}")),
+                finish = CoachLivreCloudFinishReason.TOOL_CALLS,
+            ),
+            completed(text = "Não deveria enviar."),
+        )
+        val gateway = FakeGateway().apply {
+            chatItems = listOf(
+                ChatTurnDto(
+                    id = "turn-1",
+                    role = "YOU",
+                    body = "conteudo " + "x".repeat(8_000),
+                    createdAt = "x",
+                    timezone = "UTC",
+                ),
+            )
+        }
+        val engine = DeepSeekCoachLivreEngine(
+            client = client,
+            gateway = gateway,
+            nowMillis = { 0L },
+            budget = CloudContextBudget(
+                contextMaxTokens = 3600,
+                outputReserveTokens = 0,
+                marginTokens = 0,
+            ),
+        )
+
+        val events = engine.answer(request()).toList()
+
+        assertThat(client.sent).hasSize(1)
+        assertThat(events.last()).isEqualTo(CoachLivreEvent.Error(CoachLivreErrorKind.CONTEXT_OVERFLOW))
+        assertThat(events.filterIsInstance<CoachLivreEvent.Done>()).isEmpty()
+        assertThat(events.filterIsInstance<CoachLivreEvent.TextDelta>()).isEmpty()
+        Unit
+    }
+
+    @Test
+    fun `usage cache hit and miss from done are logged structurally without payload`() = runBlocking {
+        ShadowLog.clear()
+        val secretQuestion = "PERGUNTA-CACHE-SECRETA-9"
+        val secretAnswer = "RESPOSTA-CACHE-SECRETA-8"
+        val client = FakeClient().apply {
+            enqueue(
+                CoachLivreCloudRoundResult.Completed(
+                    text = "",
+                    toolCalls = listOf(call("c_1", "get_profile", "{}")),
+                    finishReason = CoachLivreCloudFinishReason.TOOL_CALLS,
+                    model = "deepseek-flash",
+                    usage = CoachLivreCloudUsage(
+                        promptTokens = 20,
+                        completionTokens = 7,
+                        promptCacheHitTokens = 11,
+                        promptCacheMissTokens = 9,
+                        totalTokens = 27,
+                    ),
+                ),
+                CoachLivreCloudRoundResult.Completed(
+                    text = secretAnswer,
+                    toolCalls = emptyList(),
+                    finishReason = CoachLivreCloudFinishReason.STOP,
+                    model = "deepseek-flash",
+                    usage = CoachLivreCloudUsage(
+                        promptTokens = 30,
+                        completionTokens = 5,
+                        promptCacheHitTokens = 21,
+                        promptCacheMissTokens = 9,
+                        totalTokens = 35,
+                    ),
+                ),
+            )
+        }
+        val engine = DeepSeekCoachLivreEngine(client, FakeGateway(), nowMillis = { 0L })
+
+        val events = engine.answer(request(secretQuestion)).toList()
+
+        assertThat(events.filterIsInstance<CoachLivreEvent.Done>().single().text).isEqualTo(secretAnswer)
+        val logs = ShadowLog.getLogs().joinToString("\n") { it.msg.orEmpty() }
+        assertThat(logs).contains(
+            "promptTokens=20",
+            "completionTokens=7",
+            "cacheHitTokens=11",
+            "cacheMissTokens=9",
+            "totalTokens=27",
+            "promptTokens=50",
+            "completionTokens=12",
+            "cacheHitTokens=32",
+            "cacheMissTokens=18",
+            "totalTokens=62",
+        )
+        assertThat(logs).doesNotContain(secretQuestion, secretAnswer, "token", "arguments")
         Unit
     }
 

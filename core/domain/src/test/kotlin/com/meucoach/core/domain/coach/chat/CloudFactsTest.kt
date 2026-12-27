@@ -22,6 +22,15 @@ class CloudFactsTest {
     }
 
     @Test
+    fun `conversation summary is never accepted as tool grounding fact`() {
+        assertThatThrownBy { CloudFact("CHAT_SUMMARY", "Resumo com 3:00/km") }
+            .isInstanceOf(IllegalArgumentException::class.java)
+        val facts = CloudGroundingFacts(question = "Qual meu pace?", facts = emptyList())
+        assertThat(facts.usableText()).doesNotContain("3:00")
+        assertThat(facts.factsTruncated).isFalse()
+    }
+
+    @Test
     fun `successful unknown tool and blank fields are rejected`() {
         assertThatThrownBy { CloudFact("delete_all", "conteúdo") }
             .isInstanceOf(IllegalArgumentException::class.java)
