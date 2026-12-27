@@ -1,0 +1,33 @@
+package com.meucoach.app.coach.cloud
+
+import com.meucoach.app.BuildConfig
+import com.meucoach.app.ui.coach.CoachLivreChatController
+import com.meucoach.app.ui.coach.CoachViewModel
+import org.assertj.core.api.Assertions.assertThat
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class DeepSeekLivreWiringTest {
+
+    @Test
+    fun `deep seek engine and client stay out of the default controller and view model graph`() {
+        val forbidden = setOf("DeepSeekCoachLivreEngine", "DeepSeekLivreClient", "CoachLivreCloudClient")
+        val vmParams = CoachViewModel::class.java.constructors.flatMap { it.parameterTypes.toList() }
+        val controllerParams = CoachLivreChatController::class.java.constructors.flatMap { it.parameterTypes.toList() }
+
+        assertThat(vmParams.map { it.simpleName }).doesNotContainAnyElementsOf(forbidden)
+        assertThat(controllerParams.map { it.simpleName }).doesNotContainAnyElementsOf(forbidden)
+    }
+
+    @Test
+    fun `build config exposes only proxy url and token never the deepseek api key`() {
+        val fields = BuildConfig::class.java.declaredFields.map { it.name }
+
+        assertThat(fields).contains("COACH_PROXY_URL", "COACH_PROXY_TOKEN")
+        assertThat(fields).doesNotContain("DEEPSEEK_API_KEY")
+    }
+}

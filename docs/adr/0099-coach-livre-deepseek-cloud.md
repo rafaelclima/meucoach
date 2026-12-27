@@ -34,8 +34,24 @@ não nula, `CoachLivreEngine` local implementa a interface sem mudar comportamen
 fixa), ViewModel/DI dependem da interface; +3 `@Test` canônicos (4.708), `check`/`spotlessCheck`/
 `:app:assembleDebug`/`check_docs`/`git diff --check` verdes, suíte existente verde sem retoques de
 assert; sem proxy/schema/motor/`SPORTS_SCIENCE`/`install.sh`/dependência e sem chamada de nuvem;
-nada commitado. **Próxima fatia:** CP-04a2 (cliente HTTP do app + `DeepSeekCoachLivreEngine` atrás
-da interface com loop de function calling nativo, non-streaming primeiro, mantendo default LOCAL).
+nada commitado. **CP-04a2 (cliente HTTP do app + `DeepSeekCoachLivreEngine` com loop nativo,
+non-streaming primeiro) concluído localmente em 26/12/2026:** `DeepSeekLivreClient`
+(`HttpURLConnection` + `org.json`, sem dependência nova: request canônico só `messages`, leitura
+NDJSON estrita, timeouts/deadline/cancelamento e falhas tipadas sem corpo/token/prompt),
+`DeepSeekCoachLivreEngine` atrás de `CoachLivreAnswerEngine` (contexto `CloudContextPlanner`,
+validação `CoachToolArguments`, passback verbatim/`CloudPassback`, gateway read-only em ordem,
+tetos 8 chamadas/4 rodadas+resposta final/deadline compartilhado incluindo HTTP, trace D-11,
+`factsTruncated`, `CoachLivreFinalTurnGate` nomeado como seam do guardião CP-07 com buffer e um
+`TextDelta` final, `Done.provenance` = `proxy` + `model` do `done`, erros mapeados para
+`CoachLivreErrorKind` sem estender o enum), `CoachLivreResultRenderer` extraído do engine local
+sem mudança de comportamento; engine/cliente **não** ligados ao DI/controller/ViewModel/UI
+(default LOCAL preservado); +38 `@Test` canônicos (**4.746**, `app` 2.364→2.402), focado
+(`--rerun-tasks`) verde em 1m15s, `:app:detekt` 2s, `spotlessCheck` 5s, `:app:assembleDebug` 19s,
+`check` 3m19s (226 tarefas; lint/Kover/FIT 93,01% verdes) e `check_docs` OK; sem
+proxy/contrato/domínio/schema/motor/`SPORTS_SCIENCE`/`install.sh`/dependência e sem chamada de
+nuvem; nada commitado. **Próxima fatia:** CP-04b (streaming NDJSON + buffer no app: deltas só do
+turno final pós-buffer/guardião, texto de rodada de tool nunca vira `TextDelta`, cancelamento sem
+persistir parcial, retry sem novo `YOU`, mantendo default LOCAL e sem iniciar CP-05).
 **Data:** 2026-12-26
 **Escopo:** `core:coach-contract`, `core:domain/coach/chat`, `core:data/coach` (integração),
 `app/coach`, `app/ui/coach`, `app/ui/data`, `app/di`, `infra/coach-proxy`, testes/goldens e docs.
