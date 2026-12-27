@@ -22,11 +22,14 @@ import com.meucoach.core.domain.coach.CoachProvenance
 @Composable
 internal fun CoachProvenanceBadge(provenance: CoachProvenance?, modifier: Modifier = Modifier) {
     if (provenance == null) return
-    val modelName = provenance.model?.let(CoachModelCatalog::byId)?.displayName
     val label = when {
-        provenance.isLocal && modelName != null -> "No aparelho · $modelName"
-        provenance.isLocal -> "No aparelho"
-        else -> "Na nuvem"
+        provenance.isLocal -> provenance.model?.let(CoachModelCatalog::byId)?.displayName
+            ?.let { "No aparelho · $it" }
+            ?: "No aparelho"
+
+        else -> CoachExternalModelLabels.displayName(provenance.model)
+            ?.let { "Na nuvem · $it" }
+            ?: "Na nuvem"
     }
     Text(
         text = label,

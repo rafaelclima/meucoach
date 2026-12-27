@@ -145,8 +145,9 @@ internal fun DataManagementContent(
                             color = colors.textPrimary,
                         )
                         Text(
-                            text = "Tudo o que o app guarda fica neste aparelho. Aqui você também " +
-                                "liga o clima, escolhe o modelo do Coach offline e leva um backup.",
+                            text = "Seus dados ficam guardados neste aparelho. Aqui você também " +
+                                "escolhe o motor do Coach (no aparelho ou nuvem sob aceite), o " +
+                                "modelo offline, o clima e leva um backup.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = colors.textSecondary,
                         )
@@ -164,13 +165,14 @@ internal fun DataManagementContent(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Coach offline (beta)",
+                                    text = "Motor do Coach e Coach offline",
                                     style = MaterialTheme.typography.titleMedium,
                                     color = colors.textPrimary,
                                 )
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Text(
-                                    text = "Escolha o modelo, baixe e responda no aparelho sem enviar seus treinos.",
+                                    text = "Escolha onde o Coach responde (aparelho ou nuvem " +
+                                        "sob aceite) e gerencie o modelo local.",
                                     style = McTextStyles.caption,
                                     color = colors.textSecondary,
                                 )
@@ -386,8 +388,9 @@ internal fun DataManagementContent(
                 }
                 item {
                     Text(
-                        text = "Sem nuvem, sem conta e sem rastreamento de uso. " +
-                            "O backup só existe depois que você escolhe onde salvar.",
+                        text = "Sem conta e sem rastreamento de uso. A nuvem do Coach é opcional e " +
+                            "só sai do aparelho depois do seu aceite; o backup só existe depois " +
+                            "que você escolhe onde salvar.",
                         style = McTextStyles.caption,
                         color = colors.textTertiary,
                     )

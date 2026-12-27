@@ -121,7 +121,7 @@ fun CoachScreen(
             .testTag("coach-timeline"),
     ) {
         CoachChatHeader(
-            status = "Coach no aparelho",
+            status = "Conversa livre",
             onInfoClick = { infoOpen = true },
             onSettingsClick = onSettingsClick,
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),

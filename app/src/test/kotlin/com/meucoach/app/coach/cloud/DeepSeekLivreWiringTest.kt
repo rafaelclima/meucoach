@@ -3,6 +3,7 @@ package com.meucoach.app.coach.cloud
 import com.meucoach.app.BuildConfig
 import com.meucoach.app.ui.coach.CoachLivreChatController
 import com.meucoach.app.ui.coach.CoachViewModel
+import com.meucoach.app.ui.data.coach.CoachOfflineViewModel
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -21,12 +22,30 @@ class DeepSeekLivreWiringTest {
             "CoachLivreCloudClient",
             "RoutingCoachLivreEngine",
             "CoachLivreRoutingStore",
+            "CoachLivreCloudConsentStore",
+            "CoachLivreCloudActivation",
+            "CoachLivreCloudConfig",
         )
         val vmParams = CoachViewModel::class.java.constructors.flatMap { it.parameterTypes.toList() }
         val controllerParams = CoachLivreChatController::class.java.constructors.flatMap { it.parameterTypes.toList() }
 
         assertThat(vmParams.map { it.simpleName }).doesNotContainAnyElementsOf(forbidden)
         assertThat(controllerParams.map { it.simpleName }).doesNotContainAnyElementsOf(forbidden)
+    }
+
+    @Test
+    fun `offline settings view model only sees local stores and never http deepseek or coach api`() {
+        val forbidden = setOf(
+            "DeepSeekCoachLivreEngine",
+            "DeepSeekLivreClient",
+            "CoachLivreCloudClient",
+            "CoachApi",
+            "HttpCoachApi",
+            "CoachLivreCloudActivation",
+        )
+        val params = CoachOfflineViewModel::class.java.constructors.flatMap { it.parameterTypes.toList() }
+
+        assertThat(params.map { it.simpleName }).doesNotContainAnyElementsOf(forbidden)
     }
 
     @Test

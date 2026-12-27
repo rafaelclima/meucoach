@@ -2,6 +2,7 @@ package com.meucoach.app.coach.litert
 
 import android.content.Context
 import com.meucoach.app.application.LowImpactWalkStore
+import com.meucoach.app.coach.CoachLivreCloudConsentStore
 import com.meucoach.app.coach.CoachLivreRoutingPreference
 import com.meucoach.app.coach.CoachLocalSettings
 import com.meucoach.app.coach.CoachModel
@@ -10,6 +11,7 @@ import com.meucoach.app.coach.CoachModelInfo
 import com.meucoach.app.coach.CoachModelState
 import com.meucoach.app.coach.CoachModelStore
 import com.meucoach.app.coach.RoutingCoachLivreEngine
+import com.meucoach.app.coach.SharedPreferencesCoachLivreCloudConsentStore
 import com.meucoach.app.di.CoachModule
 import com.meucoach.app.weather.TreadmillHeatOverrideStore
 import com.meucoach.core.data.health.HealthSyncStore
@@ -83,6 +85,10 @@ class CoachLivreProvidersTest {
         treadmill.reset()
         lowImpact.reset()
         localSettings.reset()
+        context.getSharedPreferences(SharedPreferencesCoachLivreCloudConsentStore.PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .clear()
+            .commit()
     }
 
     @Test
@@ -154,7 +160,8 @@ class CoachLivreProvidersTest {
         val localEngine = CoachModule.provideCoachLivreLocalEngine(backend, UnusedGateway)
         val routingStore = CoachModule.provideCoachLivreRoutingStore(context)
         val localAvailability = CoachModule.provideCoachLivreLocalAvailability(modelStore, localSettings)
-        val cloudActivation = CoachModule.provideCoachLivreCloudActivation()
+        val consentStore = CoachModule.provideCoachLivreCloudConsentStore(context)
+        val cloudActivation = CoachModule.provideCoachLivreCloudActivation(consentStore)
 
         val engine = CoachModule.provideCoachLivreEngine(
             localEngine,
@@ -168,6 +175,20 @@ class CoachLivreProvidersTest {
         assertThat(engine.modelId).isEqualTo("local-model")
         assertThat(routingStore.current()).isEqualTo(CoachLivreRoutingPreference.LOCAL)
         assertThat(cloudActivation.isActivated()).isFalse()
+    }
+
+    @Test
+    fun `cloud activation provider follows the versioned consent store`() {
+        val consentStore: CoachLivreCloudConsentStore = CoachModule.provideCoachLivreCloudConsentStore(context)
+        val activation = CoachModule.provideCoachLivreCloudActivation(consentStore)
+
+        consentStore.accept()
+        assertThat(activation.isActivated()).isTrue()
+        assertThat(consentStore.activated.value).isTrue()
+
+        consentStore.revoke()
+        assertThat(activation.isActivated()).isFalse()
+        assertThat(consentStore.activated.value).isFalse()
     }
 
     private class UnusedBackend(private val id: String) : CoachLivreBackend {

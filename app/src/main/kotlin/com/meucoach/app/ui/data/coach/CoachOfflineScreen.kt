@@ -10,11 +10,15 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.DeleteOutline
@@ -38,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -45,6 +50,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.meucoach.app.coach.CoachLivreCloudConsent
+import com.meucoach.app.coach.CoachLivreRoutingPreference
 import com.meucoach.app.coach.CoachModel
 import com.meucoach.app.coach.CoachModelState
 import com.meucoach.app.coach.formatMegabytes
@@ -53,6 +60,7 @@ import com.meucoach.core.designsystem.component.McCardVariant
 import com.meucoach.core.designsystem.component.McDangerButton
 import com.meucoach.core.designsystem.component.McDivider
 import com.meucoach.core.designsystem.component.McPrimaryButton
+import com.meucoach.core.designsystem.component.McSecondaryButton
 import com.meucoach.core.designsystem.component.McTextButton
 import com.meucoach.core.designsystem.theme.McTextStyles
 import com.meucoach.core.designsystem.theme.McTheme
@@ -80,6 +88,10 @@ fun CoachOfflineScreen(
         onSelectModel = viewModel::selectModel,
         onAcceptLicense = viewModel::acceptLicenseAndDownload,
         onDismissLicense = viewModel::dismissLicense,
+        onSelectRouting = viewModel::selectRouting,
+        onAcceptCloudConsent = viewModel::acceptCloudConsent,
+        onDeclineCloudConsent = viewModel::declineCloudConsent,
+        onRevokeCloudConsent = viewModel::revokeCloudConsent,
         modifier = modifier,
     )
 }
@@ -96,6 +108,10 @@ internal fun CoachOfflineContent(
     onDismissLicense: () -> Unit,
     modifier: Modifier = Modifier,
     onSelectModel: (CoachModel) -> Unit = {},
+    onSelectRouting: (CoachLivreRoutingPreference) -> Unit = {},
+    onAcceptCloudConsent: () -> Unit = {},
+    onDeclineCloudConsent: () -> Unit = {},
+    onRevokeCloudConsent: () -> Unit = {},
 ) {
     val colors = McTheme.colors
     val uriHandler = LocalUriHandler.current
@@ -135,25 +151,33 @@ internal fun CoachOfflineContent(
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
-                            text = "Coach offline",
+                            text = "Coach",
                             style = MaterialTheme.typography.headlineLarge,
                             color = colors.textPrimary,
                             modifier = Modifier.semantics { heading() },
                         )
                         Text(
                             text = if (state.localRoutingBuildEnabled) {
-                                "Roda no seu aparelho, sem enviar seus treinos. " +
-                                    "É uma versão beta: usa mais bateria e pode esquentar durante a resposta."
+                                "Escolha o motor e gerencie o modelo do Coach offline. O modelo local " +
+                                    "roda no aparelho; é uma versão beta que usa mais bateria e pode " +
+                                    "esquentar nas respostas."
                             } else {
-                                "Este build está configurado para usar a nuvem. Você pode baixar " +
-                                    "e gerenciar o modelo, mas ele só será usado em um build com o " +
-                                    "roteamento local ligado."
+                                "Escolha o motor e gerencie o modelo do Coach offline. Neste build, " +
+                                    "o switch legado do Coach offline fica desligado; o Motor do Coach " +
+                                    "acima segue a preferência escolhida e só usa a nuvem após o aceite."
                             },
                             style = MaterialTheme.typography.bodyMedium,
                             color = colors.textSecondary,
                             modifier = Modifier.testTag("coach-offline-build-mode"),
                         )
                     }
+                }
+                item {
+                    MotorPreferenceSection(
+                        state = state,
+                        onSelectRouting = onSelectRouting,
+                        onRevokeCloudConsent = onRevokeCloudConsent,
+                    )
                 }
                 item {
                     ModelPicker(
@@ -279,7 +303,8 @@ internal fun CoachOfflineContent(
                 Text(
                     text = "O ${state.model.displayName} será removido deste aparelho. " +
                         "Os outros modelos instalados continuam disponíveis; se nenhum sobrar, " +
-                        "o Coach volta a usar a nuvem. Você pode baixar de novo quando quiser.",
+                        "o Coach deixa de ter o modelo local e mostra um erro tipado quando " +
+                        "não houver nuvem ativada. Você pode baixar de novo quando quiser.",
                 )
             },
             confirmButton = {
@@ -302,6 +327,274 @@ internal fun CoachOfflineContent(
             titleContentColor = colors.textPrimary,
             textContentColor = colors.textSecondary,
         )
+    }
+
+    if (state.showCloudConsent) {
+        CloudConsentDialog(
+            onAccept = onAcceptCloudConsent,
+            onDecline = onDeclineCloudConsent,
+        )
+    }
+}
+
+@Composable
+private fun CloudConsentDialog(onAccept: () -> Unit, onDecline: () -> Unit) {
+    val colors = McTheme.colors
+    AlertDialog(
+        onDismissRequest = onDecline,
+        modifier = Modifier.testTag("coach-cloud-consent-dialog"),
+        title = { Text(text = CoachLivreCloudConsent.TITLE) },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                CoachLivreCloudConsent.PARAGRAPHS.forEach { paragraph ->
+                    Text(text = paragraph, style = MaterialTheme.typography.bodySmall)
+                }
+                Text(
+                    text = CoachLivreCloudConsent.VERSION_LINE,
+                    style = McTextStyles.caption,
+                    color = colors.textTertiary,
+                    modifier = Modifier.testTag("coach-cloud-consent-version"),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = onAccept,
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("coach-cloud-consent-accept"),
+            ) {
+                Text(text = "Aceitar e usar a nuvem", color = colors.accentText)
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDecline,
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("coach-cloud-consent-decline"),
+            ) {
+                Text(text = "Agora não", color = colors.textPrimary)
+            }
+        },
+        containerColor = colors.surface,
+        titleContentColor = colors.textPrimary,
+        textContentColor = colors.textSecondary,
+    )
+}
+
+@Composable
+private fun MotorPreferenceSection(
+    state: CoachOfflineUiState,
+    onSelectRouting: (CoachLivreRoutingPreference) -> Unit,
+    onRevokeCloudConsent: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = McTheme.colors
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = "Motor do Coach",
+            style = MaterialTheme.typography.titleMedium,
+            color = colors.textPrimary,
+            modifier = Modifier.semantics { heading() },
+        )
+        Text(
+            text = "Esta é a preferência de motor do Coach e fica guardada neste aparelho. " +
+                "O modelo local continua sendo baixado, ligado e apagado em Coach offline abaixo.",
+            style = McTextStyles.caption,
+            color = colors.textSecondary,
+        )
+        Column(
+            modifier = Modifier.selectableGroup(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            RoutingOptionCard(
+                title = "Automático (DeepSeek quando disponível)",
+                description = when {
+                    !state.cloudConfigured ->
+                        "A nuvem não está configurada neste build; o Coach responde no aparelho " +
+                            "ou mostra um erro tipado, sem chamar a nuvem."
+
+                    state.cloudActivated ->
+                        "Tenta a nuvem primeiro. Se a nuvem falhar antes da primeira palavra e " +
+                            "o modelo local estiver instalado e ligado, responde no aparelho."
+
+                    else ->
+                        "Usa a DeepSeek depois do seu aceite; sem aceite, continua no aparelho. " +
+                            "Se a nuvem falhar, tenta o modelo local se estiver instalado e ligado."
+                },
+                selected = state.preference == CoachLivreRoutingPreference.AUTO,
+                enabled = !state.loading && state.cloudConfigured,
+                onClick = { onSelectRouting(CoachLivreRoutingPreference.AUTO) },
+                testTag = "coach-routing-auto",
+            )
+            RoutingOptionCard(
+                title = "Preferir no aparelho",
+                description = "O Coach responde somente neste aparelho, sem enviar seus dados. " +
+                    "Precisa do modelo local instalado e ligado.",
+                selected = state.preference == CoachLivreRoutingPreference.LOCAL,
+                enabled = !state.loading,
+                onClick = { onSelectRouting(CoachLivreRoutingPreference.LOCAL) },
+                testTag = "coach-routing-local",
+            )
+        }
+        MotorStatusCopy(
+            state = state,
+            onAcceptUpdatedConsent = { onSelectRouting(CoachLivreRoutingPreference.AUTO) },
+            onRevokeCloudConsent = onRevokeCloudConsent,
+        )
+    }
+}
+
+@Composable
+private fun MotorStatusCopy(
+    state: CoachOfflineUiState,
+    onAcceptUpdatedConsent: () -> Unit,
+    onRevokeCloudConsent: () -> Unit,
+) {
+    val colors = McTheme.colors
+    when {
+        !state.cloudConfigured -> Text(
+            text = "A nuvem não está configurada neste build. O Coach responde no aparelho; " +
+                "sem o modelo local instalado e ligado, uma pergunta mostra um erro tipado em " +
+                "vez de sair do aparelho.",
+            style = McTextStyles.caption,
+            color = colors.textSecondary,
+            modifier = Modifier.testTag("coach-routing-cloud-unavailable"),
+        )
+
+        state.preference == CoachLivreRoutingPreference.AUTO && state.cloudActivated -> Text(
+            text = "Nuvem ativada: a pergunta, a conversa, o contexto do dia sem seu nome e os " +
+                "resultados das 15 ferramentas de leitura (perfil, treino, plano, saúde, " +
+                "check-in, sono, provas e progresso) são enviados à DeepSeek via proxy. A " +
+                "retenção no provedor é desconhecida. No modo Preferir no aparelho, nada é enviado.",
+            style = McTextStyles.caption,
+            color = colors.textSecondary,
+            modifier = Modifier.testTag("coach-routing-cloud-active"),
+        )
+
+        state.preference == CoachLivreRoutingPreference.AUTO -> Column(
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                text = "O aviso de nuvem ainda não foi aceito. Até lá, o Coach responde no " +
+                    "aparelho. Leia e aceite o aviso para usar a DeepSeek.",
+                style = McTextStyles.caption,
+                color = colors.warning,
+                modifier = Modifier.testTag("coach-routing-cloud-pending"),
+            )
+            McTextButton(
+                text = "Ler aviso de nuvem",
+                onClick = onAcceptUpdatedConsent,
+                trailingArrow = false,
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("coach-routing-review-consent"),
+            )
+        }
+
+        else -> {
+            val localCopy = "Preferir no aparelho: nada do Coach é enviado. O modelo local " +
+                "precisa estar instalado e ligado; sem isso, uma pergunta mostra um erro tipado." +
+                if (state.cloudActivated) {
+                    " A nuvem está ativada pelo aviso aceito, mas não é usada enquanto você " +
+                        "escolher Preferir no aparelho."
+                } else {
+                    ""
+                }
+            Text(
+                text = localCopy,
+                style = McTextStyles.caption,
+                color = colors.textSecondary,
+                modifier = Modifier.testTag("coach-routing-local-copy"),
+            )
+        }
+    }
+
+    if (!state.localModelReady) {
+        Text(
+            text = if (!state.enabled) {
+                "Coach offline desligado: o Automático não tem fallback no aparelho; se a " +
+                    "nuvem falhar, o Coach mostra um erro tipado. Os cards e resumos " +
+                    "determinísticos do app continuam vindo do motor de treino."
+            } else {
+                "Nenhum modelo local instalado: o Automático não tem fallback no aparelho; se " +
+                    "a nuvem falhar, o Coach mostra um erro tipado. Os cards e resumos " +
+                    "determinísticos do app continuam vindo do motor de treino."
+            },
+            style = McTextStyles.caption,
+            color = colors.textTertiary,
+            modifier = Modifier.testTag("coach-routing-local-unavailable"),
+        )
+    }
+
+    if (state.cloudActivated) {
+        Text(
+            text = "Revogar desliga o consentimento, bloqueia novas chamadas à nuvem e volta " +
+                "a preferência para Preferir no aparelho.",
+            style = McTextStyles.caption,
+            color = colors.textTertiary,
+            modifier = Modifier.testTag("coach-cloud-revoke-copy"),
+        )
+        McSecondaryButton(
+            text = "Revogar uso da nuvem",
+            onClick = onRevokeCloudConsent,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("coach-cloud-revoke"),
+        )
+    }
+}
+
+@Composable
+private fun RoutingOptionCard(
+    title: String,
+    description: String,
+    selected: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    testTag: String,
+    modifier: Modifier = Modifier,
+) {
+    val colors = McTheme.colors
+    McCard(
+        variant = if (selected) McCardVariant.ACCENT else McCardVariant.INSET,
+        modifier = modifier
+            .selectable(
+                selected = selected,
+                enabled = enabled,
+                role = Role.RadioButton,
+                onClick = onClick,
+            )
+            .testTag(testTag),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = if (enabled) colors.textPrimary else colors.textTertiary,
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = description,
+                    style = McTextStyles.caption,
+                    color = if (enabled) colors.textSecondary else colors.textTertiary,
+                )
+            }
+            RadioButton(
+                selected = selected,
+                onClick = null,
+                enabled = enabled,
+            )
+        }
     }
 }
 
@@ -634,9 +927,11 @@ private fun InstalledStatus(
     Spacer(modifier = Modifier.height(8.dp))
     Text(
         text = if (routingBuildEnabled) {
-            "O Coach pode responder no aparelho, sem enviar seus treinos."
+            "Com o Coach offline ligado, o modelo local pode responder no aparelho sem " +
+                "enviar seus treinos."
         } else {
-            "Este build usa a nuvem; o modelo fica instalado, mas não é usado agora."
+            "Este build desliga o switch legado do Coach offline; o modelo fica instalado, " +
+                "mas não é usado por esse switch."
         },
         style = McTextStyles.caption,
         color = colors.textSecondary,
@@ -656,9 +951,9 @@ private fun InstalledStatus(
             )
             Text(
                 text = when {
-                    !routingBuildEnabled -> "Desligado neste build: o Coach usa a nuvem."
-                    state.enabled -> "Ligado: o Coach tenta o aparelho primeiro."
-                    else -> "Desligado: o Coach usa a nuvem."
+                    !routingBuildEnabled -> "Desligado neste build: o switch legado não liga o modelo local."
+                    state.enabled -> "Ligado: o modelo local pode ser usado no aparelho."
+                    else -> "Desligado: o modelo local não é usado nem como fallback."
                 },
                 style = McTextStyles.caption,
                 color = colors.textTertiary,
@@ -694,7 +989,8 @@ private fun InstalledStatus(
 private fun UnsupportedStatus(state: CoachOfflineUiState) {
     val colors = McTheme.colors
     Text(
-        text = "Seu aparelho não comporta o Coach offline; ele continua funcionando na nuvem.",
+        text = "Seu aparelho não comporta o Coach offline. O Coach responde no aparelho com " +
+            "erro tipado ou usa a nuvem apenas no modo Automático ativado e configurado.",
         style = McTextStyles.caption,
         color = colors.textSecondary,
     )

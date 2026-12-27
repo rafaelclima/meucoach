@@ -1,16 +1,16 @@
 # PRIVACIDADE.md — Privacidade e segurança de dados
 
-**Versão:** 1.3 · **Data:** 26/12/2026 · Coach Livre local entregue (CL-00..CL-09: sem portão de consentimento v4 exportado, default E2B, conversa local até apagar) e ADR 0099 aceito em 26/12/2026 (modo nuvem DeepSeek via proxy existente, a implementar; soak D-05/D-13 cessado; `infra/coach-proxy` permanece produção) · **Escopo:** fonte interna para a política
+**Versão:** 1.4 · **Data:** 26/12/2026 · Coach Livre local entregue (CL-00..CL-09: sem portão de consentimento v4 exportado, default E2B, conversa local até apagar) e ADR 0099 aceito em 26/12/2026 (modo nuvem DeepSeek: rota `/api/v1/coach/livre/chat`, engine/cliente, preferência “Motor do Coach” e consentimento DP-16 versionado entregues localmente no CP-03/CP-04/CP-05b; default continua **LOCAL** até o flip nomeado pós-CP-08 + aceite; deploy/smoke/eval pendentes; soak D-05/D-13 cessado; `infra/coach-proxy` permanece produção) · **Escopo:** fonte interna para a política
 de privacidade e para o formulário de Data Safety da Play. Não é texto jurídico
 publicado; qualquer publicação/distribuição deve passar por revisão legal (DP-17/DP-18).
 
-> **ADRs 0097/0099 (0097 aceito em 23/12/2026 e implementado no modo local em CL-00..CL-09; 0099 aceito em 26/12/2026, modo nuvem em implementação):** o Coach Livre tem dois modos — LOCAL (no aparelho, sem rede, leitura por 15 ferramentas read-only) e NUVEM (DeepSeek via `POST /api/v1/coach/livre/chat` no proxy existente, somente após consentimento explícito DP-16 e o flip nomeado pós-CP-08 + aceite). A retenção no provedor é **desconhecida** (DP-18); a waiver do usuário 0 cobre uso pessoal/single-tenant (DP-17) e não é política geral. Onde houver conflito com texto histórico do legado, prevalecem os ADRs 0097/0099.
+> **ADRs 0097/0099 (0097 aceito em 23/12/2026 e implementado no modo local em CL-00..CL-09; 0099 aceito em 26/12/2026, rota/engine/preferência/consentimento DP-16 entregues localmente no CP-03/CP-04/CP-05b, default LOCAL até o flip nomeado pós-CP-08 + aceite):** o Coach Livre tem dois modos — LOCAL (no aparelho, sem rede, leitura por 15 ferramentas read-only) e NUVEM (DeepSeek via `POST /api/v1/coach/livre/chat` no proxy existente, somente após consentimento explícito DP-16 e o flip nomeado pós-CP-08 + aceite). A retenção no provedor é **desconhecida** (DP-18); a waiver do usuário 0 cobre uso pessoal/single-tenant (DP-17) e não é política geral. Onde houver conflito com texto histórico do legado, prevalecem os ADRs 0097/0099.
 
 O MeuCoach é **local-first**: o perfil, os treinos, os check-ins, as métricas, os
 planos e o histórico do Coach ficam no aparelho. Não há conta, analytics, ads ou
 rastreamento de uso. O backup do Android fica desativado; exportar e apagar são
 ações explícitas. O Coach Livre pode falar com a DeepSeek no modo nuvem opcional
-(ADR 0099; a implementar), sempre por proxy autenticado; o modo LOCAL continua sem
+(ADR 0099; default LOCAL até o flip nomeado pós-CP-08 + aceite), sempre por proxy autenticado; o modo LOCAL continua sem
 nenhuma chamada de rede.
 
 ## 1. O que fica no aparelho
@@ -19,7 +19,7 @@ nenhuma chamada de rede.
 - Atividades importadas (FIT/TCX/GPX), amostras, voltas e métricas derivadas.
 - Check-ins, prontidão, carga e prescrições.
 - Histórico do Coach (`chat_turns`): no legado, TTL 90/180 e apagar por item/histórico.
-  No **Coach Livre (ADRs 0097/0099; modo local entregue, nuvem em implementação)**, conversa nova fica local até o
+  No **Coach Livre (ADRs 0097/0099; modo local entregue, rota/engine/preferência/DP-16 entregues localmente, default LOCAL até o flip nomeado pós-CP-08 + aceite)**, conversa nova fica local até o
   usuário apagar, mediante opt-in explícito na ativação; `traceJson` guarda apenas nome da
   ferramenta + contagem + bucket de período (nunca valores crus/resultados/texto livre).
   No modo nuvem, a cópia local (texto final, `traceJson` e proveniência) segue essa mesma
@@ -34,7 +34,7 @@ nenhuma chamada de rede.
 
 | Destino | Quando | O que vai | O que não vai |
 |---|---|---|---|
-| Proxy do Coach → DeepSeek (modo nuvem do Coach Livre — ADR 0099; rota nova a implementar no CP-03) | Usuário ativou/consentiu a nuvem (DP-16, versionado) e a chamada parte do modo nuvem (após o flip nomeado pós-CP-08 + aceite; default LOCAL até lá) | conversa (`YOU`/`COACH`), pergunta atual, snapshot dinâmico **sem nome** (data/fuso/estágio; nome só via `get_profile` quando relevante) e resultados das 15 ferramentas read-only (perfil, treino/plano, saúde/check-in, sono, provas, progresso etc. conforme a pergunta) | GPS/lat-lon, serial FIT/`deviceName`/`rawFilePath`, foto/path, peso/altura como base de cálculo, lixeira, snapshots internos; chave DeepSeek fica só no servidor; retenção no provedor **desconhecida** (DP-18) |
+| Proxy do Coach → DeepSeek (modo nuvem do Coach Livre — ADR 0099; rota `/api/v1/coach/livre/chat` entregue localmente no proxy, deploy/smoke pendentes do CP-08) | Usuário ativou/consentiu a nuvem (DP-16, versionado) e a chamada parte do modo nuvem (após o flip nomeado pós-CP-08 + aceite; default LOCAL até lá) | conversa (`YOU`/`COACH`), pergunta atual, snapshot dinâmico **sem nome** (data/fuso/estágio; nome só via `get_profile` quando relevante) e resultados das 15 ferramentas read-only (perfil, treino/plano, saúde/check-in, sono, provas, progresso etc. conforme a pergunta) | GPS/lat-lon, serial FIT/`deviceName`/`rawFilePath`, foto/path, peso/altura como base de cálculo, lixeira, snapshots internos; chave DeepSeek fica só no servidor; retenção no provedor **desconhecida** (DP-18) |
 | Coach Livre — modo local (ADR 0097, entregue) | Sempre no aparelho quando escolhido ou em fallback | nada — nenhuma chamada de rede no modo local do Coach | todos os dados locais ficam no aparelho |
 | Open-Meteo | Usuário ligou o clima e escolheu a cidade | centroide aproximado da cidade (2 casas decimais) | treino, saúde, nome, GPS exato |
 | Hugging Face | Usuário baixou um modelo | requisição do arquivo do modelo | qualquer dado de treino/saúde |
@@ -71,27 +71,30 @@ Gemma 4 E2B respondeu a uma pergunta livre no aparelho em 10,1 s, com o selo
   modelo remove só aquele arquivo; “apagar tudo” remove os dois modelos e o
   histórico (incluindo `CHAT`/`traceJson`).
   O Health Connect externo não é alterado pelo “apagar tudo”.
-- **Motor do Coach (ADR 0099, a implementar em CP-05):** o usuário poderá escolher entre
-  `Automático` (DeepSeek quando disponível) e `Preferir no aparelho`/LOCAL; o default é
-  **LOCAL** até o flip nomeado posterior ao CP-08 + aceite. O modo LOCAL não envia nada e
-  o local volta a ser opção/fallback. O modo nuvem exige opt-in explícito e versionado na
-  primeira utilização (DP-16), que declara o envio à DeepSeek via proxy, a retenção
-  **desconhecida** no provedor (DP-18), a disponibilidade do modo local sem envio e que a
-  conversa local fica até o usuário apagar; recusar mantém LOCAL e revogar bloqueia novas
-  chamadas e volta a LOCAL. A premissa atual é uso pessoal/single-tenant (DP-17): qualquer
-  publicação/distribuição reabre esta decisão com revisão legal, PRIVACY/Data Safety e
-  autenticação real que não dependa do `COACH_PROXY_TOKEN` compartilhado do APK (segredo
-  de portador extraível; rotação em DP-19).
+- **Motor do Coach (ADR 0099, entregue no CP-05b):** na tela Dados e serviços → Coach,
+  o usuário escolhe entre `Automático (DeepSeek quando disponível)` e `Preferir no
+  aparelho`/LOCAL; o default é **LOCAL** até o flip nomeado posterior ao CP-08 + aceite.
+  O modo LOCAL não envia nada e o local volta a ser opção/fallback. O modo nuvem exige opt-in
+  explícito e versionado na primeira utilização (DP-16; `SharedPreferencesCoachLivreCloudConsentStore`,
+  aviso v1), que declara o envio à DeepSeek via proxy, a retenção **desconhecida** no provedor
+  (DP-18), a disponibilidade do modo local sem envio e que a conversa local fica até o usuário
+  apagar; recusar mantém LOCAL e os cards determinísticos; revogar nas mesmas configurações
+  desliga o consentimento, volta a LOCAL e bloqueia novas chamadas à nuvem. A premissa atual é
+  uso pessoal/single-tenant (DP-17): qualquer publicação/distribuição reabre esta decisão com
+  revisão legal, PRIVACY/Data Safety e autenticação real que não dependa do
+  `COACH_PROXY_TOKEN` compartilhado do APK (segredo de portador extraível; rotação em DP-19).
 
 ## 4. Data Safety (Play) — pontos a confirmar no formulário
 
 - **Coleta:** no **Coach Livre — modo local (entregue)**, dados de saúde/fitness e
   atividade são processados **somente no aparelho** para a conversa local; nada é
   coletado/compartilhado com o desenvolvedor ou terceiros para IA. No **modo nuvem
-  (ADR 0099; a implementar, opt-in DP-16)**, conversa, pergunta, snapshot sem nome e
-  resultados das ferramentas read-only saem do aparelho para a DeepSeek via proxy
-  existente; a retenção no provedor é **desconhecida/não verificável** (DP-18); o
-  consentimento v4 legado não retorna; não é usado para ads.
+  (ADR 0099; rota/engine/preferência/DP-16 entregues localmente, default LOCAL até o flip
+  nomeado pós-CP-08 + aceite; deploy/smoke/eval pendentes do CP-08)**, conversa, pergunta,
+  snapshot sem nome e resultados das ferramentas read-only saem do aparelho para a DeepSeek
+  via proxy existente somente após o opt-in DP-16; a retenção no provedor é
+  **desconhecida/não verificável** (DP-18); o consentimento v4 legado não retorna; não é
+  usado para ads.
 - **Compartilhamento:** no modo local o Coach Livre não compartilha dados de saúde; no
   modo nuvem o provedor é a DeepSeek, atrás do proxy stateless (chave só no servidor),
   com a waiver single-tenant do usuário 0 (DP-17) — não é política geral nem cobre

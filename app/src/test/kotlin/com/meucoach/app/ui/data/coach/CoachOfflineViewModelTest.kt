@@ -4,6 +4,9 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.meucoach.app.coach.CoachDeviceBudget
 import com.meucoach.app.coach.CoachDeviceBudgetSource
+import com.meucoach.app.coach.CoachLivreCloudConfig
+import com.meucoach.app.coach.CoachLivreCloudConsent
+import com.meucoach.app.coach.CoachLivreRoutingPreference
 import com.meucoach.app.coach.CoachLocalRuntime
 import com.meucoach.app.coach.CoachLocalSettings
 import com.meucoach.app.coach.CoachModel
@@ -11,6 +14,8 @@ import com.meucoach.app.coach.CoachModelCatalog
 import com.meucoach.app.coach.CoachModelInfo
 import com.meucoach.app.coach.CoachModelState
 import com.meucoach.app.coach.CoachModelStore
+import com.meucoach.app.coach.SharedPreferencesCoachLivreCloudConsentStore
+import com.meucoach.app.coach.SharedPreferencesCoachLivreRoutingStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,27 +36,49 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class CoachOfflineViewModelTest {
+    private lateinit var context: Context
     private val dispatcher = UnconfinedTestDispatcher()
     private lateinit var store: FakeStore
     private lateinit var settings: CoachLocalSettings
     private lateinit var runtime: FakeRuntime
     private lateinit var budget: FakeBudget
+    private lateinit var routingStore: SharedPreferencesCoachLivreRoutingStore
+    private lateinit var consentStore: SharedPreferencesCoachLivreCloudConsentStore
     private lateinit var viewModel: CoachOfflineViewModel
 
     @Before
     fun setUp() {
         Dispatchers.setMain(dispatcher)
-        val context = ApplicationProvider.getApplicationContext<Context>()
+        context = ApplicationProvider.getApplicationContext<Context>()
         settings = CoachLocalSettings(context).apply { reset() }
+        clearCoachPrefs()
         store = FakeStore()
         runtime = FakeRuntime()
         budget = FakeBudget(supported = true)
-        viewModel = CoachOfflineViewModel(
-            modelStore = store,
-            deviceProbe = budget,
-            settings = settings,
-            localRuntime = runtime,
-        )
+        routingStore = SharedPreferencesCoachLivreRoutingStore(context)
+        consentStore = SharedPreferencesCoachLivreCloudConsentStore(context)
+        viewModel = createViewModel(proxyConfigured = true)
+    }
+
+    private fun createViewModel(proxyConfigured: Boolean): CoachOfflineViewModel = CoachOfflineViewModel(
+        modelStore = store,
+        deviceProbe = budget,
+        settings = settings,
+        localRuntime = runtime,
+        routingStore = routingStore,
+        cloudConsentStore = consentStore,
+        cloudConfig = CoachLivreCloudConfig(proxyConfigured = proxyConfigured),
+    )
+
+    private fun clearCoachPrefs() {
+        context.getSharedPreferences(SharedPreferencesCoachLivreRoutingStore.PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .clear()
+            .commit()
+        context.getSharedPreferences(SharedPreferencesCoachLivreCloudConsentStore.PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .clear()
+            .commit()
     }
 
     @After
@@ -131,6 +158,118 @@ class CoachOfflineViewModelTest {
         assertThat(viewModel.uiState.value.canDownload).isFalse()
         viewModel.requestDownload()
         assertThat(store.downloads).isZero()
+    }
+
+    @Test
+    fun `default routing is prefer device with cloud off and no consent writes`() {
+        val state = viewModel.uiState.value
+
+        assertThat(state.preference).isEqualTo(CoachLivreRoutingPreference.LOCAL)
+        assertThat(state.cloudActivated).isFalse()
+        assertThat(state.cloudConfigured).isTrue()
+        assertThat(state.showCloudConsent).isFalse()
+        assertThat(routingStore.current()).isEqualTo(CoachLivreRoutingPreference.LOCAL)
+        assertThat(consentStore.isActivated()).isFalse()
+    }
+
+    @Test
+    fun `selecting AUTO without consent opens dialog and persists neither AUTO nor activation`() {
+        viewModel.selectRouting(CoachLivreRoutingPreference.AUTO)
+
+        val state = viewModel.uiState.value
+        assertThat(state.showCloudConsent).isTrue()
+        assertThat(state.preference).isEqualTo(CoachLivreRoutingPreference.LOCAL)
+        assertThat(state.cloudActivated).isFalse()
+        assertThat(routingStore.current()).isEqualTo(CoachLivreRoutingPreference.LOCAL)
+        assertThat(consentStore.isActivated()).isFalse()
+    }
+
+    @Test
+    fun `accepting cloud consent writes current version before AUTO`() {
+        viewModel.selectRouting(CoachLivreRoutingPreference.AUTO)
+        viewModel.acceptCloudConsent()
+
+        val state = viewModel.uiState.value
+        assertThat(state.showCloudConsent).isFalse()
+        assertThat(state.preference).isEqualTo(CoachLivreRoutingPreference.AUTO)
+        assertThat(state.cloudActivated).isTrue()
+        assertThat(consentStore.isActivated()).isTrue()
+        assertThat(consentStore.activated.value).isTrue()
+        assertThat(routingStore.current()).isEqualTo(CoachLivreRoutingPreference.AUTO)
+        assertThat(
+            context.getSharedPreferences(SharedPreferencesCoachLivreCloudConsentStore.PREFS_NAME, Context.MODE_PRIVATE)
+                .getInt(SharedPreferencesCoachLivreCloudConsentStore.KEY_ACCEPTED_TEXT_VERSION, -1),
+        ).isEqualTo(CoachLivreCloudConsent.CURRENT_VERSION)
+    }
+
+    @Test
+    fun `declining cloud consent keeps local preference and activation untouched`() {
+        viewModel.selectRouting(CoachLivreRoutingPreference.AUTO)
+        viewModel.declineCloudConsent()
+
+        val state = viewModel.uiState.value
+        assertThat(state.showCloudConsent).isFalse()
+        assertThat(state.preference).isEqualTo(CoachLivreRoutingPreference.LOCAL)
+        assertThat(state.cloudActivated).isFalse()
+        assertThat(routingStore.current()).isEqualTo(CoachLivreRoutingPreference.LOCAL)
+        assertThat(consentStore.isActivated()).isFalse()
+    }
+
+    @Test
+    fun `existing consent allows selecting AUTO without dialog`() {
+        consentStore.accept()
+
+        viewModel.selectRouting(CoachLivreRoutingPreference.AUTO)
+
+        val state = viewModel.uiState.value
+        assertThat(state.showCloudConsent).isFalse()
+        assertThat(state.preference).isEqualTo(CoachLivreRoutingPreference.AUTO)
+        assertThat(state.cloudActivated).isTrue()
+        assertThat(routingStore.current()).isEqualTo(CoachLivreRoutingPreference.AUTO)
+    }
+
+    @Test
+    fun `revoking cloud consent returns to local and disables activation`() {
+        viewModel.selectRouting(CoachLivreRoutingPreference.AUTO)
+        viewModel.acceptCloudConsent()
+
+        viewModel.revokeCloudConsent()
+
+        val state = viewModel.uiState.value
+        assertThat(state.cloudActivated).isFalse()
+        assertThat(state.preference).isEqualTo(CoachLivreRoutingPreference.LOCAL)
+        assertThat(consentStore.isActivated()).isFalse()
+        assertThat(routingStore.current()).isEqualTo(CoachLivreRoutingPreference.LOCAL)
+        assertThat(state.message).contains("revogado")
+    }
+
+    @Test
+    fun `selecting local keeps consent but stores local and sends nothing`() {
+        viewModel.selectRouting(CoachLivreRoutingPreference.AUTO)
+        viewModel.acceptCloudConsent()
+
+        viewModel.selectRouting(CoachLivreRoutingPreference.LOCAL)
+
+        val state = viewModel.uiState.value
+        assertThat(state.preference).isEqualTo(CoachLivreRoutingPreference.LOCAL)
+        assertThat(routingStore.current()).isEqualTo(CoachLivreRoutingPreference.LOCAL)
+        assertThat(state.cloudActivated).isTrue()
+    }
+
+    @Test
+    fun `AUTO without configured proxy explains honest state and never asks consent`() {
+        val vm = createViewModel(proxyConfigured = false)
+
+        vm.selectRouting(CoachLivreRoutingPreference.AUTO)
+
+        val state = vm.uiState.value
+        assertThat(state.cloudConfigured).isFalse()
+        assertThat(state.showCloudConsent).isFalse()
+        assertThat(state.preference).isEqualTo(CoachLivreRoutingPreference.LOCAL)
+        assertThat(state.cloudActivated).isFalse()
+        assertThat(state.message).contains("não está configurada")
+        assertThat(routingStore.current()).isEqualTo(CoachLivreRoutingPreference.LOCAL)
+        assertThat(consentStore.isActivated()).isFalse()
     }
 
     private fun installedInfo() = CoachModelInfo(

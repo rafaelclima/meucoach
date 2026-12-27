@@ -90,10 +90,34 @@ interrompe fallback; `Done` intacto com proveniência real; logs estruturais sem
 2.414→2.449), focado (`--rerun-tasks`) 1m16s, `:app:detekt`/`spotlessCheck`/`:app:assembleDebug`
 verdes, `check` 2m51s (226 tarefas), `check_docs` OK; sem proxy/contrato/domínio/schema/motor/UI/
 `SPORTS_SCIENCE`/`install.sh`/dependência, sem chamada de nuvem e goldens 207 inalterados; nada
-commitado. **Próxima fatia:** CP-05b (UI da preferência em Dados/serviços “Motor do Coach”,
-consentimento/ativação versionado DP-16 plugado em `CoachLivreCloudActivation`, texto honesto de
-envio de dados, badge “Na nuvem · DeepSeek”/modelo externo independente do catálogo local, goldens
-só com revisão visual registrada, dark/light, 200%, TalkBack).
+commitado. **CP-05b (UI “Motor do Coach”, consentimento/ativação DP-16 versionado e badge nuvem)
+concluído localmente em 26/12/2026:** `CoachLivreCloudConsent`/`CoachLivreCloudConsentStore`/
+`SharedPreferencesCoachLivreCloudConsentStore` (`meucoach_coach_livre_cloud_consent`,
+`consentVersion`/`acceptedConsentVersion`/`activated` v1, texto completo com envio à DeepSeek via
+proxy/retenção desconhecida/modo local sem envio/conversa até apagar/recusa mantém
+LOCAL/revogação bloqueia/aviso separado do v4 e da licença local; default desligado; ausência,
+versão divergente, texto divergente ou tipo corrompido → desligado; `toString` sem dados; sem Room),
+`CoachLivreCloudConsentActivation` plugado em `CoachModule` no lugar de `Disabled` e
+`CoachLivreCloudConfig` (só booleano proxy configurado); `CoachOfflineViewModel`/`CoachOfflineScreen`
+com estado reativo/ações (`selectRouting`/`acceptCloudConsent`/`declineCloudConsent`/`revokeCloudConsent`):
+default persistido LOCAL, AUTO sem aceite só abre diálogo sem gravar, aceitar grava versão atual +
+AUTO, recusar mantém, revogar volta a LOCAL/bloqueia, sem proxy explica estado honesto, fallback/
+erro tipado/determinísticos explicados, 48 dp/200%/dark-light/TalkBack; `CoachProvenanceBadge` ganha
+`CoachExternalModelLabels` (`deepseek-flash`→“Na nuvem · DeepSeek”, `deepseek-v4-pro`→“Na nuvem ·
+DeepSeek V4 Pro”, desconhecido/sem modelo → “Na nuvem”) independente de `CoachModelCatalog`; copy
+do Coach neutra (`Conversa livre`, `PREPARING`, `EMPTY_HINT`, ajuda dois modos) e entradas de
+Dados/Perfil sem prometer só aparelho; `COACH_LOCAL_ROUTING`/`localRoutingBuildEnabled` intocados
+(ajuste mínimo de copy do ramo false registrado); +34 `@Test` canônicos (**4.827**, `app`
+2.449→2.483; `core:domain` 1.736, `core:data` 387, `core:model` 75, `core:coach-contract` 30,
+proxy 116 inalterados); goldens 207→208 (9 regravados após revisão visual + novo
+`coach-offline-cloud-200-dark`; demais bytes-idênticos); `verifyRoborazziDebug --tests
+"*ScreenshotTest"` 1m28s, `check` final 2m17s e 1m53s (226 tarefas; rodada anterior falhou só em flake
+alheio `MetricsImportViewModelTest`, provado isolado em 11s), `spotlessCheck` 6s,
+`:app:assembleDebug` 21s, `:app:detekt` e `check_docs` verdes; sem proxy/contrato/domínio/schema/
+motor/`SPORTS_SCIENCE`/`install.sh`/dependência/debug, sem chamada de nuvem; nada commitado.
+**Próxima fatia:** CP-06a (contexto/cache no caminho pago: calibrar `CloudContextPlanner` contra
+`usage` real do spike, prefixo estável com snapshot só no fim, prova de cache por
+`prompt_cache_hit_tokens` medido, sem schema novo).
 **Data:** 2026-12-26
 **Escopo:** `core:coach-contract`, `core:domain/coach/chat`, `core:data/coach` (integração),
 `app/coach`, `app/ui/coach`, `app/ui/data`, `app/di`, `infra/coach-proxy`, testes/goldens e docs.
@@ -310,7 +334,7 @@ registra a divergência no `PROGRESS.md`.
 
 | ID | Decisão proposta |
 |---|---|
-| **DP-16 — Ativação/consentimento de nuvem** | Nenhuma chamada sai do aparelho no modo nuvem antes de **opt-in explícito, versionado e in-app** na primeira utilização da nuvem (após o flip/default AUTO ou escolha manual). A copy declara: o que sai (conversa/pergunta/resposta, snapshot sem nome, resultados das ferramentas read-only: treino, saúde/check-in, sono, plano, provas, progresso etc.), que o destino é a DeepSeek via proxy, que a retenção no provedor é desconhecida, que o modo local não envia nada e que a conversa local fica até o usuário apagar. Recusar/ignorar mantém **LOCAL** e cards determinísticos; revogar nas configurações volta a LOCAL e bloqueia novas chamadas de nuvem. É independente da licença/ativação do modelo local e **não** é o consentimento v4 legado (que não retorna ao caminho). Persistido em store local sem schema novo; texto/versão ficam em CP-05b/CP-09 com revisão/a11y. CP-01 (spike) é debug-only opt-in com token do próprio usuário 0, fora do fluxo de produção, não substitui este consentimento. |
+| **DP-16 — Ativação/consentimento de nuvem** | Nenhuma chamada sai do aparelho no modo nuvem antes de **opt-in explícito, versionado e in-app** na primeira utilização da nuvem (após o flip/default AUTO ou escolha manual). A copy declara: o que sai (conversa/pergunta/resposta, snapshot sem nome, resultados das ferramentas read-only: treino, saúde/check-in, sono, plano, provas, progresso etc.), que o destino é a DeepSeek via proxy, que a retenção no provedor é desconhecida, que o modo local não envia nada e que a conversa local fica até o usuário apagar. Recusar/ignorar mantém **LOCAL** e cards determinísticos; revogar nas configurações volta a LOCAL e bloqueia novas chamadas de nuvem. É independente da licença/ativação do modelo local e **não** é o consentimento v4 legado (que não retorna ao caminho). Persistido em store local sem schema novo; texto/versão ficam em CP-05b/CP-09 com revisão/a11y. CP-01 (spike) é debug-only opt-in com token do próprio usuário 0, fora do fluxo de produção, não substitui este consentimento. Implementado no CP-05b: `CoachLivreCloudConsent`/`SharedPreferencesCoachLivreCloudConsentStore` (`meucoach_coach_livre_cloud_consent`, versão do store/texto v1, default desligado) + `CoachLivreCloudConsentActivation` no `CoachModule` + UI “Motor do Coach” em Dados e serviços (default LOCAL). |
 | **DP-17 — Escopo da waiver** | A premissa declarada pelo usuário 0 em 26/12/2026 cobre **uso pessoal/single-tenant** deste build no aparelho/token dele: dados de treino/saúde/conversa podem ir à DeepSeek pelo proxy. **Não** é política geral de privacidade nem cobre distribuição a terceiros, loja/Play Data Safety ou outros usuários. Antes de qualquer distribuição, a decisão é reaberta com revisão legal/PRIVACY/Data Safety, consentimento próprio, e autenticação real que não dependa do token compartilhado do APK. O contrato read-only/denylist do gateway continua como escopo de engenharia (e não como promessa de privacidade do modo nuvem). |
 | **DP-18 — Retenção no provedor** | Registrada como **desconhecida / não verificável** nas páginas oficiais consultadas em 26/12/2026: não afirmar retenção zero nem TTL no provedor. O proxy é stateless (não guarda conversa/payload); a cópia local em Room fica até o usuário apagar; export/delete/reset removem apenas a cópia local. A cópia eventualmente retida/processada pela DeepSeek está fora do controle do app. Isso fica declarado no consentimento (DP-16) e em `PRIVACY.md` no CP-00b; qualquer publicação passa por revisão legal. |
 | **DP-19 — Modelo de ameaça e rotação do token** | `COACH_PROXY_TOKEN` é um **segredo compartilhado de portador** embutido em `BuildConfig` do APK e extraível por quem descompilar — risco aceito apenas no uso single-tenant pessoal. Mitigações: `DEEPSEEK_API_KEY` só no servidor (rotação exclusivamente server-side); `COACH_PROXY_TOKEN` mínimo 32 chars e comparação em tempo constante; token nunca logado; limites de corpo/contexto/rodadas/rate e teto de custo por resposta (DP-20) + budget/alertas (e bloqueio opcional escopado); TLS pelo Dokploy; proxy stateless com rotas mínimas; rota desligável no servidor. Rotação = trocar env no Dokploy + rebuild/reinstalar o app com o token novo (ou vazio = sem nuvem); autorização inválida → 401 tipado → fallback local/erro. Distribuição pública exigirá autenticação por usuário/backend (fora de escopo). |

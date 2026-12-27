@@ -8,6 +8,9 @@ import com.meucoach.app.coach.CoachDeviceBudgetSource
 import com.meucoach.app.coach.CoachDeviceProbe
 import com.meucoach.app.coach.CoachDownloadScheduler
 import com.meucoach.app.coach.CoachLivreCloudActivation
+import com.meucoach.app.coach.CoachLivreCloudConfig
+import com.meucoach.app.coach.CoachLivreCloudConsentActivation
+import com.meucoach.app.coach.CoachLivreCloudConsentStore
 import com.meucoach.app.coach.CoachLivreLocalAvailabilityProbe
 import com.meucoach.app.coach.CoachLivreRoutingStore
 import com.meucoach.app.coach.CoachLocalRuntime
@@ -18,6 +21,7 @@ import com.meucoach.app.coach.CoachModelState
 import com.meucoach.app.coach.CoachModelStore
 import com.meucoach.app.coach.FileCoachModelStore
 import com.meucoach.app.coach.RoutingCoachLivreEngine
+import com.meucoach.app.coach.SharedPreferencesCoachLivreCloudConsentStore
 import com.meucoach.app.coach.SharedPreferencesCoachLivreRoutingStore
 import com.meucoach.app.coach.WorkManagerCoachDownloadScheduler
 import com.meucoach.app.coach.cloud.DeepSeekCoachLivreEngine
@@ -160,10 +164,22 @@ object CoachModule {
         localSettings: CoachLocalSettings,
     ): CoachLivreLocalAvailabilityProbe = CoachModelLocalAvailabilityProbe(modelStore, localSettings)
 
-    /** DP-16 activation seam; CP-05b plugs the versioned in-app consent store. */
     @Provides
     @Singleton
-    fun provideCoachLivreCloudActivation(): CoachLivreCloudActivation = CoachLivreCloudActivation.Disabled
+    fun provideCoachLivreCloudConsentStore(@ApplicationContext context: Context): CoachLivreCloudConsentStore =
+        SharedPreferencesCoachLivreCloudConsentStore(context)
+
+    /** DP-16 activation seam backed by the versioned in-app consent store. */
+    @Provides
+    @Singleton
+    fun provideCoachLivreCloudActivation(consentStore: CoachLivreCloudConsentStore): CoachLivreCloudActivation =
+        CoachLivreCloudConsentActivation(consentStore)
+
+    @Provides
+    @Singleton
+    fun provideCoachLivreCloudConfig(): CoachLivreCloudConfig = CoachLivreCloudConfig(
+        proxyConfigured = BuildConfig.COACH_PROXY_URL.isNotBlank() && BuildConfig.COACH_PROXY_TOKEN.isNotBlank(),
+    )
 
     @Provides
     @Singleton

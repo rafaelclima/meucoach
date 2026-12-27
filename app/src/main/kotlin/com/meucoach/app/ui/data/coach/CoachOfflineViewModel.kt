@@ -5,6 +5,10 @@ import androidx.lifecycle.viewModelScope
 import com.meucoach.app.BuildConfig
 import com.meucoach.app.coach.CoachDeviceBudget
 import com.meucoach.app.coach.CoachDeviceBudgetSource
+import com.meucoach.app.coach.CoachLivreCloudConfig
+import com.meucoach.app.coach.CoachLivreCloudConsentStore
+import com.meucoach.app.coach.CoachLivreRoutingPreference
+import com.meucoach.app.coach.CoachLivreRoutingStore
 import com.meucoach.app.coach.CoachLocalRuntime
 import com.meucoach.app.coach.CoachLocalSettings
 import com.meucoach.app.coach.CoachModel
@@ -31,6 +35,14 @@ data class CoachOfflineUiState(
     val localRoutingBuildEnabled: Boolean = true,
     val licenseAccepted: Boolean = false,
     val showLicense: Boolean = false,
+    /** Persisted Coach Livre routing preference (default LOCAL until the named flip). */
+    val preference: CoachLivreRoutingPreference = CoachLivreRoutingPreference.LOCAL,
+    /** DP-16 versioned cloud consent is currently accepted. */
+    val cloudActivated: Boolean = false,
+    /** This build has a Coach proxy configured; never exposes URL/token values. */
+    val cloudConfigured: Boolean = false,
+    /** First cloud use / updated consent text: dialog is waiting for explicit answer. */
+    val showCloudConsent: Boolean = false,
     val message: String? = null,
     val error: String? = null,
 ) {
@@ -42,6 +54,10 @@ data class CoachOfflineUiState(
 
     val installed: CoachModelState.Installed?
         get() = modelState as? CoachModelState.Installed
+
+    /** Selected local model is installed and the local switch is on (router fallback rule). */
+    val localModelReady: Boolean
+        get() = enabled && (model.id in installedModelIds || modelState is CoachModelState.Installed)
 
     val canChangeModel: Boolean
         get() = modelState !is CoachModelState.Downloading && modelState !is CoachModelState.Verifying
@@ -63,13 +79,31 @@ class CoachOfflineViewModel @Inject constructor(
     private val deviceProbe: CoachDeviceBudgetSource,
     private val settings: CoachLocalSettings,
     private val localRuntime: CoachLocalRuntime,
+    private val routingStore: CoachLivreRoutingStore,
+    private val cloudConsentStore: CoachLivreCloudConsentStore,
+    private val cloudConfig: CoachLivreCloudConfig,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(
-        CoachOfflineUiState(localRoutingBuildEnabled = BuildConfig.COACH_LOCAL_ROUTING),
+        CoachOfflineUiState(
+            localRoutingBuildEnabled = BuildConfig.COACH_LOCAL_ROUTING,
+            preference = currentPreference(),
+            cloudActivated = cloudActivatedNow(),
+            cloudConfigured = cloudConfig.proxyConfigured,
+        ),
     )
     val uiState: StateFlow<CoachOfflineUiState> = _uiState.asStateFlow()
 
     init {
+        viewModelScope.launch {
+            routingStore.preference.collect { preference ->
+                _uiState.update { it.copy(preference = preference) }
+            }
+        }
+        viewModelScope.launch {
+            cloudConsentStore.activated.collect { activated ->
+                _uiState.update { it.copy(cloudActivated = activated) }
+            }
+        }
         viewModelScope.launch {
             val budget = deviceProbe.evaluate()
             val selected = modelStore.selectedModel()
@@ -112,9 +146,103 @@ class CoachOfflineViewModel @Inject constructor(
                     installedModelIds = installedIds,
                     enabled = settings.isEnabled(),
                     licenseAccepted = settings.isLicenseAccepted(selected),
+                    preference = currentPreference(),
+                    cloudActivated = cloudActivatedNow(),
+                    cloudConfigured = cloudConfig.proxyConfigured,
                 )
             }
             modelStore.refresh()
+        }
+    }
+
+    /**
+     * Persists LOCAL immediately. AUTO requires explicit DP-16 acceptance
+     * first: without it the dialog opens and neither AUTO nor activation is
+     * stored (declining leaves both untouched).
+     */
+    fun selectRouting(preference: CoachLivreRoutingPreference) {
+        when (preference) {
+            CoachLivreRoutingPreference.LOCAL -> {
+                runCatching { routingStore.set(CoachLivreRoutingPreference.LOCAL) }
+                _uiState.update {
+                    it.copy(
+                        preference = CoachLivreRoutingPreference.LOCAL,
+                        showCloudConsent = false,
+                        message = "Preferir no aparelho: o Coach responde no aparelho, sem enviar seus dados.",
+                        error = null,
+                    )
+                }
+            }
+
+            CoachLivreRoutingPreference.AUTO -> selectAuto()
+        }
+    }
+
+    private fun selectAuto() {
+        if (!cloudConfig.proxyConfigured) {
+            _uiState.update {
+                it.copy(
+                    message = "A nuvem não está configurada neste build. O Coach responde no aparelho.",
+                    error = null,
+                )
+            }
+            return
+        }
+        if (cloudActivatedNow()) {
+            runCatching { routingStore.set(CoachLivreRoutingPreference.AUTO) }
+            _uiState.update {
+                it.copy(
+                    preference = CoachLivreRoutingPreference.AUTO,
+                    cloudActivated = true,
+                    showCloudConsent = false,
+                    message = "Automático: o Coach pode usar a DeepSeek quando disponível.",
+                    error = null,
+                )
+            }
+            return
+        }
+        // Never persist AUTO or activation before the explicit DP-16 answer.
+        _uiState.update { it.copy(showCloudConsent = true, message = null, error = null) }
+    }
+
+    fun acceptCloudConsent() {
+        if (!_uiState.value.showCloudConsent || !cloudConfig.proxyConfigured) return
+        runCatching {
+            cloudConsentStore.accept()
+            routingStore.set(CoachLivreRoutingPreference.AUTO)
+        }.onFailure {
+            _uiState.update { it.copy(showCloudConsent = false, error = "Não foi possível salvar o aceite.") }
+            return
+        }
+        _uiState.update {
+            it.copy(
+                showCloudConsent = false,
+                cloudActivated = true,
+                preference = CoachLivreRoutingPreference.AUTO,
+                message = "Nuvem ativada. O Coach pode usar a DeepSeek no modo Automático.",
+                error = null,
+            )
+        }
+    }
+
+    fun declineCloudConsent() {
+        // Preference and activation stay exactly as they were (default LOCAL).
+        _uiState.update { it.copy(showCloudConsent = false) }
+    }
+
+    fun revokeCloudConsent() {
+        runCatching {
+            cloudConsentStore.revoke()
+            routingStore.set(CoachLivreRoutingPreference.LOCAL)
+        }
+        _uiState.update {
+            it.copy(
+                cloudActivated = false,
+                preference = CoachLivreRoutingPreference.LOCAL,
+                showCloudConsent = false,
+                message = "Consentimento revogado. O Coach voltou para Preferir no aparelho e não usa mais a nuvem.",
+                error = null,
+            )
         }
     }
 
@@ -176,9 +304,9 @@ class CoachOfflineViewModel @Inject constructor(
             it.copy(
                 enabled = enabled,
                 message = if (enabled) {
-                    "Coach offline ligado. O Coach pode responder no aparelho."
+                    "Coach offline ligado. O modelo local pode responder no aparelho."
                 } else {
-                    "Coach offline desligado. O Coach volta a usar a nuvem."
+                    "Coach offline desligado. O modelo local não será usado nem como fallback."
                 },
             )
         }
@@ -206,6 +334,12 @@ class CoachOfflineViewModel @Inject constructor(
     fun consumeMessage() {
         _uiState.update { it.copy(message = null, error = null) }
     }
+
+    private fun currentPreference(): CoachLivreRoutingPreference = runCatching { routingStore.current() }
+        .getOrElse { CoachLivreRoutingPreference.LOCAL }
+
+    private fun cloudActivatedNow(): Boolean = runCatching { cloudConsentStore.isActivated() }
+        .getOrElse { false }
 
     private suspend fun installedModelIds(): Set<String> = CoachModelCatalog.all
         .mapNotNull { model -> modelStore.installed(model)?.id }

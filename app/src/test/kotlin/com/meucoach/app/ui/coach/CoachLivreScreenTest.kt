@@ -671,6 +671,24 @@ class CoachLivreScreenTest {
     }
 
     @Test
+    fun `cabecalho e preparando sao neutros e ajuda explica os dois modos`() {
+        setLivreContent(CoachLivreUiState())
+
+        compose.onNodeWithText("Conversa livre").assertExists()
+        compose.onNodeWithText("Coach no aparelho").assertDoesNotExist()
+        assertThat(CoachLivreLabels.PREPARING).doesNotContain("aparelho")
+        assertThat(CoachLivreLabels.EMPTY_HINT).doesNotContain("só neste aparelho")
+
+        compose.onNodeWithTag("coach-chat-info").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("coach-livre-how-it-works-sheet").assertExists()
+        compose.onNodeWithText("No modo Preferir no aparelho, nada sai do aparelho.", substring = true)
+            .assertExists()
+        compose.onNodeWithText("retenção no provedor", substring = true).assertExists()
+        compose.onNodeWithText("O Coach roda neste aparelho", substring = true).assertDoesNotExist()
+    }
+
+    @Test
     fun `matcher e copies do anexo seguem o contrato visual`() {
         assertThat(CoachLivreAttachmentCopy.loadingTitle(CoachLivreAttachmentKind.LAST_RUN))
             .isEqualTo("Lendo sua última corrida…")

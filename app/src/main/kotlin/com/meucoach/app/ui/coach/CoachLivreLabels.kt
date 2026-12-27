@@ -21,8 +21,8 @@ internal object CoachLivreLabels {
     /** Friendly name of one read-only tool consulted while answering. */
     fun toolLabel(tool: String): String = TOOL_LABELS[tool] ?: DEFAULT_TOOL_LABEL
 
-    /** Status line while the local model warms up. */
-    const val PREPARING = "Preparando o Coach no aparelho…"
+    /** Status line while the selected engine prepares the answer. */
+    const val PREPARING = "Preparando o Coach…"
 
     /** Status line while the planner decides what to consult. */
     const val PLANNING = "Consultando seus dados…"
@@ -50,14 +50,14 @@ internal object CoachLivreLabels {
     }
 
     /** Empty-state guidance under the greeting. */
-    const val EMPTY_HINT = "Suas respostas ficam só neste aparelho. " +
+    const val EMPTY_HINT = "A conversa fica guardada neste aparelho até você apagar. " +
         "O Coach pode errar e não substitui um profissional de saúde."
 
     /** Honest pt-BR copy per typed failure; never a technical reason. */
     fun errorCopy(kind: CoachLivreErrorKind): String = when (kind) {
         CoachLivreErrorKind.MODEL_UNAVAILABLE ->
             "O modelo do Coach ainda não está instalado neste aparelho. " +
-                "Baixe em Dados e serviços para conversar aqui."
+                "Baixe em Dados e serviços para conversar no aparelho ou ative o modo nuvem."
 
         CoachLivreErrorKind.BUSY ->
             "Já estou respondendo outra pergunta. Espera só um instante e tenta de novo."

@@ -762,8 +762,9 @@ private fun LivreQuickChip(text: String, testTag: String, onClick: () -> Unit) {
 }
 
 /**
- * Local-only "how it works" sheet of the Coach Livre (flag on): on-device,
- * read-only consultations, no writes, conversation kept until deleted.
+ * How-it-works sheet of the Coach Livre: read-only consultations, no writes,
+ * conversation kept until deleted, and the engine/cloud-send choice from
+ * Dados e serviços (neutral: never claims local-only when cloud is active).
  */
 @Composable
 internal fun CoachLivreHowItWorksSheet(
@@ -779,14 +780,21 @@ internal fun CoachLivreHowItWorksSheet(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "O Coach roda neste aparelho: ele lê seus dados locais (corridas, " +
-                        "plano, check-ins, sono e provas) por consultas somente leitura e " +
-                        "responde em texto livre. Nada sai do aparelho e ele nunca altera seu " +
-                        "plano — ajustes passam pelas telas de confirmação, com desfazer. " +
-                        "A conversa fica guardada aqui até você apagar.",
+                    text = "O Coach lê seus dados locais (corridas, plano, check-ins, sono e " +
+                        "provas) por consultas somente leitura e responde em texto livre. Ele " +
+                        "nunca altera seu plano — ajustes passam pelas telas de confirmação, " +
+                        "com desfazer.",
                 )
                 Text(
-                    text = "O Coach é uma IA local: pode errar e não substitui um profissional de saúde.",
+                    text = "No modo Preferir no aparelho, nada sai do aparelho. No modo " +
+                        "Automático com a nuvem ativada em Dados e serviços, a pergunta, a " +
+                        "conversa, o contexto do dia sem seu nome e os resultados dessas " +
+                        "consultas são enviados à DeepSeek via proxy; a retenção no provedor " +
+                        "é desconhecida.",
+                )
+                Text(
+                    text = "A conversa fica guardada neste aparelho até você apagar. O Coach " +
+                        "é uma IA: pode errar e não substitui um profissional de saúde.",
                 )
             }
         },
