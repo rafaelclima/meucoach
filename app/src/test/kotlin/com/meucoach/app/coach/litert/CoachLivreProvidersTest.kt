@@ -2,12 +2,14 @@ package com.meucoach.app.coach.litert
 
 import android.content.Context
 import com.meucoach.app.application.LowImpactWalkStore
+import com.meucoach.app.coach.CoachLivreRoutingPreference
 import com.meucoach.app.coach.CoachLocalSettings
 import com.meucoach.app.coach.CoachModel
 import com.meucoach.app.coach.CoachModelCatalog
 import com.meucoach.app.coach.CoachModelInfo
 import com.meucoach.app.coach.CoachModelState
 import com.meucoach.app.coach.CoachModelStore
+import com.meucoach.app.coach.RoutingCoachLivreEngine
 import com.meucoach.app.di.CoachModule
 import com.meucoach.app.weather.TreadmillHeatOverrideStore
 import com.meucoach.core.data.health.HealthSyncStore
@@ -147,13 +149,25 @@ class CoachLivreProvidersTest {
     }
 
     @Test
-    fun `livre engine provider delivers the local engine behind the answer engine interface`() {
+    fun `livre engine provider delivers the local-first router behind the answer engine interface`() {
         val backend = UnusedBackend("local-model")
+        val localEngine = CoachModule.provideCoachLivreLocalEngine(backend, UnusedGateway)
+        val routingStore = CoachModule.provideCoachLivreRoutingStore(context)
+        val localAvailability = CoachModule.provideCoachLivreLocalAvailability(modelStore, localSettings)
+        val cloudActivation = CoachModule.provideCoachLivreCloudActivation()
 
-        val engine = CoachModule.provideCoachLivreEngine(backend, UnusedGateway)
+        val engine = CoachModule.provideCoachLivreEngine(
+            localEngine,
+            UnusedGateway,
+            routingStore,
+            localAvailability,
+            cloudActivation,
+        )
 
-        assertThat(engine).isInstanceOf(CoachLivreEngine::class.java)
+        assertThat(engine).isInstanceOf(RoutingCoachLivreEngine::class.java)
         assertThat(engine.modelId).isEqualTo("local-model")
+        assertThat(routingStore.current()).isEqualTo(CoachLivreRoutingPreference.LOCAL)
+        assertThat(cloudActivation.isActivated()).isFalse()
     }
 
     private class UnusedBackend(private val id: String) : CoachLivreBackend {

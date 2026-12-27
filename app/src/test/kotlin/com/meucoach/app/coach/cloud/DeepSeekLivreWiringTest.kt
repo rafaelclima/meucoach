@@ -15,7 +15,13 @@ class DeepSeekLivreWiringTest {
 
     @Test
     fun `deep seek engine and client stay out of the default controller and view model graph`() {
-        val forbidden = setOf("DeepSeekCoachLivreEngine", "DeepSeekLivreClient", "CoachLivreCloudClient")
+        val forbidden = setOf(
+            "DeepSeekCoachLivreEngine",
+            "DeepSeekLivreClient",
+            "CoachLivreCloudClient",
+            "RoutingCoachLivreEngine",
+            "CoachLivreRoutingStore",
+        )
         val vmParams = CoachViewModel::class.java.constructors.flatMap { it.parameterTypes.toList() }
         val controllerParams = CoachLivreChatController::class.java.constructors.flatMap { it.parameterTypes.toList() }
 
@@ -27,7 +33,7 @@ class DeepSeekLivreWiringTest {
     fun `build config exposes only proxy url and token never the deepseek api key`() {
         val fields = BuildConfig::class.java.declaredFields.map { it.name }
 
-        assertThat(fields).contains("COACH_PROXY_URL", "COACH_PROXY_TOKEN")
+        assertThat(fields).contains("COACH_PROXY_URL", "COACH_PROXY_TOKEN", "COACH_LOCAL_ROUTING")
         assertThat(fields).doesNotContain("DEEPSEEK_API_KEY")
     }
 }

@@ -68,11 +68,32 @@ continuam fora do DI/controller/UI (default LOCAL preservado; wiring tests); +12
 `:app:assembleDebug` verdes, `check` final 3m02s verde (duas rodadas anteriores com flaky alheio sob
 carga provado isolado sem afrouxar assert), `check_docs` OK; sem proxy/contrato/domínio/schema/motor/
 `SPORTS_SCIENCE`/`install.sh`/dependência, sem chamada de nuvem e goldens 207 inalterados; nada
-commitado. **Próxima fatia:** CP-05a (roteamento AUTO/LOCAL com default LOCAL até o flip nomeado
-pós-CP-08 + aceite, store de preferência nomeado sem schema Room novo, sonda de disponibilidade
-local sem inferência condenada, divisão explícita do deadline nuvem→local no fallback só antes do
-primeiro delta visível, proveniência real persistida uma vez e disposição de
-`COACH_LOCAL_ROUTING`/`localRoutingBuildEnabled` conforme §4; sem CP-05b/UI).
+commitado. **CP-05a (roteamento AUTO/LOCAL sem UI com default LOCAL) concluído localmente em
+26/12/2026:** `CoachLivreRoutingStore`/`SharedPreferencesCoachLivreRoutingStore` versionado
+(`meucoach_coach_livre_routing`, versão 1 + preferência `local`/`auto`, default LOCAL; ausência,
+valor sem versão, versão divergente, valor desconhecido ou tipo corrompido → LOCAL; sem Room/schema
+novo, sem dado sensível); `CoachLivreLocalAvailability`/`CoachModelLocalAvailabilityProbe`
+(`AVAILABLE`/`MODEL_ABSENT`/`DISABLED`/`UNKNOWN`, lê `CoachLocalSettings` + `CoachModelStore`
+sem sessão/warmUp/inferência/rede, falha de leitura → `UNKNOWN`) e seam `CoachLivreCloudActivation`
+(`Disabled` até CP-05b/DP-16); `RoutingCoachLivreEngine` atrás de `CoachLivreAnswerEngine` (LOCAL
+nunca constrói/chama a nuvem; AUTO só com preferência AUTO persistida + ativação + proxy
+configurado, senão local; fallback nuvem→local só antes do primeiro `TextDelta`/Done e só em
+`MODEL_UNAVAILABLE`/`TIMEOUT`/`INFERENCE`, nunca em `CONTEXT_OVERFLOW`/`BUSY`/`Cancelled`; após
+delta/Done falha vira `Error`/`Cancelled` sem trocar de motor nem emitir parcial de outro; sonda não
+`AVAILABLE` = erro tipado honesto sem inferência local condenada; deadline compartilhado de 60s
+dividido em fatia nuvem nomeada `CLOUD_ATTEMPT_SLICE_MS = TOTAL_DEADLINE_MS/2 = 30_000 ms` e
+restante para o local, testado com relógio fake; cancelamento repassa `cancel()` ao motor ativo e
+interrompe fallback; `Done` intacto com proveniência real; logs estruturais sem payload);
+`CoachModule` fornece o roteador como `CoachLivreAnswerEngine` com engine nuvem lazy;
+`COACH_LOCAL_ROUTING`/`localRoutingBuildEnabled` intocados até CP-09 (só estado de UI de
+`CoachOfflineViewModel`, não governam o novo roteamento); +35 `@Test` canônicos (**4.793**, `app`
+2.414→2.449), focado (`--rerun-tasks`) 1m16s, `:app:detekt`/`spotlessCheck`/`:app:assembleDebug`
+verdes, `check` 2m51s (226 tarefas), `check_docs` OK; sem proxy/contrato/domínio/schema/motor/UI/
+`SPORTS_SCIENCE`/`install.sh`/dependência, sem chamada de nuvem e goldens 207 inalterados; nada
+commitado. **Próxima fatia:** CP-05b (UI da preferência em Dados/serviços “Motor do Coach”,
+consentimento/ativação versionado DP-16 plugado em `CoachLivreCloudActivation`, texto honesto de
+envio de dados, badge “Na nuvem · DeepSeek”/modelo externo independente do catálogo local, goldens
+só com revisão visual registrada, dark/light, 200%, TalkBack).
 **Data:** 2026-12-26
 **Escopo:** `core:coach-contract`, `core:domain/coach/chat`, `core:data/coach` (integração),
 `app/coach`, `app/ui/coach`, `app/ui/data`, `app/di`, `infra/coach-proxy`, testes/goldens e docs.
@@ -357,7 +378,7 @@ Método: supersessão/emenda **por seção**, preservando o histórico (preceden
 | §2.2 (Modelo local como único motor) e D-05/D-13 (soak) | Superseded: local continua no aparelho como opção/fallback, e a nuvem pode ser motor em AUTO após o flip + consentimento. O soak D-05/D-13 em curso foi formalmente cessado (data e contagens na §3); proxy/token não são retirados; `infra/coach-proxy` vira produção. Modo LOCAL continua sem rede. |
 | D-04 (consentimento) | Consentimento v4 de nuvem do legado **não retorna**; ativação local + licença do modelo continuam para o modo local; a nuvem exige o novo consentimento de ativação DP-16. |
 | D-10 (`core:coach-contract`) | O contrato continua puro e compartilhado; o proxy **continua compilando** `core:coach-contract` para a rota nova (tools/prompt/schema canônicos), em vez de deixar de compilar ao sair do app. |
-| D-13 / `COACH_LOCAL_ROUTING` / `localRoutingBuildEnabled` | A flag de build não governa o novo roteamento (hoje só alimenta estado de UI em `CoachOfflineViewModel`); fica intocada até CP-09, quando sua remoção/limpeza só ocorre com inventário e fatia próprios. A preferência AUTO/LOCAL é persistida em store local nomeado no CP-05a, default **LOCAL** até o flip pós-CP-08. |
+| D-13 / `COACH_LOCAL_ROUTING` / `localRoutingBuildEnabled` | A flag de build não governa o novo roteamento (hoje só alimenta estado de UI em `CoachOfflineViewModel`); fica intocada até CP-09, quando sua remoção/limpeza só ocorre com inventário e fatia próprios. A preferência AUTO/LOCAL é persistida em store local nomeado no CP-05a (`SharedPreferencesCoachLivreRoutingStore` versionado, default **LOCAL** até o flip pós-CP-08); o roteador `RoutingCoachLivreEngine` usa preferência + sonda local + ativação DP-16 + presença de proxy, nunca a flag de build (disposição confirmada no CP-05a, UI/goldens intactos). |
 | D-07 (default local) | O default do modelo **local** continua Gemma 4 E2B (condicionado ao gate local); o default do modelo **de nuvem** é `deepseek-flash`, pinado no servidor, independente do catálogo local. |
 | D-01/D-02/D-03/D-06/D-08/D-09/D-11/D-12/D-14/D-15 | Mantidos. D-03 ganha implementação no caminho pago (guardião + buffer, CP-07); D-06 (retenção local até apagar, opt-in) inalterado; D-15 continua; D-11/D-14 inalterados; D-09 (sem allow-list local) mantido com o contrato read-only/denylist. |
 | ADR 0073 (DeepSeek upstream) | DeepSeek é **reativado** como upstream de uma rota nova do Coach Livre (não ressuscita o contrato legado `{kind}`/JSON/validador). Preços/versões atualizados pela tabela oficial de 26/12/2026 (`deepseek-flash` V4.1-Flash-1214; `deepseek-v4-pro` V4-Pro-0813); comentário stale 1017 corrigido no CP-03. |

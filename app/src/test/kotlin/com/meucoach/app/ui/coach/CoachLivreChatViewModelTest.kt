@@ -15,6 +15,11 @@ import com.meucoach.app.coach.CoachGuardsContext
 import com.meucoach.app.coach.CoachGuardsSource
 import com.meucoach.app.coach.CoachLastRunData
 import com.meucoach.app.coach.CoachLastRunSource
+import com.meucoach.app.coach.CoachLivreCloudActivation
+import com.meucoach.app.coach.CoachLivreLocalAvailability
+import com.meucoach.app.coach.CoachLivreLocalAvailabilityProbe
+import com.meucoach.app.coach.CoachLivreRoutingPreference
+import com.meucoach.app.coach.CoachLivreRoutingStore
 import com.meucoach.app.coach.CoachNextContext
 import com.meucoach.app.coach.CoachNextSource
 import com.meucoach.app.coach.CoachPlanContext
@@ -26,6 +31,7 @@ import com.meucoach.app.coach.CoachSources
 import com.meucoach.app.coach.CoachStageSource
 import com.meucoach.app.coach.CoachTodayWorkoutData
 import com.meucoach.app.coach.CoachTodayWorkoutSource
+import com.meucoach.app.coach.RoutingCoachLivreEngine
 import com.meucoach.app.coach.litert.CoachLivreAnswerEngine
 import com.meucoach.app.coach.litert.CoachLivreBackend
 import com.meucoach.app.coach.litert.CoachLivreEngine
@@ -134,6 +140,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.toList
@@ -438,6 +446,147 @@ class CoachLivreChatViewModelTest {
             it.messages.any { message -> message.role == CoachChatRole.ASSISTANT }
         }
         assertThat(state.messages.last().provenance).isEqualTo(provenance)
+    }
+
+    @Test
+    fun `roteador AUTO com nuvem persiste proveniencia proxy e modelo retornado`(): Unit = runBlocking {
+        saveProfile("Marina")
+        val provenance = CoachProvenance(CoachProvenance.TRANSPORT_PROXY, "deepseek-flash-retornado")
+        val cloud = FakeAnswerEngine(
+            modelId = "deepseek-flash",
+            events = listOf(
+                CoachLivreEvent.Preparing,
+                CoachLivreEvent.Generating,
+                CoachLivreEvent.TextDelta("Resposta da nuvem."),
+                CoachLivreEvent.Done(
+                    text = "Resposta da nuvem.",
+                    trace = emptyList(),
+                    factsTruncated = false,
+                    provenance = provenance,
+                ),
+            ),
+        )
+        val local = FakeAnswerEngine(
+            modelId = "local-model",
+            events = listOf(
+                CoachLivreEvent.Done(
+                    text = "Resposta local.",
+                    trace = emptyList(),
+                    factsTruncated = false,
+                    provenance = CoachProvenance(CoachProvenance.TRANSPORT_LOCAL, "local-model"),
+                ),
+            ),
+        )
+        val vm = viewModel(
+            RoutingCoachLivreEngine(
+                localEngine = local,
+                cloudEngineProvider = { cloud },
+                routingStore = FakeRoutingStore(CoachLivreRoutingPreference.AUTO),
+                localAvailability = FakeLocalAvailabilityProbe(CoachLivreLocalAvailability.AVAILABLE),
+                cloudActivation = CoachLivreCloudActivation { true },
+                nowMillis = { 0L },
+            ),
+        )
+
+        vm.sendFreeText("Como estou?")
+        val done = awaitDone(vm)
+
+        assertThat(done.text).isEqualTo("Resposta da nuvem.")
+        val coach = memory.observeTurns().first()
+            .filterIsInstance<ChatTurn.Coach>()
+            .single { it.origin == ChatTurn.Origin.CHAT }
+        assertThat(coach.provenance).isEqualTo(provenance)
+        assertThat(coach.body).isEqualTo("Resposta da nuvem.")
+    }
+
+    @Test
+    fun `roteador AUTO em fallback local persiste proveniencia local sem duplicar YOU`(): Unit = runBlocking {
+        saveProfile("Marina")
+        val localProvenance = CoachProvenance(CoachProvenance.TRANSPORT_LOCAL, "local-model")
+        val local = FakeAnswerEngine(
+            modelId = "local-model",
+            events = listOf(
+                CoachLivreEvent.Preparing,
+                CoachLivreEvent.Generating,
+                CoachLivreEvent.TextDelta("Resposta local."),
+                CoachLivreEvent.Done(
+                    text = "Resposta local.",
+                    trace = emptyList(),
+                    factsTruncated = false,
+                    provenance = localProvenance,
+                ),
+            ),
+        )
+        val cloud = FakeAnswerEngine(
+            modelId = "deepseek-flash",
+            events = listOf(
+                CoachLivreEvent.Preparing,
+                CoachLivreEvent.Error(CoachLivreErrorKind.MODEL_UNAVAILABLE),
+            ),
+        )
+        val vm = viewModel(
+            RoutingCoachLivreEngine(
+                localEngine = local,
+                cloudEngineProvider = { cloud },
+                routingStore = FakeRoutingStore(CoachLivreRoutingPreference.AUTO),
+                localAvailability = FakeLocalAvailabilityProbe(CoachLivreLocalAvailability.AVAILABLE),
+                cloudActivation = CoachLivreCloudActivation { true },
+                nowMillis = { 0L },
+            ),
+        )
+
+        vm.sendFreeText("Como estou?")
+        val done = awaitDone(vm)
+
+        assertThat(done.text).isEqualTo("Resposta local.")
+        val turns = memory.observeTurns().first()
+        assertThat(turns.filterIsInstance<ChatTurn.You>().map { it.body }).containsExactly("Como estou?")
+        val coach = turns.filterIsInstance<ChatTurn.Coach>().single { it.origin == ChatTurn.Origin.CHAT }
+        assertThat(coach.provenance).isEqualTo(localProvenance)
+    }
+
+    @Test
+    fun `roteador AUTO com erro apos delta nao persiste COACH nem parcial`(): Unit = runBlocking {
+        saveProfile("Marina")
+        val local = FakeAnswerEngine(
+            modelId = "local-model",
+            events = listOf(
+                CoachLivreEvent.Done(
+                    text = "Resposta local.",
+                    trace = emptyList(),
+                    factsTruncated = false,
+                    provenance = CoachProvenance(CoachProvenance.TRANSPORT_LOCAL, "local-model"),
+                ),
+            ),
+        )
+        val cloud = FakeAnswerEngine(
+            modelId = "deepseek-flash",
+            events = listOf(
+                CoachLivreEvent.Preparing,
+                CoachLivreEvent.Generating,
+                CoachLivreEvent.TextDelta("Parcial da nuvem"),
+                CoachLivreEvent.Error(CoachLivreErrorKind.INFERENCE),
+            ),
+        )
+        val vm = viewModel(
+            RoutingCoachLivreEngine(
+                localEngine = local,
+                cloudEngineProvider = { cloud },
+                routingStore = FakeRoutingStore(CoachLivreRoutingPreference.AUTO),
+                localAvailability = FakeLocalAvailabilityProbe(CoachLivreLocalAvailability.AVAILABLE),
+                cloudActivation = CoachLivreCloudActivation { true },
+                nowMillis = { 0L },
+            ),
+        )
+
+        vm.sendFreeText("Como estou?")
+        val error = awaitState(vm) { it.answer is CoachLivreAnswerState.Error }
+
+        assertThat((error.answer as CoachLivreAnswerState.Error).kind)
+            .isEqualTo(CoachLivreErrorKind.INFERENCE)
+        val turns = memory.observeTurns().first()
+        assertThat(turns.filterIsInstance<ChatTurn.You>().map { it.body }).containsExactly("Como estou?")
+        assertThat(turns.filterIsInstance<ChatTurn.Coach>().filter { it.origin == ChatTurn.Origin.CHAT }).isEmpty()
     }
 
     @Test
@@ -1431,6 +1580,24 @@ class CoachLivreChatViewModelTest {
         override fun close() {
             closed = true
         }
+    }
+
+    private class FakeRoutingStore(initial: CoachLivreRoutingPreference) : CoachLivreRoutingStore {
+        private var stored = initial
+        private val mutable = MutableStateFlow(initial)
+        override val preference: StateFlow<CoachLivreRoutingPreference> = mutable.asStateFlow()
+
+        override fun current(): CoachLivreRoutingPreference = stored
+
+        override fun set(preference: CoachLivreRoutingPreference) {
+            stored = preference
+            mutable.value = preference
+        }
+    }
+
+    private class FakeLocalAvailabilityProbe(private val result: CoachLivreLocalAvailability) :
+        CoachLivreLocalAvailabilityProbe {
+        override suspend fun check(): CoachLivreLocalAvailability = result
     }
 
     private class FakeAnswerEngine(override val modelId: String, private val events: List<CoachLivreEvent>) :

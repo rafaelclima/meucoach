@@ -2,17 +2,26 @@ package com.meucoach.app.di
 
 import android.content.Context
 import androidx.work.WorkManager
+import com.meucoach.app.BuildConfig
 import com.meucoach.app.application.LowImpactWalkStore
 import com.meucoach.app.coach.CoachDeviceBudgetSource
 import com.meucoach.app.coach.CoachDeviceProbe
 import com.meucoach.app.coach.CoachDownloadScheduler
+import com.meucoach.app.coach.CoachLivreCloudActivation
+import com.meucoach.app.coach.CoachLivreLocalAvailabilityProbe
+import com.meucoach.app.coach.CoachLivreRoutingStore
 import com.meucoach.app.coach.CoachLocalRuntime
 import com.meucoach.app.coach.CoachLocalSettings
 import com.meucoach.app.coach.CoachModelDownloader
+import com.meucoach.app.coach.CoachModelLocalAvailabilityProbe
 import com.meucoach.app.coach.CoachModelState
 import com.meucoach.app.coach.CoachModelStore
 import com.meucoach.app.coach.FileCoachModelStore
+import com.meucoach.app.coach.RoutingCoachLivreEngine
+import com.meucoach.app.coach.SharedPreferencesCoachLivreRoutingStore
 import com.meucoach.app.coach.WorkManagerCoachDownloadScheduler
+import com.meucoach.app.coach.cloud.DeepSeekCoachLivreEngine
+import com.meucoach.app.coach.cloud.DeepSeekLivreClient
 import com.meucoach.app.coach.litert.CoachLivreAnswerEngine
 import com.meucoach.app.coach.litert.CoachLivreBackend
 import com.meucoach.app.coach.litert.CoachLivreEngine
@@ -40,9 +49,13 @@ import java.time.Clock
 import javax.inject.Singleton
 
 /**
- * L3 wiring: model download, local engine and the LiteRT `CoachApi`.
- * The routing flag still lives in `AppModule`, so local only answers when
- * `-PcoachLocalRouting=true` and the device has an installed model.
+ * L3 wiring: model download, local engine and the Coach Livre answer engines.
+ *
+ * CP-05a: the new AUTO/LOCAL routing is owned by [RoutingCoachLivreEngine]
+ * (default LOCAL, cloud activation seam disabled until CP-05b/DP-16). The
+ * legacy build flag `COACH_LOCAL_ROUTING` does not govern this routing: it
+ * keeps feeding only the offline settings UI state in `CoachOfflineViewModel`
+ * and stays untouched until CP-09 (ADR 0099 §4).
  */
 @Module
 @InstallIn(SingletonComponent::class)
@@ -137,8 +150,54 @@ object CoachModule {
 
     @Provides
     @Singleton
-    fun provideCoachLivreEngine(backend: CoachLivreBackend, gateway: CoachDataGateway): CoachLivreAnswerEngine =
+    fun provideCoachLivreRoutingStore(@ApplicationContext context: Context): CoachLivreRoutingStore =
+        SharedPreferencesCoachLivreRoutingStore(context)
+
+    @Provides
+    @Singleton
+    fun provideCoachLivreLocalAvailability(
+        modelStore: CoachModelStore,
+        localSettings: CoachLocalSettings,
+    ): CoachLivreLocalAvailabilityProbe = CoachModelLocalAvailabilityProbe(modelStore, localSettings)
+
+    /** DP-16 activation seam; CP-05b plugs the versioned in-app consent store. */
+    @Provides
+    @Singleton
+    fun provideCoachLivreCloudActivation(): CoachLivreCloudActivation = CoachLivreCloudActivation.Disabled
+
+    @Provides
+    @Singleton
+    fun provideCoachLivreLocalEngine(backend: CoachLivreBackend, gateway: CoachDataGateway): CoachLivreEngine =
         CoachLivreEngine(backend, gateway)
+
+    @Provides
+    @Singleton
+    fun provideCoachLivreEngine(
+        localEngine: CoachLivreEngine,
+        gateway: CoachDataGateway,
+        routingStore: CoachLivreRoutingStore,
+        localAvailability: CoachLivreLocalAvailabilityProbe,
+        cloudActivation: CoachLivreCloudActivation,
+    ): CoachLivreAnswerEngine {
+        // Lazily built only if AUTO routing actually reaches the cloud path;
+        // LOCAL/default never instantiates the client or touches the network.
+        val cloudEngine = lazy { coachLivreCloudEngine(gateway) }
+        return RoutingCoachLivreEngine(
+            localEngine = localEngine,
+            cloudEngineProvider = { cloudEngine.value },
+            routingStore = routingStore,
+            localAvailability = localAvailability,
+            cloudActivation = cloudActivation,
+        )
+    }
+
+    /** Cloud engine is built only when AUTO routing needs it; empty proxy config = local-only. */
+    private fun coachLivreCloudEngine(gateway: CoachDataGateway): CoachLivreAnswerEngine? {
+        val url = BuildConfig.COACH_PROXY_URL
+        val token = BuildConfig.COACH_PROXY_TOKEN
+        if (url.isBlank() || token.isBlank()) return null
+        return DeepSeekCoachLivreEngine(DeepSeekLivreClient(url, token), gateway)
+    }
 
     /** Reads the persisted Start phase for `get_profile`/`get_app_state`. */
     internal fun coachStartToRunProvider(store: StartToRunStore): suspend () -> StartToRunState? = {
