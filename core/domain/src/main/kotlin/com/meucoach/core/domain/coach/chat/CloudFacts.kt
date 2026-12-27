@@ -1,6 +1,7 @@
 package com.meucoach.core.domain.coach.chat
 
 import com.meucoach.core.coach.contract.CoachLivreTools
+import java.time.LocalDate
 
 /**
  * One tool fact of the cloud Coach Livre answer as the D-03 grounding
@@ -28,15 +29,25 @@ data class CloudFact(
 
 /**
  * Grounding input of the final buffered turn (P0-1): the current question
- * (numbers in the question are allowed) plus the tool facts collected in
- * this answer. Only successful read-only tool results are grounding
- * sources; failed attempts are kept for diagnostics/passback but excluded
- * from [usableFacts]. Didactic examples and the `calculate` tool remain
- * allowed by guardian policy (CP-07), not by widening facts here.
+ * (numbers in the question are allowed), the tool facts collected in this
+ * answer and the optional calendar anchors rendered in the dynamic context
+ * (today/yesterday/Monday as ISO dates, never a name). Only successful
+ * read-only tool results are grounding sources; failed attempts are kept for
+ * diagnostics/passback but excluded from [usableFacts]. Didactic examples and
+ * the `calculate` tool remain allowed by guardian policy (CP-07), not by
+ * widening facts here. [contextDates] are validated ISO dates and default to
+ * empty so existing callers keep the exact CP-02 contract.
  */
-data class CloudGroundingFacts(val question: String, val facts: List<CloudFact> = emptyList()) {
+data class CloudGroundingFacts(
+    val question: String,
+    val facts: List<CloudFact> = emptyList(),
+    val contextDates: Set<String> = emptySet(),
+) {
     init {
         require(question.isNotBlank()) { "Grounding question must not be blank" }
+        require(contextDates.all { date -> runCatching { LocalDate.parse(date) }.isSuccess }) {
+            "Grounding context dates must be ISO yyyy-MM-dd"
+        }
     }
 
     val usableFacts: List<CloudFact> get() = facts.filterNot { it.failed }

@@ -1,6 +1,6 @@
 # PRIVACIDADE.md — Privacidade e segurança de dados
 
-**Versão:** 1.4 · **Data:** 26/12/2026 · Coach Livre local entregue (CL-00..CL-09: sem portão de consentimento v4 exportado, default E2B, conversa local até apagar) e ADR 0099 aceito em 26/12/2026 (modo nuvem DeepSeek: rota `/api/v1/coach/livre/chat`, engine/cliente, preferência “Motor do Coach” e consentimento DP-16 versionado entregues localmente no CP-03/CP-04/CP-05b; default continua **LOCAL** até o flip nomeado pós-CP-08 + aceite; deploy/smoke/eval pendentes; soak D-05/D-13 cessado; `infra/coach-proxy` permanece produção) · **Escopo:** fonte interna para a política
+**Versão:** 1.5 · **Data:** 26/12/2026 · Coach Livre local entregue (CL-00..CL-09: sem portão de consentimento v4 exportado, default E2B, conversa local até apagar) e ADR 0099 aceito em 26/12/2026 (modo nuvem DeepSeek: rota `/api/v1/coach/livre/chat`, engine/cliente, preferência “Motor do Coach” e consentimento DP-16 versionado entregues localmente no CP-03/CP-04/CP-05b; default continua **LOCAL** até o flip nomeado pós-CP-08 + aceite; deploy/smoke/eval pendentes; soak D-05/D-13 cessado; `infra/coach-proxy` permanece produção) · **Escopo:** fonte interna para a política
 de privacidade e para o formulário de Data Safety da Play. Não é texto jurídico
 publicado; qualquer publicação/distribuição deve passar por revisão legal (DP-17/DP-18).
 
@@ -46,7 +46,7 @@ registrada em `chat_turns`; no modo nuvem o selo mostra “Na nuvem · DeepSeek�
 modelo retornado). No **Coach Livre (ADRs 0097/0099)** não há
 validador semântico de conversa: o selo/“Dados usados” registra as ferramentas
 read-only consultadas; números pessoais só podem vir desses resultados (com
-guardião/reparo/supressão em divergência — CP-07 no caminho pago e pendente no local)
+guardião determinístico/reparo de 1 tentativa/supressão por frase com fecho determinístico no caminho pago desde o CP-07; ainda pendente no local)
 e conhecimento geral/contas são livres. No modo nuvem, o proxy é stateless (não guarda
 conversa/payload) e os logs são apenas estruturais (tokens, cache hit/miss, latência,
 status, contagens), nunca payload, pergunta, resposta, argumentos/resultados, reasoning

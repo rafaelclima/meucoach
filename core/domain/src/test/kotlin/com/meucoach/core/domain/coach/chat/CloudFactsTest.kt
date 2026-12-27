@@ -31,6 +31,23 @@ class CloudFactsTest {
     }
 
     @Test
+    fun `context dates are optional and validated as iso anchors`() {
+        val base = CloudGroundingFacts(question = "Pergunta")
+        assertThat(base.contextDates).isEmpty()
+        val withAnchors = CloudGroundingFacts(
+            question = "Pergunta",
+            contextDates = setOf("2026-12-26", "2026-12-25", "2026-12-21"),
+        )
+        assertThat(withAnchors.contextDates)
+            .containsExactlyInAnyOrder("2026-12-26", "2026-12-25", "2026-12-21")
+        assertThatThrownBy {
+            CloudGroundingFacts(question = "Pergunta", contextDates = setOf("26/12/2026"))
+        }.isInstanceOf(IllegalArgumentException::class.java)
+            .hasMessageContaining("ISO")
+        Unit
+    }
+
+    @Test
     fun `successful unknown tool and blank fields are rejected`() {
         assertThatThrownBy { CloudFact("delete_all", "conteúdo") }
             .isInstanceOf(IllegalArgumentException::class.java)

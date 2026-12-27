@@ -18,6 +18,7 @@ import com.meucoach.core.domain.coach.chat.CoachChatConversation
 import com.meucoach.core.domain.coach.chat.CoachChatMessage
 import com.meucoach.core.domain.coach.chat.CoachChatRole
 import com.meucoach.core.domain.coach.chat.CoachContextSnapshot
+import com.meucoach.core.domain.coach.chat.CoachGroundingGuard
 import com.meucoach.core.domain.coach.chat.CoachToolLoopPolicy
 import com.meucoach.core.domain.coach.chat.CoachTracePolicy
 import com.meucoach.core.domain.coach.gateway.ActivityDetailDto
@@ -1253,6 +1254,399 @@ class DeepSeekCoachLivreEngineTest {
             "totalTokens=62",
         )
         assertThat(logs).doesNotContain(secretQuestion, secretAnswer, "token", "arguments")
+        Unit
+    }
+
+    @Test
+    fun `grounding guard approves grounded personal answer without repair`() = runBlocking {
+        ShadowLog.clear()
+        val client = FakeClient()
+        client.enqueue(
+            completed(
+                text = "",
+                calls = listOf(call("c_1", "get_health", "{}")),
+                finish = CoachLivreCloudFinishReason.TOOL_CALLS,
+            ),
+            completed(text = "Você dormiu 6h47.", model = "deepseek-flash"),
+        )
+        val gateway = FakeGateway().apply {
+            healthItems = listOf(DailyHealthDto(date = "2026-12-23", sleepDurationMin = 407))
+            healthMeta = GatewayMeta(count = 1)
+        }
+        val engine = DeepSeekCoachLivreEngine(client, gateway, nowMillis = { 0L })
+
+        val events = engine.answer(request("Como foi meu sono?")).toList()
+
+        assertThat(client.sent).hasSize(2)
+        val done = events.filterIsInstance<CoachLivreEvent.Done>().single()
+        assertThat(done.text).isEqualTo("Você dormiu 6h47.")
+        assertThat(done.trace.map { it.tool }).containsExactly("get_health")
+        assertThat(done.provenance).isEqualTo(CoachProvenance(CoachProvenance.TRANSPORT_PROXY, "deepseek-flash"))
+        val logs = ShadowLog.getLogs().joinToString("\n") { it.msg.orEmpty() }
+        assertThat(logs).contains("guard=approved")
+        assertThat(logs).doesNotContain("6h47", "Você dormiu")
+        Unit
+    }
+
+    @Test
+    fun `guard repairs divergence once and emits only corrected text with usage and provenance`() = runBlocking {
+        ShadowLog.clear()
+        val client = FakeClient()
+        client.enqueue(
+            completed(text = "Seu pace é 5:00/km.", model = "deepseek-flash-first"),
+            completed(text = "Não tenho seu pace registrado.", model = "deepseek-flash-repair"),
+        )
+        val engine = DeepSeekCoachLivreEngine(client, FakeGateway(), nowMillis = { 0L })
+
+        val events = engine.answer(request("Qual meu pace?")).toList()
+
+        assertThat(client.sent).hasSize(2)
+        val firstMessages = client.sent[0]
+        val repairMessages = client.sent[1]
+        assertThat(repairMessages.take(firstMessages.size)).isEqualTo(firstMessages)
+        assertThat(repairMessages.drop(firstMessages.size)).hasSize(2)
+        val assistant = repairMessages[firstMessages.size] as CloudMessage.Assistant
+        assertThat(assistant.content).isEqualTo("Seu pace é 5:00/km.")
+        val instruction = (repairMessages.last() as CloudMessage.User).content
+        assertThat(instruction).contains("classes: PACE", "sem lastro", "não está registrado")
+        assertThat(instruction).doesNotContain("5:00", "300", "Seu pace é")
+        val expected = "Não tenho seu pace registrado."
+        assertThat(events.filterIsInstance<CoachLivreEvent.Generating>()).hasSize(1)
+        val deltas = events.filterIsInstance<CoachLivreEvent.TextDelta>()
+        assertThat(deltas.joinToString("") { it.text }).isEqualTo(expected)
+        val done = events.filterIsInstance<CoachLivreEvent.Done>().single()
+        assertThat(done.text).isEqualTo(expected)
+        assertThat(done.provenance).isEqualTo(
+            CoachProvenance(CoachProvenance.TRANSPORT_PROXY, "deepseek-flash-repair"),
+        )
+        assertThat(client.remainingMs).containsExactly(
+            CoachToolLoopPolicy.TOTAL_DEADLINE_MS,
+            CoachToolLoopPolicy.TOTAL_DEADLINE_MS,
+        )
+        val logs = ShadowLog.getLogs().joinToString("\n") { it.msg.orEmpty() }
+        assertThat(logs).contains(
+            "guard=needs_repair",
+            "classes=PACE",
+            "guard repair=attempt",
+            "guard=repaired",
+            "round=2",
+            "promptTokens=20",
+            "completionTokens=10",
+            "cacheHitTokens=4",
+            "cacheMissTokens=16",
+            "totalTokens=30",
+        )
+        assertThat(logs).doesNotContain("5:00", "Seu pace", "300", expected)
+        Unit
+    }
+
+    @Test
+    fun `guard suppresses divergent sentence after repair still diverges preserving trace and provenance`() =
+        runBlocking {
+            ShadowLog.clear()
+            val client = FakeClient()
+            client.enqueue(
+                completed(
+                    text = "",
+                    calls = listOf(call("c_1", "get_health", "{}")),
+                    finish = CoachLivreCloudFinishReason.TOOL_CALLS,
+                ),
+                completed(text = "Seu pace é 5:00/km. Descanse bem.", model = "repair-one"),
+                completed(text = "Seu pace é 5:00/km. Descanse bem.", model = "repair-two"),
+            )
+            val gateway = FakeGateway().apply {
+                healthItems = listOf(DailyHealthDto(date = "2026-12-23", sleepDurationMin = 407))
+                healthMeta = GatewayMeta(count = 1, truncated = true)
+            }
+            val engine = DeepSeekCoachLivreEngine(client, gateway, nowMillis = { 0L })
+
+            val events = engine.answer(request("Qual meu pace?")).toList()
+
+            assertThat(client.sent).hasSize(3)
+            val expected = "Descanse bem. ${CoachGroundingGuard.SUPPRESSION_CLOSING}"
+            val deltas = events.filterIsInstance<CoachLivreEvent.TextDelta>()
+            assertThat(deltas.joinToString("") { it.text }).isEqualTo(expected)
+            val done = events.filterIsInstance<CoachLivreEvent.Done>().single()
+            assertThat(done.text).isEqualTo(expected)
+            assertThat(done.text).doesNotContain("5:00")
+            assertThat(done.trace.map { it.tool }).containsExactly("get_health")
+            assertThat(done.factsTruncated).isTrue()
+            assertThat(done.provenance).isEqualTo(
+                CoachProvenance(CoachProvenance.TRANSPORT_PROXY, "repair-two"),
+            )
+            val logs = ShadowLog.getLogs().joinToString("\n") { it.msg.orEmpty() }
+            assertThat(logs).contains(
+                "guard=needs_repair_after_repair",
+                "guard=suppressed",
+                "removed=1",
+                "closing=true",
+            )
+            assertThat(logs).doesNotContain("5:00", "Descanse bem")
+            Unit
+        }
+
+    @Test
+    fun `guard empty suppression after repair fails typed without text or done`() = runBlocking {
+        ShadowLog.clear()
+        val client = FakeClient()
+        client.enqueue(
+            completed(text = "Seu pace é 5:00/km.", model = "first"),
+            completed(text = "Você dormiu 7h.", model = "repair"),
+        )
+        val engine = DeepSeekCoachLivreEngine(client, FakeGateway(), nowMillis = { 0L })
+
+        val events = engine.answer(request("Qual meu pace?")).toList()
+
+        assertThat(client.sent).hasSize(2)
+        assertThat(events.last()).isEqualTo(CoachLivreEvent.Error(CoachLivreErrorKind.INFERENCE))
+        assertThat(events.filterIsInstance<CoachLivreEvent.Generating>()).isEmpty()
+        assertThat(events.filterIsInstance<CoachLivreEvent.TextDelta>()).isEmpty()
+        assertThat(events.filterIsInstance<CoachLivreEvent.Done>()).isEmpty()
+        val logs = ShadowLog.getLogs().joinToString("\n") { it.msg.orEmpty() }
+        assertThat(logs).contains("guard=empty_after_suppression", "removed=1", "total=1")
+        assertThat(logs).doesNotContain("5:00", "7h")
+        Unit
+    }
+
+    @Test
+    fun `repair respects max rounds and suppresses without extra request`() = runBlocking {
+        ShadowLog.clear()
+        val client = FakeClient()
+        repeat(CoachToolLoopPolicy.MAX_ROUNDS) { index ->
+            client.enqueue(
+                completed(
+                    text = "",
+                    calls = listOf(call("c_$index", "get_profile", "{}")),
+                    finish = CoachLivreCloudFinishReason.TOOL_CALLS,
+                ),
+            )
+        }
+        client.enqueue(completed(text = "Seu pace é 5:00/km. Mantenha o ritmo.", model = "final"))
+        val engine = DeepSeekCoachLivreEngine(client, FakeGateway(), nowMillis = { 0L })
+
+        val events = engine.answer(request("Qual meu pace?")).toList()
+
+        assertThat(client.sent).hasSize(CoachToolLoopPolicy.MAX_ROUNDS + 1)
+        val done = events.filterIsInstance<CoachLivreEvent.Done>().single()
+        assertThat(done.text).isEqualTo("Mantenha o ritmo. ${CoachGroundingGuard.SUPPRESSION_CLOSING}")
+        assertThat(done.trace).hasSize(CoachToolLoopPolicy.MAX_ROUNDS)
+        val logs = ShadowLog.getLogs().joinToString("\n") { it.msg.orEmpty() }
+        assertThat(logs).contains("guard repair=skipped", "reason=round_limit", "guard=suppressed")
+        assertThat(logs).doesNotContain("5:00", "Mantenha o ritmo")
+        Unit
+    }
+
+    @Test
+    fun `repair skips without network when repair messages do not fit the context budget`() = runBlocking {
+        ShadowLog.clear()
+        val initialPlan = CloudContextPlanner.plan(
+            request("Qual meu pace?").conversation,
+            request("Qual meu pace?").snapshot,
+            request("Qual meu pace?").question,
+        )
+        val tightBudget = CloudContextBudget(contextMaxTokens = initialPlan.estimatedTotalTokens)
+        val client = FakeClient()
+        client.enqueue(completed(text = "Seu pace é 5:00/km. Mantenha o ritmo."))
+        val engine = DeepSeekCoachLivreEngine(
+            client = client,
+            gateway = FakeGateway(),
+            nowMillis = { 0L },
+            budget = tightBudget,
+        )
+
+        val events = engine.answer(request("Qual meu pace?")).toList()
+
+        assertThat(client.sent).hasSize(1)
+        val done = events.filterIsInstance<CoachLivreEvent.Done>().single()
+        assertThat(done.text).isEqualTo("Mantenha o ritmo. ${CoachGroundingGuard.SUPPRESSION_CLOSING}")
+        val logs = ShadowLog.getLogs().joinToString("\n") { it.msg.orEmpty() }
+        assertThat(logs).contains("guard repair=skipped", "reason=budget", "guard=suppressed")
+        assertThat(logs).doesNotContain("5:00")
+        Unit
+    }
+
+    @Test
+    fun `repair failures never emit partial text or done and cancellation cancels`() = runBlocking {
+        val cases = listOf(
+            completed(text = "Texto tarde demais.", finish = CoachLivreCloudFinishReason.LENGTH) to
+                CoachLivreErrorKind.INFERENCE,
+            completed(text = "   ") to CoachLivreErrorKind.INFERENCE,
+            completed(
+                text = "",
+                calls = listOf(call("r_1", "get_profile", "{}")),
+                finish = CoachLivreCloudFinishReason.TOOL_CALLS,
+            ) to CoachLivreErrorKind.INFERENCE,
+            failed(DeepSeekLivreFailure.TIMEOUT) to CoachLivreErrorKind.TIMEOUT,
+            failed(DeepSeekLivreFailure.HTTP, status = 500) to CoachLivreErrorKind.INFERENCE,
+            failed(DeepSeekLivreFailure.REMOTE, code = CoachLivreCloudErrorCode.RATE_LIMITED) to
+                CoachLivreErrorKind.INFERENCE,
+        )
+        cases.forEach { (repairResult, expectedKind) ->
+            val client = FakeClient()
+            client.enqueue(completed(text = "Seu pace é 5:00/km."))
+            client.enqueue(repairResult)
+            val engine = DeepSeekCoachLivreEngine(client, FakeGateway(), nowMillis = { 0L })
+
+            val events = engine.answer(request("Qual meu pace?")).toList()
+
+            assertThat(client.sent).hasSize(2)
+            assertThat(events.last()).isEqualTo(CoachLivreEvent.Error(expectedKind))
+            assertThat(events.filterIsInstance<CoachLivreEvent.Generating>()).isEmpty()
+            assertThat(events.filterIsInstance<CoachLivreEvent.TextDelta>()).isEmpty()
+            assertThat(events.filterIsInstance<CoachLivreEvent.Done>()).isEmpty()
+        }
+
+        val repairEntered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val client = FakeClient().apply {
+            enqueue(completed(text = "Seu pace é 5:00/km."))
+            onSend = { _, _, _ ->
+                if (sent.size == 2) {
+                    repairEntered.complete(Unit)
+                    release.await()
+                    failed(DeepSeekLivreFailure.CANCELLED)
+                } else {
+                    null
+                }
+            }
+            onCancel = { release.complete(Unit) }
+        }
+        val engine = DeepSeekCoachLivreEngine(client, FakeGateway(), nowMillis = { 0L })
+        val job = async { engine.answer(request("Qual meu pace?")).toList() }
+        withTimeout(1_000) { repairEntered.await() }
+        engine.cancel()
+        val events = withTimeout(1_000) { job.await() }
+        assertThat(events.last()).isEqualTo(CoachLivreEvent.Cancelled)
+        assertThat(events.filterIsInstance<CoachLivreEvent.Generating>()).isEmpty()
+        assertThat(events.filterIsInstance<CoachLivreEvent.TextDelta>()).isEmpty()
+        assertThat(events.filterIsInstance<CoachLivreEvent.Done>()).isEmpty()
+        assertThat(client.sent).hasSize(2)
+        assertThat(client.cancelCalls).isEqualTo(1)
+        Unit
+    }
+
+    @Test
+    fun `repair request receives the remaining shared deadline`() = runBlocking {
+        var now = 0L
+        val client = FakeClient().apply {
+            onSend = { _, _, _ ->
+                if (sent.size == 1) now = 20_000L
+                null
+            }
+            enqueue(completed(text = "Seu pace é 5:00/km.", model = "first"))
+            enqueue(completed(text = "Não tenho seu pace registrado.", model = "repair"))
+        }
+        val engine = DeepSeekCoachLivreEngine(client, FakeGateway(), nowMillis = { now })
+
+        val events = engine.answer(request("Qual meu pace?")).toList()
+
+        assertThat(client.sent).hasSize(2)
+        assertThat(client.remainingMs).containsExactly(
+            CoachToolLoopPolicy.TOTAL_DEADLINE_MS,
+            CoachToolLoopPolicy.TOTAL_DEADLINE_MS - 20_000L,
+        )
+        assertThat(events.filterIsInstance<CoachLivreEvent.Done>().single().text)
+            .isEqualTo("Não tenho seu pace registrado.")
+        Unit
+    }
+
+    @Test
+    fun `failed tool fact never grounds final answer and guard repairs it`() = runBlocking {
+        val client = FakeClient()
+        client.enqueue(
+            completed(
+                text = "",
+                calls = listOf(call("c_1", "get_health", "{}")),
+                finish = CoachLivreCloudFinishReason.TOOL_CALLS,
+            ),
+            completed(text = "Você dormiu 6h47.", model = "first"),
+            completed(text = "Não tenho esse dado registrado.", model = "repair"),
+        )
+        val gateway = FakeGateway().apply {
+            healthItems = listOf(DailyHealthDto(date = "2026-12-23", sleepDurationMin = 407))
+            healthMeta = GatewayMeta(count = 1, available = false)
+        }
+        val engine = DeepSeekCoachLivreEngine(client, gateway, nowMillis = { 0L })
+
+        val events = engine.answer(request("Como foi meu sono?")).toList()
+
+        assertThat(client.sent).hasSize(3)
+        val done = events.filterIsInstance<CoachLivreEvent.Done>().single()
+        assertThat(done.text).isEqualTo("Não tenho esse dado registrado.")
+        assertThat(done.trace.map { it.tool }).containsExactly("get_health")
+        Unit
+    }
+
+    @Test
+    fun `repair uses only closed messages through real client and fake proxy`() = runBlocking {
+        fun doneLine(model: String) = """{"type":"done","finish_reason":"stop","model":"$model","usage":{""" +
+            """"prompt_tokens":8,"completion_tokens":4,"prompt_cache_hit_tokens":2,""" +
+            """"prompt_cache_miss_tokens":6,"total_tokens":12}}"""
+        val roundOne = listOf(
+            """{"type":"text_delta","text":"Seu pace é 5:00/km."}""",
+            doneLine("deepseek-flash-proxy"),
+        ).joinToString("\n") + "\n"
+        val roundTwo = listOf(
+            """{"type":"text_delta","text":"Não tenho seu pace "}""",
+            """{"type":"text_delta","text":"registrado."}""",
+            doneLine("deepseek-flash-repair-proxy"),
+        ).joinToString("\n") + "\n"
+        val responses = listOf(roundOne, roundTwo)
+        val bodies = CopyOnWriteArrayList<String>()
+        val requestCount = AtomicInteger(0)
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/api/v1/coach/livre/chat") { exchange ->
+            bodies += exchange.requestBody.bufferedReader(Charsets.UTF_8).readText()
+            val index = requestCount.getAndIncrement()
+            exchange.responseHeaders.add("Content-Type", "application/x-ndjson")
+            exchange.sendResponseHeaders(200, 0)
+            exchange.responseBody.use { out ->
+                responses.getOrElse(index) { "" }.lineSequence().filter { it.isNotBlank() }.forEach { line ->
+                    out.write((line + "\n").toByteArray(Charsets.UTF_8))
+                    out.flush()
+                }
+            }
+        }
+        server.start()
+        try {
+            val client = DeepSeekLivreClient(
+                baseUrl = "http://127.0.0.1:${server.address.port}",
+                token = "token-secreto",
+                connectTimeoutMs = 1_000,
+                readTimeoutMs = 1_000,
+            )
+            val engine = DeepSeekCoachLivreEngine(client, FakeGateway(), nowMillis = { 0L })
+
+            val events = engine.answer(request("Qual meu pace?")).toList()
+
+            assertThat(bodies).hasSize(2)
+            bodies.forEach { body ->
+                val json = JSONObject(body)
+                assertThat(json.keys().asSequence().toList()).containsExactly("messages")
+                assertThat(body).doesNotContain("DEEPSEEK", "token-secreto", "max_tokens", "tools")
+            }
+            val repairMessages = JSONObject(bodies[1]).getJSONArray("messages")
+            val size = repairMessages.length()
+            val assistant = repairMessages.getJSONObject(size - 2)
+            val feedback = repairMessages.getJSONObject(size - 1)
+            assertThat(assistant.getString("role")).isEqualTo("assistant")
+            assertThat(assistant.getString("content")).isEqualTo("Seu pace é 5:00/km.")
+            assertThat(assistant.keys().asSequence().toList()).containsExactly("role", "content")
+            assertThat(feedback.getString("role")).isEqualTo("user")
+            assertThat(feedback.getString("content"))
+                .contains("Revise a resposta anterior", "classes: PACE")
+                .doesNotContain("5:00", "Seu pace é", "token-secreto")
+            val expected = "Não tenho seu pace registrado."
+            assertThat(events.filterIsInstance<CoachLivreEvent.TextDelta>().joinToString("") { it.text })
+                .isEqualTo(expected)
+            val done = events.filterIsInstance<CoachLivreEvent.Done>().single()
+            assertThat(done.text).isEqualTo(expected)
+            assertThat(done.provenance).isEqualTo(
+                CoachProvenance(CoachProvenance.TRANSPORT_PROXY, "deepseek-flash-repair-proxy"),
+            )
+        } finally {
+            server.stop(0)
+        }
         Unit
     }
 

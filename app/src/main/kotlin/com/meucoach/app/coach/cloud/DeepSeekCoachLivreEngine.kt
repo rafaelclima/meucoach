@@ -44,10 +44,10 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Named seam where CP-07 plugs the deterministic D-03 `CoachGroundingGuard`
- * (P0-1): the final turn is fully buffered and gated here before any
- * `Generating`/`TextDelta` is emitted. CP-04a2 ships only the pass-through
- * and contains no D-03 logic.
+ * Named seam of the buffered final turn (P0-1): it receives only text already
+ * reviewed by the deterministic D-03 [CoachGroundingGuard] (or its suppression)
+ * and runs before any `Generating`/`TextDelta`/`Done`. Production uses the
+ * identity; tests can observe or transform the gated text.
  */
 fun interface CoachLivreFinalTurnGate {
     fun gate(text: String, grounding: CloudGroundingFacts): String
@@ -72,7 +72,15 @@ fun interface CoachLivreFinalTurnGate {
  * base plus verbatim passback; provider `usage` (prompt/completion, real
  * cache hit/miss counters, latency) is logged structurally as the cache
  * evidence (cache remains best-effort, never proven by string comparison).
- * No payload, argument, result or token is ever logged.
+ * CP-07: the buffered final turn is reviewed by [CoachGroundingGuard] before
+ * any visible event. Divergence triggers at most one repair request over the
+ * same closed `messages` protocol (sharing the total deadline, the context
+ * budget, the 4-round cap and the accumulated usage; repair never executes
+ * tools and counts as one request/round); if it persists, divergent sentences
+ * are suppressed with the deterministic closing or the run fails with a typed
+ * error when nothing remains. Trace, facts, `factsTruncated` and structural
+ * logs are preserved; no payload, argument, result, raw number or token is
+ * ever logged.
  */
 class DeepSeekCoachLivreEngine(
     private val client: CoachLivreCloudClient,
@@ -409,8 +417,24 @@ class DeepSeekCoachLivreEngine(
             emitFailureKind(CoachLivreErrorKind.INFERENCE)
             return
         }
-        val grounding = CloudGroundingFacts(question = run.request.question, facts = run.facts.toList())
-        val gated = finalTurnGate.gate(streamedText, grounding)
+        val grounding = CloudGroundingFacts(
+            question = run.request.question,
+            facts = run.facts.toList(),
+            contextDates = CoachLivreGroundingTurn.contextAnchorDates(run.request.snapshot.date),
+        )
+        when (val guarded = guardFinalTurn(run, streamedText, result.model, grounding)) {
+            is GuardedFinal.Cancelled -> emit(CoachLivreEvent.Cancelled)
+            is GuardedFinal.Failure -> emitFailureKind(guarded.kind)
+            is GuardedFinal.Text -> emitGuardedText(run, guarded, grounding)
+        }
+    }
+
+    private suspend fun FlowCollector<CoachLivreEvent>.emitGuardedText(
+        run: CloudAnswerRun,
+        guarded: GuardedFinal.Text,
+        grounding: CloudGroundingFacts,
+    ) {
+        val gated = finalTurnGate.gate(guarded.text, grounding)
         if (gated.isBlank()) {
             Log.w(TAG, "livre cloud error=suppressed")
             emitFailureKind(CoachLivreErrorKind.INFERENCE)
@@ -432,7 +456,7 @@ class DeepSeekCoachLivreEngine(
             emit(CoachLivreEvent.Cancelled)
             return
         }
-        val provenance = CoachProvenance(CoachProvenance.TRANSPORT_PROXY, result.model)
+        val provenance = CoachProvenance(CoachProvenance.TRANSPORT_PROXY, guarded.model)
         emit(
             CoachLivreEvent.Done(
                 text = gated,
@@ -449,6 +473,46 @@ class DeepSeekCoachLivreEngine(
                 "cacheHitTokens=${run.cacheHitTokens} cacheMissTokens=${run.cacheMissTokens} " +
                 "totalTokens=${run.totalTokens}",
         )
+    }
+
+    private suspend fun FlowCollector<CoachLivreEvent>.guardFinalTurn(
+        run: CloudAnswerRun,
+        originalText: String,
+        originalModel: String,
+        grounding: CloudGroundingFacts,
+    ): GuardedFinal = CoachLivreGroundingTurn.guardFinalTurn(
+        originalText = originalText,
+        originalModel = originalModel,
+        grounding = grounding,
+        context = GroundingTurnContext(
+            rounds = run.loopState.rounds,
+            requestIndex = run.requestIndex,
+            remainingMs = remainingMillis(run),
+            budget = budget,
+            baseMessages = run.messagesForRound(),
+            onRepairRound = { run.loopState = CoachToolLoopPolicy.registerRound(run.loopState) },
+            sendRepair = { messages, roundNumber ->
+                repairOutcome(sendRound(run, roundNumber, messages))
+            },
+        ),
+    )
+
+    private fun repairOutcome(exchange: RoundExchange): CloudRepairOutcome {
+        if (cancelRequested) return CloudRepairOutcome.Cancelled
+        return when (val result = exchange.result) {
+            is CoachLivreCloudRoundResult.Failed -> {
+                val kind = failureKind(result)
+                if (kind == null) CloudRepairOutcome.Cancelled else CloudRepairOutcome.Failed(kind)
+            }
+
+            is CoachLivreCloudRoundResult.Completed -> when {
+                result.finishReason != CoachLivreCloudFinishReason.STOP ||
+                    result.toolCalls.isNotEmpty() ||
+                    exchange.streamedText.isBlank() -> CloudRepairOutcome.Failed(CoachLivreErrorKind.INFERENCE)
+
+                else -> CloudRepairOutcome.Completed(exchange.streamedText, result.model)
+            }
+        }
     }
 
     private fun splitFinalText(text: String): List<String> {
