@@ -53,24 +53,38 @@ sealed interface CoachLivreCloudRoundResult {
 }
 
 /**
- * Transport contract of the cloud Coach Livre engine (ADR 0099 §2.2/§2.3):
- * one call sends the exact passback messages to the proxy and consumes the
- * NDJSON response to completion. [remainingMs] is the shared turn deadline;
- * [cancel] aborts the active stream. Implementations never log payloads.
+ * Transport contract of the cloud Coach Livre engine (ADR 0099 §2.2/§2.3,
+ * CP-04b): one call sends the exact passback messages to the proxy and
+ * consumes the NDJSON response incrementally. [onEvent] is invoked in arrival
+ * order for each validated [CoachLivreCloudEvent] (`TextDelta`, `ToolCalls`,
+ * `Done` or `Error`) as soon as its line is parsed, before the aggregate
+ * result is returned; malformed lines and unknown/extra fields never reach
+ * [onEvent] (they fail as `PROTOCOL`). Events delivered before a later
+ * protocol/IO/timeout failure are provisional: callers must buffer them and
+ * discard the whole round on failure, never display partial text.
+ * [remainingMs] is the shared turn deadline; [cancel] aborts the active
+ * stream. Implementations never log payloads.
  */
 interface CoachLivreCloudClient {
-    suspend fun send(messages: List<CloudMessage>, remainingMs: Long): CoachLivreCloudRoundResult
+    suspend fun send(
+        messages: List<CloudMessage>,
+        remainingMs: Long,
+        onEvent: (CoachLivreCloudEvent) -> Unit = {},
+    ): CoachLivreCloudRoundResult
 
     fun cancel()
 }
 
 /**
- * App HTTP client of the cloud Coach Livre route (CP-04a2): no new
+ * App HTTP client of the cloud Coach Livre route (CP-04a2/CP-04b): no new
  * dependency (`HttpURLConnection` + `org.json`), request body exactly
  * `{"messages":[...]}` through [CloudMessageJson], NDJSON read line by line
- * with `BufferedReader.readLine()`. The proxy pins model/tools/thinking;
- * this client never sends those fields and never logs or exposes the
- * response body, headers, token, prompt, arguments or results.
+ * with `BufferedReader.readLine()` while each validated event is exposed via
+ * the streaming callback as soon as its line arrives. Unknown/extra fields
+ * (including `reasoning_content`) are rejected as `PROTOCOL` and never become
+ * a text/done event, log or persisted value. The proxy pins
+ * model/tools/thinking; this client never sends those fields and never logs
+ * or exposes the response body, headers, token, prompt, arguments or results.
  */
 class DeepSeekLivreClient(
     private val baseUrl: String,
@@ -113,44 +127,48 @@ class DeepSeekLivreClient(
         active?.cancelNow()
     }
 
-    override suspend fun send(messages: List<CloudMessage>, remainingMs: Long): CoachLivreCloudRoundResult =
-        withContext(Dispatchers.IO) {
-            if (baseUrl.isBlank() || token.isBlank()) {
-                return@withContext CoachLivreCloudRoundResult.Failed(DeepSeekLivreFailure.UNAVAILABLE)
+    override suspend fun send(
+        messages: List<CloudMessage>,
+        remainingMs: Long,
+        onEvent: (CoachLivreCloudEvent) -> Unit,
+    ): CoachLivreCloudRoundResult = withContext(Dispatchers.IO) {
+        if (baseUrl.isBlank() || token.isBlank()) {
+            return@withContext CoachLivreCloudRoundResult.Failed(DeepSeekLivreFailure.UNAVAILABLE)
+        }
+        if (remainingMs <= 0L) {
+            return@withContext CoachLivreCloudRoundResult.Failed(DeepSeekLivreFailure.TIMEOUT)
+        }
+        val request = ActiveRequest()
+        synchronized(activeLock) {
+            active?.cancelNow()
+            active = request
+        }
+        try {
+            val executed = CoroutineScope(Dispatchers.IO).async {
+                execute(messages, remainingMs, request, onEvent)
             }
-            if (remainingMs <= 0L) {
-                return@withContext CoachLivreCloudRoundResult.Failed(DeepSeekLivreFailure.TIMEOUT)
+            select<CoachLivreCloudRoundResult> {
+                executed.onAwait { it }
+                request.cancelSignal.onAwait {
+                    executed.cancel()
+                    CoachLivreCloudRoundResult.Failed(DeepSeekLivreFailure.CANCELLED)
+                }
             }
-            val request = ActiveRequest()
+        } catch (cancelled: CancellationException) {
+            request.cancelNow()
+            throw cancelled
+        } finally {
             synchronized(activeLock) {
-                active?.cancelNow()
-                active = request
-            }
-            try {
-                val executed = CoroutineScope(Dispatchers.IO).async {
-                    execute(messages, remainingMs, request)
-                }
-                select<CoachLivreCloudRoundResult> {
-                    executed.onAwait { it }
-                    request.cancelSignal.onAwait {
-                        executed.cancel()
-                        CoachLivreCloudRoundResult.Failed(DeepSeekLivreFailure.CANCELLED)
-                    }
-                }
-            } catch (cancelled: CancellationException) {
-                request.cancelNow()
-                throw cancelled
-            } finally {
-                synchronized(activeLock) {
-                    if (active === request) active = null
-                }
+                if (active === request) active = null
             }
         }
+    }
 
     private fun execute(
         messages: List<CloudMessage>,
         remainingMs: Long,
         request: ActiveRequest,
+        onEvent: (CoachLivreCloudEvent) -> Unit,
     ): CoachLivreCloudRoundResult {
         val deadlineAt = nowMillis() + remainingMs
         val boundedMs = remainingMs.coerceIn(1L, Int.MAX_VALUE.toLong()).toInt()
@@ -160,7 +178,7 @@ class DeepSeekLivreClient(
         val connection = openConnection(boundedMs, request)
             ?: return CoachLivreCloudRoundResult.Failed(DeepSeekLivreFailure.UNAVAILABLE)
         return try {
-            performExchange(connection, messages, deadlineAt, request)
+            performExchange(connection, messages, deadlineAt, request, onEvent)
         } catch (cancelled: CancellationException) {
             request.cancelNow()
             throw cancelled
@@ -192,6 +210,7 @@ class DeepSeekLivreClient(
         messages: List<CloudMessage>,
         deadlineAt: Long,
         request: ActiveRequest,
+        onEvent: (CoachLivreCloudEvent) -> Unit,
     ): CoachLivreCloudRoundResult {
         if (request.cancelled.get()) {
             return CoachLivreCloudRoundResult.Failed(DeepSeekLivreFailure.CANCELLED)
@@ -210,7 +229,7 @@ class DeepSeekLivreClient(
         request.input = input
         val reader = input.bufferedReader(Charsets.UTF_8)
         request.reader = reader
-        return reader.use { parseNdjson(it, deadlineAt, request) }
+        return reader.use { parseNdjson(it, deadlineAt, request, onEvent) }
     }
 
     private fun endpointUrlOrNull(): URL? {
@@ -241,17 +260,21 @@ class DeepSeekLivreClient(
         reader: BufferedReader,
         deadlineAt: Long,
         request: ActiveRequest,
+        onEvent: (CoachLivreCloudEvent) -> Unit,
     ): CoachLivreCloudRoundResult {
         val text = StringBuilder()
         val calls = mutableListOf<CoachLivreCloudToolCall>()
         val callIds = mutableSetOf<String>()
+        val deliver: (CoachLivreCloudEvent) -> Unit = { event ->
+            if (!request.cancelled.get()) onEvent(event)
+        }
         var terminal: CoachLivreCloudRoundResult? = null
         while (terminal == null) {
             val streamFailure = streamFailure(request, deadlineAt)
             if (streamFailure != null) {
                 terminal = streamFailure
             } else {
-                terminal = processLine(reader.readLine(), text, calls, callIds)
+                terminal = processLine(reader.readLine(), text, calls, callIds, deliver)
             }
         }
         return terminal
@@ -262,12 +285,13 @@ class DeepSeekLivreClient(
         text: StringBuilder,
         calls: MutableList<CoachLivreCloudToolCall>,
         callIds: MutableSet<String>,
+        onEvent: (CoachLivreCloudEvent) -> Unit,
     ): CoachLivreCloudRoundResult? {
         if (line == null) return CoachLivreCloudRoundResult.Failed(DeepSeekLivreFailure.PROTOCOL)
         if (line.isBlank()) return null
         val event = parseEvent(line.trim())
         if (event == null) return CoachLivreCloudRoundResult.Failed(DeepSeekLivreFailure.PROTOCOL)
-        return applyEvent(event, text, calls, callIds)
+        return applyEvent(event, text, calls, callIds, onEvent)
     }
 
     private fun streamFailure(request: ActiveRequest, deadlineAt: Long): CoachLivreCloudRoundResult.Failed? = when {
@@ -281,9 +305,11 @@ class DeepSeekLivreClient(
         text: StringBuilder,
         calls: MutableList<CoachLivreCloudToolCall>,
         callIds: MutableSet<String>,
+        onEvent: (CoachLivreCloudEvent) -> Unit,
     ): CoachLivreCloudRoundResult? = when (event) {
         is CoachLivreCloudEvent.TextDelta -> {
             text.append(event.text)
+            onEvent(event)
             null
         }
 
@@ -291,22 +317,29 @@ class DeepSeekLivreClient(
             if (!appendToolCalls(calls, callIds, event.calls)) {
                 CoachLivreCloudRoundResult.Failed(DeepSeekLivreFailure.PROTOCOL)
             } else {
+                onEvent(event)
                 null
             }
         }
 
-        is CoachLivreCloudEvent.Error -> CoachLivreCloudRoundResult.Failed(
-            kind = DeepSeekLivreFailure.REMOTE,
-            errorCode = event.code,
-        )
+        is CoachLivreCloudEvent.Error -> {
+            onEvent(event)
+            CoachLivreCloudRoundResult.Failed(
+                kind = DeepSeekLivreFailure.REMOTE,
+                errorCode = event.code,
+            )
+        }
 
-        is CoachLivreCloudEvent.Done -> CoachLivreCloudRoundResult.Completed(
-            text = text.toString(),
-            toolCalls = calls.toList(),
-            finishReason = event.finishReason,
-            model = event.model,
-            usage = event.usage,
-        )
+        is CoachLivreCloudEvent.Done -> {
+            onEvent(event)
+            CoachLivreCloudRoundResult.Completed(
+                text = text.toString(),
+                toolCalls = calls.toList(),
+                finishReason = event.finishReason,
+                model = event.model,
+                usage = event.usage,
+            )
+        }
     }
 
     private fun appendToolCalls(

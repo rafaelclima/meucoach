@@ -531,6 +531,196 @@ class CoachLivreChatViewModelTest {
     }
 
     @Test
+    fun `streaming pos buffer soma deltas no partialText e erro descarta sem persistir COACH nem trace`(): Unit =
+        runBlocking {
+            saveProfile("Marina")
+            val firstGate = CompletableDeferred<Unit>()
+            val secondGate = CompletableDeferred<Unit>()
+            val engine = GatedAnswerEngine(
+                modelId = "deepseek-flash",
+                events = listOf(
+                    CoachLivreEvent.Preparing,
+                    CoachLivreEvent.Planning(1),
+                    CoachLivreEvent.Generating,
+                    CoachLivreEvent.TextDelta("Primeira "),
+                    CoachLivreEvent.TextDelta("segunda."),
+                    CoachLivreEvent.Error(CoachLivreErrorKind.INFERENCE),
+                ),
+                gates = mapOf(3 to firstGate, 4 to secondGate),
+            )
+            val vm = viewModel(engine)
+
+            vm.sendFreeText("Como estou?")
+            val partialOne = awaitState(vm) {
+                val answer = it.answer
+                answer is CoachLivreAnswerState.Generating && answer.partialText == "Primeira "
+            }
+            assertThat((partialOne.answer as CoachLivreAnswerState.Generating).partialText).isEqualTo("Primeira ")
+            firstGate.complete(Unit)
+            val partialTwo = awaitState(vm) {
+                val answer = it.answer
+                answer is CoachLivreAnswerState.Generating && answer.partialText == "Primeira segunda."
+            }
+            assertThat((partialTwo.answer as CoachLivreAnswerState.Generating).partialText)
+                .isEqualTo("Primeira segunda.")
+            secondGate.complete(Unit)
+            val failed = awaitState(vm) { it.answer is CoachLivreAnswerState.Error }
+
+            assertThat((failed.answer as CoachLivreAnswerState.Error).kind)
+                .isEqualTo(CoachLivreErrorKind.INFERENCE)
+            assertThat(failed.messages.none { it.body.contains("Primeira") || it.body.contains("segunda") }).isTrue()
+            val turns = memory.observeTurns().first()
+            assertThat(turns.filterIsInstance<ChatTurn.You>().map { it.body }).containsExactly("Como estou?")
+            assertThat(turns.filterIsInstance<ChatTurn.Coach>()).isEmpty()
+        }
+
+    @Test
+    fun `cancelamento durante streaming pos buffer descarta partialText e nao persiste COACH parcial`(): Unit =
+        runBlocking {
+            saveProfile("Marina")
+            val gate = CompletableDeferred<Unit>()
+            val engine = GatedAnswerEngine(
+                modelId = "deepseek-flash",
+                events = listOf(
+                    CoachLivreEvent.Preparing,
+                    CoachLivreEvent.Generating,
+                    CoachLivreEvent.TextDelta("Parte 1 "),
+                    CoachLivreEvent.TextDelta("Parte 2."),
+                    CoachLivreEvent.Done(
+                        text = "Parte 1 Parte 2.",
+                        trace = listOf(CoachTraceEntry("get_profile", 1, "2026-12")),
+                        factsTruncated = false,
+                        provenance = CoachProvenance(CoachProvenance.TRANSPORT_PROXY, "deepseek-flash"),
+                    ),
+                ),
+                gates = mapOf(2 to gate),
+            )
+            val vm = viewModel(engine)
+
+            vm.sendFreeText("Como estou?")
+            val partial = awaitState(vm) {
+                val answer = it.answer
+                answer is CoachLivreAnswerState.Generating && answer.partialText == "Parte 1 "
+            }
+            assertThat((partial.answer as CoachLivreAnswerState.Generating).partialText).isEqualTo("Parte 1 ")
+            vm.cancelLivreAnswer()
+            gate.complete(Unit)
+            val cancelled = awaitState(vm) { it.answer is CoachLivreAnswerState.Cancelled }
+
+            assertThat(cancelled.answer).isEqualTo(CoachLivreAnswerState.Cancelled)
+            assertThat(engine.cancelCalls).isEqualTo(1)
+            assertThat(cancelled.messages.none { it.role == CoachChatRole.ASSISTANT }).isTrue()
+            val turns = memory.observeTurns().first()
+            assertThat(turns.filterIsInstance<ChatTurn.You>().map { it.body }).containsExactly("Como estou?")
+            val coaches = turns.filterIsInstance<ChatTurn.Coach>().filter { it.origin == ChatTurn.Origin.CHAT }
+            assertThat(coaches).isEmpty()
+        }
+
+    @Test
+    fun `Done em streaming pos buffer persiste COACH uma vez com trace e proveniencia do evento`(): Unit = runBlocking {
+        saveProfile("Marina")
+        val gate = CompletableDeferred<Unit>()
+        val provenance = CoachProvenance(CoachProvenance.TRANSPORT_PROXY, "deepseek-flash-retornado")
+        val trace = listOf(CoachTraceEntry("get_profile", 1, "2026-12"))
+        val engine = GatedAnswerEngine(
+            modelId = "deepseek-flash",
+            events = listOf(
+                CoachLivreEvent.Preparing,
+                CoachLivreEvent.Planning(1),
+                CoachLivreEvent.ToolStarted("get_profile"),
+                CoachLivreEvent.ToolFinished("get_profile", 1, false),
+                CoachLivreEvent.Generating,
+                CoachLivreEvent.TextDelta("Resposta "),
+                CoachLivreEvent.TextDelta("completa."),
+                CoachLivreEvent.Done(
+                    text = "Resposta completa.",
+                    trace = trace,
+                    factsTruncated = true,
+                    provenance = provenance,
+                ),
+            ),
+            gates = mapOf(5 to gate),
+        )
+        val vm = viewModel(engine)
+
+        vm.sendFreeText("Qual meu perfil?")
+        val partial = awaitState(vm) {
+            val answer = it.answer
+            answer is CoachLivreAnswerState.Generating && answer.partialText == "Resposta "
+        }
+        assertThat((partial.answer as CoachLivreAnswerState.Generating).partialText).isEqualTo("Resposta ")
+        gate.complete(Unit)
+        val done = awaitDone(vm)
+
+        assertThat(done.text).isEqualTo("Resposta completa.")
+        assertThat(done.trace).isEqualTo(trace)
+        assertThat(done.factsTruncated).isTrue()
+        awaitState(vm) { it.messages.any { message -> message.role == CoachChatRole.ASSISTANT } }
+        val turns = memory.observeTurns().first()
+        assertThat(turns.filterIsInstance<ChatTurn.You>().map { it.body }).containsExactly("Qual meu perfil?")
+        val coach = turns.filterIsInstance<ChatTurn.Coach>()
+            .filter { it.origin == ChatTurn.Origin.CHAT }
+            .single()
+        assertThat(coach.body).isEqualTo("Resposta completa.")
+        assertThat(coach.traceJson).isEqualTo(CoachTracePolicy.toJson(trace))
+        assertThat(coach.provenance).isEqualTo(provenance)
+    }
+
+    @Test
+    fun `retry apos erro em streaming reusa a pergunta sem novo YOU e persiste resposta final`(): Unit = runBlocking {
+        saveProfile("Marina")
+        val provenance = CoachProvenance(CoachProvenance.TRANSPORT_PROXY, "deepseek-flash")
+        val trace = listOf(CoachTraceEntry("get_profile", 1, "2026-12"))
+        val engine = SequenceAnswerEngine(
+            modelId = "deepseek-flash",
+            scripts = listOf(
+                listOf(
+                    CoachLivreEvent.Preparing,
+                    CoachLivreEvent.Generating,
+                    CoachLivreEvent.TextDelta("parcial "),
+                    CoachLivreEvent.Error(CoachLivreErrorKind.INFERENCE),
+                ),
+                listOf(
+                    CoachLivreEvent.Preparing,
+                    CoachLivreEvent.Planning(1),
+                    CoachLivreEvent.Generating,
+                    CoachLivreEvent.TextDelta("Resposta "),
+                    CoachLivreEvent.TextDelta("final."),
+                    CoachLivreEvent.Done(
+                        text = "Resposta final.",
+                        trace = trace,
+                        factsTruncated = false,
+                        provenance = provenance,
+                    ),
+                ),
+            ),
+        )
+        val vm = viewModel(engine)
+
+        vm.sendFreeText("Como estou?")
+        val error = awaitState(vm) { it.answer is CoachLivreAnswerState.Error }
+        assertThat((error.answer as CoachLivreAnswerState.Error).kind)
+            .isEqualTo(CoachLivreErrorKind.INFERENCE)
+        val afterError = memory.observeTurns().first()
+        assertThat(afterError.filterIsInstance<ChatTurn.You>().map { it.body }).containsExactly("Como estou?")
+        assertThat(
+            afterError.filterIsInstance<ChatTurn.Coach>().filter { it.origin == ChatTurn.Origin.CHAT },
+        ).isEmpty()
+
+        vm.retryLivreAnswer()
+        val done = awaitDone(vm)
+
+        assertThat(done.text).isEqualTo("Resposta final.")
+        val afterRetry = memory.observeTurns().first()
+        assertThat(afterRetry.filterIsInstance<ChatTurn.You>().map { it.body }).containsExactly("Como estou?")
+        val coaches = afterRetry.filterIsInstance<ChatTurn.Coach>().filter { it.origin == ChatTurn.Origin.CHAT }
+        assertThat(coaches).hasSize(1)
+        assertThat(coaches.single().body).isEqualTo("Resposta final.")
+        assertThat(coaches.single().traceJson).isEqualTo(CoachTracePolicy.toJson(trace))
+        assertThat(coaches.single().provenance).isEqualTo(provenance)
+    }
+
+    @Test
     fun `retry reenvia a mesma pergunta e cria novo turno sem dedup por hash`(): Unit = runBlocking {
         saveProfile("Marina")
         val backend = FakeBackend().apply {
@@ -1251,6 +1441,50 @@ class CoachLivreChatViewModelTest {
 
         override fun answer(request: CoachLivreTurnRequest): Flow<CoachLivreEvent> = flow {
             events.forEach { emit(it) }
+        }
+    }
+
+    private class GatedAnswerEngine(
+        override val modelId: String,
+        private val events: List<CoachLivreEvent>,
+        private val gates: Map<Int, CompletableDeferred<Unit>> = emptyMap(),
+    ) : CoachLivreAnswerEngine {
+        @Volatile
+        private var cancelled = false
+        var cancelCalls = 0
+            private set
+
+        override suspend fun warmUp() = Unit
+
+        override fun cancel() {
+            cancelled = true
+            cancelCalls++
+        }
+
+        override fun answer(request: CoachLivreTurnRequest): Flow<CoachLivreEvent> = flow {
+            cancelled = false
+            events.forEachIndexed { index, event ->
+                if (cancelled) {
+                    emit(CoachLivreEvent.Cancelled)
+                    return@flow
+                }
+                emit(event)
+                gates[index]?.await()
+            }
+        }
+    }
+
+    private class SequenceAnswerEngine(override val modelId: String, scripts: List<List<CoachLivreEvent>>) :
+        CoachLivreAnswerEngine {
+        private val remaining = scripts.toMutableList()
+
+        override suspend fun warmUp() = Unit
+
+        override fun cancel() = Unit
+
+        override fun answer(request: CoachLivreTurnRequest): Flow<CoachLivreEvent> = flow {
+            val script = remaining.removeFirstOrNull() ?: emptyList()
+            script.forEach { emit(it) }
         }
     }
 

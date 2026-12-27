@@ -8,6 +8,7 @@ import com.meucoach.app.coach.litert.CoachLivreEvent
 import com.meucoach.app.coach.litert.CoachLivreResultRenderer
 import com.meucoach.app.coach.litert.CoachLivreTurnRequest
 import com.meucoach.core.coach.contract.CoachLivreCloudErrorCode
+import com.meucoach.core.coach.contract.CoachLivreCloudEvent
 import com.meucoach.core.coach.contract.CoachLivreCloudFinishReason
 import com.meucoach.core.coach.contract.CoachLivreCloudToolCall
 import com.meucoach.core.coach.contract.CoachLivreTools
@@ -53,17 +54,20 @@ fun interface CoachLivreFinalTurnGate {
 
 /**
  * Native function-calling engine of the cloud Coach Livre (ADR 0099 §2.3,
- * CP-04a2): one model call per round through [CoachLivreCloudClient], no
- * separate planner. Each tool call is parsed and validated by
- * [CoachToolArguments] (the authority); invalid/unknown calls never execute
- * and receive a field-named structured error as their paired tool response,
- * counting against [CoachToolLoopPolicy]. Valid calls execute read-only on
- * [CoachDataGateway] in deterministic order, emit only structural events and
- * accumulate [CoachTracePolicy] entries. Every assistant/tool round is
- * passed back through the closed [CloudMessage] schema. The final stop turn
- * is buffered behind [CoachLivreFinalTurnGate] before one `TextDelta` and
- * `Done` (with the `model` returned in the proxy `done` event as real
- * provenance). No payload, argument, result or token is ever logged.
+ * CP-04a2/CP-04b): one model call per round through [CoachLivreCloudClient]
+ * streaming NDJSON deltas into memory, no separate planner. Each tool call is
+ * parsed and validated by [CoachToolArguments] (the authority); invalid/unknown
+ * calls never execute and receive a field-named structured error as their
+ * paired tool response, counting against [CoachToolLoopPolicy]. Valid calls
+ * execute read-only on [CoachDataGateway] in deterministic order, emit only
+ * structural events and accumulate [CoachTracePolicy] entries. Every
+ * assistant/tool round is passed back through the closed [CloudMessage]
+ * schema; tool-round text never becomes a visible `TextDelta`. The final stop
+ * turn stays buffered until `done` arrives and passes through
+ * [CoachLivreFinalTurnGate], then emits `Generating`, deterministic local
+ * `TextDelta` chunks and one `Done` (with the `model` returned in the proxy
+ * `done` event as real provenance). No payload, argument, result or token is
+ * ever logged.
  */
 class DeepSeekCoachLivreEngine(
     private val client: CoachLivreCloudClient,
@@ -126,16 +130,16 @@ class DeepSeekCoachLivreEngine(
             if (stopForCancellationOrDeadline(run)) return
             val roundNumber = run.requestIndex + 1
             emit(CoachLivreEvent.Planning(roundNumber))
-            val result = sendRound(run, roundNumber)
+            val exchange = sendRound(run, roundNumber)
             if (stopForCancellationOrDeadline(run)) return
-            when (result) {
+            when (val result = exchange.result) {
                 is CoachLivreCloudRoundResult.Failed -> {
                     emitFailure(result)
                     return
                 }
 
                 is CoachLivreCloudRoundResult.Completed -> {
-                    if (handleCompleted(run, result)) return
+                    if (handleCompleted(run, result, exchange.streamedText)) return
                 }
             }
         }
@@ -144,9 +148,10 @@ class DeepSeekCoachLivreEngine(
     private suspend fun FlowCollector<CoachLivreEvent>.handleCompleted(
         run: CloudAnswerRun,
         result: CoachLivreCloudRoundResult.Completed,
+        streamedText: String,
     ): Boolean = when (result.finishReason) {
         CoachLivreCloudFinishReason.STOP -> {
-            emitFinalAnswer(run, result)
+            emitFinalAnswer(run, result, streamedText)
             true
         }
 
@@ -159,7 +164,7 @@ class DeepSeekCoachLivreEngine(
 
             !canProcessToolRound(run) -> true
 
-            else -> !processToolRound(run, result)
+            else -> !processToolRound(run, result, streamedText)
         }
 
         else -> {
@@ -172,32 +177,46 @@ class DeepSeekCoachLivreEngine(
     private suspend fun FlowCollector<CoachLivreEvent>.sendRound(
         run: CloudAnswerRun,
         roundNumber: Int,
-    ): CoachLivreCloudRoundResult {
+    ): RoundExchange {
         val remaining = remainingMillis(run)
-        if (remaining <= 0L) return CoachLivreCloudRoundResult.Failed(DeepSeekLivreFailure.TIMEOUT)
+        if (remaining <= 0L) {
+            return RoundExchange(CoachLivreCloudRoundResult.Failed(DeepSeekLivreFailure.TIMEOUT), "")
+        }
         run.requestIndex = roundNumber
         val startedAt = nowMillis()
+        val streamed = StringBuilder()
         val deferred = CoroutineScope(Dispatchers.IO).async {
-            client.send(run.messages.toList(), remaining)
+            client.send(run.messages.toList(), remaining) { event ->
+                if (event is CoachLivreCloudEvent.TextDelta) streamed.append(event.text)
+            }
         }
         val outcome = withTimeoutOrNull(remaining) { deferred.await() }
         if (outcome == null) {
             client.cancel()
             deferred.cancel()
-            return CoachLivreCloudRoundResult.Failed(
-                kind = if (cancelRequested) DeepSeekLivreFailure.CANCELLED else DeepSeekLivreFailure.TIMEOUT,
+            return RoundExchange(
+                CoachLivreCloudRoundResult.Failed(
+                    kind = if (cancelRequested) DeepSeekLivreFailure.CANCELLED else DeepSeekLivreFailure.TIMEOUT,
+                ),
+                "",
             )
         }
         val elapsedMs = (nowMillis() - startedAt).coerceAtLeast(0L)
         logRound(roundNumber, outcome, elapsedMs)
-        return outcome
+        val collected = if (outcome is CoachLivreCloudRoundResult.Completed) {
+            streamed.toString().ifEmpty { outcome.text }
+        } else {
+            ""
+        }
+        return RoundExchange(outcome, collected)
     }
 
     private suspend fun FlowCollector<CoachLivreEvent>.processToolRound(
         run: CloudAnswerRun,
         result: CoachLivreCloudRoundResult.Completed,
+        streamedText: String,
     ): Boolean {
-        val assistant = buildAssistant(result) ?: return protocolFailure()
+        val assistant = buildAssistant(streamedText, result.toolCalls) ?: return protocolFailure()
         run.messages += assistant
         val results = linkedMapOf<String, String>()
         for (call in result.toolCalls) {
@@ -359,26 +378,41 @@ class DeepSeekCoachLivreEngine(
     private suspend fun FlowCollector<CoachLivreEvent>.emitFinalAnswer(
         run: CloudAnswerRun,
         result: CoachLivreCloudRoundResult.Completed,
+        streamedText: String,
     ) {
         if (result.toolCalls.isNotEmpty()) {
             Log.w(TAG, "livre cloud error=protocol")
             emitFailureKind(CoachLivreErrorKind.INFERENCE)
             return
         }
-        if (result.text.isBlank()) {
+        if (streamedText.isBlank()) {
             Log.w(TAG, "livre cloud error=empty")
             emitFailureKind(CoachLivreErrorKind.INFERENCE)
             return
         }
         val grounding = CloudGroundingFacts(question = run.request.question, facts = run.facts.toList())
-        val gated = finalTurnGate.gate(result.text, grounding)
+        val gated = finalTurnGate.gate(streamedText, grounding)
         if (gated.isBlank()) {
             Log.w(TAG, "livre cloud error=suppressed")
             emitFailureKind(CoachLivreErrorKind.INFERENCE)
             return
         }
+        if (cancelRequested) {
+            emit(CoachLivreEvent.Cancelled)
+            return
+        }
         emit(CoachLivreEvent.Generating)
-        emit(CoachLivreEvent.TextDelta(gated))
+        for (chunk in splitFinalText(gated)) {
+            if (cancelRequested) {
+                emit(CoachLivreEvent.Cancelled)
+                return
+            }
+            emit(CoachLivreEvent.TextDelta(chunk))
+        }
+        if (cancelRequested) {
+            emit(CoachLivreEvent.Cancelled)
+            return
+        }
         val provenance = CoachProvenance(CoachProvenance.TRANSPORT_PROXY, result.model)
         emit(
             CoachLivreEvent.Done(
@@ -394,6 +428,28 @@ class DeepSeekCoachLivreEngine(
                 "chars=${gated.length} trace=${run.trace.size} factsTruncated=${run.factsTruncated}",
         )
     }
+
+    private fun splitFinalText(text: String): List<String> {
+        if (text.length <= FINAL_DELTA_CHARS) return listOf(text)
+        val chunks = mutableListOf<String>()
+        var start = 0
+        while (start < text.length) {
+            var end = minOf(start + FINAL_DELTA_CHARS, text.length)
+            if (end < text.length) {
+                val space = text.lastIndexOf(' ', end - 1)
+                if (space > start) end = space + 1
+            }
+            while (end < text.length && end > start + 1 && splitsSurrogatePair(text, end)) {
+                end -= 1
+            }
+            chunks += text.substring(start, end)
+            start = end
+        }
+        return chunks
+    }
+
+    private fun splitsSurrogatePair(text: String, end: Int): Boolean =
+        Character.isHighSurrogate(text[end - 1]) && Character.isLowSurrogate(text[end])
 
     private suspend fun FlowCollector<CoachLivreEvent>.canProcessToolRound(run: CloudAnswerRun): Boolean {
         val decision = CoachToolLoopPolicy.canCall(
@@ -470,10 +526,11 @@ class DeepSeekCoachLivreEngine(
         else -> CoachLivreErrorKind.INFERENCE
     }
 
-    private fun buildAssistant(result: CoachLivreCloudRoundResult.Completed): CloudMessage.Assistant? = runCatching {
-        val content = result.text.takeIf { it.isNotEmpty() }
-        CloudMessage.Assistant(content = content, toolCalls = result.toolCalls)
-    }.getOrNull()
+    private fun buildAssistant(text: String, calls: List<CoachLivreCloudToolCall>): CloudMessage.Assistant? =
+        runCatching {
+            val content = text.takeIf { it.isNotEmpty() }
+            CloudMessage.Assistant(content = content, toolCalls = calls)
+        }.getOrNull()
 
     private fun remainingMillis(run: CloudAnswerRun): Long =
         CoachToolLoopPolicy.TOTAL_DEADLINE_MS - (nowMillis() - run.startedAtMillis)
@@ -574,12 +631,15 @@ class DeepSeekCoachLivreEngine(
         var requestIndex: Int = 0
     }
 
+    private data class RoundExchange(val result: CoachLivreCloudRoundResult, val streamedText: String)
+
     private data class CappedContent(val content: String, val truncated: Boolean)
 
     companion object {
         const val DEFAULT_MODEL_ID: String = "deepseek-flash"
 
         private const val TAG = "MeuCoachCoachLivre"
+        private const val FINAL_DELTA_CHARS = 12
 
         /**
          * Declared initial cumulative fact cap of the cloud loop (CP-04a2):

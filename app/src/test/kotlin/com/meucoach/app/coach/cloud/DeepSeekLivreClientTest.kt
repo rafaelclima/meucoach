@@ -1,6 +1,7 @@
 package com.meucoach.app.coach.cloud
 
 import com.meucoach.core.coach.contract.CoachLivreCloudErrorCode
+import com.meucoach.core.coach.contract.CoachLivreCloudEvent
 import com.meucoach.core.coach.contract.CoachLivreCloudFinishReason
 import com.meucoach.core.coach.contract.CoachLivreCloudToolCall
 import com.meucoach.core.coach.contract.CoachLivreCloudUsage
@@ -21,6 +22,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLog
 import java.net.InetSocketAddress
 import java.net.ServerSocket
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -92,6 +94,106 @@ class DeepSeekLivreClientTest {
     }
 
     @Test
+    fun `delivers multiple text deltas incrementally before done arrives`() = runBlocking {
+        val events = CopyOnWriteArrayList<CoachLivreCloudEvent>()
+        val firstDeltaSeen = CountDownLatch(1)
+        val secondDeltaSeen = CountDownLatch(1)
+        val textOne = """{"type":"text_delta","text":"Olá "}"""
+        val textTwo = """{"type":"text_delta","text":"atleta"}"""
+        val done = """{"type":"done","finish_reason":"stop","model":"deepseek-flash","usage":{""" +
+            """"prompt_tokens":4,"completion_tokens":2,"prompt_cache_hit_tokens":0,""" +
+            """"prompt_cache_miss_tokens":4,"total_tokens":6}}"""
+        withServer(handler = { exchange ->
+            exchange.responseHeaders.add("Content-Type", "application/x-ndjson")
+            exchange.sendResponseHeaders(200, 0)
+            exchange.responseBody.use { out ->
+                out.write((textOne + "\n").toByteArray(Charsets.UTF_8))
+                out.flush()
+                firstDeltaSeen.await(2, TimeUnit.SECONDS)
+                out.write((textTwo + "\n").toByteArray(Charsets.UTF_8))
+                out.flush()
+                secondDeltaSeen.await(2, TimeUnit.SECONDS)
+                out.write((done + "\n").toByteArray(Charsets.UTF_8))
+                out.flush()
+            }
+        }) { url ->
+            val result = DeepSeekLivreClient(baseUrl = url, token = "t").send(
+                listOf(CloudMessage.User("q")),
+                remainingMs = 5_000,
+            ) { event ->
+                events += event
+                if (event == CoachLivreCloudEvent.TextDelta("Olá ")) firstDeltaSeen.countDown()
+                if (event == CoachLivreCloudEvent.TextDelta("atleta")) secondDeltaSeen.countDown()
+            }
+
+            assertThat(events.filterIsInstance<CoachLivreCloudEvent.TextDelta>().map { it.text })
+                .containsExactly("Olá ", "atleta")
+            assertThat(events.last()).isInstanceOf(CoachLivreCloudEvent.Done::class.java)
+            assertThat(result).isInstanceOf(CoachLivreCloudRoundResult.Completed::class.java)
+            assertThat((result as CoachLivreCloudRoundResult.Completed).text).isEqualTo("Olá atleta")
+            assertThat(firstDeltaSeen.count).isEqualTo(0)
+            assertThat(secondDeltaSeen.count).isEqualTo(0)
+        }
+        Unit
+    }
+
+    @Test
+    fun `error event after text delta becomes typed remote failure without done`() = runBlocking {
+        val events = CopyOnWriteArrayList<CoachLivreCloudEvent>()
+        val body = listOf(
+            """{"type":"text_delta","text":"parcial "}""",
+            """{"type":"error","code":"rate_limited"}""",
+        ).joinToString("\n") + "\n"
+        withServer(response = body) { url ->
+            val result = DeepSeekLivreClient(baseUrl = url, token = "t").send(
+                listOf(CloudMessage.User("q")),
+                remainingMs = 5_000,
+            ) { events += it }
+
+            assertThat(result).isEqualTo(
+                CoachLivreCloudRoundResult.Failed(
+                    kind = DeepSeekLivreFailure.REMOTE,
+                    errorCode = CoachLivreCloudErrorCode.RATE_LIMITED,
+                ),
+            )
+            assertThat(events).containsExactly(
+                CoachLivreCloudEvent.TextDelta("parcial "),
+                CoachLivreCloudEvent.Error(CoachLivreCloudErrorCode.RATE_LIMITED),
+            )
+        }
+        Unit
+    }
+
+    @Test
+    fun `reasoning content and unknown fields never become events logs or text`() = runBlocking {
+        val usage = """"usage":{"prompt_tokens":1,"completion_tokens":1,"prompt_cache_hit_tokens":0,""" +
+            """"prompt_cache_miss_tokens":0,"total_tokens":2}"""
+        val bodies = listOf(
+            """{"type":"reasoning_content","reasoning_content":"SEGREDO-RAZAO-1"}""" + "\n",
+            """{"type":"text_delta","text":"SEGREDO-TEXTO-2","reasoning_content":"SEGREDO-RAZAO-2"}""" +
+                "\n",
+            """{"type":"text_delta","text":"SEGREDO-TEXTO-3","campoDesconhecido":1}""" + "\n",
+            """{"type":"done","finish_reason":"stop","model":"m",$usage,""" +
+                """"reasoning_content":"SEGREDO-RAZAO-4"}""" + "\n",
+        )
+        bodies.forEach { body ->
+            ShadowLog.clear()
+            val events = CopyOnWriteArrayList<CoachLivreCloudEvent>()
+            withServer(response = body) { url ->
+                val result = DeepSeekLivreClient(baseUrl = url, token = "token-secreto")
+                    .send(listOf(CloudMessage.User("q")), remainingMs = 5_000) { events += it }
+
+                assertThat(result).isEqualTo(CoachLivreCloudRoundResult.Failed(DeepSeekLivreFailure.PROTOCOL))
+                assertThat(events).isEmpty()
+                assertThat(result.toString()).doesNotContain("SEGREDO", "token-secreto")
+            }
+            val logs = ShadowLog.getLogs().joinToString("\n") { it.msg.orEmpty() }
+            assertThat(logs).doesNotContain("SEGREDO", "token-secreto")
+        }
+        Unit
+    }
+
+    @Test
     fun `parses complete tool calls verbatim and done metadata from fragmented chunks and empty lines`() = runBlocking {
         val rawArgs = """ { "limit" : 2, "from" : "2026-12-20" } """
         val toolLine = """{"type":"tool_calls","calls":[""" +
@@ -118,8 +220,9 @@ class DeepSeekLivreClientTest {
                 out.flush()
             }
         }) { url ->
+            val events = CopyOnWriteArrayList<CoachLivreCloudEvent>()
             val client = DeepSeekLivreClient(baseUrl = url, token = "t")
-            val result = client.send(listOf(CloudMessage.User("q")), remainingMs = 5_000)
+            val result = client.send(listOf(CloudMessage.User("q")), remainingMs = 5_000) { events += it }
 
             assertThat(result).isEqualTo(
                 CoachLivreCloudRoundResult.Completed(
@@ -139,6 +242,11 @@ class DeepSeekLivreClientTest {
                     ),
                 ),
             )
+            assertThat(events.filterIsInstance<CoachLivreCloudEvent.TextDelta>().map { it.text })
+                .containsExactly("Primeiro ")
+            val toolEvent = events.filterIsInstance<CoachLivreCloudEvent.ToolCalls>().single()
+            assertThat(toolEvent.calls.map { it.argumentsJson }).containsExactly(rawArgs, "{}")
+            assertThat(events.last()).isInstanceOf(CoachLivreCloudEvent.Done::class.java)
         }
         Unit
     }
@@ -152,14 +260,19 @@ class DeepSeekLivreClientTest {
             """"prompt_tokens":1,"completion_tokens":1,"prompt_cache_hit_tokens":0,""" +
             """"prompt_cache_miss_tokens":1,"total_tokens":2}}"""
         withServer(response = listOf(first, second, done).joinToString("\n") + "\n") { url ->
+            val events = CopyOnWriteArrayList<CoachLivreCloudEvent>()
             val result = DeepSeekLivreClient(baseUrl = url, token = "t")
-                .send(listOf(CloudMessage.User("q")), remainingMs = 5_000)
+                .send(listOf(CloudMessage.User("q")), remainingMs = 5_000) { events += it }
 
             val completed = result as CoachLivreCloudRoundResult.Completed
             assertThat(completed.toolCalls.map { it.id }).containsExactly("a", "b")
             assertThat(completed.toolCalls.first().argumentsJson).isEqualTo("{ }")
             assertThat(completed.toolCalls.last().argumentsJson)
                 .isEqualTo("""{ "weekStart" : "2026-12-21" }""")
+            val toolEvents = events.filterIsInstance<CoachLivreCloudEvent.ToolCalls>()
+            assertThat(toolEvents.map { event -> event.calls.map { it.id } })
+                .containsExactly(listOf("a"), listOf("b"))
+            assertThat(events.last()).isInstanceOf(CoachLivreCloudEvent.Done::class.java)
         }
         Unit
     }
@@ -169,14 +282,18 @@ class DeepSeekLivreClientTest {
         withServer(
             response = """{"type":"error","code":"rate_limited"}""" + "\n",
         ) { url ->
+            val events = CopyOnWriteArrayList<CoachLivreCloudEvent>()
             val result = DeepSeekLivreClient(baseUrl = url, token = "t")
-                .send(listOf(CloudMessage.User("q")), remainingMs = 5_000)
+                .send(listOf(CloudMessage.User("q")), remainingMs = 5_000) { events += it }
 
             assertThat(result).isEqualTo(
                 CoachLivreCloudRoundResult.Failed(
                     kind = DeepSeekLivreFailure.REMOTE,
                     errorCode = CoachLivreCloudErrorCode.RATE_LIMITED,
                 ),
+            )
+            assertThat(events).containsExactly(
+                CoachLivreCloudEvent.Error(CoachLivreCloudErrorCode.RATE_LIMITED),
             )
         }
         Unit
@@ -223,8 +340,9 @@ class DeepSeekLivreClientTest {
         statuses.forEach { status ->
             ShadowLog.clear()
             withServer(status = status, response = """{"error":"SEGREDO-CORPO-123"}""" + "\n") { url ->
+                val events = CopyOnWriteArrayList<CoachLivreCloudEvent>()
                 val result = DeepSeekLivreClient(baseUrl = url, token = "token-secreto")
-                    .send(listOf(CloudMessage.User("q")), remainingMs = 5_000)
+                    .send(listOf(CloudMessage.User("q")), remainingMs = 5_000) { events += it }
 
                 assertThat(result).isEqualTo(
                     CoachLivreCloudRoundResult.Failed(
@@ -232,6 +350,7 @@ class DeepSeekLivreClientTest {
                         httpStatus = status,
                     ),
                 )
+                assertThat(events).isEmpty()
                 assertThat(result.toString()).doesNotContain("SEGREDO", "token-secreto")
             }
             val logs = ShadowLog.getLogs().joinToString("\n") { it.msg.orEmpty() }
@@ -305,6 +424,7 @@ class DeepSeekLivreClientTest {
     @Test
     fun `cancel closes the active stream and aborts the read as cancelled`() = runBlocking {
         val firstLineSent = CountDownLatch(1)
+        val deltaSeen = CountDownLatch(1)
         val release = CountDownLatch(1)
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         server.createContext("/api/v1/coach/livre/chat") { exchange ->
@@ -312,15 +432,12 @@ class DeepSeekLivreClientTest {
             val out = exchange.responseBody
             runCatching {
                 out.write("""{"type":"text_delta","text":"parcial"}""".toByteArray())
+                out.write("\n".toByteArray())
                 out.flush()
             }
             firstLineSent.countDown()
             release.await(2, TimeUnit.SECONDS)
-            runCatching {
-                out.write("\n".toByteArray())
-                out.flush()
-                out.close()
-            }
+            runCatching { out.close() }
         }
         server.start()
         try {
@@ -330,16 +447,22 @@ class DeepSeekLivreClientTest {
                 connectTimeoutMs = 500,
                 readTimeoutMs = 5_000,
             )
+            val events = CopyOnWriteArrayList<CoachLivreCloudEvent>()
             val startedAt = System.nanoTime()
             val deferred = async(Dispatchers.IO) {
-                client.send(listOf(CloudMessage.User("q")), remainingMs = 5_000)
+                client.send(listOf(CloudMessage.User("q")), remainingMs = 5_000) { event ->
+                    events += event
+                    if (event is CoachLivreCloudEvent.TextDelta) deltaSeen.countDown()
+                }
             }
             assertThat(firstLineSent.await(2, TimeUnit.SECONDS)).isTrue()
+            assertThat(deltaSeen.await(2, TimeUnit.SECONDS)).isTrue()
             client.cancel()
             val result = withTimeout(2_000) { deferred.await() }
             val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000
 
             assertThat(result).isEqualTo(CoachLivreCloudRoundResult.Failed(kind = DeepSeekLivreFailure.CANCELLED))
+            assertThat(events).containsExactly(CoachLivreCloudEvent.TextDelta("parcial"))
             assertThat(elapsedMs).isLessThan(1_800)
         } finally {
             release.countDown()

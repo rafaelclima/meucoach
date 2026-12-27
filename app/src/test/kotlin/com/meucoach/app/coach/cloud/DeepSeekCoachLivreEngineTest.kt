@@ -4,6 +4,7 @@ import com.meucoach.app.coach.litert.CoachLivreErrorKind
 import com.meucoach.app.coach.litert.CoachLivreEvent
 import com.meucoach.app.coach.litert.CoachLivreTurnRequest
 import com.meucoach.core.coach.contract.CoachLivreCloudErrorCode
+import com.meucoach.core.coach.contract.CoachLivreCloudEvent
 import com.meucoach.core.coach.contract.CoachLivreCloudFinishReason
 import com.meucoach.core.coach.contract.CoachLivreCloudToolCall
 import com.meucoach.core.coach.contract.CoachLivreCloudUsage
@@ -74,7 +75,7 @@ import java.util.concurrent.atomic.AtomicInteger
 class DeepSeekCoachLivreEngineTest {
 
     @Test
-    fun `answer without tool emits one buffered final delta and proxy provenance from done model`() = runBlocking {
+    fun `answer without tool emits buffered deterministic final deltas and proxy provenance`() = runBlocking {
         val client = FakeClient()
         client.enqueue(
             completed(
@@ -92,7 +93,9 @@ class DeepSeekCoachLivreEngineTest {
             CoachLivreEvent.Preparing,
             CoachLivreEvent.Planning(1),
             CoachLivreEvent.Generating,
-            CoachLivreEvent.TextDelta("Resposta final completa."),
+            CoachLivreEvent.TextDelta("Resposta "),
+            CoachLivreEvent.TextDelta("final "),
+            CoachLivreEvent.TextDelta("completa."),
             CoachLivreEvent.Done(
                 text = "Resposta final completa.",
                 trace = emptyList(),
@@ -169,9 +172,9 @@ class DeepSeekCoachLivreEngineTest {
         val events = engine.answer(request()).toList()
 
         assertThat(events.filterIsInstance<CoachLivreEvent.TextDelta>().map { it.text })
-            .containsExactly("Resposta final.")
+            .containsExactly("Resposta ", "final.")
         val generatingIndex = events.indexOf(CoachLivreEvent.Generating)
-        val textIndex = events.indexOf(CoachLivreEvent.TextDelta("Resposta final."))
+        val textIndex = events.indexOf(CoachLivreEvent.TextDelta("Resposta "))
         val doneIndex = events.indexOfFirst { it is CoachLivreEvent.Done }
         assertThat(generatingIndex).isGreaterThan(-1)
         assertThat(textIndex).isGreaterThan(generatingIndex)
@@ -398,7 +401,7 @@ class DeepSeekCoachLivreEngineTest {
     fun `deadline includes http time and shared remaining decreases across rounds`() = runBlocking {
         var now = 0L
         val client = FakeClient()
-        client.onSend = { _, _ ->
+        client.onSend = { _, _, _ ->
             if (client.sent.size == 1) {
                 now = 25_000L
                 completed(
@@ -425,7 +428,7 @@ class DeepSeekCoachLivreEngineTest {
     fun `timeout during a round becomes typed timeout without done`() = runBlocking {
         var now = 0L
         val client = FakeClient()
-        client.onSend = { _, _ ->
+        client.onSend = { _, _, _ ->
             now = CoachToolLoopPolicy.TOTAL_DEADLINE_MS + 5
             completed(text = "Tarde demais.")
         }
@@ -709,9 +712,11 @@ class DeepSeekCoachLivreEngineTest {
     @Test
     fun `final turn gate receives grounding facts and runs before emission seam`() = runBlocking {
         var seenQuestion: String? = null
+        var seenText: String? = null
         var seenUsable: List<String> = emptyList()
         val gate = CoachLivreFinalTurnGate { text, grounding ->
             seenQuestion = grounding.question
+            seenText = text
             seenUsable = grounding.usableFacts.map { it.tool }
             "SEGURO: $text"
         }
@@ -734,9 +739,10 @@ class DeepSeekCoachLivreEngineTest {
         val events = engine.answer(request("Minha pergunta")).toList()
 
         assertThat(seenQuestion).isEqualTo("Minha pergunta")
+        assertThat(seenText).isEqualTo("Texto bruto.")
         assertThat(seenUsable).containsExactly("get_profile")
         assertThat(events.filterIsInstance<CoachLivreEvent.TextDelta>().map { it.text })
-            .containsExactly("SEGURO: Texto bruto.")
+            .containsExactly("SEGURO: ", "Texto bruto.")
         assertThat(events.filterIsInstance<CoachLivreEvent.Done>().single().text)
             .isEqualTo("SEGURO: Texto bruto.")
         Unit
@@ -793,11 +799,14 @@ class DeepSeekCoachLivreEngineTest {
             """"prompt_tokens":5,"completion_tokens":2,"prompt_cache_hit_tokens":0,""" +
             """"prompt_cache_miss_tokens":5,"total_tokens":7}}"""
         val roundOne = listOf(callLine, doneTools).joinToString("\n") + "\n"
-        val textLine = """{"type":"text_delta","text":"Resposta final via proxy."}"""
         val doneStop = """{"type":"done","finish_reason":"stop","model":"deepseek-flash-proxy","usage":{""" +
             """"prompt_tokens":8,"completion_tokens":4,"prompt_cache_hit_tokens":2,""" +
             """"prompt_cache_miss_tokens":6,"total_tokens":12}}"""
-        val roundTwo = listOf(textLine, doneStop).joinToString("\n") + "\n"
+        val roundTwo = listOf(
+            """{"type":"text_delta","text":"Resposta final "}""",
+            """{"type":"text_delta","text":"via proxy."}""",
+            doneStop,
+        ).joinToString("\n") + "\n"
         val responses = listOf(roundOne, roundTwo)
         val bodies = CopyOnWriteArrayList<String>()
         val requestCount = AtomicInteger(0)
@@ -805,10 +814,14 @@ class DeepSeekCoachLivreEngineTest {
         server.createContext("/api/v1/coach/livre/chat") { exchange ->
             bodies += exchange.requestBody.bufferedReader(Charsets.UTF_8).readText()
             val index = requestCount.getAndIncrement()
-            val bytes = responses.getOrElse(index) { "" }.toByteArray(Charsets.UTF_8)
             exchange.responseHeaders.add("Content-Type", "application/x-ndjson")
-            exchange.sendResponseHeaders(200, bytes.size.toLong())
-            exchange.responseBody.use { it.write(bytes) }
+            exchange.sendResponseHeaders(200, 0)
+            exchange.responseBody.use { out ->
+                responses.getOrElse(index) { "" }.lineSequence().filter { it.isNotBlank() }.forEach { line ->
+                    out.write((line + "\n").toByteArray(Charsets.UTF_8))
+                    out.flush()
+                }
+            }
         }
         server.start()
         try {
@@ -826,6 +839,9 @@ class DeepSeekCoachLivreEngineTest {
             assertThat(gateway.executed).containsExactly("get_profile")
             val done = events.filterIsInstance<CoachLivreEvent.Done>().single()
             assertThat(done.text).isEqualTo("Resposta final via proxy.")
+            assertThat(events.filterIsInstance<CoachLivreEvent.TextDelta>().joinToString("") { it.text })
+                .isEqualTo(done.text)
+            assertThat(events.filterIsInstance<CoachLivreEvent.Done>()).hasSize(1)
             assertThat(done.trace.map { it.tool }).containsExactly("get_profile")
             assertThat(done.provenance).isEqualTo(
                 CoachProvenance(CoachProvenance.TRANSPORT_PROXY, "deepseek-flash-proxy"),
@@ -856,6 +872,185 @@ class DeepSeekCoachLivreEngineTest {
         engine.cancel()
         engine.warmUp()
 
+        assertThat(client.cancelCalls).isEqualTo(1)
+        Unit
+    }
+
+    @Test
+    fun `streamed final turn buffers deltas until done and gate then emits deterministic chunks`() = runBlocking {
+        val parts = listOf(
+            "Esta é a primeira parte da resposta ",
+            "que continua chegando em ",
+            "varios pedacos pelo NDJSON.",
+        )
+        val raw = parts.joinToString("")
+        val deltasSent = CompletableDeferred<Unit>()
+        val allowDone = CompletableDeferred<Unit>()
+        val events = CopyOnWriteArrayList<CoachLivreEvent>()
+        val gateSeen = mutableListOf<String>()
+        val gateSnapshots = mutableListOf<List<CoachLivreEvent>>()
+        val gate = CoachLivreFinalTurnGate { text, grounding ->
+            gateSeen += text
+            gateSnapshots += events.toList()
+            assertThat(grounding.question).isEqualTo("Pergunta streaming")
+            "APROVADO: $text"
+        }
+        val client = FakeClient().apply {
+            onSend = { _, _, onEvent ->
+                parts.forEach { onEvent(CoachLivreCloudEvent.TextDelta(it)) }
+                deltasSent.complete(Unit)
+                allowDone.await()
+                onEvent(
+                    CoachLivreCloudEvent.Done(
+                        finishReason = CoachLivreCloudFinishReason.STOP,
+                        model = "deepseek-flash-stream",
+                        usage = usage(),
+                    ),
+                )
+                completed(text = raw, model = "deepseek-flash-stream")
+            }
+        }
+        val engine = DeepSeekCoachLivreEngine(client, FakeGateway(), nowMillis = { 0L }, finalTurnGate = gate)
+
+        val job = launch { engine.answer(request("Pergunta streaming")).collect { events += it } }
+        withTimeout(1_000) { deltasSent.await() }
+        assertThat(
+            events.any {
+                it is CoachLivreEvent.Generating || it is CoachLivreEvent.TextDelta || it is CoachLivreEvent.Done
+            },
+        ).isFalse()
+        assertThat(gateSeen).isEmpty()
+        allowDone.complete(Unit)
+        withTimeout(1_000) { job.join() }
+
+        assertThat(gateSeen).containsExactly(raw)
+        assertThat(gateSnapshots.single().none { it is CoachLivreEvent.Generating || it is CoachLivreEvent.TextDelta })
+            .isTrue()
+        val expected = "APROVADO: $raw"
+        val deltas = events.filterIsInstance<CoachLivreEvent.TextDelta>().map { it.text }
+        assertThat(deltas.size).isGreaterThan(1)
+        assertThat(deltas.joinToString("")).isEqualTo(expected)
+        val done = events.filterIsInstance<CoachLivreEvent.Done>().single()
+        assertThat(done.text).isEqualTo(expected)
+        assertThat(done.provenance).isEqualTo(
+            CoachProvenance(CoachProvenance.TRANSPORT_PROXY, "deepseek-flash-stream"),
+        )
+        assertThat(events.count { it == CoachLivreEvent.Generating }).isEqualTo(1)
+        assertThat(events.last()).isInstanceOf(CoachLivreEvent.Done::class.java)
+        Unit
+    }
+
+    @Test
+    fun `gate suppressing streamed final to empty becomes typed error without text or done`() = runBlocking {
+        val client = FakeClient()
+        client.enqueue(completed(text = "Resposta que sera suprimida."))
+        val engine = DeepSeekCoachLivreEngine(
+            client = client,
+            gateway = FakeGateway(),
+            nowMillis = { 0L },
+            finalTurnGate = CoachLivreFinalTurnGate { _, _ -> "   " },
+        )
+
+        val events = engine.answer(request()).toList()
+
+        assertThat(events.last()).isEqualTo(CoachLivreEvent.Error(CoachLivreErrorKind.INFERENCE))
+        assertThat(events.filterIsInstance<CoachLivreEvent.TextDelta>()).isEmpty()
+        assertThat(events.filterIsInstance<CoachLivreEvent.Generating>()).isEmpty()
+        assertThat(events.filterIsInstance<CoachLivreEvent.Done>()).isEmpty()
+        Unit
+    }
+
+    @Test
+    fun `stream error after final text deltas fails typed without visible text or done`() = runBlocking {
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/api/v1/coach/livre/chat") { exchange ->
+            exchange.responseHeaders.add("Content-Type", "application/x-ndjson")
+            exchange.sendResponseHeaders(200, 0)
+            exchange.responseBody.use { out ->
+                listOf(
+                    """{"type":"text_delta","text":"Texto parcial "}""",
+                    """{"type":"text_delta","text":"que nao pode aparecer."}""",
+                    """{"type":"error","code":"rate_limited"}""",
+                ).forEach { line ->
+                    out.write((line + "\n").toByteArray(Charsets.UTF_8))
+                    out.flush()
+                }
+            }
+        }
+        server.start()
+        try {
+            val client = DeepSeekLivreClient(
+                baseUrl = "http://127.0.0.1:${server.address.port}",
+                token = "t",
+                connectTimeoutMs = 1_000,
+                readTimeoutMs = 1_000,
+            )
+            val engine = DeepSeekCoachLivreEngine(client, FakeGateway(), nowMillis = { 0L })
+
+            val events = engine.answer(request()).toList()
+
+            assertThat(events.last()).isEqualTo(CoachLivreEvent.Error(CoachLivreErrorKind.INFERENCE))
+            assertThat(events.filterIsInstance<CoachLivreEvent.TextDelta>()).isEmpty()
+            assertThat(events.filterIsInstance<CoachLivreEvent.Generating>()).isEmpty()
+            assertThat(events.filterIsInstance<CoachLivreEvent.Done>()).isEmpty()
+        } finally {
+            server.stop(0)
+        }
+        Unit
+    }
+
+    @Test
+    fun `stream error during a tool round fails typed without text or done`() = runBlocking {
+        val client = FakeClient().apply {
+            onSend = { _, _, onEvent ->
+                if (sent.size == 1) {
+                    completed(
+                        text = "",
+                        calls = listOf(call("c_1", "get_profile")),
+                        finish = CoachLivreCloudFinishReason.TOOL_CALLS,
+                    )
+                } else {
+                    onEvent(CoachLivreCloudEvent.TextDelta("Vou responder mas falha."))
+                    onEvent(CoachLivreCloudEvent.Error(CoachLivreCloudErrorCode.RATE_LIMITED))
+                    failed(DeepSeekLivreFailure.REMOTE, code = CoachLivreCloudErrorCode.RATE_LIMITED)
+                }
+            }
+        }
+        val gateway = FakeGateway()
+        val engine = DeepSeekCoachLivreEngine(client, gateway, nowMillis = { 0L })
+
+        val events = engine.answer(request()).toList()
+
+        assertThat(gateway.executed).containsExactly("get_profile")
+        assertThat(events.last()).isEqualTo(CoachLivreEvent.Error(CoachLivreErrorKind.INFERENCE))
+        assertThat(events.filterIsInstance<CoachLivreEvent.TextDelta>()).isEmpty()
+        assertThat(events.filterIsInstance<CoachLivreEvent.Done>()).isEmpty()
+        Unit
+    }
+
+    @Test
+    fun `cancel during streamed final turn emits cancelled without visible text or done`() = runBlocking {
+        val deltaDelivered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val client = FakeClient().apply {
+            onSend = { _, _, onEvent ->
+                onEvent(CoachLivreCloudEvent.TextDelta("Texto parcial bufferizado."))
+                deltaDelivered.complete(Unit)
+                release.await()
+                failed(DeepSeekLivreFailure.CANCELLED)
+            }
+            onCancel = { release.complete(Unit) }
+        }
+        val engine = DeepSeekCoachLivreEngine(client, FakeGateway(), nowMillis = { 0L })
+
+        val job = async { engine.answer(request()).toList() }
+        withTimeout(1_000) { deltaDelivered.await() }
+        engine.cancel()
+        val events = withTimeout(1_000) { job.await() }
+
+        assertThat(events.last()).isEqualTo(CoachLivreEvent.Cancelled)
+        assertThat(events.filterIsInstance<CoachLivreEvent.TextDelta>()).isEmpty()
+        assertThat(events.filterIsInstance<CoachLivreEvent.Done>()).isEmpty()
         assertThat(client.cancelCalls).isEqualTo(1)
         Unit
     }
@@ -918,20 +1113,55 @@ class DeepSeekCoachLivreEngineTest {
         var entered: CompletableDeferred<Unit>? = null
         var onCancel: (() -> Unit)? = null
         var cancelCalls = 0
-        var onSend: (suspend (List<CloudMessage>, Long) -> CoachLivreCloudRoundResult?)? = null
+        var onSend: (
+            suspend (
+                List<CloudMessage>,
+                Long,
+                (CoachLivreCloudEvent) -> Unit,
+            ) -> CoachLivreCloudRoundResult?
+        )? =
+            null
 
         fun enqueue(vararg results: CoachLivreCloudRoundResult) {
             results.forEach { queue.addLast(it) }
         }
 
-        override suspend fun send(messages: List<CloudMessage>, remainingMs: Long): CoachLivreCloudRoundResult {
+        override suspend fun send(
+            messages: List<CloudMessage>,
+            remainingMs: Long,
+            onEvent: (CoachLivreCloudEvent) -> Unit,
+        ): CoachLivreCloudRoundResult {
             sent += messages
             this.remainingMs += remainingMs
             entered?.complete(Unit)
-            onSend?.invoke(messages, remainingMs)?.let { return it }
+            onSend?.invoke(messages, remainingMs, onEvent)?.let { return it }
             gate?.await()
-            return queue.removeFirstOrNull()
+            val result = queue.removeFirstOrNull()
                 ?: CoachLivreCloudRoundResult.Failed(DeepSeekLivreFailure.PROTOCOL)
+            emitStreamed(result, onEvent)
+            return result
+        }
+
+        private fun emitStreamed(result: CoachLivreCloudRoundResult, onEvent: (CoachLivreCloudEvent) -> Unit) {
+            when (result) {
+                is CoachLivreCloudRoundResult.Completed -> {
+                    if (result.text.isNotEmpty()) onEvent(CoachLivreCloudEvent.TextDelta(result.text))
+                    if (result.toolCalls.isNotEmpty()) onEvent(CoachLivreCloudEvent.ToolCalls(result.toolCalls))
+                    onEvent(
+                        CoachLivreCloudEvent.Done(
+                            finishReason = result.finishReason,
+                            model = result.model,
+                            usage = result.usage,
+                        ),
+                    )
+                }
+
+                is CoachLivreCloudRoundResult.Failed -> {
+                    if (result.kind == DeepSeekLivreFailure.REMOTE && result.errorCode != null) {
+                        onEvent(CoachLivreCloudEvent.Error(result.errorCode))
+                    }
+                }
+            }
         }
 
         override fun cancel() {

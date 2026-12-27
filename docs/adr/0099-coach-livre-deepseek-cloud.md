@@ -49,9 +49,30 @@ sem mudança de comportamento; engine/cliente **não** ligados ao DI/controller/
 (`--rerun-tasks`) verde em 1m15s, `:app:detekt` 2s, `spotlessCheck` 5s, `:app:assembleDebug` 19s,
 `check` 3m19s (226 tarefas; lint/Kover/FIT 93,01% verdes) e `check_docs` OK; sem
 proxy/contrato/domínio/schema/motor/`SPORTS_SCIENCE`/`install.sh`/dependência e sem chamada de
-nuvem; nada commitado. **Próxima fatia:** CP-04b (streaming NDJSON + buffer no app: deltas só do
-turno final pós-buffer/guardião, texto de rodada de tool nunca vira `TextDelta`, cancelamento sem
-persistir parcial, retry sem novo `YOU`, mantendo default LOCAL e sem iniciar CP-05).
+nuvem; nada commitado. **CP-04b (streaming NDJSON incremental no cliente + buffer do turno final
+na engine) concluído localmente em 26/12/2026:** `CoachLivreCloudClient.send(..., onEvent)` expõe
+cada `text_delta|tool_calls|done|error` validado em ordem no `DeepSeekLivreClient`
+(`HttpURLConnection`+`org.json`, `BufferedReader.readLine()` em `Dispatchers.IO`, linhas
+vazias/`\r\n`/TCP fatiado; `reasoning_content`/campo desconhecido/linha malformada/`done` ausente =
+`PROTOCOL` sem evento/log/texto; timeouts/deadline/cancelamento cooperativo/erros HTTP/IO/parse sem
+corpo/token/prompt/args); `DeepSeekCoachLivreEngine` acumula deltas do turno final em memória sem
+emitir nada, chama `CoachLivreFinalTurnGate` com texto completo + `CloudGroundingFacts` no `stop` e
+só então emite `Generating` → `TextDelta`s determinísticos (limite 12 chars em fronteira de palavra,
+surrogate-safe) → um `Done` único (proveniência `proxy` + `model` do `done`, trace D-11,
+`factsTruncated`); texto de rodada de tool nunca vira `TextDelta`; `error`/timeout/parse/finish_reason
+anormal/cancelamento no meio do streaming vira `Error`/`Cancelled` sem `TextDelta`/`Done`/parcial;
+seam suprimindo para vazio vira erro tipado; controller/ViewModel sem mudança de produção com
+regressão de deltas pós-buffer/cancel/erro/retry/`Done` único com proveniência; engine/cliente
+continuam fora do DI/controller/UI (default LOCAL preservado; wiring tests); +12 `@Test` canônicos
+(**4.758**, `app` 2.402→2.414), focado (`--rerun-tasks`) 1m16s, `:app:detekt`/`spotlessCheck`/
+`:app:assembleDebug` verdes, `check` final 3m02s verde (duas rodadas anteriores com flaky alheio sob
+carga provado isolado sem afrouxar assert), `check_docs` OK; sem proxy/contrato/domínio/schema/motor/
+`SPORTS_SCIENCE`/`install.sh`/dependência, sem chamada de nuvem e goldens 207 inalterados; nada
+commitado. **Próxima fatia:** CP-05a (roteamento AUTO/LOCAL com default LOCAL até o flip nomeado
+pós-CP-08 + aceite, store de preferência nomeado sem schema Room novo, sonda de disponibilidade
+local sem inferência condenada, divisão explícita do deadline nuvem→local no fallback só antes do
+primeiro delta visível, proveniência real persistida uma vez e disposição de
+`COACH_LOCAL_ROUTING`/`localRoutingBuildEnabled` conforme §4; sem CP-05b/UI).
 **Data:** 2026-12-26
 **Escopo:** `core:coach-contract`, `core:domain/coach/chat`, `core:data/coach` (integração),
 `app/coach`, `app/ui/coach`, `app/ui/data`, `app/di`, `infra/coach-proxy`, testes/goldens e docs.
