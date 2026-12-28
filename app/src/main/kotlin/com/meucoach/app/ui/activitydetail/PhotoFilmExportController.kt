@@ -48,7 +48,8 @@ internal class PhotoFilmExportController(
     private val activityId: String,
     private val studio: () -> StoryStudioUiState,
     private val activity: () -> StoredActivity?,
-    private val updateStudio: ((StoryStudioUiState) -> StoryStudioUiState) -> Unit,
+    private val photoFilm: () -> PhotoFilmExportUiState,
+    private val updatePhotoFilm: ((PhotoFilmExportUiState) -> PhotoFilmExportUiState) -> Unit,
 ) {
     /** Immutable snapshot of one enqueued request; compared on success (P0-3). */
     private data class ActiveRequest(
@@ -97,17 +98,16 @@ internal class PhotoFilmExportController(
         abandonActiveWork()
         blockWorkAdoption = true
         deps.coordinator.cancel(activityId)
-        updateStudio { studio -> studio.copy(photoFilm = PhotoFilmExportUiState.Idle) }
+        updatePhotoFilm { PhotoFilmExportUiState.Idle }
     }
 
     fun consumeShare() {
-        updateStudio { studio ->
-            val next = consumeShareConfirmation(
-                current = studio.photoFilm,
+        updatePhotoFilm { current ->
+            consumeShareConfirmation(
+                current = current,
                 isShareDone = { it is PhotoFilmExportUiState.Done && it.forShare },
                 idle = PhotoFilmExportUiState.Idle,
             )
-            if (next == studio.photoFilm) studio else studio.copy(photoFilm = next)
         }
     }
 
@@ -117,22 +117,21 @@ internal class PhotoFilmExportController(
      * the video would no longer match what the screen shows.
      */
     fun onRecipeChanged() {
-        if (studio().photoFilm is PhotoFilmExportUiState.Exporting) {
+        if (photoFilm() is PhotoFilmExportUiState.Exporting) {
             activeToken += 1
             activeRequest = null
             abandonActiveWork()
             blockWorkAdoption = true
             deps.coordinator.cancel(activityId)
-            updateStudio { studio -> studio.copy(photoFilm = PhotoFilmExportUiState.Stale) }
+            updatePhotoFilm { PhotoFilmExportUiState.Stale }
             return
         }
-        updateStudio { studio ->
-            val next = invalidateExportWhenEdited(
-                current = studio.photoFilm,
+        updatePhotoFilm { current ->
+            invalidateExportWhenEdited(
+                current = current,
                 isExporting = { it is PhotoFilmExportUiState.Exporting },
                 idle = PhotoFilmExportUiState.Idle,
             )
-            if (next == studio.photoFilm) studio else studio.copy(photoFilm = next)
         }
     }
 
@@ -172,7 +171,7 @@ internal class PhotoFilmExportController(
             if (active.token == activeToken && boundToAttempt) applyActive(workInfo, active)
             return
         }
-        when (studio().photoFilm) {
+        when (photoFilm()) {
             is PhotoFilmExportUiState.Exporting -> applyRestoredInFlight(workInfo)
 
             is PhotoFilmExportUiState.Idle -> {
@@ -215,7 +214,7 @@ internal class PhotoFilmExportController(
                 handledWorkIds += workInfo.id
                 activeRequest = null
                 activeWorkId = null
-                updateStudio { studio -> studio.copy(photoFilm = PhotoFilmExportUiState.Idle) }
+                updatePhotoFilm { PhotoFilmExportUiState.Idle }
             }
 
             else -> Unit
@@ -249,7 +248,7 @@ internal class PhotoFilmExportController(
             WorkInfo.State.CANCELLED -> {
                 handledWorkIds += workInfo.id
                 activeWorkId = null
-                updateStudio { studio -> studio.copy(photoFilm = PhotoFilmExportUiState.Idle) }
+                updatePhotoFilm { PhotoFilmExportUiState.Idle }
             }
 
             else -> Unit
@@ -285,20 +284,18 @@ internal class PhotoFilmExportController(
     private fun applySuccess(workInfo: WorkInfo, active: ActiveRequest?) {
         if (active != null && requestStale(active, studio())) {
             deps.failures.saveStale(activityId)
-            updateStudio { studio -> studio.copy(photoFilm = PhotoFilmExportUiState.Stale) }
+            updatePhotoFilm { PhotoFilmExportUiState.Stale }
             return
         }
         if (active == null && deps.failures.isStale(activityId)) {
-            updateStudio { studio -> studio.copy(photoFilm = PhotoFilmExportUiState.Stale) }
+            updatePhotoFilm { PhotoFilmExportUiState.Stale }
             return
         }
         val output = workInfo.outputData
         val videoUri = output.getString(PhotoFilmExportWorker.KEY_VIDEO_URI)
         if (videoUri == null) {
             deps.failures.saveFailure(activityId, StoryMessages.FILM_EXPORT_FAILED)
-            updateStudio { studio ->
-                studio.copy(photoFilm = PhotoFilmExportUiState.Error(StoryMessages.FILM_EXPORT_FAILED))
-            }
+            updatePhotoFilm { PhotoFilmExportUiState.Error(StoryMessages.FILM_EXPORT_FAILED) }
             return
         }
         val forShare = output.getBoolean(
@@ -314,7 +311,7 @@ internal class PhotoFilmExportController(
             reused = output.getBoolean(PhotoFilmExportWorker.KEY_REUSED, false),
             coverUri = output.getString(PhotoFilmExportWorker.KEY_COVER_URI)?.let(Uri::parse),
         )
-        updateStudio { studio -> studio.copy(photoFilm = done) }
+        updatePhotoFilm { done }
     }
 
     private fun applyFailure(workInfo: WorkInfo, active: ActiveRequest?) {
@@ -326,7 +323,7 @@ internal class PhotoFilmExportController(
                 deps.failures.messageFor(activityId) ?: StoryMessages.FILM_EXPORT_FAILED,
             )
         }
-        updateStudio { studio -> studio.copy(photoFilm = next) }
+        updatePhotoFilm { next }
     }
 
     private fun requestStale(active: ActiveRequest, current: StoryStudioUiState): Boolean {
@@ -341,14 +338,12 @@ internal class PhotoFilmExportController(
         (workInfo.progress.keyValueMap[PhotoFilmExportWorker.KEY_FOR_SHARE] as? Boolean) ?: fallback
 
     private fun updateExporting(progress: Float, forShare: Boolean) {
-        updateStudio { studio ->
-            val latest = studio.photoFilm
-            val next = if (latest is PhotoFilmExportUiState.Exporting) {
+        updatePhotoFilm { latest ->
+            if (latest is PhotoFilmExportUiState.Exporting) {
                 latest.copy(progress = progress)
             } else {
                 PhotoFilmExportUiState.Exporting(progress = progress, forShare = forShare)
             }
-            if (next == latest) studio else studio.copy(photoFilm = next)
         }
     }
 
@@ -379,9 +374,7 @@ internal class PhotoFilmExportController(
         activeRequest = request
         blockWorkAdoption = false
         deps.failures.clear(activityId)
-        updateStudio { studio ->
-            studio.copy(photoFilm = PhotoFilmExportUiState.Exporting(progress = 0f, forShare = forShare))
-        }
+        updatePhotoFilm { PhotoFilmExportUiState.Exporting(progress = 0f, forShare = forShare) }
         try {
             deps.coordinator.enqueue(
                 activityId = activityId,
@@ -396,11 +389,11 @@ internal class PhotoFilmExportController(
             Log.w(TAG, "Photo film enqueue failed: ${error::class.simpleName}")
             activeRequest = null
             deps.failures.saveFailure(activityId, StoryMessages.FILM_EXPORT_FAILED)
-            updateStudio { studio ->
-                if (studio.photoFilm is PhotoFilmExportUiState.Exporting) {
-                    studio.copy(photoFilm = PhotoFilmExportUiState.Error(StoryMessages.FILM_EXPORT_FAILED))
+            updatePhotoFilm { current ->
+                if (current is PhotoFilmExportUiState.Exporting) {
+                    PhotoFilmExportUiState.Error(StoryMessages.FILM_EXPORT_FAILED)
                 } else {
-                    studio
+                    current
                 }
             }
         }

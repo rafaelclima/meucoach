@@ -53,6 +53,7 @@ class PhotoFilmExportControllerTest {
     private lateinit var failures: PhotoFilmExportFailureStore
     private lateinit var artRecipeStore: ArtRecipeStore
     private lateinit var state: MutableStateFlow<ActivityDetailUiState>
+    private lateinit var filmState: MutableStateFlow<PhotoFilmExportUiState>
     private lateinit var controller: PhotoFilmExportController
     private lateinit var updateThread: AtomicReference<String?>
 
@@ -86,6 +87,7 @@ class PhotoFilmExportControllerTest {
                 ),
             ),
         )
+        filmState = MutableStateFlow(PhotoFilmExportUiState.Idle)
         updateThread = AtomicReference(null)
         coordinator = FakeCoordinator()
         failures = PhotoFilmExportFailureStore(context).also { it.clearAll() }
@@ -112,7 +114,7 @@ class PhotoFilmExportControllerTest {
         assertThat(request.artRecipe).isEqualTo(state.value.storyStudio.artRecipe)
         assertThat(request.photoRecord)
             .isEqualTo(ArtPhotoRecord(ArtBackgroundMode.PHOTO, state.value.storyStudio.artRecipe.photo))
-        assertThat(state.value.storyStudio.photoFilm)
+        assertThat(filmState.value)
             .isEqualTo(PhotoFilmExportUiState.Exporting(progress = 0f, forShare = true))
     }
 
@@ -131,11 +133,11 @@ class PhotoFilmExportControllerTest {
 
         onMain { controller.cancel() }
         assertThat(coordinator.cancelled).contains("activity-1")
-        assertThat(state.value.storyStudio.photoFilm).isEqualTo(PhotoFilmExportUiState.Idle)
+        assertThat(filmState.value).isEqualTo(PhotoFilmExportUiState.Idle)
 
         onMain { controller.share() }
         assertThat(coordinator.enqueued).hasSize(2)
-        assertThat(state.value.storyStudio.photoFilm)
+        assertThat(filmState.value)
             .isEqualTo(PhotoFilmExportUiState.Exporting(progress = 0f, forShare = true))
 
         // Late progress/result of the cancelled attempt must not touch the new one.
@@ -154,7 +156,7 @@ class PhotoFilmExportControllerTest {
             ),
         )
         onMain { }
-        assertThat(state.value.storyStudio.photoFilm)
+        assertThat(filmState.value)
             .isEqualTo(PhotoFilmExportUiState.Exporting(progress = 0f, forShare = true))
 
         val newId = UUID.randomUUID()
@@ -184,7 +186,7 @@ class PhotoFilmExportControllerTest {
             ),
         )
         onMain { }
-        assertThat(state.value.storyStudio.photoFilm).isEqualTo(done)
+        assertThat(filmState.value).isEqualTo(done)
     }
 
     @Test
@@ -202,7 +204,7 @@ class PhotoFilmExportControllerTest {
 
         onMain { controller.save() }
         assertThat(coordinator.enqueued.map { it.forShare }).containsExactly(true, false)
-        val inFlight = state.value.storyStudio.photoFilm as PhotoFilmExportUiState.Exporting
+        val inFlight = filmState.value as PhotoFilmExportUiState.Exporting
         assertThat(inFlight.forShare).isFalse()
 
         val secondId = UUID.randomUUID()
@@ -233,7 +235,7 @@ class PhotoFilmExportControllerTest {
             ),
         )
         onMain { }
-        assertThat(state.value.storyStudio.photoFilm).isEqualTo(done)
+        assertThat(filmState.value).isEqualTo(done)
     }
 
     @Test
@@ -251,7 +253,7 @@ class PhotoFilmExportControllerTest {
 
         onMain { controller.cancel() }
         assertThat(coordinator.cancelled).contains("activity-1")
-        assertThat(state.value.storyStudio.photoFilm).isEqualTo(PhotoFilmExportUiState.Idle)
+        assertThat(filmState.value).isEqualTo(PhotoFilmExportUiState.Idle)
 
         emit(
             workInfo(
@@ -269,7 +271,7 @@ class PhotoFilmExportControllerTest {
         )
         emit(workInfo(state = WorkInfo.State.CANCELLED, id = id))
         onMain { }
-        assertThat(state.value.storyStudio.photoFilm).isEqualTo(PhotoFilmExportUiState.Idle)
+        assertThat(filmState.value).isEqualTo(PhotoFilmExportUiState.Idle)
     }
 
     @Test
@@ -309,7 +311,7 @@ class PhotoFilmExportControllerTest {
         awaitFilm { (it as? PhotoFilmExportUiState.Exporting)?.progress == 0.5f }
         val studio = state.value.storyStudio
         assertThat(studio.artRecipe.extras).containsExactly(StoryExtra.AVG_HR)
-        assertThat((studio.photoFilm as PhotoFilmExportUiState.Exporting).progress).isEqualTo(0.5f)
+        assertThat((filmState.value as PhotoFilmExportUiState.Exporting).progress).isEqualTo(0.5f)
 
         emit(
             workInfo(
@@ -386,7 +388,7 @@ class PhotoFilmExportControllerTest {
         onMain { controller.onRecipeChanged() }
 
         assertThat(coordinator.cancelled).contains("activity-1")
-        assertThat(state.value.storyStudio.photoFilm).isEqualTo(PhotoFilmExportUiState.Stale)
+        assertThat(filmState.value).isEqualTo(PhotoFilmExportUiState.Stale)
         emit(
             workInfo(
                 state = WorkInfo.State.RUNNING,
@@ -403,7 +405,7 @@ class PhotoFilmExportControllerTest {
         )
         emit(workInfo(state = WorkInfo.State.CANCELLED, id = id))
         onMain { }
-        assertThat(state.value.storyStudio.photoFilm).isEqualTo(PhotoFilmExportUiState.Stale)
+        assertThat(filmState.value).isEqualTo(PhotoFilmExportUiState.Stale)
     }
 
     @Test
@@ -421,7 +423,7 @@ class PhotoFilmExportControllerTest {
 
         onMain { controller.onRecipeChanged() }
 
-        assertThat(state.value.storyStudio.photoFilm).isEqualTo(PhotoFilmExportUiState.Idle)
+        assertThat(filmState.value).isEqualTo(PhotoFilmExportUiState.Idle)
         assertThat(coordinator.cancelled).isEmpty()
     }
 
@@ -462,7 +464,7 @@ class PhotoFilmExportControllerTest {
         assertThat(done.coverUri).isEqualTo(Uri.parse("content://image/8"))
 
         onMain { controller.consumeShare() }
-        assertThat(state.value.storyStudio.photoFilm).isEqualTo(PhotoFilmExportUiState.Idle)
+        assertThat(filmState.value).isEqualTo(PhotoFilmExportUiState.Idle)
         // Re-emitting the same finished work must not reopen the share sheet.
         emit(
             workInfo(
@@ -472,7 +474,7 @@ class PhotoFilmExportControllerTest {
             ),
         )
         onMain { }
-        assertThat(state.value.storyStudio.photoFilm).isEqualTo(PhotoFilmExportUiState.Idle)
+        assertThat(filmState.value).isEqualTo(PhotoFilmExportUiState.Idle)
     }
 
     @Test
@@ -507,7 +509,7 @@ class PhotoFilmExportControllerTest {
         coordinator.enqueueError = IllegalStateException("sem WorkManager")
         onMain { controller.share() }
 
-        assertThat(state.value.storyStudio.photoFilm)
+        assertThat(filmState.value)
             .isEqualTo(PhotoFilmExportUiState.Error(StoryMessages.FILM_EXPORT_FAILED))
         assertThat(failures.messageFor("activity-1")).isEqualTo(StoryMessages.FILM_EXPORT_FAILED)
     }
@@ -522,9 +524,10 @@ class PhotoFilmExportControllerTest {
         activityId = "activity-1",
         studio = { state.value.storyStudio },
         activity = { state.value.activity },
-        updateStudio = { transform ->
+        photoFilm = { filmState.value },
+        updatePhotoFilm = { transform ->
             updateThread.set(Thread.currentThread().name)
-            state.update { it.copy(storyStudio = transform(it.storyStudio)) }
+            filmState.update(transform)
         },
     )
 
@@ -571,12 +574,12 @@ class PhotoFilmExportControllerTest {
 
     private suspend fun awaitFilm(predicate: (PhotoFilmExportUiState) -> Boolean): PhotoFilmExportUiState =
         withTimeout(5_000) {
-            var film = state.value.storyStudio.photoFilm
-            while (!predicate(film)) {
+            var current = filmState.value
+            while (!predicate(current)) {
                 delay(5)
-                film = state.value.storyStudio.photoFilm
+                current = filmState.value
             }
-            film
+            current
         }
 
     private class FakeCoordinator : PhotoFilmExportCoordinator {

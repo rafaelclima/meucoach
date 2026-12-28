@@ -60,6 +60,7 @@ import com.meucoach.core.domain.story.StoryPlanCalculator
 import com.meucoach.core.domain.story.StoryRecipe
 import com.meucoach.core.domain.story.StoryRouteStroke
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.After
 import org.junit.Rule
@@ -1333,6 +1334,7 @@ class ArtStudioContentTest {
         onLoadPhoto: (suspend (ArtPhotoRef, ArtFormat, Int) -> android.graphics.Bitmap?) = { _, _, _ -> null },
         onLoadCropSource: (suspend (ArtPhotoRef, Int) -> android.graphics.Bitmap?) = { _, _ -> null },
     ) {
+        val filmState = MutableStateFlow(film)
         compose.setContent {
             val density = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = fontScale)) {
@@ -1346,7 +1348,6 @@ class ArtStudioContentTest {
                             saveAsDefault = true,
                             artRecipe = recipeState?.value ?: artRecipe,
                             artExport = exportState?.value ?: artExport,
-                            photoFilm = film,
                             artSelectedBlock = artSelectedBlock,
                             artMoveAllBlocks = artMoveAllBlocks,
                             artPhotoBusy = artPhotoBusy,
@@ -1368,6 +1369,7 @@ class ArtStudioContentTest {
                         onSaveAsDefault = {},
                         onReset = {},
                         onGenerate = {},
+                        photoFilm = filmState,
                         artActions = ArtStudioActions(
                             onFormat = onFormat,
                             onToggleExtra = onToggleExtra,

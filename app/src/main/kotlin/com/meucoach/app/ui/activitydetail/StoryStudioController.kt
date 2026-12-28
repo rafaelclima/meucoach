@@ -56,6 +56,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
@@ -102,6 +103,11 @@ internal class StoryStudioController @Inject constructor(
     private val _state = MutableStateFlow(StoryStudioState())
     val state: StateFlow<StoryStudioState> = _state.asStateFlow()
 
+    private val _photoFilm = MutableStateFlow<PhotoFilmExportUiState>(PhotoFilmExportUiState.Idle)
+
+    /** Foto viva progress lives outside the detail state so ticks only touch the Studio card (PER-06). */
+    val photoFilm: StateFlow<PhotoFilmExportUiState> = _photoFilm.asStateFlow()
+
     private val _replayRequest = MutableStateFlow<StoryReplayRequest?>(null)
 
     /** One-shot request to open the foreground 3D replay renderer. */
@@ -124,7 +130,13 @@ internal class StoryStudioController @Inject constructor(
         val current: PlannedSession?,
         val next: PlannedSession?,
         val invariants: StoryPlanInvariants?,
-    )
+    ) {
+        fun matches(stored: StoredActivity, lthr: Int?, current: PlannedSession?, next: PlannedSession?): Boolean =
+            this.stored === stored &&
+                this.lthr == lthr &&
+                this.current == current &&
+                this.next == next
+    }
 
     /** PER-09: route/splits/zones/verdict reused across duration/camera edits. */
     @Volatile
@@ -135,7 +147,7 @@ internal class StoryStudioController @Inject constructor(
     private var avatarPath: String? = null
 
     private lateinit var artExport: ArtExportController
-    private lateinit var photoFilm: PhotoFilmExportController
+    private lateinit var photoFilmController: PhotoFilmExportController
     private lateinit var photoController: ArtPhotoController
     private lateinit var exportController: StoryExportController
 
@@ -151,15 +163,16 @@ internal class StoryStudioController @Inject constructor(
             activity = { currentActivity() },
             applyStudio = { next -> updateStudio { next } },
         )
-        photoFilm = PhotoFilmExportController(
+        photoFilmController = PhotoFilmExportController(
             scope = scope,
             deps = photoFilmDeps,
             activityId = activityId,
             studio = { currentStoryStudio() },
             activity = { currentActivity() },
-            updateStudio = { transform -> updateStudio(transform) },
+            photoFilm = { _photoFilm.value },
+            updatePhotoFilm = { transform -> _photoFilm.update(transform) },
         )
-        photoFilm.observe()
+        photoFilmController.observe()
         photoController = ArtPhotoController(
             owner = this,
             deps = artDeps,
@@ -325,12 +338,7 @@ internal class StoryStudioController @Inject constructor(
         next: PlannedSession?,
     ): StoryPlanInvariants? {
         val cached = cachedInvariants
-        if (cached != null &&
-            cached.stored === stored &&
-            cached.lthr == lthr &&
-            cached.current == current &&
-            cached.next == next
-        ) {
+        if (cached != null && cached.matches(stored, lthr, current, next)) {
             return cached.invariants
         }
         val invariants = StoryPlanCalculator.invariants(
@@ -574,7 +582,7 @@ internal class StoryStudioController @Inject constructor(
         val durationChanged = current.recipe.duration != normalized.duration
         val cameraChanged = current.recipe.camera != normalized.camera
         updateStudio { it.copy(recipe = normalized) }
-        photoFilm.onRecipeChanged()
+        photoFilmController.onRecipeChanged()
         // The chase floor changes the effective duration even when the pill is
         // AUTO, so a camera switch must rebuild the timeline.
         if (durationChanged || cameraChanged) recomputeStoryPlan(normalized)
@@ -672,7 +680,7 @@ internal class StoryStudioController @Inject constructor(
         }
         if (changed) {
             artExport.onRecipeChanged()
-            photoFilm.onRecipeChanged()
+            photoFilmController.onRecipeChanged()
         }
     }
 
@@ -696,23 +704,23 @@ internal class StoryStudioController @Inject constructor(
      * Compartilhar vídeo: renders the foto viva (photo + animated route, HUD
      * and avatar pin) and opens the share sheet on Done.
      */
-    fun sharePhotoStory() = photoFilm.share()
+    fun sharePhotoStory() = photoFilmController.share()
 
     /** Salvar vídeo: renders the foto viva without opening the share sheet. */
-    fun savePhotoStory() = photoFilm.save()
+    fun savePhotoStory() = photoFilmController.save()
 
     /** Re-runs the last Compartilhar vídeo/Salvar vídeo after a failure. */
-    fun retryPhotoStory() = photoFilm.retry()
+    fun retryPhotoStory() = photoFilmController.retry()
 
     /** Cancels an in-flight foto viva encode; the Studio goes back to idle. */
-    fun cancelPhotoStory() = photoFilm.cancel()
+    fun cancelPhotoStory() = photoFilmController.cancel()
 
     /**
      * Marks the film share handoff as delivered: the sheet opens once per
      * Done; rotating, switching tabs or reopening the Studio must not replay
      * the same Uri.
      */
-    fun consumePhotoStoryShare() = photoFilm.consumeShare()
+    fun consumePhotoStoryShare() = photoFilmController.consumeShare()
 
     /**
      * Marks the share handoff as delivered (P0-2): the sheet opens once per
@@ -810,7 +818,7 @@ internal class StoryStudioController @Inject constructor(
         // definitive purge (DataManagementViewModel, TrashPurgeWorker or reset).
         // Cancel exports and drop in-memory exporters so a restored activity
         // never reuses a video/image from before the trash.
-        photoFilm.cancel()
+        photoFilmController.cancel()
         photoFilmDeps.failures.clear(activityId)
         runCatching { artDeps.artPngExporter.invalidate() }
             .onFailure { Log.w(ART_PHOTO_LOG_TAG, "Art exporter invalidate failed: ${it::class.simpleName}") }

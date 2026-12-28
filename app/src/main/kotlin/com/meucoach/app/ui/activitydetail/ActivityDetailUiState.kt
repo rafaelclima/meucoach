@@ -145,8 +145,6 @@ data class StoryStudioUiState(
     val artSaveAsDefault: Boolean = true,
     /** State of the last Compartilhar/Salvar of the art tab. */
     val artExport: ArtExportUiState = ArtExportUiState.Idle,
-    /** State of the last Compartilhar vídeo/Salvar vídeo of the foto viva. */
-    val photoFilm: PhotoFilmExportUiState = PhotoFilmExportUiState.Idle,
     /** Block selected for the accessible nudge controls. */
     val artSelectedBlock: ArtBlock = ArtBlock.DISTANCE,
     /** When true the nudge controls move all five blocks together. */

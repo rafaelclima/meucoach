@@ -122,6 +122,7 @@ import com.meucoach.core.domain.story.StoryPreset
 import com.meucoach.core.domain.story.StoryRecipe
 import com.meucoach.core.domain.story.StoryRouteStroke
 import com.meucoach.core.model.ActivityModality
+import kotlinx.coroutines.flow.StateFlow
 import java.time.ZoneId
 import kotlin.math.roundToInt
 
@@ -249,6 +250,7 @@ fun ActivityDetailScreen(
         onClearDeleteError = viewModel::clearDeleteError,
         onRetryLoad = viewModel::retryLoad,
         storyActions = storyActions,
+        photoFilm = viewModel.photoFilm,
         onConfirmLink = viewModel::confirmSessionLink,
         onUndoLink = viewModel::undoSessionLink,
         onClearLinkError = viewModel::clearSessionLinkError,
@@ -361,6 +363,7 @@ internal fun ActivityDetailContent(
     onClearDeleteError: () -> Unit = {},
     onRetryLoad: () -> Unit = {},
     storyActions: StoryStudioActions = StoryStudioActions(),
+    photoFilm: StateFlow<PhotoFilmExportUiState> = IdlePhotoFilmState,
     onConfirmLink: () -> Unit = {},
     onUndoLink: () -> Unit = {},
     onClearLinkError: () -> Unit = {},
@@ -649,6 +652,7 @@ internal fun ActivityDetailContent(
             onReset = storyActions.onReset,
             onGenerate = storyActions.onGenerate,
             artActions = storyActions.art,
+            photoFilm = photoFilm,
         )
     }
 

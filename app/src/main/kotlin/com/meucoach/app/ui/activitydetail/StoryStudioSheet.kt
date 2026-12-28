@@ -113,6 +113,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
@@ -200,6 +201,7 @@ internal fun StoryStudioSheet(
     onReset: () -> Unit,
     onGenerate: () -> Unit,
     artActions: ArtStudioActions = ArtStudioActions(),
+    photoFilm: StateFlow<PhotoFilmExportUiState> = IdlePhotoFilmState,
 ) {
     val colors = McTheme.colors
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -226,6 +228,7 @@ internal fun StoryStudioSheet(
             onReset = onReset,
             onGenerate = onGenerate,
             artActions = artActions,
+            photoFilm = photoFilm,
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding(),
@@ -252,6 +255,7 @@ internal fun StoryStudioContent(
     onGenerate: () -> Unit,
     modifier: Modifier = Modifier,
     artActions: ArtStudioActions = ArtStudioActions(),
+    photoFilm: StateFlow<PhotoFilmExportUiState> = IdlePhotoFilmState,
 ) {
     val colors = McTheme.colors
     val context = LocalContext.current
@@ -396,6 +400,7 @@ internal fun StoryStudioContent(
                 scrollState = artScroll,
                 avatar = avatar,
                 logoLoader = logoLoader,
+                photoFilm = photoFilm,
             )
         }
     }

@@ -724,14 +724,13 @@ class ActivityDetailViewModelArtPhotoTest {
                 outputData = publishedFilmData("content://media/external/video/1", forShare = true),
             ),
         )
-        val done = viewModel.uiState.first { it.storyStudio.photoFilm is PhotoFilmExportUiState.Done }
-            .storyStudio.photoFilm as PhotoFilmExportUiState.Done
+        val done = viewModel.photoFilm.first { it is PhotoFilmExportUiState.Done } as PhotoFilmExportUiState.Done
 
         assertThat(done.forShare).isTrue()
         assertThat(done.uri).isEqualTo(Uri.parse("content://media/external/video/1"))
 
         viewModel.consumePhotoStoryShare()
-        assertThat(viewModel.uiState.value.storyStudio.photoFilm)
+        assertThat(viewModel.photoFilm.value)
             .isEqualTo(PhotoFilmExportUiState.Idle)
     }
 
@@ -754,8 +753,7 @@ class ActivityDetailViewModelArtPhotoTest {
                 outputData = publishedFilmData("content://media/external/video/1", forShare = false),
             ),
         )
-        val done = viewModel.uiState.first { it.storyStudio.photoFilm is PhotoFilmExportUiState.Done }
-            .storyStudio.photoFilm as PhotoFilmExportUiState.Done
+        val done = viewModel.photoFilm.first { it is PhotoFilmExportUiState.Done } as PhotoFilmExportUiState.Done
 
         assertThat(done.forShare).isFalse()
         assertThat(done.savedToGallery).isTrue()
@@ -772,6 +770,7 @@ class ActivityDetailViewModelArtPhotoTest {
             it.storyStudio.artRecipe.photo != null && !it.storyStudio.artPhotoBusy
         }
 
+        val stateBeforeShare = viewModel.uiState.value
         viewModel.sharePhotoStory()
         val workId = UUID.randomUUID()
         coordinator.infos.value = listOf(
@@ -784,11 +783,12 @@ class ActivityDetailViewModelArtPhotoTest {
                 ),
             ),
         )
-        val exporting = viewModel.uiState.first {
-            (it.storyStudio.photoFilm as? PhotoFilmExportUiState.Exporting)?.progress == 0.5f
-        }.storyStudio.photoFilm as PhotoFilmExportUiState.Exporting
+        val exporting = viewModel.photoFilm.first {
+            (it as? PhotoFilmExportUiState.Exporting)?.progress == 0.5f
+        } as PhotoFilmExportUiState.Exporting
 
         assertThat(exporting.progress).isEqualTo(0.5f)
+        assertThat(viewModel.uiState.value).isSameAs(stateBeforeShare)
         coordinator.infos.value = listOf(
             filmWorkInfo(
                 state = WorkInfo.State.SUCCEEDED,
@@ -796,7 +796,7 @@ class ActivityDetailViewModelArtPhotoTest {
                 outputData = publishedFilmData("content://media/external/video/1", forShare = true),
             ),
         )
-        viewModel.uiState.first { it.storyStudio.photoFilm is PhotoFilmExportUiState.Done }
+        viewModel.photoFilm.first { it is PhotoFilmExportUiState.Done }
     }
 
     @Test
@@ -812,7 +812,7 @@ class ActivityDetailViewModelArtPhotoTest {
 
         viewModel.sharePhotoStory()
 
-        assertThat(viewModel.uiState.value.storyStudio.photoFilm)
+        assertThat(viewModel.photoFilm.value)
             .isEqualTo(PhotoFilmExportUiState.Idle)
         assertThat(coordinator.enqueued).isEmpty()
     }
@@ -826,7 +826,7 @@ class ActivityDetailViewModelArtPhotoTest {
 
         viewModel.sharePhotoStory()
 
-        assertThat(viewModel.uiState.value.storyStudio.photoFilm)
+        assertThat(viewModel.photoFilm.value)
             .isEqualTo(PhotoFilmExportUiState.Idle)
         assertThat(coordinator.enqueued).isEmpty()
     }
@@ -847,8 +847,7 @@ class ActivityDetailViewModelArtPhotoTest {
         viewModel.sharePhotoStory()
         failures.saveFailure("activity-1", StoryMessages.FILM_EXPORT_FAILED)
         coordinator.infos.value = listOf(filmWorkInfo(state = WorkInfo.State.FAILED))
-        val error = viewModel.uiState.first { it.storyStudio.photoFilm is PhotoFilmExportUiState.Error }
-            .storyStudio.photoFilm as PhotoFilmExportUiState.Error
+        val error = viewModel.photoFilm.first { it is PhotoFilmExportUiState.Error } as PhotoFilmExportUiState.Error
         assertThat(error.message).isEqualTo(StoryMessages.FILM_EXPORT_FAILED)
 
         viewModel.retryPhotoStory()
@@ -860,7 +859,7 @@ class ActivityDetailViewModelArtPhotoTest {
                 outputData = publishedFilmData("content://media/external/video/1", forShare = true),
             ),
         )
-        viewModel.uiState.first { it.storyStudio.photoFilm is PhotoFilmExportUiState.Done }
+        viewModel.photoFilm.first { it is PhotoFilmExportUiState.Done }
     }
 
     @Test
@@ -883,11 +882,11 @@ class ActivityDetailViewModelArtPhotoTest {
                 progress = workDataOf(PhotoFilmExportWorker.KEY_PROGRESS to 0.2f),
             ),
         )
-        viewModel.uiState.first { it.storyStudio.photoFilm is PhotoFilmExportUiState.Exporting }
+        viewModel.photoFilm.first { it is PhotoFilmExportUiState.Exporting }
         viewModel.selectTemplate(ArtTemplate.BOTTOM)
 
         assertThat(coordinator.cancelled).contains("activity-1")
-        assertThat(viewModel.uiState.value.storyStudio.photoFilm).isEqualTo(PhotoFilmExportUiState.Stale)
+        assertThat(viewModel.photoFilm.value).isEqualTo(PhotoFilmExportUiState.Stale)
         coordinator.infos.value = listOf(
             filmWorkInfo(
                 state = WorkInfo.State.SUCCEEDED,
@@ -895,7 +894,7 @@ class ActivityDetailViewModelArtPhotoTest {
                 outputData = publishedFilmData("content://media/external/video/1", forShare = true),
             ),
         )
-        assertThat(viewModel.uiState.value.storyStudio.photoFilm).isEqualTo(PhotoFilmExportUiState.Stale)
+        assertThat(viewModel.photoFilm.value).isEqualTo(PhotoFilmExportUiState.Stale)
     }
 
     @Test
@@ -918,11 +917,11 @@ class ActivityDetailViewModelArtPhotoTest {
                 progress = workDataOf(PhotoFilmExportWorker.KEY_PROGRESS to 0.2f),
             ),
         )
-        viewModel.uiState.first { it.storyStudio.photoFilm is PhotoFilmExportUiState.Exporting }
+        viewModel.photoFilm.first { it is PhotoFilmExportUiState.Exporting }
         viewModel.cancelPhotoStory()
 
         assertThat(coordinator.cancelled).contains("activity-1")
-        viewModel.uiState.first { it.storyStudio.photoFilm is PhotoFilmExportUiState.Idle }
+        viewModel.photoFilm.first { it is PhotoFilmExportUiState.Idle }
         coordinator.infos.value = listOf(
             filmWorkInfo(
                 state = WorkInfo.State.SUCCEEDED,
@@ -930,7 +929,7 @@ class ActivityDetailViewModelArtPhotoTest {
                 outputData = publishedFilmData("content://media/external/video/1", forShare = true),
             ),
         )
-        assertThat(viewModel.uiState.value.storyStudio.photoFilm)
+        assertThat(viewModel.photoFilm.value)
             .isEqualTo(PhotoFilmExportUiState.Idle)
     }
 

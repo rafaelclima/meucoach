@@ -62,6 +62,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.meucoach.app.story.ArtContrast
 import com.meucoach.app.story.family
 import com.meucoach.core.designsystem.component.McCard
@@ -86,6 +87,7 @@ import com.meucoach.core.domain.story.ArtTemplate
 import com.meucoach.core.domain.story.StoryRouteStroke
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
 import java.util.Locale
 import kotlin.math.ceil
@@ -453,7 +455,12 @@ internal fun ArtFontCard(state: StoryStudioUiState, actions: ArtStudioActions, c
 
 /** One-shot share handoffs for art and foto viva exports. */
 @Composable
-internal fun ArtExportShareEffects(export: ArtExportUiState, film: PhotoFilmExportUiState, actions: ArtStudioActions) {
+internal fun ArtExportShareEffects(
+    export: ArtExportUiState,
+    photoFilm: StateFlow<PhotoFilmExportUiState>,
+    actions: ArtStudioActions,
+) {
+    val film by photoFilm.collectAsStateWithLifecycle()
     LaunchedEffect(export) {
         val done = export as? ArtExportUiState.Done
         if (done != null && done.forShare) {

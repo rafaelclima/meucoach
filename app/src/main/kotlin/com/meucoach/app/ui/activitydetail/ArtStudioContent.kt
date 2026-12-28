@@ -79,6 +79,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.meucoach.app.story.ArtContrast
 import com.meucoach.app.story.InstagramStoryShare
 import com.meucoach.app.story.PhotoStoryFrameRenderer
@@ -110,7 +111,10 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.util.Locale
 
@@ -311,6 +315,7 @@ internal fun ArtStudioContent(
     scrollState: ScrollState = rememberScrollState(),
     avatar: Bitmap? = null,
     logoLoader: StoryLogoLoader,
+    photoFilm: StateFlow<PhotoFilmExportUiState> = IdlePhotoFilmState,
 ) {
     if (state.artCropEditing) {
         ArtCropEditor(
@@ -340,7 +345,6 @@ internal fun ArtStudioContent(
     val export = state.artExport
     val inFlight = export as? ArtExportUiState.Exporting
     val exporting = inFlight != null
-    val film = state.photoFilm
     val busy = state.artPhotoBusy
     val controlsEnabled = !busy && !exporting
     val photo = state.artRecipe.photo
@@ -362,20 +366,7 @@ internal fun ArtStudioContent(
             else -> Unit
         }
     }
-    LaunchedEffect(film) {
-        when (film) {
-            is PhotoFilmExportUiState.Done ->
-                if (!film.forShare) {
-                    snackbar.showSnackbar(FILM_SAVED_COPY)
-                }
-
-            is PhotoFilmExportUiState.Error -> snackbar.showSnackbar(film.message)
-
-            PhotoFilmExportUiState.Stale -> snackbar.showSnackbar(FILM_STALE_COPY)
-
-            else -> Unit
-        }
-    }
+    PhotoFilmFeedbackEffects(photoFilm = photoFilm, snackbar = snackbar)
 
     val pickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia(),
@@ -479,7 +470,7 @@ internal fun ArtStudioContent(
                     Spacer(modifier = Modifier.height(16.dp))
                     ArtExportShareEffects(
                         export = export,
-                        film = film,
+                        photoFilm = photoFilm,
                         actions = actions,
                     )
                     ArtExportActions(
@@ -496,6 +487,7 @@ internal fun ArtStudioContent(
                     Spacer(modifier = Modifier.height(16.dp))
                     PhotoFilmCard(
                         state = state,
+                        photoFilm = photoFilm,
                         actions = actions,
                         enabled = controlsEnabled,
                         avatar = avatar,
@@ -1287,10 +1279,32 @@ private fun formatPreviewMmSs(totalSec: Float): String = String.format(
     totalSec.toInt() % 60,
 )
 
+/** Snackbar feedback for the foto viva export (PER-06: isolated from the Studio body). */
+@Composable
+private fun PhotoFilmFeedbackEffects(photoFilm: StateFlow<PhotoFilmExportUiState>, snackbar: SnackbarHostState) {
+    val film by photoFilm.collectAsStateWithLifecycle()
+    LaunchedEffect(film) {
+        val current = film
+        when (current) {
+            is PhotoFilmExportUiState.Done ->
+                if (!current.forShare) {
+                    snackbar.showSnackbar(FILM_SAVED_COPY)
+                }
+
+            is PhotoFilmExportUiState.Error -> snackbar.showSnackbar(current.message)
+
+            PhotoFilmExportUiState.Stale -> snackbar.showSnackbar(FILM_STALE_COPY)
+
+            else -> Unit
+        }
+    }
+}
+
 /** Foto viva card (ADR 0062 §7): the photo with the animated route as a 9:16 MP4. */
 @Composable
 private fun PhotoFilmCard(
     state: StoryStudioUiState,
+    photoFilm: StateFlow<PhotoFilmExportUiState>,
     actions: ArtStudioActions,
     enabled: Boolean,
     avatar: Bitmap?,
@@ -1299,12 +1313,9 @@ private fun PhotoFilmCard(
     viewport: State<Rect?>,
 ) {
     val colors = McTheme.colors
-    val film = state.photoFilm
-    val exporting = film as? PhotoFilmExportUiState.Exporting
     val isPhoto = state.artRecipe.background == ArtBackgroundMode.PHOTO
     val photo = state.artRecipe.photo
     val hasFilmPlan = state.plan != null
-    val canFilm = hasFilmPlan && isPhoto && photo != null && exporting == null && enabled
     McCard(variant = McCardVariant.DEFAULT) {
         StudioCardHeader(
             overline = "VÍDEO 9:16",
@@ -1328,15 +1339,15 @@ private fun PhotoFilmCard(
             )
 
             else -> {
-                val sharing = exporting?.forShare == true
                 val filmPlan = state.plan
                 if (filmPlan != null) {
-                    FilmPreview(
+                    PhotoFilmPreview(
                         plan = filmPlan,
                         recipe = state.artRecipe,
                         photoRef = photo,
                         avatar = avatar,
-                        enabled = enabled && exporting == null,
+                        enabled = enabled,
+                        photoFilm = photoFilm,
                         logoLoader = logoLoader,
                         photoCache = photoCache,
                         viewport = viewport,
@@ -1345,100 +1356,151 @@ private fun PhotoFilmCard(
                 }
                 // One lime primary per tab: the art "Compartilhar" keeps the
                 // primary CTA; the Foto viva actions are both secondary.
-                McSecondaryButton(
-                    text = if (sharing) "Compartilhando vídeo…" else "Compartilhar vídeo",
-                    onClick = { actions.onFilmShareClick() },
-                    enabled = canFilm,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("photo-film-share"),
-                    minHeight = 48.dp,
-                    loading = sharing,
-                    loadingTag = "photo-film-share-progress",
+                PhotoFilmActions(
+                    state = state,
+                    photoFilm = photoFilm,
+                    actions = actions,
+                    enabled = enabled,
                 )
-                Spacer(modifier = Modifier.height(10.dp))
-                McSecondaryButton(
-                    text = if (exporting != null && !exporting.forShare) "Salvando vídeo…" else "Salvar vídeo",
-                    onClick = { actions.onFilmSave() },
-                    enabled = canFilm,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("photo-film-save"),
-                    minHeight = 48.dp,
-                    loading = exporting != null && !exporting.forShare,
-                    loadingTag = "photo-film-save-progress",
-                )
-                exporting?.let { inFlight ->
-                    Spacer(modifier = Modifier.height(6.dp))
-                    val progress = inFlight.progress.coerceIn(0f, 1f)
-                    Text(
-                        text = "Gerando vídeo… ${(progress * 100).toInt()}%",
-                        style = McTextStyles.caption,
-                        color = colors.textSecondary,
-                        modifier = Modifier
-                            .semantics {
-                                liveRegion = LiveRegionMode.Polite
-                                progressBarRangeInfo = ProgressBarRangeInfo(progress, 0f..1f)
-                            }
-                            .testTag("photo-film-progress"),
-                    )
-                    McTextButton(
-                        text = "Cancelar",
-                        onClick = { actions.onFilmCancel() },
-                        modifier = Modifier.testTag("photo-film-cancel"),
-                    )
-                }
-                when (film) {
-                    is PhotoFilmExportUiState.Done -> {
-                        if (!film.forShare) {
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = FILM_SAVED_COPY,
-                                style = McTextStyles.caption,
-                                color = colors.textSecondary,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .semantics { liveRegion = LiveRegionMode.Polite }
-                                    .testTag("photo-film-done"),
-                            )
-                        }
-                    }
-
-                    is PhotoFilmExportUiState.Error -> {
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = film.message,
-                            style = McTextStyles.caption,
-                            color = colors.danger,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .semantics { liveRegion = LiveRegionMode.Polite }
-                                .testTag("photo-film-error"),
-                        )
-                        McTextButton(
-                            text = "Tentar de novo",
-                            onClick = { actions.onFilmRetry() },
-                            modifier = Modifier.testTag("photo-film-retry"),
-                        )
-                    }
-
-                    PhotoFilmExportUiState.Stale -> {
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = FILM_STALE_COPY,
-                            style = McTextStyles.caption,
-                            color = colors.textSecondary,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .semantics { liveRegion = LiveRegionMode.Polite }
-                                .testTag("photo-film-stale"),
-                        )
-                    }
-
-                    else -> Unit
-                }
             }
         }
+    }
+}
+
+@Composable
+private fun PhotoFilmPreview(
+    plan: StoryPlan,
+    recipe: ArtRecipe,
+    photoRef: ArtPhotoRef,
+    avatar: Bitmap?,
+    enabled: Boolean,
+    photoFilm: StateFlow<PhotoFilmExportUiState>,
+    logoLoader: StoryLogoLoader,
+    photoCache: ArtPhotoPreviewCache,
+    viewport: State<Rect?>,
+) {
+    val exporting by remember(photoFilm) {
+        photoFilm.map { it is PhotoFilmExportUiState.Exporting }.distinctUntilChanged()
+    }.collectAsStateWithLifecycle(initialValue = false)
+    FilmPreview(
+        plan = plan,
+        recipe = recipe,
+        photoRef = photoRef,
+        avatar = avatar,
+        enabled = enabled && !exporting,
+        logoLoader = logoLoader,
+        photoCache = photoCache,
+        viewport = viewport,
+    )
+}
+
+@Composable
+private fun PhotoFilmActions(
+    state: StoryStudioUiState,
+    photoFilm: StateFlow<PhotoFilmExportUiState>,
+    actions: ArtStudioActions,
+    enabled: Boolean,
+) {
+    val colors = McTheme.colors
+    val film by photoFilm.collectAsStateWithLifecycle()
+    val currentFilm = film
+    val exporting = currentFilm as? PhotoFilmExportUiState.Exporting
+    val isPhoto = state.artRecipe.background == ArtBackgroundMode.PHOTO
+    val photo = state.artRecipe.photo
+    val hasFilmPlan = state.plan != null
+    val canFilm = hasFilmPlan && isPhoto && photo != null && exporting == null && enabled
+    val sharing = exporting?.forShare == true
+    McSecondaryButton(
+        text = if (sharing) "Compartilhando vídeo…" else "Compartilhar vídeo",
+        onClick = { actions.onFilmShareClick() },
+        enabled = canFilm,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("photo-film-share"),
+        minHeight = 48.dp,
+        loading = sharing,
+        loadingTag = "photo-film-share-progress",
+    )
+    Spacer(modifier = Modifier.height(10.dp))
+    McSecondaryButton(
+        text = if (exporting != null && !exporting.forShare) "Salvando vídeo…" else "Salvar vídeo",
+        onClick = { actions.onFilmSave() },
+        enabled = canFilm,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("photo-film-save"),
+        minHeight = 48.dp,
+        loading = exporting != null && !exporting.forShare,
+        loadingTag = "photo-film-save-progress",
+    )
+    exporting?.let { inFlight ->
+        Spacer(modifier = Modifier.height(6.dp))
+        val progress = inFlight.progress.coerceIn(0f, 1f)
+        Text(
+            text = "Gerando vídeo… ${(progress * 100).toInt()}%",
+            style = McTextStyles.caption,
+            color = colors.textSecondary,
+            modifier = Modifier
+                .semantics {
+                    liveRegion = LiveRegionMode.Polite
+                    progressBarRangeInfo = ProgressBarRangeInfo(progress, 0f..1f)
+                }
+                .testTag("photo-film-progress"),
+        )
+        McTextButton(
+            text = "Cancelar",
+            onClick = { actions.onFilmCancel() },
+            modifier = Modifier.testTag("photo-film-cancel"),
+        )
+    }
+    when (currentFilm) {
+        is PhotoFilmExportUiState.Done -> {
+            if (!currentFilm.forShare) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = FILM_SAVED_COPY,
+                    style = McTextStyles.caption,
+                    color = colors.textSecondary,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .semantics { liveRegion = LiveRegionMode.Polite }
+                        .testTag("photo-film-done"),
+                )
+            }
+        }
+
+        is PhotoFilmExportUiState.Error -> {
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = currentFilm.message,
+                style = McTextStyles.caption,
+                color = colors.danger,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics { liveRegion = LiveRegionMode.Polite }
+                    .testTag("photo-film-error"),
+            )
+            McTextButton(
+                text = "Tentar de novo",
+                onClick = { actions.onFilmRetry() },
+                modifier = Modifier.testTag("photo-film-retry"),
+            )
+        }
+
+        PhotoFilmExportUiState.Stale -> {
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = FILM_STALE_COPY,
+                style = McTextStyles.caption,
+                color = colors.textSecondary,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics { liveRegion = LiveRegionMode.Polite }
+                    .testTag("photo-film-stale"),
+            )
+        }
+
+        else -> Unit
     }
 }
 

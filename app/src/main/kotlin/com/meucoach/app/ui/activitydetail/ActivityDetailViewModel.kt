@@ -68,6 +68,9 @@ class ActivityDetailViewModel @Inject internal constructor(
     /** One-shot request to open the foreground 3D replay renderer. */
     val replayRequest: StateFlow<StoryReplayRequest?> = studio.replayRequest
 
+    /** Foto viva progress isolated from [uiState] so ticks only recompose its Studio card (PER-06). */
+    val photoFilm: StateFlow<PhotoFilmExportUiState> = studio.photoFilm
+
     private val deriver = ActivityDetailDeriver(
         comparisons = comparisons,
         plans = plans,

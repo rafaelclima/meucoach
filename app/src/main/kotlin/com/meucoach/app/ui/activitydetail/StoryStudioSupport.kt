@@ -20,8 +20,15 @@ import com.meucoach.core.domain.story.ArtRecipe
 import com.meucoach.core.domain.story.StoryPlan
 import com.meucoach.core.domain.story.StoryRecipe
 import com.meucoach.core.model.Sex
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 internal const val ART_PHOTO_LOG_TAG = "ActivityDetailVM"
+
+/** Shared read-only idle state for previews/tests that never start a foto viva export. */
+internal val IdlePhotoFilmState: StateFlow<PhotoFilmExportUiState> =
+    MutableStateFlow(PhotoFilmExportUiState.Idle).asStateFlow()
 
 internal object StoryStudioLimits {
     /** Accessible nudge step: 2% of the canvas per tap (PRD §5.3). */
