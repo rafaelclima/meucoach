@@ -23,7 +23,7 @@ Referências externas conferidas (Context7/docs oficiais do Android): leitura hi
 4. **Auditoria/dedup inalterados:** cada entrada gera seu `ImportJobEntity` com SHA-256 próprio; duplicidade entre formatos (FIT+TCX+GPX da mesma corrida dentro/fora do ZIP) continua resolvida pelo `ImportService`/alternates. O nome exibido da job é o nome da entrada (segmento final sanitizado, máx. 200 caracteres como no staging atual).
 5. Picker múltiplo e share intent funcionam sem mudança: um URI ZIP entre os demais expande no mesmo `enqueue`.
 
-### 2.2 Fatia B (registrada, não implementada): Health Connect `ExerciseSession`
+### 2.2 Fatia B (implementada no ADR 0105): Health Connect `ExerciseSession`
 
 Desenho mínimo para o ADR próprio da fatia, quando for aberta:
 
