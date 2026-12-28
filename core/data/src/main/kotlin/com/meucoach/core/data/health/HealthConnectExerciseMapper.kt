@@ -65,7 +65,9 @@ object HealthConnectExerciseMapper {
         val skipReason = when {
             sport == null -> HealthExerciseSkip.NON_RUNNING
             session.startTime.isAfter(now) -> HealthExerciseSkip.FUTURE
-            durationSec <= 0 || durationSec > Int.MAX_VALUE -> HealthExerciseSkip.INVALID_DURATION
+            durationSec < MIN_DURATION_SEC || durationSec > Int.MAX_VALUE ->
+                HealthExerciseSkip.INVALID_DURATION
+
             distanceM == null -> HealthExerciseSkip.NO_DISTANCE
             else -> null
         }
@@ -149,4 +151,7 @@ object HealthConnectExerciseMapper {
 
     private const val MIN_BPM = 30
     private const val MAX_BPM = 250
+
+    /** Sub-minute sessions are auto-detect fragments, never runs (device evidence). */
+    private const val MIN_DURATION_SEC = 60L
 }

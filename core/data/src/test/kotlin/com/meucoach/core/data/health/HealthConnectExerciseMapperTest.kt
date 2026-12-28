@@ -124,6 +124,20 @@ class HealthConnectExerciseMapperTest {
     }
 
     @Test
+    fun `sub-minute auto-detect fragments are skipped as invalid`() {
+        // Device evidence: a 4s/7m fragment minutes before a real run.
+        val fragment = HealthConnectExerciseMapper.map(
+            candidate(
+                session = session(start = start, end = start.plusSeconds(4)),
+                distanceM = 7.0,
+            ),
+            now,
+        )
+
+        assertThat(fragment).isEqualTo(HealthExerciseMapping.Skipped(HealthExerciseSkip.INVALID_DURATION))
+    }
+
+    @Test
     fun `future and invalid sessions are skipped`() {
         val future = HealthConnectExerciseMapper.map(
             candidate(session(start = now.plusSeconds(3600))),
@@ -184,13 +198,14 @@ class HealthConnectExerciseMapperTest {
 
     private fun session(
         start: Instant = this.start,
+        end: Instant? = null,
         type: Int = ExerciseSessionRecord.EXERCISE_TYPE_RUNNING,
         laps: List<ExerciseLap> = emptyList(),
         metadataId: String = "session-1",
     ) = ExerciseSessionRecord(
         startTime = start,
         startZoneOffset = ZoneOffset.UTC,
-        endTime = start.plusSeconds(1_800),
+        endTime = end ?: start.plusSeconds(1_800),
         endZoneOffset = ZoneOffset.UTC,
         metadata = Metadata.manualEntryWithId(metadataId),
         exerciseType = type,
