@@ -642,8 +642,17 @@ internal fun CoachLivreComposerBar(
     onCancel: () -> Unit,
     onAdjustClick: () -> Unit,
     modifier: Modifier = Modifier,
+    initialDraft: String? = null,
+    onInitialDraftConsumed: () -> Unit = {},
 ) {
     var draft by rememberSaveable { mutableStateOf("") }
+    // A6 bridge from Hoje: pre-fill only — sending stays an explicit user act.
+    LaunchedEffect(initialDraft) {
+        if (!initialDraft.isNullOrBlank()) {
+            draft = initialDraft
+            onInitialDraftConsumed()
+        }
+    }
     val answering = state.isAnswering
     val colors = McTheme.colors
 

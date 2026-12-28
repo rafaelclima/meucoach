@@ -118,4 +118,12 @@ data class ReadinessResult(
             ReadinessComponent.SUBJECTIVE in components &&
             ReadinessFlag.SHORT_SLEEP !in flags &&
             ReadinessFlag.ILLNESS_OR_INJURY !in flags
+
+    /**
+     * SPORTS_SCIENCE §7.2: each component banded with the same cuts as the
+     * overall level (see [ReadinessCalculator.levelFor]). Derived from
+     * [components], so only present components appear here.
+     */
+    val componentLevels: Map<ReadinessComponent, ReadinessLevel>
+        get() = components.mapValues { (_, score) -> ReadinessCalculator.levelFor(score) }
 }

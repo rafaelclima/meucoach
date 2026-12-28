@@ -45,11 +45,32 @@ interface ActivityDao {
     )
     suspend fun findBetween(fromUtc: Long, toUtc: Long): List<ActivityEntity>
 
+    @Query(
+        "SELECT * FROM activities " +
+            "WHERE startTimeUtc >= :fromUtc AND startTimeUtc < :toUtc ORDER BY startTimeUtc",
+    )
+    suspend fun findBetweenIncludingDeleted(fromUtc: Long, toUtc: Long): List<ActivityEntity>
+
+    @Query("SELECT EXISTS(SELECT 1 FROM activities WHERE deletedAt IS NULL)")
+    fun observeAny(): Flow<Boolean>
+
     @Query("SELECT * FROM activities WHERE deletedAt IS NULL ORDER BY startTimeUtc DESC")
     fun observeAll(): Flow<List<ActivityEntity>>
 
     @Query("SELECT * FROM activities WHERE deletedAt IS NULL ORDER BY startTimeUtc DESC")
     suspend fun getAll(): List<ActivityEntity>
+
+    @Query(
+        "SELECT * FROM activities WHERE deletedAt IS NULL AND startTimeUtc >= :fromUtc " +
+            "ORDER BY startTimeUtc DESC",
+    )
+    fun observeSince(fromUtc: Long): Flow<List<ActivityEntity>>
+
+    @Query("SELECT * FROM activities WHERE deletedAt IS NULL ORDER BY startTimeUtc DESC LIMIT 1")
+    fun observeLast(): Flow<ActivityEntity?>
+
+    @Query("SELECT MIN(startTimeUtc) FROM activities WHERE deletedAt IS NULL")
+    fun observeFirstStartedAt(): Flow<Long?>
 
     @Query("SELECT MAX(importedAt) FROM activities WHERE deletedAt IS NULL")
     fun observeLastImportedAt(): Flow<Long?>

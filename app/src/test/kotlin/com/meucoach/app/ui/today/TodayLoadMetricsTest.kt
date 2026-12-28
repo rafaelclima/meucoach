@@ -40,7 +40,7 @@ class TodayLoadMetricsTest {
     private fun setContent() {
         compose.setContent {
             McTheme(darkTheme = true) {
-                TodayScreen(onDemoAction = {}, state = demoTodayUiState(today))
+                TodayScreen(onMissingProfile = {}, state = demoTodayUiState(today))
             }
         }
     }
@@ -88,7 +88,7 @@ class TodayLoadMetricsTest {
                 LocalDensity provides Density(density.density, fontScale = 2f),
             ) {
                 McTheme(darkTheme = true) {
-                    TodayScreen(onDemoAction = {}, state = demoTodayUiState(today))
+                    TodayScreen(onMissingProfile = {}, state = demoTodayUiState(today))
                 }
             }
         }

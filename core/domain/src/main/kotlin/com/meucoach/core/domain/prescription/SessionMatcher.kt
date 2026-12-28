@@ -42,6 +42,7 @@ class SessionMatcher {
 
     private fun distanceMatches(session: PlannedSession, activity: ActivitySummary): Boolean {
         val planned = session.targets.distanceKm ?: return true
+        if (!activity.hasDistance) return false
         val tolerance = max(planned * DISTANCE_TOLERANCE_RATIO, MIN_DISTANCE_TOLERANCE_KM)
         return abs(activity.distance.kilometers - planned) <= tolerance
     }

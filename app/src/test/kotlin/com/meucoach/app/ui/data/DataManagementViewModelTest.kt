@@ -1,13 +1,22 @@
 package com.meucoach.app.ui.data
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Color
 import android.net.Uri
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import androidx.work.WorkManager
+import androidx.work.testing.WorkManagerTestInitHelper
 import com.meucoach.app.data.DataResetResult
 import com.meucoach.app.data.DataResetter
+import com.meucoach.app.data.TrashPurgeCleanup
 import com.meucoach.app.firstrun.FirstRunMetricsStore
 import com.meucoach.app.importer.ImportStaging
+import com.meucoach.app.story.ArtPhotoRecord
+import com.meucoach.app.story.ArtPhotoStore
+import com.meucoach.app.story.PhotoFilmExportFailureStore
+import com.meucoach.app.story.StoryExportFailureStore
 import com.meucoach.app.time.FakeTimeProvider
 import com.meucoach.app.ui.tutorial.TutorialStore
 import com.meucoach.app.weather.WeatherOptInStore
@@ -23,6 +32,8 @@ import com.meucoach.core.data.weather.WeatherApi
 import com.meucoach.core.data.weather.WeatherFetchResult
 import com.meucoach.core.data.weather.WeatherRepository
 import com.meucoach.core.data.weather.WeatherRequest
+import com.meucoach.core.domain.story.ArtBackgroundMode
+import com.meucoach.core.domain.story.ArtPhotoRef
 import com.meucoach.core.model.ActivitySource
 import com.meucoach.core.model.AthleteProfile
 import com.meucoach.core.model.ImportedActivity
@@ -66,6 +77,8 @@ class DataManagementViewModelTest {
     private lateinit var weatherRepository: WeatherRepository
     private lateinit var weatherApi: CountingWeatherApi
     private lateinit var staging: ImportStaging
+    private lateinit var artPhotoStore: ArtPhotoStore
+    private lateinit var trashCleanup: TrashPurgeCleanup
     private lateinit var firstRunMetrics: FirstRunMetricsStore
     private lateinit var startToRun: StartToRunStore
     private lateinit var tutorial: TutorialStore
@@ -76,6 +89,9 @@ class DataManagementViewModelTest {
     fun setUp() {
         Dispatchers.setMain(dispatcher)
         context = ApplicationProvider.getApplicationContext()
+        WorkManagerTestInitHelper.initializeTestWorkManager(context)
+        File(context.filesDir, ArtPhotoStore.DIRECTORY).deleteRecursively()
+        artPhotoStore = ArtPhotoStore(context)
         database =
             Room
                 .inMemoryDatabaseBuilder(context, MeuCoachDatabase::class.java)
@@ -102,6 +118,13 @@ class DataManagementViewModelTest {
         weatherApi = CountingWeatherApi()
         weatherRepository = WeatherRepository(weatherApi, database.weatherSnapshotDao(), weatherOptIn, clock)
         staging = ImportStaging(context)
+        trashCleanup = TrashPurgeCleanup(
+            artPhotos = artPhotoStore,
+            staging = staging,
+            workManager = WorkManager.getInstance(context),
+            storyFailures = StoryExportFailureStore(context),
+            photoFilmFailures = PhotoFilmExportFailureStore(context),
+        )
         startToRun = StartToRunStore(context)
         runBlocking { startToRun.reset() }
         tutorial = TutorialStore(
@@ -115,7 +138,7 @@ class DataManagementViewModelTest {
             profiles = profiles,
             weather = weatherRepository,
             weatherOptIn = weatherOptIn,
-            staging = staging,
+            trashCleanup = trashCleanup,
             resetCoordinator = object : DataResetter {
                 override suspend fun reset() = DataResetResult(
                     deletion = userData.deleteAllData(),
@@ -251,22 +274,61 @@ class DataManagementViewModelTest {
     @Test
     fun `lists, restores and permanently deletes trash items`(): Unit = runBlocking {
         val activityId = seedProfileAndActivity()
+        val photo = seedArtPhoto(activityId)
         activities.deleteActivity(activityId)
 
         val trash = viewModel.uiState.first { it.trash.isNotEmpty() }.trash.single()
         assertThat(trash.id).isEqualTo(activityId)
         assertThat(trash.daysRemaining).isEqualTo(7)
+        // ADR 0109: the photo/art stays while the activity is in the trash.
+        assertThat(artPhotoStore.photoFile(photo.photoId)).exists()
+        assertThat(artPhotoStore.loadSnapshot(activityId).record.photo).isEqualTo(photo)
 
         viewModel.restoreActivity(activityId)
         viewModel.uiState.first { it.trash.isEmpty() }
         assertThat(database.activityDao().findById(activityId)).isNotNull
+        assertThat(artPhotoStore.loadSnapshot(activityId).record.photo).isEqualTo(photo)
 
         activities.deleteActivity(activityId)
         viewModel.uiState.first { it.trash.isNotEmpty() }
         viewModel.deletePermanently(activityId)
-        viewModel.uiState.first { it.trash.isEmpty() }
+        viewModel.uiState.first {
+            it.trash.isEmpty() && it.message == "Atividade apagada definitivamente."
+        }
 
         assertThat(database.activityDao().findByIdIncludingDeleted(activityId)).isNull()
+        // The definitive purge removes the photo/art kept during the trash window.
+        assertThat(artPhotoStore.photoFile(photo.photoId)).doesNotExist()
+        assertThat(artPhotoStore.metadataFile(activityId)).doesNotExist()
+        assertThat(artPhotoStore.loadSnapshot(activityId).record.photo).isNull()
+    }
+
+    @Test
+    fun `permanent delete clears photo film failures for the purged activity`(): Unit = runBlocking {
+        val activityId = seedProfileAndActivity()
+        seedArtPhoto(activityId)
+        val filmFailures = PhotoFilmExportFailureStore(context)
+        filmFailures.saveFailure(activityId, "erro")
+        activities.deleteActivity(activityId)
+        viewModel.uiState.first { it.trash.isNotEmpty() }
+
+        viewModel.deletePermanently(activityId)
+        viewModel.uiState.first {
+            it.trash.isEmpty() && it.message == "Atividade apagada definitivamente."
+        }
+
+        assertThat(filmFailures.messageFor(activityId)).isNull()
+    }
+
+    @Test
+    fun `trash shows a dash when the activity has no distance`(): Unit = runBlocking {
+        val activityId = seedProfileAndActivity(distanceM = null)
+        activities.deleteActivity(activityId)
+
+        val trash = viewModel.uiState.first { it.trash.isNotEmpty() }.trash.single()
+
+        assertThat(trash.detail).startsWith("— · 30:00 · apagada em ")
+        assertThat(trash.detail).doesNotContain("0,00 km")
     }
 
     @Test
@@ -327,6 +389,21 @@ class DataManagementViewModelTest {
         assertThat(weatherApi.calls).isZero()
     }
 
+    private suspend fun seedArtPhoto(activityId: String): ArtPhotoRef {
+        val photoId = java.util.UUID.randomUUID().toString()
+        val bitmap = Bitmap.createBitmap(8, 6, Bitmap.Config.ARGB_8888)
+        bitmap.eraseColor(Color.RED)
+        val file = artPhotoStore.photoFile(photoId)
+        file.parentFile?.mkdirs()
+        file.outputStream().use { output ->
+            check(bitmap.compress(Bitmap.CompressFormat.JPEG, 90, output))
+        }
+        bitmap.recycle()
+        val ref = ArtPhotoRef(photoId = photoId, activityId = activityId)
+        artPhotoStore.save(activityId, ArtPhotoRecord(ArtBackgroundMode.PHOTO, ref))
+        return ref
+    }
+
     private fun weatherEntity() = WeatherSnapshotEntity(
         locationKey = "-5.79,-35.21",
         validAtEpochSec = clock.instant().epochSecond,
@@ -352,7 +429,7 @@ class DataManagementViewModelTest {
         }
     }
 
-    private suspend fun seedProfileAndActivity(): String {
+    private suspend fun seedProfileAndActivity(distanceM: Double? = 5_000.0): String {
         ProfileRepository(database, clock).saveProfile(
             AthleteProfile(
                 id = "athlete-1",
@@ -373,8 +450,8 @@ class DataManagementViewModelTest {
                 sport = Sport.RUNNING,
                 startTime = Instant.parse("2026-11-02T10:00:00Z"),
                 durationSec = 1_800,
-                distanceM = 5_000.0,
-                averagePace = Pace.fromSecondsPerKm(360),
+                distanceM = distanceM,
+                averagePace = distanceM?.let { Pace.fromSecondsPerKm(360) },
             ),
         )
         return "activity-1"

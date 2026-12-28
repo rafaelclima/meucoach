@@ -48,12 +48,12 @@ sealed interface PhotoStoryExport {
 }
 
 /**
- * Foreground export of the foto viva (ADR 0062 §7): the photo with the
+ * Local export of the foto viva (ADR 0062 §7, ADR 0108): the photo with the
  * animated route, HUD and avatar pin as a 9:16 MP4. No map, no tiles, no
- * Worker — the render is local and the Studio stays open with a busy CTA and
- * progress, mirroring [ArtPngExporter]. Sharing reuses the last video while
- * activity + plan fingerprint + recipe + photo stay unchanged; saving always
- * publishes a new copy.
+ * network — the render is local and runs in [PhotoFilmExportWorker] with
+ * foreground notification, mirroring the story background export. Sharing
+ * reuses the last video while activity + plan fingerprint + recipe + photo stay
+ * unchanged; saving always publishes a new copy.
  */
 interface PhotoStoryExporter {
     suspend fun export(
@@ -63,7 +63,7 @@ interface PhotoStoryExporter {
         activityId: String,
         forShare: Boolean,
         onProgress: suspend (progress: Float) -> Unit,
-        currentRecipe: () -> ArtRecipe,
+        currentRecipe: suspend () -> ArtRecipe,
     ): PhotoStoryExport
 
     /**
@@ -107,7 +107,7 @@ constructor(
         activityId: String,
         forShare: Boolean,
         onProgress: suspend (progress: Float) -> Unit,
-        currentRecipe: () -> ArtRecipe,
+        currentRecipe: suspend () -> ArtRecipe,
     ): PhotoStoryExport = withContext(Dispatchers.Default) {
         val photo = recipe.photo
             ?: return@withContext PhotoStoryExport.Failure(StoryMessages.FILM_EXPORT_FAILED)
@@ -167,7 +167,7 @@ constructor(
             throw cancellation
         } catch (error: Throwable) {
             rendered?.let(::discard)
-            Log.w(TAG, "Falha ao renderizar/publicar a foto viva", error)
+            Log.w(TAG, "Falha ao renderizar/publicar a foto viva (${error::class.simpleName})")
             PhotoStoryExport.Failure(StoryMessages.FILM_EXPORT_FAILED)
         }
     }
@@ -265,11 +265,11 @@ constructor(
         return uri?.takeIf { sameKey && fileExists && canOpen(it) && photoExists(recipe) }
     }
 
-    private fun isStillCurrent(
+    private suspend fun isStillCurrent(
         fingerprint: ArtPlanFingerprint,
         recipe: ArtRecipe,
         activityId: String,
-        currentRecipe: () -> ArtRecipe,
+        currentRecipe: suspend () -> ArtRecipe,
     ): Boolean {
         val current = runCatching { currentRecipe() }.getOrNull() ?: return false
         return keyFor(fingerprint, current, activityId) == keyFor(fingerprint, recipe, activityId)

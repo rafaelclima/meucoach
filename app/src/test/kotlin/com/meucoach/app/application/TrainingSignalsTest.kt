@@ -45,6 +45,40 @@ class TrainingSignalsTest {
     }
 
     @Test
+    fun `a guided execution fills the day as perceived effort`() {
+        val snapshot = buildLoadSnapshot(
+            activities = emptyList(),
+            profile = profile(),
+            today = today,
+            sourceStatus = source(lastImportedAt = null),
+            executions = listOf(guidedExecution(rpe = 6, durationSec = 2_400)),
+        )
+
+        val day = snapshot.daily.last()
+        assertThat(day.date).isEqualTo(today)
+        assertThat(day.metric).isEqualTo(LoadMetric.SRPE)
+        assertThat(day.load).isCloseTo(240.0, within(1e-6))
+        assertThat(snapshot.subjectiveDaysInWindow).isEqualTo(1)
+        assertThat(snapshot.objectiveDaysWithLoad).isEqualTo(0)
+    }
+
+    @Test
+    fun `a guided execution without RPE does not create subjective load`() {
+        val snapshot = buildLoadSnapshot(
+            activities = emptyList(),
+            profile = profile(),
+            today = today,
+            sourceStatus = source(lastImportedAt = null),
+            executions = listOf(guidedExecution(rpe = null, durationSec = 2_400)),
+        )
+
+        assertThat(snapshot.daily.last().metric).isNull()
+        assertThat(snapshot.coverage.sourceFresh).isFalse()
+        assertThat(snapshot.subjectiveDaysInWindow).isEqualTo(0)
+        assertThat(snapshot.objectiveDaysWithLoad).isEqualTo(0)
+    }
+
+    @Test
     fun `a linked activity with heart rate keeps TRIMP and ignores the RPE`() {
         val snapshot = buildLoadSnapshot(
             activities = listOf(
@@ -137,6 +171,23 @@ class TrainingSignalsTest {
         durationSec = durationSec,
         rpe = rpe,
         source = ExecutionSource.MANUAL,
+        createdAt = createdAt,
+    )
+
+    private fun guidedExecution(
+        rpe: Int?,
+        durationSec: Int,
+        startedAt: Instant = Instant.parse("2026-10-30T10:00:00Z"),
+        createdAt: Instant = Instant.parse("2026-10-30T11:00:00Z"),
+    ) = SessionExecution(
+        id = "execution-guided-1",
+        plannedSessionId = "2026-10-26-$today",
+        activityId = null,
+        startedAt = startedAt,
+        endedAt = startedAt.plusSeconds(durationSec.toLong()),
+        durationSec = durationSec,
+        rpe = rpe,
+        source = ExecutionSource.GUIDED,
         createdAt = createdAt,
     )
 

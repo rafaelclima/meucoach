@@ -8,6 +8,7 @@ import com.meucoach.core.data.repository.RaceEventRepository
 import com.meucoach.core.data.repository.StoredWeeklyPlan
 import com.meucoach.core.data.repository.TrainingPlanRepository
 import com.meucoach.core.domain.prescription.CompletedRace
+import com.meucoach.core.domain.prescription.PainToleranceEvaluator
 import com.meucoach.core.domain.prescription.RacePlan
 import com.meucoach.core.domain.prescription.RecoveryWindow
 import com.meucoach.core.domain.replan.PlanEvaluationCheckpoint
@@ -79,7 +80,10 @@ class ReplanContextBuilder @Inject constructor(
             record = plans.getWeekRecord(weekStart) ?: record
         }
 
-        val signalsSnapshot = signals.snapshot(profile, today, now)
+        // Windowed reads: load warm-up is 222d (42d display + 180d EMA), readiness
+        // baseline is 60d and the plan history is 12 weeks; 240d covers all of
+        // them with margin, the same window the Hoje screen uses.
+        val signalsSnapshot = signals.snapshot(profile, today, now, today.minusDays(SIGNAL_WINDOW_DAYS))
         val readiness = signalsSnapshot.readiness
         val load = signalsSnapshot.load
         val recentWeeks = PlanHistoryWindow.load(plans, weekStart)
@@ -112,6 +116,11 @@ class ReplanContextBuilder @Inject constructor(
         )
 
         val startState = startToRunStore.state.first()
+        // The evaluator only scans the last RECENT_WINDOW_DAYS days, so the read
+        // starts there instead of loading the full check-in history.
+        val painWindowStart = today.minusDays((PainToleranceEvaluator.RECENT_WINDOW_DAYS - 1).toLong())
+        val recentPainToleranceTriggered =
+            PainToleranceEvaluator.recentlyTriggered(checkIns.observeSince(painWindowStart).first(), today)
         val input = ReplanInput(
             currentPlan = record.plan,
             currentVersion = record.version,
@@ -140,9 +149,7 @@ class ReplanContextBuilder @Inject constructor(
             today = today,
             startToRunWeek = startState.week.takeIf { startState.isActive },
             graduatedOn = startState.graduatedOn.takeIf { startState.graduated },
-            recentPainToleranceTriggered =
-            com.meucoach.core.domain.prescription.PainToleranceEvaluator
-                .recentlyTriggered(checkIns.getAll(), today),
+            recentPainToleranceTriggered = recentPainToleranceTriggered,
         )
         return ReplanContext(today = today, record = record, input = input)
     }
@@ -164,3 +171,5 @@ class ReplanContextBuilder @Inject constructor(
         return dates
     }
 }
+
+private const val SIGNAL_WINDOW_DAYS = 240L

@@ -60,6 +60,45 @@ class ArtPhotoLoader @Inject constructor(private val store: ArtPhotoStore) {
             }
         }
 
+    /**
+     * Decodes the whole upright source photo (no crop) with its width limited to
+     * [maxWidth]. Never upscales and returns null for missing or corrupt files;
+     * the caller owns the returned bitmap.
+     */
+    suspend fun loadSource(photo: ArtPhotoRef, maxWidth: Int): Bitmap? = withContext(Dispatchers.Default) {
+        require(maxWidth > 0) { "maxWidth must be positive." }
+        store.withLock {
+            val file = store.photoFile(photo.photoId)
+            if (!file.isFile) return@withLock null
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.absolutePath, bounds)
+            val sourceWidth = bounds.outWidth
+            val sourceHeight = bounds.outHeight
+            if (sourceWidth <= 0 || sourceHeight <= 0) return@withLock null
+            val targetWidth = minOf(sourceWidth, maxWidth)
+            val targetHeight = maxOf(1, (targetWidth.toLong() * sourceHeight / sourceWidth).toInt())
+            val sample = sampleSize(sourceWidth, sourceHeight, targetWidth, targetHeight)
+            val decoded = decodeSource(file, sample) ?: return@withLock null
+            if (decoded.width == targetWidth && decoded.height == targetHeight) {
+                decoded
+            } else {
+                val scaled = Bitmap.createScaledBitmap(decoded, targetWidth, targetHeight, true)
+                if (scaled !== decoded) decoded.recycle()
+                scaled
+            }
+        }
+    }
+
+    private fun decodeSource(file: java.io.File, sample: Int): Bitmap? = runCatching {
+        BitmapFactory.decodeFile(
+            file.absolutePath,
+            BitmapFactory.Options().apply {
+                inSampleSize = sample
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            },
+        )
+    }.getOrNull()
+
     @Suppress("DEPRECATION")
     private fun decodeRegion(file: java.io.File, region: Rect, sample: Int): Bitmap? = runCatching {
         FileInputStream(file).use { input ->

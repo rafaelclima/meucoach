@@ -313,6 +313,116 @@ class FitParserSyntheticTest {
     }
 
     @Test
+    fun `uses moving time for average pace when elapsed time includes pauses`() {
+        val start = Instant.parse("2026-10-28T10:00:00Z")
+        val startRaw = FitTestBuilder.fitSeconds(start)
+        val builder = FitTestBuilder(littleEndian = true)
+        builder
+            .definition(
+                local = 0,
+                globalNumber = 18,
+                fields = listOf(
+                    FitTestBuilder.field(2, TestBaseType.UINT32),
+                    FitTestBuilder.field(5, TestBaseType.ENUM),
+                    FitTestBuilder.field(6, TestBaseType.ENUM),
+                    FitTestBuilder.field(7, TestBaseType.UINT32),
+                    FitTestBuilder.field(8, TestBaseType.UINT32),
+                    FitTestBuilder.field(9, TestBaseType.UINT32),
+                    FitTestBuilder.field(14, TestBaseType.UINT16),
+                ),
+            )
+            .data(
+                0,
+                listOf(
+                    builder.u32(startRaw),
+                    builder.u8(1),
+                    builder.u8(2),
+                    builder.u32(3_600_000),
+                    builder.u32(2_700_000),
+                    builder.u32(800_000),
+                    builder.u16(2_000),
+                ),
+            )
+
+        val activity = parser.parse(builder.build()).activity
+
+        assertThat(activity.durationSec).isEqualTo(3_600)
+        assertThat(activity.movingTimeSec).isEqualTo(2_700)
+        assertThat(activity.distanceM).isEqualTo(8_000.0)
+        // 45 min for 8 km ~ 5:38/km, not the 7:30/km of elapsed time.
+        assertThat(activity.averagePace?.secondsPerKm).isEqualTo(338)
+    }
+
+    @Test
+    fun `falls back to elapsed time when the session has no timer`() {
+        val start = Instant.parse("2026-10-28T10:00:00Z")
+        val startRaw = FitTestBuilder.fitSeconds(start)
+        val builder = FitTestBuilder(littleEndian = true)
+        builder
+            .definition(
+                local = 0,
+                globalNumber = 18,
+                fields = listOf(
+                    FitTestBuilder.field(2, TestBaseType.UINT32),
+                    FitTestBuilder.field(5, TestBaseType.ENUM),
+                    FitTestBuilder.field(7, TestBaseType.UINT32),
+                    FitTestBuilder.field(9, TestBaseType.UINT32),
+                ),
+            )
+            .data(
+                0,
+                listOf(
+                    builder.u32(startRaw),
+                    builder.u8(1),
+                    builder.u32(3_600_000),
+                    builder.u32(800_000),
+                ),
+            )
+
+        val activity = parser.parse(builder.build()).activity
+
+        assertThat(activity.durationSec).isEqualTo(3_600)
+        assertThat(activity.movingTimeSec).isNull()
+        assertThat(activity.averagePace?.secondsPerKm).isEqualTo(450)
+    }
+
+    @Test
+    fun `uses session average speed for pace when distance is absent`() {
+        val start = Instant.parse("2026-10-28T10:00:00Z")
+        val startRaw = FitTestBuilder.fitSeconds(start)
+        val builder = FitTestBuilder(littleEndian = true)
+        builder
+            .definition(
+                local = 0,
+                globalNumber = 18,
+                fields = listOf(
+                    FitTestBuilder.field(2, TestBaseType.UINT32),
+                    FitTestBuilder.field(5, TestBaseType.ENUM),
+                    FitTestBuilder.field(7, TestBaseType.UINT32),
+                    FitTestBuilder.field(8, TestBaseType.UINT32),
+                    FitTestBuilder.field(14, TestBaseType.UINT16),
+                ),
+            )
+            .data(
+                0,
+                listOf(
+                    builder.u32(startRaw),
+                    builder.u8(1),
+                    builder.u32(3_600_000),
+                    builder.u32(2_700_000),
+                    builder.u16(3_000),
+                ),
+            )
+
+        val activity = parser.parse(builder.build()).activity
+
+        assertThat(activity.durationSec).isEqualTo(3_600)
+        assertThat(activity.movingTimeSec).isEqualTo(2_700)
+        assertThat(activity.distanceM).isNull()
+        assertThat(activity.averagePace?.secondsPerKm).isEqualTo(333)
+    }
+
+    @Test
     fun `uses event start and record bounds when session is absent`() {
         val start = Instant.parse("2026-10-28T10:00:00Z")
         val startRaw = FitTestBuilder.fitSeconds(start)
@@ -350,5 +460,40 @@ class FitParserSyntheticTest {
         assertThat(activity.maxHeartRate).isEqualTo(145)
         assertThat(result.warnings.map { it.code })
             .contains(FitWarningCode.MISSING_SESSION, FitWarningCode.UNKNOWN_SPORT)
+    }
+
+    @Test
+    fun `keeps session and lap distance null when the file has no distance fields`() {
+        val start = Instant.parse("2026-10-28T10:00:00Z")
+        val startRaw = FitTestBuilder.fitSeconds(start)
+        val builder = FitTestBuilder(littleEndian = true)
+        builder
+            .definition(
+                local = 0,
+                globalNumber = 18,
+                fields = listOf(
+                    FitTestBuilder.field(2, TestBaseType.UINT32),
+                    FitTestBuilder.field(5, TestBaseType.ENUM),
+                    FitTestBuilder.field(7, TestBaseType.UINT32),
+                ),
+            )
+            .data(0, listOf(builder.u32(startRaw), builder.u8(1), builder.u32(60_000)))
+            .definition(
+                local = 1,
+                globalNumber = 19,
+                fields = listOf(
+                    FitTestBuilder.field(254, TestBaseType.UINT16),
+                    FitTestBuilder.field(2, TestBaseType.UINT32),
+                    FitTestBuilder.field(7, TestBaseType.UINT32),
+                ),
+            )
+            .data(1, listOf(builder.u16(0), builder.u32(startRaw), builder.u32(60_000)))
+
+        val activity = parser.parse(builder.build()).activity
+
+        assertThat(activity.durationSec).isEqualTo(60)
+        assertThat(activity.distanceM).isNull()
+        assertThat(activity.laps).hasSize(1)
+        assertThat(activity.laps.single().distanceM).isNull()
     }
 }

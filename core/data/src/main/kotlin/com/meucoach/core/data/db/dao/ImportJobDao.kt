@@ -39,6 +39,9 @@ interface ImportJobDao {
     )
     suspend fun failInterrupted(createdBefore: Long, finishedAt: Long, errorCode: String, message: String): Int
 
+    @Query("DELETE FROM import_jobs WHERE id = :id")
+    suspend fun deleteById(id: String): Int
+
     @Query("DELETE FROM import_jobs WHERE activityId = :activityId")
     suspend fun deleteForActivity(activityId: String): Int
 

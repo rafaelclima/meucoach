@@ -75,6 +75,8 @@ class ActivityImportTest {
             .isInstanceOf(IllegalArgumentException::class.java)
         assertThatThrownBy { activity().copy(distanceM = -1.0) }
             .isInstanceOf(IllegalArgumentException::class.java)
+        assertThatThrownBy { activity().copy(distanceM = Double.NaN) }
+            .isInstanceOf(IllegalArgumentException::class.java)
         assertThatThrownBy { activity().copy(averageHeartRate = 20) }
             .isInstanceOf(IllegalArgumentException::class.java)
         assertThatThrownBy { activity().copy(maxCadenceSpm = 301) }
@@ -100,6 +102,8 @@ class ActivityImportTest {
         assertThatThrownBy { lap.copy(durationSec = -1) }
             .isInstanceOf(IllegalArgumentException::class.java)
         assertThatThrownBy { lap.copy(distanceM = -1.0) }
+            .isInstanceOf(IllegalArgumentException::class.java)
+        assertThatThrownBy { lap.copy(distanceM = Double.POSITIVE_INFINITY) }
             .isInstanceOf(IllegalArgumentException::class.java)
         assertThatThrownBy { lap.copy(averageHeartRate = 20) }
             .isInstanceOf(IllegalArgumentException::class.java)
@@ -164,5 +168,16 @@ class ActivityImportTest {
 
         assertThat(activity.samples.first().speedMps).isZero()
         assertThat(activity.samples.first().heartRate).isNull()
+    }
+
+    @Test
+    fun `accepts null distance for the activity and its laps`() {
+        val activity = activity().copy(
+            distanceM = null,
+            laps = listOf(ActivityLap(index = 0, durationSec = 300, distanceM = null)),
+        )
+
+        assertThat(activity.distanceM).isNull()
+        assertThat(activity.laps.single().distanceM).isNull()
     }
 }

@@ -12,10 +12,14 @@ import kotlin.math.roundToInt
  *
  * Matching follows the data-model tolerance: start within one second, duration
  * within two seconds and distance within one percent (at least one meter).
- * Pairs involving Health Connect widen duration and accept whole-kilometer
- * flooring (ADR 0105 amendment); file-vs-file tolerance stays strict.
- * RUNNING and TREADMILL are compatible sports (ADR 0085): a lossy export that
- * dropped the treadmill marker must still match the canonical treadmill file.
+ * Distance is only compared when both files state one (ADR 0101): two runs
+ * without distance remain compatible, but a missing distance never matches a
+ * measured distance because the formats cannot be proven to describe the same
+ * session. Pairs involving Health Connect widen duration and accept
+ * whole-kilometer flooring (ADR 0105 amendment); file-vs-file tolerance stays
+ * strict. RUNNING and TREADMILL are compatible sports (ADR 0085): a lossy
+ * export that dropped the treadmill marker must still match the canonical
+ * treadmill file.
  * When two adapters describe the same run, FIT wins over TCX, which wins over
  * GPX. Within one source the candidate with more samples is kept.
  */
@@ -60,7 +64,7 @@ class ActivityDeduplicator {
         startEpochSecond = activity.startTime.epochSecond,
         sport = activity.sport,
         durationSec = activity.durationSec,
-        distanceM = activity.distanceM.roundToInt(),
+        distanceM = activity.distanceM?.roundToInt(),
     )
 
     private fun sameActivity(first: ImportedActivity, second: ImportedActivity): Boolean {
@@ -70,13 +74,18 @@ class ActivityDeduplicator {
             second.source == ActivitySource.HEALTH_CONNECT
         val durationTolerance = if (healthConnectPair) HEALTH_CONNECT_DURATION_TOLERANCE_SEC else 2
         if (abs(first.durationSec - second.durationSec) > durationTolerance) return false
-        val distanceTolerance = max(1.0, max(first.distanceM, second.distanceM) * 0.01)
-        if (abs(first.distanceM - second.distanceM) <= distanceTolerance) return true
+        val firstDistance = first.distanceM
+        val secondDistance = second.distanceM
+        if (firstDistance == null || secondDistance == null) {
+            return firstDistance == null && secondDistance == null
+        }
+        val distanceTolerance = max(1.0, max(firstDistance, secondDistance) * 0.01)
+        if (abs(firstDistance - secondDistance) <= distanceTolerance) return true
         // ADR 0105 amendment (device evidence, Zepp writer): Health Connect
         // distances can be floored to whole kilometers while the file keeps
         // the measured value. The same-start-second requirement above stays
         // the identity anchor; file-vs-file pairs never use this rule.
-        return healthConnectPair && flooredKilometerMatch(first.distanceM, second.distanceM)
+        return healthConnectPair && flooredKilometerMatch(firstDistance, secondDistance)
     }
 
     private fun flooredKilometerMatch(firstM: Double, secondM: Double): Boolean =
@@ -117,5 +126,5 @@ data class ActivityDeduplicationKey(
     val startEpochSecond: Long,
     val sport: Sport,
     val durationSec: Int,
-    val distanceM: Int,
+    val distanceM: Int?,
 )

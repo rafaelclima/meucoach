@@ -1,5 +1,6 @@
 package com.meucoach.core.data.db.entity
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -45,4 +46,6 @@ data class ActivityAlternateEntity(
     /** Modality stated by this alternate file (ADR 0085); UNKNOWN when unstated. */
     val modality: ActivityModality = ActivityModality.UNKNOWN,
     val modalitySource: ModalitySource? = null,
+    /** False when the alternate file had no distance (ADR 0101); [distanceM] is placeholder zero. */
+    @ColumnInfo(defaultValue = "1") val hasDistance: Boolean = true,
 )

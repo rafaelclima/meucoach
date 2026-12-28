@@ -60,9 +60,11 @@ import com.meucoach.core.model.weatherLocationKey
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -155,6 +157,11 @@ class TodayViewModelPersistTest {
         // collection still subscribed to the plan can leave a Room transaction
         // in flight and leak "no current transaction" into the next test.
         viewModels.forEach { it.viewModelScope.cancel() }
+        // flowOn(Default) keeps cancelled children resuming on other threads;
+        // join them before resetMain/close or they race the dispatcher swap.
+        runBlocking {
+            viewModels.forEach { it.viewModelScope.coroutineContext[Job]?.children?.toList()?.joinAll() }
+        }
         viewModels.clear()
         shadowOf(Looper.getMainLooper()).idle()
         database.close()
@@ -178,7 +185,7 @@ class TodayViewModelPersistTest {
         val state = withTimeout(10_000) { viewModel.uiState.first { it.isSyncingData } }
 
         try {
-            assertThat(state.plan).isNull()
+            assertThat(state.plan.plan).isNull()
             assertThat(database.trainingPlanDao().getAllPlans()).isEmpty()
         } finally {
             coordinator.syncOnResume()
@@ -206,11 +213,11 @@ class TodayViewModelPersistTest {
 
         val sundayViewModel = createViewModel(sundayProvider, coordinator, settleGate = false)
         val sundayState = withTimeout(10_000) {
-            sundayViewModel.uiState.first { it.nextWeekPlan != null }
+            sundayViewModel.uiState.first { it.plan.nextWeekPlan != null }
         }
 
-        assertThat(sundayState.nextWeekPlan?.weekStart).isEqualTo(nextMonday)
-        assertThat(sundayState.nextWeekPlan?.createdOn).isEqualTo(sunday)
+        assertThat(sundayState.plan.nextWeekPlan?.weekStart).isEqualTo(nextMonday)
+        assertThat(sundayState.plan.nextWeekPlan?.createdOn).isEqualTo(sunday)
         assertThat(plans.getWeek(nextMonday)).isNotNull
 
         val mondayProvider = FakeTimeProvider(
@@ -219,11 +226,11 @@ class TodayViewModelPersistTest {
         )
         val mondayViewModel = createViewModel(mondayProvider, coordinator, settleGate = false)
         val mondayState = withTimeout(10_000) {
-            mondayViewModel.uiState.first { it.plan?.weekStart == nextMonday }
+            mondayViewModel.uiState.first { it.plan.plan?.weekStart == nextMonday }
         }
 
-        assertThat(mondayState.plan?.createdOn).isEqualTo(sunday)
-        assertThat(mondayState.nextWeekPlan).isNull()
+        assertThat(mondayState.plan.plan?.createdOn).isEqualTo(sunday)
+        assertThat(mondayState.plan.nextWeekPlan).isNull()
     }
 
     @Test
@@ -243,12 +250,12 @@ class TodayViewModelPersistTest {
 
         val viewModel = createViewModel(timeProvider, coordinator)
         val state = withTimeout(10_000) {
-            viewModel.uiState.first { it.plan != null && it.plan.sessions.isNotEmpty() }
+            viewModel.uiState.first { it.plan.plan != null && it.plan.plan.sessions.isNotEmpty() }
         }
 
         assertThat(state.isSyncingData).isFalse()
-        assertThat(plans.getWeek(state.plan!!.weekStart)).isNotNull
-        assertThat(state.plan!!.rationale).doesNotContain("sincronização")
+        assertThat(plans.getWeek(state.plan.plan!!.weekStart)).isNotNull
+        assertThat(state.plan.plan!!.rationale).doesNotContain("sincronização")
     }
 
     @Test
@@ -268,13 +275,13 @@ class TodayViewModelPersistTest {
 
         val viewModel = createViewModel(timeProvider, coordinator)
         val state = withTimeout(10_000) {
-            viewModel.uiState.first { it.plan != null && it.plan.sessions.isNotEmpty() }
+            viewModel.uiState.first { it.plan.plan != null && it.plan.plan.sessions.isNotEmpty() }
         }
 
         assertThat(state.isSyncingData).isFalse()
-        assertThat(state.plan!!.rationale).contains("sincronização")
-        assertThat(state.plan!!.ruleIds).contains("R-DATA-01")
-        assertThat(state.plan!!.evidenceIds).contains("EV-IMPELLIZZERI-2020")
+        assertThat(state.plan.plan!!.rationale).contains("sincronização")
+        assertThat(state.plan.plan!!.ruleIds).contains("R-DATA-01")
+        assertThat(state.plan.plan!!.evidenceIds).contains("EV-IMPELLIZZERI-2020")
     }
 
     @Test
@@ -341,11 +348,11 @@ class TodayViewModelPersistTest {
         val viewModel = createViewModel(timeProvider, coordinator)
         val state = withTimeout(30_000) {
             viewModel.uiState.first {
-                it.plan != null && it.plan.sessions.isNotEmpty() && it.completionMessage != null
+                it.plan.plan != null && it.plan.plan.sessions.isNotEmpty() && it.completionMessage != null
             }
         }
 
-        assertThat(state.plan!!.sessions.first { it.date == friday }.durationMin).isEqualTo(40)
+        assertThat(state.plan.plan!!.sessions.first { it.date == friday }.durationMin).isEqualTo(40)
         val record = plans.getWeekRecord(weekStart)!!
         assertThat(record.version).isEqualTo(2)
         assertThat(record.generatorVersion).isEqualTo(
@@ -376,13 +383,13 @@ class TodayViewModelPersistTest {
         // planned quality and shows no "Atualizado" note.
         val downgraded = withTimeout(10_000) {
             viewModel.uiState.first {
-                it.prescription?.adjustment ==
+                it.workout.prescription?.adjustment ==
                     com.meucoach.core.domain.prescription.PrescriptionAdjustment.DOWNGRADE
             }
         }
-        assertThat(downgraded.prescription?.prescribedType)
+        assertThat(downgraded.workout.prescription?.prescribedType)
             .isEqualTo(com.meucoach.core.domain.prescription.WorkoutType.EASY)
-        assertThat(downgraded.qualityRestored).isFalse()
+        assertThat(downgraded.workout.qualityRestored).isFalse()
 
         // The check-in arrives before the session is done: the day restores the
         // planned quality in a new version and signals it to the UI.
@@ -391,15 +398,15 @@ class TodayViewModelPersistTest {
         )
         val restored = withTimeout(10_000) {
             viewModel.uiState.first {
-                it.prescription?.adjustment ==
+                it.workout.prescription?.adjustment ==
                     com.meucoach.core.domain.prescription.PrescriptionAdjustment.KEEP &&
-                    it.prescription?.prescribedType ==
+                    it.workout.prescription?.prescribedType ==
                     com.meucoach.core.domain.prescription.WorkoutType.QUALITY &&
-                    it.qualityRestored
+                    it.workout.qualityRestored
             }
         }
 
-        assertThat(restored.qualityRestored).isTrue()
+        assertThat(restored.workout.qualityRestored).isTrue()
         val versions = prescriptions.getVersions(today)
         assertThat(versions).hasSize(2)
         assertThat(versions.last().adjustment)
@@ -422,12 +429,12 @@ class TodayViewModelPersistTest {
 
         val viewModel = createViewModel(timeProvider, coordinator)
         val state = withTimeout(10_000) {
-            viewModel.uiState.first { it.prescription != null }
+            viewModel.uiState.first { it.workout.prescription != null }
         }
 
-        assertThat(state.prescription?.adjustment)
+        assertThat(state.workout.prescription?.adjustment)
             .isEqualTo(com.meucoach.core.domain.prescription.PrescriptionAdjustment.DOWNGRADE)
-        assertThat(state.qualityRestored).isFalse()
+        assertThat(state.workout.qualityRestored).isFalse()
     }
 
     @Test
@@ -450,10 +457,10 @@ class TodayViewModelPersistTest {
 
         val viewModel = createViewModel(timeProvider, coordinator)
         val state = withTimeout(10_000) {
-            viewModel.uiState.first { it.plan != null && it.plan.sessions.isNotEmpty() }
+            viewModel.uiState.first { it.plan.plan != null && it.plan.plan.sessions.isNotEmpty() }
         }
 
-        assertThat(state.plan!!.sessions.first { it.date == today }.durationMin).isEqualTo(40)
+        assertThat(state.plan.plan!!.sessions.first { it.date == today }.durationMin).isEqualTo(40)
         assertThat(plans.getWeekRecord(weekStart)!!.version).isEqualTo(1)
         assertThat(database.weeklyPlanRevisionDao().getAll()).isEmpty()
         assertThat(state.completionMessage).isNull()
@@ -477,12 +484,12 @@ class TodayViewModelPersistTest {
         dispatcher.scheduler.advanceTimeBy(TodayViewModel.DATA_GATE_TIMEOUT_MS + 1)
 
         val state = withTimeout(10_000) {
-            viewModel.uiState.first { it.plan != null && it.plan.sessions.isNotEmpty() }
+            viewModel.uiState.first { it.plan.plan != null && it.plan.plan.sessions.isNotEmpty() }
         }
 
         assertThat(state.isSyncingData).isFalse()
-        assertThat(state.plan!!.rationale).contains("sincronização")
-        assertThat(state.plan!!.ruleIds).contains("R-DATA-01")
+        assertThat(state.plan.plan!!.rationale).contains("sincronização")
+        assertThat(state.plan.plan!!.ruleIds).contains("R-DATA-01")
     }
 
     @Test
@@ -499,17 +506,17 @@ class TodayViewModelPersistTest {
 
         val viewModel = createViewModel(timeProvider)
         val state = withTimeout(10_000) {
-            viewModel.uiState.first { it.plan != null && it.plan.sessions.isNotEmpty() }
+            viewModel.uiState.first { it.plan.plan != null && it.plan.plan.sessions.isNotEmpty() }
         }
 
-        val stored = plans.getWeek(state.plan!!.weekStart)
+        val stored = plans.getWeek(state.plan.plan!!.weekStart)
         assertThat(stored).isNotNull
-        assertThat(stored?.sessions).hasSameSizeAs(state.plan.sessions)
+        assertThat(stored?.sessions).hasSameSizeAs(state.plan.plan.sessions)
         val prescription = prescriptions.getLatest(today)
         assertThat(prescription).isNotNull
         assertThat(prescription?.date).isEqualTo(today)
         assertThat(prescription?.plannedType).isNotNull
-        assertThat(state.prescription?.id).isEqualTo(prescription?.id)
+        assertThat(state.workout.prescription?.id).isEqualTo(prescription?.id)
     }
 
     @Test
@@ -536,11 +543,11 @@ class TodayViewModelPersistTest {
 
         val viewModel = createViewModel(timeProvider)
         val state = withTimeout(10_000) {
-            viewModel.uiState.first { it.plan?.qualityCount == 2 }
+            viewModel.uiState.first { it.plan.plan?.qualityCount == 2 }
         }
 
-        assertThat(state.plan?.qualityCount).isEqualTo(2)
-        assertThat(state.plan?.rationale).contains("concluiu pelo menos 80%")
+        assertThat(state.plan.plan?.qualityCount).isEqualTo(2)
+        assertThat(state.plan.plan?.rationale).contains("concluiu pelo menos 80%")
     }
 
     @Test
@@ -569,14 +576,14 @@ class TodayViewModelPersistTest {
 
         val viewModel = createViewModel(timeProvider)
         val state = withTimeout(10_000) {
-            viewModel.uiState.first { it.plan?.rationale?.contains("você fez 120 min") == true }
+            viewModel.uiState.first { it.plan.plan?.rationale?.contains("você fez 120 min") == true }
         }
 
         // O piso de 45 do longão ancora o corte do alvo de 127; com o strides de
         // segunda (C4-18), o restante cabe em 82 min (20 + 31 + 31),
         // totalizando 127.
-        assertThat(state.plan?.weeklyMinutes).isEqualTo(127)
-        assertThat(state.plan?.ruleIds).contains("R-PLAN-01")
+        assertThat(state.plan.plan?.weeklyMinutes).isEqualTo(127)
+        assertThat(state.plan.plan?.ruleIds).contains("R-PLAN-01")
     }
 
     @Test
@@ -604,12 +611,12 @@ class TodayViewModelPersistTest {
 
         val viewModel = createViewModel(timeProvider)
         val state = withTimeout(10_000) {
-            viewModel.uiState.first { it.plan?.rationale?.contains("Semana de descarga") == true }
+            viewModel.uiState.first { it.plan.plan?.rationale?.contains("Semana de descarga") == true }
         }
 
-        assertThat(state.plan?.ruleIds).contains("R-PLAN-04")
-        assertThat(state.plan?.evidenceIds).contains("EV-ISSURIN-2010")
-        assertThat(state.plan?.rationale).contains("após 3 semanas", "Etapa: Base")
+        assertThat(state.plan.plan?.ruleIds).contains("R-PLAN-04")
+        assertThat(state.plan.plan?.evidenceIds).contains("EV-ISSURIN-2010")
+        assertThat(state.plan.plan?.rationale).contains("após 3 semanas", "Etapa: Base")
     }
 
     @Test
@@ -700,10 +707,10 @@ class TodayViewModelPersistTest {
 
         val viewModel = createViewModel()
         val state = withTimeout(10_000) {
-            viewModel.uiState.first { it.todayExecution != null }
+            viewModel.uiState.first { it.workout.todayExecution != null }
         }
 
-        val execution = state.todayExecution!!
+        val execution = state.workout.todayExecution!!
         assertThat(execution.duration).isEqualTo("40:00")
         assertThat(execution.distance).isEqualTo("6,00 km")
         assertThat(execution.pace).isEqualTo("6:40 /km")
@@ -730,10 +737,10 @@ class TodayViewModelPersistTest {
 
         val viewModel = createViewModel()
         val state = withTimeout(10_000) {
-            viewModel.uiState.first { it.todayExecution != null }
+            viewModel.uiState.first { it.workout.todayExecution != null }
         }
 
-        val execution = state.todayExecution!!
+        val execution = state.workout.todayExecution!!
         assertThat(execution.duration).isEqualTo("40:00")
         assertThat(execution.distance).isNull()
         assertThat(execution.pace).isNull()
@@ -773,19 +780,19 @@ class TodayViewModelPersistTest {
 
         val viewModel = createViewModel()
         val state = withTimeout(10_000) {
-            viewModel.uiState.first { it.todayExecution?.withoutRunData == true }
+            viewModel.uiState.first { it.workout.todayExecution?.withoutRunData == true }
         }
-        assertThat(state.activitySuggestions.map { it.id }).contains(saved.id)
+        assertThat(state.workout.activitySuggestions.map { it.id }).contains(saved.id)
 
         viewModel.replaceManualWithActivity(today, saved.id)
 
         val updated = withTimeout(10_000) {
             viewModel.uiState.first {
-                it.plan?.sessions?.single()?.completionEvidence ==
+                it.plan.plan?.sessions?.single()?.completionEvidence ==
                     com.meucoach.core.model.CompletionEvidence.ACTIVITY
             }
         }
-        assertThat(updated.todayExecution?.activityId).isEqualTo(saved.id)
+        assertThat(updated.workout.todayExecution?.activityId).isEqualTo(saved.id)
         assertThat(updated.completionMessage).contains("substituído")
     }
 
@@ -807,13 +814,13 @@ class TodayViewModelPersistTest {
             viewModel.uiState.first { it.raceEvent != null }
         }
 
-        assertThat(state.decision)
+        assertThat(state.workout.decision)
             .isInstanceOf(com.meucoach.core.domain.today.TodayDecision.Competition::class.java)
-        assertThat(state.prescription).isNull()
-        assertThat(state.briefing).isNull()
-        assertThat(state.explanation).isNull()
-        assertThat(state.todayExecution).isNull()
-        assertThat(state.activitySuggestions).isEmpty()
+        assertThat(state.workout.prescription).isNull()
+        assertThat(state.workout.briefing).isNull()
+        assertThat(state.workout.explanation).isNull()
+        assertThat(state.workout.todayExecution).isNull()
+        assertThat(state.workout.activitySuggestions).isEmpty()
         assertThat(prescriptions.getLatest(today)).isNull()
     }
 
@@ -844,17 +851,17 @@ class TodayViewModelPersistTest {
 
         val viewModel = createViewModel(timeProvider)
         val state = withTimeout(10_000) {
-            viewModel.uiState.first { it.raceOffer != null }
+            viewModel.uiState.first { it.workout.raceOffer != null }
         }
 
-        assertThat(state.raceOffer?.activityId).isEqualTo(saved.id)
-        assertThat(state.raceOffer?.modality).isEqualTo(ActivityModality.TREADMILL)
+        assertThat(state.workout.raceOffer?.activityId).isEqualTo(saved.id)
+        assertThat(state.workout.raceOffer?.modality).isEqualTo(ActivityModality.TREADMILL)
         assertThat(raceEvents.getPlanned()).isNotNull
 
         viewModel.declineRaceOffer(saved.id)
 
         val after = withTimeout(10_000) {
-            viewModel.uiState.first { it.raceOffer == null && it.completionMessage != null }
+            viewModel.uiState.first { it.workout.raceOffer == null && it.completionMessage != null }
         }
         assertThat(after.completionMessage).contains("não será oferecida de novo")
         assertThat(raceEvents.getPlanned()).isNotNull
@@ -879,11 +886,11 @@ class TodayViewModelPersistTest {
 
         val viewModel = createViewModel(timeProvider)
         val state = withTimeout(10_000) {
-            viewModel.uiState.first { it.plan?.sessions?.isNotEmpty() == true }
+            viewModel.uiState.first { it.plan.plan?.sessions?.isNotEmpty() == true }
         }
 
-        assertThat(state.plan!!.sessions.map { it.date }).doesNotContain(raceDate)
-        assertThat(state.eventDates).contains(raceDate)
+        assertThat(state.plan.plan!!.sessions.map { it.date }).doesNotContain(raceDate)
+        assertThat(state.plan.eventDates).contains(raceDate)
     }
 
     @Test
@@ -916,12 +923,12 @@ class TodayViewModelPersistTest {
 
         val viewModel = createViewModel(timeProvider)
         val state = withTimeout(10_000) {
-            viewModel.uiState.first { it.cycleOverview != null }
+            viewModel.uiState.first { it.plan.cycleOverview != null }
         }
 
-        assertThat(state.cycleOverview?.race?.weeksToRace).isEqualTo(4)
-        assertThat(state.cycleOverview?.weeks?.first()?.isCurrent).isTrue()
-        assertThat(state.cycleOverview?.weeks?.first()?.plannedMinutes).isEqualTo(40)
+        assertThat(state.plan.cycleOverview?.race?.weeksToRace).isEqualTo(4)
+        assertThat(state.plan.cycleOverview?.weeks?.first()?.isCurrent).isTrue()
+        assertThat(state.plan.cycleOverview?.weeks?.first()?.plannedMinutes).isEqualTo(40)
         val after = plans.getWeekRecord(today)
         assertThat(after?.version).isEqualTo(before?.version)
         assertThat(after?.plan?.weeklyMinutes).isEqualTo(before?.plan?.weeklyMinutes)
@@ -968,7 +975,7 @@ class TodayViewModelPersistTest {
         raceEvents.create(NewRaceEvent(RaceDistance.TEN_K, tomorrow))
 
         val viewModel = createViewModel()
-        withTimeout(10_000) { viewModel.uiState.first { it.plan != null } }
+        withTimeout(10_000) { viewModel.uiState.first { it.plan.plan != null } }
         withTimeout(10_000) { viewModel.swapSession(today, tomorrow, today).join() }
 
         val stored = plans.getWeek(weekStart)!!
@@ -1015,7 +1022,7 @@ class TodayViewModelPersistTest {
         raceEvents.create(NewRaceEvent(RaceDistance.TEN_K, tomorrow))
 
         val viewModel = createViewModel()
-        withTimeout(10_000) { viewModel.uiState.first { it.plan != null } }
+        withTimeout(10_000) { viewModel.uiState.first { it.plan.plan != null } }
         withTimeout(10_000) { viewModel.swapSession(today, tomorrow, today).join() }
 
         val stored = plans.getWeek(weekStart)!!
@@ -1296,7 +1303,7 @@ class TodayViewModelPersistTest {
         val viewModel = createViewModel(time)
 
         val state = withTimeout(10_000) {
-            viewModel.uiState.first { it.today == time.currentDate() && it.plan != null }
+            viewModel.uiState.first { it.today == time.currentDate() && it.plan.plan != null }
         }
 
         assertThat(state.weather).isNull()
@@ -1329,7 +1336,7 @@ class TodayViewModelPersistTest {
         weatherApi.result = WeatherFetchResult.Success(listOf(weatherSnapshot(31.0, 34.0)))
         val viewModel = createViewModel(time)
         withTimeout(10_000) {
-            viewModel.uiState.first { it.today == time.currentDate() && it.plan != null }
+            viewModel.uiState.first { it.today == time.currentDate() && it.plan.plan != null }
         }
         assertThat(viewModel.uiState.value.weather).isNull()
 
@@ -1371,7 +1378,7 @@ class TodayViewModelPersistTest {
         val viewModel = createViewModel(time)
 
         val state = withTimeout(10_000) {
-            viewModel.uiState.first { it.today == time.currentDate() && it.plan != null }
+            viewModel.uiState.first { it.today == time.currentDate() && it.plan.plan != null }
         }
 
         assertThat(state.weather).isNull()
@@ -1387,13 +1394,13 @@ class TodayViewModelPersistTest {
         val viewModel = createViewModel(time)
 
         val state = withTimeout(10_000) {
-            viewModel.uiState.first { it.prescription?.appliedHeat?.source == HeatSource.FORECAST }
+            viewModel.uiState.first { it.workout.prescription?.appliedHeat?.source == HeatSource.FORECAST }
         }
 
-        assertThat(state.prescription?.ruleIds).contains("R-PLAN-07")
-        assertThat(state.prescription?.appliedHeat?.temperatureC).isEqualTo(31.4)
-        assertThat(state.prescription?.appliedHeat?.dewPointC).isEqualTo(22.0)
-        assertThat(state.prescription?.rationale).contains("Calor previsto", "Open-Meteo")
+        assertThat(state.workout.prescription?.ruleIds).contains("R-PLAN-07")
+        assertThat(state.workout.prescription?.appliedHeat?.temperatureC).isEqualTo(31.4)
+        assertThat(state.workout.prescription?.appliedHeat?.dewPointC).isEqualTo(22.0)
+        assertThat(state.workout.prescription?.rationale).contains("Calor previsto", "Open-Meteo")
         assertThat(state.weather).isInstanceOf(TodayWeatherUi.Forecast::class.java)
     }
 
@@ -1409,11 +1416,11 @@ class TodayViewModelPersistTest {
         val viewModel = createViewModel(time)
 
         val state = withTimeout(10_000) {
-            viewModel.uiState.first { it.weather is TodayWeatherUi.Forecast && it.prescription != null }
+            viewModel.uiState.first { it.weather is TodayWeatherUi.Forecast && it.workout.prescription != null }
         }
 
-        assertThat(state.prescription?.ruleIds).doesNotContain("R-PLAN-07")
-        assertThat(state.prescription?.appliedHeat).isNull()
+        assertThat(state.workout.prescription?.ruleIds).doesNotContain("R-PLAN-07")
+        assertThat(state.workout.prescription?.appliedHeat).isNull()
     }
 
     @Test
@@ -1425,25 +1432,25 @@ class TodayViewModelPersistTest {
         val viewModel = createViewModel(time)
 
         val hot = withTimeout(10_000) {
-            viewModel.uiState.first { it.prescription?.appliedHeat?.source == HeatSource.FORECAST }
+            viewModel.uiState.first { it.workout.prescription?.appliedHeat?.source == HeatSource.FORECAST }
         }
-        assertThat(hot.treadmillHeatOverrideAvailable).isTrue()
-        assertThat(hot.treadmillHeatOverride).isFalse()
+        assertThat(hot.workout.treadmillHeatOverrideAvailable).isTrue()
+        assertThat(hot.workout.treadmillHeatOverride).isFalse()
 
         viewModel.setTreadmillHeatOverride(true)
 
         val treadmill = withTimeout(10_000) {
             viewModel.uiState.first {
-                it.treadmillHeatOverride && it.prescription?.ruleIds?.contains("R-PLAN-07") == false
+                it.workout.treadmillHeatOverride && it.workout.prescription?.ruleIds?.contains("R-PLAN-07") == false
             }
         }
-        assertThat(treadmill.prescription?.appliedHeat).isNull()
+        assertThat(treadmill.workout.prescription?.appliedHeat).isNull()
 
         viewModel.setTreadmillHeatOverride(false)
 
         withTimeout(10_000) {
             viewModel.uiState.first {
-                !it.treadmillHeatOverride && it.prescription?.ruleIds?.contains("R-PLAN-07") == true
+                !it.workout.treadmillHeatOverride && it.workout.prescription?.ruleIds?.contains("R-PLAN-07") == true
             }
         }
     }
@@ -1465,32 +1472,32 @@ class TodayViewModelPersistTest {
 
         val viewModel = createViewModel(timeProvider, coordinator)
         val offered = withTimeout(10_000) {
-            viewModel.uiState.first { it.lowImpactOfferDate == today && it.prescription != null }
+            viewModel.uiState.first { it.workout.lowImpactOfferDate == today && it.workout.prescription != null }
         }
-        assertThat(offered.lowImpactAccepted).isFalse()
-        assertThat(offered.prescription?.structure?.lowImpact).isNotEqualTo(true)
-        val plannedDuration = offered.prescription?.prescribedDurationMin
+        assertThat(offered.workout.lowImpactAccepted).isFalse()
+        assertThat(offered.workout.prescription?.structure?.lowImpact).isNotEqualTo(true)
+        val plannedDuration = offered.workout.prescription?.prescribedDurationMin
 
         viewModel.declineLowImpactWalk()
         withTimeout(10_000) {
-            viewModel.uiState.first { it.lowImpactOfferDate == null && !it.lowImpactAccepted }
+            viewModel.uiState.first { it.workout.lowImpactOfferDate == null && !it.workout.lowImpactAccepted }
         }
 
         viewModel.acceptLowImpactWalk()
         val accepted = withTimeout(10_000) {
             viewModel.uiState.first {
-                it.lowImpactAccepted && it.prescription?.structure?.lowImpact == true
+                it.workout.lowImpactAccepted && it.workout.prescription?.structure?.lowImpact == true
             }
         }
-        assertThat(accepted.prescription?.title).isEqualTo("Caminhada inclinada")
-        assertThat(accepted.prescription?.prescribedDurationMin).isEqualTo(plannedDuration)
-        assertThat(accepted.prescription?.ruleIds).contains("R-PLAN-16")
-        assertThat(accepted.lowImpactOfferDate).isNull()
+        assertThat(accepted.workout.prescription?.title).isEqualTo("Caminhada inclinada")
+        assertThat(accepted.workout.prescription?.prescribedDurationMin).isEqualTo(plannedDuration)
+        assertThat(accepted.workout.prescription?.ruleIds).contains("R-PLAN-16")
+        assertThat(accepted.workout.lowImpactOfferDate).isNull()
 
         viewModel.undoLowImpactWalk()
         withTimeout(10_000) {
             viewModel.uiState.first {
-                !it.lowImpactAccepted && it.prescription?.structure?.lowImpact != true
+                !it.workout.lowImpactAccepted && it.workout.prescription?.structure?.lowImpact != true
             }
         }
     }

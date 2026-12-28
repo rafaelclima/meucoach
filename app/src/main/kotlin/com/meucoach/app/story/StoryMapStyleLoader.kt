@@ -58,15 +58,23 @@ class StoryMapStyleLoader @Inject constructor(
         }
         cachedStyles[style] = json
         if (json != OSM_RASTER_STYLE) {
-            StoryMapDiskCache.writeStyle(context.cacheDir, style, json)
+            withContext(Dispatchers.IO) {
+                StoryMapDiskCache.writeStyle(context.cacheDir, style, json)
+            }
         }
         return json
     }
 
-    /** Reads the style from cache before touching the network (worker/preview). */
-    fun cached(style: StoryMapStyle): String? {
+    /**
+     * Reads the style from cache before touching the network (worker/preview).
+     * The in-memory hit stays immediate; the disk fallback always hops to IO so
+     * callers on Main never read the style file synchronously.
+     */
+    suspend fun cached(style: StoryMapStyle): String? {
         cachedStyles[style]?.let { return it }
-        val disk = StoryMapDiskCache.readStyle(context.cacheDir, style) ?: return null
+        val disk = withContext(Dispatchers.IO) {
+            StoryMapDiskCache.readStyle(context.cacheDir, style)
+        } ?: return null
         cachedStyles[style] = disk
         return disk
     }

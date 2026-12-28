@@ -1,10 +1,12 @@
 package com.meucoach.app.ui.today
 
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
 import com.meucoach.core.designsystem.theme.McTheme
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.Rule
@@ -43,6 +45,9 @@ class FirstRunChecklistCardTest {
         compose.onNodeWithText("1 de 2").assertIsDisplayed()
         compose.onNodeWithText("Fazer check-in").assertIsDisplayed()
         compose.onNodeWithText("Opcional").assertIsDisplayed()
+        // A11Y-4: linhas do checklist com alvo mínimo de 48dp.
+        compose.onNodeWithTag("checklist-import").assertHeightIsAtLeast(48.dp)
+        compose.onNodeWithTag("checklist-health").assertHeightIsAtLeast(48.dp)
 
         compose.onNodeWithTag("checklist-import").performClick()
         compose.onNodeWithTag("checklist-health").performClick()

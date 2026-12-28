@@ -9,7 +9,7 @@
     <name>synthetic-gpx</name>
     <type>running</type>
     <trkseg>
-      <trkpt lat="0.0" lon="0.0">
+      <trkpt lat="-5.7900" lon="-35.2100">
         <ele>10.0</ele>
         <time>2026-01-01T10:00:00Z</time>
         <extensions>
@@ -20,7 +20,7 @@
           </gpxtpx:TrackPointExtension>
         </extensions>
       </trkpt>
-      <trkpt lat="0.0001" lon="0.0">
+      <trkpt lat="-5.7899" lon="-35.2100">
         <ele>12.0</ele>
         <time>2026-01-01T10:01:00Z</time>
         <extensions>
@@ -31,7 +31,7 @@
           </gpxtpx:TrackPointExtension>
         </extensions>
       </trkpt>
-      <trkpt lat="0.0002" lon="0.0">
+      <trkpt lat="-5.7898" lon="-35.2100">
         <ele>11.0</ele>
         <time>2026-01-01T10:02:00Z</time>
         <extensions>

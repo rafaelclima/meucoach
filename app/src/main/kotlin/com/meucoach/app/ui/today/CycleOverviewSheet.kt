@@ -20,7 +20,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.DirectionsRun
-import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -38,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import com.meucoach.core.designsystem.component.McConfidenceBadge
 import com.meucoach.core.designsystem.component.McDivider
 import com.meucoach.core.designsystem.component.McEmptyState
+import com.meucoach.core.designsystem.component.McErrorState
 import com.meucoach.core.designsystem.component.McPill
 import com.meucoach.core.designsystem.component.McTextButton
 import com.meucoach.core.designsystem.theme.McTextStyles
@@ -111,7 +111,7 @@ private fun LoadingContent() {
     ) {
         CircularProgressIndicator(
             modifier = Modifier.size(32.dp),
-            color = colors.accent,
+            color = colors.accentText,
         )
         Spacer(modifier = Modifier.height(16.dp))
         Text(
@@ -142,10 +142,9 @@ private fun EmptyContent(recoveryUntil: LocalDate?, onClose: () -> Unit) {
 
 @Composable
 private fun FailedContent(message: String, onClose: () -> Unit) {
-    McEmptyState(
-        icon = Icons.Outlined.WarningAmber,
+    McErrorState(
+        message = "$message O plano da semana continua valendo.",
         title = "Não foi possível montar o caminho agora",
-        description = "$message O plano da semana continua valendo.",
         modifier = Modifier.testTag("cycle-error"),
         actionLabel = "Fechar",
         onAction = onClose,
@@ -300,7 +299,7 @@ private fun StartContent(overview: CycleOverview, onClose: () -> Unit) {
 @Composable
 private fun MilestoneRow(milestone: CycleMilestone) {
     val colors = McTheme.colors
-    val color = if (milestone.conditional) colors.warning else colors.accent
+    val color = if (milestone.conditional) colors.warning else colors.accentText
     Row(
         modifier = Modifier
             .fillMaxWidth()

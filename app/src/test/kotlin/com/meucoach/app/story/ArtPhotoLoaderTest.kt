@@ -110,6 +110,54 @@ class ArtPhotoLoaderTest {
         }.isInstanceOf(IllegalArgumentException::class.java)
     }
 
+    @Test
+    fun `loadSource decodes the whole photo reduced to max width ignoring the crop`() = runBlocking<Unit> {
+        val photo = writePhoto(PHOTO, width = 400, height = 300, splitColors = true)
+            .copy(crop = ArtPhotoCrop(focusX = 0.5f, focusY = 0f, zoom = 2f))
+
+        val bitmap = loader.loadSource(photo, maxWidth = 200)!!
+
+        assertThat(bitmap.width).isEqualTo(200)
+        assertThat(bitmap.height).isEqualTo(150)
+        val top = bitmap.getPixel(100, 50)
+        val bottom = bitmap.getPixel(100, 100)
+        assertThat(Color.red(top)).isGreaterThan(Color.blue(top))
+        assertThat(Color.blue(bottom)).isGreaterThan(Color.red(bottom))
+        bitmap.recycle()
+    }
+
+    @Test
+    fun `loadSource never upscales beyond the source width`() = runBlocking<Unit> {
+        val photo = writePhoto(PHOTO, width = 120, height = 80)
+
+        val bitmap = loader.loadSource(photo, maxWidth = 540)!!
+
+        assertThat(bitmap.width).isEqualTo(120)
+        assertThat(bitmap.height).isEqualTo(80)
+        bitmap.recycle()
+    }
+
+    @Test
+    fun `loadSource returns null for missing or corrupt files`() = runBlocking<Unit> {
+        val missing = ArtPhotoRef(PHOTO, ACTIVITY)
+        assertThat(loader.loadSource(missing, maxWidth = 540)).isNull()
+
+        store.photoFile(PHOTO).apply {
+            parentFile?.mkdirs()
+            writeText("not an image")
+        }
+        assertThat(loader.loadSource(missing, maxWidth = 540)).isNull()
+    }
+
+    @Test
+    fun `loadSource max width must be positive`() {
+        val photo = ArtPhotoRef(PHOTO, ACTIVITY)
+
+        assertThatThrownBy {
+            runBlocking { loader.loadSource(photo, maxWidth = 0) }
+        }.isInstanceOf(IllegalArgumentException::class.java)
+    }
+
     private fun writePhoto(photoId: String, width: Int, height: Int, splitColors: Boolean = false): ArtPhotoRef {
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         if (splitColors) {

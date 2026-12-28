@@ -37,14 +37,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.meucoach.core.designsystem.component.McCard
 import com.meucoach.core.designsystem.component.McCardVariant
 import com.meucoach.core.designsystem.component.McTextButton
+import com.meucoach.core.designsystem.theme.McPillShape
+import com.meucoach.core.designsystem.theme.McShapes
 import com.meucoach.core.designsystem.theme.McTextStyles
 import com.meucoach.core.designsystem.theme.McTheme
 import com.meucoach.core.domain.story.StoryExtra
@@ -94,14 +96,14 @@ internal fun ExtrasCounter(selected: Int, max: Int) {
     val colors = McTheme.colors
     val complete = selected >= max
     Surface(
-        shape = RoundedCornerShape(999.dp),
+        shape = McPillShape,
         color = if (complete) colors.accentSoft else colors.surfaceInset,
         border = BorderStroke(1.dp, if (complete) colors.accent.copy(alpha = 0.4f) else colors.borderSubtle),
     ) {
         Text(
             text = "$selected/$max",
             style = MaterialTheme.typography.labelLarge,
-            color = if (complete) colors.accentText else colors.textSecondary,
+            color = if (complete) colors.textPrimary else colors.textSecondary,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
         )
     }
@@ -131,17 +133,17 @@ internal fun StudioPill(
         else -> BorderStroke(1.dp, colors.borderSubtle)
     }
     Surface(
-        shape = RoundedCornerShape(999.dp),
+        shape = McPillShape,
         color = container,
         contentColor = content,
         border = border,
         modifier = modifier
             .heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(999.dp))
+            .clip(McPillShape)
             .clickable(enabled = enabled, onClick = onClick)
             .semantics {
                 this.selected = selected
-                contentDescription = if (selected) "$text, selecionado" else text
+                this.role = Role.RadioButton
             },
     ) {
         Row(
@@ -204,22 +206,17 @@ internal fun ExtraTile(
         selected -> selectionHint
         else -> extraHint(option.extra)
     }
-    val description = when {
-        selected -> "$status, selecionado"
-        !selected && limitReached -> "$status, limite de 2 atingido"
-        else -> status
-    }
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = McShapes.medium,
         color = container,
         border = border,
         modifier = modifier
             .heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(16.dp))
+            .clip(McShapes.medium)
             .clickable(enabled = enabled || selected, onClick = onClick)
             .semantics {
                 this.selected = selected
-                contentDescription = description
+                this.role = Role.Checkbox
             }
             .testTag("$tagPrefix-${option.extra.name.lowercase(Locale.ROOT)}"),
     ) {
@@ -248,7 +245,7 @@ internal fun ExtraTile(
                     Icon(
                         imageVector = Icons.Outlined.Check,
                         contentDescription = null,
-                        tint = colors.accentText,
+                        tint = colors.textPrimary,
                         modifier = Modifier.size(18.dp),
                     )
                 }
@@ -335,10 +332,10 @@ internal fun extraIcon(extra: StoryExtra): ImageVector = when (extra) {
 }
 
 internal fun extraHint(extra: StoryExtra): String? = when (extra) {
-    StoryExtra.CALORIES_TOTAL -> "Total do treino"
+    StoryExtra.CALORIES_TOTAL -> "Total da corrida"
     StoryExtra.ELEVATION_GAIN -> "Ganho acumulado"
-    StoryExtra.AVG_HR -> "Média do treino"
-    StoryExtra.MAX_HR -> "Pico do treino"
+    StoryExtra.AVG_HR -> "Média da corrida"
+    StoryExtra.MAX_HR -> "Pico da corrida"
     StoryExtra.CADENCE -> "Passos por minuto"
     StoryExtra.FASTEST_KM -> "Selo no card"
     StoryExtra.DATE -> "Dia da corrida"

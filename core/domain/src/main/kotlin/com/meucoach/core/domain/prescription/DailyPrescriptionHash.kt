@@ -19,6 +19,9 @@ internal object DailyPrescriptionHash {
             append(input.profile.lactateThresholdHeartRate).append(',')
             append(input.profile.treadmillAccess).append(',')
             append(input.profile.weeklyAvailability.minutesByDay.toSortedMap()).append('|')
+            // R-SAFE-04: marking a recent running problem must version the day so
+            // the caution copy appears; null/false stay the same neutral input.
+            append("recentRunningProblem=").append(input.profile.recentRunningProblem == true).append('|')
             append("readiness=").append(input.readiness.score).append(',')
             append(input.readiness.level).append(',')
             append(input.readiness.confidence).append(',')

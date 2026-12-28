@@ -66,7 +66,7 @@ data class CoachLastRunData(
         sport = summary.sport,
         durationSec = summary.durationSec,
         movingTimeSec = activity.imported.movingTimeSec,
-        distanceM = summary.distance.meters,
+        distanceM = summary.distance.meters.takeIf { summary.hasDistance },
         averagePace = summary.averagePace ?: activity.imported.averagePace,
         averageHeartRate = summary.averageHeartRate ?: activity.imported.averageHeartRate,
         maxHeartRate = summary.maxHeartRate ?: activity.imported.maxHeartRate,

@@ -117,6 +117,11 @@ class CalibrationCandidateDetectorTest {
     }
 
     @Test
+    fun `rejects a run without distance instead of treating it as zero`() {
+        assertThat(CalibrationCandidateDetector.detect(activity(distanceM = null), date, today)).isNull()
+    }
+
+    @Test
     fun `carries a linked planned quality session so the screen can signal it`() {
         val link = CalibrationSessionLink(
             type = WorkoutType.QUALITY,
@@ -154,7 +159,7 @@ class CalibrationCandidateDetectorTest {
     private fun activity(
         sport: Sport = Sport.RUNNING,
         durationSec: Int = 30 * 60,
-        distanceM: Double = 7_000.0,
+        distanceM: Double? = 7_000.0,
         averageHeartRate: Int? = 176,
         heartRateSamples: Int = 61,
         missingHeartRateSamples: Int = 0,

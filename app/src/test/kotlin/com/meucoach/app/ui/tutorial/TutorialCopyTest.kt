@@ -65,6 +65,17 @@ class TutorialCopyTest {
     }
 
     @Test
+    fun `first import tip does not promise sections every file lacks`() {
+        val body = context.getString(R.string.tour_tip_first_import_body)
+
+        assertThat(body).contains("Abra a corrida")
+        assertThat(body).contains("quando houver")
+        assertThat(body).doesNotContain("trechos")
+        assertThat(body).doesNotContain("zonas")
+        assertThat(body).doesNotContain("planejado × executado")
+    }
+
+    @Test
     fun `guide coach chapter carries the same who-decides copy as the tour`() {
         assertThat(context.getString(R.string.guide_coach_body))
             .isEqualTo(context.getString(R.string.tour_scene_4_body))

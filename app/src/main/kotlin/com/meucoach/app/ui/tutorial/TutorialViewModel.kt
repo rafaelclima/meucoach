@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.meucoach.app.application.PersistedTrainingSignals
 import com.meucoach.app.application.TrainingSignalSource
 import com.meucoach.app.application.readinessResult
+import com.meucoach.app.application.todayState
 import com.meucoach.app.firstrun.FirstRunMetricsStore
 import com.meucoach.app.health.HealthSyncCoordinator
 import com.meucoach.app.health.HealthSyncGate
@@ -14,7 +15,6 @@ import com.meucoach.app.ui.common.readinessLabel
 import com.meucoach.app.ui.profile.availabilityLabel
 import com.meucoach.app.ui.profile.goalLabel
 import com.meucoach.app.ui.today.WorkoutUi
-import com.meucoach.app.ui.today.todayState
 import com.meucoach.core.data.health.HealthConnectStatus
 import com.meucoach.core.data.health.HealthDailySource
 import com.meucoach.core.data.repository.DailyPrescriptionRepository
@@ -374,12 +374,12 @@ class TutorialViewModel @Inject constructor(
                 isLoading = false,
                 planPreview = plan.toPreview(),
                 // On a race day there is no training prescription to preview.
-                workoutPreview = training?.let { todayUi.workout.toPreview() },
+                workoutPreview = training?.let { todayUi.workout.workout.toPreview() },
                 readinessPreview = TutorialReadinessPreview(
-                    score = todayUi.readinessScore,
-                    level = todayUi.readinessLevel,
-                    label = readinessLabel(todayUi.readinessLevel),
-                    confidence = todayUi.readinessConfidence,
+                    score = todayUi.readiness.score,
+                    level = todayUi.readiness.level,
+                    label = readinessLabel(todayUi.readiness.level),
+                    confidence = todayUi.readiness.confidence,
                 ),
                 isCompetitionDay = isCompetitionDay,
                 isStartToRun = plan.isStartToRun,

@@ -45,6 +45,56 @@ class SessionComparisonCalculatorTest {
         assertThat(comparison.ruleIds).containsExactly(SessionComparisonCalculator.RULE_ID)
         assertThat(comparison.evidenceIds).containsExactly("EV-DANIELS-2014", "EV-FRIEL-2018")
         assertThat(comparison.hasComparableTarget).isTrue()
+        assertThat(comparison.unmeasuredTargets).isEmpty()
+    }
+
+    @Test
+    fun `lists prescribed targets that have no verdict for the activity`() {
+        val comparison = compare(
+            plan = plan(),
+            activity = activity(durationSec = 2_400, distanceM = 6_400.0, heartRate = null),
+            rpe = null,
+        )
+
+        assertThat(comparison.durationVerdict).isEqualTo(ComparisonVerdict.WITHIN)
+        assertThat(comparison.distanceVerdict).isEqualTo(ComparisonVerdict.WITHIN)
+        assertThat(comparison.paceVerdict).isEqualTo(ComparisonVerdict.WITHIN)
+        assertThat(comparison.heartRateVerdict).isNull()
+        assertThat(comparison.rpeVerdict).isNull()
+        assertThat(comparison.unmeasuredTargets)
+            .containsExactly(ComparisonTarget.HEART_RATE, ComparisonTarget.RPE)
+    }
+
+    @Test
+    fun `does not derive a distance verdict or percentage when distance is absent`() {
+        val comparison = compare(
+            plan = plan(targets = targets().copy(distanceKm = 5.0)),
+            activity = activity(
+                durationSec = 2_400,
+                distanceM = 0.0,
+                hasDistance = false,
+                heartRate = null,
+                averagePace = null,
+            ),
+            rpe = null,
+        )
+
+        assertThat(comparison.actualDistanceM).isNull()
+        assertThat(comparison.distancePercentOfPlan).isNull()
+        assertThat(comparison.distanceVerdict).isNull()
+        assertThat(comparison.unmeasuredTargets).contains(ComparisonTarget.DISTANCE)
+        assertThat(comparison.unmeasuredTargets).doesNotContain(ComparisonTarget.DURATION)
+    }
+
+    @Test
+    fun `free run keeps actual distance null when the file has no distance`() {
+        val comparison = SessionComparisonCalculator.compare(
+            linkedPlan = null,
+            activity = activity(distanceM = 0.0, hasDistance = false, averagePace = null),
+        )
+
+        assertThat(comparison.kind).isEqualTo(SessionComparisonKind.FREE_RUN)
+        assertThat(comparison.actualDistanceM).isNull()
     }
 
     @Test
@@ -286,6 +336,7 @@ class SessionComparisonCalculatorTest {
         assertThat(comparison.paceVerdict).isNull()
         assertThat(comparison.rpeVerdict).isEqualTo(ComparisonVerdict.WITHIN)
         assertThat(comparison.hasComparableTarget).isTrue()
+        assertThat(comparison.unmeasuredTargets).containsExactly(ComparisonTarget.PACE)
     }
 
     @Test
@@ -348,10 +399,13 @@ class SessionComparisonCalculatorTest {
     private fun activity(
         durationSec: Int = 2_400,
         distanceM: Double = 7_000.0,
+        hasDistance: Boolean = true,
         heartRate: Int? = 148,
-        averagePace: Pace? = Pace.fromSecondsPerKm(
-            if (distanceM > 0.0) (durationSec / (distanceM / 1_000.0)).roundToInt() else 0,
-        ),
+        averagePace: Pace? = if (distanceM > 0.0) {
+            Pace.fromSecondsPerKm((durationSec / (distanceM / 1_000.0)).roundToInt())
+        } else {
+            null
+        },
         sport: Sport = Sport.RUNNING,
         modality: ActivityModality = ActivityModality.UNKNOWN,
     ) = ActivitySummary(
@@ -360,11 +414,12 @@ class SessionComparisonCalculatorTest {
         sport = sport,
         startTime = Instant.parse("2026-11-10T10:00:00Z"),
         durationSec = durationSec,
-        distance = Distance(distanceM),
+        distance = Distance(if (hasDistance) distanceM else 0.0),
         averageHeartRate = heartRate,
         averagePace = averagePace,
         modality = modality,
         modalitySource = if (modality == ActivityModality.UNKNOWN) null else ModalitySource.PARSER,
+        hasDistance = hasDistance,
     )
 
     private fun prescription(type: WorkoutType = WorkoutType.EASY) = DailyPrescription(

@@ -9,9 +9,10 @@ data class HrZoneDuration(val zone: HeartRateZone, val durationSec: Int) {
     }
 }
 
-data class HrZoneDistribution(val zones: List<HrZoneDuration>, val totalSec: Int) {
+data class HrZoneDistribution(val zones: List<HrZoneDuration>, val totalSec: Int, val elapsedSec: Int) {
     init {
         require(totalSec > 0) { "Total duration must be positive" }
+        require(elapsedSec >= totalSec) { "Elapsed duration must cover the heart-rate time" }
         require(zones.isNotEmpty()) { "At least one zone is required" }
         require(zones.sumOf { it.durationSec } == totalSec) {
             "Zone durations must add up to the total"
@@ -25,13 +26,16 @@ data class HrZoneDistribution(val zones: List<HrZoneDuration>, val totalSec: Int
 
 /**
  * Allocates time between consecutive samples to the zone of the earlier sample.
- * Intervals without a heart rate are left out of the total instead of being
- * assigned a neutral zone.
+ * Intervals without a heart rate are left out of [HrZoneDistribution.totalSec]
+ * instead of being assigned a neutral zone; [HrZoneDistribution.elapsedSec]
+ * keeps the full elapsed span so callers can show coverage honestly.
  */
 object HrZoneDistributionCalculator {
     fun calculate(samples: List<ActivitySample>, lthrBpm: Int): HrZoneDistribution? {
         if (samples.size < 2) return null
         val ordered = samples.sortedBy { it.offsetSec }
+        val elapsed = ordered.last().offsetSec - ordered.first().offsetSec
+        if (elapsed <= 0) return null
         val durations = linkedMapOf<HeartRateZone, Int>()
         var total = 0
 
@@ -50,6 +54,7 @@ object HrZoneDistributionCalculator {
                 HrZoneDuration(zone = zone, durationSec = durations[zone] ?: 0)
             },
             totalSec = total,
+            elapsedSec = elapsed,
         )
     }
 }

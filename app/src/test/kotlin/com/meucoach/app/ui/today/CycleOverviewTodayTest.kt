@@ -30,10 +30,12 @@ class CycleOverviewTodayTest {
     fun `plan card opens the cycle sheet with the same projection`() {
         compose.setContent {
             TodayScreen(
-                onDemoAction = {},
+                onMissingProfile = {},
                 state = demoTodayUiState(monday).copy(
-                    plan = plan(),
-                    cycleOverview = CycleOverviewFixtures.overview(),
+                    plan = demoTodayUiState(monday).plan.copy(
+                        plan = plan(),
+                        cycleOverview = CycleOverviewFixtures.overview(),
+                    ),
                 ),
             )
         }
@@ -51,10 +53,12 @@ class CycleOverviewTodayTest {
     fun `no race hides the cycle entry`() {
         compose.setContent {
             TodayScreen(
-                onDemoAction = {},
+                onMissingProfile = {},
                 state = demoTodayUiState(monday).copy(
-                    plan = plan(),
-                    cycleOverview = null,
+                    plan = demoTodayUiState(monday).plan.copy(
+                        plan = plan(),
+                        cycleOverview = null,
+                    ),
                 ),
             )
         }
@@ -72,10 +76,12 @@ class CycleOverviewTodayTest {
         )
         compose.setContent {
             TodayScreen(
-                onDemoAction = {},
+                onMissingProfile = {},
                 state = demoTodayUiState(monday).copy(
-                    plan = plan(),
-                    cycleOverview = stale,
+                    plan = demoTodayUiState(monday).plan.copy(
+                        plan = plan(),
+                        cycleOverview = stale,
+                    ),
                 ),
             )
         }

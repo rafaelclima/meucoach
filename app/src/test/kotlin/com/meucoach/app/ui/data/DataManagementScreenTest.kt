@@ -84,6 +84,23 @@ class DataManagementScreenTest {
     }
 
     @Test
+    fun `explains that the export redacts identifying metadata`() {
+        setContent(
+            state = DataManagementUiState(),
+            onExport = {},
+            onDeleteAll = {},
+        )
+
+        compose.onNodeWithTag("data-management-list")
+            .performScrollToNode(hasText("O JSON não inclui serial ou nome do relógio", substring = true))
+        compose.onNodeWithText(
+            "O JSON não inclui serial ou nome do relógio",
+            substring = true,
+            useUnmergedTree = true,
+        ).assertExists()
+    }
+
+    @Test
     fun `shows the trash with restore and permanent delete actions`() {
         var restored: String? = null
         var deleted: String? = null

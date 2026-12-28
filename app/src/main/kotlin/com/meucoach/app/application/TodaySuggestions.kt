@@ -1,4 +1,4 @@
-package com.meucoach.app.ui.today
+package com.meucoach.app.application
 
 import com.meucoach.app.ui.activities.formatDateTime
 import com.meucoach.app.ui.activities.formatDistance
@@ -120,9 +120,19 @@ internal fun suggestionsFor(
                 activity.id !in context.linkedActivityIds
         }
     } else {
-        val intended = session.copy(
-            durationMin = prescription?.prescribedDurationMin ?: session.durationMin,
-        )
+        // On a reduced/downgraded day the prescription already carries the
+        // fitted targets (DailyPrescription.targets); matching against the
+        // planned distance would reject the run actually done. A REST
+        // prescription has no duration and keeps the planned session.
+        val prescribedDurationMin = prescription?.prescribedDurationMin
+        val intended = if (prescription != null && prescribedDurationMin != null) {
+            session.copy(
+                durationMin = prescribedDurationMin,
+                targets = prescription.targets,
+            )
+        } else {
+            session
+        }
         matcher.suggest(
             session = intended,
             activities = context.activities,

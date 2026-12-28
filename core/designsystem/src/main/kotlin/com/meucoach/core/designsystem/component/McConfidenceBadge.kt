@@ -25,10 +25,11 @@ fun McConfidenceBadge(
     owner: String? = null,
 ) {
     val colors = McTheme.colors
+    // LOW is neutral: coral is reserved for physiology; the text label carries the meaning, never color alone.
     val (label, color) = when (confidence) {
         DataConfidence.HIGH -> "Confiança alta" to colors.success
         DataConfidence.MEDIUM -> "Confiança média" to colors.warning
-        DataConfidence.LOW -> "Confiança baixa" to colors.coral
+        DataConfidence.LOW -> "Confiança baixa" to colors.textTertiary
     }
 
     Row(

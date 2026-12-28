@@ -93,6 +93,8 @@ class CoachLivreScreenTest {
         onTrends: () -> Unit = {},
         onReplanRequest: () -> Unit = {},
         onRetryAttachment: () -> Unit = {},
+        initialDraft: String? = null,
+        onInitialDraftConsumed: () -> Unit = {},
     ): MutableState<CoachLivreUiState> {
         val state = mutableStateOf(initial)
         compose.setContent {
@@ -116,6 +118,8 @@ class CoachLivreScreenTest {
                         onCancelLivreAnswer = onCancel,
                         onRetryLivreAnswer = onRetry,
                         onRetryLivreAttachment = onRetryAttachment,
+                        initialDraft = initialDraft,
+                        onInitialDraftConsumed = onInitialDraftConsumed,
                     )
                 }
             }
@@ -701,5 +705,37 @@ class CoachLivreScreenTest {
             assertThat(CoachLivreAttachmentCopy.emptyCopy(kind)).isNotBlank()
             assertThat(CoachLivreAttachmentCopy.errorCopy(kind)).isNotBlank()
         }
+    }
+
+    @Test
+    fun `initialDraft preenche o composer sem enviar`() {
+        val sent = mutableListOf<String>()
+        var consumed = 0
+        setLivreContent(
+            CoachLivreUiState(),
+            onSend = { sent += it },
+            initialDraft = "Por que meu treino de hoje foi prescrito assim?",
+            onInitialDraftConsumed = { consumed++ },
+        )
+
+        compose.onNodeWithTag("coach-livre-input")
+            .assertTextContains("Por que meu treino de hoje foi prescrito assim?")
+        compose.onNodeWithTag("coach-livre-send").assertIsEnabled()
+        // Sem mensagem criada: a conversa continua vazia e nada foi enviado.
+        compose.onNodeWithTag("coach-livre-empty").assertExists()
+        assertThat(sent).isEmpty()
+        assertThat(consumed).isEqualTo(1)
+    }
+
+    @Test
+    fun `sem initialDraft o composer comeca vazio e nada e consumido`() {
+        var consumed = 0
+        setLivreContent(
+            CoachLivreUiState(),
+            onInitialDraftConsumed = { consumed++ },
+        )
+
+        compose.onNodeWithTag("coach-livre-send").assertIsNotEnabled()
+        assertThat(consumed).isEqualTo(0)
     }
 }

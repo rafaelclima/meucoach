@@ -318,6 +318,14 @@ object CoachGatewayCoverage {
                 "modality" to exposed,
                 "modalitySource" to exposed,
                 "inclinePercent" to exposed,
+                // Presence flag drives null distanceM in gateway DTOs (ADR 0101).
+                "hasDistance" to exposed,
+                // Shown in the activity detail; the coach gateway does not expose it yet.
+                "importWarnings" to internal,
+                // ADR 0107: user-recorded feedback stays local, never returned to Coach tools.
+                "userRpe" to denied,
+                "userNote" to denied,
+                "userFeedbackAt" to denied,
             ),
         ),
         TableCoverage(
@@ -334,6 +342,7 @@ object CoachGatewayCoverage {
                 "averageCadenceSpm" to exposed,
                 "averagePowerW" to exposed,
                 "elevationGainM" to exposed,
+                "hasDistance" to exposed,
             ),
         ),
         TableCoverage(
@@ -363,6 +372,7 @@ object CoachGatewayCoverage {
                 "distanceM" to exposed,
                 "modality" to exposed,
                 "modalitySource" to exposed,
+                "hasDistance" to exposed,
             ),
         ),
         TableCoverage(

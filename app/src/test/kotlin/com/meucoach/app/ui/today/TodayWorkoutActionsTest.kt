@@ -2,22 +2,33 @@ package com.meucoach.app.ui.today
 
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions.OnClick
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.printToString
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import com.meucoach.app.application.todayState
 import com.meucoach.core.designsystem.theme.McTheme
+import com.meucoach.core.domain.prescription.DailyPrescription
+import com.meucoach.core.domain.prescription.HeartRateTarget
+import com.meucoach.core.domain.prescription.PaceTarget
 import com.meucoach.core.domain.prescription.PlannedSession
+import com.meucoach.core.domain.prescription.PrescriptionAdjustment
+import com.meucoach.core.domain.prescription.PrescriptionTargets
 import com.meucoach.core.domain.prescription.SessionStatus
+import com.meucoach.core.domain.prescription.TargetKind
 import com.meucoach.core.domain.prescription.WeeklyPlan
 import com.meucoach.core.domain.prescription.WorkoutType
 import com.meucoach.core.model.AthleteProfile
@@ -61,12 +72,13 @@ class TodayWorkoutActionsTest {
             checkIn = checkIn(),
             profile = profile(),
             plan = plan(status = SessionStatus.PLANNED),
+            prescription = prescription(),
             today = today,
         )
 
         compose.setContent {
             McTheme(darkTheme = true) {
-                TodayScreen(onDemoAction = {}, state = state)
+                TodayScreen(onMissingProfile = {}, state = state)
             }
         }
 
@@ -103,12 +115,13 @@ class TodayWorkoutActionsTest {
             checkIn = checkIn(),
             profile = profile(),
             plan = plan(status = SessionStatus.PLANNED),
+            prescription = prescription(),
             today = today,
         )
 
         compose.setContent {
             McTheme(darkTheme = true) {
-                TodayScreen(onDemoAction = {}, state = state)
+                TodayScreen(onMissingProfile = {}, state = state)
             }
         }
 
@@ -127,12 +140,13 @@ class TodayWorkoutActionsTest {
             checkIn = checkIn(),
             profile = profile(),
             plan = plan(status = SessionStatus.PLANNED),
+            prescription = prescription(),
             today = today,
         )
 
         compose.setContent {
             McTheme(darkTheme = true) {
-                TodayScreen(onDemoAction = {}, state = state)
+                TodayScreen(onMissingProfile = {}, state = state)
             }
         }
 
@@ -149,13 +163,14 @@ class TodayWorkoutActionsTest {
             checkIn = checkIn(),
             profile = profile(),
             plan = plan(status = SessionStatus.PLANNED),
+            prescription = prescription(),
             today = today,
         )
-        assertThat(state.explanation).isNotNull
+        assertThat(state.workout.explanation).isNotNull
 
         compose.setContent {
             McTheme(darkTheme = true) {
-                TodayScreen(onDemoAction = {}, state = state)
+                TodayScreen(onMissingProfile = {}, state = state)
             }
         }
 
@@ -186,7 +201,7 @@ class TodayWorkoutActionsTest {
 
         compose.setContent {
             McTheme(darkTheme = true) {
-                TodayScreen(onDemoAction = {}, state = state)
+                TodayScreen(onMissingProfile = {}, state = state)
             }
         }
 
@@ -195,6 +210,7 @@ class TodayWorkoutActionsTest {
         compose.onNodeWithText("Já corri").assertDoesNotExist()
         compose.onNodeWithText("Concluir treino").assertDoesNotExist()
         compose.onNodeWithText("Como executar").assertDoesNotExist()
+        compose.onNodeWithTag("today-coach-link").assertDoesNotExist()
 
         val list = compose.onNodeWithTag("today-list")
         list.performScrollToNode(hasTestTag("today-done-badge"))
@@ -215,7 +231,7 @@ class TodayWorkoutActionsTest {
 
         compose.setContent {
             McTheme(darkTheme = true) {
-                TodayScreen(onDemoAction = {}, state = state)
+                TodayScreen(onMissingProfile = {}, state = state)
             }
         }
 
@@ -239,7 +255,7 @@ class TodayWorkoutActionsTest {
 
         compose.setContent {
             McTheme(darkTheme = true) {
-                TodayScreen(onDemoAction = {}, state = state)
+                TodayScreen(onMissingProfile = {}, state = state)
             }
         }
 
@@ -250,24 +266,324 @@ class TodayWorkoutActionsTest {
     }
 
     @Test
-    fun `sem briefing nao mostra como executar mas mantem ja corri`() {
-        val planned = todayState(
+    fun `no plan mostra selo, habilita ja corri e desabilita iniciar`() {
+        val state = todayState(
+            checkIn = checkIn(),
+            profile = profile(),
+            today = today,
+            prescription = noPlanPrescription(),
+        )
+
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                TodayScreen(onMissingProfile = {}, state = state)
+            }
+        }
+
+        val list = compose.onNodeWithTag("today-list")
+        list.performScrollToNode(hasTestTag("today-noplan-badge"))
+        compose.onNodeWithTag("today-noplan-badge").assertIsDisplayed()
+        compose.onNodeWithText("Sugestão sem plano").assertIsDisplayed()
+        compose.onNodeWithText("Iniciar").assertIsNotEnabled()
+        compose.onNodeWithTag("complete-today").assertIsEnabled()
+    }
+
+    @Test
+    fun `badge de confianca da prescricao aparece no cabecalho do card`() {
+        val state = todayState(
+            checkIn = checkIn(),
+            profile = profile(),
+            plan = plan(status = SessionStatus.PLANNED),
+            prescription = prescription(),
+            today = today,
+        )
+
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                TodayScreen(onMissingProfile = {}, state = state)
+            }
+        }
+
+        val list = compose.onNodeWithTag("today-list")
+        list.performScrollToNode(hasTestTag("today-prescription-confidence-badge"))
+        compose.onNodeWithTag("today-prescription-confidence-badge").assertIsDisplayed()
+    }
+
+    @Test
+    fun `sem prescricao nao ha badge de confianca no cabecalho`() {
+        val state = todayState(
             checkIn = checkIn(),
             profile = profile(),
             plan = plan(status = SessionStatus.PLANNED),
             today = today,
-        ).copy(briefing = null)
+        )
 
         compose.setContent {
             McTheme(darkTheme = true) {
-                TodayScreen(onDemoAction = {}, state = planned)
+                TodayScreen(onMissingProfile = {}, state = state)
+            }
+        }
+
+        compose.onNodeWithTag("today-prescription-confidence-badge").assertDoesNotExist()
+    }
+
+    @Test
+    fun `no plan concluido manualmente mostra concluido e nota manual sem acoes`() {
+        val orphanExecution = TodayExecutionUi(
+            duration = "30:00",
+            distance = null,
+            pace = null,
+            rpe = 6,
+            activityId = null,
+            withoutRunData = true,
+        )
+        val state = todayState(
+            checkIn = checkIn(),
+            profile = profile(),
+            today = today,
+            prescription = noPlanPrescription(),
+            todayExecution = orphanExecution,
+        )
+
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                TodayScreen(onMissingProfile = {}, state = state)
+            }
+        }
+
+        val list = compose.onNodeWithTag("today-list")
+        list.performScrollToNode(hasTestTag("today-done-badge"))
+        compose.onNodeWithTag("today-done-badge").assertIsDisplayed()
+        compose.onNodeWithText("Concluído").assertIsDisplayed()
+        compose.onNodeWithTag("today-noplan-badge").assertDoesNotExist()
+        compose.onNodeWithText("Sugestão sem plano").assertDoesNotExist()
+
+        list.performScrollToNode(hasText("sem vincular uma corrida", substring = true))
+        compose.onNodeWithTag("today-done-note").assertIsDisplayed()
+        compose
+            .onNodeWithText("sem vincular uma corrida", substring = true)
+            .assertIsDisplayed()
+        list.performScrollToNode(hasTestTag("today-execution-summary"))
+        compose.onNodeWithTag("today-execution-summary").assertIsDisplayed()
+        // Sem sessão no plano não há "planejado" inventado no resumo FEITO.
+        compose.onNodeWithText("PLANEJADO").assertDoesNotExist()
+
+        compose.onNodeWithText("Iniciar").assertDoesNotExist()
+        compose.onNodeWithText("Trocar").assertDoesNotExist()
+        compose.onNodeWithText("Já corri").assertDoesNotExist()
+        compose.onNodeWithText("Como executar").assertDoesNotExist()
+
+        // A órfã NO_PLAN ganha correção de duração/RPE (sem o "Corrigir registro"
+        // de sessão planejada, que exige as sugestões da corrida).
+        list.performScrollToNode(hasTestTag("today-correct-noplan"))
+        compose.onNodeWithTag("today-correct-noplan").assertIsDisplayed()
+        compose.onNodeWithTag("correct-manual").assertDoesNotExist()
+    }
+
+    @Test
+    fun `no plan concluido corrigir abre dialogo precarregado e confirmar chama a correcao uma vez`() {
+        val calls = mutableListOf<Pair<Int, Int>>()
+        val orphanExecution = TodayExecutionUi(
+            duration = "30:00",
+            distance = null,
+            pace = null,
+            rpe = 6,
+            activityId = null,
+            withoutRunData = true,
+        )
+        val state = todayState(
+            checkIn = checkIn(),
+            profile = profile(),
+            today = today,
+            prescription = noPlanPrescription(),
+            todayExecution = orphanExecution,
+        )
+
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                NextWorkoutCard(
+                    workout = state.workout.workout,
+                    prescription = state.workout.prescription,
+                    briefing = null,
+                    session = null,
+                    execution = orphanExecution,
+                    canComplete = false,
+                    canCorrectManual = false,
+                    completionMessage = null,
+                    onSwapClick = {},
+                    onStartClick = {},
+                    onCompleteClick = {},
+                    onCorrectClick = {},
+                    onConsumeMessage = {},
+                    onWhyClick = {},
+                    onBriefingClick = {},
+                    onActivityClick = {},
+                    onCorrectNoPlanManual = { durationMin, rpe -> calls += durationMin to rpe },
+                )
+            }
+        }
+
+        compose.onNodeWithTag("today-correct-noplan").assertExists()
+        compose.onNodeWithTag("correct-manual").assertDoesNotExist()
+        compose.onNodeWithTag("today-correct-noplan").fetchSemanticsNode().config[OnClick]?.action?.invoke()
+
+        compose.onNodeWithTag("correct-noplan-dialog").assertIsDisplayed()
+        compose.onNodeWithTag("correct-noplan-duration").assertTextContains("30")
+        compose.onNodeWithText("6/10 · moderado").assertExists()
+
+        compose.onNodeWithTag("correct-noplan-duration").performScrollTo().performTextReplacement("45")
+        compose.onNodeWithTag("correct-noplan-rpe-8").performScrollTo().performClick()
+        compose.onNodeWithTag("correct-noplan-save").performScrollTo().performClick()
+
+        assertThat(calls).containsExactly(45 to 8)
+    }
+
+    @Test
+    fun `no plan sem execucao mantem selo de sugestao e ja corri habilitado`() {
+        val state = todayState(
+            checkIn = checkIn(),
+            profile = profile(),
+            today = today,
+            prescription = noPlanPrescription(),
+        )
+
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                TodayScreen(onMissingProfile = {}, state = state)
+            }
+        }
+
+        val list = compose.onNodeWithTag("today-list")
+        list.performScrollToNode(hasTestTag("today-noplan-badge"))
+        compose.onNodeWithTag("today-noplan-badge").assertIsDisplayed()
+        compose.onNodeWithTag("today-done-badge").assertDoesNotExist()
+        list.performScrollToNode(hasText("Já corri"))
+        compose.onNodeWithTag("complete-today").assertIsEnabled()
+    }
+
+    @Test
+    fun `sem briefing nao mostra como executar mas mantem ja corri`() {
+        val assembled = todayState(
+            checkIn = checkIn(),
+            profile = profile(),
+            plan = plan(status = SessionStatus.PLANNED),
+            today = today,
+        )
+        val planned = assembled.copy(
+            workout = assembled.workout.copy(briefing = null),
+        )
+
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                TodayScreen(onMissingProfile = {}, state = planned)
             }
         }
 
         compose.onNodeWithTag("today-briefing-cta").assertDoesNotExist()
+        compose.onNodeWithTag("today-briefing-preview").assertDoesNotExist()
         val list = compose.onNodeWithTag("today-list")
         list.performScrollToNode(hasText("Já corri"))
         compose.onNodeWithTag("complete-today").assertIsDisplayed()
+    }
+
+    @Test
+    fun `previa do briefing mostra primeiro passo e linha de dificil depois do POR QUE`() {
+        val state = todayState(
+            checkIn = checkIn(),
+            profile = profile(),
+            plan = plan(status = SessionStatus.PLANNED),
+            prescription = structuredPrescription(),
+            today = today,
+        )
+        val briefing = state.workout.briefing!!
+        assertThat(briefing.steps.first()).isNotBlank()
+        assertThat(briefing.ifHard).isNotBlank()
+
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                TodayScreen(onMissingProfile = {}, state = state)
+            }
+        }
+
+        val list = compose.onNodeWithTag("today-list")
+        list.performScrollToNode(hasTestTag("today-briefing-preview"))
+        compose.onNodeWithTag("today-briefing-preview").assertIsDisplayed()
+        compose.onNodeWithText("Primeiro passo: ${briefing.steps.first()}").assertIsDisplayed()
+        list.performScrollToNode(hasText("Se estiver difícil: ${briefing.ifHard}"))
+        compose.onNodeWithText("Se estiver difícil: ${briefing.ifHard}").assertIsDisplayed()
+        // Só o primeiro passo entra na prévia; o resto continua só no sheet.
+        briefing.steps.getOrNull(1)?.let { second ->
+            compose.onNodeWithText(second, substring = true).assertDoesNotExist()
+        }
+        // A prévia entra depois do bloco POR QUÊ na ordem de leitura.
+        val tree = compose.onNodeWithTag("today-list").printToString()
+        val why = tree.indexOf("today-why-open")
+        val preview = tree.indexOf("today-briefing-preview")
+        assertThat(why).isGreaterThanOrEqualTo(0)
+        assertThat(preview).isGreaterThan(why)
+    }
+
+    @Test
+    fun `previa do briefing nao aparece em dia concluido mesmo com briefing`() {
+        val briefing = com.meucoach.core.domain.briefing.SessionBriefingEngine()
+            .brief(structuredPrescription(), SessionStatus.PLANNED)!!
+        val execution = TodayExecutionUi(
+            duration = "45 min",
+            distance = null,
+            pace = null,
+            rpe = 5,
+            activityId = null,
+            withoutRunData = true,
+        )
+        val assembled = todayState(
+            checkIn = checkIn(),
+            profile = profile(),
+            plan = plan(status = SessionStatus.DONE, evidence = CompletionEvidence.MANUAL),
+            prescription = structuredPrescription(),
+            today = today,
+            todayExecution = execution,
+        )
+        val state = assembled.copy(
+            workout = assembled.workout.copy(briefing = briefing),
+        )
+
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                TodayScreen(onMissingProfile = {}, state = state)
+            }
+        }
+
+        compose.onNodeWithTag("today-briefing-preview").assertDoesNotExist()
+        compose.onNodeWithText("Primeiro passo: ${briefing.steps.first()}").assertDoesNotExist()
+    }
+
+    @Test
+    fun `conversar sobre este treino chama o callback uma vez`() {
+        var coachClicks = 0
+        val state = todayState(
+            checkIn = checkIn(),
+            profile = profile(),
+            plan = plan(status = SessionStatus.PLANNED),
+            prescription = prescription(),
+            today = today,
+        )
+
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                TodayScreen(
+                    onMissingProfile = {},
+                    state = state,
+                    onCoachClick = { coachClicks++ },
+                )
+            }
+        }
+
+        val list = compose.onNodeWithTag("today-list")
+        list.performScrollToNode(hasTestTag("today-coach-link"))
+        compose.onNodeWithTag("today-coach-link").assertIsDisplayed()
+        compose.onNodeWithText("Conversar sobre este treino").assertIsDisplayed()
+        compose.onNodeWithTag("today-coach-link").performClick()
+        assertThat(coachClicks).isEqualTo(1)
     }
 
     @Test
@@ -277,6 +593,7 @@ class TodayWorkoutActionsTest {
             checkIn = checkIn(),
             profile = profile(),
             plan = plan(status = SessionStatus.PLANNED),
+            prescription = prescription(),
             today = today,
         )
 
@@ -286,7 +603,7 @@ class TodayWorkoutActionsTest {
                 LocalDensity provides Density(density.density, fontScale = 2f),
             ) {
                 McTheme(darkTheme = true) {
-                    TodayScreen(onDemoAction = {}, state = state)
+                    TodayScreen(onMissingProfile = {}, state = state)
                 }
             }
         }
@@ -301,18 +618,89 @@ class TodayWorkoutActionsTest {
     }
 
     @Test
+    fun `qualidade so RPE mostra a unidade real da zona sem Facil inventado`() {
+        val base = todayState(
+            checkIn = checkIn(),
+            profile = profile(),
+            plan = plan(status = SessionStatus.PLANNED),
+            prescription = prescription(),
+            today = today,
+        )
+        val state = base.copy(
+            workout = base.workout.copy(workout = base.workout.workout.copy(zone = "Forte · RPE 8", rpe = 8)),
+        )
+
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                TodayScreen(onMissingProfile = {}, state = state)
+            }
+        }
+
+        val list = compose.onNodeWithTag("today-list")
+        list.performScrollToNode(hasText("INTENSIDADE"))
+        compose.onNodeWithText("INTENSIDADE", useUnmergedTree = true).assertIsDisplayed()
+        // Antes: value "Forte" + unit fixa "Fácil". Agora a unidade é o sufixo real
+        // (composta na mesma métrica; existência basta — visibilidade depende do scroll).
+        compose.onNodeWithText("RPE 8", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("Fácil").assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-xxhdpi")
+    fun `fonte grande empilha Iniciar antes de Trocar com unidade real da zona`() {
+        val base = todayState(
+            checkIn = checkIn(),
+            profile = profile(),
+            plan = plan(status = SessionStatus.PLANNED),
+            prescription = prescription(),
+            today = today,
+        )
+        val state = base.copy(
+            workout = base.workout.copy(workout = base.workout.workout.copy(zone = "Forte · RPE 8", rpe = 8)),
+        )
+
+        compose.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density.density, fontScale = 2f),
+            ) {
+                McTheme(darkTheme = true) {
+                    TodayScreen(onMissingProfile = {}, state = state)
+                }
+            }
+        }
+
+        val list = compose.onNodeWithTag("today-list")
+        // A métrica empilhada também deriva a unidade do sufixo da zona.
+        list.performScrollToNode(hasTestTag("today-workout-metrics"))
+        compose.onNodeWithText("RPE 8").assertIsDisplayed()
+        compose.onNodeWithText("Fácil").assertDoesNotExist()
+
+        list.performScrollToNode(hasText("Iniciar"))
+        compose.onNodeWithTag("today-start-cta").assertIsDisplayed()
+        compose.onNodeWithTag("today-swap-cta").assertExists()
+        // Primária primeiro no empilhado: ordem de composição = ordem visual na Column.
+        val tree = compose.onNodeWithTag("today-list").printToString()
+        val start = tree.indexOf("today-start-cta")
+        val swap = tree.indexOf("today-swap-cta")
+        assertThat(start).isGreaterThanOrEqualTo(0)
+        assertThat(swap).isGreaterThan(start)
+    }
+
+    @Test
     fun `completion notice has its own inline surface and a 48dp Entendi action`() {
         var consumed = false
         val state = todayState(
             checkIn = checkIn(),
             profile = profile(),
             plan = plan(status = SessionStatus.PLANNED),
+            prescription = prescription(),
             today = today,
         ).copy(completionMessage = "Plano atualizado: nova versão do coach.")
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
-                    onDemoAction = {},
+                    onMissingProfile = {},
                     state = state,
                     onConsumeCompletionMessage = { consumed = true },
                 )
@@ -332,6 +720,83 @@ class TodayWorkoutActionsTest {
         button.performClick()
         assertThat(consumed).isTrue()
     }
+
+    private fun noPlanPrescription() = DailyPrescription(
+        date = today,
+        plannedSessionId = null,
+        plannedType = null,
+        plannedTitle = null,
+        plannedDurationMin = null,
+        prescribedType = WorkoutType.EASY,
+        title = "Rodagem leve",
+        prescribedDurationMin = 30,
+        targets = PrescriptionTargets(primary = TargetKind.RPE),
+        adjustment = PrescriptionAdjustment.NO_PLAN,
+        rationale = "Sem plano para hoje: fácil conservador.",
+        ruleIds = listOf("R-PRESC-03"),
+        evidenceIds = listOf("EV-SEILER-2010"),
+        confidence = DataConfidence.LOW,
+        engineVersion = "daily-prescription-v2",
+        inputsHash = "inputs-hash-noplan",
+    )
+
+    private fun prescription() = DailyPrescription(
+        date = today,
+        plannedSessionId = "plan-$today",
+        plannedType = WorkoutType.EASY,
+        plannedTitle = "Fácil e conversável",
+        plannedDurationMin = 45,
+        prescribedType = WorkoutType.EASY,
+        title = "Fácil e conversável",
+        prescribedDurationMin = 45,
+        targets = PrescriptionTargets(
+            pace = PaceTarget(Pace.of(7, 30), Pace.of(8, 24)),
+            heartRate = HeartRateTarget(minBpm = 146, maxBpm = 161),
+            zone = "Z2",
+            distanceKm = 6.0,
+            primary = TargetKind.HEART_RATE,
+        ),
+        adjustment = PrescriptionAdjustment.KEEP,
+        rationale = "Plano mantido: fácil, 45 min, em ritmo fácil e conversável.",
+        ruleIds = listOf("R-PRESC-01", "R-ZONE-01"),
+        evidenceIds = listOf("EV-SEILER-2010"),
+        confidence = DataConfidence.MEDIUM,
+        engineVersion = "daily-prescription-v2",
+        inputsHash = "inputs-hash",
+    )
+
+    private fun structuredPrescription() = DailyPrescription(
+        date = today,
+        plannedSessionId = "plan-$today",
+        plannedType = WorkoutType.QUALITY,
+        plannedTitle = "Intervalos",
+        plannedDurationMin = 40,
+        prescribedType = WorkoutType.QUALITY,
+        title = "Intervalos",
+        prescribedDurationMin = 40,
+        targets = PrescriptionTargets(primary = TargetKind.RPE),
+        adjustment = PrescriptionAdjustment.KEEP,
+        rationale = "Plano mantido: Intervalos, 40 min.",
+        ruleIds = listOf("R-PRESC-01"),
+        evidenceIds = listOf("EV-DANIELS-2014"),
+        confidence = DataConfidence.MEDIUM,
+        engineVersion = "daily-prescription-v2",
+        inputsHash = "inputs-hash-structured",
+        structure = com.meucoach.core.domain.prescription.WorkoutStructure(
+            warmupMin = 10,
+            blocks = listOf(
+                com.meucoach.core.domain.prescription.WorkoutBlock(
+                    kind = com.meucoach.core.domain.prescription.BlockKind.WORK,
+                    repetitions = 5,
+                    workSec = 180,
+                    recoverySec = 120,
+                    target = "I",
+                ),
+            ),
+            cooldownMin = 5,
+            totalMin = 40,
+        ),
+    )
 
     private fun checkIn(illnessOrInjury: Boolean = false) = DailyCheckIn(
         date = today,

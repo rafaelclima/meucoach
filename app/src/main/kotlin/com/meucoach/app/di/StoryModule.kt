@@ -9,10 +9,12 @@ import com.meucoach.app.story.MapBackgroundRenderer
 import com.meucoach.app.story.MapLibreBackgroundRenderer
 import com.meucoach.app.story.MediaStoreGalleryImagePublisher
 import com.meucoach.app.story.OpenFreeMapTileSource
+import com.meucoach.app.story.PhotoFilmExportCoordinator
 import com.meucoach.app.story.PhotoStoryExporter
 import com.meucoach.app.story.StoryExportCoordinator
 import com.meucoach.app.story.StoryTileSource
 import com.meucoach.app.story.StoryVideoExporter
+import com.meucoach.app.story.WorkManagerPhotoFilmExportCoordinator
 import com.meucoach.app.story.WorkManagerStoryExportCoordinator
 import dagger.Binds
 import dagger.Module
@@ -51,4 +53,10 @@ abstract class StoryModule {
     @Binds
     @Singleton
     abstract fun bindStoryExportCoordinator(coordinator: WorkManagerStoryExportCoordinator): StoryExportCoordinator
+
+    @Binds
+    @Singleton
+    abstract fun bindPhotoFilmExportCoordinator(
+        coordinator: WorkManagerPhotoFilmExportCoordinator,
+    ): PhotoFilmExportCoordinator
 }

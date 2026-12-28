@@ -94,7 +94,7 @@ object StoryRenderSpecResolver {
         session: PlannedSession? = null,
         nextSession: PlannedSession? = null,
     ): StoryRenderSpec? {
-        val targetDurationSec = recipe.targetDurationSec(activity.distanceM / 1_000.0)
+        val targetDurationSec = recipe.targetDurationSec(activity.distanceM?.let { it / 1_000.0 })
         val plan = StoryPlanCalculator.calculate(
             activity = activity,
             targetDurationSec = targetDurationSec,

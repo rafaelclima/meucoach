@@ -19,6 +19,16 @@ interface ActivityAlternateDao {
     @Query("SELECT activityId, source FROM activity_alternates ORDER BY importedAt")
     fun observeSources(): Flow<List<ActivitySourceRow>>
 
+    @Query(
+        "SELECT alt.activityId AS activityId, alt.source AS source FROM activity_alternates alt " +
+            "INNER JOIN activities act ON act.id = alt.activityId " +
+            "WHERE act.deletedAt IS NULL AND act.startTimeUtc >= :fromUtc ORDER BY alt.importedAt",
+    )
+    fun observeSourcesSince(fromUtc: Long): Flow<List<ActivitySourceRow>>
+
+    @Query("SELECT activityId, source FROM activity_alternates WHERE activityId = :activityId ORDER BY importedAt")
+    fun observeSourcesForActivity(activityId: String): Flow<List<ActivitySourceRow>>
+
     @Query("SELECT activityId, source FROM activity_alternates ORDER BY importedAt")
     suspend fun getAllSources(): List<ActivitySourceRow>
 

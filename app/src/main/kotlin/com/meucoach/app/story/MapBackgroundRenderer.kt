@@ -67,8 +67,13 @@ class MapLibreBackgroundRenderer @Inject constructor(
         pitchDegrees: Float,
         bearingDegrees: Float,
     ): StoryMapSnapshot {
-        if (!styleLoader.hasNetwork()) {
-            throw IllegalStateException("Sem conexão para baixar o mapa.")
+        // Map style lookup (disk cache) and download are I/O: never run them on
+        // the Main thread that later hosts the MapLibre snapshotter.
+        val json = withContext(Dispatchers.IO) {
+            if (!styleLoader.hasNetwork()) {
+                throw IllegalStateException("Sem conexão para baixar o mapa.")
+            }
+            styleLoader.load(style)
         }
         // Backstop for the low-RAM budget (MAP-07): callers already request
         // 1,25× dims on constrained devices, but a full-size request is clamped
@@ -80,7 +85,6 @@ class MapLibreBackgroundRenderer @Inject constructor(
         } else {
             width to height
         }
-        val json = styleLoader.load(style)
         return withContext(Dispatchers.Main.immediate) {
             MapLibre.getInstance(context)
             suspendCancellableCoroutine { continuation ->

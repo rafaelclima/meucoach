@@ -14,7 +14,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.DirectionsRun
-import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -31,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import com.meucoach.core.designsystem.component.McConfidenceBadge
 import com.meucoach.core.designsystem.component.McDivider
 import com.meucoach.core.designsystem.component.McEmptyState
+import com.meucoach.core.designsystem.component.McErrorState
 import com.meucoach.core.designsystem.component.McSecondaryButton
 import com.meucoach.core.designsystem.theme.McTextStyles
 import com.meucoach.core.designsystem.theme.McTheme
@@ -104,7 +104,7 @@ private fun LoadingContent() {
     ) {
         CircularProgressIndicator(
             modifier = Modifier.size(32.dp),
-            color = colors.accent,
+            color = colors.accentText,
         )
         Spacer(modifier = Modifier.height(16.dp))
         Text(
@@ -129,10 +129,9 @@ private fun EmptyContent(onClose: () -> Unit) {
 
 @Composable
 private fun FailedContent(message: String, onClose: () -> Unit) {
-    McEmptyState(
-        icon = Icons.Outlined.WarningAmber,
+    McErrorState(
+        message = message,
         title = "Não foi possível mostrar o briefing",
-        description = message,
         modifier = Modifier.testTag("briefing-error"),
         actionLabel = "Fechar",
         onAction = onClose,

@@ -73,10 +73,10 @@ class FirstRunChecklistViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             combine(
-                checkInRepository.observeAll(),
-                activityRepository.observeActivitySummaries(),
-            ) { allCheckIns, activities ->
-                allCheckIns.isNotEmpty() to activities.isNotEmpty()
+                checkInRepository.observeAny(),
+                activityRepository.observeAny(),
+            ) { ever, hasActivities ->
+                ever to hasActivities
             }.collect { (ever, hasActivities) ->
                 _uiState.update {
                     it.copy(

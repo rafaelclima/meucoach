@@ -7,9 +7,9 @@ import com.meucoach.core.model.ActivitySample
 import com.meucoach.core.model.HeartRateZone
 import com.meucoach.core.model.ImportedActivity
 import com.meucoach.core.model.Pace
+import com.meucoach.core.model.haversineMeters
+import com.meucoach.core.model.sanitizeSampleCoordinates
 import kotlin.math.ceil
-import kotlin.math.cos
-import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
@@ -26,14 +26,15 @@ object StoryPlanCalculator {
 
     fun calculate(
         activity: ImportedActivity,
-        targetDurationSec: Int = StoryDuration.AUTO.targetSeconds(activity.distanceM / 1_000.0),
+        targetDurationSec: Int = StoryDuration.AUTO.targetSeconds(activity.distanceM?.let { it / 1_000.0 }),
         lthrBpm: Int? = null,
         session: PlannedSession? = null,
         nextSession: PlannedSession? = null,
     ): StoryPlan? {
         if (targetDurationSec <= 0) return null
-        val route = routeData(activity.samples) ?: return null
-        val points = geoPoints(activity.samples)
+        val samples = sanitizeSampleCoordinates(activity.samples)
+        val route = routeData(samples) ?: return null
+        val points = geoPoints(samples)
         if (points.size < 2) return null
         val cumulative = cumulativeMeters(points)
         val totalMeters = cumulative.last()
@@ -141,8 +142,9 @@ object StoryPlanCalculator {
      * route-gated. Returns null when the activity has no distance or pace.
      */
     fun calculateWithoutRoute(activity: ImportedActivity): StoryPlan? {
-        val distanceKm = activity.distanceM / 1_000.0
-        if (distanceKm <= 0.0 || activity.durationSec <= 0) return null
+        val distanceM = activity.distanceM ?: return null
+        val distanceKm = distanceM / 1_000.0
+        if (!distanceKm.isFinite() || distanceKm <= 0.0 || activity.durationSec <= 0) return null
         val samples = activity.samples
         return StoryPlan(
             route = RouteData(emptyList()),
@@ -194,7 +196,14 @@ object StoryPlanCalculator {
     private fun cumulativeMeters(points: List<GeoPoint>): DoubleArray {
         val result = DoubleArray(points.size)
         for (index in 1 until points.size) {
-            result[index] = result[index - 1] + haversine(points[index - 1], points[index])
+            val previous = points[index - 1]
+            val current = points[index]
+            result[index] = result[index - 1] + haversineMeters(
+                previous.latitude,
+                previous.longitude,
+                current.latitude,
+                current.longitude,
+            )
         }
         return result
     }
@@ -283,16 +292,4 @@ object StoryPlanCalculator {
         }
         return runs.filter { it.endProgress > it.startProgress }
     }
-
-    private fun haversine(a: GeoPoint, b: GeoPoint): Double {
-        val dLat = Math.toRadians(b.latitude - a.latitude)
-        val dLon = Math.toRadians(b.longitude - a.longitude)
-        val lat1 = Math.toRadians(a.latitude)
-        val lat2 = Math.toRadians(b.latitude)
-        val h = kotlin.math.sin(dLat / 2) * kotlin.math.sin(dLat / 2) +
-            cos(lat1) * cos(lat2) * kotlin.math.sin(dLon / 2) * kotlin.math.sin(dLon / 2)
-        return 2 * EARTH_RADIUS_M * kotlin.math.asin(kotlin.math.sqrt(h.coerceIn(0.0, 1.0)))
-    }
-
-    private const val EARTH_RADIUS_M = 6_371_000.0
 }

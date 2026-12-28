@@ -233,6 +233,42 @@ class ReadinessCalculatorTest {
     }
 
     @Test
+    fun `componentLevels maps component scores to the readiness bands`() {
+        // RHR score = 50 - 10*delta: the deltas below yield exactly 39/40/69/70.
+        fun resultForDelta(delta: Double) = ReadinessCalculator.calculate(
+            checkIn = null,
+            sleep = null,
+            hrv = null,
+            restingHeartRate = RestingHeartRateMetrics(
+                average7dBpm = 58.0 + delta,
+                baseline30dBpm = 58.0,
+            ),
+        )
+
+        val table = listOf(
+            Triple(1.1, 39, ReadinessLevel.RED),
+            Triple(1.0, 40, ReadinessLevel.AMBER),
+            Triple(-1.9, 69, ReadinessLevel.AMBER),
+            Triple(-2.0, 70, ReadinessLevel.GREEN),
+        )
+        table.forEach { (delta, expectedScore, expectedLevel) ->
+            val result = resultForDelta(delta)
+
+            assertThat(result.components.getValue(ReadinessComponent.RESTING_HEART_RATE))
+                .`as`("delta $delta score")
+                .isEqualTo(expectedScore)
+            assertThat(result.componentLevels)
+                .`as`("delta $delta level")
+                .containsEntry(ReadinessComponent.RESTING_HEART_RATE, expectedLevel)
+            // Only present components are banded; missing ones stay absent.
+            assertThat(result.componentLevels.keys)
+                .containsExactlyInAnyOrderElementsOf(result.components.keys)
+        }
+
+        assertThat(ReadinessCalculator.calculate(null, null, null, null).componentLevels).isEmpty()
+    }
+
+    @Test
     fun `sleep score table covers all duration bands including above nine hours`() {
         fun scoreFor(minutes: Int): Int = ReadinessCalculator
             .calculate(null, SleepMetrics(minutes), null, null)

@@ -367,4 +367,44 @@ class WorkoutStructureTest {
         val structure = requireNotNull(session.structure)
         assertThat(structure.plannedMinutes).isEqualTo(38)
     }
+
+    @Test
+    fun `timed steps mirror the readable steps with planned durations`() {
+        val structure = WorkoutStructure(
+            warmupMin = 8,
+            blocks = listOf(
+                WorkoutBlock(
+                    kind = BlockKind.STRIDES,
+                    repetitions = 6,
+                    workSec = 20,
+                    recoverySec = 60,
+                    target = "RPE 8",
+                ),
+            ),
+            cooldownMin = 9,
+            totalMin = 25,
+        )
+
+        val timed = structure.timedSteps()
+
+        assertThat(timed.map { it.label }).containsExactlyElementsOf(structure.steps())
+        assertThat(timed.map { it.durationSec }).containsExactly(480, 480, 540)
+        assertThat(timed.sumOf { it.durationSec }).isEqualTo(structure.plannedSeconds.toInt())
+    }
+
+    @Test
+    fun `timed steps add the spare minutes as a final easy step`() {
+        val structure = WorkoutStructure(
+            warmupMin = 0,
+            blocks = listOf(WorkoutBlock(kind = BlockKind.WORK, workSec = 1_800, target = "E")),
+            cooldownMin = 0,
+            totalMin = 40,
+        )
+
+        val timed = structure.timedSteps()
+
+        assertThat(timed.map { it.label }).containsExactlyElementsOf(structure.steps())
+        assertThat(timed.map { it.durationSec }).containsExactly(1_800, 600)
+        assertThat(timed.last().label).isEqualTo("Complete os 10 min restantes em ritmo leve.")
+    }
 }

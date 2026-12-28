@@ -1,6 +1,7 @@
 package com.meucoach.app.ui.today
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -47,8 +48,10 @@ class TodayPlanVersionAuditTest {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
-                    onDemoAction = {},
-                    state = demoTodayUiState(today).copy(plan = planWithFuture()),
+                    onMissingProfile = {},
+                    state = demoTodayUiState(today).copy(
+                        plan = demoTodayUiState(today).plan.copy(plan = planWithFuture()),
+                    ),
                     replan = ReplanUiState(
                         planVersion = 2,
                         suggestion = ReplanSuggestionUi(
@@ -91,8 +94,10 @@ class TodayPlanVersionAuditTest {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
-                    onDemoAction = {},
-                    state = demoTodayUiState(today).copy(plan = planWithFuture()),
+                    onMissingProfile = {},
+                    state = demoTodayUiState(today).copy(
+                        plan = demoTodayUiState(today).plan.copy(plan = planWithFuture()),
+                    ),
                     replan = ReplanUiState(planVersion = 2),
                     onReplanRequest = {},
                 )
@@ -102,8 +107,6 @@ class TodayPlanVersionAuditTest {
         val list = compose.onNodeWithTag("today-list")
         list.performScrollToNode(hasText("Por que este plano?"))
         compose.onNodeWithTag("plan-explanation-link").performClick()
-        compose.onNodeWithTag("explanation-technical-toggle").performScrollTo().performClick()
-
         compose.onNodeWithTag("plan-details-version").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Plano atual · versão 2").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("R-PLAN-02", substring = true).performScrollTo().assertIsDisplayed()
@@ -115,8 +118,10 @@ class TodayPlanVersionAuditTest {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
-                    onDemoAction = {},
-                    state = demoTodayUiState(today).copy(plan = planWithFuture()),
+                    onMissingProfile = {},
+                    state = demoTodayUiState(today).copy(
+                        plan = demoTodayUiState(today).plan.copy(plan = planWithFuture()),
+                    ),
                     replan = ReplanUiState(
                         planVersion = 2,
                         lastChange = ReplanVersionChangeUi(
@@ -135,6 +140,8 @@ class TodayPlanVersionAuditTest {
         }
 
         val list = compose.onNodeWithTag("today-list")
+        list.performScrollToNode(hasTestTag("plan-more-actions"))
+        compose.onNodeWithTag("plan-more-actions").performClick()
         list.performScrollToNode(hasText("Ver o que mudou"))
         compose.onNodeWithTag("plan-changes").performClick()
 

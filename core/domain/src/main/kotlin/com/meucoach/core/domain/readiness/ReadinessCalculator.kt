@@ -161,7 +161,8 @@ object ReadinessCalculator {
         }
     }
 
-    private fun levelFor(score: Int): ReadinessLevel = when {
+    // Internal so ReadinessResult.componentLevels reuses these exact cuts.
+    internal fun levelFor(score: Int): ReadinessLevel = when {
         score >= 70 -> ReadinessLevel.GREEN
         score >= 40 -> ReadinessLevel.AMBER
         else -> ReadinessLevel.RED

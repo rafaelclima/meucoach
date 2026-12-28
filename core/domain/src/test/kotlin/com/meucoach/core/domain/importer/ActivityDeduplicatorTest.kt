@@ -235,11 +235,24 @@ class ActivityDeduplicatorTest {
         assertThat(deduplicator.matches(fit, gpx)).isFalse()
     }
 
+    @Test
+    fun `matches two runs without distance but not a missing with a measured one`() {
+        val missingFit = activity(ActivitySource.FIT, distanceM = null, samples = 10)
+        val missingGpx = activity(ActivitySource.GPX, distanceM = null, samples = 4)
+        val measuredTcx = activity(ActivitySource.TCX, distanceM = 5_000.0, samples = 4)
+
+        assertThat(deduplicator.matches(missingFit, missingGpx)).isTrue()
+        assertThat(deduplicator.deduplicate(listOf(missingGpx, missingFit))).containsExactly(missingFit)
+        assertThat(deduplicator.matches(missingFit, measuredTcx)).isFalse()
+        assertThat(deduplicator.deduplicate(listOf(missingFit, measuredTcx))).hasSize(2)
+        assertThat(deduplicator.keyOf(missingFit).distanceM).isNull()
+    }
+
     private fun activity(
         source: ActivitySource,
         start: Instant = this.start,
         durationSec: Int = 1_800,
-        distanceM: Double = 5_000.0,
+        distanceM: Double? = 5_000.0,
         samples: Int,
         parserVersion: String = "1.0.0",
         sport: Sport = Sport.RUNNING,

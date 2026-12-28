@@ -272,7 +272,9 @@ internal fun DataManagementContent(
                         Text(
                             text = "Um arquivo JSON com perfil, corridas, check-ins, métricas diárias, planos " +
                                 "e o histórico do Coach. As amostras aparecem só como contagem; " +
-                                "os dados brutos de cada corrida e o modelo do Coach offline não entram no backup.",
+                                "os dados brutos de cada corrida e o modelo do Coach offline não entram no backup. " +
+                                "O JSON não inclui serial ou nome do relógio, caminho interno, nome original " +
+                                "do arquivo nem hash do arquivo; avisos de importação entram no arquivo.",
                             style = McTextStyles.caption,
                             color = colors.textSecondary,
                         )

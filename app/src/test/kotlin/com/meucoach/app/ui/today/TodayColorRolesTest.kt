@@ -57,6 +57,26 @@ class TodayColorRolesTest {
     }
 
     @Test
+    fun `tertiary text on dark elevated surface meets AA`() {
+        // textTertiary escuro #7F8895 sobre surfaceElevated #191C21 (≈4,76:1, margem fina).
+        assertThat(contrast("#7F8895", "#191C21")).isGreaterThanOrEqualTo(4.5)
+    }
+
+    @Test
+    fun `success on light inset surface meets AA`() {
+        // success claro #1F7A4D sobre surfaceInset #F1F3F5 (≈4,78:1, margem fina).
+        assertThat(contrast("#1F7A4D", "#F1F3F5")).isGreaterThanOrEqualTo(4.5)
+    }
+
+    @Test
+    fun `accent text token meets AA where raw accent fails`() {
+        // accentText claro #4F6600 sobre branco (≈6,50:1); o lima bruto #D8FF3E sobre branco é 1,15:1.
+        assertThat(contrast("#4F6600", "#FFFFFF")).isGreaterThanOrEqualTo(4.5)
+        // No escuro, accentText é o próprio lima sobre surface #121418 (≈16,1:1).
+        assertThat(contrast("#D8FF3E", "#121418")).isGreaterThanOrEqualTo(4.5)
+    }
+
+    @Test
     fun `check-in callout title and body meet AA on accentSoft`() {
         // Título em textPrimary e corpo em textSecondary sobre accentSoft, nas duas marcas.
         assertThat(contrast("#F4F6F7", "#2A3310")).isGreaterThanOrEqualTo(4.5)
@@ -70,20 +90,22 @@ class TodayColorRolesTest {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
-                    onDemoAction = {},
+                    onMissingProfile = {},
                     state = demoTodayUiState(today).copy(
-                        plan = com.meucoach.core.domain.prescription.WeeklyPlan(
-                            weekStart = today.minusDays(today.dayOfWeek.value - 1L),
-                            sessions = emptyList(),
-                            weeklyMinutes = 0,
-                            longRunMinutes = null,
-                            qualityCount = 0,
-                            rationale = "Semana leve.",
-                            confidence = com.meucoach.core.model.DataConfidence.MEDIUM,
-                            ruleIds = listOf("R-ZONE-01"),
-                            evidenceIds = listOf("EV-SEILER-2010"),
+                        plan = demoTodayUiState(today).plan.copy(
+                            plan = com.meucoach.core.domain.prescription.WeeklyPlan(
+                                weekStart = today.minusDays(today.dayOfWeek.value - 1L),
+                                sessions = emptyList(),
+                                weeklyMinutes = 0,
+                                longRunMinutes = null,
+                                qualityCount = 0,
+                                rationale = "Semana leve.",
+                                confidence = com.meucoach.core.model.DataConfidence.MEDIUM,
+                                ruleIds = listOf("R-ZONE-01"),
+                                evidenceIds = listOf("EV-SEILER-2010"),
+                            ),
+                            cycleOverview = CycleOverviewFixtures.overview(),
                         ),
-                        cycleOverview = CycleOverviewFixtures.overview(),
                     ),
                 )
             }
@@ -99,7 +121,7 @@ class TodayColorRolesTest {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
-                    onDemoAction = {},
+                    onMissingProfile = {},
                     state = demoTodayUiState(today),
                 )
             }
@@ -120,7 +142,7 @@ class TodayColorRolesTest {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
-                    onDemoAction = {},
+                    onMissingProfile = {},
                     state = demoTodayUiState(today),
                 )
             }

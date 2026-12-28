@@ -92,7 +92,7 @@ abstract class MeuCoachDatabase : RoomDatabase() {
     abstract fun weatherSnapshotDao(): WeatherSnapshotDao
 
     companion object {
-        const val VERSION = 34
+        const val VERSION = 36
         const val NAME = "meucoach.db"
 
         // Migration bodies live in DatabaseMigrationsV* by version range
@@ -163,6 +163,10 @@ abstract class MeuCoachDatabase : RoomDatabase() {
 
         val MIGRATION_33_34: Migration = DatabaseMigrationsV34.MIGRATION_33_34
 
+        val MIGRATION_34_35: Migration = DatabaseMigrationsV35.MIGRATION_34_35
+
+        val MIGRATION_35_36: Migration = DatabaseMigrationsV36.MIGRATION_35_36
+
         fun create(context: Context): MeuCoachDatabase = Room
             .databaseBuilder(context, MeuCoachDatabase::class.java, NAME)
             .addMigrations(
@@ -199,6 +203,8 @@ abstract class MeuCoachDatabase : RoomDatabase() {
                 MIGRATION_31_32,
                 MIGRATION_32_33,
                 MIGRATION_33_34,
+                MIGRATION_34_35,
+                MIGRATION_35_36,
             )
             .build()
     }

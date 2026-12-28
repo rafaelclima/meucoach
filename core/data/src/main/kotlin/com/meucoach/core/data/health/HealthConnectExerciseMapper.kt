@@ -64,11 +64,14 @@ object HealthConnectExerciseMapper {
             ?: laps.sumOf { it.distanceM }.takeIf { it > 0.0 }
         val skipReason = when {
             sport == null -> HealthExerciseSkip.NON_RUNNING
+
             session.startTime.isAfter(now) -> HealthExerciseSkip.FUTURE
+
             durationSec < MIN_DURATION_SEC || durationSec > Int.MAX_VALUE ->
                 HealthExerciseSkip.INVALID_DURATION
 
             distanceM == null -> HealthExerciseSkip.NO_DISTANCE
+
             else -> null
         }
         if (skipReason != null || sport == null || distanceM == null) {

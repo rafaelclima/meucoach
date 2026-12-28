@@ -27,6 +27,15 @@ enum class ComparisonVerdict {
     BELOW,
 }
 
+/** Prescribed targets that can be measured against an activity. */
+enum class ComparisonTarget {
+    DURATION,
+    DISTANCE,
+    PACE,
+    HEART_RATE,
+    RPE,
+}
+
 /**
  * The session this activity fulfilled, reduced to what the comparison needs.
  * A rest day never produces a comparison: there is nothing to run against.
@@ -79,7 +88,8 @@ data class SessionComparison(
     val kind: SessionComparisonKind,
     val plan: ComparisonPlan?,
     val actualDurationSec: Int,
-    val actualDistanceM: Double,
+    /** Null when the activity file had no distance (ADR 0101), never a fake zero. */
+    val actualDistanceM: Double?,
     val actualAveragePace: Pace?,
     val actualAverageHeartRate: Int?,
     val actualRpe: Int?,
@@ -96,8 +106,8 @@ data class SessionComparison(
 ) {
     init {
         require(actualDurationSec > 0) { "Actual duration must be positive" }
-        require(actualDistanceM.isFinite() && actualDistanceM >= 0.0) {
-            "Actual distance must be finite and non-negative"
+        require(actualDistanceM == null || (actualDistanceM.isFinite() && actualDistanceM >= 0.0)) {
+            "Actual distance must be null or finite and non-negative"
         }
         require(actualRpe == null || actualRpe in 1..10) { "RPE must be between 1 and 10" }
         require(kind != SessionComparisonKind.LINKED || plan != null) {
@@ -130,6 +140,37 @@ data class SessionComparison(
             paceVerdict != null ||
             heartRateVerdict != null ||
             rpeVerdict != null
+
+    /**
+     * Prescribed targets that have no verdict for this activity (for example
+     * heart rate missing from the file). Empty for a free run or when every
+     * prescribed target was measured.
+     */
+    val unmeasuredTargets: List<ComparisonTarget>
+        get() {
+            val linkedPlan = plan ?: return emptyList()
+            return buildList {
+                if (linkedPlan.durationMin != null && durationVerdict == null) {
+                    add(ComparisonTarget.DURATION)
+                }
+                if (
+                    linkedPlan.targets.distanceKm != null &&
+                    linkedPlan.targets.distanceKm > 0.0 &&
+                    distanceVerdict == null
+                ) {
+                    add(ComparisonTarget.DISTANCE)
+                }
+                if (linkedPlan.targets.pace != null && paceVerdict == null) {
+                    add(ComparisonTarget.PACE)
+                }
+                if (linkedPlan.targets.heartRate != null && heartRateVerdict == null) {
+                    add(ComparisonTarget.HEART_RATE)
+                }
+                if (linkedPlan.targets.rpe != null && rpeVerdict == null) {
+                    add(ComparisonTarget.RPE)
+                }
+            }
+        }
 }
 
 object SessionComparisonCalculator {
@@ -150,12 +191,13 @@ object SessionComparisonCalculator {
      */
     fun compare(linkedPlan: ComparisonPlan?, activity: ActivitySummary, rpe: Int? = null): SessionComparison {
         val actualPace = activity.averagePace ?: activity.calculatedPace
+        val actualDistanceM = if (activity.hasDistance) activity.distance.meters else null
         if (linkedPlan == null) {
             return SessionComparison(
                 kind = SessionComparisonKind.FREE_RUN,
                 plan = null,
                 actualDurationSec = activity.durationSec,
-                actualDistanceM = activity.distance.meters,
+                actualDistanceM = actualDistanceM,
                 actualAveragePace = actualPace,
                 actualAverageHeartRate = activity.averageHeartRate,
                 actualRpe = rpe,
@@ -174,11 +216,14 @@ object SessionComparisonCalculator {
 
         val durationPercent = linkedPlan.durationMin?.let { planned ->
             percentOf(actual = activity.durationSec.toDouble(), planned = planned * 60.0)
+                .takeIf { it > 0 }
         }
         val plannedDistanceKm = linkedPlan.targets.distanceKm
         val distancePercent = plannedDistanceKm
-            ?.takeIf { it > 0.0 }
-            ?.let { planned -> percentOf(actual = activity.distance.kilometers, planned = planned) }
+            ?.takeIf { it > 0.0 && activity.hasDistance && activity.distance.meters > 0.0 }
+            ?.let { planned ->
+                percentOf(actual = activity.distance.kilometers, planned = planned).takeIf { it > 0 }
+            }
 
         val durationVerdict = durationPercent?.let { verdictFor(it, DURATION_TOLERANCE_PERCENT) }
         val distanceVerdict = distancePercent?.let { verdictFor(it, DISTANCE_TOLERANCE_PERCENT) }
@@ -205,7 +250,7 @@ object SessionComparisonCalculator {
             kind = SessionComparisonKind.LINKED,
             plan = linkedPlan,
             actualDurationSec = activity.durationSec,
-            actualDistanceM = activity.distance.meters,
+            actualDistanceM = actualDistanceM,
             actualAveragePace = actualPace,
             actualAverageHeartRate = activity.averageHeartRate,
             actualRpe = rpe,

@@ -155,8 +155,10 @@ class TourSpotlightTest {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
-                    onDemoAction = {},
-                    state = demoTodayUiState(today).copy(plan = planWithFuture()),
+                    onMissingProfile = {},
+                    state = demoTodayUiState(today).copy(
+                        plan = demoTodayUiState(today).plan.copy(plan = planWithFuture()),
+                    ),
                     tourAnchors = anchors,
                 )
             }

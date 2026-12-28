@@ -16,6 +16,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import com.meucoach.app.application.todayState
 import com.meucoach.core.designsystem.theme.McTheme
 import com.meucoach.core.domain.prescription.DailyPrescription
 import com.meucoach.core.domain.prescription.PlannedSession
@@ -57,17 +58,20 @@ class TodayCheckInEntryTest {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
-                    onDemoAction = {},
-                    state = demoTodayUiState(today).copy(hasCheckedIn = false),
+                    onMissingProfile = {},
+                    state = demoTodayUiState(today).copy(
+                        readiness = demoTodayUiState(today).readiness.copy(hasCheckedIn = false),
+                    ),
                     onCheckInClick = { checkedIn = true },
                 )
             }
         }
 
+        val list = compose.onNodeWithTag("today-list")
+        list.performScrollToNode(hasTestTag("readiness-checkin-status"))
+
         compose.onNodeWithTag("readiness-checkin-status").assertIsDisplayed()
         compose.onNodeWithText("Check-in pendente").assertIsDisplayed()
-
-        val list = compose.onNodeWithTag("today-list")
         list.performScrollToNode(hasTestTag("readiness-checkin-pending"))
         compose.onNodeWithTag("readiness-checkin-pending").assertIsDisplayed()
         compose.onNodeWithText("Falta o check-in de hoje").assertIsDisplayed()
@@ -93,8 +97,10 @@ class TodayCheckInEntryTest {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
-                    onDemoAction = {},
-                    state = demoTodayUiState(today).copy(hasCheckedIn = true),
+                    onMissingProfile = {},
+                    state = demoTodayUiState(today).copy(
+                        readiness = demoTodayUiState(today).readiness.copy(hasCheckedIn = true),
+                    ),
                 )
             }
         }
@@ -111,13 +117,17 @@ class TodayCheckInEntryTest {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
-                    onDemoAction = {},
-                    state = demoTodayUiState(today).copy(hasCheckedIn = false, readinessHasData = false),
+                    onMissingProfile = {},
+                    state = demoTodayUiState(today).copy(
+                        readiness = demoTodayUiState(today).readiness.copy(hasCheckedIn = false, hasData = false),
+                    ),
                     onCheckInClick = { checkedIn = true },
                 )
             }
         }
 
+        compose.onNodeWithTag("today-list")
+            .performScrollToNode(hasTestTag("readiness-no-data"))
         compose.onNodeWithTag("readiness-checkin-status").assertIsDisplayed()
         compose.onNodeWithTag("readiness-no-data").assertIsDisplayed()
         compose.onNodeWithText("Sem dados").assertIsDisplayed()
@@ -142,8 +152,10 @@ class TodayCheckInEntryTest {
             ) {
                 McTheme(darkTheme = true) {
                     TodayScreen(
-                        onDemoAction = {},
-                        state = demoTodayUiState(today).copy(hasCheckedIn = false),
+                        onMissingProfile = {},
+                        state = demoTodayUiState(today).copy(
+                            readiness = demoTodayUiState(today).readiness.copy(hasCheckedIn = false),
+                        ),
                         onCheckInClick = { checkedIn = true },
                     )
                 }
@@ -174,7 +186,7 @@ class TodayCheckInEntryTest {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
-                    onDemoAction = {},
+                    onMissingProfile = {},
                     state = state,
                     onCheckInClick = { checkedIn = true },
                 )
@@ -201,27 +213,33 @@ class TodayCheckInEntryTest {
     fun `workout explanation blocked by missing check-in offers the check-in`() {
         var checkedIn = false
         val state = demoTodayUiState(today).copy(
-            hasCheckedIn = false,
-            plan = planWith(today),
-            prescription = blockedPrescription(),
-            explanation = TodayExplanationUi(
-                rationale = "Planejado: Fartlek leve (40 min). Hoje: fácil.",
-                confidence = DataConfidence.MEDIUM,
-                usedData = emptyList(),
-                missingData = listOf("Check-in de hoje"),
-                rules = emptyList(),
-                evidence = emptyList(),
-                qualityBlock = QualityBlockUi(
-                    title = "Qualidade a confirmar",
-                    detail = "você ainda não respondeu o check-in de hoje",
-                    hint = "Faça o check-in de hoje para liberar o treino forte.",
+            readiness = demoTodayUiState(today).readiness.copy(
+                hasCheckedIn = false,
+            ),
+            plan = demoTodayUiState(today).plan.copy(
+                plan = planWith(today),
+            ),
+            workout = demoTodayUiState(today).workout.copy(
+                prescription = blockedPrescription(),
+                explanation = TodayExplanationUi(
+                    rationale = "Planejado: Fartlek leve (40 min). Hoje: fácil.",
+                    confidence = DataConfidence.MEDIUM,
+                    usedData = emptyList(),
+                    missingData = listOf("Check-in de hoje"),
+                    rules = emptyList(),
+                    evidence = emptyList(),
+                    qualityBlock = QualityBlockUi(
+                        title = "Qualidade a confirmar",
+                        detail = "você ainda não respondeu o check-in de hoje",
+                        hint = "Faça o check-in de hoje para liberar o treino forte.",
+                    ),
                 ),
             ),
         )
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
-                    onDemoAction = {},
+                    onMissingProfile = {},
                     state = state,
                     onCheckInClick = { checkedIn = true },
                 )
@@ -246,23 +264,29 @@ class TodayCheckInEntryTest {
 
     @Test
     @Config(qualifiers = "w393dp-h2000dp-xxhdpi")
-    fun `pending check-in comes after the workout and before the weekly plan`() {
+    fun `pending check-in callout comes after the workout and before the weekly plan`() {
         val state = demoTodayUiState(today).copy(
-            hasCheckedIn = false,
-            plan = planWith(today),
+            readiness = demoTodayUiState(today).readiness.copy(
+                hasCheckedIn = false,
+            ),
+            plan = demoTodayUiState(today).plan.copy(
+                plan = planWith(today),
+            ),
         )
         compose.setContent {
             McTheme(darkTheme = true) {
-                TodayScreen(onDemoAction = {}, state = state)
+                TodayScreen(onMissingProfile = {}, state = state)
             }
         }
 
         val workout = compose.onNodeWithTag("today-workout-card").fetchSemanticsNode().boundsInRoot
-        val checkIn = compose.onNodeWithTag("checkin-card-pending").fetchSemanticsNode().boundsInRoot
+        val checkIn = compose.onNodeWithTag("readiness-checkin-pending").fetchSemanticsNode().boundsInRoot
         val plan = compose.onNodeWithTag("plan-week-range").fetchSemanticsNode().boundsInRoot
 
         assertThat(checkIn.top).isGreaterThanOrEqualTo(workout.bottom)
         assertThat(checkIn.bottom).isLessThanOrEqualTo(plan.top)
+        // Sem card standalone duplicado: o pendente vive só no callout da prontidão.
+        compose.onNodeWithTag("checkin-card-pending").assertDoesNotExist()
     }
 
     @Test
@@ -271,8 +295,10 @@ class TodayCheckInEntryTest {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
-                    onDemoAction = {},
-                    state = demoTodayUiState(today).copy(hasCheckedIn = true),
+                    onMissingProfile = {},
+                    state = demoTodayUiState(today).copy(
+                        readiness = demoTodayUiState(today).readiness.copy(hasCheckedIn = true),
+                    ),
                 )
             }
         }

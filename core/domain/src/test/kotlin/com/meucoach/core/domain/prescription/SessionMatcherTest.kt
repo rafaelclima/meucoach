@@ -37,6 +37,17 @@ class SessionMatcherTest {
     }
 
     @Test
+    fun `does not match a distance target when the activity has no distance`() {
+        val noDistance = activity(durationMin = 40, distanceKm = 6.0).copy(
+            distance = Distance(0.0),
+            hasDistance = false,
+        )
+
+        assertThat(matcher.matches(session, noDistance, zone)).isFalse()
+        assertThat(matcher.matches(session(durationMin = 40, distanceKm = null), noDistance, zone)).isTrue()
+    }
+
+    @Test
     fun `distance is ignored when the session has no distance target`() {
         val noDistance = session(durationMin = 40, distanceKm = null)
 

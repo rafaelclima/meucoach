@@ -1,6 +1,7 @@
 package com.meucoach.core.domain.prescription
 
 import com.meucoach.core.model.ActivitySource
+import com.meucoach.core.model.CompletionEvidence
 import java.time.DayOfWeek
 import java.time.LocalDate
 
@@ -130,16 +131,20 @@ object VolumeReferenceBuilder {
 
     /**
      * Compatibility reference for persisted history without an activity
-     * projection. It only sees strong planned completions (`ACTIVITY`/`GUIDED`),
-     * so extra training cannot appear here. Production must pass the real
-     * projection; `null` in the generator means a legacy/test caller.
+     * projection. It only sees `ACTIVITY` completions, so extra training
+     * cannot appear here. `GUIDED` deliberately stays out (ADR 0100 §4):
+     * this fallback has no executed `durationSec`, and counting planned
+     * minutes as volume would inflate the base with a duration nobody ran.
+     * A guided execution only ever counts through its real executed
+     * duration. Production must pass the real projection; `null` in the
+     * generator means a legacy/test caller.
      */
     internal fun fromPlans(plans: List<WeeklyPlan>): List<VolumeReference> = plans
         .distinctBy { it.weekStart }
         .sortedBy { it.weekStart }
         .map { plan ->
             val runs = plan.trainableSessions()
-                .filter { it.status == SessionStatus.DONE && it.completionEvidence?.isStrong == true }
+                .filter { it.status == SessionStatus.DONE && it.completionEvidence == CompletionEvidence.ACTIVITY }
                 .mapNotNull { session ->
                     val minutes = session.durationMin?.takeIf { it > 0 } ?: return@mapNotNull null
                     StrongRun(

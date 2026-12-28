@@ -126,13 +126,15 @@ class TodayLoadHeaderTest {
     private fun setLoadState(acwr: Double, acwrReliable: Boolean = true) {
         val today = LocalDate.of(2026, 11, 2)
         val state = demoTodayUiState(today).copy(
-            weeklyLoadKm = 11.31,
-            acwr = acwr,
-            acwrReliable = acwrReliable,
-            ctl = null,
-            atl = null,
-            tsb = null,
-            days = emptyList(),
+            load = demoTodayUiState(today).load.copy(
+                weeklyLoadKm = 11.31,
+                acwr = acwr,
+                acwrReliable = acwrReliable,
+                ctl = null,
+                atl = null,
+                tsb = null,
+                days = emptyList(),
+            ),
         )
         compose.setContent {
             val density = LocalDensity.current
@@ -140,7 +142,7 @@ class TodayLoadHeaderTest {
                 LocalDensity provides Density(density.density, fontScale = 2f),
             ) {
                 McTheme(darkTheme = true) {
-                    TodayScreen(onDemoAction = {}, state = state)
+                    TodayScreen(onMissingProfile = {}, state = state)
                 }
             }
         }

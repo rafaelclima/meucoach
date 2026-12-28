@@ -6,7 +6,9 @@ import android.graphics.Bitmap
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,11 +19,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.DirectionsRun
@@ -37,6 +41,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,14 +49,30 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.meucoach.app.R
 import com.meucoach.app.firstrun.FirstRunTipIds
@@ -59,25 +80,27 @@ import com.meucoach.app.story.InstagramStoryShare
 import com.meucoach.app.story.StoryReplayActivity
 import com.meucoach.app.story.StoryReplayContract
 import com.meucoach.app.story.toStoryPalette
-import com.meucoach.app.ui.activities.formatDateTime
-import com.meucoach.app.ui.activities.formatDuration
-import com.meucoach.app.ui.activities.paceLabel
-import com.meucoach.app.ui.activities.sourcesLabel
-import com.meucoach.app.ui.activities.sportLabel
+import com.meucoach.app.ui.calibration.structuredPrefillWarning
 import com.meucoach.app.ui.common.ModalitySelector
 import com.meucoach.app.ui.common.consequenceLabel
+import com.meucoach.app.ui.common.formatDateTime
+import com.meucoach.app.ui.common.formatDuration
 import com.meucoach.app.ui.common.modalityProvenanceLabel
+import com.meucoach.app.ui.common.paceLabel
+import com.meucoach.app.ui.common.sourcesLabel
+import com.meucoach.app.ui.common.sportLabel
 import com.meucoach.app.ui.firstrun.FirstRunTipCard
 import com.meucoach.core.data.repository.StoredActivity
 import com.meucoach.core.designsystem.component.McCard
 import com.meucoach.core.designsystem.component.McCardVariant
+import com.meucoach.core.designsystem.component.McCompactPill
 import com.meucoach.core.designsystem.component.McDivider
 import com.meucoach.core.designsystem.component.McEmptyState
-import com.meucoach.core.designsystem.component.McPill
 import com.meucoach.core.designsystem.component.McPrimaryButton
 import com.meucoach.core.designsystem.component.McSecondaryButton
 import com.meucoach.core.designsystem.component.McSectionHeader
 import com.meucoach.core.designsystem.component.McStat
+import com.meucoach.core.designsystem.component.McStatusLabel
 import com.meucoach.core.designsystem.component.McTextButton
 import com.meucoach.core.designsystem.theme.McTextStyles
 import com.meucoach.core.designsystem.theme.McTheme
@@ -87,17 +110,18 @@ import com.meucoach.core.domain.story.ArtBlock
 import com.meucoach.core.domain.story.ArtColor
 import com.meucoach.core.domain.story.ArtFont
 import com.meucoach.core.domain.story.ArtFormat
-import com.meucoach.core.domain.story.ArtPhotoCrop
 import com.meucoach.core.domain.story.ArtPhotoRef
 import com.meucoach.core.domain.story.ArtScrimMode
 import com.meucoach.core.domain.story.ArtTemplate
+import com.meucoach.core.domain.story.RouteData
 import com.meucoach.core.domain.story.StoryCameraMode
 import com.meucoach.core.domain.story.StoryDuration
 import com.meucoach.core.domain.story.StoryExtra
 import com.meucoach.core.domain.story.StoryMapStyle
 import com.meucoach.core.domain.story.StoryPreset
+import com.meucoach.core.domain.story.StoryRecipe
 import com.meucoach.core.domain.story.StoryRouteStroke
-import com.meucoach.core.domain.story.StoryVerdict
+import com.meucoach.core.model.ActivityModality
 import java.time.ZoneId
 import kotlin.math.roundToInt
 
@@ -111,38 +135,20 @@ fun ActivityDetailScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val replayRequest by viewModel.replayRequest.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val palette = McTheme.colors.toStoryPalette(state.storyStudio.recipe.mapStyle)
-
-    val replayLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        viewModel.onReplayResult(result.resultCode, result.data)
+    val colors = McTheme.colors
+    val mapStyle = state.storyStudio.recipe.mapStyle
+    val palette = remember(colors, mapStyle) { colors.toStoryPalette(mapStyle) }
+    val shareStory = remember(context) {
+        { uri: Uri -> shareMedia(context, uri, "video/mp4", "Compartilhar vídeo") }
     }
-    LaunchedEffect(replayRequest) {
-        val request = replayRequest ?: return@LaunchedEffect
-        viewModel.consumeReplayRequest()
-        replayLauncher.launch(
-            Intent(context, StoryReplayActivity::class.java)
-                .putExtra(StoryReplayContract.EXTRA_ACTIVITY_ID, request.activityId)
-                .putExtra(StoryReplayContract.EXTRA_RECIPE_JSON, request.recipeJson)
-                .putExtra(StoryReplayContract.EXTRA_PALETTE, request.palette.toIntArray()),
-        )
+    val shareCover = remember(context) {
+        { uri: Uri -> shareMedia(context, uri, "image/png", "Compartilhar capa 9:16") }
     }
-
-    LaunchedEffect(state.deleted) {
-        if (state.deleted) onBack()
+    val sharePoster = remember(context) {
+        { uri: Uri -> shareMedia(context, uri, "image/png", "Compartilhar pôster 4:5") }
     }
-
-    ActivityDetailContent(
-        state = state,
-        onBack = onBack,
-        onCalibrate = onCalibrate,
-        onCancelStory = viewModel::cancelStory,
-        onShareStory = { uri -> shareMedia(context, uri, "video/mp4", "Compartilhar vídeo") },
-        onShareCover = { uri -> shareMedia(context, uri, "image/png", "Compartilhar capa 9:16") },
-        onSharePoster = { uri -> shareMedia(context, uri, "image/png", "Compartilhar pôster 4:5") },
-        onDelete = viewModel::deleteActivity,
-        onModalityChange = viewModel::updateModality,
-        onClearDeleteError = viewModel::clearDeleteError,
-        storyActions = StoryStudioActions(
+    val storyActions = remember(viewModel, context, palette) {
+        StoryStudioActions(
             onOpen = viewModel::openStoryStudio,
             onClose = viewModel::closeStoryStudio,
             onPreset = viewModel::selectStoryPreset,
@@ -201,8 +207,53 @@ fun ActivityDetailScreen(
                 onCancelRemove = viewModel::cancelRemovePhoto,
                 onRemovePhoto = viewModel::removePhoto,
                 onLoadPhoto = viewModel::loadPhotoBitmap,
+                onLoadCropSource = viewModel::loadPhotoSource,
             ),
-        ),
+        )
+    }
+
+    LifecycleResumeEffect(Unit) {
+        viewModel.onScreenResumed()
+        onPauseOrDispose { }
+    }
+
+    val replayLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        viewModel.onReplayResult(result.resultCode, result.data)
+    }
+    LaunchedEffect(replayRequest) {
+        val request = replayRequest ?: return@LaunchedEffect
+        viewModel.consumeReplayRequest()
+        replayLauncher.launch(
+            Intent(context, StoryReplayActivity::class.java)
+                .putExtra(StoryReplayContract.EXTRA_ACTIVITY_ID, request.activityId)
+                .putExtra(StoryReplayContract.EXTRA_RECIPE_JSON, request.recipeJson)
+                .putExtra(StoryReplayContract.EXTRA_PALETTE, request.palette.toIntArray()),
+        )
+    }
+
+    LaunchedEffect(state.deleted) {
+        if (state.deleted) onBack()
+    }
+
+    ActivityDetailContent(
+        state = state,
+        onBack = onBack,
+        onCalibrate = onCalibrate,
+        onCancelStory = viewModel::cancelStory,
+        onShareStory = shareStory,
+        onShareCover = shareCover,
+        onSharePoster = sharePoster,
+        onDelete = viewModel::deleteActivity,
+        onModalityChange = viewModel::updateModality,
+        onResetModalitySave = viewModel::resetModalitySave,
+        onClearDeleteError = viewModel::clearDeleteError,
+        onRetryLoad = viewModel::retryLoad,
+        storyActions = storyActions,
+        onConfirmLink = viewModel::confirmSessionLink,
+        onUndoLink = viewModel::undoSessionLink,
+        onClearLinkError = viewModel::clearSessionLinkError,
+        onSaveFeedback = viewModel::saveFeedback,
+        onResetFeedbackSave = viewModel::resetFeedbackSave,
         modifier = modifier,
     )
 }
@@ -290,6 +341,8 @@ internal data class ArtStudioActions(
     val onRemovePhoto: () -> Unit = {},
     /** Loads the cropped photo at [targetWidth]; the caller owns the bitmap. */
     val onLoadPhoto: (suspend (ArtPhotoRef, ArtFormat, Int) -> Bitmap?) = { _, _, _ -> null },
+    /** Loads the whole upright photo once for the crop editor; the caller owns the bitmap. */
+    val onLoadCropSource: (suspend (ArtPhotoRef, Int) -> Bitmap?) = { _, _ -> null },
 )
 
 @Composable
@@ -304,10 +357,57 @@ internal fun ActivityDetailContent(
     onSharePoster: (Uri) -> Unit = {},
     onDelete: () -> Unit = {},
     onModalityChange: (com.meucoach.core.model.ActivityModality, Double?) -> Unit = { _, _ -> },
+    onResetModalitySave: () -> Unit = {},
     onClearDeleteError: () -> Unit = {},
+    onRetryLoad: () -> Unit = {},
     storyActions: StoryStudioActions = StoryStudioActions(),
+    onConfirmLink: () -> Unit = {},
+    onUndoLink: () -> Unit = {},
+    onClearLinkError: () -> Unit = {},
+    onSaveFeedback: (Int?, String?) -> Unit = { _, _ -> },
+    onResetFeedbackSave: () -> Unit = {},
 ) {
     var confirmDelete by remember { mutableStateOf(false) }
+    var linkDialogOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(state.deleteError) {
+        if (state.deleteError != null) confirmDelete = false
+    }
+    LaunchedEffect(state.sessionLinkCandidate) {
+        if (state.sessionLinkCandidate == null) linkDialogOpen = false
+    }
+    val activity = state.activity
+    val activityId = activity?.id
+    val comparison = state.comparison
+    val insights = state.insights
+    val laps = activity?.imported?.laps
+    val nextPlanStep = state.nextPlanStep
+    val readingLines = remember(activityId, comparison, insights, laps, nextPlanStep) {
+        if (activityId == null) {
+            emptyList()
+        } else {
+            activityReadingLines(
+                comparison = comparison,
+                insights = insights,
+                laps = laps.orEmpty(),
+                nextPlanStep = nextPlanStep,
+            )
+        }
+    }
+    val calibrateActivity: () -> Unit = remember(activityId, onCalibrate) {
+        {
+            if (activityId != null) {
+                onCalibrate(activityId)
+            }
+        }
+    }
+    val importWarnings = state.importWarnings
+    val modalitySave = state.modalitySave
+    val chart = state.chartData
+    val route = state.routeData
+    val hrZones = state.hrZones
+    val lthr = state.lthr
+    val calibrationCandidate = state.calibrationCandidate
+    val hasHeartRateSamples = state.hasHeartRateSamples
 
     Box(
         modifier = modifier
@@ -318,6 +418,7 @@ internal fun ActivityDetailContent(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
+                .navigationBarsPadding()
                 .testTag("activity-detail-list"),
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -325,7 +426,7 @@ internal fun ActivityDetailContent(
             item {
                 DetailHeader(
                     onBack = onBack,
-                    canDelete = state.activity != null,
+                    canDelete = activity != null,
                     isDeleting = state.isDeleting,
                     onDeleteRequest = { confirmDelete = true },
                 )
@@ -333,17 +434,24 @@ internal fun ActivityDetailContent(
             when {
                 state.isLoading -> item { LoadingRow() }
 
+                state.loadError != null && activity == null -> item {
+                    DetailLoadErrorCard(
+                        message = state.loadError,
+                        onRetry = onRetryLoad,
+                    )
+                }
+
                 state.notFound -> item {
                     McEmptyState(
                         icon = Icons.AutoMirrored.Outlined.DirectionsRun,
-                        title = "Atividade não encontrada",
+                        title = "Corrida não encontrada",
                         description = "Ela pode ter sido apagada. Volte para a lista de corridas.",
                         actionLabel = "Voltar",
                         onAction = onBack,
                     )
                 }
 
-                state.activity != null -> {
+                activity != null -> {
                     if (state.showStoryTip) {
                         item {
                             FirstRunTipCard(
@@ -353,55 +461,163 @@ internal fun ActivityDetailContent(
                             )
                         }
                     }
-                    item { HeroCard(state.activity) }
-                    item { MetricsCard(state.activity) }
+                    item { HeroCard(activity) }
+                    item { MetricsCard(activity) }
                     item {
-                        ModalityCard(
-                            activity = state.activity,
-                            onSave = onModalityChange,
+                        ActivityFeedbackCard(
+                            activity = activity,
+                            feedbackSave = state.feedbackSave,
+                            onSave = onSaveFeedback,
+                            onResetSave = onResetFeedbackSave,
                         )
                     }
-                    state.comparison?.let { comparison ->
-                        item { ActivityComparisonCard(comparison) }
+                    if (readingLines.isNotEmpty()) {
+                        item { ActivityReadingCard(readingLines) }
                     }
-                    state.coachVerdict?.let { verdict ->
-                        item { CoachReadingCard(verdict) }
+                    if (importWarnings.isNotEmpty()) {
+                        item { ImportWarningsCard(importWarnings) }
                     }
-                    if (state.activity.imported.samples.size >= 2) {
-                        item { ActivityChartCard(samples = state.activity.imported.samples) }
+                    item {
+                        ModalityCard(
+                            activity = activity,
+                            modalitySave = modalitySave,
+                            onSave = onModalityChange,
+                            onResetModalitySave = onResetModalitySave,
+                        )
                     }
-                    state.hrZones?.let { zones ->
-                        state.lthr?.let { lthr ->
-                            item { HrZonesCard(distribution = zones, lthr = lthr) }
-                        }
-                    }
-                    state.calibrationCandidate?.let { candidate ->
+                    comparison?.let { current ->
                         item {
-                            CalibrationCandidateCard(
-                                candidate = candidate,
-                                onCalibrate = { onCalibrate(state.activity.id) },
+                            ActivityComparisonCard(
+                                comparison = current,
+                                linkCandidate = state.sessionLinkCandidate,
+                                onLinkClick = {
+                                    onClearLinkError()
+                                    linkDialogOpen = true
+                                },
                             )
                         }
                     }
-                    if (state.activity.imported.laps.isNotEmpty()) {
-                        item { McSectionHeader(title = "Trechos") }
-                        item { SplitsCard(state.activity) }
+                    val linkReceipt = state.sessionLinkReceipt
+                    val linkFeedback = state.sessionLinkFeedback
+                    if (linkFeedback != null || linkReceipt != null) {
+                        val notice = linkFeedback
+                            ?: "Corrida vinculada ao treino “${linkReceipt?.sessionTitle.orEmpty()}”."
+                        item {
+                            SessionLinkNoticeCard(
+                                feedback = notice,
+                                canUndo = linkReceipt != null,
+                                busy = state.sessionLinkBusy,
+                                onUndo = onUndoLink,
+                            )
+                        }
                     }
-                    if (state.activity.imported.samples.any { it.latitude != null && it.longitude != null }) {
-                        item { ActivityRouteCard(samples = state.activity.imported.samples) }
+                    if (state.sessionLinkError != null && !linkDialogOpen) {
+                        item {
+                            SessionLinkErrorCard(
+                                message = state.sessionLinkError,
+                                onDismiss = onClearLinkError,
+                            )
+                        }
                     }
-                    // Vídeo e mapa exigem GPS; a arte usa o plano resumido
-                    // (ADR 0075) e fica disponível sem rota.
-                    if (state.activity.imported.samples.any { it.latitude != null && it.longitude != null } ||
-                        state.storyStudio.artPlan != null
-                    ) {
+                    val sampleWarning = activity.sampleWarning
+                    if (sampleWarning != null) {
+                        item { SampleWarningCard(sampleWarning) }
+                    }
+                    if (chart != null) {
+                        item { ActivityChartCard(data = chart) }
+                    } else if (sampleWarning == null) {
+                        val body = if (activity.imported.samples.size < 2) {
+                            "Este arquivo não trouxe amostras suficientes para o gráfico."
+                        } else {
+                            "Este arquivo não trouxe ritmo ou FC suficientes para o gráfico."
+                        }
+                        item {
+                            MissingSectionCard(
+                                title = "Gráfico indisponível",
+                                body = body,
+                                testTag = "activity-chart-missing",
+                            )
+                        }
+                    }
+                    when {
+                        lthr != null && hrZones != null -> {
+                            item { HrZonesCard(distribution = hrZones, lthr = lthr) }
+                        }
+
+                        lthr == null -> {
+                            val body = if (hasHeartRateSamples) {
+                                "Falta seu limite de FC para calcular as zonas desta corrida."
+                            } else {
+                                "Este arquivo não trouxe amostras de FC e ainda falta seu limite de FC " +
+                                    "para calcular zonas."
+                            }
+                            item {
+                                MissingSectionCard(
+                                    title = "Zonas de FC",
+                                    body = body,
+                                    testTag = "activity-zones-missing",
+                                    actionLabel = "Calcular FC no limite",
+                                    actionTag = "activity-zones-calibrate",
+                                    onAction = calibrateActivity,
+                                )
+                            }
+                        }
+
+                        else -> {
+                            item {
+                                MissingSectionCard(
+                                    title = "Zonas de FC",
+                                    body = "Este arquivo não trouxe FC suficiente para calcular as zonas.",
+                                    testTag = "activity-zones-missing",
+                                )
+                            }
+                        }
+                    }
+                    calibrationCandidate?.let { candidate ->
+                        item {
+                            CalibrationCandidateCard(
+                                candidate = candidate,
+                                onCalibrate = calibrateActivity,
+                            )
+                        }
+                    }
+                    item {
+                        McSectionHeader(
+                            title = "Trechos",
+                            modifier = Modifier.semantics(mergeDescendants = true) { heading() },
+                        )
+                    }
+                    if (activity.imported.laps.isNotEmpty()) {
+                        item { SplitsCard(activity) }
+                    } else {
+                        item {
+                            MissingSectionCard(
+                                title = "Sem trechos",
+                                body = "Este arquivo não trouxe voltas/trechos.",
+                                testTag = "activity-splits-missing",
+                            )
+                        }
+                    }
+                    route?.let { data ->
+                        item {
+                            ActivityRouteCard(
+                                route = data,
+                                elevationGainM = activity.imported.elevationGainM,
+                            )
+                        }
+                    }
+                    // Vídeo e mapa exigem plano de rota; a arte usa o plano
+                    // resumido (ADR 0075) e fica disponível sem rota.
+                    if (state.storyStudio.plan != null || state.storyStudio.artPlan != null) {
                         item {
                             StoryCard(
-                                state = state,
-                                hasGps = state.activity.imported.samples.any {
-                                    it.latitude != null && it.longitude != null
-                                },
+                                hasStoryPlan = state.storyStudio.plan != null,
+                                route = route,
+                                distanceM = activity.imported.distanceM,
+                                recipe = state.storyStudio.recipe,
+                                storyExport = state.storyExport,
                                 onOpenStudio = storyActions.onOpen,
+                                onGenerate = storyActions.onGenerate,
                                 onCancelStory = onCancelStory,
                                 onRetryStory = storyActions.onRetry,
                                 onShareStory = onShareStory,
@@ -409,12 +625,6 @@ internal fun ActivityDetailContent(
                                 onSharePoster = onSharePoster,
                             )
                         }
-                    }
-                    if (state.insights.isNotEmpty()) {
-                        item { ActivityInsightsCard(insights = state.insights) }
-                    }
-                    state.activity.sampleWarning?.let { warning ->
-                        item { SampleWarningCard(warning) }
                     }
                 }
             }
@@ -442,23 +652,23 @@ internal fun ActivityDetailContent(
         )
     }
 
-    if (confirmDelete) {
+    if (confirmDelete && state.deleteError == null) {
         val colors = McTheme.colors
         AlertDialog(
             onDismissRequest = { if (!state.isDeleting) confirmDelete = false },
-            title = { Text(text = "Apagar esta atividade?") },
+            title = { Text(text = "Apagar corrida?") },
             text = {
                 Text(
-                    text = "Ela sai do histórico, das tendências e do cálculo de carga. " +
-                        "Essa ação não pode ser desfeita.",
+                    text = "A corrida vai para a lixeira por 7 dias. Enquanto isso, sai do histórico, " +
+                        "das tendências e da carga. Dá para restaurar em Perfil › Dados e serviços › " +
+                        "Lixeira. A foto e a arte ficam guardadas enquanto a corrida estiver na " +
+                        "lixeira e só são apagadas de vez no expurgo automático, ao apagar " +
+                        "definitivamente ou em “Apagar tudo”.",
                 )
             },
             confirmButton = {
                 TextButton(
-                    onClick = {
-                        confirmDelete = false
-                        onDelete()
-                    },
+                    onClick = { onDelete() },
                     enabled = !state.isDeleting,
                     modifier = Modifier.testTag("activity-delete-confirm"),
                 ) {
@@ -472,6 +682,7 @@ internal fun ActivityDetailContent(
                 TextButton(
                     onClick = { confirmDelete = false },
                     enabled = !state.isDeleting,
+                    modifier = Modifier.testTag("activity-delete-cancel"),
                 ) {
                     Text(text = "Cancelar", color = colors.textPrimary)
                 }
@@ -498,6 +709,21 @@ internal fun ActivityDetailContent(
             textContentColor = colors.textSecondary,
         )
     }
+
+    val linkCandidate = state.sessionLinkCandidate
+    if (linkDialogOpen && linkCandidate != null && activity != null) {
+        ActivityLinkSessionDialog(
+            candidate = linkCandidate,
+            zoneId = ZoneId.of(activity.zoneId),
+            busy = state.sessionLinkBusy,
+            error = state.sessionLinkError,
+            onConfirm = onConfirmLink,
+            onDismiss = {
+                linkDialogOpen = false
+                onClearLinkError()
+            },
+        )
+    }
 }
 
 @Composable
@@ -514,7 +740,7 @@ private fun DetailHeader(onBack: () -> Unit, canDelete: Boolean, isDeleting: Boo
         }
         Spacer(modifier = Modifier.width(4.dp))
         Text(
-            text = "ATIVIDADE",
+            text = "CORRIDA",
             style = McTextStyles.overline,
             color = colors.textTertiary,
             modifier = Modifier.weight(1f),
@@ -538,7 +764,7 @@ private fun DetailHeader(onBack: () -> Unit, canDelete: Boolean, isDeleting: Boo
                     containerColor = colors.surface,
                 ) {
                     DropdownMenuItem(
-                        text = { Text(text = "Apagar atividade", color = colors.danger) },
+                        text = { Text(text = "Apagar corrida", color = colors.danger) },
                         onClick = {
                             menuOpen = false
                             onDeleteRequest()
@@ -562,9 +788,35 @@ private fun LoadingRow() {
         CircularProgressIndicator(
             modifier = Modifier
                 .size(24.dp)
-                .testTag("activity-detail-loading"),
+                .testTag("activity-detail-loading")
+                .semantics { contentDescription = "Carregando corrida" },
             color = McTheme.colors.accent,
             strokeWidth = 2.dp,
+        )
+    }
+}
+
+@Composable
+private fun DetailLoadErrorCard(message: String, onRetry: () -> Unit) {
+    val colors = McTheme.colors
+    McCard(
+        variant = McCardVariant.INSET,
+        modifier = Modifier.testTag("activity-detail-error"),
+    ) {
+        Text(
+            text = message,
+            style = MaterialTheme.typography.titleMedium,
+            color = colors.textPrimary,
+            modifier = Modifier.semantics { heading() },
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+        McSecondaryButton(
+            text = "Tentar novamente",
+            onClick = onRetry,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("activity-detail-retry"),
+            minHeight = 48.dp,
         )
     }
 }
@@ -573,22 +825,43 @@ private fun LoadingRow() {
 private fun HeroCard(activity: StoredActivity) {
     val colors = McTheme.colors
     val imported = activity.imported
+    val largeText = LocalDensity.current.fontScale >= 1.5f
+    val sources = sourcesLabel(activitySources(activity))
     McCard(variant = McCardVariant.ELEVATED) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.Top,
-        ) {
-            Text(
-                text = sportLabel(imported.sport),
-                style = MaterialTheme.typography.headlineLarge,
-                color = colors.textPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            Spacer(modifier = Modifier.width(12.dp))
-            McPill(text = sourcesLabel(activitySources(activity)))
+        if (largeText) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = sportLabel(imported.sport),
+                    style = MaterialTheme.typography.headlineLarge,
+                    color = colors.textPrimary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .semantics { heading() },
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                McCompactPill(text = sources)
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top,
+            ) {
+                Text(
+                    text = sportLabel(imported.sport),
+                    style = MaterialTheme.typography.headlineLarge,
+                    color = colors.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .semantics { heading() },
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+                McCompactPill(text = sources)
+            }
         }
         Spacer(modifier = Modifier.height(4.dp))
         Text(
@@ -597,33 +870,70 @@ private fun HeroCard(activity: StoredActivity) {
             color = colors.textTertiary,
         )
         Spacer(modifier = Modifier.height(20.dp))
-        Row(verticalAlignment = Alignment.Bottom) {
+        val distanceM = imported.distanceM
+        if (distanceM != null) {
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(
+                    text = formatDistanceMeters(distanceM),
+                    style = if (largeText) McTextStyles.metric else McTextStyles.metricHero,
+                    color = colors.textPrimary,
+                    maxLines = 1,
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "km",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = colors.textSecondary,
+                    modifier = Modifier.padding(bottom = if (largeText) 4.dp else 8.dp),
+                )
+            }
+        } else {
             Text(
-                text = formatDistanceMeters(imported.distanceM),
-                style = McTextStyles.metricHero,
+                text = "—",
+                style = if (largeText) McTextStyles.metric else McTextStyles.metricHero,
                 color = colors.textPrimary,
+                modifier = Modifier.semantics { contentDescription = "Distância não informada" },
             )
-            Spacer(modifier = Modifier.width(6.dp))
+            Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "km",
-                style = MaterialTheme.typography.titleMedium,
-                color = colors.textSecondary,
-                modifier = Modifier.padding(bottom = 8.dp),
+                text = "Distância não informada neste arquivo.",
+                style = McTextStyles.caption,
+                color = colors.textTertiary,
+                modifier = Modifier.testTag("activity-distance-missing"),
             )
         }
         Spacer(modifier = Modifier.height(16.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-            McStat(
-                label = if (imported.movingTimeSec == null) "Tempo total" else "Tempo",
-                value = formatDuration(imported.durationSec),
-                modifier = Modifier.weight(1f),
-            )
-            McStat(
-                label = "Ritmo médio",
-                value = paceLabel(imported.averagePace),
-                unit = if (imported.averagePace != null) "/km" else null,
-                modifier = Modifier.weight(1f),
-            )
+        if (largeText) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                McStat(
+                    label = if (imported.movingTimeSec == null) "Tempo total" else "Tempo",
+                    value = formatDuration(imported.durationSec),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                McStat(
+                    label = "Ritmo médio",
+                    value = paceLabel(imported.averagePace),
+                    unit = if (imported.averagePace != null) "/km" else null,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                McStat(
+                    label = if (imported.movingTimeSec == null) "Tempo total" else "Tempo",
+                    value = formatDuration(imported.durationSec),
+                    modifier = Modifier.weight(1f),
+                )
+                McStat(
+                    label = "Ritmo médio",
+                    value = paceLabel(imported.averagePace),
+                    unit = if (imported.averagePace != null) "/km" else null,
+                    modifier = Modifier.weight(1f),
+                )
+            }
         }
         if (imported.movingTimeSec == null) {
             Spacer(modifier = Modifier.height(8.dp))
@@ -678,136 +988,231 @@ private fun MetricsCard(activity: StoredActivity) {
 }
 
 @Composable
+private fun ImportWarningsCard(warnings: List<String>) {
+    val colors = McTheme.colors
+    McCard(
+        variant = McCardVariant.INSET,
+        modifier = Modifier.testTag("activity-import-warnings"),
+    ) {
+        Text(
+            text = "Sobre este arquivo",
+            style = MaterialTheme.typography.titleSmall,
+            color = colors.textPrimary,
+            modifier = Modifier.semantics { heading() },
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        warnings.forEachIndexed { index, warning ->
+            if (index > 0) Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = warning,
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.textSecondary,
+            )
+        }
+    }
+}
+
+@Composable
 private fun ModalityCard(
     activity: StoredActivity,
-    onSave: (com.meucoach.core.model.ActivityModality, Double?) -> Unit,
+    modalitySave: ModalitySaveUiState,
+    onSave: (ActivityModality, Double?) -> Unit,
+    onResetModalitySave: () -> Unit,
 ) {
     val colors = McTheme.colors
     val imported = activity.imported
+    val known = imported.modality != ActivityModality.UNKNOWN
+    var expanded by remember(activity.id) { mutableStateOf(!known) }
     var selected by remember(activity.id, imported.modality, imported.modalitySource) {
         mutableStateOf(imported.modality)
     }
     var inclineText by remember(activity.id, imported.inclinePercent) {
         mutableStateOf(imported.inclinePercent?.toString()?.replace('.', ',').orEmpty())
     }
-    var justSaved by remember(activity.id) { mutableStateOf(false) }
+    val saving = modalitySave is ModalitySaveUiState.Saving
     val parsedIncline = inclineText.replace(',', '.').toDoubleOrNull()
-    val inclineInvalid = selected == com.meucoach.core.model.ActivityModality.TREADMILL &&
+    val inclineInvalid = selected == ActivityModality.TREADMILL &&
         inclineText.isNotBlank() &&
         (parsedIncline == null || parsedIncline !in 0.0..30.0)
     val saveEnabled = !inclineInvalid &&
         (
             selected != imported.modality ||
                 (
-                    selected == com.meucoach.core.model.ActivityModality.TREADMILL &&
+                    selected == ActivityModality.TREADMILL &&
                         parsedIncline?.takeIf { it in 0.0..30.0 } != imported.inclinePercent
                     )
             )
     McCard(modifier = Modifier.testTag("activity-modality-card")) {
-        Text(
-            text = "Onde foi este treino?",
-            style = MaterialTheme.typography.titleSmall,
-            color = colors.textPrimary,
-        )
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(
-            text = modalityProvenanceLabel(imported.modality, imported.modalitySource),
-            style = McTextStyles.caption,
-            color = colors.textTertiary,
-        )
-        Spacer(modifier = Modifier.height(10.dp))
-        ModalitySelector(
-            selected = selected,
-            onSelect = { modality ->
-                selected = modality
-                justSaved = false
-            },
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-        Text(
-            text = selected.consequenceLabel(),
-            style = McTextStyles.caption,
-            color = colors.textTertiary,
-        )
-        if (selected == com.meucoach.core.model.ActivityModality.TREADMILL) {
-            Spacer(modifier = Modifier.height(10.dp))
-            androidx.compose.material3.OutlinedTextField(
-                value = inclineText,
-                onValueChange = { value ->
-                    inclineText = value.filter { it.isDigit() || it == ',' || it == '.' }
-                    justSaved = false
-                },
-                label = { Text(text = "Inclinação média — opcional") },
-                suffix = { Text(text = "%") },
-                singleLine = true,
-                isError = inclineInvalid,
-                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
-                    keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal,
-                ),
-                supportingText = {
+        if (!expanded) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = if (inclineInvalid) {
-                            "Use um valor entre 0 e 30."
+                        text = modalitySummaryLabel(imported),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = colors.textPrimary,
+                        modifier = Modifier
+                            .testTag("activity-modality-summary")
+                            .semantics { heading() },
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = modalityProvenanceLabel(imported.modality, imported.modalitySource),
+                        style = McTextStyles.caption,
+                        color = colors.textTertiary,
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                McTextButton(
+                    text = "Corrigir",
+                    onClick = {
+                        onResetModalitySave()
+                        expanded = true
+                    },
+                    trailingArrow = false,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("activity-modality-edit"),
+                )
+            }
+        } else {
+            Text(
+                text = "Onde foi esta corrida?",
+                style = MaterialTheme.typography.titleSmall,
+                color = colors.textPrimary,
+                modifier = Modifier.semantics { heading() },
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = modalityProvenanceLabel(imported.modality, imported.modalitySource),
+                style = McTextStyles.caption,
+                color = colors.textTertiary,
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            ModalitySelector(
+                selected = selected,
+                onSelect = { modality ->
+                    if (modality != selected) {
+                        selected = modality
+                        onResetModalitySave()
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = selected.consequenceLabel(),
+                style = McTextStyles.caption,
+                color = colors.textTertiary,
+            )
+            if (selected == ActivityModality.TREADMILL) {
+                Spacer(modifier = Modifier.height(10.dp))
+                androidx.compose.material3.OutlinedTextField(
+                    value = inclineText,
+                    onValueChange = { value ->
+                        val filtered = value.filter { it.isDigit() || it == ',' || it == '.' }
+                        if (filtered != inclineText) {
+                            inclineText = filtered
+                            onResetModalitySave()
+                        }
+                    },
+                    label = { Text(text = "Inclinação média — opcional") },
+                    suffix = { Text(text = "%") },
+                    singleLine = true,
+                    isError = inclineInvalid,
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                        keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal,
+                    ),
+                    supportingText = {
+                        Text(
+                            text = if (inclineInvalid) {
+                                "Use um valor entre 0 e 30."
+                            } else {
+                                "Opcional: a inclinação média, se você souber."
+                            },
+                        )
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("activity-modality-incline"),
+                )
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+            McTextButton(
+                text = if (saving) "Salvando..." else "Salvar onde foi",
+                onClick = {
+                    onSave(
+                        selected,
+                        if (selected == ActivityModality.TREADMILL) {
+                            parsedIncline?.takeIf { it in 0.0..30.0 }
                         } else {
-                            "Opcional: a inclinação média, se você souber."
+                            null
                         },
                     )
                 },
+                trailingArrow = false,
+                enabled = saveEnabled && !saving,
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("activity-modality-incline"),
+                    .heightIn(min = 48.dp)
+                    .testTag("activity-modality-save"),
             )
-        }
-        Spacer(modifier = Modifier.height(10.dp))
-        McTextButton(
-            text = "Salvar onde foi",
-            onClick = {
-                onSave(
-                    selected,
-                    if (selected == com.meucoach.core.model.ActivityModality.TREADMILL) {
-                        parsedIncline?.takeIf { it in 0.0..30.0 }
-                    } else {
-                        null
-                    },
-                )
-                justSaved = true
-            },
-            trailingArrow = false,
-            enabled = saveEnabled,
-            modifier = Modifier
-                .heightIn(min = 48.dp)
-                .testTag("activity-modality-save"),
-        )
-        when {
-            justSaved -> {
-                Spacer(modifier = Modifier.height(4.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Check,
-                        contentDescription = null,
-                        tint = colors.success,
-                        modifier = Modifier.size(16.dp),
-                    )
+            when (modalitySave) {
+                ModalitySaveUiState.Saved -> {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier
+                            .testTag("activity-modality-saved")
+                            .semantics { liveRegion = LiveRegionMode.Polite },
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Check,
+                            contentDescription = null,
+                            tint = colors.success,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = "Salvo.",
+                            style = McTextStyles.caption,
+                            color = colors.success,
+                        )
+                    }
+                }
+
+                is ModalitySaveUiState.Error -> {
+                    Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "Salvo.",
+                        text = modalitySave.message,
                         style = McTextStyles.caption,
-                        color = colors.success,
+                        color = colors.danger,
+                        modifier = Modifier
+                            .testTag("activity-modality-error")
+                            .semantics { liveRegion = LiveRegionMode.Polite },
                     )
                 }
-            }
 
-            !saveEnabled && !inclineInvalid -> {
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "Nada mudou para salvar.",
-                    style = McTextStyles.caption,
-                    color = colors.textTertiary,
-                )
+                ModalitySaveUiState.Idle -> if (!saveEnabled && !inclineInvalid) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Nada mudou para salvar.",
+                        style = McTextStyles.caption,
+                        color = colors.textTertiary,
+                    )
+                }
+
+                ModalitySaveUiState.Saving -> Unit
             }
+            Spacer(modifier = Modifier.height(4.dp))
+            McTextButton(
+                text = "Fechar",
+                onClick = { expanded = false },
+                trailingArrow = false,
+                enabled = !saving,
+                contentColor = colors.textSecondary,
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("activity-modality-close"),
+            )
         }
     }
 }
@@ -817,7 +1222,10 @@ private fun SplitsCard(activity: StoredActivity) {
     val colors = McTheme.colors
     val laps = activity.imported.laps
     val largeText = LocalDensity.current.fontScale >= 1.5f
-    McCard {
+    val highlights = remember(laps) { splitHighlights(laps) }
+    val summary = remember(laps, highlights) { splitSummary(laps, highlights) }
+    val tabularBody = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum")
+    McCard(modifier = Modifier.testTag("activity-splits-card")) {
         if (largeText) {
             Column(
                 modifier = Modifier
@@ -835,15 +1243,22 @@ private fun SplitsCard(activity: StoredActivity) {
                         style = MaterialTheme.typography.titleSmall,
                         color = colors.textPrimary,
                     )
+                    SplitHighlightLabels(
+                        index = index,
+                        highlights = highlights,
+                        fastestColor = colors.success,
+                        slowestColor = colors.textSecondary,
+                    )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "Ritmo ${paceLabel(lapPace(lap))}\n" +
+                        text = "Ritmo ${paceLabelWithUnit(lapPace(lap))}\n" +
                             "Tempo ${formatDuration(lap.durationSec)}\n" +
                             "FC ${lap.averageHeartRate?.toString() ?: "—"}",
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = tabularBody,
                         color = colors.textSecondary,
                     )
                 }
+                SplitsSummary(summary)
             }
         } else {
             Row(modifier = Modifier.fillMaxWidth()) {
@@ -851,21 +1266,21 @@ private fun SplitsCard(activity: StoredActivity) {
                     text = "TRECHO",
                     style = McTextStyles.overline,
                     color = colors.textTertiary,
-                    modifier = Modifier.weight(1.4f),
+                    modifier = Modifier.weight(1.3f),
                 )
                 Text(
-                    text = "RITMO",
+                    text = "RITMO /km",
                     style = McTextStyles.overline,
                     color = colors.textTertiary,
                     textAlign = TextAlign.End,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1.15f),
                 )
                 Text(
                     text = "TEMPO",
                     style = McTextStyles.overline,
                     color = colors.textTertiary,
                     textAlign = TextAlign.End,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(0.95f),
                 )
                 Text(
                     text = "FC",
@@ -884,7 +1299,7 @@ private fun SplitsCard(activity: StoredActivity) {
                     Spacer(modifier = Modifier.height(12.dp))
                 }
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Column(modifier = Modifier.weight(1.4f)) {
+                    Column(modifier = Modifier.weight(1.3f)) {
                         Text(
                             text = "#${lap.index + 1}",
                             style = MaterialTheme.typography.titleSmall,
@@ -895,32 +1310,82 @@ private fun SplitsCard(activity: StoredActivity) {
                             style = McTextStyles.caption,
                             color = colors.textTertiary,
                         )
+                        SplitHighlightLabels(
+                            index = index,
+                            highlights = highlights,
+                            fastestColor = colors.success,
+                            slowestColor = colors.textSecondary,
+                        )
                     }
                     Text(
                         text = paceLabel(lapPace(lap)),
                         style = McTextStyles.metricSmall,
                         color = colors.textPrimary,
                         textAlign = TextAlign.End,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1.15f),
                     )
                     Text(
                         text = formatDuration(lap.durationSec),
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = tabularBody,
                         color = colors.textSecondary,
                         textAlign = TextAlign.End,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(0.95f),
                     )
                     Text(
                         text = lap.averageHeartRate?.toString() ?: "—",
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = tabularBody,
                         color = colors.textSecondary,
                         textAlign = TextAlign.End,
                         modifier = Modifier.weight(0.8f),
                     )
                 }
             }
+            SplitsSummary(summary)
         }
     }
+}
+
+@Composable
+private fun SplitHighlightLabels(index: Int, highlights: SplitHighlights?, fastestColor: Color, slowestColor: Color) {
+    if (highlights?.fastestIndex == index) {
+        Spacer(modifier = Modifier.height(2.dp))
+        SplitHighlightLabel(
+            text = "Mais rápido",
+            color = fastestColor,
+            tag = "activity-split-fastest-$index",
+        )
+    }
+    if (highlights?.slowestIndex == index) {
+        Spacer(modifier = Modifier.height(2.dp))
+        SplitHighlightLabel(
+            text = "Mais lento",
+            color = slowestColor,
+            tag = "activity-split-slowest-$index",
+        )
+    }
+}
+
+@Composable
+private fun SplitHighlightLabel(text: String, color: Color, tag: String) {
+    McStatusLabel(
+        text = text,
+        color = color,
+        modifier = Modifier
+            .testTag(tag)
+            .semantics(mergeDescendants = true) {},
+    )
+}
+
+@Composable
+private fun SplitsSummary(summary: String?) {
+    if (summary == null) return
+    Spacer(modifier = Modifier.height(12.dp))
+    Text(
+        text = summary,
+        style = McTextStyles.caption.copy(fontFeatureSettings = "tnum"),
+        color = McTheme.colors.textSecondary,
+        modifier = Modifier.testTag("activity-splits-summary"),
+    )
 }
 
 @Composable
@@ -931,6 +1396,7 @@ private fun CalibrationCandidateCard(candidate: CalibrationCandidate, onCalibrat
             text = "Esta corrida pode calibrar seu limite",
             style = MaterialTheme.typography.titleMedium,
             color = colors.textPrimary,
+            modifier = Modifier.semantics { heading() },
         )
         Spacer(modifier = Modifier.height(6.dp))
         Text(
@@ -940,6 +1406,15 @@ private fun CalibrationCandidateCard(candidate: CalibrationCandidate, onCalibrat
             style = MaterialTheme.typography.bodyMedium,
             color = colors.textSecondary,
         )
+        structuredPrefillWarning(candidate.linkedSession)?.let { warning ->
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = warning,
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.warning,
+                modifier = Modifier.testTag("activity-calibration-structured"),
+            )
+        }
         Spacer(modifier = Modifier.height(12.dp))
         McSecondaryButton(
             text = "Usar esta corrida para calibrar",
@@ -953,9 +1428,13 @@ private fun CalibrationCandidateCard(candidate: CalibrationCandidate, onCalibrat
 
 @Composable
 private fun StoryCard(
-    state: ActivityDetailUiState,
-    hasGps: Boolean,
+    hasStoryPlan: Boolean,
+    route: RouteData?,
+    distanceM: Double?,
+    recipe: StoryRecipe,
+    storyExport: StoryExportUiState,
     onOpenStudio: () -> Unit,
+    onGenerate: () -> Unit,
     onCancelStory: () -> Unit,
     onRetryStory: () -> Unit,
     onShareStory: (Uri) -> Unit,
@@ -963,47 +1442,91 @@ private fun StoryCard(
     onSharePoster: (Uri) -> Unit,
 ) {
     val colors = McTheme.colors
-    McCard {
+    McCard(modifier = Modifier.testTag("activity-story-card")) {
         Text(
-            text = if (hasGps) "Story do treino" else "Arte do treino",
+            text = if (hasStoryPlan) "Story da corrida" else "Arte da corrida",
             style = MaterialTheme.typography.titleMedium,
             color = colors.textPrimary,
+            modifier = Modifier.semantics { heading() },
         )
         Spacer(modifier = Modifier.height(4.dp))
-        Text(
-            text = if (hasGps) {
-                "Vídeo 9:16 com a rota colorida pela FC, um card por km e um encerramento com distância, " +
-                    "ritmo médio e tempo total. O mapa é baixado de uma fonte pública de mapas; " +
-                    "nenhuma coordenada exata é enviada."
-            } else {
-                "Card transparente (PNG) ou com sua foto (JPG) com distância, ritmo e tempo. " +
-                    "Sem rota GPS, a arte usa o ícone de corrida no lugar do traçado."
-            },
-            style = McTextStyles.caption,
-            color = colors.textSecondary,
-        )
-        Spacer(modifier = Modifier.height(10.dp))
-        Text(
-            text = state.storyStudio.recipe.summaryLine(),
-            style = McTextStyles.caption,
-            color = colors.textPrimary,
-        )
-        Spacer(modifier = Modifier.height(14.dp))
-        when (val story = state.storyExport) {
-            StoryExportUiState.Idle -> McPrimaryButton(
-                text = if (hasGps) "Story Studio" else "Arte Studio",
+        if (!hasStoryPlan) {
+            Text(
+                text = "Este arquivo não trouxe rota GPS. A Arte usa distância, ritmo e tempo (ou sua foto).",
+                style = McTextStyles.caption,
+                color = colors.textSecondary,
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            McPrimaryButton(
+                text = "Abrir Arte",
                 onClick = onOpenStudio,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("story-studio-open"),
                 minHeight = 48.dp,
             )
+            return@McCard
+        }
+        Text(
+            text = "Vídeo 9:16 com rota, km e encerramento. O mapa usa OpenFreeMap/OpenStreetMap " +
+                "(região aproximada da rota).",
+            style = McTextStyles.caption,
+            color = colors.textSecondary,
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        if (storyExport is StoryExportUiState.Idle) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                StoryMiniPreview(route = route, distanceM = distanceM, recipe = recipe)
+                Text(
+                    text = recipe.summaryLine(),
+                    style = McTextStyles.caption,
+                    color = colors.textPrimary,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            Spacer(modifier = Modifier.height(14.dp))
+        } else {
+            Text(
+                text = recipe.summaryLine(),
+                style = McTextStyles.caption,
+                color = colors.textPrimary,
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+        }
+        when (val story = storyExport) {
+            StoryExportUiState.Idle -> {
+                McPrimaryButton(
+                    text = "Gerar e compartilhar",
+                    onClick = onGenerate,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("story-generate-share"),
+                    minHeight = 48.dp,
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                McTextButton(
+                    text = "Personalizar",
+                    onClick = onOpenStudio,
+                    trailingArrow = false,
+                    contentColor = colors.textSecondary,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("story-studio-open"),
+                )
+            }
 
             StoryExportUiState.PreparingMap -> {
                 Text(
-                    text = "Baixando o mapa do OpenStreetMap…",
+                    text = "Baixando o mapa público…",
                     style = MaterialTheme.typography.titleSmall,
                     color = colors.textPrimary,
+                    modifier = Modifier
+                        .testTag("story-progress-status")
+                        .semantics { liveRegion = LiveRegionMode.Polite },
                 )
                 Spacer(modifier = Modifier.height(10.dp))
                 McSecondaryButton(
@@ -1016,6 +1539,7 @@ private fun StoryCard(
             }
 
             is StoryExportUiState.Generating -> {
+                val progress = story.progress.coerceIn(0f, 1f)
                 Text(
                     text = if (story.progress <= 0f) {
                         "Preparando o vídeo…"
@@ -1024,6 +1548,12 @@ private fun StoryCard(
                     },
                     style = MaterialTheme.typography.titleSmall,
                     color = colors.textPrimary,
+                    modifier = Modifier
+                        .testTag("story-progress-status")
+                        .semantics {
+                            liveRegion = LiveRegionMode.Polite
+                            progressBarRangeInfo = ProgressBarRangeInfo(progress, 0f..1f)
+                        },
                 )
                 if (story.etaSec != null) {
                     Spacer(modifier = Modifier.height(4.dp))
@@ -1108,7 +1638,7 @@ private fun StoryCard(
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (cover != null) {
                         McTextButton(
-                            text = "Capa 9:16",
+                            text = "Compartilhar capa 9:16",
                             onClick = { onShareCover(cover) },
                             modifier = Modifier
                                 .weight(1f)
@@ -1145,45 +1675,123 @@ private fun StoryCard(
 }
 
 @Composable
-private fun CoachReadingCard(verdict: StoryVerdict) {
+private fun StoryMiniPreview(route: RouteData?, distanceM: Double?, recipe: StoryRecipe) {
     val colors = McTheme.colors
-    McCard(variant = McCardVariant.INSET) {
-        Text(
-            text = "LEITURA DO COACH",
-            style = McTextStyles.overline,
-            color = colors.textTertiary,
-        )
-        Spacer(modifier = Modifier.height(6.dp))
-        Text(
-            text = verdict.headline,
-            style = MaterialTheme.typography.titleMedium,
-            color = colors.accentText,
-        )
-        verdict.proof?.let { proof ->
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = proof,
-                style = McTextStyles.caption,
-                color = colors.textSecondary,
-            )
+    val density = LocalDensity.current
+    val shape = RoundedCornerShape(12.dp)
+    val background = when (recipe.mapStyle) {
+        StoryMapStyle.MEUCOACH_LIGHT -> colors.surfaceElevated
+        else -> colors.surfaceInset
+    }
+    CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = 1f)) {
+        Box(
+            modifier = Modifier
+                .width(64.dp)
+                .height(112.dp)
+                .clip(shape)
+                .background(background)
+                .border(1.dp, colors.borderSubtle, shape)
+                .testTag("story-card-preview")
+                .semantics(mergeDescendants = true) { contentDescription = "Prévia do story da corrida" },
+        ) {
+            Canvas(modifier = Modifier.fillMaxSize().padding(8.dp)) {
+                val points = route?.points.orEmpty()
+                if (points.size >= 2) {
+                    val path = Path()
+                    points.forEachIndexed { index, point ->
+                        val px = point.x * size.width
+                        val py = point.y * size.height
+                        if (index == 0) path.moveTo(px, py) else path.lineTo(px, py)
+                    }
+                    drawPath(
+                        path = path,
+                        color = colors.accent,
+                        style = Stroke(
+                            width = 2.dp.toPx(),
+                            cap = StrokeCap.Round,
+                            join = StrokeJoin.Round,
+                        ),
+                    )
+                    val last = points.last()
+                    drawCircle(
+                        color = colors.coral,
+                        radius = 2.5.dp.toPx(),
+                        center = Offset(last.x * size.width, last.y * size.height),
+                    )
+                }
+            }
+            distanceM?.let { meters ->
+                Text(
+                    text = "${formatDistanceMeters(meters)} km",
+                    style = McTextStyles.caption,
+                    color = colors.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(6.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(colors.surface.copy(alpha = 0.82f))
+                        .padding(horizontal = 5.dp, vertical = 2.dp)
+                        .testTag("story-card-preview-distance"),
+                )
+            }
         }
-        Spacer(modifier = Modifier.height(8.dp))
+    }
+}
+
+@Composable
+private fun MissingSectionCard(
+    title: String,
+    body: String,
+    testTag: String,
+    actionLabel: String? = null,
+    actionTag: String? = null,
+    onAction: (() -> Unit)? = null,
+) {
+    val colors = McTheme.colors
+    McCard(
+        variant = McCardVariant.INSET,
+        modifier = Modifier.testTag(testTag),
+    ) {
         Text(
-            text = verdict.coachLine,
-            style = MaterialTheme.typography.bodyMedium,
+            text = title,
+            style = MaterialTheme.typography.titleSmall,
+            color = colors.textPrimary,
+            modifier = Modifier.semantics { heading() },
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = body,
+            style = McTextStyles.caption,
             color = colors.textSecondary,
         )
+        if (actionLabel != null && onAction != null) {
+            Spacer(modifier = Modifier.height(10.dp))
+            McSecondaryButton(
+                text = actionLabel,
+                onClick = onAction,
+                minHeight = 48.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(if (actionTag != null) Modifier.testTag(actionTag) else Modifier),
+            )
+        }
     }
 }
 
 @Composable
 private fun SampleWarningCard(warning: String) {
     val colors = McTheme.colors
-    McCard(variant = McCardVariant.INSET) {
+    McCard(
+        variant = McCardVariant.INSET,
+        modifier = Modifier.testTag("activity-sample-warning"),
+    ) {
         Text(
             text = "Gráficos indisponíveis",
             style = MaterialTheme.typography.titleSmall,
             color = colors.warning,
+            modifier = Modifier.semantics { heading() },
         )
         Spacer(modifier = Modifier.height(4.dp))
         Text(

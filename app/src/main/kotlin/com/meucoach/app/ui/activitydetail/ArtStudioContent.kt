@@ -1,7 +1,8 @@
 package com.meucoach.app.ui.activitydetail
 
+import android.content.Context
 import android.graphics.Bitmap
-import android.net.Uri
+import android.graphics.Typeface
 import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -22,27 +23,15 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.ArrowDownward
-import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.Remove
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -52,46 +41,56 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.meucoach.app.story.ArtContrast
 import com.meucoach.app.story.InstagramStoryShare
 import com.meucoach.app.story.PhotoStoryFrameRenderer
 import com.meucoach.app.story.StoryArtRenderer
-import com.meucoach.app.story.StoryBranding
 import com.meucoach.app.story.family
 import com.meucoach.app.story.typeface
 import com.meucoach.core.designsystem.component.McCard
 import com.meucoach.core.designsystem.component.McCardVariant
-import com.meucoach.core.designsystem.component.McPrimaryButton
 import com.meucoach.core.designsystem.component.McSecondaryButton
 import com.meucoach.core.designsystem.component.McTextButton
+import com.meucoach.core.designsystem.theme.McPillShape
+import com.meucoach.core.designsystem.theme.McShapes
 import com.meucoach.core.designsystem.theme.McTextStyles
 import com.meucoach.core.designsystem.theme.McTheme
 import com.meucoach.core.domain.story.ArtBackgroundMode
@@ -99,42 +98,46 @@ import com.meucoach.core.domain.story.ArtBlock
 import com.meucoach.core.domain.story.ArtColor
 import com.meucoach.core.domain.story.ArtFont
 import com.meucoach.core.domain.story.ArtFormat
-import com.meucoach.core.domain.story.ArtLayout
-import com.meucoach.core.domain.story.ArtPhotoCrop
 import com.meucoach.core.domain.story.ArtPhotoRef
 import com.meucoach.core.domain.story.ArtRecipe
 import com.meucoach.core.domain.story.ArtScrimMode
 import com.meucoach.core.domain.story.ArtTemplate
 import com.meucoach.core.domain.story.PhotoStoryTimeline
 import com.meucoach.core.domain.story.StoryElapsedCalculator
-import com.meucoach.core.domain.story.StoryExtra
 import com.meucoach.core.domain.story.StoryPlan
-import com.meucoach.core.domain.story.StoryRouteStroke
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.withContext
 import java.util.Locale
 
 /** Preview bitmap size of the art tab: half of the 1080 export width. */
-private const val ART_PREVIEW_WIDTH = 540
+internal const val ART_PREVIEW_WIDTH = 540
+private const val PHOTO_THUMBNAIL_WIDTH = 540
 
-/** Preview bitmap size of the foto viva tab: half of the 1080 export width. */
-private const val FILM_PREVIEW_WIDTH = 540
-private const val FILM_PREVIEW_HEIGHT = 960
-
-/** Preview clock: 10 frames per second ticked every 100 ms of wall time. */
-private const val FILM_PREVIEW_FPS = 10f
-private const val FILM_PREVIEW_TICK_MS = 100L
+/**
+ * Preview bitmap and clock of the foto viva tab: 360×640 at 8 fps. The export
+ * stays 1080×1920 at 30 fps; the preview is a small live thumbnail, so the
+ * lower resolution and frame rate cut CPU and allocations by ~4× without
+ * changing the on-screen art (the same renderer and prepared layout).
+ */
+private const val FILM_PREVIEW_WIDTH = 360
+private const val FILM_PREVIEW_HEIGHT = 640
+private const val FILM_PREVIEW_FPS = 8f
+private const val FILM_PREVIEW_TICK_MS = 125L
 
 /** Preview box of the foto viva tab: 9:16 at a fixed height inside the scroll. */
 private val FILM_PREVIEW_HEIGHT_DP = 240.dp
 
 /** Confirmation of a gallery save, inline and in the snackbar. */
-private const val ART_SAVED_JPG = "JPG salvo em Pictures/MeuCoach."
-private const val ART_SAVED_PNG = "PNG salvo em Pictures/MeuCoach."
+internal const val ART_SAVED_JPG = "JPG salvo em Pictures/MeuCoach."
+internal const val ART_SAVED_PNG = "PNG salvo em Pictures/MeuCoach."
 
 /** Stale-export copy, inline and in the snackbar. */
-private const val ART_STALE_COPY = "Receita alterada — gere de novo."
+internal const val ART_STALE_COPY = "Receita alterada — gere de novo."
 
 /** Confirmation of a foto viva gallery save, inline and in the snackbar. */
 private const val FILM_SAVED_COPY = "Vídeo salvo em Movies/MeuCoach."
@@ -145,10 +148,154 @@ private const val FILM_STALE_COPY = "Receita alterada — grave de novo."
 /** Debounce of the art preview render: one render in flight, at most 540 px. */
 private const val ART_PREVIEW_DEBOUNCE_MS = 120L
 
-private const val TAG = "FilmPreview"
+/** Whole-photo source decoded once for the crop editor; zoom crops it visually. */
+internal const val CROP_SOURCE_MAX_WIDTH = 1080
 
-/** Minimum contrast of a swatch border against the Studio surface. */
-private const val SWATCH_BORDER_CONTRAST = 3.0
+internal const val ART_PREVIEW_TAG = "ArtPreview"
+private const val FILM_PREVIEW_TAG = "FilmPreview"
+
+/** How close to the scroll viewport a gated preview starts loading (PER-08). */
+private val VIEWPORT_PREFETCH_MARGIN = 120.dp
+
+private data class PhotoCacheKey(val photo: ArtPhotoRef, val format: ArtFormat, val targetWidth: Int)
+
+/**
+ * Small shared decode cache for the Studio previews (PER-05/PER-08): the fixed
+ * art preview, the photo thumbnail and the foto viva share one bitmap per
+ * `(photoRef, format, targetWidth)` and concurrent requests for the same key
+ * await the same decode. Ownership stays here; callers never recycle the
+ * returned bitmap because the thumbnail may still be drawn by Compose.
+ * Evicted entries drop their reference for the GC instead of recycling (ADR
+ * 0061 §7), and the cache keeps at most two distinct crops (one photo).
+ */
+internal class ArtPhotoPreviewCache(private val loader: suspend (ArtPhotoRef, ArtFormat, Int) -> Bitmap?) {
+    private sealed interface Lookup {
+        data class Hit(val bitmap: Bitmap) : Lookup
+
+        data class Pending(val deferred: CompletableDeferred<Bitmap?>, val owner: Boolean, val generation: Int) :
+            Lookup
+    }
+
+    private val lock = Any()
+    private val hits = LinkedHashMap<PhotoCacheKey, Bitmap>()
+    private val pending = HashMap<PhotoCacheKey, CompletableDeferred<Bitmap?>>()
+    private var generation = 0
+
+    fun clear() {
+        synchronized(lock) {
+            generation++
+            hits.clear()
+            pending.values.forEach { it.complete(null) }
+            pending.clear()
+        }
+    }
+
+    suspend fun load(photo: ArtPhotoRef, format: ArtFormat, targetWidth: Int): Bitmap? {
+        val key = PhotoCacheKey(photo, format, targetWidth)
+        val lookup = synchronized(lock) {
+            val hit = hits.remove(key)
+            if (hit != null) {
+                hits[key] = hit
+                Lookup.Hit(hit)
+            } else {
+                val existing = pending[key]
+                if (existing != null) {
+                    Lookup.Pending(existing, owner = false, generation = generation)
+                } else {
+                    val created = CompletableDeferred<Bitmap?>()
+                    pending[key] = created
+                    Lookup.Pending(created, owner = true, generation = generation)
+                }
+            }
+        }
+        when (lookup) {
+            is Lookup.Hit -> return lookup.bitmap
+
+            is Lookup.Pending -> {
+                if (!lookup.owner) return lookup.deferred.await()
+                return loadOwned(key, lookup.deferred, lookup.generation)
+            }
+        }
+    }
+
+    private suspend fun loadOwned(
+        key: PhotoCacheKey,
+        deferred: CompletableDeferred<Bitmap?>,
+        startGeneration: Int,
+    ): Bitmap? = try {
+        val bitmap = loader(key.photo, key.format, key.targetWidth)
+        synchronized(lock) {
+            if (pending[key] === deferred) pending.remove(key)
+            if (bitmap != null && startGeneration == generation) {
+                hits[key] = bitmap
+                while (hits.size > MAX_ENTRIES) {
+                    val oldest = hits.keys.first()
+                    hits.remove(oldest)
+                }
+            }
+        }
+        deferred.complete(bitmap)
+        bitmap
+    } catch (error: CancellationException) {
+        synchronized(lock) { if (pending[key] === deferred) pending.remove(key) }
+        deferred.complete(null)
+        throw error
+    } catch (error: Exception) {
+        synchronized(lock) { if (pending[key] === deferred) pending.remove(key) }
+        deferred.completeExceptionally(error)
+        throw error
+    }
+
+    private companion object {
+        const val MAX_ENTRIES = 2
+    }
+}
+
+@Composable
+private fun rememberArtPhotoPreviewCache(
+    onLoadPhoto: suspend (ArtPhotoRef, ArtFormat, Int) -> Bitmap?,
+): ArtPhotoPreviewCache {
+    val loader = rememberUpdatedState(onLoadPhoto)
+    val cache = remember {
+        ArtPhotoPreviewCache { photo, format, width -> loader.value(photo, format, width) }
+    }
+    DisposableEffect(cache) {
+        onDispose { cache.clear() }
+    }
+    return cache
+}
+
+/**
+ * Visibility gate for heavy previews inside the Art tab's scrolling Column.
+ * The lightweight cards stay composed for stable layout and tests; only the
+ * decode/render producers behind this gate wait until the item is near the
+ * scroll viewport (PER-08). The full Column → LazyColumn conversion was left
+ * pending because it would rewrite dozens of scroll semantics and goldens
+ * while every control below the fold is cheap text/chips.
+ */
+@Composable
+private fun rememberNearViewport(viewport: State<Rect?>): Pair<Modifier, Boolean> {
+    val density = LocalDensity.current
+    val marginPx = with(density) { VIEWPORT_PREFETCH_MARGIN.toPx() }
+    val bounds = remember { mutableStateOf<Rect?>(null) }
+    val visible by remember(viewport, marginPx) {
+        derivedStateOf {
+            val area = viewport.value ?: return@derivedStateOf false
+            val item = bounds.value ?: return@derivedStateOf false
+            item.bottom >= area.top - marginPx && item.top <= area.bottom + marginPx
+        }
+    }
+    val modifier = Modifier.onGloballyPositioned { coordinates ->
+        val position = coordinates.positionInRoot()
+        bounds.value = Rect(
+            left = position.x,
+            top = position.y,
+            right = position.x + coordinates.size.width,
+            bottom = position.y + coordinates.size.height,
+        )
+    }
+    return modifier to visible
+}
 
 /**
  * Art tab of the Story Studio (ADR 0058 §2.8, ADR 0060, photo studio ADR 0061):
@@ -163,6 +310,7 @@ internal fun ArtStudioContent(
     modifier: Modifier = Modifier,
     scrollState: ScrollState = rememberScrollState(),
     avatar: Bitmap? = null,
+    logoLoader: StoryLogoLoader,
 ) {
     if (state.artCropEditing) {
         ArtCropEditor(
@@ -173,9 +321,10 @@ internal fun ArtStudioContent(
         return
     }
 
-    val colors = McTheme.colors
     val context = LocalContext.current
     val instagramAvailable = remember(context) { InstagramStoryShare.isAvailable(context) }
+    val photoCache = rememberArtPhotoPreviewCache(actions.onLoadPhoto)
+    val viewportBounds = remember { mutableStateOf<Rect?>(null) }
     val artPlan = state.artPlan
     val hasArtPlan = artPlan != null
     val hasRoute = (artPlan?.route?.points?.size ?: 0) >= 2
@@ -241,181 +390,52 @@ internal fun ArtStudioContent(
                 state = state,
                 darkPreview = darkPreview,
                 artHeight = artHeight,
-                onLoadPhoto = actions.onLoadPhoto,
+                logoLoader = logoLoader,
+                photoCache = photoCache,
             )
             Spacer(modifier = Modifier.height(12.dp))
-            Box(modifier = Modifier.weight(1f)) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .onGloballyPositioned { coordinates ->
+                        val position = coordinates.positionInRoot()
+                        viewportBounds.value = Rect(
+                            left = position.x,
+                            top = position.y,
+                            right = position.x + coordinates.size.width,
+                            bottom = position.y + coordinates.size.height,
+                        )
+                    },
+            ) {
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
                         .verticalScroll(scrollState),
                 ) {
-                    Text(
-                        text = state.artRecipe.summaryLine(),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.textSecondary,
-                        modifier = Modifier.testTag("art-summary"),
+                    ArtSummaryHeader(state = state)
+                    ArtBackgroundSection(
+                        state = state,
+                        actions = actions,
+                        controlsEnabled = controlsEnabled,
+                        isPhoto = isPhoto,
+                        scrimOn = scrimOn,
+                        darkPreview = darkPreview,
+                        onDarkPreviewChange = { darkPreview = it },
+                        warning = warning,
+                        photoCache = photoCache,
+                        viewport = viewportBounds,
+                        onPick = {
+                            pickerLauncher.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                            )
+                        },
                     )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = "Pôster automático: opaco, nasce com o vídeo. " +
-                            "Arte: transparente (PNG) ou com sua foto (JPG).",
-                        style = McTextStyles.caption,
-                        color = colors.textSecondary,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("art-poster-vs-art"),
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    // Fundo: toggle Transparente | Foto + checker or photo card.
-                    SectionLabel("FUNDO")
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.selectableGroup(),
-                    ) {
-                        StudioPill(
-                            text = "Transparente",
-                            selected = !isPhoto,
-                            enabled = controlsEnabled,
-                            onClick = { actions.onBackground(ArtBackgroundMode.TRANSPARENT) },
-                            modifier = Modifier.testTag("art-background-transparent"),
-                        )
-                        StudioPill(
-                            text = "Foto",
-                            selected = isPhoto,
-                            enabled = controlsEnabled,
-                            onClick = { actions.onBackground(ArtBackgroundMode.PHOTO) },
-                            modifier = Modifier.testTag("art-background-photo"),
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(8.dp))
-                    if (isPhoto) {
-                        Text(
-                            text = "Foto de fundo",
-                            style = McTextStyles.caption,
-                            color = colors.textTertiary,
-                            modifier = Modifier.testTag("art-photo-label"),
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        ArtPhotoCard(
-                            state = state,
-                            actions = actions,
-                            enabled = controlsEnabled,
-                            onPick = {
-                                pickerLauncher.launch(
-                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                                )
-                            },
-                        )
-                        Spacer(modifier = Modifier.height(16.dp))
-                        SectionLabel("MÉTRICAS SOBRE A FOTO")
-                        Spacer(modifier = Modifier.height(8.dp))
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.selectableGroup(),
-                        ) {
-                            StudioPill(
-                                text = "Com scrim",
-                                selected = scrimOn,
-                                enabled = controlsEnabled,
-                                onClick = { actions.onScrim(ArtScrimMode.ON) },
-                                modifier = Modifier.testTag("art-scrim-on"),
-                            )
-                            StudioPill(
-                                text = "Sem scrim",
-                                selected = !scrimOn,
-                                enabled = controlsEnabled,
-                                onClick = { actions.onScrim(ArtScrimMode.OFF) },
-                                modifier = Modifier.testTag("art-scrim-off"),
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = "Sem scrim deixa o texto direto na foto; confira o contraste.",
-                            style = McTextStyles.caption,
-                            color = colors.textTertiary,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("art-scrim-caption"),
-                        )
-                    } else {
-                        Text(
-                            text = "Fundo transparente",
-                            style = McTextStyles.caption,
-                            color = colors.textTertiary,
-                            modifier = Modifier.testTag("art-transparent-label"),
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            StudioPill(
-                                text = "Fundo escuro",
-                                selected = darkPreview,
-                                onClick = { darkPreview = true },
-                                modifier = Modifier.testTag("art-checker-dark"),
-                            )
-                            StudioPill(
-                                text = "Fundo claro",
-                                selected = !darkPreview,
-                                onClick = { darkPreview = false },
-                                modifier = Modifier.testTag("art-checker-light"),
-                            )
-                        }
-                    }
-                    if (state.artMissingPhotoWarning) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = ActivityDetailViewModel.PHOTO_MISSING_WARNING,
-                            style = McTextStyles.caption,
-                            color = colors.warning,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("art-photo-missing"),
-                        )
-                        McTextButton(
-                            text = "Entendi",
-                            onClick = { actions.onDismissMissingPhoto() },
-                            modifier = Modifier.testTag("art-photo-missing-dismiss"),
-                        )
-                    }
-                    warning?.let { message ->
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = message,
-                            style = McTextStyles.caption,
-                            color = colors.warning,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("art-contrast-warning"),
-                        )
-                    }
                     Spacer(modifier = Modifier.height(16.dp))
-                    McCard(variant = McCardVariant.DEFAULT) {
-                        StudioCardHeader(
-                            overline = "FORMATO",
-                            title = "Formato do card",
-                            subtitle = "4:5 é o padrão do feed; 1:1 é compacto; 9:16 é para story.",
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            ArtFormat.entries.forEach { format ->
-                                StudioPill(
-                                    text = formatLabel(format),
-                                    selected = state.artRecipe.format == format,
-                                    enabled = controlsEnabled,
-                                    onClick = { actions.onFormat(format) },
-                                    modifier = Modifier.testTag("art-format-${format.name.lowercase(Locale.ROOT)}"),
-                                )
-                            }
-                        }
-                    }
+                    ArtFormatCard(
+                        state = state,
+                        actions = actions,
+                        controlsEnabled = controlsEnabled,
+                    )
                     Spacer(modifier = Modifier.height(16.dp))
                     ArtPositionCard(
                         state = state,
@@ -429,148 +449,24 @@ internal fun ArtStudioContent(
                         enabled = controlsEnabled,
                     )
                     Spacer(modifier = Modifier.height(16.dp))
-                    McCard(variant = McCardVariant.DEFAULT) {
-                        StudioCardHeader(
-                            overline = "EXTRAS (${state.artRecipe.extras.size}/${ArtRecipe.MAX_EXTRAS})",
-                            title = "Destaques da arte",
-                            subtitle = "Até 2 métricas extras além de distância, ritmo e tempo.",
-                            trailing = {
-                                ExtrasCounter(
-                                    selected = state.artRecipe.extras.size,
-                                    max = ArtRecipe.MAX_EXTRAS,
-                                )
-                            },
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            artOptions.chunked(2).forEach { row ->
-                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    row.forEach { option ->
-                                        val selected = option.extra in state.artRecipe.extras
-                                        val blocked = !selected && state.artRecipe.extras.size >= ArtRecipe.MAX_EXTRAS
-                                        ExtraTile(
-                                            option = option,
-                                            selected = selected,
-                                            enabled = (option.isAvailable && !blocked && controlsEnabled) || selected,
-                                            onClick = { actions.onToggleExtra(option.extra) },
-                                            modifier = Modifier.weight(1f),
-                                            tagPrefix = "art-extra",
-                                            selectionHint = "Na arte",
-                                            limitReached = blocked,
-                                        )
-                                    }
-                                    if (row.size == 1) {
-                                        Spacer(modifier = Modifier.weight(1f))
-                                    }
-                                }
-                            }
-                        }
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Text(
-                            text = "Sem dado, a métrica fica de fora — nunca vira zero.",
-                            style = McTextStyles.caption,
-                            color = colors.textTertiary,
-                        )
-                    }
+                    ArtExtrasCard(
+                        state = state,
+                        actions = actions,
+                        controlsEnabled = controlsEnabled,
+                        artOptions = artOptions,
+                    )
                     Spacer(modifier = Modifier.height(16.dp))
-                    McCard(
-                        modifier = Modifier.testTag("art-colors"),
-                        variant = McCardVariant.DEFAULT,
-                    ) {
-                        StudioCardHeader(
-                            overline = "CORES",
-                            title = "Texto e traçado",
-                            subtitle = "Escolhidos de forma independente; a arte é transparente.",
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                        SwatchRow(
-                            title = "Cor do texto",
-                            selected = state.artRecipe.textColor,
-                            onSelected = actions.onTextColor,
-                            tagPrefix = "art-text-color",
-                            enabled = controlsEnabled,
-                        )
-                        Spacer(modifier = Modifier.height(16.dp))
-                        SwatchRow(
-                            title = "Cor do traçado",
-                            selected = state.artRecipe.routeColor,
-                            onSelected = actions.onRouteColor,
-                            tagPrefix = "art-route-color",
-                            enabled = controlsEnabled,
-                        )
-                        Spacer(modifier = Modifier.height(16.dp))
-                        SectionLabel("ESTILO DO TRAÇADO")
-                        Spacer(modifier = Modifier.height(8.dp))
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            StoryRouteStroke.entries.forEach { stroke ->
-                                StudioPill(
-                                    text = routeStrokeLabel(stroke),
-                                    selected = state.artRecipe.routeStroke == stroke,
-                                    enabled = controlsEnabled,
-                                    onClick = { actions.onRouteStroke(stroke) },
-                                    modifier = Modifier.testTag(
-                                        "art-route-stroke-${stroke.name.lowercase(Locale.ROOT)}",
-                                    ),
-                                )
-                            }
-                        }
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = routeStrokeHint(state.artRecipe.routeStroke),
-                            style = McTextStyles.caption,
-                            color = colors.textTertiary,
-                        )
-                    }
+                    ArtColorsCard(
+                        state = state,
+                        actions = actions,
+                        controlsEnabled = controlsEnabled,
+                    )
                     Spacer(modifier = Modifier.height(16.dp))
-                    McCard(variant = McCardVariant.DEFAULT) {
-                        StudioCardHeader(
-                            overline = "FONTE",
-                            title = "Família da arte",
-                            subtitle = "Os nomes seguem em Inter; a prévia usa a selecionada.",
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            ArtFont.entries.forEach { font ->
-                                StudioPill(
-                                    text = fontLabel(font),
-                                    selected = state.artRecipe.font == font,
-                                    enabled = controlsEnabled,
-                                    onClick = { actions.onFont(font) },
-                                    modifier = Modifier.testTag("art-font-${font.name.lowercase(Locale.ROOT)}"),
-                                )
-                            }
-                        }
-                        Spacer(modifier = Modifier.height(16.dp))
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = colors.surfaceInset,
-                            border = BorderStroke(1.dp, colors.borderSubtle),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("art-font-preview"),
-                        ) {
-                            Column(modifier = Modifier.padding(16.dp)) {
-                                Text(
-                                    text = fontLabel(state.artRecipe.font),
-                                    style = McTextStyles.caption,
-                                    color = colors.textTertiary,
-                                )
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Text(
-                                    text = "5,12 km · 30:00 · çãá",
-                                    fontFamily = state.artRecipe.font.family,
-                                    fontSize = MaterialTheme.typography.headlineSmall.fontSize,
-                                    color = colors.textPrimary,
-                                )
-                            }
-                        }
-                    }
+                    ArtFontCard(
+                        state = state,
+                        actions = actions,
+                        controlsEnabled = controlsEnabled,
+                    )
                     Spacer(modifier = Modifier.height(16.dp))
                     StudioSaveDefaultCard(
                         save = state.artSaveAsDefault,
@@ -581,188 +477,38 @@ internal fun ArtStudioContent(
                         caption = "Salva o estilo ao compartilhar ou salvar. A foto fica salva na atividade.",
                     )
                     Spacer(modifier = Modifier.height(16.dp))
-                    LaunchedEffect(export) {
-                        val done = export as? ArtExportUiState.Done
-                        if (done != null && done.forShare) {
-                            if (done.target == ArtShareTarget.INSTAGRAM) {
-                                actions.onShareInstagram(done.shareUri, done.uri)
-                            } else {
-                                actions.onShare(done.uri)
-                            }
-                            // P0-2: the event belongs to the view model; consuming it keeps
-                            // rotation, tab switches and reopen from replaying the same sheet.
-                            actions.onShareConsumed()
-                        }
-                    }
-                    LaunchedEffect(film) {
-                        val done = film as? PhotoFilmExportUiState.Done
-                        if (done != null && done.forShare) {
-                            actions.onShareFilm(done.uri)
-                            actions.onFilmShareConsumed()
-                        }
-                    }
-                    if (instagramAvailable && !isPhoto && hasArtPlan) {
-                        McSecondaryButton(
-                            text = if (inFlight?.target == ArtShareTarget.INSTAGRAM) {
-                                "Abrindo Instagram…"
-                            } else {
-                                "Instagram Story"
-                            },
-                            onClick = { actions.onInstagramShareClick() },
-                            enabled = canExport,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("art-share-instagram"),
-                            minHeight = 48.dp,
-                            loading = inFlight?.target == ArtShareTarget.INSTAGRAM,
-                            loadingTag = "art-share-instagram-progress",
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = "Abre o Instagram com a arte como figurinha; escolha a foto lá.",
-                            style = McTextStyles.caption,
-                            color = colors.textTertiary,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("art-share-instagram-caption"),
-                        )
-                        Spacer(modifier = Modifier.height(10.dp))
-                    }
-                    val sharingGeneric = inFlight?.forShare == true &&
-                        inFlight.target == ArtShareTarget.GENERIC
-                    McPrimaryButton(
-                        text = if (sharingGeneric) "Compartilhando…" else "Compartilhar",
-                        onClick = { actions.onShareClick() },
-                        enabled = canExport,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("art-share"),
-                        minHeight = 56.dp,
-                        loading = sharingGeneric,
-                        loadingTag = "art-share-progress",
+                    ArtExportShareEffects(
+                        export = export,
+                        film = film,
+                        actions = actions,
                     )
-                    Spacer(modifier = Modifier.height(10.dp))
-                    val saveLabel = if (isPhoto) "Salvar JPG" else "Salvar PNG"
-                    McSecondaryButton(
-                        text = if (inFlight != null && !inFlight.forShare) "Salvando…" else saveLabel,
-                        onClick = { actions.onSave() },
-                        enabled = canExport,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("art-save"),
-                        minHeight = 48.dp,
-                        loading = inFlight != null && !inFlight.forShare,
-                        loadingTag = "art-save-progress",
+                    ArtExportActions(
+                        state = state,
+                        actions = actions,
+                        export = export,
+                        isPhoto = isPhoto,
+                        hasArtPlan = hasArtPlan,
+                        instagramAvailable = instagramAvailable,
+                        canExport = canExport,
+                        inFlight = inFlight,
+                        busy = busy,
                     )
-                    if (busy) {
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = "Processando foto…",
-                            style = McTextStyles.caption,
-                            color = colors.textSecondary,
-                            modifier = Modifier.testTag("art-photo-busy"),
-                        )
-                    }
-                    state.artPhotoError?.let { message ->
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = message,
-                            style = McTextStyles.caption,
-                            color = colors.danger,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("art-photo-error"),
-                        )
-                        McTextButton(
-                            text = "Tentar de novo",
-                            onClick = { actions.onRetryPhoto() },
-                            modifier = Modifier.testTag("art-photo-retry"),
-                        )
-                    }
-                    when (export) {
-                        is ArtExportUiState.Done -> {
-                            if (!export.forShare) {
-                                Spacer(modifier = Modifier.height(6.dp))
-                                val confirmation = if (state.artRecipe.background == ArtBackgroundMode.PHOTO) {
-                                    ART_SAVED_JPG
-                                } else {
-                                    ART_SAVED_PNG
-                                }
-                                Text(
-                                    text = confirmation,
-                                    style = McTextStyles.caption,
-                                    color = colors.textSecondary,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("art-export-done"),
-                                )
-                            }
-                        }
-
-                        is ArtExportUiState.Error -> {
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = export.message,
-                                style = McTextStyles.caption,
-                                color = colors.danger,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("art-export-error"),
-                            )
-                            McTextButton(
-                                text = "Tentar de novo",
-                                onClick = { actions.onRetry() },
-                                modifier = Modifier.testTag("art-export-retry"),
-                            )
-                        }
-
-                        ArtExportUiState.Stale -> {
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = ART_STALE_COPY,
-                                style = McTextStyles.caption,
-                                color = colors.textSecondary,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("art-export-stale"),
-                            )
-                        }
-
-                        else -> Unit
-                    }
                     Spacer(modifier = Modifier.height(16.dp))
                     PhotoFilmCard(
                         state = state,
                         actions = actions,
                         enabled = controlsEnabled,
                         avatar = avatar,
-                        onLoadPhoto = actions.onLoadPhoto,
+                        photoCache = photoCache,
+                        logoLoader = logoLoader,
+                        viewport = viewportBounds,
                     )
-                    if (!hasArtPlan) {
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = "Sem distância e tempo suficientes para a arte.",
-                            style = McTextStyles.caption,
-                            color = colors.textSecondary,
-                            modifier = Modifier.testTag("art-no-data"),
-                        )
-                    } else if (!hasRoute) {
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = "Sem rota GPS: a arte usa o ícone de corrida no lugar do traçado.",
-                            style = McTextStyles.caption,
-                            color = colors.textSecondary,
-                            modifier = Modifier.testTag("art-no-route"),
-                        )
-                    } else if (isPhoto && photo == null) {
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = "Escolha uma foto para o fundo",
-                            style = McTextStyles.caption,
-                            color = colors.textSecondary,
-                            modifier = Modifier.testTag("art-photo-required"),
-                        )
-                    }
+                    ArtFooterHints(
+                        hasArtPlan = hasArtPlan,
+                        hasRoute = hasRoute,
+                        isPhoto = isPhoto,
+                        photo = photo,
+                    )
                     // Trailing space so the last CTA can scroll above the
                     // snackbar, which overlays the bottom of the scroll area.
                     // Without it the snackbar covers the retry CTAs once the
@@ -781,45 +527,21 @@ internal fun ArtStudioContent(
     }
 
     if (state.artShowRemoveConfirm) {
-        AlertDialog(
-            onDismissRequest = { actions.onCancelRemove() },
-            title = { Text(text = "Remover a foto?") },
-            text = { Text(text = "Remover a foto? A arte volta ao fundo transparente.") },
-            confirmButton = {
-                TextButton(
-                    onClick = { actions.onRemovePhoto() },
-                    modifier = Modifier.testTag("art-photo-confirm-remove"),
-                ) {
-                    Text(text = "Remover", color = colors.danger)
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = { actions.onCancelRemove() },
-                    modifier = Modifier.testTag("art-photo-cancel-remove"),
-                ) {
-                    Text(text = "Cancelar", color = colors.textPrimary)
-                }
-            },
-            containerColor = colors.surface,
-            titleContentColor = colors.textPrimary,
-            textContentColor = colors.textSecondary,
-        )
+        ArtRemovePhotoDialog(actions = actions)
     }
 }
 
-@Suppress("SwallowedException")
 @Composable
 private fun ArtPreviewCard(
     state: StoryStudioUiState,
     darkPreview: Boolean,
     artHeight: Dp,
-    onLoadPhoto: suspend (ArtPhotoRef, ArtFormat, Int) -> Bitmap?,
+    logoLoader: StoryLogoLoader,
+    photoCache: ArtPhotoPreviewCache,
 ) {
     val colors = McTheme.colors
     var retry by remember { mutableIntStateOf(0) }
     val context = LocalContext.current
-    val logo = remember(context) { StoryBranding.logo(context) }
     val recipe = state.artRecipe
     val plan = state.artPlan
     val format = recipe.format
@@ -852,6 +574,7 @@ private fun ArtPreviewCard(
         recipe,
         retry,
         photoRef,
+        photoCache,
     ) {
         when {
             plan == null -> value = ArtPreviewState.Empty
@@ -866,8 +589,16 @@ private fun ArtPreviewCard(
                         // P0-1: the typeface is resolved inside the producer, so
                         // it always belongs to the captured recipe.
                         val typeface = recipe.font.typeface(context)
+                        val logo = logoLoader.load()
                         val photoBitmap = if (isPhoto && photoRef != null) {
-                            runCatching { onLoadPhoto(photoRef, format, ART_PREVIEW_WIDTH) }.getOrNull()
+                            try {
+                                photoCache.load(photoRef, format, ART_PREVIEW_WIDTH)
+                            } catch (error: CancellationException) {
+                                throw error
+                            } catch (error: Exception) {
+                                Log.w(ART_PREVIEW_TAG, "Photo decode failed (${error::class.simpleName})")
+                                null
+                            }
                         } else {
                             null
                         }
@@ -876,22 +607,22 @@ private fun ArtPreviewCard(
                         } else {
                             val bitmap = StoryArtRenderer(recipe, typeface, logo)
                                 .render(plan, plan.localDate, ART_PREVIEW_WIDTH, previewHeight, photoBitmap)
-                            // The photo decode is local to this run: the
-                            // renderer drew it synchronously, so recycling is
-                            // safe. The previous preview bitmap is NEVER
-                            // recycled here: Compose may still draw it after
-                            // the new frame is published, and recycling it
-                            // crashed the app twice on device
-                            // ("Canvas: trying to use a recycled bitmap").
-                            // GC reclaims the unreachable ~1.5 MB bitmaps.
-                            photoBitmap?.recycle()
+                            // The source photo belongs to the shared cache and
+                            // must not be recycled here (the thumbnail may still
+                            // draw it). The previous preview bitmap is also
+                            // never recycled: Compose may still draw it after
+                            // the new frame is published (ADR 0061 §7); GC
+                            // reclaims the unreachable bitmaps.
                             if (bitmap != null) {
                                 ArtPreviewState.Ready(bitmap, recipe.font)
                             } else {
                                 ArtPreviewState.Empty
                             }
                         }
-                    } catch (error: Throwable) {
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (error: Exception) {
+                        Log.w(ART_PREVIEW_TAG, "Art preview failed (${error::class.simpleName})")
                         ArtPreviewState.Error
                     }
                 }
@@ -899,7 +630,7 @@ private fun ArtPreviewCard(
         }
     }
     Surface(
-        shape = RoundedCornerShape(20.dp),
+        shape = McShapes.medium,
         color = colors.surfaceElevated,
         border = BorderStroke(1.dp, colors.borderSubtle),
     ) {
@@ -916,7 +647,7 @@ private fun ArtPreviewCard(
                     color = colors.textTertiary,
                 )
                 Surface(
-                    shape = RoundedCornerShape(999.dp),
+                    shape = McPillShape,
                     color = colors.surfaceInset,
                     border = BorderStroke(1.dp, colors.borderSubtle),
                 ) {
@@ -948,7 +679,7 @@ private fun ArtPreviewCard(
                     modifier = Modifier
                         .height(artHeight)
                         .width(previewWidth)
-                        .clip(RoundedCornerShape(20.dp))
+                        .clip(McShapes.medium)
                         .background(if (isPhotoPreview) Color.Black else Color(checker.first))
                         .semantics { contentDescription = previewDescription },
                     contentAlignment = Alignment.Center,
@@ -988,23 +719,7 @@ private fun ArtPreviewCard(
                                 .testTag("art-preview-empty"),
                         )
 
-                        ArtPreviewState.Error -> Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier
-                                .padding(16.dp)
-                                .testTag("art-preview-error"),
-                        ) {
-                            Text(
-                                text = "A prévia falhou.",
-                                style = McTextStyles.caption,
-                                color = colors.textSecondary,
-                            )
-                            McTextButton(
-                                text = "Recarregar prévia",
-                                onClick = { retry++ },
-                                modifier = Modifier.testTag("art-retry"),
-                            )
-                        }
+                        ArtPreviewState.Error -> ArtPreviewError(onRetry = { retry++ })
 
                         ArtPreviewState.PhotoEmpty -> Text(
                             text = "Escolha uma foto para o fundo",
@@ -1017,13 +732,7 @@ private fun ArtPreviewCard(
 
                         // Only the first render reaches Loading; a re-render keeps
                         // the previous bitmap until the new one is ready.
-                        ArtPreviewState.Loading -> CircularProgressIndicator(
-                            modifier = Modifier
-                                .size(24.dp)
-                                .testTag("art-preview-loading"),
-                            strokeWidth = 2.dp,
-                            color = colors.textTertiary,
-                        )
+                        ArtPreviewState.Loading -> ArtPreviewLoading()
                     }
                 }
             }
@@ -1032,82 +741,52 @@ private fun ArtPreviewCard(
 }
 
 @Composable
-private fun SwatchRow(
-    title: String,
-    selected: ArtColor,
-    onSelected: (ArtColor) -> Unit,
-    tagPrefix: String,
-    enabled: Boolean = true,
-) {
+internal fun ArtPreviewLoading(modifier: Modifier = Modifier) {
     val colors = McTheme.colors
-    val surfaceArgb = colors.surface.toArgb()
-    Text(
-        text = title,
-        style = McTextStyles.caption,
-        color = colors.textTertiary,
-        modifier = Modifier
-            .semantics(mergeDescendants = true) {
-                heading()
-            },
-    )
-    Spacer(modifier = Modifier.height(8.dp))
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-        modifier = Modifier.selectableGroup(),
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = modifier.padding(16.dp),
     ) {
-        ArtColor.entries.forEach { color ->
-            val isSelected = color == selected
-            // A white swatch on the light surface (1.08:1) and a black one on
-            // the dark surface need a border that is visible by itself; the
-            // swatch fill (the art value) never changes.
-            val needsContrastBorder = ArtContrast.ratio(color.argb, surfaceArgb) < SWATCH_BORDER_CONTRAST
-            Surface(
-                shape = CircleShape,
-                color = Color(color.argb),
-                border = when {
-                    isSelected -> BorderStroke(2.dp, colors.textPrimary)
-                    needsContrastBorder -> BorderStroke(1.5.dp, colors.textSecondary)
-                    else -> BorderStroke(1.dp, colors.borderSubtle)
-                },
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(CircleShape)
-                    .selectable(
-                        selected = isSelected,
-                        enabled = enabled,
-                        role = Role.RadioButton,
-                        onClick = { onSelected(color) },
-                    )
-                    .semantics {
-                        contentDescription = if (isSelected) {
-                            "$title: ${swatchLabel(color)}, selecionada"
-                        } else {
-                            "$title: ${swatchLabel(color)}"
-                        }
-                    }
-                    .testTag("$tagPrefix-${color.name.lowercase(Locale.ROOT)}"),
-            ) {
-                if (isSelected) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Outlined.Check,
-                            contentDescription = null,
-                            tint = checkTint(color),
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                }
-            }
-        }
+        CircularProgressIndicator(
+            modifier = Modifier
+                .size(24.dp)
+                .semantics { contentDescription = "Carregando prévia da arte" }
+                .testTag("art-preview-loading"),
+            strokeWidth = 2.dp,
+            color = colors.textTertiary,
+        )
+        Text(
+            text = "Carregando prévia…",
+            style = McTextStyles.caption,
+            color = colors.textSecondary,
+            textAlign = TextAlign.Center,
+        )
     }
-    Spacer(modifier = Modifier.height(6.dp))
-    Text(
-        text = "Selecionada: ${swatchLabel(selected)}",
-        style = McTextStyles.caption,
-        color = colors.textTertiary,
-        modifier = Modifier.testTag("$tagPrefix-selected"),
-    )
+}
+
+@Composable
+internal fun ArtPreviewError(onRetry: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = McTheme.colors
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = modifier
+            .padding(16.dp)
+            .testTag("art-preview-error"),
+    ) {
+        Text(
+            text = "A prévia falhou.",
+            style = McTextStyles.caption,
+            color = colors.textSecondary,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        )
+        McTextButton(
+            text = "Recarregar prévia",
+            onClick = onRetry,
+            modifier = Modifier.testTag("art-retry"),
+        )
+    }
 }
 
 private sealed interface ArtPreviewState {
@@ -1124,7 +803,14 @@ private sealed interface ArtPreviewState {
 }
 
 @Composable
-private fun ArtPhotoCard(state: StoryStudioUiState, actions: ArtStudioActions, enabled: Boolean, onPick: () -> Unit) {
+internal fun ArtPhotoCard(
+    state: StoryStudioUiState,
+    actions: ArtStudioActions,
+    enabled: Boolean,
+    photoCache: ArtPhotoPreviewCache,
+    viewport: State<Rect?>,
+    onPick: () -> Unit,
+) {
     val colors = McTheme.colors
     val photo = state.artRecipe.photo
     val busy = state.artPhotoBusy
@@ -1175,7 +861,8 @@ private fun ArtPhotoCard(state: StoryStudioUiState, actions: ArtStudioActions, e
             PhotoThumbnail(
                 photo = photo,
                 format = state.artRecipe.format,
-                onLoadPhoto = actions.onLoadPhoto,
+                photoCache = photoCache,
+                viewport = viewport,
             )
             Spacer(modifier = Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1227,43 +914,135 @@ private fun ArtPhotoCard(state: StoryStudioUiState, actions: ArtStudioActions, e
 private fun PhotoThumbnail(
     photo: ArtPhotoRef,
     format: ArtFormat,
-    onLoadPhoto: suspend (ArtPhotoRef, ArtFormat, Int) -> Bitmap?,
+    photoCache: ArtPhotoPreviewCache,
+    viewport: State<Rect?>,
 ) {
-    val bitmap by produceState<Bitmap?>(initialValue = null, photo, format) {
+    val (gateModifier, visible) = rememberNearViewport(viewport)
+    val bitmap by produceState<Bitmap?>(
+        initialValue = null,
+        photo,
+        format,
+        visible,
+        photoCache,
+    ) {
+        if (!visible) return@produceState
         value = withContext(Dispatchers.IO) {
-            runCatching { onLoadPhoto(photo, format, 540) }.getOrNull()
+            try {
+                photoCache.load(photo, format, PHOTO_THUMBNAIL_WIDTH)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                Log.w(ART_PREVIEW_TAG, "Thumbnail decode failed (${error::class.simpleName})")
+                null
+            }
         }
     }
     val colors = McTheme.colors
     val image = bitmap
-    if (image != null) {
-        Image(
-            bitmap = image.asImageBitmap(),
-            contentDescription = "Miniatura da foto de fundo",
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(160.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .testTag("art-photo-thumbnail"),
-            contentScale = ContentScale.Crop,
-        )
-    } else {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(160.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(colors.surfaceInset)
-                .testTag("art-photo-thumbnail-placeholder"),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = "Carregando foto…",
-                style = McTextStyles.caption,
-                color = colors.textTertiary,
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(160.dp)
+            .clip(McShapes.medium)
+            .then(gateModifier),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (image != null) {
+            Image(
+                bitmap = image.asImageBitmap(),
+                contentDescription = "Miniatura da foto de fundo",
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("art-photo-thumbnail"),
+                contentScale = ContentScale.Crop,
             )
+        } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(colors.surfaceInset)
+                    .testTag("art-photo-thumbnail-placeholder"),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "Carregando foto…",
+                    style = McTextStyles.caption,
+                    color = colors.textTertiary,
+                )
+            }
         }
     }
+}
+
+private data class FilmPreviewRenderConfig(val recipe: ArtRecipe, val logo: Bitmap?, val avatar: Bitmap?)
+
+/**
+ * Per-composition cache of the foto viva renderer/typeface (PER-01/PER-07):
+ * the renderer and its prepared frame survive across preview frames, while
+ * typeface/logo decodes run inside the caller's background block.
+ */
+private class FilmPreviewRenderCache(private val context: Context) {
+    private val lock = Any()
+    private val typefaces = HashMap<ArtFont, Typeface>()
+    private var renderer: PhotoStoryFrameRenderer? = null
+    private var rendererConfig: FilmPreviewRenderConfig? = null
+
+    fun renderer(config: FilmPreviewRenderConfig): PhotoStoryFrameRenderer {
+        val typeface = typeface(config.recipe.font)
+        synchronized(lock) {
+            val existing = renderer
+            if (existing != null && rendererConfig == config) return existing
+            val created = PhotoStoryFrameRenderer(
+                recipe = config.recipe.copy(format = ArtFormat.PORTRAIT_9_16),
+                typeface = typeface,
+                logoBitmap = config.logo,
+                avatarBitmap = config.avatar,
+            )
+            renderer = created
+            rendererConfig = config
+            return created
+        }
+    }
+
+    private fun typeface(font: ArtFont): Typeface {
+        synchronized(lock) {
+            typefaces[font]?.let { return it }
+        }
+        val loaded = font.typeface(context)
+        synchronized(lock) {
+            return typefaces.getOrPut(font) { loaded }
+        }
+    }
+}
+
+private sealed interface FilmPhotoState {
+    data object Loading : FilmPhotoState
+
+    data class Ready(val photo: ArtPhotoRef, val bitmap: Bitmap) : FilmPhotoState
+
+    data object Failed : FilmPhotoState
+}
+
+private sealed interface FilmFrameState {
+    data object Loading : FilmFrameState
+
+    data class Ready(val bitmap: Bitmap) : FilmFrameState
+
+    data object Error : FilmFrameState
+}
+
+private suspend fun loadFilmPhoto(photoCache: ArtPhotoPreviewCache, photoRef: ArtPhotoRef): FilmPhotoState {
+    val loaded = try {
+        withContext(Dispatchers.IO) {
+            photoCache.load(photoRef, ArtFormat.PORTRAIT_9_16, FILM_PREVIEW_WIDTH)
+        }
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: Exception) {
+        Log.w(FILM_PREVIEW_TAG, "Photo decode failed (${error::class.simpleName})")
+        null
+    }
+    return if (loaded != null) FilmPhotoState.Ready(photoRef, loaded) else FilmPhotoState.Failed
 }
 
 /** Animated preview of the foto viva: play/pause plus a scrub slider over the film frames. */
@@ -1274,19 +1053,22 @@ private fun FilmPreview(
     photoRef: ArtPhotoRef,
     avatar: Bitmap?,
     enabled: Boolean,
-    onLoadPhoto: suspend (ArtPhotoRef, ArtFormat, Int) -> Bitmap?,
+    logoLoader: StoryLogoLoader,
+    photoCache: ArtPhotoPreviewCache,
+    viewport: State<Rect?>,
 ) {
     val colors = McTheme.colors
     val context = LocalContext.current
-    val logo = remember(context) { StoryBranding.logo(context) }
+    val (gateModifier, visible) = rememberNearViewport(viewport)
+    val renderCache = remember(context) { FilmPreviewRenderCache(context) }
     val total = PhotoStoryTimeline.totalSecFor(plan.distanceKm)
     var playing by rememberSaveable { mutableStateOf(false) }
     var previewTime by rememberSaveable { mutableFloatStateOf(0f) }
-    var frameFailed by rememberSaveable { mutableStateOf(false) }
+    var frameRetry by rememberSaveable { mutableIntStateOf(0) }
+    val frameState = remember { mutableStateOf<FilmFrameState>(FilmFrameState.Loading) }
     LaunchedEffect(recipe, photoRef, plan) {
         playing = false
         previewTime = 0f
-        frameFailed = false
     }
     LaunchedEffect(playing, total) {
         if (!playing) return@LaunchedEffect
@@ -1296,44 +1078,82 @@ private fun FilmPreview(
         }
         playing = false
     }
-    val bucket = (previewTime * FILM_PREVIEW_FPS).toInt()
-    val photoBitmap by produceState<Bitmap?>(initialValue = null, photoRef) {
-        value = withContext(Dispatchers.Default) {
-            runCatching { onLoadPhoto(photoRef, ArtFormat.PORTRAIT_9_16, FILM_PREVIEW_WIDTH) }.getOrNull()
-        }
+    // PER-01/PER-07: the renderer lives in the remembered cache, so its
+    // prepared layout/path is reused across every preview frame; frames are
+    // coalesced by `conflate`, so an obsolete bucket is dropped instead of
+    // queued. Typeface/logo decode inside the same background render block.
+    val photoState by produceState<FilmPhotoState>(
+        initialValue = FilmPhotoState.Loading,
+        photoCache,
+        photoRef,
+        visible,
+        frameRetry,
+    ) {
+        if (!visible) return@produceState
+        val current = value
+        if (current is FilmPhotoState.Ready && current.photo == photoRef) return@produceState
+        value = FilmPhotoState.Loading
+        value = loadFilmPhoto(photoCache, photoRef)
     }
-    val frame by produceState<Bitmap?>(initialValue = null, plan, recipe, bucket, photoBitmap, avatar) {
-        value = withContext(Dispatchers.Default) {
-            val photo = photoBitmap ?: return@withContext null
-            try {
-                // P0-1: the typeface is resolved inside the producer, so it
-                // always belongs to the captured recipe.
-                val typeface = recipe.font.typeface(context)
-                PhotoStoryFrameRenderer(
-                    recipe.copy(format = ArtFormat.PORTRAIT_9_16),
-                    typeface,
-                    logo,
-                    avatar,
-                ).render(
-                    plan,
-                    plan.localDate,
-                    photo,
-                    bucket / FILM_PREVIEW_FPS.toFloat(),
-                    FILM_PREVIEW_WIDTH,
-                    FILM_PREVIEW_HEIGHT,
-                )
-            } catch (error: Throwable) {
-                Log.w(TAG, "Film preview frame failed", error)
-                frameFailed = true
-                null
+    LaunchedEffect(
+        plan,
+        recipe,
+        photoRef,
+        photoState,
+        avatar,
+        logoLoader,
+        renderCache,
+        visible,
+        frameRetry,
+    ) {
+        if (!visible) return@LaunchedEffect
+        val readyPhoto = photoState as? FilmPhotoState.Ready
+        if (readyPhoto == null || readyPhoto.photo != photoRef) {
+            when {
+                photoState is FilmPhotoState.Failed -> frameState.value = FilmFrameState.Error
+                frameState.value !is FilmFrameState.Ready -> frameState.value = FilmFrameState.Loading
             }
+            return@LaunchedEffect
         }
+        if (frameState.value !is FilmFrameState.Ready) frameState.value = FilmFrameState.Loading
+        snapshotFlow { (previewTime * FILM_PREVIEW_FPS).toInt() }
+            .conflate()
+            .collect { bucket ->
+                ensureActive()
+                val timeSec = bucket / FILM_PREVIEW_FPS
+                try {
+                    val frame = withContext(Dispatchers.Default) {
+                        val renderer = renderCache.renderer(
+                            FilmPreviewRenderConfig(recipe, logoLoader.load(), avatar),
+                        )
+                        renderer.render(
+                            plan,
+                            plan.localDate,
+                            readyPhoto.bitmap,
+                            timeSec,
+                            FILM_PREVIEW_WIDTH,
+                            FILM_PREVIEW_HEIGHT,
+                        )
+                    }
+                    ensureActive()
+                    frameState.value = if (frame != null) FilmFrameState.Ready(frame) else FilmFrameState.Error
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    ensureActive()
+                    Log.w(FILM_PREVIEW_TAG, "Frame failed (${error::class.simpleName})")
+                    frameState.value = FilmFrameState.Error
+                }
+            }
     }
     val km = PhotoStoryTimeline.currentKmAt(plan, previewTime)
     val elapsed = StoryElapsedCalculator.elapsedSecAt(plan, previewTime)
     val timeLabel = "${formatPreviewMmSs(previewTime)} / ${formatPreviewMmSs(total)}"
     val frameDescription = "Prévia da foto viva em KM $km, tempo ${formatPreviewMmSs(elapsed.toFloat())}"
-    Column {
+    val frame = frameState.value
+    val frameBitmap = (frame as? FilmFrameState.Ready)?.bitmap
+    val frameFailed = frame is FilmFrameState.Error
+    Column(modifier = gateModifier) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1344,40 +1164,40 @@ private fun FilmPreview(
                 modifier = Modifier
                     .height(FILM_PREVIEW_HEIGHT_DP)
                     .aspectRatio(9f / 16f)
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(McShapes.medium)
                     .background(Color.Black)
                     .testTag("photo-film-preview"),
                 contentAlignment = Alignment.Center,
             ) {
-                val bmp = frame
-                if (bmp != null) {
-                    Image(
-                        bitmap = bmp.asImageBitmap(),
+                when {
+                    frameBitmap != null -> Image(
+                        bitmap = frameBitmap.asImageBitmap(),
                         contentDescription = null,
                         modifier = Modifier
                             .matchParentSize()
                             .testTag("photo-film-preview-ready"),
                         contentScale = ContentScale.Crop,
                     )
-                } else if (frameFailed) {
-                    Text(
-                        text = "Não foi possível preparar a prévia.",
-                        style = McTextStyles.caption,
-                        color = colors.textSecondary,
+
+                    frameFailed -> Unit
+
+                    else -> CircularProgressIndicator(
                         modifier = Modifier
-                            .padding(16.dp)
-                            .testTag("photo-film-preview-error"),
-                    )
-                } else {
-                    Text(
-                        text = "Carregando prévia…",
-                        style = McTextStyles.caption,
-                        color = colors.textSecondary,
-                        modifier = Modifier
-                            .padding(16.dp)
-                            .testTag("photo-film-preview-loading"),
+                            .size(24.dp)
+                            .semantics { contentDescription = "Carregando prévia da foto viva" },
+                        color = colors.accent,
+                        strokeWidth = 2.dp,
                     )
                 }
+            }
+        }
+        // Loading and error copy live below the fixed 9:16 frame so 200% text
+        // wraps instead of being clipped by the preview box.
+        if (frameBitmap == null) {
+            if (frameFailed) {
+                FilmPreviewError(onRetry = { frameRetry++ })
+            } else {
+                FilmPreviewLoading()
             }
         }
         Spacer(modifier = Modifier.height(8.dp))
@@ -1417,6 +1237,49 @@ private fun FilmPreview(
     }
 }
 
+@Composable
+internal fun FilmPreviewLoading(modifier: Modifier = Modifier) {
+    val colors = McTheme.colors
+    Text(
+        text = "Carregando prévia…",
+        style = McTextStyles.caption,
+        color = colors.textSecondary,
+        textAlign = TextAlign.Center,
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .testTag("photo-film-preview-loading"),
+    )
+}
+
+@Composable
+internal fun FilmPreviewError(onRetry: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = McTheme.colors
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = "Não foi possível preparar a prévia.",
+            style = McTextStyles.caption,
+            color = colors.textSecondary,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .semantics { liveRegion = LiveRegionMode.Polite }
+                .testTag("photo-film-preview-error"),
+        )
+        McSecondaryButton(
+            text = "Tentar prévia de novo",
+            onClick = onRetry,
+            modifier = Modifier.testTag("photo-film-preview-retry"),
+            minHeight = 48.dp,
+        )
+    }
+}
+
 private fun formatPreviewMmSs(totalSec: Float): String = String.format(
     Locale.ROOT,
     "%d:%02d",
@@ -1431,7 +1294,9 @@ private fun PhotoFilmCard(
     actions: ArtStudioActions,
     enabled: Boolean,
     avatar: Bitmap?,
-    onLoadPhoto: suspend (ArtPhotoRef, ArtFormat, Int) -> Bitmap?,
+    photoCache: ArtPhotoPreviewCache,
+    logoLoader: StoryLogoLoader,
+    viewport: State<Rect?>,
 ) {
     val colors = McTheme.colors
     val film = state.photoFilm
@@ -1472,18 +1337,22 @@ private fun PhotoFilmCard(
                         photoRef = photo,
                         avatar = avatar,
                         enabled = enabled && exporting == null,
-                        onLoadPhoto = onLoadPhoto,
+                        logoLoader = logoLoader,
+                        photoCache = photoCache,
+                        viewport = viewport,
                     )
                     Spacer(modifier = Modifier.height(12.dp))
                 }
-                McPrimaryButton(
+                // One lime primary per tab: the art "Compartilhar" keeps the
+                // primary CTA; the Foto viva actions are both secondary.
+                McSecondaryButton(
                     text = if (sharing) "Compartilhando vídeo…" else "Compartilhar vídeo",
                     onClick = { actions.onFilmShareClick() },
                     enabled = canFilm,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("photo-film-share"),
-                    minHeight = 56.dp,
+                    minHeight = 48.dp,
                     loading = sharing,
                     loadingTag = "photo-film-share-progress",
                 )
@@ -1501,11 +1370,17 @@ private fun PhotoFilmCard(
                 )
                 exporting?.let { inFlight ->
                     Spacer(modifier = Modifier.height(6.dp))
+                    val progress = inFlight.progress.coerceIn(0f, 1f)
                     Text(
-                        text = "Gerando vídeo… ${(inFlight.progress * 100).toInt()}%",
+                        text = "Gerando vídeo… ${(progress * 100).toInt()}%",
                         style = McTextStyles.caption,
                         color = colors.textSecondary,
-                        modifier = Modifier.testTag("photo-film-progress"),
+                        modifier = Modifier
+                            .semantics {
+                                liveRegion = LiveRegionMode.Polite
+                                progressBarRangeInfo = ProgressBarRangeInfo(progress, 0f..1f)
+                            }
+                            .testTag("photo-film-progress"),
                     )
                     McTextButton(
                         text = "Cancelar",
@@ -1523,6 +1398,7 @@ private fun PhotoFilmCard(
                                 color = colors.textSecondary,
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .semantics { liveRegion = LiveRegionMode.Polite }
                                     .testTag("photo-film-done"),
                             )
                         }
@@ -1536,6 +1412,7 @@ private fun PhotoFilmCard(
                             color = colors.danger,
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .semantics { liveRegion = LiveRegionMode.Polite }
                                 .testTag("photo-film-error"),
                         )
                         McTextButton(
@@ -1553,6 +1430,7 @@ private fun PhotoFilmCard(
                             color = colors.textSecondary,
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .semantics { liveRegion = LiveRegionMode.Polite }
                                 .testTag("photo-film-stale"),
                         )
                     }
@@ -1560,408 +1438,6 @@ private fun PhotoFilmCard(
                     else -> Unit
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun ArtPositionCard(state: StoryStudioUiState, actions: ArtStudioActions, enabled: Boolean) {
-    val layout = state.artRecipe.layout
-    McCard(
-        variant = McCardVariant.DEFAULT,
-        modifier = Modifier.testTag("art-position-card"),
-    ) {
-        StudioCardHeader(
-            overline = "POSIÇÃO",
-            title = "Posição dos blocos",
-            subtitle = "Presets mudam o arranjo; o ajuste fino move o bloco selecionado em passos de 2%. " +
-                "Tudo move os 5 blocos juntos.",
-        )
-        Spacer(modifier = Modifier.height(12.dp))
-        SectionLabel("Modelo")
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.selectableGroup(),
-        ) {
-            ArtTemplate.entries.forEach { template ->
-                val selected = layout.template == template
-                StudioPill(
-                    text = templateLabel(template),
-                    selected = selected,
-                    enabled = enabled,
-                    onClick = { actions.onTemplate(template) },
-                    modifier = Modifier.testTag("art-template-${template.name.lowercase(Locale.ROOT)}"),
-                )
-            }
-        }
-        Spacer(modifier = Modifier.height(16.dp))
-        SectionLabel("Bloco")
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.selectableGroup(),
-        ) {
-            ArtBlock.entries.forEach { block ->
-                val selected = !state.artMoveAllBlocks && state.artSelectedBlock == block
-                StudioPill(
-                    text = blockLabel(block),
-                    selected = selected,
-                    enabled = enabled,
-                    onClick = { actions.onBlock(block) },
-                    modifier = Modifier.testTag("art-block-${block.name.lowercase(Locale.ROOT)}"),
-                )
-            }
-            StudioPill(
-                text = "Tudo",
-                selected = state.artMoveAllBlocks,
-                enabled = enabled,
-                onClick = { actions.onSelectAllBlocks() },
-                modifier = Modifier.testTag("art-block-all"),
-            )
-        }
-        Spacer(modifier = Modifier.height(16.dp))
-        SectionLabel("Ajuste fino")
-        val block = state.artSelectedBlock
-        val movingAll = state.artMoveAllBlocks
-        val blockName = blockLabel(block).lowercase(Locale.ROOT)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            NudgeButton(
-                description = if (movingAll) {
-                    "Mover todos os blocos para a esquerda"
-                } else {
-                    "Mover $blockName para a esquerda"
-                },
-                tag = "art-nudge-left",
-                enabled = enabled,
-                onClick = { actions.onNudge(block, -ActivityDetailViewModel.NUDGE_STEP, 0f) },
-                icon = Icons.AutoMirrored.Outlined.ArrowBack,
-            )
-            NudgeButton(
-                description = if (movingAll) {
-                    "Mover todos os blocos para a direita"
-                } else {
-                    "Mover $blockName para a direita"
-                },
-                tag = "art-nudge-right",
-                enabled = enabled,
-                onClick = { actions.onNudge(block, ActivityDetailViewModel.NUDGE_STEP, 0f) },
-                icon = Icons.AutoMirrored.Outlined.ArrowForward,
-            )
-            NudgeButton(
-                description = if (movingAll) {
-                    "Mover todos os blocos para cima"
-                } else {
-                    "Mover $blockName para cima"
-                },
-                tag = "art-nudge-up",
-                enabled = enabled,
-                onClick = { actions.onNudge(block, 0f, -ActivityDetailViewModel.NUDGE_STEP) },
-                icon = Icons.Outlined.ArrowUpward,
-            )
-            NudgeButton(
-                description = if (movingAll) {
-                    "Mover todos os blocos para baixo"
-                } else {
-                    "Mover $blockName para baixo"
-                },
-                tag = "art-nudge-down",
-                enabled = enabled,
-                onClick = { actions.onNudge(block, 0f, ActivityDetailViewModel.NUDGE_STEP) },
-                icon = Icons.Outlined.ArrowDownward,
-            )
-        }
-    }
-}
-
-@Composable
-private fun NudgeButton(
-    description: String,
-    tag: String,
-    enabled: Boolean,
-    onClick: () -> Unit,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-) {
-    val colors = McTheme.colors
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = colors.surfaceInset,
-        border = BorderStroke(1.dp, colors.borderSubtle),
-        modifier = Modifier
-            .size(48.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .testTag(tag)
-            .semantics { contentDescription = description },
-    ) {
-        IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.fillMaxSize()) {
-            Icon(imageVector = icon, contentDescription = null, tint = colors.textPrimary)
-        }
-    }
-}
-
-@Composable
-private fun ArtTextScaleCard(state: StoryStudioUiState, actions: ArtStudioActions, enabled: Boolean) {
-    val colors = McTheme.colors
-    val scale = state.artRecipe.layout.textScalePercent
-    McCard(
-        variant = McCardVariant.DEFAULT,
-        modifier = Modifier.testTag("art-text-scale-card"),
-    ) {
-        StudioCardHeader(
-            overline = "TAMANHO DO TEXTO",
-            title = "Tamanho do texto",
-            subtitle = "80% a 130%, em passos de 5%. A marca e a rota não mudam.",
-        )
-        Spacer(modifier = Modifier.height(12.dp))
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            McSecondaryButton(
-                text = "−",
-                onClick = { actions.onTextScale((scale - 5).coerceAtLeast(ArtLayout.MIN_TEXT_SCALE_PERCENT)) },
-                enabled = enabled && scale > ArtLayout.MIN_TEXT_SCALE_PERCENT,
-                modifier = Modifier.testTag("art-text-scale-minus"),
-                minHeight = 48.dp,
-            )
-            Text(
-                text = "Tamanho do texto: $scale%",
-                style = MaterialTheme.typography.bodyLarge,
-                color = colors.textPrimary,
-                modifier = Modifier
-                    .weight(1f)
-                    .semantics { contentDescription = "Tamanho do texto: $scale por cento" }
-                    .testTag("art-text-scale-value"),
-            )
-            McSecondaryButton(
-                text = "+",
-                onClick = { actions.onTextScale((scale + 5).coerceAtMost(ArtLayout.MAX_TEXT_SCALE_PERCENT)) },
-                enabled = enabled && scale < ArtLayout.MAX_TEXT_SCALE_PERCENT,
-                modifier = Modifier.testTag("art-text-scale-plus"),
-                minHeight = 48.dp,
-            )
-        }
-    }
-}
-
-@Composable
-private fun ArtCropEditor(state: StoryStudioUiState, actions: ArtStudioActions, modifier: Modifier = Modifier) {
-    val colors = McTheme.colors
-    val draft = state.artCropDraft
-    val photo = state.artRecipe.photo
-    val busy = state.artPhotoBusy
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(4.dp),
-    ) {
-        Text(
-            text = "AJUSTAR FOTO",
-            style = McTextStyles.overline,
-            color = colors.textTertiary,
-            modifier = Modifier.testTag("art-crop-title"),
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-        if (photo != null) {
-            val preview by produceState<Bitmap?>(initialValue = null, photo, draft, state.artRecipe.format) {
-                value = withContext(Dispatchers.IO) {
-                    runCatching {
-                        val withDraft = photo.copy(crop = draft)
-                        actions.onLoadPhoto(withDraft, state.artRecipe.format, 540)
-                    }.getOrNull()
-                }
-            }
-            val image = preview
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(320.dp)
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(Color.Black)
-                    .testTag("art-crop-preview"),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (image != null) {
-                    Image(
-                        bitmap = image.asImageBitmap(),
-                        contentDescription = "Prévia do enquadramento",
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Crop,
-                    )
-                } else {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(24.dp),
-                        strokeWidth = 2.dp,
-                        color = colors.textTertiary,
-                    )
-                }
-            }
-        }
-        Spacer(modifier = Modifier.height(12.dp))
-        state.artPhotoQualityWarning?.let { message ->
-            Text(
-                text = message,
-                style = McTextStyles.caption,
-                color = colors.warning,
-                modifier = Modifier.testTag("art-crop-quality"),
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-        }
-        Text(
-            text = "Foco",
-            style = McTextStyles.caption,
-            color = colors.textTertiary,
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            NudgeButton(
-                description = "Mover foco para a esquerda",
-                tag = "art-crop-left",
-                enabled = !busy,
-                onClick = {
-                    actions.onCropChange(
-                        (draft.focusX - ActivityDetailViewModel.CROP_FOCUS_STEP).coerceIn(0f, 1f),
-                        draft.focusY,
-                        draft.zoom,
-                    )
-                },
-                icon = Icons.AutoMirrored.Outlined.ArrowBack,
-            )
-            NudgeButton(
-                description = "Mover foco para a direita",
-                tag = "art-crop-right",
-                enabled = !busy,
-                onClick = {
-                    actions.onCropChange(
-                        (draft.focusX + ActivityDetailViewModel.CROP_FOCUS_STEP).coerceIn(0f, 1f),
-                        draft.focusY,
-                        draft.zoom,
-                    )
-                },
-                icon = Icons.AutoMirrored.Outlined.ArrowForward,
-            )
-            NudgeButton(
-                description = "Mover foco para cima",
-                tag = "art-crop-up",
-                enabled = !busy,
-                onClick = {
-                    actions.onCropChange(
-                        draft.focusX,
-                        (draft.focusY - ActivityDetailViewModel.CROP_FOCUS_STEP).coerceIn(0f, 1f),
-                        draft.zoom,
-                    )
-                },
-                icon = Icons.Outlined.ArrowUpward,
-            )
-            NudgeButton(
-                description = "Mover foco para baixo",
-                tag = "art-crop-down",
-                enabled = !busy,
-                onClick = {
-                    actions.onCropChange(
-                        draft.focusX,
-                        (draft.focusY + ActivityDetailViewModel.CROP_FOCUS_STEP).coerceIn(0f, 1f),
-                        draft.zoom,
-                    )
-                },
-                icon = Icons.Outlined.ArrowDownward,
-            )
-        }
-        Spacer(modifier = Modifier.height(12.dp))
-        Text(text = "Zoom", style = McTextStyles.caption, color = colors.textTertiary)
-        Spacer(modifier = Modifier.height(8.dp))
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            McSecondaryButton(
-                text = "−",
-                onClick = {
-                    actions.onCropChange(
-                        draft.focusX,
-                        draft.focusY,
-                        (draft.zoom - ActivityDetailViewModel.CROP_ZOOM_STEP).coerceAtLeast(
-                            ArtPhotoCrop.MIN_ZOOM,
-                        ),
-                    )
-                },
-                enabled = !busy && draft.zoom > ArtPhotoCrop.MIN_ZOOM,
-                modifier = Modifier.testTag("art-crop-zoom-out"),
-                minHeight = 48.dp,
-            )
-            Text(
-                text = "Zoom ${((draft.zoom * 10).toInt() / 10f)}x",
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.textPrimary,
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("art-crop-zoom-value"),
-            )
-            McSecondaryButton(
-                text = "+",
-                onClick = {
-                    actions.onCropChange(
-                        draft.focusX,
-                        draft.focusY,
-                        (draft.zoom + ActivityDetailViewModel.CROP_ZOOM_STEP).coerceAtMost(ArtPhotoCrop.MAX_ZOOM),
-                    )
-                },
-                enabled = !busy,
-                modifier = Modifier.testTag("art-crop-zoom-in"),
-                minHeight = 48.dp,
-            )
-        }
-        Spacer(modifier = Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            McSecondaryButton(
-                text = "Centralizar",
-                onClick = { actions.onCenterCrop() },
-                enabled = !busy,
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("art-crop-center"),
-                minHeight = 48.dp,
-            )
-            McSecondaryButton(
-                text = "Enquadrar",
-                onClick = { actions.onFrameCrop() },
-                enabled = !busy,
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("art-crop-frame"),
-                minHeight = 48.dp,
-            )
-        }
-        Spacer(modifier = Modifier.height(16.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            McSecondaryButton(
-                text = "Cancelar",
-                onClick = { actions.onCancelCrop() },
-                enabled = !busy,
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("art-crop-cancel"),
-                minHeight = 48.dp,
-            )
-            McPrimaryButton(
-                text = if (busy) "Aplicando…" else "Aplicar",
-                onClick = { actions.onApplyCrop() },
-                enabled = !busy,
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("art-crop-apply"),
-                minHeight = 48.dp,
-            )
-        }
-        state.artPhotoError?.let { message ->
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = message,
-                style = McTextStyles.caption,
-                color = colors.danger,
-                modifier = Modifier.testTag("art-crop-error"),
-            )
         }
     }
 }

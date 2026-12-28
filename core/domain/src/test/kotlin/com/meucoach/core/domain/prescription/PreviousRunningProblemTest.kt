@@ -40,13 +40,36 @@ class PreviousRunningProblemTest {
             "caminhada de baixo impacto é uma opção",
         )
         assertThat(reported.ruleIds).contains("R-SAFE-04")
+        // R-SAFE-04 is summed with, never replaces, the target provenance.
+        assertThat(reported.ruleIds).contains("R-PRESC-03")
+        assertThat(reported.ruleIds).contains("R-ZONE-01")
         assertThat(reported.evidenceIds).contains("EV-LINDMAN-2025")
-        // Copy/context only: no numeric target, duration, confidence or hash change.
+        assertThat(reported.evidenceIds).contains("EV-DANIELS-2014")
+        // Copy/context only for the numbers; the flag now fingerprints the day.
         assertThat(reported.targets).isEqualTo(neutral.targets)
         assertThat(reported.prescribedType).isEqualTo(neutral.prescribedType)
         assertThat(reported.prescribedDurationMin).isEqualTo(neutral.prescribedDurationMin)
         assertThat(reported.confidence).isEqualTo(neutral.confidence)
-        assertThat(reported.inputsHash).isEqualTo(neutral.inputsHash)
+        assertThat(reported.inputsHash).isNotEqualTo(neutral.inputsHash)
+    }
+
+    @Test
+    fun `reported problem sums safe and rpe target provenance on an uncalibrated easy day`() {
+        val neutral = engine.prescribe(
+            input(planned = planned(WorkoutType.EASY, 45), recentRunningProblem = null, calibrated = false),
+        )
+        val reported = engine.prescribe(
+            input(planned = planned(WorkoutType.EASY, 45), recentRunningProblem = true, calibrated = false),
+        )
+
+        assertThat(neutral.ruleIds).contains("R-PRESC-03")
+        assertThat(neutral.ruleIds).contains("R-CAL-02")
+        assertThat(reported.ruleIds).contains("R-SAFE-04")
+        assertThat(reported.ruleIds).contains("R-PRESC-03")
+        assertThat(reported.ruleIds).contains("R-CAL-02")
+        assertThat(reported.evidenceIds).contains("EV-LINDMAN-2025")
+        assertThat(reported.evidenceIds).contains("EV-FRIEL-2018")
+        assertThat(reported.inputsHash).isNotEqualTo(neutral.inputsHash)
     }
 
     @Test
@@ -82,6 +105,8 @@ class PreviousRunningProblemTest {
         assertThat(reported.rationale).contains("Contexto que você relatou")
         assertThat(reported.rationale).doesNotContain("caminhada de baixo impacto é uma opção")
         assertThat(reported.ruleIds).contains("R-SAFE-04")
+        assertThat(reported.ruleIds).contains("R-PRESC-03")
+        assertThat(reported.ruleIds).contains("R-ZONE-01")
     }
 
     @Test
@@ -99,15 +124,18 @@ class PreviousRunningProblemTest {
         assertThat(reported.targets).isEqualTo(neutral.targets)
     }
 
-    private fun input(planned: PlannedSession?, recentRunningProblem: Boolean?): DailyPrescriptionInput =
-        DailyPrescriptionInput(
-            date = monday,
-            profile = profile(recentRunningProblem),
-            readiness = readiness(),
-            load = load(),
-            plannedSession = planned,
-            plannedSessionId = planned?.let { "plan-$monday" },
-        )
+    private fun input(
+        planned: PlannedSession?,
+        recentRunningProblem: Boolean?,
+        calibrated: Boolean = true,
+    ): DailyPrescriptionInput = DailyPrescriptionInput(
+        date = monday,
+        profile = profile(recentRunningProblem, calibrated),
+        readiness = readiness(),
+        load = load(),
+        plannedSession = planned,
+        plannedSessionId = planned?.let { "plan-$monday" },
+    )
 
     private fun planned(type: WorkoutType, durationMin: Int?) = PlannedSession(
         date = monday,
@@ -140,14 +168,14 @@ class PreviousRunningProblemTest {
         flags = emptySet(),
     )
 
-    private fun profile(recentRunningProblem: Boolean?) = AthleteProfile(
+    private fun profile(recentRunningProblem: Boolean?, calibrated: Boolean = true) = AthleteProfile(
         id = "athlete-1",
         birthDate = LocalDate.of(1988, 1, 1),
         sex = Sex.MALE,
         restingHeartRate = 58,
         maxHeartRateObserved = 187,
-        lactateThresholdHeartRate = 180,
-        thresholdPace = Pace.fromSecondsPerKm(360),
+        lactateThresholdHeartRate = if (calibrated) 180 else null,
+        thresholdPace = if (calibrated) Pace.fromSecondsPerKm(360) else null,
         experience = Experience.INTERMEDIATE,
         recentRunningProblem = recentRunningProblem,
         timezone = "America/Sao_Paulo",

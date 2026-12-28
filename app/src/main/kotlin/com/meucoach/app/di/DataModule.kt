@@ -40,6 +40,8 @@ import com.meucoach.core.data.coach.CoachMemoryRepository
 import com.meucoach.core.data.db.MeuCoachDatabase
 import com.meucoach.core.data.epoch.DataEpochStore
 import com.meucoach.core.data.epoch.DataWriteMutex
+import com.meucoach.core.data.guided.DataStoreGuidedSessionStore
+import com.meucoach.core.data.guided.GuidedSessionStore
 import com.meucoach.core.data.health.HealthConnectDailySource
 import com.meucoach.core.data.health.HealthConnectExerciseSource
 import com.meucoach.core.data.health.HealthConnectExerciseSyncService
@@ -146,6 +148,11 @@ object DataModule {
     @Provides
     @Singleton
     fun provideStartToRunStore(@ApplicationContext context: Context): StartToRunStore = StartToRunStore(context)
+
+    @Provides
+    @Singleton
+    fun provideGuidedSessionStore(@ApplicationContext context: Context): GuidedSessionStore =
+        DataStoreGuidedSessionStore(context)
 
     @Provides
     @Singleton

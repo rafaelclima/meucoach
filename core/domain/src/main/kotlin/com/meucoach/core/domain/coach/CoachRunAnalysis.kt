@@ -42,7 +42,8 @@ data class CoachRunInput(
     val sport: Sport,
     val durationSec: Int,
     val movingTimeSec: Int? = null,
-    val distanceM: Double,
+    /** Null when the source file had no distance (ADR 0101); never a fake zero. */
+    val distanceM: Double? = null,
     val averagePace: Pace? = null,
     val averageHeartRate: Int? = null,
     val maxHeartRate: Int? = null,
@@ -62,7 +63,9 @@ data class CoachRunInput(
     init {
         require(activityId.isNotBlank()) { "Activity id must not be blank" }
         require(durationSec > 0) { "Duration must be positive" }
-        require(distanceM.isFinite() && distanceM >= 0.0) { "Distance must be finite and non-negative" }
+        require(distanceM == null || (distanceM.isFinite() && distanceM >= 0.0)) {
+            "Distance must be null or finite and non-negative"
+        }
         require(movingTimeSec == null || movingTimeSec > 0) { "Moving time must be positive when present" }
         require(averageHeartRate == null || averageHeartRate in 30..250) { "Average heart rate out of range" }
         require(maxHeartRate == null || maxHeartRate in 30..250) { "Max heart rate out of range" }
@@ -102,7 +105,8 @@ data class CoachRunAnalysis(
     val sport: Sport,
     val durationSec: Int,
     val movingTimeSec: Int?,
-    val distanceKm: Double,
+    /** Null when the file had no distance (ADR 0101); never a fake zero. */
+    val distanceKm: Double?,
     val averagePace: Pace?,
     val bestPace: Pace?,
     val averageHeartRate: Int?,
@@ -138,14 +142,14 @@ object CoachRunAnalysisCalculator {
     private const val METERS_PER_KM = 1_000.0
 
     fun calculate(input: CoachRunInput): CoachRunAnalysis {
-        val distanceKm = input.distanceM / METERS_PER_KM
+        val distanceKm = input.distanceM?.let { it / METERS_PER_KM }
         val splitResult = RunSplitCalculator.calculate(
             laps = input.laps,
             samples = input.samples,
             totalDurationSec = input.durationSec,
             totalDistanceM = input.distanceM,
         )
-        val averagePace = input.averagePace ?: paceOf(input.durationSec, distanceKm)
+        val averagePace = input.averagePace ?: distanceKm?.let { paceOf(input.durationSec, it) }
         val completePaces = splitResult.splits.filterNot { it.isPartial }.mapNotNull { it.pace }
         val bestPace = (completePaces.ifEmpty { splitResult.splits.mapNotNull { it.pace } })
             .minByOrNull { it.secondsPerKm }
@@ -156,7 +160,7 @@ object CoachRunAnalysisCalculator {
         )
         val missing = buildSet {
             addAll(splitResult.missing)
-            if (input.distanceM <= 0.0) add(CoachMissingFact.DISTANCE)
+            if (input.distanceM == null || input.distanceM <= 0.0) add(CoachMissingFact.DISTANCE)
             if (averagePace == null) add(CoachMissingFact.AVERAGE_PACE)
             if (splitResult.splits.isEmpty()) add(CoachMissingFact.SPLITS)
             if (halves == null) add(CoachMissingFact.HALVES)

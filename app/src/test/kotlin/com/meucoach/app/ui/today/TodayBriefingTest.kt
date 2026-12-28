@@ -18,6 +18,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.printToString
 import androidx.compose.ui.unit.Density
+import com.meucoach.app.application.todayState
 import com.meucoach.core.designsystem.theme.McTheme
 import com.meucoach.core.domain.briefing.SessionBriefing
 import com.meucoach.core.domain.briefing.SessionBriefingEngine
@@ -66,12 +67,13 @@ class TodayBriefingTest {
             checkIn = checkIn(),
             profile = profile(),
             plan = plan(status = SessionStatus.PLANNED),
+            prescription = prescription(),
             load = null,
             today = today,
         )
 
-        val prescription = state.prescription!!
-        val briefing = state.briefing!!
+        val prescription = state.workout.prescription!!
+        val briefing = state.workout.briefing!!
         assertThat(briefing.date).isEqualTo(prescription.date)
         assertThat(briefing.title).isEqualTo(prescription.title)
         assertThat(briefing.durationMin).isEqualTo(prescription.prescribedDurationMin)
@@ -81,7 +83,7 @@ class TodayBriefingTest {
 
         compose.setContent {
             McTheme(darkTheme = true) {
-                TodayScreen(onDemoAction = {}, state = state)
+                TodayScreen(onMissingProfile = {}, state = state)
             }
         }
 
@@ -123,12 +125,13 @@ class TodayBriefingTest {
             checkIn = checkIn(),
             profile = profile(),
             plan = plan(status = SessionStatus.PLANNED),
+            prescription = prescription(),
             today = today,
         )
 
         compose.setContent {
             McTheme(darkTheme = true) {
-                TodayScreen(onDemoAction = {}, state = state)
+                TodayScreen(onMissingProfile = {}, state = state)
             }
         }
 
@@ -177,11 +180,11 @@ class TodayBriefingTest {
             todayExecution = execution,
         )
 
-        assertThat(state.briefing).isNull()
+        assertThat(state.workout.briefing).isNull()
 
         compose.setContent {
             McTheme(darkTheme = true) {
-                TodayScreen(onDemoAction = {}, state = state)
+                TodayScreen(onMissingProfile = {}, state = state)
             }
         }
 
@@ -200,11 +203,11 @@ class TodayBriefingTest {
             today = today,
         )
 
-        assertThat(state.briefing).isNull()
+        assertThat(state.workout.briefing).isNull()
 
         compose.setContent {
             McTheme(darkTheme = true) {
-                TodayScreen(onDemoAction = {}, state = state)
+                TodayScreen(onMissingProfile = {}, state = state)
             }
         }
 
@@ -217,7 +220,12 @@ class TodayBriefingTest {
     fun `hides the CTA when there is no prescription`() {
         compose.setContent {
             McTheme(darkTheme = true) {
-                TodayScreen(onDemoAction = {}, state = demoTodayUiState(today).copy(briefing = null))
+                TodayScreen(
+                    onMissingProfile = {},
+                    state = demoTodayUiState(today).copy(
+                        workout = demoTodayUiState(today).workout.copy(briefing = null),
+                    ),
+                )
             }
         }
 
@@ -229,18 +237,19 @@ class TodayBriefingTest {
         val state = todayState(
             checkIn = null,
             profile = profile(calibrated = false),
+            prescription = prescription(rpeOnly = true),
             today = today,
         )
 
-        assertThat(state.briefing).isNotNull
-        val briefing = state.briefing!!
+        assertThat(state.workout.briefing).isNotNull
+        val briefing = state.workout.briefing!!
         assertThat(briefing.targets.rpe).isEqualTo(4)
         assertThat(briefing.targets.pace).isNull()
         assertThat(briefing.targets.heartRate).isNull()
 
         compose.setContent {
             McTheme(darkTheme = true) {
-                TodayScreen(onDemoAction = {}, state = state)
+                TodayScreen(onMissingProfile = {}, state = state)
             }
         }
 
@@ -384,33 +393,36 @@ class TodayBriefingTest {
         weeklyAvailability = WeeklyAvailability(mapOf(DayOfWeek.TUESDAY to 45)),
     )
 
-    private fun briefing(): SessionBriefing {
-        val prescription = DailyPrescription(
-            date = today,
-            plannedSessionId = "plan-$today",
-            plannedType = WorkoutType.EASY,
-            plannedTitle = "Fácil e conversável",
-            plannedDurationMin = 45,
-            prescribedType = WorkoutType.EASY,
-            title = "Fácil e conversável",
-            prescribedDurationMin = 45,
-            targets = PrescriptionTargets(
+    private fun prescription(rpeOnly: Boolean = false) = DailyPrescription(
+        date = today,
+        plannedSessionId = "plan-$today",
+        plannedType = WorkoutType.EASY,
+        plannedTitle = "Fácil e conversável",
+        plannedDurationMin = 45,
+        prescribedType = WorkoutType.EASY,
+        title = "Fácil e conversável",
+        prescribedDurationMin = 45,
+        targets = if (rpeOnly) {
+            PrescriptionTargets(rpe = 4, primary = TargetKind.RPE)
+        } else {
+            PrescriptionTargets(
                 pace = PaceTarget(Pace.of(7, 30), Pace.of(8, 24)),
                 heartRate = HeartRateTarget(minBpm = 146, maxBpm = 161),
                 zone = "Z2",
                 distanceKm = 6.0,
                 primary = TargetKind.HEART_RATE,
-            ),
-            adjustment = PrescriptionAdjustment.KEEP,
-            rationale = "Plano mantido: fácil, 45 min, em ritmo fácil e conversável.",
-            ruleIds = listOf("R-PRESC-01", "R-ZONE-01"),
-            evidenceIds = listOf("EV-SEILER-2010"),
-            confidence = DataConfidence.MEDIUM,
-            engineVersion = "daily-prescription-v2",
-            inputsHash = "inputs-hash",
-        )
-        return SessionBriefingEngine().brief(prescription, SessionStatus.PLANNED)!!
-    }
+            )
+        },
+        adjustment = PrescriptionAdjustment.KEEP,
+        rationale = "Plano mantido: fácil, 45 min, em ritmo fácil e conversável.",
+        ruleIds = listOf("R-PRESC-01", "R-ZONE-01"),
+        evidenceIds = listOf("EV-SEILER-2010"),
+        confidence = DataConfidence.MEDIUM,
+        engineVersion = "daily-prescription-v2",
+        inputsHash = "inputs-hash",
+    )
+
+    private fun briefing(): SessionBriefing = SessionBriefingEngine().brief(prescription(), SessionStatus.PLANNED)!!
 
     @Test
     fun `structured quality shows the step by step without extra time`() {

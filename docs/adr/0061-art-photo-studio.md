@@ -88,7 +88,7 @@ A auditoria independente de 23/11/2026 encontrou problemas de engenharia no PRD 
 - Remover pede confirmação; Trocar só apaga a antiga no commit; toggle Transparente mantém a foto em espera.
 - Controles: templates em `selectableGroup`/`Role.RadioButton`, nudges e stepper em 48 dp com TalkBack, crop com setas/zoom/centralizar/enquadrar, 200%/360 dp sem corte. A prévia tem `contentDescription` com modo/template/escala.
 - Estados de import/crop/export com loading/erro/retry; controles de receita desabilitados durante export para evitar corrida.
-- **I/O e bitmaps:** `ArtPhotoStore`/`ArtPhotoImporter`/`ArtPhotoLoader` rodam fora da main, com mutex compartilhado com reset/export; o loader entrega bitmap de propriedade do chamador, o preview mantém um item e recicla ao trocar, o export recicla após `writeJpg`, e o renderer nunca recicla o bitmap recebido.
+- **I/O e bitmaps:** `ArtPhotoStore`/`ArtPhotoImporter`/`ArtPhotoLoader` rodam fora da main, com mutex compartilhado com reset/export; o loader entrega bitmap de propriedade do chamador, o export recicla após `writeJpg`, o renderer nunca recicla o bitmap recebido, e o preview mantém um item (ver addendum §7 sobre a não reciclagem do bitmap da prévia).
 
 ### 2.8 9:16
 
@@ -177,3 +177,38 @@ Aceite:
 - `docs/archive/AUDITORIA_ARTE_PNG_UI_UX.md` — auditoria da arte transparente
 - `app/story/StoryArtRenderer.kt`, `ArtRecipeCodec.kt`, `ArtRecipeStore.kt`, `CanvasArtPngExporter.kt`, `GalleryImagePublisher.kt`, `StoryFileNames.kt`, `DataResetCoordinator.kt`
 - `core/domain/src/main/kotlin/com/meucoach/core/domain/story/ArtRecipe.kt`
+
+---
+
+## 7. Addendum (27/12/2026) — ciclo de vida do bitmap da prévia
+
+A decisão original de reciclar o bitmap anterior a cada troca de prévia foi
+abandonada em produção: reciclar um bitmap ainda referenciado pelo frame em
+desenho do Compose causou crash em aparelho (`Canvas: trying to use a recycled
+bitmap`). A implementação atual (`ArtStudioContent.kt`) deixa o bitmap
+substituído para o GC e não o recicla; a correção de memória deve usar política
+determinística com o bitmap atual (+ anterior até o próximo frame) e revisão de
+testes/goldens, sem voltar ao `recycle` ingênuo. O restante do §2.7 segue válido.
+
+---
+
+## 8. Addendum (28/12/2026) — foto/arte permanece na lixeira até o expurgo
+
+Emenda ao §2.2/§2.6 (ADR 0109, achado PRV-03): o soft-delete de uma atividade
+**não** apaga mais a foto/arte (`ArtPhotoStore` metadata + `.jpg`). A foto e a
+arte ficam guardadas durante a lixeira de 7 dias (ADR 0025) e voltam
+automaticamente ao restaurar a atividade (mesmo `activityId`), com receita e
+estado carregados normalmente. `StoryStudioController.cleanupAfterDelete()`
+continua cancelando os exports/workers de story e foto viva, limpando failure
+stores e invalidando os exporters em memória, mas não chama
+`ArtPhotoStore.remove`.
+
+A obrigação de remoção passa a ser do **expurgo definitivo**:
+`DataManagementViewModel.deletePermanently` (apagar definitivamente na
+lixeira), `TrashPurgeWorker`/`TrashPurgeCleanup` (expurgo automático diário de
+7 dias, que também limpa failure stores e cancela unique works de story/foto
+viva em best effort) e o reset (`DataResetCoordinator`, que já limpa
+`files/art_photo/`). O `ArtPhotoStore.sweepOrphans` continua protegendo o
+`.jpg` referenciado por metadata válido — inclusive de atividade na lixeira —
+após > 24 h. A copy do diálogo “Apagar corrida?” e o `docs/PRIVACY.md` 1.9
+refletem essa retenção.

@@ -159,7 +159,7 @@ constructor(
         } catch (error: Throwable) {
             // The technical detail is useful in the log; the UI gets the copy.
             rendered?.let(::discard)
-            Log.w(TAG, "Falha ao renderizar/publicar a arte", error)
+            Log.w(TAG, "Falha ao renderizar/publicar a arte (${error::class.simpleName})")
             ArtPngExport.Failure(StoryMessages.ART_EXPORT_FAILED)
         }
     }
@@ -216,7 +216,7 @@ constructor(
     private fun localShareUri(file: File): Uri? = runCatching {
         FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
     }.onFailure { error ->
-        Log.w(TAG, "FileProvider share uri failed for ${file.absolutePath}", error)
+        Log.w(TAG, "FileProvider share uri failed (${error::class.simpleName})")
     }.getOrNull()
 
     private fun publish(file: File, recipe: ArtRecipe): ImagePublishResult =

@@ -138,7 +138,7 @@ fun List<ActivitySummary>.toCalibrationEfforts(
     zoneId: ZoneId,
     linkedSessions: Map<String, PlannedSession> = emptyMap(),
 ): List<CalibrationPerformance> = mapNotNull { activity ->
-    val distanceM = activity.distance.meters
+    val distanceM = activity.distance.meters.takeIf { activity.hasDistance } ?: 0.0
     if (distanceM <= 0.0) {
         null
     } else {

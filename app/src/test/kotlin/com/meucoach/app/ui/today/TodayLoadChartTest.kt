@@ -73,9 +73,11 @@ class TodayLoadChartTest {
     @Test
     fun `today with load keeps its bar highlighted and described`() {
         val state = demoTodayUiState(FRIDAY).copy(
-            days = demoTodayUiState(FRIDAY).days.map { day ->
-                if (day.isToday) day.copy(loadKm = 6.2) else day
-            },
+            load = demoTodayUiState(FRIDAY).load.copy(
+                days = demoTodayUiState(FRIDAY).load.days.map { day ->
+                    if (day.isToday) day.copy(loadKm = 6.2) else day
+                },
+            ),
         )
         setContent(state)
 
@@ -103,25 +105,27 @@ class TodayLoadChartTest {
     private fun setContent(state: TodayUiState) {
         compose.setContent {
             McTheme(darkTheme = true) {
-                TodayScreen(onDemoAction = {}, state = state)
+                TodayScreen(onMissingProfile = {}, state = state)
             }
         }
         compose.onNodeWithTag("today-list").performScrollToNode(hasText("CARGA DA SEMANA"))
     }
 
     private fun emptyWeekState(today: LocalDate): TodayUiState = demoTodayUiState(today).copy(
-        weeklyLoadKm = 11.31,
-        acwr = null,
-        ctl = null,
-        atl = null,
-        tsb = null,
-        days = (0..6).map { index ->
-            DayLoadUi(
-                label = listOf("Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom")[index],
-                loadKm = 0.0,
-                isToday = index == 4,
-            )
-        },
+        load = demoTodayUiState(today).load.copy(
+            weeklyLoadKm = 11.31,
+            acwr = null,
+            ctl = null,
+            atl = null,
+            tsb = null,
+            days = (0..6).map { index ->
+                DayLoadUi(
+                    label = listOf("Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom")[index],
+                    loadKm = 0.0,
+                    isToday = index == 4,
+                )
+            },
+        ),
     )
 
     /** Counts pixels close enough to the lime accent to exclude anti-aliasing noise. */

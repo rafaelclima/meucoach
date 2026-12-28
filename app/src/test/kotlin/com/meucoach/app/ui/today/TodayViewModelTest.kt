@@ -1,16 +1,31 @@
 package com.meucoach.app.ui.today
 
+import com.meucoach.app.application.RecentActivityUi
+import com.meucoach.app.application.noPlanExecutionUi
 import com.meucoach.app.application.readinessResult
+import com.meucoach.app.application.todayState
 import com.meucoach.core.domain.load.LoadCoverage
 import com.meucoach.core.domain.load.LoadSnapshot
+import com.meucoach.core.domain.prescription.DailyPrescription
+import com.meucoach.core.domain.prescription.HeartRateTarget
+import com.meucoach.core.domain.prescription.PaceTarget
+import com.meucoach.core.domain.prescription.PrescriptionAdjustment
+import com.meucoach.core.domain.prescription.PrescriptionTargets
+import com.meucoach.core.domain.prescription.TargetKind
+import com.meucoach.core.domain.prescription.WorkoutType
 import com.meucoach.core.model.DailyCheckIn
 import com.meucoach.core.model.DailyMetrics
 import com.meucoach.core.model.DailyMetricsSource
 import com.meucoach.core.model.DataConfidence
+import com.meucoach.core.model.ExecutionSource
+import com.meucoach.core.model.Pace
 import com.meucoach.core.model.ReadinessLevel
+import com.meucoach.core.model.SessionExecution
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.Test
+import java.time.Instant
 import java.time.LocalDate
+import kotlin.math.exp
 
 class TodayViewModelTest {
     private val today = LocalDate.of(2026, 10, 30)
@@ -19,32 +34,49 @@ class TodayViewModelTest {
     fun `shows a pending check-in with low confidence`() {
         val state = todayState(null, today = today)
 
-        assertThat(state.readinessScore).isEqualTo(50)
-        assertThat(state.readinessLevel).isEqualTo(ReadinessLevel.AMBER)
-        assertThat(state.readinessConfidence).isEqualTo(DataConfidence.LOW)
-        assertThat(state.readinessHasData).isFalse()
-        assertThat(state.readinessSignals.single().value).isEqualTo("Pendente")
-        assertThat(state.hasCheckedIn).isFalse()
+        assertThat(state.readiness.score).isEqualTo(50)
+        assertThat(state.readiness.level).isEqualTo(ReadinessLevel.AMBER)
+        assertThat(state.readiness.confidence).isEqualTo(DataConfidence.LOW)
+        assertThat(state.readiness.hasData).isFalse()
+        assertThat(state.readiness.signals.single().value).isEqualTo("Pendente")
+        assertThat(state.readiness.hasCheckedIn).isFalse()
+    }
+
+    @Test
+    fun `without profile or prescription never shows demo workout or score`() {
+        val state = todayState(null, today = today)
+
+        assertThat(state.workout.workout.title).isEqualTo("Preparando o seu dia")
+        assertThat(state.workout.workout.title).isNotEqualTo("Rodagem leve")
+        assertThat(state.workout.workout.pace).isEqualTo("—")
+        assertThat(state.workout.workout.pace).doesNotContain("7:40")
+        assertThat(state.workout.workout.duration).isEqualTo("—")
+        assertThat(state.workout.workout.canTrain).isFalse()
+        assertThat(state.readiness.score).isNotEqualTo(72)
+        assertThat(state.header.athleteName).isEmpty()
+        assertThat(state.header.cityLabel).isEmpty()
+        assertThat(state.header.avatarPath).isNull()
+        assertThat(state.workout.prescription).isNull()
     }
 
     @Test
     fun `uses the check-in score and confidence`() {
         val state = todayState(checkIn(), today = today)
 
-        assertThat(state.readinessScore).isGreaterThan(70)
-        assertThat(state.readinessLevel).isEqualTo(ReadinessLevel.GREEN)
-        assertThat(state.readinessConfidence).isEqualTo(DataConfidence.LOW)
-        assertThat(state.readinessSignals.single().value).isEqualTo("Recuperação 7/20")
-        assertThat(state.hasCheckedIn).isTrue()
+        assertThat(state.readiness.score).isGreaterThan(70)
+        assertThat(state.readiness.level).isEqualTo(ReadinessLevel.GREEN)
+        assertThat(state.readiness.confidence).isEqualTo(DataConfidence.LOW)
+        assertThat(state.readiness.signals.single().value).isEqualTo("Recuperação 7/20")
+        assertThat(state.readiness.hasCheckedIn).isTrue()
     }
 
     @Test
     fun `flags illness as a warning`() {
         val state = todayState(checkIn(illnessOrInjury = true), today = today)
 
-        assertThat(state.readinessLevel).isEqualTo(ReadinessLevel.RED)
-        assertThat(state.readinessSignals.single().tone).isEqualTo(SignalTone.WARNING)
-        assertThat(state.readinessSignals.single().hint).isEqualTo("sinal de alerta")
+        assertThat(state.readiness.level).isEqualTo(ReadinessLevel.RED)
+        assertThat(state.readiness.signals.single().tone).isEqualTo(SignalTone.WARNING)
+        assertThat(state.readiness.signals.single().hint).isEqualTo("sinal de alerta")
     }
 
     @Test
@@ -61,11 +93,11 @@ class TodayViewModelTest {
 
         val state = todayState(checkIn(), metrics = metrics, today = today)
 
-        assertThat(state.readinessConfidence).isEqualTo(DataConfidence.HIGH)
-        assertThat(state.readinessSignals.map { it.label })
+        assertThat(state.readiness.confidence).isEqualTo(DataConfidence.HIGH)
+        assertThat(state.readiness.signals.map { it.label })
             .contains("Sono", "Variabilidade", "FC de repouso")
-        assertThat(state.readinessSignals.first { it.label == "Sono" }.value).isEqualTo("7h30")
-        assertThat(state.readinessSignals.first { it.label == "Sono" }.hint).isNull()
+        assertThat(state.readiness.signals.first { it.label == "Sono" }.value).isEqualTo("7h30")
+        assertThat(state.readiness.signals.first { it.label == "Sono" }.hint).isNull()
     }
 
     @Test
@@ -78,7 +110,7 @@ class TodayViewModelTest {
 
         val state = todayState(checkIn(), metrics = listOf(future), today = today)
 
-        assertThat(state.readinessSignals.map { it.label }).doesNotContain("Sono")
+        assertThat(state.readiness.signals.map { it.label }).doesNotContain("Sono")
     }
 
     @Test
@@ -88,12 +120,13 @@ class TodayViewModelTest {
             profile = profile(),
             load = knownLoad(),
             today = today,
+            prescription = easyPrescription(),
         )
 
-        assertThat(state.workout.title).isEqualTo("Rodagem")
-        assertThat(state.workout.duration).isEqualTo("45")
-        assertThat(state.workout.pace).isEqualTo("7:30–8:24")
-        assertThat(state.workout.heartRate).isEqualTo("146–161")
+        assertThat(state.workout.workout.title).isEqualTo("Rodagem")
+        assertThat(state.workout.workout.duration).isEqualTo("45")
+        assertThat(state.workout.workout.pace).isEqualTo("7:30–8:24")
+        assertThat(state.workout.workout.heartRate).isEqualTo("146–161")
     }
 
     @Test
@@ -102,10 +135,11 @@ class TodayViewModelTest {
             checkIn = checkIn(illnessOrInjury = true),
             profile = profile(),
             today = today,
+            prescription = restPrescription(),
         )
 
-        assertThat(state.workout.title).isEqualTo("Descanso")
-        assertThat(state.workout.duration).isEqualTo("—")
+        assertThat(state.workout.workout.title).isEqualTo("Descanso")
+        assertThat(state.workout.workout.duration).isEqualTo("—")
     }
 
     @Test
@@ -114,9 +148,10 @@ class TodayViewModelTest {
             checkIn = checkIn(),
             profile = profile(),
             today = today,
+            prescription = easyPrescription(),
         )
 
-        val explanation = state.explanation
+        val explanation = state.workout.explanation
         assertThat(explanation).isNotNull
         assertThat(explanation!!.rules.map { it.id }).contains("R-ZONE-01")
         assertThat(explanation.evidence.map { it.id })
@@ -139,7 +174,7 @@ class TodayViewModelTest {
         }
         val state = todayState(checkIn(), metrics = metrics, today = today)
 
-        val explanation = state.readinessExplanation
+        val explanation = state.readiness.explanation
         assertThat(explanation).isNotNull
         assertThat(explanation!!.rationale).contains("Sua prontidão está", "sono de 7h30")
         assertThat(explanation.usedData).contains(
@@ -168,28 +203,150 @@ class TodayViewModelTest {
         }
         val state = todayState(checkIn = null, metrics = metrics, today = today)
 
-        assertThat(state.readinessSignals.first { it.label == "FC de repouso" }.value)
+        assertThat(state.readiness.signals.first { it.label == "FC de repouso" }.value)
             .isEqualTo("estável")
-        assertThat(state.readinessSignals.first { it.label == "FC de repouso" }.hint).isNull()
+        assertThat(state.readiness.signals.first { it.label == "FC de repouso" }.hint).isNull()
+    }
+
+    @Test
+    fun `hrv slightly above baseline is neutral average by component band`() {
+        // Fixture: 60-night baseline symmetric in log space (50 * e^±0.2) with
+        // the last 7 nights at 50 * e^0.065 gives z ~0.32 (HRV score ~58, AMBER).
+        // Before the domain bands, z > 0 rendered POSITIVE/"acima" instead.
+        val recentHrv = 50.0 * exp(0.065)
+        val baselineLow = 50.0 * exp(-0.2)
+        val baselineHigh = 50.0 * exp(0.2)
+        val metrics = (0..59).map { daysAgo ->
+            DailyMetrics(
+                date = today.minusDays(daysAgo.toLong()),
+                hrvRmssdMs = when {
+                    daysAgo < 7 -> recentHrv
+                    daysAgo % 2 == 0 -> baselineHigh
+                    else -> baselineLow
+                },
+                source = DailyMetricsSource.CSV,
+            )
+        }
+
+        val state = todayState(checkIn = null, metrics = metrics, today = today)
+        val signal = state.readiness.signals.first { it.label == "Variabilidade" }
+
+        assertThat(signal.value).isEqualTo("média")
+        assertThat(signal.tone).isEqualTo(SignalTone.NEUTRAL)
+        assertThat(signal.hint).isEqualTo("7 noites")
+    }
+
+    @Test
+    fun `resting heart rate two bpm below baseline is positive by component band`() {
+        // Today's value is the only 7-day sample (56) and one baseline day 29
+        // days ago is 60: average7d=56, baseline30d=58, delta=-2 -> score 70
+        // (GREEN). Before the domain bands, delta > -3 rendered NEUTRAL.
+        val metrics = listOf(
+            DailyMetrics(
+                date = today,
+                restingHeartRate = 56.0,
+                source = DailyMetricsSource.CSV,
+            ),
+            DailyMetrics(
+                date = today.minusDays(29),
+                restingHeartRate = 60.0,
+                source = DailyMetricsSource.CSV,
+            ),
+        )
+
+        val state = todayState(checkIn = null, metrics = metrics, today = today)
+        val signal = state.readiness.signals.first { it.label == "FC de repouso" }
+
+        assertThat(signal.value).isEqualTo("-2 bpm")
+        assertThat(signal.hint).isEqualTo("média mensal")
+        assertThat(signal.tone).isEqualTo(SignalTone.POSITIVE)
+    }
+
+    @Test
+    fun `resting heart rate seven bpm above baseline stays warning by component band`() {
+        // Same two-sample fixture shifted up: average7d=65, baseline30d=58,
+        // delta=+7 -> score 0 (RED). The WARNING tone is kept, now via the band.
+        val metrics = listOf(
+            DailyMetrics(
+                date = today,
+                restingHeartRate = 65.0,
+                source = DailyMetricsSource.CSV,
+            ),
+            DailyMetrics(
+                date = today.minusDays(29),
+                restingHeartRate = 51.0,
+                source = DailyMetricsSource.CSV,
+            ),
+        )
+
+        val state = todayState(checkIn = null, metrics = metrics, today = today)
+        val signal = state.readiness.signals.first { it.label == "FC de repouso" }
+
+        assertThat(signal.value).isEqualTo("+7 bpm")
+        assertThat(signal.hint).isEqualTo("média mensal")
+        assertThat(signal.tone).isEqualTo(SignalTone.WARNING)
     }
 
     @Test
     fun `does not invent load when there is no data`() {
         val state = todayState(checkIn(), profile = profile(), today = today)
 
-        assertThat(state.ctl).isNull()
-        assertThat(state.atl).isNull()
-        assertThat(state.tsb).isNull()
-        assertThat(state.weeklyLoadKm).isNull()
-        assertThat(state.days).hasSize(7)
-        assertThat(state.days).allSatisfy { assertThat(it.loadKm).isZero() }
+        assertThat(state.load.ctl).isNull()
+        assertThat(state.load.atl).isNull()
+        assertThat(state.load.tsb).isNull()
+        assertThat(state.load.weeklyLoadKm).isNull()
+        assertThat(state.load.days).hasSize(7)
+        assertThat(state.load.days).allSatisfy { assertThat(it.loadKm).isZero() }
+    }
+
+    @Test
+    fun `shows the habitual training time from the profile or nothing when uninformed`() {
+        assertThat(todayState(checkIn(), today = today).habitualTrainingTimeLabel).isNull()
+        assertThat(
+            todayState(checkIn(), profile = profile(), today = today).habitualTrainingTimeLabel,
+        ).isNull()
+        assertThat(
+            todayState(
+                checkIn(),
+                profile = profile().copy(preferredTrainingTimeMinutes = 18 * 60),
+                today = today,
+            ).habitualTrainingTimeLabel,
+        ).isEqualTo("18h")
+        assertThat(
+            todayState(
+                checkIn(),
+                profile = profile().copy(preferredTrainingTimeMinutes = 18 * 60 + 30),
+                today = today,
+            ).habitualTrainingTimeLabel,
+        ).isEqualTo("18h30")
+    }
+
+    @Test
+    fun `without a load snapshot the acwr is not reliable`() {
+        val state = todayState(checkIn(), profile = profile(), today = today)
+
+        assertThat(state.load.acwr).isNull()
+        assertThat(state.load.acwrReliable).isFalse()
+        assertThat(demoTodayUiState(today).load.acwrReliable).isTrue()
+        assertThat(loadingTodayUiState(today).load.acwrReliable).isFalse()
+    }
+
+    @Test
+    fun `propagates incomplete data and starts without a load error`() {
+        val incomplete = todayState(checkIn(), today = today, dataIncomplete = true)
+        val complete = todayState(checkIn(), today = today)
+
+        assertThat(incomplete.dataIncomplete).isTrue()
+        assertThat(incomplete.errorMessage).isNull()
+        assertThat(complete.dataIncomplete).isFalse()
+        assertThat(complete.errorMessage).isNull()
     }
 
     @Test
     fun `does not invent a recent activity without runs`() {
         val state = todayState(checkIn(), profile = profile(), today = today)
 
-        assertThat(state.recentActivity).isNull()
+        assertThat(state.load.recentActivity).isNull()
     }
 
     @Test
@@ -213,10 +370,10 @@ class TodayViewModelTest {
             recentActivity = recent,
         )
 
-        assertThat(state.weeklyLoadKm).isEqualTo(5.0)
-        assertThat(state.days.first { it.isToday }.loadKm).isEqualTo(5.0)
-        assertThat(state.recentActivity?.title).isEqualTo("Corrida")
-        assertThat(state.athleteName).isEmpty()
+        assertThat(state.load.weeklyLoadKm).isEqualTo(5.0)
+        assertThat(state.load.days.first { it.isToday }.loadKm).isEqualTo(5.0)
+        assertThat(state.load.recentActivity?.title).isEqualTo("Corrida")
+        assertThat(state.header.athleteName).isEmpty()
     }
 
     @Test
@@ -239,10 +396,86 @@ class TodayViewModelTest {
             plan = plan,
         )
 
-        assertThat(state.plan).isNotNull
-        assertThat(state.plan?.sessions).isNotEmpty()
-        assertThat(state.plan?.qualityCount).isZero()
+        assertThat(state.plan.plan).isNotNull
+        assertThat(state.plan.plan?.sessions).isNotEmpty()
+        assertThat(state.plan.plan?.qualityCount).isZero()
     }
+
+    @Test
+    fun `orphan no-plan execution of today becomes a manual execution summary`() {
+        val ui = noPlanExecutionUi(listOf(manualNoPlanExecution(today)), today)
+
+        assertThat(ui).isNotNull
+        assertThat(ui?.duration).isEqualTo("30:00")
+        assertThat(ui?.distance).isNull()
+        assertThat(ui?.pace).isNull()
+        assertThat(ui?.rpe).isEqualTo(6)
+        assertThat(ui?.activityId).isNull()
+        assertThat(ui?.withoutRunData).isTrue()
+    }
+
+    @Test
+    fun `orphan no-plan execution of another day does not mark today`() {
+        val ui = noPlanExecutionUi(listOf(manualNoPlanExecution(today.minusDays(1))), today)
+
+        assertThat(ui).isNull()
+        assertThat(noPlanExecutionUi(emptyList(), today)).isNull()
+    }
+
+    private fun manualNoPlanExecution(date: LocalDate) = SessionExecution(
+        id = "exec-noplan-$date",
+        plannedSessionId = "noplan-$date",
+        activityId = null,
+        startedAt = null,
+        endedAt = null,
+        durationSec = 1_800,
+        rpe = 6,
+        source = ExecutionSource.MANUAL,
+        createdAt = Instant.parse("2026-10-30T10:00:00Z"),
+    )
+
+    private fun easyPrescription() = DailyPrescription(
+        date = today,
+        plannedSessionId = "plan-$today",
+        plannedType = WorkoutType.EASY,
+        plannedTitle = "Rodagem",
+        plannedDurationMin = 45,
+        prescribedType = WorkoutType.EASY,
+        title = "Rodagem",
+        prescribedDurationMin = 45,
+        targets = PrescriptionTargets(
+            pace = PaceTarget(Pace.of(7, 30), Pace.of(8, 24)),
+            heartRate = HeartRateTarget(minBpm = 146, maxBpm = 161),
+            zone = "Z2",
+            primary = TargetKind.HEART_RATE,
+        ),
+        adjustment = PrescriptionAdjustment.KEEP,
+        rationale = "Base aeróbica em ritmo fácil.",
+        ruleIds = listOf("R-PRESC-01", "R-ZONE-01"),
+        evidenceIds = listOf("EV-SEILER-2010", "EV-DANIELS-2014"),
+        confidence = DataConfidence.MEDIUM,
+        engineVersion = "daily-prescription-v14",
+        inputsHash = "inputs-hash",
+    )
+
+    private fun restPrescription() = DailyPrescription(
+        date = today,
+        plannedSessionId = "plan-$today",
+        plannedType = WorkoutType.EASY,
+        plannedTitle = "Rodagem",
+        plannedDurationMin = 45,
+        prescribedType = WorkoutType.REST,
+        title = "Descanso",
+        prescribedDurationMin = null,
+        targets = PrescriptionTargets(primary = TargetKind.RPE),
+        adjustment = PrescriptionAdjustment.REST,
+        rationale = "Descanso por sinal de alerta no check-in.",
+        ruleIds = listOf("R-PRESC-01", "R-SAFE-01"),
+        evidenceIds = listOf("EV-SEILER-2010"),
+        confidence = DataConfidence.MEDIUM,
+        engineVersion = "daily-prescription-v14",
+        inputsHash = "inputs-hash",
+    )
 
     private fun profile() = com.meucoach.core.model.AthleteProfile(
         id = "athlete-1",

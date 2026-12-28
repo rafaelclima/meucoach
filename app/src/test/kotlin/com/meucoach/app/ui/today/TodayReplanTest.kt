@@ -2,6 +2,7 @@ package com.meucoach.app.ui.today
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -50,8 +51,10 @@ class TodayReplanTest {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
-                    onDemoAction = {},
-                    state = demoTodayUiState(today).copy(plan = planWithFuture()),
+                    onMissingProfile = {},
+                    state = demoTodayUiState(today).copy(
+                        plan = demoTodayUiState(today).plan.copy(plan = planWithFuture()),
+                    ),
                     replan = ReplanUiState(planVersion = 2),
                     onReplanRequest = { requested = true },
                 )
@@ -62,6 +65,8 @@ class TodayReplanTest {
         list.performScrollToNode(hasText("PLANO DA SEMANA"))
         compose.onNodeWithTag("plan-version").assertDoesNotExist()
         compose.onNodeWithText("v2").assertDoesNotExist()
+        list.performScrollToNode(hasTestTag("plan-more-actions"))
+        compose.onNodeWithTag("plan-more-actions").performClick()
         list.performScrollToNode(hasText("Replanejar semana"))
         compose.onNodeWithTag("plan-replan").performClick()
 
@@ -74,8 +79,10 @@ class TodayReplanTest {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
-                    onDemoAction = {},
-                    state = demoTodayUiState(today).copy(plan = planWithFuture()),
+                    onMissingProfile = {},
+                    state = demoTodayUiState(today).copy(
+                        plan = demoTodayUiState(today).plan.copy(plan = planWithFuture()),
+                    ),
                     onReplanRequest = { requested = true },
                 )
             }
@@ -83,6 +90,8 @@ class TodayReplanTest {
 
         // UX-HOJE-15: gerar (Replanejar) × aplicar (Ajustar) com descrição clara.
         val list = compose.onNodeWithTag("today-list")
+        list.performScrollToNode(hasTestTag("plan-more-actions"))
+        compose.onNodeWithTag("plan-more-actions").performClick()
         list.performScrollToNode(hasText("Replanejar semana"))
         compose.onNodeWithTag("plan-replan-note")
             .assertTextEquals("Gera uma sugestão; aplicar é opcional.")
@@ -96,8 +105,10 @@ class TodayReplanTest {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
-                    onDemoAction = {},
-                    state = demoTodayUiState(today).copy(plan = planWithFuture()),
+                    onMissingProfile = {},
+                    state = demoTodayUiState(today).copy(
+                        plan = demoTodayUiState(today).plan.copy(plan = planWithFuture()),
+                    ),
                     replan = ReplanUiState(
                         planVersion = 2,
                         lastChange = ReplanVersionChangeUi(
@@ -116,6 +127,8 @@ class TodayReplanTest {
         }
 
         val list = compose.onNodeWithTag("today-list")
+        list.performScrollToNode(hasTestTag("plan-more-actions"))
+        compose.onNodeWithTag("plan-more-actions").performClick()
         list.performScrollToNode(hasText("Ver o que mudou"))
         compose.onNodeWithTag("plan-changes").performClick()
 
@@ -141,8 +154,10 @@ class TodayReplanTest {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
-                    onDemoAction = {},
-                    state = demoTodayUiState(today).copy(plan = planWithFuture()),
+                    onMissingProfile = {},
+                    state = demoTodayUiState(today).copy(
+                        plan = demoTodayUiState(today).plan.copy(plan = planWithFuture()),
+                    ),
                     replan = ReplanUiState(
                         planVersion = 3,
                         lastChange = ReplanVersionChangeUi(
@@ -161,6 +176,8 @@ class TodayReplanTest {
         }
 
         val list = compose.onNodeWithTag("today-list")
+        list.performScrollToNode(hasTestTag("plan-more-actions"))
+        compose.onNodeWithTag("plan-more-actions").performClick()
         list.performScrollToNode(hasText("Ver o que mudou"))
         compose.onNodeWithTag("plan-changes").performClick()
 
@@ -188,8 +205,10 @@ class TodayReplanTest {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
-                    onDemoAction = {},
-                    state = demoTodayUiState(today).copy(plan = planWithFuture()),
+                    onMissingProfile = {},
+                    state = demoTodayUiState(today).copy(
+                        plan = demoTodayUiState(today).plan.copy(plan = planWithFuture()),
+                    ),
                     replan = ReplanUiState(
                         planVersion = 1,
                         suggestion = ReplanSuggestionUi(
@@ -232,8 +251,10 @@ class TodayReplanTest {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
-                    onDemoAction = {},
-                    state = demoTodayUiState(today).copy(plan = planWithFuture()),
+                    onMissingProfile = {},
+                    state = demoTodayUiState(today).copy(
+                        plan = demoTodayUiState(today).plan.copy(plan = planWithFuture()),
+                    ),
                     replan = ReplanUiState(
                         planVersion = 2,
                         canCancelAnticipation = true,
@@ -256,8 +277,10 @@ class TodayReplanTest {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
-                    onDemoAction = {},
-                    state = demoTodayUiState(today).copy(plan = planWithFuture()),
+                    onMissingProfile = {},
+                    state = demoTodayUiState(today).copy(
+                        plan = demoTodayUiState(today).plan.copy(plan = planWithFuture()),
+                    ),
                     replan = ReplanUiState(
                         planVersion = 2,
                         message = "Treino antecipado para hoje. O dia de origem virou descanso.",
@@ -283,8 +306,10 @@ class TodayReplanTest {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
-                    onDemoAction = {},
-                    state = demoTodayUiState(today).copy(plan = planWithFuture()),
+                    onMissingProfile = {},
+                    state = demoTodayUiState(today).copy(
+                        plan = demoTodayUiState(today).plan.copy(plan = planWithFuture()),
+                    ),
                     replan = ReplanUiState(
                         planVersion = 1,
                         suggestion = ReplanSuggestionUi(
@@ -321,8 +346,10 @@ class TodayReplanTest {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
-                    onDemoAction = {},
-                    state = demoTodayUiState(today).copy(plan = planWithFuture()),
+                    onMissingProfile = {},
+                    state = demoTodayUiState(today).copy(
+                        plan = demoTodayUiState(today).plan.copy(plan = planWithFuture()),
+                    ),
                     replan = ReplanUiState(
                         planVersion = 1,
                         suggestion = ReplanSuggestionUi(
@@ -343,6 +370,8 @@ class TodayReplanTest {
         }
 
         compose.onNodeWithTag("today-list").performScrollToNode(hasText("AJUSTE DA SEMANA"))
+        compose.onNodeWithTag("today-list")
+            .performScrollToNode(hasText("O dia de origem vira descanso. Sessões já feitas ficam intactas."))
         compose.onNodeWithText("O dia de origem vira descanso. Sessões já feitas ficam intactas.")
             .assertIsDisplayed()
         compose.onNodeWithText(
@@ -358,8 +387,10 @@ class TodayReplanTest {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
-                    onDemoAction = {},
-                    state = demoTodayUiState(today).copy(plan = planWithFuture()),
+                    onMissingProfile = {},
+                    state = demoTodayUiState(today).copy(
+                        plan = demoTodayUiState(today).plan.copy(plan = planWithFuture()),
+                    ),
                     replan = ReplanUiState(
                         planVersion = 1,
                         suggestion = ReplanSuggestionUi(

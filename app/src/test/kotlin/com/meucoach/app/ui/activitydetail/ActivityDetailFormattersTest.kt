@@ -3,15 +3,19 @@ package com.meucoach.app.ui.activitydetail
 import com.meucoach.core.data.repository.StoredActivity
 import com.meucoach.core.data.repository.StoredAlternate
 import com.meucoach.core.model.ActivityLap
+import com.meucoach.core.model.ActivityModality
+import com.meucoach.core.model.ActivitySample
 import com.meucoach.core.model.ActivitySource
 import com.meucoach.core.model.DataConfidence
 import com.meucoach.core.model.ImportedActivity
+import com.meucoach.core.model.ModalitySource
 import com.meucoach.core.model.Pace
 import com.meucoach.core.model.Sport
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.Test
 import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 
 class ActivityDetailFormattersTest {
     @Test
@@ -83,18 +87,84 @@ class ActivityDetailFormattersTest {
     fun `returns null lap pace without valid distance or duration`() {
         assertThat(lapPace(lap(durationSec = 0, distanceM = 1_000.0))).isNull()
         assertThat(lapPace(lap(durationSec = 300, distanceM = 0.0))).isNull()
+        assertThat(lapPace(lap(durationSec = 300, distanceM = null))).isNull()
     }
 
     @Test
-    fun `labels lap distance`() {
+    fun `keeps the file lap pace when the lap has no distance`() {
+        val lap = lap(durationSec = 300, distanceM = null)
+            .copy(averagePace = Pace.fromSecondsPerKm(310))
+
+        assertThat(lapPace(lap)).isEqualTo(Pace.fromSecondsPerKm(310))
+        assertThat(lapDistanceLabel(lap)).isEqualTo("—")
+    }
+
+    @Test
+    fun `labels lap distance and a dash when missing`() {
         assertThat(lapDistanceLabel(lap(durationSec = 300, distanceM = 1_000.0))).isEqualTo("1,00 km")
         assertThat(lapDistanceLabel(lap(durationSec = 300, distanceM = 600.0))).isEqualTo("0,60 km")
+        assertThat(lapDistanceLabel(lap(durationSec = 300, distanceM = null))).isEqualTo("—")
     }
 
     @Test
     fun `labels chart ranges with units`() {
         assertThat(paceRangeLabel(300..360)).isEqualTo("5:00–6:00/km")
         assertThat(heartRateRangeLabel(140..170)).isEqualTo("140–170 bpm")
+        assertThat(paceLabelWithUnit(Pace.fromSecondsPerKm(360))).isEqualTo("6:00 /km")
+        assertThat(paceLabelWithUnit(null)).isEqualTo("—")
+    }
+
+    @Test
+    fun `finds the fastest and slowest paced laps`() {
+        val laps = listOf(
+            lap(durationSec = 360, distanceM = 1_000.0, index = 0),
+            lap(durationSec = 400, distanceM = 1_000.0, index = 1),
+            lap(durationSec = 320, distanceM = 1_000.0, index = 2),
+        )
+
+        val highlights = splitHighlights(laps)
+
+        assertThat(highlights).isEqualTo(SplitHighlights(fastestIndex = 2, slowestIndex = 1))
+        assertThat(splitSummary(laps, highlights))
+            .isEqualTo("Mais rápido: trecho 3 · Mais lento: trecho 2")
+    }
+
+    @Test
+    fun `ignores laps without pace and returns no highlights when fewer than two exist`() {
+        val laps = listOf(
+            lap(durationSec = 360, distanceM = 1_000.0, index = 0),
+            lap(durationSec = 300, distanceM = null, index = 1).copy(averagePace = null),
+            lap(durationSec = 60, distanceM = 0.0, index = 2),
+        )
+
+        assertThat(splitHighlights(laps)).isNull()
+        assertThat(splitSummary(laps, null)).isNull()
+    }
+
+    @Test
+    fun `returns no highlights when every paced lap is equal`() {
+        val laps = listOf(
+            lap(durationSec = 360, distanceM = 1_000.0, index = 0),
+            lap(durationSec = 360, distanceM = 1_000.0, index = 1),
+        )
+
+        assertThat(splitHighlights(laps)).isNull()
+        assertThat(splitSummary(laps, splitHighlights(laps))).isNull()
+    }
+
+    @Test
+    fun `uses the first lap on partial ties without giving both badges to the same lap`() {
+        val laps = listOf(
+            lap(durationSec = 360, distanceM = 1_000.0, index = 0),
+            lap(durationSec = 360, distanceM = 1_000.0, index = 1),
+            lap(durationSec = 400, distanceM = 1_000.0, index = 2),
+        )
+
+        val highlights = splitHighlights(laps)
+
+        assertThat(highlights).isEqualTo(SplitHighlights(fastestIndex = 0, slowestIndex = 2))
+        assertThat(splitSummary(laps, highlights))
+            .isEqualTo("Mais rápido: trecho 1 · Mais lento: trecho 3")
     }
 
     @Test
@@ -104,8 +174,73 @@ class ActivityDetailFormattersTest {
         assertThat(confidenceLabel(DataConfidence.LOW)).isEqualTo("confiança baixa")
     }
 
-    private fun lap(durationSec: Int, distanceM: Double) = ActivityLap(
-        index = 0,
+    @Test
+    fun `summarises modality passively in the collapsed state`() {
+        val imported = importedActivity()
+        assertThat(
+            modalitySummaryLabel(
+                imported.copy(
+                    modality = ActivityModality.OUTDOOR,
+                    modalitySource = ModalitySource.PARSER,
+                ),
+            ),
+        ).isEqualTo("Onde foi: Rua")
+        assertThat(
+            modalitySummaryLabel(imported.copy(modality = ActivityModality.UNKNOWN)),
+        ).isEqualTo("Onde foi: Não sei")
+        assertThat(
+            modalitySummaryLabel(
+                imported.copy(
+                    modality = ActivityModality.TREADMILL,
+                    modalitySource = ModalitySource.PARSER,
+                ),
+            ),
+        ).isEqualTo("Onde foi: Esteira")
+        assertThat(
+            modalitySummaryLabel(
+                imported.copy(
+                    modality = ActivityModality.TREADMILL,
+                    modalitySource = ModalitySource.PARSER,
+                    inclinePercent = 1.5,
+                ),
+            ),
+        ).isEqualTo("Onde foi: Esteira · 1,5%")
+    }
+
+    @Test
+    fun `formats link dates and feedback provenance dates in the activity zone`() {
+        val instant = Instant.parse("2026-10-30T02:30:00Z")
+
+        assertThat(formatLinkDate(LocalDate.parse("2026-10-24"))).isEqualTo("24/10/2026")
+        assertThat(formatFeedbackDate(instant, ZoneId.of("America/Sao_Paulo"))).isEqualTo("29/10/2026")
+        assertThat(formatFeedbackDate(instant, ZoneId.of("UTC"))).isEqualTo("30/10/2026")
+        assertThat(formatPlanDate(LocalDate.parse("2026-12-29"))).isEqualTo("29/12")
+        assertThat(formatPlanDate(LocalDate.parse("2026-01-05"))).isEqualTo("05/01")
+    }
+
+    @Test
+    fun `formats elevation gain in meters with brazilian rules`() {
+        assertThat(formatElevationGainMeters(40.0)).isEqualTo("40")
+        assertThat(formatElevationGainMeters(1_234.6)).isEqualTo("1235")
+    }
+
+    @Test
+    fun `detects heart-rate samples for the zones availability`() {
+        val activity = storedActivity(ActivitySource.FIT, emptyList())
+        assertThat(hasHeartRateSamples(activity)).isFalse()
+        val withSamples = activity.copy(
+            imported = activity.imported.copy(
+                samples = listOf(
+                    ActivitySample(offsetSec = 0, heartRate = 145),
+                    ActivitySample(offsetSec = 60, heartRate = 150),
+                ),
+            ),
+        )
+        assertThat(hasHeartRateSamples(withSamples)).isTrue()
+    }
+
+    private fun lap(durationSec: Int, distanceM: Double?, index: Int = 0) = ActivityLap(
+        index = index,
         durationSec = durationSec,
         distanceM = distanceM,
     )

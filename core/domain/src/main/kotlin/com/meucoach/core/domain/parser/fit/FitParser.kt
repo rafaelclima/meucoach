@@ -86,9 +86,8 @@ class FitParser {
                 "FIT activity has no positive duration",
             )
 
-        val distanceM = session?.scaled(9, 100.0)?.takeIf { it > 0.0 }
-            ?: records.lastOrNull()?.scaled(5, 100.0)
-            ?: 0.0
+        val distanceM = session?.scaled(9, 100.0)?.takeIf { it.isFinite() && it > 0.0 }
+            ?: records.lastOrNull()?.scaled(5, 100.0)?.takeIf { it.isFinite() && it > 0.0 }
         val movingTimeSec = (
             session?.seconds(8)?.takeIf { it > 0.0 }
                 ?: activityMessage?.seconds(0)?.takeIf { it > 0.0 }
@@ -114,6 +113,7 @@ class FitParser {
             ?: samples.mapNotNull { it.powerW }.maxOrNull()
         val averagePace = averagePace(
             durationSec = durationSec,
+            movingTimeSec = movingTimeSec,
             distanceM = distanceM,
             session = session,
         )
@@ -227,7 +227,7 @@ class FitParser {
         return ActivityLap(
             index = fieldInt(254) ?: index,
             durationSec = lapDuration,
-            distanceM = scaled(9, 100.0) ?: 0.0,
+            distanceM = scaled(9, 100.0)?.takeIf { it.isFinite() && it > 0.0 },
             startTime = instant(2),
             averageHeartRate = intIn(15, 30..250),
             maxHeartRate = intIn(16, 30..250),
@@ -255,13 +255,23 @@ class FitParser {
         timestamp = timestamp,
     )
 
-    private fun averagePace(durationSec: Int, distanceM: Double, session: DecodedMessage?): Pace? {
-        if (distanceM > 0.0) {
-            val secondsPerKm = (durationSec / (distanceM / 1_000.0)).roundToInt()
+    private fun averagePace(
+        durationSec: Int,
+        movingTimeSec: Int?,
+        distanceM: Double?,
+        session: DecodedMessage?,
+    ): Pace? {
+        // Pace describes moving effort: prefer the timer time over elapsed so
+        // pauses do not inflate the average pace. Distance/time stays the
+        // source of truth across formats; the session average speed is only a
+        // fallback when distance is absent or the derived pace is invalid.
+        if (distanceM != null && distanceM > 0.0) {
+            val activeSec = movingTimeSec?.takeIf { it > 0 } ?: durationSec
+            val secondsPerKm = (activeSec / (distanceM / 1_000.0)).roundToInt()
             if (secondsPerKm > 0) return Pace.fromSecondsPerKm(secondsPerKm)
         }
         val speed = session?.scaled(14, 1000.0) ?: session?.scaled(124, 1000.0)
-        return speed?.takeIf { it > 0.0 }?.let(Pace::fromSpeedMetersPerSecond)
+        return speed?.takeIf { it.isFinite() && it > 0.0 }?.let(Pace::fromSpeedMetersPerSecond)
     }
 
     private fun DecodedMessage.altitudeMeters(): Double? {

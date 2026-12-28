@@ -1,12 +1,16 @@
 package com.meucoach.core.designsystem.component
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -36,6 +40,9 @@ fun McCard(
         McCardVariant.ACCENT -> McCardColors(colors.accentSoft, colors.accent.copy(alpha = 0.24f))
         McCardVariant.INSET -> McCardColors(colors.surfaceInset, colors.borderSubtle)
     }
+    val interactionSource = remember { MutableInteractionSource() }
+    val isFocused by interactionSource.collectIsFocusedAsState()
+    val focusRingColor = if (colors.isDark) colors.borderStrong else colors.accentText
     val baseModifier = modifier.fillMaxWidth()
 
     if (onClick == null) {
@@ -51,11 +58,12 @@ fun McCard(
     } else {
         Surface(
             onClick = onClick,
-            modifier = baseModifier,
+            modifier = baseModifier.mcFocusRing(isFocused, focusRingColor, McCardShape),
             shape = McCardShape,
             color = cardColors.container,
             contentColor = colors.textPrimary,
             border = BorderStroke(1.dp, cardColors.border),
+            interactionSource = interactionSource,
         ) {
             Column(modifier = Modifier.padding(20.dp), content = content)
         }

@@ -33,6 +33,9 @@ interface TrainingPlanDao {
     @Query("SELECT activityId FROM planned_sessions WHERE activityId IS NOT NULL")
     fun observeLinkedActivityIds(): Flow<List<String>>
 
+    @Query("SELECT activityId FROM planned_sessions WHERE activityId IS NOT NULL AND date >= :fromDate")
+    fun observeLinkedActivityIdsSince(fromDate: String): Flow<List<String>>
+
     @Query("SELECT * FROM planned_sessions WHERE weekStart = :weekStart ORDER BY date")
     fun observeSessions(weekStart: String): Flow<List<PlannedSessionEntity>>
 
@@ -138,6 +141,20 @@ interface TrainingPlanDao {
             "AND activityId IS NULL AND executionId IS NULL",
     )
     suspend fun repairLegacyEvidence(id: String, executionId: String, activityId: String, completedAt: Long): Int
+
+    /**
+     * Reverts a historical activity link (ADR 0106): only the exact
+     * DONE/ACTIVITY row whose execution and activity still match returns to
+     * PLANNED, clearing the completion fields. Plan version/revisions stay
+     * untouched. Returns 0 when the session changed concurrently.
+     */
+    @Query(
+        "UPDATE planned_sessions SET status = 'PLANNED', completionEvidence = NULL, " +
+            "executionId = NULL, activityId = NULL, completedAt = NULL " +
+            "WHERE id = :id AND status = 'DONE' AND completionEvidence = 'ACTIVITY' " +
+            "AND executionId = :executionId AND activityId = :activityId",
+    )
+    suspend fun undoActivityCompletion(id: String, executionId: String, activityId: String): Int
 
     @Query(
         "UPDATE planned_sessions SET status = 'CLOSED', closureReason = :reason, " +

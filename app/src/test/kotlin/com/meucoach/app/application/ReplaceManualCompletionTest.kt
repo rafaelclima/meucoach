@@ -81,6 +81,9 @@ class ReplaceManualCompletionTest {
         assertThat(session.completionEvidence).isEqualTo(CompletionEvidence.ACTIVITY)
         assertThat(session.activityId).isEqualTo(id)
         assertThat(executions.getForActivity(id)?.source?.name).isEqualTo("ACTIVITY")
+        // ADR 0107: the manual RPE 6 declared by the athlete is preserved.
+        assertThat((result as ReplaceManualCompletionResult.Replaced).execution.rpe).isEqualTo(6)
+        assertThat(executions.getForActivity(id)?.rpe).isEqualTo(6)
     }
 
     @Test

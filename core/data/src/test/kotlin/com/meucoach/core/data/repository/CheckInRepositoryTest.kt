@@ -128,6 +128,31 @@ class CheckInRepositoryTest {
         assertThat(repository.observeAll().first()).isEmpty()
     }
 
+    @Test
+    fun `observeAny follows whether any check-in exists`(): Unit = runBlocking {
+        assertThat(repository.observeAny().first()).isFalse()
+
+        repository.save(checkIn())
+
+        assertThat(repository.observeAny().first()).isTrue()
+
+        repository.delete(date)
+
+        assertThat(repository.observeAny().first()).isFalse()
+    }
+
+    @Test
+    fun `observeSince keeps rows on or after the given date ordered by date`(): Unit = runBlocking {
+        repository.save(checkIn().copy(date = date.minusDays(1)))
+        repository.save(checkIn())
+        repository.save(checkIn().copy(date = date.plusDays(1)))
+
+        assertThat(repository.observeSince(date).first()).containsExactly(
+            checkIn(),
+            checkIn().copy(date = date.plusDays(1)),
+        )
+    }
+
     private fun checkIn() = DailyCheckIn(
         date = date,
         sleepQuality = 4,

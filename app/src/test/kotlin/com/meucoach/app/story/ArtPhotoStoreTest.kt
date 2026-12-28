@@ -221,6 +221,20 @@ class ArtPhotoStoreTest {
     }
 
     @Test
+    fun `metadata kept in the trash keeps protecting the photo past 24h`() = runBlocking<Unit> {
+        val now = 1_800_000_000_000L
+        val photo = writePhoto(PHOTO_A)
+        store.save(ACTIVITY_A, ArtPhotoRecord(ArtBackgroundMode.PHOTO, photo))
+        store.photoFile(PHOTO_A).setLastModified(now - 48 * 60 * 60 * 1000L)
+
+        val removed = store.sweepOrphans(now)
+
+        assertThat(removed).isZero()
+        assertThat(store.photoFile(PHOTO_A)).exists()
+        assertThat(store.loadSnapshot(ACTIVITY_A).record.photo).isEqualTo(photo)
+    }
+
+    @Test
     fun `a waiting photo under transparent mode is never swept`() = runBlocking<Unit> {
         val now = 1_800_000_000_000L
         writePhoto(PHOTO_A)

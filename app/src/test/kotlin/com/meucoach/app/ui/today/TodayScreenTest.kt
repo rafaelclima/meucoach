@@ -1,9 +1,14 @@
 package com.meucoach.app.ui.today
 
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -51,8 +56,10 @@ class TodayScreenTest {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
-                    onDemoAction = {},
-                    state = demoTodayUiState(today).copy(plan = planWithFuture()),
+                    onMissingProfile = {},
+                    state = demoTodayUiState(today).copy(
+                        plan = demoTodayUiState(today).plan.copy(plan = planWithFuture()),
+                    ),
                     availabilityMinutes = availability,
                     onDayPreferences = { submitted += it },
                 )
@@ -73,8 +80,10 @@ class TodayScreenTest {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
-                    onDemoAction = {},
-                    state = demoTodayUiState(today).copy(plan = planWithoutFuture()),
+                    onMissingProfile = {},
+                    state = demoTodayUiState(today).copy(
+                        plan = demoTodayUiState(today).plan.copy(plan = planWithoutFuture()),
+                    ),
                     availabilityMinutes = availability,
                     onDayPreferences = {},
                 )
@@ -90,8 +99,10 @@ class TodayScreenTest {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
-                    onDemoAction = {},
-                    state = demoTodayUiState(today).copy(plan = planWithFuture()),
+                    onMissingProfile = {},
+                    state = demoTodayUiState(today).copy(
+                        plan = demoTodayUiState(today).plan.copy(plan = planWithFuture()),
+                    ),
                     availabilityMinutes = availability,
                     onDayPreferences = { submitted += it },
                 )
@@ -120,8 +131,10 @@ class TodayScreenTest {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
-                    onDemoAction = {},
-                    state = demoTodayUiState(today).copy(plan = planWithFuture()),
+                    onMissingProfile = {},
+                    state = demoTodayUiState(today).copy(
+                        plan = demoTodayUiState(today).plan.copy(plan = planWithFuture()),
+                    ),
                     availabilityMinutes = availability,
                     onDayPreferences = { submitted += it },
                 )
@@ -142,8 +155,10 @@ class TodayScreenTest {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
-                    onDemoAction = {},
-                    state = demoTodayUiState(today).copy(plan = planWithFuture()),
+                    onMissingProfile = {},
+                    state = demoTodayUiState(today).copy(
+                        plan = demoTodayUiState(today).plan.copy(plan = planWithFuture()),
+                    ),
                     availabilityMinutes = availability,
                     onOpenProfileDayPreferences = { opened = true },
                 )
@@ -163,8 +178,10 @@ class TodayScreenTest {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
-                    onDemoAction = {},
-                    state = demoTodayUiState(today).copy(plan = planWithFuture()),
+                    onMissingProfile = {},
+                    state = demoTodayUiState(today).copy(
+                        plan = demoTodayUiState(today).plan.copy(plan = planWithFuture()),
+                    ),
                     availabilityMinutes = availability,
                     onDayPreferences = {},
                 )
@@ -184,8 +201,10 @@ class TodayScreenTest {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
-                    onDemoAction = {},
-                    state = demoTodayUiState(today).copy(plan = planWithoutFuture()),
+                    onMissingProfile = {},
+                    state = demoTodayUiState(today).copy(
+                        plan = demoTodayUiState(today).plan.copy(plan = planWithoutFuture()),
+                    ),
                     availabilityMinutes = availability,
                     onDayPreferences = {},
                 )
@@ -202,8 +221,10 @@ class TodayScreenTest {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
-                    onDemoAction = {},
-                    state = demoTodayUiState(today).copy(plan = planWithFuture()),
+                    onMissingProfile = {},
+                    state = demoTodayUiState(today).copy(
+                        plan = demoTodayUiState(today).plan.copy(plan = planWithFuture()),
+                    ),
                     replan = ReplanUiState(planVersion = 2, message = "Semana ajustada."),
                     availabilityMinutes = availability,
                     onReplanRequest = {},
@@ -214,6 +235,9 @@ class TodayScreenTest {
 
         compose.onNodeWithTag("today-list").performScrollToNode(hasText("Ajustar dias"))
         compose.onNodeWithTag("plan-adjust-days").assertIsDisplayed()
+        compose.onNodeWithTag("today-list").performScrollToNode(hasTestTag("plan-more-actions"))
+        compose.onNodeWithTag("plan-more-actions").performClick()
+        compose.onNodeWithTag("today-list").performScrollToNode(hasTestTag("plan-replan"))
         compose.onNodeWithTag("plan-replan").assertIsDisplayed()
     }
 
@@ -222,8 +246,10 @@ class TodayScreenTest {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
-                    onDemoAction = {},
-                    state = demoTodayUiState(today).copy(plan = planWithFuture()),
+                    onMissingProfile = {},
+                    state = demoTodayUiState(today).copy(
+                        plan = demoTodayUiState(today).plan.copy(plan = planWithFuture()),
+                    ),
                     availabilityMinutes = availability,
                     onDayPreferences = {},
                     onMoveSession = { _, _, _ -> },
@@ -243,8 +269,10 @@ class TodayScreenTest {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
-                    onDemoAction = {},
-                    state = demoTodayUiState(today).copy(plan = planWithFuture()),
+                    onMissingProfile = {},
+                    state = demoTodayUiState(today).copy(
+                        plan = demoTodayUiState(today).plan.copy(plan = planWithFuture()),
+                    ),
                     availabilityMinutes = availability,
                     onDayPreferences = {},
                     onMoveSession = { from, to, target -> submitted += Triple(from, to, target) },
@@ -267,6 +295,297 @@ class TodayScreenTest {
         compose.onNodeWithTag("move-session-sheet").assertIsDisplayed()
         compose.onNodeWithTag("move-session-loading-status").performScrollTo().assertIsDisplayed()
         compose.onNodeWithTag("move-session-apply").assertIsNotEnabled()
+    }
+
+    @Test
+    @Config(qualifiers = "w393dp-h2000dp-xxhdpi")
+    fun `workout hero comes before the full readiness card`() {
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                TodayScreen(
+                    onMissingProfile = {},
+                    state = demoTodayUiState(today),
+                )
+            }
+        }
+
+        val workout = compose.onNodeWithTag("today-workout-card").fetchSemanticsNode().boundsInRoot
+        val readiness = compose.onNodeWithTag("readiness-why-link").fetchSemanticsNode().boundsInRoot
+        assertThat(readiness.top).isGreaterThanOrEqualTo(workout.bottom)
+
+        // A linha-resumo mora dentro do hero, acima do título do treino.
+        val summary = compose.onNodeWithText("Prontidão Alta · 72 · confiança média")
+            .fetchSemanticsNode()
+            .boundsInRoot
+        assertThat(summary.top).isGreaterThanOrEqualTo(workout.top)
+        assertThat(summary.bottom).isLessThanOrEqualTo(workout.bottom)
+    }
+
+    @Test
+    fun `readiness summary in the hero opens the readiness explanation`() {
+        val explanation = TodayExplanationUi(
+            rationale = "Sua prontidão está alta (72/100): sono de 7h30.",
+            confidence = DataConfidence.HIGH,
+            usedData = listOf("Check-in de hoje"),
+            missingData = listOf("FC de repouso"),
+            rules = listOf(ExplanationRuleUi("R-READY-01", "Prontidão combina os sinais")),
+            evidence = listOf(
+                ExplanationEvidenceUi(
+                    id = "EV-SAW-2016",
+                    title = "Check-in subjetivo",
+                    source = "Saw et al., BJSM 2016",
+                ),
+            ),
+        )
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                TodayScreen(
+                    onMissingProfile = {},
+                    state = demoTodayUiState(today).copy(
+                        readiness = demoTodayUiState(today).readiness.copy(explanation = explanation),
+                    ),
+                )
+            }
+        }
+
+        compose.onNodeWithTag("today-readiness-summary").performClick()
+
+        compose.onNodeWithTag("explanation-title").assertTextEquals("Por que esta prontidão?")
+
+        // Evidências visíveis ao abrir, sem tocar no toggle (M3): título/fonte
+        // e os IDs de auditoria já estão na tela.
+        compose
+            .onNodeWithText("Saw et al., BJSM 2016", substring = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+        compose
+            .onNodeWithText("EV-SAW-2016", substring = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+        compose
+            .onNodeWithText("R-READY-01", substring = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+        compose
+            .onNodeWithText("Ocultar fontes e detalhes técnicos")
+            .performScrollTo()
+            .assertIsDisplayed()
+
+        // O toggle continua recolhendo.
+        compose.onNodeWithTag("explanation-technical-toggle").performScrollTo().performClick()
+        compose.onNodeWithText("EV-SAW-2016", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Ver fontes e detalhes técnicos").assertIsDisplayed()
+    }
+
+    @Test
+    fun `readiness summary without data says sem dados`() {
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                TodayScreen(
+                    onMissingProfile = {},
+                    state = demoTodayUiState(today).copy(
+                        readiness = demoTodayUiState(today).readiness.copy(hasData = false),
+                    ),
+                )
+            }
+        }
+
+        compose.onNodeWithText("Prontidão sem dados").assertIsDisplayed()
+    }
+
+    @Test
+    fun `error notice shows the message and retry calls onRetry`() {
+        var retries = 0
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                TodayScreen(
+                    onMissingProfile = {},
+                    state = demoTodayUiState(today).copy(
+                        errorMessage = "Não foi possível carregar o seu dia.",
+                    ),
+                    onRetry = { retries++ },
+                )
+            }
+        }
+
+        compose.onNodeWithTag("today-error-card").assertIsDisplayed()
+        compose.onNodeWithText("Não foi possível carregar o seu dia.").assertIsDisplayed()
+
+        compose.onNodeWithTag("today-error-retry").performClick()
+
+        assertThat(retries).isEqualTo(1)
+    }
+
+    @Test
+    fun `data incomplete notice is a discreet line and does not block the hero`() {
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                TodayScreen(
+                    onMissingProfile = {},
+                    state = demoTodayUiState(today).copy(dataIncomplete = true),
+                )
+            }
+        }
+
+        compose.onNodeWithTag("today-data-incomplete").assertIsDisplayed()
+        compose.onNodeWithText("Dados incompletos agora — seu plano pode ser provisório.")
+            .assertIsDisplayed()
+        compose.onNodeWithTag("today-workout-card").assertIsDisplayed()
+    }
+
+    @Test
+    fun `habitual training time line shows under the date when present`() {
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                TodayScreen(
+                    onMissingProfile = {},
+                    state = demoTodayUiState(today).copy(habitualTrainingTimeLabel = "18h30"),
+                )
+            }
+        }
+
+        compose.onNodeWithTag("today-habitual-time").assertIsDisplayed()
+        compose.onNodeWithText("Seu horário habitual: 18h30").assertIsDisplayed()
+    }
+
+    @Test
+    fun `habitual training time line is hidden when absent`() {
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                TodayScreen(
+                    onMissingProfile = {},
+                    state = demoTodayUiState(today),
+                )
+            }
+        }
+
+        compose.onNodeWithTag("today-habitual-time").assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w393dp-h2000dp-xxhdpi")
+    fun `pending check-in has no standalone card, the readiness callout remains`() {
+        var checkedIn = false
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                TodayScreen(
+                    onMissingProfile = {},
+                    state = demoTodayUiState(today).copy(
+                        readiness = demoTodayUiState(today).readiness.copy(hasCheckedIn = false),
+                    ),
+                    onCheckInClick = { checkedIn = true },
+                )
+            }
+        }
+
+        compose.onNodeWithTag("checkin-card-pending").assertDoesNotExist()
+        compose.onNodeWithTag("readiness-checkin-pending", useUnmergedTree = true).assertExists()
+
+        val list = compose.onNodeWithTag("today-list")
+        list.performScrollToNode(hasTestTag("readiness-checkin-action"))
+        compose.onNodeWithTag("readiness-checkin-action").performClick()
+
+        assertThat(checkedIn).isTrue()
+    }
+
+    @Test
+    fun `forecast shows as a compact line inside the hero, not as a top card`() {
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                TodayScreen(
+                    onMissingProfile = {},
+                    state = demoTodayUiState(today).copy(
+                        weather = TodayWeatherUi.Forecast(
+                            targetHourLabel = "18h",
+                            temperatureC = 31,
+                            apparentTemperatureC = 35,
+                            collectedAtLabel = "15:20",
+                            stale = false,
+                            hours = listOf(
+                                WeatherHourUi(
+                                    hourLabel = "18h",
+                                    temperatureC = 31,
+                                    apparentTemperatureC = 35,
+                                    humidityPct = 75,
+                                    precipitationPct = 5,
+                                    isTarget = true,
+                                ),
+                            ),
+                        ),
+                    ),
+                )
+            }
+        }
+
+        compose.onNodeWithTag("today-weather-card").assertDoesNotExist()
+        val list = compose.onNodeWithTag("today-list")
+        list.performScrollToNode(hasTestTag("today-weather-line"))
+        compose.onNodeWithTag("today-weather-line").assertIsDisplayed()
+        compose.onNodeWithText("Previsão 18h · 31 °C · sensação 35 °C", useUnmergedTree = true)
+            .assertIsDisplayed()
+        compose.onNodeWithText("Open-Meteo · coleta 15:20", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithContentDescription(
+            "Previsão para 18h. 31 graus Celsius. Sensação de 35 graus. Fonte Open-Meteo, coleta às 15:20.",
+        ).assertIsDisplayed()
+
+        compose.onNodeWithTag("today-weather-hourly-open").performClick()
+
+        compose.onNodeWithTag("today-weather-hourly-sheet").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w393dp-h2000dp-xxhdpi")
+    fun `without forecast there is no weather line and no unavailable card`() {
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                TodayScreen(
+                    onMissingProfile = {},
+                    state = demoTodayUiState(today).copy(weather = TodayWeatherUi.Unavailable),
+                )
+            }
+        }
+
+        compose.onNodeWithTag("today-weather-card").assertDoesNotExist()
+        compose.onNodeWithTag("today-weather-line").assertDoesNotExist()
+        compose.onAllNodesWithText("Sem previsão agora.").assertCountEquals(0)
+    }
+
+    @Test
+    fun `zero load snapshot still shows base fatigue and balance metrics`() {
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                TodayScreen(
+                    onMissingProfile = {},
+                    state = demoTodayUiState(today).copy(
+                        load = demoTodayUiState(today).load.copy(ctl = 0, atl = 0, tsb = 0),
+                    ),
+                )
+            }
+        }
+
+        val list = compose.onNodeWithTag("today-list")
+        list.performScrollToNode(hasTestTag("load-metrics"))
+        compose.onNodeWithTag("load-metrics").assertIsDisplayed()
+        compose.onNodeWithText("BASE").assertIsDisplayed()
+    }
+
+    @Test
+    fun `manual done note states perceived effort without distance pace or zones`() {
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                TodayScreen(
+                    onMissingProfile = {},
+                    state = demoTodayUiState(today).copy(
+                        plan = demoTodayUiState(today).plan.copy(plan = planWithoutFuture()),
+                    ),
+                )
+            }
+        }
+
+        compose.onNodeWithTag("today-done-note").assertTextEquals(
+            "Você já concluiu este treino sem vincular uma corrida. " +
+                "Treino manual entra como esforço percebido (fadiga estimada), sem distância, ritmo ou zonas.",
+        )
     }
 
     private fun planWithFuture(): WeeklyPlan {

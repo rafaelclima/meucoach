@@ -34,7 +34,7 @@ class FitParserCoverageTest {
         assertThat(activity.startTime).isEqualTo(start)
         assertThat(activity.durationSec).isEqualTo(120)
         assertThat(activity.movingTimeSec).isEqualTo(120)
-        assertThat(activity.distanceM).isZero()
+        assertThat(activity.distanceM).isNull()
         assertThat(activity.averageHeartRate).isNull()
         assertThat(activity.maxHeartRate).isNull()
         assertThat(activity.averageCadenceSpm).isNull()
@@ -348,7 +348,7 @@ class FitParserCoverageTest {
         assertThat(activity.startTime).isEqualTo(start)
         assertThat(activity.durationSec).isEqualTo(60)
         assertThat(activity.movingTimeSec).isEqualTo(60)
-        assertThat(activity.distanceM).isZero()
+        assertThat(activity.distanceM).isNull()
         assertThat(activity.averageHeartRate).isEqualTo(150)
         assertThat(activity.maxHeartRate).isEqualTo(170)
         assertThat(activity.averageCadenceSpm).isEqualTo(90)
@@ -367,7 +367,7 @@ class FitParserCoverageTest {
         assertThat(activity.laps).hasSize(3)
         assertThat(activity.laps[0].index).isZero()
         assertThat(activity.laps[0].durationSec).isEqualTo(60)
-        assertThat(activity.laps[0].distanceM).isZero()
+        assertThat(activity.laps[0].distanceM).isNull()
         assertThat(activity.laps[0].averagePace?.secondsPerKm).isEqualTo(400)
         assertThat(activity.laps[0].elevationGainM).isZero()
         assertThat(activity.laps[1].index).isEqualTo(7)
@@ -376,7 +376,7 @@ class FitParserCoverageTest {
         assertThat(activity.laps[1].averagePace).isNotNull()
         assertThat(activity.laps[2].index).isEqualTo(2)
         assertThat(activity.laps[2].durationSec).isZero()
-        assertThat(activity.laps[2].distanceM).isZero()
+        assertThat(activity.laps[2].distanceM).isNull()
         assertThat(activity.laps[2].averagePace).isNull()
         assertThat(activity.laps[2].elevationGainM).isNull()
     }
@@ -549,7 +549,7 @@ class FitParserCoverageTest {
 
         val activity = parser.parse(builder.build()).activity
 
-        assertThat(activity.distanceM).isZero()
+        assertThat(activity.distanceM).isNull()
         assertThat(activity.averagePace).isEqualTo(Pace.fromSpeedMetersPerSecond(3.0))
     }
 }

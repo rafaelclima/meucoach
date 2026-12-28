@@ -1,11 +1,19 @@
 package com.meucoach.app.ui.activitydetail
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -14,6 +22,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -23,6 +32,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
@@ -49,6 +59,7 @@ import com.meucoach.core.domain.story.StoryPlan
 import com.meucoach.core.domain.story.StoryPlanCalculator
 import com.meucoach.core.domain.story.StoryRecipe
 import com.meucoach.core.domain.story.StoryRouteStroke
+import kotlinx.coroutines.awaitCancellation
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.After
 import org.junit.Rule
@@ -194,7 +205,10 @@ class ArtStudioContentTest {
         val node = compose.onNodeWithTag("art-route-stroke-neon").performScrollTo().fetchSemanticsNode()
 
         assertThat(node.config.getOrElse(SemanticsProperties.Selected) { false }).isTrue()
-        compose.onNode(hasContentDescription("Neon, selecionado")).assertExists()
+        compose.onNodeWithTag("art-route-stroke-neon")
+            .assert(hasText("Neon"))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.ContentDescription))
     }
 
     @Test
@@ -212,7 +226,9 @@ class ArtStudioContentTest {
         val node = compose.onNodeWithTag("art-text-color-cyan").performScrollTo().fetchSemanticsNode()
 
         assertThat(node.config.getOrElse(SemanticsProperties.Selected) { false }).isTrue()
-        compose.onNode(hasContentDescription("Cor do texto: ciano, selecionada")).assertExists()
+        compose.onNodeWithTag("art-text-color-cyan")
+            .assert(hasContentDescription("Cor do texto: ciano"))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
     }
 
     @Test
@@ -304,7 +320,10 @@ class ArtStudioContentTest {
         compose.onNodeWithTag("art-format-square").performScrollTo().assertHeightIsAtLeast(48.dp)
         compose.onNodeWithTag("art-extra-date").performScrollTo().assertHeightIsAtLeast(48.dp)
         compose.onNodeWithTag("art-text-color-lime").performScrollTo().assertHeightIsAtLeast(48.dp)
+        compose.onNodeWithTag("art-route-stroke-dotted").performScrollTo().assertHeightIsAtLeast(48.dp)
         compose.onNodeWithTag("art-font-anton").performScrollTo().assertHeightIsAtLeast(48.dp)
+        compose.onNodeWithTag("art-template-top").performScrollTo().assertHeightIsAtLeast(48.dp)
+        compose.onNodeWithTag("art-block-distance").performScrollTo().assertHeightIsAtLeast(48.dp)
         compose.onNodeWithTag("art-save-default").performScrollTo().assertHeightIsAtLeast(48.dp)
     }
 
@@ -330,6 +349,64 @@ class ArtStudioContentTest {
     }
 
     @Test
+    fun `sharing art announces a polite generating status while busy`() {
+        setContent(artExport = ArtExportUiState.Exporting(forShare = true))
+
+        compose.onNodeWithTag("story-tab-art").performClick()
+        compose.onNodeWithTag("art-export-status").performScrollTo()
+            .assertIsDisplayed()
+            .assertTextEquals("Gerando arte…")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+        compose.onNodeWithTag("art-share-progress").performScrollTo().assertExists()
+    }
+
+    @Test
+    fun `saving art announces a polite saving status while busy`() {
+        setContent(artExport = ArtExportUiState.Exporting(forShare = false))
+
+        compose.onNodeWithTag("story-tab-art").performClick()
+        compose.onNodeWithTag("art-export-status").performScrollTo()
+            .assertIsDisplayed()
+            .assertTextEquals("Salvando arte…")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+        compose.onNodeWithTag("art-save-progress").performScrollTo().assertExists()
+    }
+
+    @Test
+    fun `art preview loading describes the spinner and shows the visible copy`() {
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                ArtPreviewLoading()
+            }
+        }
+
+        compose.onNodeWithTag("art-preview-loading").assertIsDisplayed()
+        compose.onNode(hasContentDescription("Carregando prévia da arte")).assertIsDisplayed()
+        compose.onNodeWithText("Carregando prévia…").assertIsDisplayed()
+    }
+
+    @Test
+    fun `art preview error announces the failure and retries`() {
+        var retried = 0
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                ArtPreviewError(onRetry = { retried++ })
+            }
+        }
+
+        compose.onNodeWithTag("art-preview-error").assertIsDisplayed()
+        compose.onNodeWithText("A prévia falhou.")
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+        compose.onNodeWithTag("art-retry")
+            .assertIsDisplayed()
+            .assert(hasText("Recarregar prévia"))
+            .performClick()
+
+        assertThat(retried).isEqualTo(1)
+    }
+
+    @Test
     fun `a saved png confirms the gallery path`() {
         setContent(
             artExport = ArtExportUiState.Done(
@@ -341,7 +418,9 @@ class ArtStudioContentTest {
         )
 
         compose.onNodeWithTag("story-tab-art").performClick()
-        compose.onNodeWithTag("art-export-done").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("art-export-done").performScrollTo()
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
     }
 
     @Test
@@ -475,7 +554,9 @@ class ArtStudioContentTest {
 
         compose.onNodeWithTag("story-tab-art").performClick()
         compose.onNodeWithTag("photo-film-share").performScrollTo().assertIsEnabled()
+        compose.onNodeWithTag("photo-film-share").assertHeightIsAtLeast(48.dp)
         compose.onNodeWithTag("photo-film-save").assertIsEnabled()
+        compose.onNodeWithTag("photo-film-save").assertHeightIsAtLeast(48.dp)
         compose.onNodeWithTag("photo-film-share").performScrollTo().performClick()
         compose.onNodeWithTag("photo-film-save").performScrollTo().performClick()
 
@@ -529,6 +610,146 @@ class ArtStudioContentTest {
     }
 
     @Test
+    fun `foto viva progress exposes range and a polite live region`() {
+        val photo = ArtPhotoRef(
+            photoId = "123e4567-e89b-12d3-a456-426614174000",
+            activityId = "activity-1",
+        )
+        setContent(
+            artRecipe = ArtRecipe(background = ArtBackgroundMode.PHOTO, photo = photo),
+            film = PhotoFilmExportUiState.Exporting(progress = 0.4f, forShare = true),
+        )
+
+        compose.onNodeWithTag("story-tab-art").performClick()
+        compose.onNodeWithTag("photo-film-progress").performScrollTo()
+            .assertIsDisplayed()
+            .assertTextEquals("Gerando vídeo… 40%")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+            .assert(
+                SemanticsMatcher("progress 0.4 in 0..1") { node ->
+                    val info = if (node.config.contains(SemanticsProperties.ProgressBarRangeInfo)) {
+                        node.config[SemanticsProperties.ProgressBarRangeInfo]
+                    } else {
+                        null
+                    }
+                    info != null && info.current == 0.4f && info.range == 0f..1f
+                },
+            )
+        compose.onNodeWithTag("photo-film-share-progress").performScrollTo().assertExists()
+    }
+
+    @Test
+    fun `foto viva save progress keeps its spinner and disables the actions`() {
+        val photo = ArtPhotoRef(
+            photoId = "123e4567-e89b-12d3-a456-426614174000",
+            activityId = "activity-1",
+        )
+        setContent(
+            artRecipe = ArtRecipe(background = ArtBackgroundMode.PHOTO, photo = photo),
+            film = PhotoFilmExportUiState.Exporting(progress = 1.4f, forShare = false),
+        )
+
+        compose.onNodeWithTag("story-tab-art").performClick()
+        compose.onNodeWithTag("photo-film-progress").performScrollTo()
+            .assertTextEquals("Gerando vídeo… 100%")
+            .assert(
+                SemanticsMatcher("clamped progress in 0..1") { node ->
+                    val info = if (node.config.contains(SemanticsProperties.ProgressBarRangeInfo)) {
+                        node.config[SemanticsProperties.ProgressBarRangeInfo]
+                    } else {
+                        null
+                    }
+                    info != null && info.current == 1f && info.range == 0f..1f
+                },
+            )
+        compose.onNodeWithTag("photo-film-save-progress").performScrollTo().assertExists()
+        compose.onNodeWithTag("photo-film-share").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithTag("photo-film-save").performScrollTo().assertIsNotEnabled()
+    }
+
+    @Test
+    fun `film preview loading shows copy and describes its spinner`() {
+        val photo = ArtPhotoRef(
+            photoId = "123e4567-e89b-12d3-a456-426614174000",
+            activityId = "activity-1",
+        )
+        setContent(
+            artRecipe = ArtRecipe(background = ArtBackgroundMode.PHOTO, photo = photo),
+            onLoadPhoto = { _, _, _ -> awaitCancellation() },
+        )
+
+        compose.onNodeWithTag("story-tab-art").performClick()
+        compose.onNodeWithTag("photo-film-preview-loading").performScrollTo().assertIsDisplayed()
+        compose.onNode(hasContentDescription("Carregando prévia da foto viva")).assertExists()
+        compose.onNodeWithTag("photo-film-preview").assertExists()
+    }
+
+    @Test
+    fun `film preview error retries through the accessible button`() {
+        var retried = 0
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                FilmPreviewError(onRetry = { retried++ })
+            }
+        }
+
+        compose.onNodeWithTag("photo-film-preview-error").assertIsDisplayed()
+        compose.onNodeWithText("Não foi possível preparar a prévia.").assertIsDisplayed()
+        compose.onNodeWithTag("photo-film-preview-retry")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .assert(hasText("Tentar prévia de novo"))
+            .performClick()
+
+        assertThat(retried).isEqualTo(1)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-xxhdpi")
+    fun `film preview loading and error copy does not clip at 200 percent`() {
+        val failed = mutableStateOf(false)
+        compose.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density.density, fontScale = 2f),
+            ) {
+                McTheme(darkTheme = true) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        if (failed.value) {
+                            FilmPreviewError(onRetry = { failed.value = false })
+                        } else {
+                            FilmPreviewLoading()
+                        }
+                    }
+                }
+            }
+        }
+
+        val root = compose.onRoot().fetchSemanticsNode()
+        val density = root.layoutInfo.density.density
+
+        compose.onNodeWithTag("photo-film-preview-loading").assertIsDisplayed()
+        val loading = compose.onNodeWithTag("photo-film-preview-loading").fetchSemanticsNode()
+        assertThat(loading.size.height.toFloat()).isGreaterThanOrEqualTo(24.dp.value * density)
+        assertThat(loading.boundsInRoot.right).isLessThanOrEqualTo(root.boundsInRoot.right + 0.5f)
+
+        failed.value = true
+        compose.waitForIdle()
+
+        compose.onNodeWithTag("photo-film-preview-error").assertIsDisplayed()
+        val error = compose.onNodeWithTag("photo-film-preview-error").fetchSemanticsNode()
+        val errorRootBounds = compose.onRoot().fetchSemanticsNode().boundsInRoot
+        assertThat(error.size.height.toFloat()).isGreaterThanOrEqualTo(24.dp.value * density)
+        assertThat(error.boundsInRoot.right).isLessThanOrEqualTo(errorRootBounds.right + 0.5f)
+        val retry = compose.onNodeWithTag("photo-film-preview-retry")
+        retry.assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        assertThat(retry.fetchSemanticsNode().boundsInRoot.bottom)
+            .isLessThanOrEqualTo(errorRootBounds.bottom + 0.5f)
+        retry.performClick()
+        assertThat(failed.value).isFalse()
+    }
+
+    @Test
     fun `a failed foto viva asks for a retry`() {
         var retried = false
         val photo = ArtPhotoRef(
@@ -542,7 +763,9 @@ class ArtStudioContentTest {
         )
 
         compose.onNodeWithTag("story-tab-art").performClick()
-        compose.onNodeWithTag("photo-film-error").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("photo-film-error").performScrollTo()
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
         // The error snackbar overlays the bottom CTA once the chrome
         // collapses (larger viewport shifts the retry under the snackbar);
         // the semantics click still verifies the retry callback without
@@ -570,7 +793,9 @@ class ArtStudioContentTest {
         )
 
         compose.onNodeWithTag("story-tab-art").performClick()
-        compose.onNodeWithTag("photo-film-done").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("photo-film-done").performScrollTo()
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
     }
 
     @Test
@@ -585,11 +810,118 @@ class ArtStudioContentTest {
         )
 
         compose.onNodeWithTag("story-tab-art").performClick()
+        compose.onNodeWithTag("photo-film-preview").performScrollTo()
         compose.waitUntil(timeoutMillis = 15_000) {
             compose.onAllNodesWithTag("photo-film-preview-ready").fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithTag("photo-film-preview-ready").performScrollTo().assertIsDisplayed()
         compose.onNodeWithTag("photo-film-time").performScrollTo().assertTextEquals("0:00 / 0:07")
+    }
+
+    @Test
+    fun `foto viva preview does not decode the video photo until scrolled into view`() {
+        val photo = ArtPhotoRef(
+            photoId = "123e4567-e89b-12d3-a456-426614174000",
+            activityId = "activity-1",
+        )
+        val requests = mutableListOf<Pair<ArtFormat, Int>>()
+        setContent(
+            artRecipe = ArtRecipe(background = ArtBackgroundMode.PHOTO, photo = photo),
+            onLoadPhoto = { _, format, width ->
+                requests += format to width
+                solidPhoto()
+            },
+        )
+
+        compose.onNodeWithTag("story-tab-art").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("photo-film-preview").assertExists()
+        assertThat(requests.any { it.first == ArtFormat.PORTRAIT_9_16 }).isFalse()
+
+        compose.onNodeWithTag("photo-film-preview").performScrollTo()
+        compose.waitUntil(timeoutMillis = 15_000) {
+            compose.onAllNodesWithTag("photo-film-preview-ready").fetchSemanticsNodes().isNotEmpty()
+        }
+        assertThat(requests.any { it.first == ArtFormat.PORTRAIT_9_16 }).isTrue()
+    }
+
+    @Test
+    fun `art preview and photo thumbnail share a single photo decode`() {
+        val photo = ArtPhotoRef(
+            photoId = "123e4567-e89b-12d3-a456-426614174000",
+            activityId = "activity-1",
+        )
+        val requests = mutableListOf<Pair<ArtFormat, Int>>()
+        setContent(
+            artRecipe = ArtRecipe(background = ArtBackgroundMode.PHOTO, photo = photo),
+            onLoadPhoto = { _, format, width ->
+                requests += format to width
+                solidPhoto()
+            },
+        )
+
+        compose.onNodeWithTag("story-tab-art").performClick()
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose.onAllNodesWithTag("art-preview-ready-inter").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("art-photo-change").performScrollTo()
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose.onAllNodesWithTag("art-photo-thumbnail").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        assertThat(requests.count { it.first == ArtFormat.PORTRAIT_4_5 && it.second == 540 }).isEqualTo(1)
+    }
+
+    @Test
+    fun `film preview error is published as state and retry recovers`() {
+        val photo = ArtPhotoRef(
+            photoId = "123e4567-e89b-12d3-a456-426614174000",
+            activityId = "activity-1",
+        )
+        var fail = true
+        setContent(
+            artRecipe = ArtRecipe(background = ArtBackgroundMode.PHOTO, photo = photo),
+            onLoadPhoto = { _, format, _ ->
+                if (format == ArtFormat.PORTRAIT_9_16 && fail) {
+                    throw IllegalStateException("boom")
+                }
+                solidPhoto()
+            },
+        )
+
+        compose.onNodeWithTag("story-tab-art").performClick()
+        compose.onNodeWithTag("photo-film-preview").performScrollTo()
+        compose.waitUntil(timeoutMillis = 15_000) {
+            compose.onAllNodesWithTag("photo-film-preview-error").fetchSemanticsNodes().isNotEmpty()
+        }
+        fail = false
+        compose.onNodeWithTag("photo-film-preview-retry").performScrollTo().performClick()
+        compose.waitUntil(timeoutMillis = 15_000) {
+            compose.onAllNodesWithTag("photo-film-preview-ready").fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    @Test
+    fun `cancelled photo preview stays loading instead of showing an error`() {
+        val photo = ArtPhotoRef(
+            photoId = "123e4567-e89b-12d3-a456-426614174000",
+            activityId = "activity-1",
+        )
+        var called = false
+        setContent(
+            artRecipe = ArtRecipe(background = ArtBackgroundMode.PHOTO, photo = photo),
+            onLoadPhoto = { _, _, _ ->
+                called = true
+                throw kotlinx.coroutines.CancellationException("cancelled")
+            },
+        )
+
+        compose.onNodeWithTag("story-tab-art").performClick()
+        compose.waitUntil(timeoutMillis = 10_000) { called }
+        compose.waitForIdle()
+
+        compose.onNodeWithTag("art-preview-error").assertDoesNotExist()
+        compose.onNodeWithTag("art-preview-loading").assertExists()
     }
 
     @Test
@@ -747,12 +1079,14 @@ class ArtStudioContentTest {
 
         compose.onNodeWithTag("story-tab-art").performClick()
         compose.onNodeWithTag("art-extra-cadence").performScrollTo()
-
+            .assertIsNotEnabled()
+            .assertIsNotSelected()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Checkbox))
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.ContentDescription))
         compose.onNode(
             hasTestTag("art-extra-cadence") and
                 hasText("Limite de 2 — desmarque uma para incluir", substring = true),
         ).assertExists()
-        compose.onNode(hasContentDescription("Cadência, limite de 2 atingido")).assertExists()
     }
 
     @Test
@@ -812,7 +1146,9 @@ class ArtStudioContentTest {
         )
 
         compose.onNodeWithTag("story-tab-art").performClick()
-        compose.onNodeWithTag("art-export-error").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("art-export-error").performScrollTo()
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
         // Same snackbar overlay as the foto viva retry (see above): the
         // collapsed chrome shifts the retry under the snackbar, so the
         // touch click would hit the overlay instead of the button.
@@ -954,6 +1290,7 @@ class ArtStudioContentTest {
         artMissingPhotoWarning: Boolean = false,
         artCropEditing: Boolean = false,
         artCropDraft: ArtPhotoCrop = ArtPhotoCrop(),
+        artCropDraftState: State<ArtPhotoCrop>? = null,
         artPhotoQualityWarning: String? = null,
         artShowRemoveConfirm: Boolean = false,
         onFormat: (ArtFormat) -> Unit = {},
@@ -994,6 +1331,7 @@ class ArtStudioContentTest {
         onCancelRemove: () -> Unit = {},
         onRemovePhoto: () -> Unit = {},
         onLoadPhoto: (suspend (ArtPhotoRef, ArtFormat, Int) -> android.graphics.Bitmap?) = { _, _, _ -> null },
+        onLoadCropSource: (suspend (ArtPhotoRef, Int) -> android.graphics.Bitmap?) = { _, _ -> null },
     ) {
         compose.setContent {
             val density = LocalDensity.current
@@ -1015,7 +1353,7 @@ class ArtStudioContentTest {
                             artPhotoError = artPhotoError,
                             artMissingPhotoWarning = artMissingPhotoWarning,
                             artCropEditing = artCropEditing,
-                            artCropDraft = artCropDraft,
+                            artCropDraft = artCropDraftState?.value ?: artCropDraft,
                             artPhotoQualityWarning = artPhotoQualityWarning,
                             artShowRemoveConfirm = artShowRemoveConfirm,
                         ),
@@ -1069,6 +1407,7 @@ class ArtStudioContentTest {
                             onCancelRemove = onCancelRemove,
                             onRemovePhoto = onRemovePhoto,
                             onLoadPhoto = onLoadPhoto,
+                            onLoadCropSource = onLoadCropSource,
                         ),
                     )
                 }
@@ -1167,7 +1506,9 @@ class ArtStudioContentTest {
         )
 
         compose.onNodeWithTag("story-tab-art").performClick()
-        compose.onNodeWithTag("art-export-done").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("art-export-done").performScrollTo()
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
     }
 
     @Test
@@ -1296,6 +1637,7 @@ class ArtStudioContentTest {
         val node = compose.onNodeWithTag("art-template-center").performScrollTo().fetchSemanticsNode()
 
         assertThat(node.config.getOrElse(SemanticsProperties.Selected) { false }).isTrue()
+        assertThat(node.config.getOrElse(SemanticsProperties.Role) { Role.Button }).isEqualTo(Role.RadioButton)
     }
 
     @Test
@@ -1304,7 +1646,11 @@ class ArtStudioContentTest {
 
         compose.onNodeWithTag("story-tab-art").performClick()
 
-        compose.onNode(hasContentDescription("Mover distância para cima")).assertExists()
+        compose.onNode(
+            hasTestTag("art-nudge-up") and
+                hasContentDescription("Mover distância para cima") and
+                hasClickAction(),
+        ).assertExists()
         compose.onNodeWithTag("art-nudge-up").performScrollTo().assertHeightIsAtLeast(48.dp)
         compose.onNodeWithTag("art-nudge-down").performScrollTo().assertHeightIsAtLeast(48.dp)
         compose.onNodeWithTag("art-nudge-left").performScrollTo().assertHeightIsAtLeast(48.dp)
@@ -1354,7 +1700,9 @@ class ArtStudioContentTest {
         )
 
         compose.onNodeWithTag("story-tab-art").performClick()
-        compose.onNode(hasContentDescription("Mover todos os blocos para cima")).assertExists()
+        compose.onNode(
+            hasContentDescription("Mover todos os blocos para cima") and hasClickAction(),
+        ).assertExists()
         compose.onNodeWithTag("art-nudge-up").performScrollTo().performClick()
 
         assertThat(nudged?.first).isEqualTo(ArtBlock.DISTANCE)
@@ -1390,9 +1738,46 @@ class ArtStudioContentTest {
 
         compose.onNodeWithTag("story-tab-art").performClick()
         compose.onNodeWithText("Tamanho do texto: 100%").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithTag("art-text-scale-plus").performScrollTo().performClick()
+        compose.onNodeWithTag("art-text-scale-minus").performScrollTo()
+            .assert(hasContentDescription("Diminuir tamanho do texto"))
+            .assert(hasClickAction())
+            .assertIsEnabled()
+            .assertHeightIsAtLeast(48.dp)
+        compose.onNodeWithTag("art-text-scale-plus").performScrollTo()
+            .assert(hasContentDescription("Aumentar tamanho do texto"))
+            .assert(hasClickAction())
+            .assertIsEnabled()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
 
         assertThat(scale).isEqualTo(105)
+    }
+
+    @Test
+    fun `the text scale stepper labels and disables the buttons at each limit`() {
+        val recipe = mutableStateOf(
+            ArtRecipe(layout = ArtLayout(textScalePercent = ArtLayout.MAX_TEXT_SCALE_PERCENT)),
+        )
+        setContent(recipeState = recipe)
+
+        compose.onNodeWithTag("story-tab-art").performClick()
+        compose.onNodeWithTag("art-text-scale-plus").performScrollTo()
+            .assert(hasContentDescription("Aumentar tamanho do texto"))
+            .assertIsNotEnabled()
+        compose.onNodeWithTag("art-text-scale-minus").performScrollTo()
+            .assert(hasContentDescription("Diminuir tamanho do texto"))
+            .assertIsEnabled()
+
+        recipe.value = recipe.value.copy(
+            layout = ArtLayout(textScalePercent = ArtLayout.MIN_TEXT_SCALE_PERCENT),
+        )
+        compose.waitForIdle()
+        compose.onNodeWithTag("art-text-scale-minus").performScrollTo()
+            .assert(hasContentDescription("Diminuir tamanho do texto"))
+            .assertIsNotEnabled()
+        compose.onNodeWithTag("art-text-scale-plus").performScrollTo()
+            .assert(hasContentDescription("Aumentar tamanho do texto"))
+            .assertIsEnabled()
     }
 
     @Test
@@ -1441,12 +1826,111 @@ class ArtStudioContentTest {
 
         compose.onNodeWithTag("story-tab-art").performClick()
         compose.onNodeWithTag("art-crop-preview").assertIsDisplayed()
-        compose.onNodeWithTag("art-crop-up").assertHeightIsAtLeast(48.dp)
-        compose.onNodeWithTag("art-crop-zoom-in").assertHeightIsAtLeast(48.dp)
+        compose.onNodeWithTag("art-crop-up")
+            .assert(hasContentDescription("Mover foco para cima") and hasClickAction())
+            .assertHeightIsAtLeast(48.dp)
+        compose.onNodeWithTag("art-crop-left")
+            .assert(hasContentDescription("Mover foco para a esquerda") and hasClickAction())
+        compose.onNodeWithTag("art-crop-zoom-in")
+            .assert(hasContentDescription("Aproximar zoom") and hasClickAction())
+            .assertIsEnabled()
+            .assertHeightIsAtLeast(48.dp)
+        compose.onNodeWithTag("art-crop-zoom-out")
+            .assert(hasContentDescription("Afastar zoom") and hasClickAction())
+            .assertIsNotEnabled()
+            .assertHeightIsAtLeast(48.dp)
         compose.onNodeWithTag("art-crop-center").performScrollTo().assertIsDisplayed()
         compose.onNodeWithTag("art-crop-frame").performScrollTo().assertIsDisplayed()
         compose.onNodeWithTag("art-crop-cancel").performScrollTo().assertIsDisplayed()
         compose.onNodeWithTag("art-crop-apply").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun `the crop zoom controls label their direction and call back`() {
+        val photo = ArtPhotoRef(
+            photoId = "123e4567-e89b-12d3-a456-426614174000",
+            activityId = "activity-1",
+        )
+        var crop: Triple<Float, Float, Float>? = null
+        setContent(
+            artRecipe = ArtRecipe(background = ArtBackgroundMode.PHOTO, photo = photo),
+            artCropEditing = true,
+            artCropDraft = ArtPhotoCrop(zoom = 2f),
+            onCropChange = { x, y, zoom -> crop = Triple(x, y, zoom) },
+        )
+
+        compose.onNodeWithTag("story-tab-art").performClick()
+        compose.onNodeWithTag("art-crop-zoom-in")
+            .assert(hasContentDescription("Aproximar zoom"))
+            .performClick()
+        assertThat(crop?.third ?: 0f).isCloseTo(2.1f, org.assertj.core.api.Assertions.within(0.001f))
+        compose.onNodeWithTag("art-crop-zoom-out")
+            .assert(hasContentDescription("Afastar zoom"))
+            .performClick()
+        assertThat(crop?.third ?: 0f).isCloseTo(1.9f, org.assertj.core.api.Assertions.within(0.001f))
+    }
+
+    @Test
+    fun `the crop preview loads the source once and focus or zoom does not reload it`() {
+        val photo = ArtPhotoRef(
+            photoId = "123e4567-e89b-12d3-a456-426614174000",
+            activityId = "activity-1",
+        )
+        val draft = mutableStateOf(ArtPhotoCrop())
+        var sourceLoads = 0
+        var cropLoads = 0
+        setContent(
+            artRecipe = ArtRecipe(background = ArtBackgroundMode.PHOTO, photo = photo),
+            artCropEditing = true,
+            artCropDraftState = draft,
+            onCropChange = { x, y, zoom -> draft.value = ArtPhotoCrop(x, y, zoom) },
+            onLoadPhoto = { _, _, _ ->
+                cropLoads += 1
+                solidPhoto()
+            },
+            onLoadCropSource = { _, width ->
+                sourceLoads += 1
+                assertThat(width).isEqualTo(CROP_SOURCE_MAX_WIDTH)
+                android.graphics.Bitmap.createBitmap(400, 300, android.graphics.Bitmap.Config.ARGB_8888)
+            },
+        )
+
+        compose.onNodeWithTag("story-tab-art").performClick()
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose.onAllNodes(hasContentDescription("Prévia do enquadramento"))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("art-crop-zoom-in").performClick()
+        compose.onNodeWithTag("art-crop-zoom-in").performClick()
+        compose.onNodeWithTag("art-crop-left").performClick()
+        compose.onNodeWithTag("art-crop-up").performClick()
+        compose.waitForIdle()
+
+        compose.onNodeWithTag("art-crop-preview")
+            .assert(hasContentDescription("Prévia do enquadramento"))
+        assertThat(sourceLoads).isEqualTo(1)
+        assertThat(cropLoads).isZero()
+    }
+
+    @Test
+    fun `the crop zoom in disables at the maximum zoom`() {
+        val photo = ArtPhotoRef(
+            photoId = "123e4567-e89b-12d3-a456-426614174000",
+            activityId = "activity-1",
+        )
+        setContent(
+            artRecipe = ArtRecipe(background = ArtBackgroundMode.PHOTO, photo = photo),
+            artCropEditing = true,
+            artCropDraft = ArtPhotoCrop(zoom = ArtPhotoCrop.MAX_ZOOM),
+        )
+
+        compose.onNodeWithTag("story-tab-art").performClick()
+        compose.onNodeWithTag("art-crop-zoom-in")
+            .assert(hasContentDescription("Aproximar zoom"))
+            .assertIsNotEnabled()
+        compose.onNodeWithTag("art-crop-zoom-out")
+            .assert(hasContentDescription("Afastar zoom"))
+            .assertIsEnabled()
     }
 
     @Test
@@ -1463,7 +1947,8 @@ class ArtStudioContentTest {
         )
 
         compose.onNodeWithTag("story-tab-art").performClick()
-        compose.onNodeWithText("Remover a foto? A arte volta ao fundo transparente.").assertIsDisplayed()
+        compose.onNodeWithText("Remover a foto?").assertIsDisplayed()
+        compose.onNodeWithText("A arte volta ao fundo transparente.").assertIsDisplayed()
         compose.onNodeWithTag("art-photo-confirm-remove").performClick()
 
         assertThat(removed).isTrue()

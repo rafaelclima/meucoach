@@ -1,6 +1,7 @@
 package com.meucoach.app.ui.activitydetail
 
 import android.app.ActivityManager
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Typeface
 import android.util.Log
@@ -29,8 +30,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.DirectionsRun
@@ -47,7 +48,6 @@ import androidx.compose.material.icons.outlined.LocalFireDepartment
 import androidx.compose.material.icons.outlined.Terrain
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -59,6 +59,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -79,18 +80,23 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.res.ResourcesCompat
 import com.meucoach.app.story.StoryBranding
 import com.meucoach.app.story.StoryFrameRenderer
+import com.meucoach.app.story.StoryPalette
 import com.meucoach.app.story.render.StoryRunnerSprites
 import com.meucoach.app.story.toStoryPalette
 import com.meucoach.core.designsystem.R
 import com.meucoach.core.designsystem.component.McCard
 import com.meucoach.core.designsystem.component.McCardVariant
+import com.meucoach.core.designsystem.component.McDivider
 import com.meucoach.core.designsystem.component.McPrimaryButton
 import com.meucoach.core.designsystem.component.McSecondaryButton
+import com.meucoach.core.designsystem.theme.McPillShape
+import com.meucoach.core.designsystem.theme.McShapes
 import com.meucoach.core.designsystem.theme.McTextStyles
 import com.meucoach.core.designsystem.theme.McTheme
 import com.meucoach.core.domain.story.StoryCameraMode
@@ -105,8 +111,40 @@ import com.meucoach.core.domain.story.StorySegmentType
 import com.meucoach.core.model.Sex
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
+
+private const val STORY_PREVIEW_DEBOUNCE_MS = 120L
+private const val STORY_PREVIEW_LOG_TAG = "StoryPreview"
+
+/**
+ * Lazy brand-asset loader shared by the Studio previews. [load] must be called
+ * off Main (the preview producers call it inside their background block); it
+ * decodes once per composition and keeps the small wordmark for its lifetime.
+ * The bitmap is never recycled: previews may still draw it and the process
+ * cache is tiny (ADR 0061 §7); GC reclaims it with the composition.
+ */
+internal class StoryLogoLoader(private val context: Context) {
+    private val lock = Any()
+    private var loaded = false
+    private var logo: Bitmap? = null
+
+    fun load(): Bitmap? = synchronized(lock) {
+        if (!loaded) {
+            logo = try {
+                StoryBranding.logo(context)
+            } catch (error: Exception) {
+                Log.w(STORY_PREVIEW_LOG_TAG, "Logo load failed (${error::class.simpleName})")
+                null
+            }
+            loaded = true
+        }
+        logo
+    }
+}
 
 /** Frames shown by the Studio scrubber, in narrative order. */
 internal enum class StoryPreviewFrame(val label: String) {
@@ -168,7 +206,7 @@ internal fun StoryStudioSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = colors.surface,
+        containerColor = colors.surfaceElevated,
         modifier = Modifier.testTag("story-studio-sheet"),
     ) {
         StoryStudioContent(
@@ -229,6 +267,9 @@ internal fun StoryStudioContent(
     val largeFont = LocalDensity.current.fontScale >= 1.5f
     val videoScroll = rememberScrollState()
     val artScroll = rememberScrollState()
+    // PER-05: one lazy wordmark loader shared by both tabs; each preview
+    // decodes it inside its own background block (never on Main).
+    val logoLoader = remember(context) { StoryLogoLoader(context) }
     // The video tab scrolls under the fixed chrome; the art tab has its own
     // fixed preview and an internal scroll for the controls (ADR 0060).
     // Both reset on tab switch so no tab reopens mid-scroll.
@@ -262,7 +303,7 @@ internal fun StoryStudioContent(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "STORY DO TREINO",
+                            text = "STORY DA CORRIDA",
                             style = McTextStyles.overline,
                             color = colors.textTertiary,
                         )
@@ -293,7 +334,7 @@ internal fun StoryStudioContent(
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.Close,
-                            contentDescription = "Fechar Story Studio",
+                            contentDescription = "Fechar estúdio",
                             tint = colors.textSecondary,
                         )
                     }
@@ -319,6 +360,7 @@ internal fun StoryStudioContent(
                         recipe = state.recipe,
                         avatar = avatar,
                         sex = sex,
+                        logoLoader = logoLoader,
                         imageHeight = videoHeight,
                     )
                     Spacer(modifier = Modifier.height(16.dp))
@@ -353,6 +395,7 @@ internal fun StoryStudioContent(
                 modifier = Modifier.weight(1f),
                 scrollState = artScroll,
                 avatar = avatar,
+                logoLoader = logoLoader,
             )
         }
     }
@@ -404,7 +447,10 @@ private fun StoryVideoContent(
         )
         Spacer(modifier = Modifier.height(12.dp))
         val presets = StoryPreset.entries.filter { it != StoryPreset.CUSTOM }
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(
+            modifier = Modifier.selectableGroup(),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
             presets.chunked(2).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     row.forEach { preset ->
@@ -438,7 +484,10 @@ private fun StoryVideoContent(
             },
         )
         Spacer(modifier = Modifier.height(12.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(
+            modifier = Modifier.selectableGroup(),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
             state.extras.chunked(2).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     row.forEach { option ->
@@ -478,14 +527,15 @@ private fun StoryVideoContent(
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.selectableGroup(),
         ) {
+            val distanceKm = state.distanceKm ?: state.plan?.distanceKm
             StoryDuration.entries.forEach { duration ->
                 StudioPill(
                     text = durationLabel(duration),
                     selected = state.recipe.duration == duration,
                     onClick = { onDuration(duration) },
-                    enabled = state.recipe.camera != StoryCameraMode.CHASE ||
-                        duration !in setOf(StoryDuration.SEC_15, StoryDuration.SEC_30),
+                    enabled = state.recipe.isDurationAllowed(duration, distanceKm),
                     modifier = Modifier.testTag("story-duration-${duration.name.lowercase(Locale.ROOT)}"),
                 )
             }
@@ -503,11 +553,14 @@ private fun StoryVideoContent(
             color = colors.textTertiary,
         )
         Spacer(modifier = Modifier.height(16.dp))
-        HorizontalDivider(color = colors.borderSubtle)
+        McDivider()
         Spacer(modifier = Modifier.height(16.dp))
         SectionLabel("MAPA")
         Spacer(modifier = Modifier.height(2.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+            modifier = Modifier.selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
             mapStyles.forEach { (style, label) ->
                 MapStyleCard(
                     label = label,
@@ -536,13 +589,14 @@ private fun StoryVideoContent(
             color = colors.textTertiary,
         )
         Spacer(modifier = Modifier.height(16.dp))
-        HorizontalDivider(color = colors.borderSubtle)
+        McDivider()
         Spacer(modifier = Modifier.height(16.dp))
         SectionLabel("CÂMERA")
         Spacer(modifier = Modifier.height(2.dp))
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.selectableGroup(),
         ) {
             StoryCameraMode.entries.forEach { camera ->
                 StudioPill(
@@ -579,6 +633,7 @@ private fun StoryVideoContent(
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.selectableGroup(),
         ) {
             StoryRouteStroke.entries.forEach { stroke ->
                 StudioPill(
@@ -606,9 +661,10 @@ private fun StoryVideoContent(
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "Na primeira vez, baixamos os tiles do mapa e, no estilo Terreno, " +
-                    "o relevo. Depois o app usa o cache. " +
-                    "Nenhuma coordenada exata sai do aparelho.",
+                text = "Na primeira vez, baixamos o mapa e, no estilo Terreno, o relevo. " +
+                    "Depois o app guarda uma cópia no aparelho. O mapa vem de um serviço público " +
+                    "(OpenFreeMap/OpenStreetMap): a região aproximada da rota é enviada em blocos " +
+                    "do mapa, sem coordenadas exatas.",
                 style = McTextStyles.caption,
                 color = colors.textSecondary,
             )
@@ -657,7 +713,7 @@ private fun StoryVideoContent(
 private fun StudioTabSegment(selected: StoryStudioTab, onSelect: (StoryStudioTab) -> Unit) {
     val colors = McTheme.colors
     Surface(
-        shape = RoundedCornerShape(999.dp),
+        shape = McPillShape,
         color = colors.surfaceInset,
         border = BorderStroke(1.dp, colors.borderSubtle),
         modifier = Modifier.testTag("story-tab-segment"),
@@ -665,28 +721,24 @@ private fun StudioTabSegment(selected: StoryStudioTab, onSelect: (StoryStudioTab
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(4.dp),
+                .padding(4.dp)
+                .selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             StoryStudioTab.entries.forEach { option ->
                 val isSelected = option == selected
                 Surface(
-                    shape = RoundedCornerShape(999.dp),
+                    shape = McPillShape,
                     color = if (isSelected) colors.accent else colors.surfaceInset,
                     contentColor = if (isSelected) colors.onAccent else colors.textSecondary,
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(999.dp))
+                        .clip(McPillShape)
                         .clickable { onSelect(option) }
                         .semantics {
                             this.selected = isSelected
                             this.role = Role.Tab
-                            contentDescription = if (isSelected) {
-                                "${option.label}, selecionado"
-                            } else {
-                                option.label
-                            }
                         }
                         .testTag("story-tab-${option.name.lowercase(Locale.ROOT)}"),
                 ) {
@@ -712,24 +764,121 @@ internal sealed interface StoryPreviewState {
     data class Ready(val bitmap: Bitmap) : StoryPreviewState
 }
 
+private data class StoryPreviewRenderConfig(val palette: StoryPalette, val recipe: StoryRecipe, val avatar: Bitmap?)
+
+/**
+ * Per-composition preview render cache. Asset decodes (sprites/logo) and the
+ * renderer creation run on the producer's background thread; the lock also
+ * makes the dispose recycle wait for any in-flight frame (ADR 0061 §7), so a
+ * bitmap is never recycled while still drawn/read. The renderer is reused
+ * across frame switches and retry, keeping its cached spec (PER-05).
+ */
+private class StoryPreviewSession(private val context: Context, private val typeface: Typeface) {
+    private val lock = Any()
+    private var released = false
+    private var spritesLoaded = false
+    private var loadedSex: Sex? = null
+    private var sprites: StoryRunnerSprites? = null
+    private var renderer: StoryFrameRenderer? = null
+    private var rendererConfig: StoryPreviewRenderConfig? = null
+    private var rendererLogo: Bitmap? = null
+    private var rendererSprites: StoryRunnerSprites? = null
+
+    fun render(
+        sex: Sex?,
+        logoLoader: StoryLogoLoader,
+        config: StoryPreviewRenderConfig,
+        plan: StoryPlan,
+        timeSec: Float,
+        width: Int,
+        height: Int,
+    ): Bitmap? = synchronized(lock) {
+        if (released) return null
+        val activeSprites = spritesFor(sex)
+        val logo = logoLoader.load()
+        val activeRenderer = rendererFor(config, logo, activeSprites)
+        activeRenderer.render(
+            plan = plan,
+            timeSec = timeSec,
+            width = width,
+            height = height,
+        )
+    }
+
+    fun release() {
+        synchronized(lock) {
+            if (released) return
+            released = true
+            renderer = null
+            sprites?.recycle()
+            sprites = null
+        }
+    }
+
+    private fun spritesFor(sex: Sex?): StoryRunnerSprites? {
+        if (spritesLoaded && loadedSex == sex) return sprites
+        // The session lock serializes render/release, so recycling the old
+        // sheet here can never race an in-flight draw.
+        sprites?.recycle()
+        sprites = null
+        spritesLoaded = true
+        loadedSex = sex
+        sprites = try {
+            StoryRunnerSprites.loadFromAssets(context, sex)
+        } catch (error: Exception) {
+            Log.w(STORY_PREVIEW_LOG_TAG, "Sprites load failed (${error::class.simpleName})")
+            null
+        }
+        renderer = null
+        return sprites
+    }
+
+    private fun rendererFor(
+        config: StoryPreviewRenderConfig,
+        logo: Bitmap?,
+        sprites: StoryRunnerSprites?,
+    ): StoryFrameRenderer {
+        val existing = renderer
+        val sameConfig = rendererConfig == config && rendererLogo === logo
+        val sameSprites = rendererSprites === sprites
+        if (existing != null && sameConfig && sameSprites) return existing
+        val created = StoryFrameRenderer(
+            palette = config.palette,
+            typeface = typeface,
+            logoBitmap = logo,
+            mapBackground = null,
+            avatarBitmap = config.avatar,
+            recipe = config.recipe,
+            runnerSprites = sprites,
+        )
+        renderer = created
+        rendererConfig = config
+        rendererLogo = logo
+        rendererSprites = sprites
+        return created
+    }
+}
+
 @Composable
 private fun StoryPreviewCard(
     plan: StoryPlan?,
     recipe: StoryRecipe,
     avatar: Bitmap?,
     sex: Sex? = null,
+    logoLoader: StoryLogoLoader,
     imageHeight: Dp = PREVIEW_HEIGHT_DP,
 ) {
     val colors = McTheme.colors
     var frame by rememberSaveable { mutableStateOf(StoryPreviewFrame.OPENING) }
+    var retryCount by rememberSaveable { mutableIntStateOf(0) }
     val context = LocalContext.current
+    val hasRendered = remember { AtomicBoolean(false) }
     val typeface = remember(context) {
         ResourcesCompat.getFont(context, R.font.inter_variable) ?: Typeface.DEFAULT
     }
-    val logo = remember(context) { StoryBranding.logo(context) }
-    val runnerSprites = remember(context, sex) { StoryRunnerSprites.loadFromAssets(context, sex) }
-    DisposableEffect(runnerSprites) {
-        onDispose { runnerSprites?.recycle() }
+    val session = remember(context, typeface) { StoryPreviewSession(context, typeface) }
+    DisposableEffect(session) {
+        onDispose { session.release() }
     }
     val storyPalette = McTheme.colors.toStoryPalette(recipe.mapStyle)
     val timeSec = plan?.let(frame::timeSec)
@@ -740,37 +889,43 @@ private fun StoryPreviewCard(
         storyPalette,
         timeSec,
         avatar,
-        runnerSprites,
+        session,
+        retryCount,
     ) {
         value = when {
             plan == null -> StoryPreviewState.Empty
 
             timeSec == null -> StoryPreviewState.Error
 
-            else -> try {
-                StoryPreviewState.Ready(
-                    withContext(Dispatchers.Default) {
-                        StoryFrameRenderer(
-                            palette = storyPalette,
-                            typeface = typeface,
-                            logoBitmap = logo,
-                            mapBackground = null,
-                            avatarBitmap = avatar,
-                            recipe = recipe,
-                            runnerSprites = runnerSprites,
-                        ).render(
+            else -> {
+                if (value !is StoryPreviewState.Ready) value = StoryPreviewState.Loading
+                // Debounce bursty chip taps like the art preview; produceState
+                // cancels the previous coroutine on every recipe change. The
+                // first frame renders immediately so opening the Studio never
+                // waits on an idle debounce. Sprites/logo decode inside the
+                // same background block (PER-05), never on Main.
+                try {
+                    if (hasRendered.get()) delay(STORY_PREVIEW_DEBOUNCE_MS)
+                    hasRendered.set(true)
+                    val bitmap = withContext(Dispatchers.Default) {
+                        session.render(
+                            sex = sex,
+                            logoLoader = logoLoader,
+                            config = StoryPreviewRenderConfig(storyPalette, recipe, avatar),
                             plan = plan,
                             timeSec = timeSec,
                             width = PREVIEW_WIDTH,
                             height = PREVIEW_HEIGHT,
                         )
-                    },
-                )
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Exception) {
-                Log.d("StoryPreview", "preview render failed: ${error.message}")
-                StoryPreviewState.Error
+                    }
+                    ensureActive()
+                    if (bitmap != null) StoryPreviewState.Ready(bitmap) else StoryPreviewState.Error
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    Log.d(STORY_PREVIEW_LOG_TAG, "preview render failed: ${error::class.simpleName}")
+                    StoryPreviewState.Error
+                }
             }
         }
     }
@@ -789,7 +944,7 @@ private fun StoryPreviewCard(
                 )
             }
             Surface(
-                shape = RoundedCornerShape(999.dp),
+                shape = McPillShape,
                 color = colors.surfaceInset,
                 border = BorderStroke(1.dp, colors.borderSubtle),
             ) {
@@ -812,6 +967,7 @@ private fun StoryPreviewCard(
                 state = preview,
                 imageHeight = imageHeight,
                 contentDescription = "Prévia do story — ${frame.label}",
+                onRetry = { retryCount++ },
             )
         }
         Spacer(modifier = Modifier.height(12.dp))
@@ -824,21 +980,33 @@ private fun StoryPreviewCard(
 }
 
 @Composable
-internal fun StoryPreviewSurface(state: StoryPreviewState, imageHeight: Dp, contentDescription: String) {
+internal fun StoryPreviewSurface(
+    state: StoryPreviewState,
+    imageHeight: Dp,
+    contentDescription: String,
+    onRetry: (() -> Unit)? = null,
+) {
     val colors = McTheme.colors
+    // Only the rendered image keeps the 9:16 frame; placeholders span the
+    // available width so their copy grows with the font instead of clipping.
     val boxModifier = Modifier
         .height(imageHeight)
         .width(imageHeight * 9f / 16f)
+    // Same minimum height as the 9:16 frame so swapping Loading -> Ready does
+    // not shift the controls below; the panel still grows if 200% copy needs it.
+    val panelModifier = Modifier
+        .fillMaxWidth()
+        .heightIn(min = maxOf(imageHeight, 120.dp))
     when (state) {
         StoryPreviewState.Empty -> PreviewPlaceholder(
             text = "Prévia indisponível sem rota GPS.",
             tag = "story-preview-empty",
-            modifier = boxModifier,
+            modifier = panelModifier,
         )
 
         StoryPreviewState.Loading -> Box(
-            modifier = boxModifier
-                .clip(RoundedCornerShape(20.dp))
+            modifier = panelModifier
+                .clip(McShapes.medium)
                 .background(colors.surfaceInset)
                 .testTag("story-preview-loading"),
             contentAlignment = Alignment.Center,
@@ -846,10 +1014,12 @@ internal fun StoryPreviewSurface(state: StoryPreviewState, imageHeight: Dp, cont
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.padding(16.dp),
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
             ) {
                 CircularProgressIndicator(
-                    modifier = Modifier.size(24.dp),
+                    modifier = Modifier
+                        .size(24.dp)
+                        .semantics { this.contentDescription = "Carregando prévia do story" },
                     color = colors.accent,
                     strokeWidth = 2.dp,
                 )
@@ -857,6 +1027,7 @@ internal fun StoryPreviewSurface(state: StoryPreviewState, imageHeight: Dp, cont
                     text = "Preparando prévia…",
                     style = McTextStyles.caption,
                     color = colors.textSecondary,
+                    textAlign = TextAlign.Center,
                 )
             }
         }
@@ -864,18 +1035,28 @@ internal fun StoryPreviewSurface(state: StoryPreviewState, imageHeight: Dp, cont
         StoryPreviewState.Error -> PreviewPlaceholder(
             text = "Não foi possível preparar a prévia.",
             tag = "story-preview-error",
-            modifier = boxModifier,
+            modifier = panelModifier,
+            action = onRetry?.let { retry ->
+                {
+                    McSecondaryButton(
+                        text = "Tentar prévia de novo",
+                        onClick = retry,
+                        modifier = Modifier.testTag("story-preview-retry"),
+                        minHeight = 48.dp,
+                    )
+                }
+            },
         )
 
         is StoryPreviewState.Ready -> Surface(
-            shape = RoundedCornerShape(20.dp),
+            shape = McShapes.medium,
             border = BorderStroke(1.dp, colors.borderStrong),
             color = colors.surfaceInset,
         ) {
             Image(
                 bitmap = state.bitmap.asImageBitmap(),
                 contentDescription = contentDescription,
-                modifier = boxModifier.clip(RoundedCornerShape(20.dp)),
+                modifier = boxModifier.clip(McShapes.medium),
                 contentScale = ContentScale.Fit,
             )
         }
@@ -883,21 +1064,33 @@ internal fun StoryPreviewSurface(state: StoryPreviewState, imageHeight: Dp, cont
 }
 
 @Composable
-private fun PreviewPlaceholder(text: String, tag: String, modifier: Modifier) {
+private fun PreviewPlaceholder(
+    text: String,
+    tag: String,
+    modifier: Modifier,
+    action: (@Composable () -> Unit)? = null,
+) {
     val colors = McTheme.colors
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(20.dp))
+            .clip(McShapes.medium)
             .background(colors.surfaceInset)
             .testTag(tag),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = text,
-            style = McTextStyles.caption,
-            color = colors.textSecondary,
-            modifier = Modifier.padding(16.dp),
-        )
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 20.dp),
+        ) {
+            Text(
+                text = text,
+                style = McTextStyles.caption,
+                color = colors.textSecondary,
+                textAlign = TextAlign.Center,
+            )
+            action?.invoke()
+        }
     }
 }
 
@@ -910,14 +1103,15 @@ private fun FrameSegmentedControl(
     val colors = McTheme.colors
     val largeFont = LocalDensity.current.fontScale >= 1.5f
     Surface(
-        shape = RoundedCornerShape(999.dp),
+        shape = McPillShape,
         color = colors.surfaceInset,
         border = BorderStroke(1.dp, colors.borderSubtle),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(4.dp),
+                .padding(4.dp)
+                .selectableGroup(),
             horizontalArrangement = if (largeFont) {
                 Arrangement.SpaceEvenly
             } else {
@@ -927,21 +1121,17 @@ private fun FrameSegmentedControl(
             StoryPreviewFrame.entries.forEach { option ->
                 val isSelected = option == selected
                 Surface(
-                    shape = RoundedCornerShape(999.dp),
+                    shape = McPillShape,
                     color = if (isSelected) colors.accent else colors.surfaceInset,
                     contentColor = if (isSelected) colors.onAccent else colors.textSecondary,
                     modifier = Modifier
                         .then(if (largeFont) Modifier else Modifier.weight(1f))
                         .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(999.dp))
+                        .clip(McPillShape)
                         .clickable(enabled = enabled) { onSelect(option) }
                         .semantics {
                             this.selected = isSelected
-                            contentDescription = if (isSelected) {
-                                "${option.label}, selecionado"
-                            } else {
-                                option.label
-                            }
+                            this.role = Role.Tab
                         }
                         .testTag("story-frame-${option.name.lowercase(Locale.ROOT)}"),
                 ) {
@@ -967,14 +1157,14 @@ private fun FrameSegmentedControl(
 private fun CustomPill() {
     val colors = McTheme.colors
     Surface(
-        shape = RoundedCornerShape(999.dp),
+        shape = McPillShape,
         color = colors.accentSoft,
         border = BorderStroke(1.dp, colors.accent.copy(alpha = 0.4f)),
     ) {
         Text(
             text = "Personalizado",
             style = McTextStyles.caption,
-            color = colors.accentText,
+            color = colors.textPrimary,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
         )
     }
@@ -984,7 +1174,7 @@ private fun CustomPill() {
 private fun EssentialsRow() {
     val colors = McTheme.colors
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = McShapes.medium,
         color = colors.surfaceInset,
         border = BorderStroke(1.dp, colors.borderSubtle),
     ) {
@@ -998,7 +1188,7 @@ private fun EssentialsRow() {
                 Icon(
                     imageVector = Icons.Outlined.Check,
                     contentDescription = null,
-                    tint = colors.accentText,
+                    tint = colors.textPrimary,
                     modifier = Modifier.padding(6.dp).size(16.dp),
                 )
             }
@@ -1030,20 +1220,16 @@ private fun PresetCard(preset: StoryPreset, selected: Boolean, onClick: () -> Un
     }
     val container = if (selected) colors.accentSoft else colors.surfaceInset
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = McShapes.medium,
         color = container,
         border = border,
         modifier = modifier
             .heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(16.dp))
+            .clip(McShapes.medium)
             .clickable(onClick = onClick)
             .semantics {
                 this.selected = selected
-                contentDescription = if (selected) {
-                    "${presetLabel(preset)}, selecionado"
-                } else {
-                    presetLabel(preset)
-                }
+                this.role = Role.RadioButton
             }
             .testTag("story-preset-${preset.name.lowercase(Locale.ROOT)}"),
     ) {
@@ -1066,7 +1252,7 @@ private fun PresetCard(preset: StoryPreset, selected: Boolean, onClick: () -> Un
                     Icon(
                         imageVector = Icons.Outlined.CheckCircle,
                         contentDescription = null,
-                        tint = colors.accentText,
+                        tint = colors.textPrimary,
                         modifier = Modifier.size(18.dp),
                     )
                 }
@@ -1097,7 +1283,7 @@ private fun MapStyleCard(
 ) {
     val colors = McTheme.colors
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = McShapes.medium,
         color = if (selected) colors.accentSoft else colors.surfaceInset,
         border = if (selected) {
             BorderStroke(1.5.dp, colors.accent)
@@ -1106,11 +1292,11 @@ private fun MapStyleCard(
         },
         modifier = modifier
             .heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(16.dp))
+            .clip(McShapes.medium)
             .clickable(onClick = onClick)
             .semantics {
                 this.selected = selected
-                contentDescription = if (selected) "$label, selecionado" else label
+                this.role = Role.RadioButton
             },
     ) {
         Column(
@@ -1153,7 +1339,7 @@ private fun presetLabel(preset: StoryPreset): String = when (preset) {
 }
 
 private fun presetDescription(preset: StoryPreset): String = when (preset) {
-    StoryPreset.ESSENTIAL -> "Só o básico do treino"
+    StoryPreset.ESSENTIAL -> "Só o básico da corrida"
     StoryPreset.PERFORMANCE -> "Ritmo e elevação"
     StoryPreset.PHYSIOLOGICAL -> "Coração e cadência"
     StoryPreset.COMPLETE -> "Resumo com calorias"

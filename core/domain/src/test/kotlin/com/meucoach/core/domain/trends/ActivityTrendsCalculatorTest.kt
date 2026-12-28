@@ -181,6 +181,25 @@ class ActivityTrendsCalculatorTest {
     }
 
     @Test
+    fun `activity without distance is counted as a run but not summed as kilometers`() {
+        val noDistance = activity(today.minusDays(1), km = 10.0, pace = 300, hr = 150)
+            .copy(distance = Distance(0.0), hasDistance = false)
+        val measured = activity(today.minusDays(2), km = 4.0, pace = 360, hr = 150)
+
+        val trends = calculator.calculate(listOf(noDistance, measured), today, zone, weeks = 2)
+
+        assertThat(trends.consistency.runs).isEqualTo(2)
+        assertThat(trends.consistency.activeDays).isEqualTo(2)
+        assertThat(trends.totalKilometers).isEqualTo(4.0)
+        assertThat(trends.weeks.sumOf { it.kilometers }).isEqualTo(4.0)
+        assertThat(trends.heatmap.first { it.date == today.minusDays(1) }.kilometers).isZero()
+        assertThat(trends.heatmap.first { it.date == today.minusDays(1) }.runs).isEqualTo(1)
+        assertThat(trends.records.longestDistanceKm).isEqualTo(4.0)
+        assertThat(trends.records.longestDurationSec).isEqualTo(3_000)
+        assertThat(trends.records.outdoorBestPace).isEqualTo(Pace.fromSecondsPerKm(360))
+    }
+
+    @Test
     fun `computes efficiency in meters per heartbeat`() {
         val point = PaceHeartRatePoint(
             date = today,
