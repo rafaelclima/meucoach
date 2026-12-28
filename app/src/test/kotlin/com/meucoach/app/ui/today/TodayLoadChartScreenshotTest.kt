@@ -77,7 +77,7 @@ class TodayLoadChartScreenshotTest {
             ) {
                 McTheme(darkTheme = darkTheme) {
                     TodayScreen(
-                        onDemoAction = {},
+                        onMissingProfile = {},
                         state = state,
                     )
                 }
@@ -92,17 +92,19 @@ class TodayLoadChartScreenshotTest {
 
     /** Load header with data, but no run inside the visible week yet. */
     private fun emptyWeekState(today: LocalDate): TodayUiState = demoTodayUiState(today).copy(
-        weeklyLoadKm = 11.31,
-        acwr = null,
-        ctl = null,
-        atl = null,
-        tsb = null,
-        days = (0..6).map { index ->
-            DayLoadUi(
-                label = listOf("Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom")[index],
-                loadKm = 0.0,
-                isToday = index == 4,
-            )
-        },
+        load = demoTodayUiState(today).load.copy(
+            weeklyLoadKm = 11.31,
+            acwr = null,
+            ctl = null,
+            atl = null,
+            tsb = null,
+            days = (0..6).map { index ->
+                DayLoadUi(
+                    label = listOf("Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom")[index],
+                    loadKm = 0.0,
+                    isToday = index == 4,
+                )
+            },
+        ),
     )
 }

@@ -38,8 +38,10 @@ class TodayCheckInDoneTest {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
-                    onDemoAction = {},
-                    state = demoTodayUiState(today).copy(hasCheckedIn = true),
+                    onMissingProfile = {},
+                    state = demoTodayUiState(today).copy(
+                        readiness = demoTodayUiState(today).readiness.copy(hasCheckedIn = true),
+                    ),
                 )
             }
         }
@@ -56,8 +58,10 @@ class TodayCheckInDoneTest {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
-                    onDemoAction = {},
-                    state = demoTodayUiState(today).copy(hasCheckedIn = true),
+                    onMissingProfile = {},
+                    state = demoTodayUiState(today).copy(
+                        readiness = demoTodayUiState(today).readiness.copy(hasCheckedIn = true),
+                    ),
                 )
             }
         }
@@ -73,8 +77,10 @@ class TodayCheckInDoneTest {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
-                    onDemoAction = {},
-                    state = demoTodayUiState(today).copy(hasCheckedIn = true),
+                    onMissingProfile = {},
+                    state = demoTodayUiState(today).copy(
+                        readiness = demoTodayUiState(today).readiness.copy(hasCheckedIn = true),
+                    ),
                 )
             }
         }
@@ -93,18 +99,21 @@ class TodayCheckInDoneTest {
     }
 
     @Test
-    fun `pending keeps accent to draw attention`() {
+    fun `pending lives in the readiness callout without a standalone card`() {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
-                    onDemoAction = {},
-                    state = demoTodayUiState(today).copy(hasCheckedIn = false),
+                    onMissingProfile = {},
+                    state = demoTodayUiState(today).copy(
+                        readiness = demoTodayUiState(today).readiness.copy(hasCheckedIn = false),
+                    ),
                 )
             }
         }
 
         val list = compose.onNodeWithTag("today-list")
-        list.performScrollToNode(hasText("Check-in de hoje"))
-        compose.onNodeWithTag("checkin-card-pending").assertIsDisplayed()
+        list.performScrollToNode(hasText("Falta o check-in de hoje"))
+        compose.onNodeWithTag("readiness-checkin-pending").assertIsDisplayed()
+        compose.onNodeWithTag("checkin-card-pending").assertDoesNotExist()
     }
 }

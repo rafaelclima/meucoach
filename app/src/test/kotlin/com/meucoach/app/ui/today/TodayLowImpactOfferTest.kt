@@ -9,9 +9,14 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.dp
+import com.meucoach.app.application.todayState
 import com.meucoach.core.designsystem.theme.McTheme
+import com.meucoach.core.domain.prescription.DailyPrescription
 import com.meucoach.core.domain.prescription.PlannedSession
+import com.meucoach.core.domain.prescription.PrescriptionAdjustment
+import com.meucoach.core.domain.prescription.PrescriptionTargets
 import com.meucoach.core.domain.prescription.SessionStatus
+import com.meucoach.core.domain.prescription.TargetKind
 import com.meucoach.core.domain.prescription.WeeklyPlan
 import com.meucoach.core.domain.prescription.WorkoutType
 import com.meucoach.core.model.DataConfidence
@@ -42,17 +47,23 @@ class TodayLowImpactOfferTest {
     fun `offer shows secondary accept, neutral decline and wires both`() {
         var accepted = false
         var declined = false
+        var guidedStarted = false
+        val state = todayState(
+            checkIn = null,
+            plan = plannedEasyToday(),
+            prescription = prescription(),
+            today = today,
+        )
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
-                    onDemoAction = {},
-                    state = todayState(
-                        checkIn = null,
-                        plan = plannedEasyToday(),
-                        today = today,
-                    ).copy(lowImpactOfferDate = today),
+                    onMissingProfile = {},
+                    state = state.copy(
+                        workout = state.workout.copy(lowImpactOfferDate = today),
+                    ),
                     onAcceptLowImpactWalk = { accepted = true },
                     onDeclineLowImpactWalk = { declined = true },
+                    onStartGuided = { guidedStarted = true },
                 )
             }
         }
@@ -90,21 +101,25 @@ class TodayLowImpactOfferTest {
 
         list.performScrollToNode(hasTestTag("today-start-cta"))
         compose.onNodeWithTag("today-start-cta").performClick()
-        compose.onNodeWithText("Prévia da sessão").assertIsDisplayed()
+        assertThat(guidedStarted).isTrue()
+        compose.onNodeWithText("Prévia da sessão").assertDoesNotExist()
     }
 
     @Test
     fun `accepted walk shows the active state with an undo action`() {
         var undone = false
+        val state = todayState(
+            checkIn = null,
+            plan = plannedEasyToday(),
+            today = today,
+        )
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
-                    onDemoAction = {},
-                    state = todayState(
-                        checkIn = null,
-                        plan = plannedEasyToday(),
-                        today = today,
-                    ).copy(lowImpactAccepted = true),
+                    onMissingProfile = {},
+                    state = state.copy(
+                        workout = state.workout.copy(lowImpactAccepted = true),
+                    ),
                     onUndoLowImpactWalk = { undone = true },
                 )
             }
@@ -119,6 +134,27 @@ class TodayLowImpactOfferTest {
         compose.onNodeWithTag("today-low-impact-undo").performClick()
         assertThat(undone).isTrue()
     }
+
+    // Prescrição explícita equivalente à saída do motor para a sessão fácil
+    // planejada (o fallback demo/preview em todayState foi removido na Onda 1).
+    private fun prescription() = DailyPrescription(
+        date = today,
+        plannedSessionId = "week-$today",
+        plannedType = WorkoutType.EASY,
+        plannedTitle = "Rodagem",
+        plannedDurationMin = 30,
+        prescribedType = WorkoutType.EASY,
+        title = "Rodagem",
+        prescribedDurationMin = 30,
+        targets = PrescriptionTargets(zone = "Z2", rpe = 4, primary = TargetKind.RPE),
+        adjustment = PrescriptionAdjustment.KEEP,
+        rationale = "Base aeróbica.",
+        ruleIds = listOf("R-PRESC-01"),
+        evidenceIds = listOf("EV-SEILER-2010"),
+        confidence = DataConfidence.MEDIUM,
+        engineVersion = "daily-prescription-v6",
+        inputsHash = "inputs-hash",
+    )
 
     private fun plannedEasyToday() = WeeklyPlan(
         weekStart = today.minusDays(1),

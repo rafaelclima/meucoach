@@ -35,9 +35,11 @@ class TodayWhyBarTest {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
-                    onDemoAction = {},
+                    onMissingProfile = {},
                     state = demoTodayUiState(today).copy(
-                        workout = demoTodayUiState(today).workout.copy(rationale = "Base leve."),
+                        workout = demoTodayUiState(today).workout.copy(
+                            workout = demoTodayUiState(today).workout.workout.copy(rationale = "Base leve."),
+                        ),
                     ),
                 )
             }
@@ -63,7 +65,7 @@ class TodayWhyBarTest {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
-                    onDemoAction = {},
+                    onMissingProfile = {},
                     state = demoTodayUiState(today),
                 )
             }

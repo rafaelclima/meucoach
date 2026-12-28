@@ -195,18 +195,28 @@ class SessionBriefingEngineTest {
     }
 
     @Test
-    fun `preserves the persisted rule and evidence IDs for audit and cites the stop rule`() {
+    fun `preserves the persisted rule and evidence IDs for audit without inventing the stop rule`() {
         val prescription = prescription()
 
         val briefing = engine.brief(prescription, SessionStatus.PLANNED)!!
 
-        assertThat(briefing.ruleIds).containsAll(prescription.ruleIds)
-        assertThat(briefing.ruleIds).contains("R-SAFE-01")
+        assertThat(briefing.ruleIds).containsExactlyElementsOf(prescription.ruleIds)
+        assertThat(briefing.ruleIds).doesNotContain("R-SAFE-01")
         assertThat(briefing.evidenceIds).containsExactlyElementsOf(prescription.evidenceIds)
         assertThat(briefing.howToRun).doesNotContain("R-")
         assertThat(briefing.ifHard).doesNotContain("R-")
         assertThat(briefing.ifHard).contains("Reduza o esforço")
         assertThat(briefing.ifHard).contains("procurar avaliação")
+    }
+
+    @Test
+    fun `keeps the stop rule only when the persisted prescription already cites it`() {
+        val prescription = prescription().copy(ruleIds = listOf("R-PRESC-01", "R-SAFE-01"))
+
+        val briefing = engine.brief(prescription, SessionStatus.PLANNED)!!
+
+        assertThat(briefing.ruleIds).containsExactlyElementsOf(prescription.ruleIds)
+        assertThat(briefing.ruleIds).contains("R-SAFE-01")
     }
 
     @Test

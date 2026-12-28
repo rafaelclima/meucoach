@@ -20,6 +20,12 @@ interface DailyCheckInDao {
     @Query("SELECT * FROM daily_check_ins ORDER BY date")
     suspend fun getAll(): List<DailyCheckInEntity>
 
+    @Query("SELECT EXISTS(SELECT 1 FROM daily_check_ins)")
+    fun observeAny(): Flow<Boolean>
+
+    @Query("SELECT * FROM daily_check_ins WHERE date >= :from ORDER BY date")
+    fun observeSince(from: String): Flow<List<DailyCheckInEntity>>
+
     @Upsert
     suspend fun upsert(checkIn: DailyCheckInEntity)
 

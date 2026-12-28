@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onChildren
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import com.meucoach.app.ui.replan.ReplanUiState
 import com.meucoach.app.ui.replan.toUi
@@ -62,11 +63,15 @@ class TodayGlossaryTest {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
-                    onDemoAction = {},
+                    onMissingProfile = {},
                     state = demoTodayUiState(today).copy(
-                        plan = plan(),
-                        prescription = adjusted(today),
-                        weekPrescriptions = mapOf(tuesday to adjusted(tuesday)),
+                        plan = demoTodayUiState(today).plan.copy(
+                            plan = plan(),
+                            weekPrescriptions = mapOf(tuesday to adjusted(tuesday)),
+                        ),
+                        workout = demoTodayUiState(today).workout.copy(
+                            prescription = adjusted(today),
+                        ),
                     ),
                 )
             }
@@ -74,9 +79,13 @@ class TodayGlossaryTest {
 
         val list = compose.onNodeWithTag("today-list")
         list.performScrollToNode(hasText("PLANO DA SEMANA"))
-        compose.onNodeWithTag("plan-session-adjusted-$tuesday")
+        list.performScrollToNode(hasTestTag("plan-week-toggle"))
+        compose.onNodeWithTag("plan-week-toggle").performClick()
+        // A11Y-4: a linha expandida sem ações é nó mesclado; "Era …" e o status
+        // são filhos na árvore não mesclada.
+        compose.onNodeWithTag("plan-session-adjusted-$tuesday", useUnmergedTree = true)
             .assertTextEquals("Era Intervalado · 40 min")
-        compose.onNodeWithTag("plan-session-status-$tuesday").onChildren()
+        compose.onNodeWithTag("plan-session-status-$tuesday", useUnmergedTree = true).onChildren()
             .assertAny(hasTextExactly("Feito"))
         compose.onNodeWithText("Ajustado de", substring = true).assertDoesNotExist()
         compose.onNodeWithText("Feito · ajustado").assertDoesNotExist()
@@ -87,19 +96,27 @@ class TodayGlossaryTest {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
-                    onDemoAction = {},
+                    onMissingProfile = {},
                     state = demoTodayUiState(today).copy(
-                        plan = plan(),
-                        prescription = adjusted(today),
+                        plan = demoTodayUiState(today).plan.copy(
+                            plan = plan(),
+                        ),
+                        workout = demoTodayUiState(today).workout.copy(
+                            prescription = adjusted(today),
+                        ),
                     ),
                 )
             }
         }
 
         val list = compose.onNodeWithTag("today-list")
-        list.performScrollToNode(hasText("PLANO DA SEMANA"))
         // Header pill + workout status, and nothing else, read exactly "Ajustado".
-        compose.onAllNodesWithText("Ajustado", substring = false).assertCountEquals(2)
+        // (Um de cada vez na viewport: a LazyColumn dispõe o hero fora da tela.)
+        list.performScrollToNode(hasTestTag("prescription-adjusted"))
+        compose.onNodeWithTag("prescription-adjusted").assertIsDisplayed()
+        compose.onNodeWithText("Ajustado").assertIsDisplayed()
+        list.performScrollToNode(hasText("PLANO DA SEMANA"))
+        compose.onAllNodesWithText("Ajustado", substring = false).assertCountEquals(1)
         compose.onNodeWithText("Ajustado hoje").assertDoesNotExist()
     }
 
@@ -108,16 +125,20 @@ class TodayGlossaryTest {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
-                    onDemoAction = {},
+                    onMissingProfile = {},
                     state = demoTodayUiState(today).copy(
-                        plan = plan(),
-                        cycleOverview = CycleOverviewFixtures.overview(),
+                        plan = demoTodayUiState(today).plan.copy(
+                            plan = plan(),
+                            cycleOverview = CycleOverviewFixtures.overview(),
+                        ),
                     ),
                 )
             }
         }
 
         val list = compose.onNodeWithTag("today-list")
+        list.performScrollToNode(hasTestTag("plan-more-actions"))
+        compose.onNodeWithTag("plan-more-actions").performClick()
         list.performScrollToNode(hasText("Replanejar semana"))
         compose.onNodeWithTag("plan-replan").assertIsDisplayed()
         compose.onNodeWithText("Replanejar minha semana").assertDoesNotExist()
@@ -158,8 +179,8 @@ class TodayGlossaryTest {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
-                    onDemoAction = {},
-                    state = demoTodayUiState(today).copy(plan = plan()),
+                    onMissingProfile = {},
+                    state = demoTodayUiState(today).copy(plan = demoTodayUiState(today).plan.copy(plan = plan())),
                     replan = ReplanUiState(suggestion = suggestion),
                     onReplanAccept = {},
                     onReplanDecline = {},

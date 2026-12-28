@@ -1,6 +1,7 @@
 package com.meucoach.core.domain.prescription
 
 import com.meucoach.core.model.ActivitySource
+import com.meucoach.core.model.CompletionEvidence
 import com.meucoach.core.model.DataConfidence
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -143,6 +144,36 @@ class VolumeReferenceTest {
 
         assertThat(reversed).isEqualTo(forward)
         assertThat(shuffled).isEqualTo(forward)
+    }
+
+    @Test
+    fun `fromPlans never counts guided planned minutes as volume`() {
+        val guided = session(
+            dayOffset = 0,
+            type = WorkoutType.EASY,
+            minutes = 40,
+            status = SessionStatus.DONE,
+            activityId = "activity-guided",
+        ).copy(completionEvidence = CompletionEvidence.GUIDED, activityId = null)
+        val activity = session(
+            dayOffset = 2,
+            type = WorkoutType.EASY,
+            minutes = 30,
+            status = SessionStatus.DONE,
+            activityId = "activity-1",
+        )
+
+        // ADR 0100 §4: o fallback não tem a duração real executada, então os
+        // 40 min planejados do guiado não viram base de volume; o ACTIVITY
+        // legado continua contando como antes.
+        val mixed = VolumeReferenceBuilder.fromPlans(listOf(plan(sessions = listOf(guided, activity)))).single()
+        assertThat(mixed.strongMinutes).isEqualTo(30)
+        assertThat(mixed.strongSessions).isEqualTo(1)
+        assertThat(mixed.executedMinutes).isEqualTo(30)
+
+        val guidedOnly = VolumeReferenceBuilder.fromPlans(listOf(plan(sessions = listOf(guided)))).single()
+        assertThat(guidedOnly.strongMinutes).isZero()
+        assertThat(guidedOnly.strongSessions).isZero()
     }
 
     @Test

@@ -34,6 +34,8 @@ fun CoachRoute(
     onTrendsClick: () -> Unit = {},
     onActivityClick: (String) -> Unit = {},
     onSettingsClick: () -> Unit = {},
+    initialDraft: String? = null,
+    onInitialDraftConsumed: () -> Unit = {},
 ) {
     val replan by viewModel.replan.collectAsStateWithLifecycle()
     val today by viewModel.today.collectAsStateWithLifecycle()
@@ -70,6 +72,8 @@ fun CoachRoute(
         onCancelLivreAnswer = { viewModel.cancelLivreAnswer() },
         onRetryLivreAnswer = { viewModel.retryLivreAnswer() },
         onRetryLivreAttachment = { viewModel.retryLivreAttachment() },
+        initialDraft = initialDraft,
+        onInitialDraftConsumed = onInitialDraftConsumed,
     )
 }
 
@@ -102,6 +106,8 @@ fun CoachScreen(
     onReplanConsumeMessage: () -> Unit = {},
     onReplanCancelAnticipation: () -> Unit = {},
     onReplanDismiss: () -> Unit = {},
+    initialDraft: String? = null,
+    onInitialDraftConsumed: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var replanSheetOpen by rememberSaveable { mutableStateOf(false) }
@@ -163,6 +169,8 @@ fun CoachScreen(
             onSend = onSendLivreText,
             onCancel = onCancelLivreAnswer,
             onAdjustClick = { adjustOpen = true },
+            initialDraft = initialDraft,
+            onInitialDraftConsumed = onInitialDraftConsumed,
             modifier = Modifier
                 .fillMaxWidth()
                 .imePadding()

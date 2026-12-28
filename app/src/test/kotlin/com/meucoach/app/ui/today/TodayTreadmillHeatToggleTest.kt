@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.dp
+import com.meucoach.app.application.todayState
 import com.meucoach.core.designsystem.theme.McTheme
 import com.meucoach.core.domain.prescription.PlannedSession
 import com.meucoach.core.domain.prescription.SessionClosureReason
@@ -49,11 +50,15 @@ class TodayTreadmillHeatToggleTest {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
-                    onDemoAction = {},
+                    onMissingProfile = {},
                     state = demoTodayUiState(today).copy(
-                        cityLabel = "Natal",
+                        header = demoTodayUiState(today).header.copy(
+                            cityLabel = "Natal",
+                        ),
                         weather = forecast(),
-                        treadmillHeatOverrideAvailable = true,
+                        workout = demoTodayUiState(today).workout.copy(
+                            treadmillHeatOverrideAvailable = true,
+                        ),
                     ),
                     onTreadmillHeatOverride = { toggled = it },
                 )
@@ -89,12 +94,16 @@ class TodayTreadmillHeatToggleTest {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
-                    onDemoAction = {},
+                    onMissingProfile = {},
                     state = demoTodayUiState(today).copy(
-                        cityLabel = "Natal",
+                        header = demoTodayUiState(today).header.copy(
+                            cityLabel = "Natal",
+                        ),
                         weather = forecast(),
-                        treadmillHeatOverride = true,
-                        treadmillHeatOverrideAvailable = true,
+                        workout = demoTodayUiState(today).workout.copy(
+                            treadmillHeatOverride = true,
+                            treadmillHeatOverrideAvailable = true,
+                        ),
                     ),
                     onTreadmillHeatOverride = { toggled = it },
                 )
@@ -121,10 +130,12 @@ class TodayTreadmillHeatToggleTest {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
-                    onDemoAction = {},
+                    onMissingProfile = {},
                     state = demoTodayUiState(today).copy(
                         weather = forecast(),
-                        treadmillHeatOverrideAvailable = true,
+                        workout = demoTodayUiState(today).workout.copy(
+                            treadmillHeatOverrideAvailable = true,
+                        ),
                     ),
                 )
             }
@@ -139,18 +150,19 @@ class TodayTreadmillHeatToggleTest {
 
     @Test
     fun `done session hides the treadmill toggle`() {
-        val state = todayState(
+        val assembled = todayState(
             checkIn = null,
             plan = plan(SessionStatus.DONE, completionEvidence = CompletionEvidence.MANUAL),
             today = today,
-        ).copy(
+        )
+        val state = assembled.copy(
             weather = forecast(),
-            treadmillHeatOverrideAvailable = true,
+            workout = assembled.workout.copy(treadmillHeatOverrideAvailable = true),
         )
 
         compose.setContent {
             McTheme(darkTheme = true) {
-                TodayScreen(onDemoAction = {}, state = state)
+                TodayScreen(onMissingProfile = {}, state = state)
             }
         }
 
@@ -159,18 +171,19 @@ class TodayTreadmillHeatToggleTest {
 
     @Test
     fun `closed session hides the treadmill toggle`() {
-        val state = todayState(
+        val assembled = todayState(
             checkIn = null,
             plan = plan(SessionStatus.CLOSED, closure = SessionClosureReason.USER_SKIPPED),
             today = today,
-        ).copy(
+        )
+        val state = assembled.copy(
             weather = forecast(),
-            treadmillHeatOverrideAvailable = true,
+            workout = assembled.workout.copy(treadmillHeatOverrideAvailable = true),
         )
 
         compose.setContent {
             McTheme(darkTheme = true) {
-                TodayScreen(onDemoAction = {}, state = state)
+                TodayScreen(onMissingProfile = {}, state = state)
             }
         }
 

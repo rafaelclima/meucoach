@@ -1,6 +1,9 @@
 package com.meucoach.core.designsystem.component
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -17,15 +20,26 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.meucoach.core.designsystem.theme.McPillShape
 import com.meucoach.core.designsystem.theme.McTheme
+
+/**
+ * Visible 2dp focus ring (DESIGN_SYSTEM §10). Draws inside the bounds, so the unfocused layout
+ * is unchanged. Callers pass `borderStrong` in dark and `accentText` in light: `borderStrong`
+ * in light is too faint on light surfaces, and `accentText` in dark is the lima fill itself.
+ */
+internal fun Modifier.mcFocusRing(focused: Boolean, color: Color, shape: Shape): Modifier =
+    if (focused) border(width = 2.dp, color = color, shape = shape) else this
 
 @Composable
 fun McPrimaryButton(
@@ -40,9 +54,12 @@ fun McPrimaryButton(
     loadingTag: String? = null,
 ) {
     val colors = McTheme.colors
+    val interactionSource = remember { MutableInteractionSource() }
+    val isFocused by interactionSource.collectIsFocusedAsState()
+    val focusRingColor = if (colors.isDark) colors.borderStrong else colors.accentText
     Button(
         onClick = onClick,
-        modifier = modifier.heightIn(min = minHeight),
+        modifier = modifier.heightIn(min = minHeight).mcFocusRing(isFocused, focusRingColor, McPillShape),
         enabled = enabled,
         shape = McPillShape,
         colors = ButtonDefaults.buttonColors(
@@ -51,6 +68,7 @@ fun McPrimaryButton(
             disabledContainerColor = colors.surfaceInset,
             disabledContentColor = colors.textTertiary,
         ),
+        interactionSource = interactionSource,
         contentPadding = PaddingValues(horizontal = horizontalPadding, vertical = 0.dp),
     ) {
         Row(
@@ -76,9 +94,12 @@ fun McSecondaryButton(
     loadingTag: String? = null,
 ) {
     val colors = McTheme.colors
+    val interactionSource = remember { MutableInteractionSource() }
+    val isFocused by interactionSource.collectIsFocusedAsState()
+    val focusRingColor = if (colors.isDark) colors.borderStrong else colors.accentText
     OutlinedButton(
         onClick = onClick,
-        modifier = modifier.heightIn(min = minHeight),
+        modifier = modifier.heightIn(min = minHeight).mcFocusRing(isFocused, focusRingColor, McPillShape),
         enabled = enabled,
         shape = McPillShape,
         border = BorderStroke(1.dp, colors.borderStrong),
@@ -86,6 +107,7 @@ fun McSecondaryButton(
             contentColor = colors.textPrimary,
             disabledContentColor = colors.textTertiary,
         ),
+        interactionSource = interactionSource,
         contentPadding = PaddingValues(horizontal = horizontalPadding, vertical = 0.dp),
     ) {
         Row(
@@ -98,7 +120,10 @@ fun McSecondaryButton(
     }
 }
 
-/** Spinner or leading icon of a button; keeps the label stable while loading. */
+/**
+ * Spinner or leading icon of a button; keeps the label stable while loading. The spinner inherits
+ * [LocalContentColor] (onAccent/textPrimary), never raw `accent`: lima on a light surface is 1.15:1.
+ */
 @Composable
 private fun ButtonProgressOrIcon(loading: Boolean, leadingIcon: ImageVector?, loadingTag: String?) {
     when {
@@ -127,9 +152,12 @@ fun McDangerButton(
     leadingIcon: ImageVector? = null,
 ) {
     val colors = McTheme.colors
+    val interactionSource = remember { MutableInteractionSource() }
+    val isFocused by interactionSource.collectIsFocusedAsState()
+    val focusRingColor = if (colors.isDark) colors.borderStrong else colors.accentText
     OutlinedButton(
         onClick = onClick,
-        modifier = modifier.heightIn(min = 56.dp),
+        modifier = modifier.heightIn(min = 56.dp).mcFocusRing(isFocused, focusRingColor, McPillShape),
         enabled = enabled,
         shape = McPillShape,
         border = BorderStroke(1.dp, if (enabled) colors.danger else colors.borderSubtle),
@@ -137,6 +165,7 @@ fun McDangerButton(
             contentColor = colors.danger,
             disabledContentColor = colors.textTertiary,
         ),
+        interactionSource = interactionSource,
         contentPadding = PaddingValues(horizontal = 24.dp, vertical = 0.dp),
     ) {
         Row(
@@ -173,14 +202,19 @@ fun McTextButton(
     enabled: Boolean = true,
     contentColor: Color = McTheme.colors.accentText,
 ) {
+    val colors = McTheme.colors
+    val interactionSource = remember { MutableInteractionSource() }
+    val isFocused by interactionSource.collectIsFocusedAsState()
+    val focusRingColor = if (colors.isDark) colors.borderStrong else colors.accentText
     TextButton(
         onClick = onClick,
-        modifier = modifier,
+        modifier = modifier.mcFocusRing(isFocused, focusRingColor, McPillShape),
         enabled = enabled,
         colors = ButtonDefaults.textButtonColors(
             contentColor = contentColor,
-            disabledContentColor = McTheme.colors.textTertiary,
+            disabledContentColor = colors.textTertiary,
         ),
+        interactionSource = interactionSource,
         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
     ) {
         Row(

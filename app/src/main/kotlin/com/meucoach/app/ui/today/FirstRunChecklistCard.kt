@@ -152,16 +152,21 @@ private fun ChecklistProgress(completed: Int, total: Int) {
 @Composable
 private fun ChecklistRow(title: String, done: Boolean, onClick: () -> Unit, testTag: String, badge: String? = null) {
     val colors = McTheme.colors
+    // A11Y-4: alvo de toque mínimo de 48dp; o miolo visual (ícone 20dp +
+    // padding 9dp) fica centrado pela altura mínima no container clicável.
     Surface(
         onClick = onClick,
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = 48.dp)
             .testTag(testTag),
         color = Color.Transparent,
         contentColor = colors.textPrimary,
     ) {
         Row(
-            modifier = Modifier.padding(vertical = 9.dp),
+            modifier = Modifier
+                .heightIn(min = 48.dp)
+                .padding(vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {

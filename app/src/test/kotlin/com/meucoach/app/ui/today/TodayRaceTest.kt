@@ -13,6 +13,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.Density
+import com.meucoach.app.application.RaceConfirmationOfferUi
+import com.meucoach.app.application.todayState
 import com.meucoach.core.designsystem.theme.McTheme
 import com.meucoach.core.domain.prescription.PlannedSession
 import com.meucoach.core.domain.prescription.WeeklyPlan
@@ -56,7 +58,7 @@ class TodayRaceTest {
             decision = TodayDecision.Competition(event),
         )
 
-        val prediction = state.racePrediction as? com.meucoach.core.domain.race.RacePredictionResult.Available
+        val prediction = state.workout.racePrediction as? com.meucoach.core.domain.race.RacePredictionResult.Available
         assertThat(prediction).isNotNull()
         assertThat(prediction?.prediction?.confidence).isEqualTo(DataConfidence.HIGH)
         assertThat(prediction?.prediction?.predictedSec).isEqualTo(3_867)
@@ -79,7 +81,7 @@ class TodayRaceTest {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
-                    onDemoAction = {},
+                    onMissingProfile = {},
                     state = competitionState(event),
                 )
             }
@@ -98,7 +100,7 @@ class TodayRaceTest {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
-                    onDemoAction = {},
+                    onMissingProfile = {},
                     state = competitionState(event),
                 )
             }
@@ -126,7 +128,7 @@ class TodayRaceTest {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
-                    onDemoAction = {},
+                    onMissingProfile = {},
                     state = competitionState(event),
                     onCompleteRace = { activityId -> completed = activityId },
                     onCancelRace = { cancelled = true },
@@ -158,9 +160,11 @@ class TodayRaceTest {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
-                    onDemoAction = {},
+                    onMissingProfile = {},
                     state = competitionState(event).copy(
-                        raceOffer = RaceConfirmationOfferUi("run-1", ActivityModality.TREADMILL),
+                        workout = competitionState(event).workout.copy(
+                            raceOffer = RaceConfirmationOfferUi("run-1", ActivityModality.TREADMILL),
+                        ),
                     ),
                     onCompleteRace = { activityId -> completed = activityId },
                     onDeclineRaceOffer = { declined = it },
@@ -189,9 +193,11 @@ class TodayRaceTest {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
-                    onDemoAction = {},
+                    onMissingProfile = {},
                     state = competitionState(event).copy(
-                        raceOffer = RaceConfirmationOfferUi("run-1", ActivityModality.UNKNOWN),
+                        workout = competitionState(event).workout.copy(
+                            raceOffer = RaceConfirmationOfferUi("run-1", ActivityModality.UNKNOWN),
+                        ),
                     ),
                 )
             }
@@ -213,7 +219,7 @@ class TodayRaceTest {
             ) {
                 McTheme(darkTheme = true) {
                     TodayScreen(
-                        onDemoAction = {},
+                        onMissingProfile = {},
                         state = competitionState(event),
                     )
                 }
@@ -252,10 +258,12 @@ class TodayRaceTest {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
-                    onDemoAction = {},
+                    onMissingProfile = {},
                     state = demoTodayUiState(today).copy(
-                        plan = plan,
-                        eventDates = setOf(raceDate),
+                        plan = demoTodayUiState(today).plan.copy(
+                            plan = plan,
+                            eventDates = setOf(raceDate),
+                        ),
                     ),
                 )
             }
@@ -274,7 +282,7 @@ class TodayRaceTest {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
-                    onDemoAction = {},
+                    onMissingProfile = {},
                     state = competitionState(event),
                 )
             }
@@ -297,7 +305,7 @@ class TodayRaceTest {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
-                    onDemoAction = {},
+                    onMissingProfile = {},
                     state = competitionState(event),
                 )
             }
@@ -320,7 +328,7 @@ class TodayRaceTest {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
-                    onDemoAction = {},
+                    onMissingProfile = {},
                     state = competitionState(event),
                     onUndoAutoRaceCompletion = { undone = it },
                 )
@@ -347,7 +355,7 @@ class TodayRaceTest {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
-                    onDemoAction = {},
+                    onMissingProfile = {},
                     state = competitionState(event),
                 )
             }
@@ -358,19 +366,23 @@ class TodayRaceTest {
     }
 
     private fun competitionState(event: RaceEvent) = demoTodayUiState(today).copy(
-        decision = TodayDecision.Competition(event),
-        prescription = null,
-        briefing = null,
-        raceProjection = RaceTargetProjector.project(event.distance, event.targetTimeSec),
-        racePrediction = RaceTimePredictor.predict(
-            vdot = 29.6477,
-            confidence = DataConfidence.HIGH,
-            calibratedAt = today,
-            reference = RaceReference(distanceM = 5_000.0, durationSec = 1_859),
-            distance = event.distance,
-            today = today,
+        workout = demoTodayUiState(today).workout.copy(
+            decision = TodayDecision.Competition(event),
+            prescription = null,
+            briefing = null,
+            raceProjection = RaceTargetProjector.project(event.distance, event.targetTimeSec),
+            racePrediction = RaceTimePredictor.predict(
+                vdot = 29.6477,
+                confidence = DataConfidence.HIGH,
+                calibratedAt = today,
+                reference = RaceReference(distanceM = 5_000.0, durationSec = 1_859),
+                distance = event.distance,
+                today = today,
+            ),
         ),
-        eventDates = setOf(event.targetDate),
+        plan = demoTodayUiState(today).plan.copy(
+            eventDates = setOf(event.targetDate),
+        ),
     )
 
     private fun raceEvent(date: LocalDate) = RaceEvent(

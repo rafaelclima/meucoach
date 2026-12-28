@@ -16,6 +16,10 @@ class DailyMetricsRepository(private val database: MeuCoachDatabase, private val
 
     fun observeAll(): Flow<List<DailyMetrics>> = dao.observeAll().map { rows -> rows.map { it.toModel() } }
 
+    /** Rows on or after [from] (stored as ISO `yyyy-MM-dd` text), oldest first. */
+    fun observeSince(from: LocalDate): Flow<List<DailyMetrics>> =
+        dao.observeSince(from.toString()).map { rows -> rows.map { it.toModel() } }
+
     suspend fun getAll(): List<DailyMetrics> = dao.getAll().map { it.toModel() }
 
     suspend fun get(date: LocalDate): DailyMetrics? = dao.get(date.toString())?.toModel()

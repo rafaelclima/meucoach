@@ -340,6 +340,66 @@ class ActivityRepositoryTest {
     }
 
     @Test
+    fun `observeAny is true only when a non-trashed activity exists`() {
+        runBlocking {
+            assertThat(repository.observeAny().first()).isFalse()
+
+            val saved = repository.saveImportedActivity(importedActivity(), "sha-any") as SaveActivityResult.Saved
+
+            assertThat(repository.observeAny().first()).isTrue()
+
+            repository.deleteActivity(saved.id)
+
+            assertThat(repository.observeAny().first()).isFalse()
+        }
+    }
+
+    @Test
+    fun `windowed summaries and global scalars ignore old and trashed rows`() {
+        runBlocking {
+            val oldStart = Instant.parse("2023-09-01T10:00:00Z")
+            val recentStart = Instant.parse("2023-11-14T10:00:00Z")
+            repository.saveImportedActivity(importedActivity(start = oldStart), "sha-old")
+            repository.saveImportedActivity(
+                importedActivity(source = ActivitySource.FIT, start = recentStart),
+                "sha-recent-fit",
+            )
+            repository.saveImportedActivity(
+                importedActivity(source = ActivitySource.GPX, start = recentStart),
+                "sha-recent-gpx",
+            )
+            val trashed =
+                repository.saveImportedActivity(
+                    importedActivity(start = Instant.parse("2023-11-10T10:00:00Z")),
+                    "sha-trashed",
+                ) as SaveActivityResult.Saved
+            repository.deleteActivity(trashed.id)
+
+            val since = Instant.parse("2023-11-01T00:00:00Z")
+            val windowed = repository.observeActivitySummariesSince(since).first()
+            assertThat(windowed.map { it.id }).containsExactly("activity-2")
+            assertThat(windowed.single().sources)
+                .containsExactly(ActivitySource.FIT, ActivitySource.GPX)
+            // Boundary is inclusive: since == startTime keeps the activity.
+            assertThat(repository.observeActivitySummariesSince(recentStart).first().map { it.id })
+                .containsExactly("activity-2")
+            assertThat(repository.listActivitySummaries()).hasSize(2)
+
+            assertThat(repository.observeLastActivitySummary().first()?.id).isEqualTo("activity-2")
+            assertThat(repository.observeLastActivitySummary().first()?.sources)
+                .containsExactly(ActivitySource.FIT, ActivitySource.GPX)
+            assertThat(repository.observeFirstActivityAt().first()).isEqualTo(oldStart)
+
+            // Window past every activity: the list empties but the scalars still answer.
+            assertThat(
+                repository.observeActivitySummariesSince(Instant.parse("2024-01-01T00:00:00Z")).first(),
+            ).isEmpty()
+            assertThat(repository.observeLastActivitySummary().first()?.startTime).isEqualTo(recentStart)
+            assertThat(repository.observeFirstActivityAt().first()).isEqualTo(oldStart)
+        }
+    }
+
+    @Test
     fun `duplicate file hash returns the existing activity`() {
         runBlocking {
             val imported = importedActivity()

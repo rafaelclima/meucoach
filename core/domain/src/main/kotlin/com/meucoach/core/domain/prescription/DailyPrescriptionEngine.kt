@@ -551,7 +551,7 @@ class DailyPrescriptionEngine {
             },
             rules = (planned?.ruleIds.orEmpty() + gateRules + painRules + "R-PRESC-02").distinct(),
             evidence = (planned?.evidenceIds.orEmpty() + gate?.evidenceIds.orEmpty() + "EV-SAW-2016").distinct(),
-            confidence = DataConfidence.HIGH,
+            confidence = confidence(input, loadTrusted = input.load?.permitsQuality ?: false),
             gate = gate,
         )
     }
@@ -608,7 +608,7 @@ class DailyPrescriptionEngine {
         rationale = "Hoje é descanso no plano. Descansar também faz parte do treino.",
         rules = (planned.ruleIds + "R-PRESC-01").distinct(),
         evidence = planned.evidenceIds,
-        confidence = DataConfidence.HIGH,
+        confidence = confidence(input, loadTrusted = input.load?.permitsQuality ?: false),
     )
 
     private fun noPlan(input: DailyPrescriptionInput): DailyPrescription {
@@ -953,22 +953,12 @@ class DailyPrescriptionEngine {
             adjustment = adjustment,
             rationale = finalRationale,
             ruleIds = (
-                rules + heatRules +
-                    if (previousProblem) {
-                        listOf("R-SAFE-04")
-                    } else {
-                        emptyList<String>() +
-                            "R-PRESC-03" + targetRules(targets)
-                    }
+                rules + heatRules + "R-PRESC-03" + targetRules(targets) +
+                    if (previousProblem) listOf("R-SAFE-04") else emptyList<String>()
                 ).distinct(),
             evidenceIds = (
-                evidence + heatEvidence +
-                    if (previousProblem) {
-                        listOf("EV-LINDMAN-2025")
-                    } else {
-                        emptyList<String>() +
-                            targetEvidence(targets)
-                    }
+                evidence + heatEvidence + targetEvidence(targets) +
+                    if (previousProblem) listOf("EV-LINDMAN-2025") else emptyList<String>()
                 ).distinct(),
             confidence = confidence,
             engineVersion = PrescriptionPolicy.ENGINE_VERSION,

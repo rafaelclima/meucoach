@@ -1289,6 +1289,78 @@ class DailyPrescriptionEngineTest {
     }
 
     @Test
+    fun `planned rest without load data does not claim high confidence`() {
+        val prescription = engine.prescribe(
+            input(
+                planned = plannedRestSession(),
+                readiness = readiness(ReadinessLevel.GREEN),
+                load = null,
+                planConfidence = DataConfidence.HIGH,
+            ),
+        )
+
+        assertThat(prescription.adjustment).isEqualTo(PrescriptionAdjustment.KEEP)
+        assertThat(prescription.prescribedType).isEqualTo(WorkoutType.REST)
+        assertThat(prescription.prescribedDurationMin).isNull()
+        assertThat(prescription.targets).isEqualTo(PrescriptionTargets(primary = TargetKind.RPE))
+        assertThat(prescription.confidence).isEqualTo(DataConfidence.MEDIUM)
+    }
+
+    @Test
+    fun `forced rest without load data does not claim high confidence`() {
+        val prescription = engine.prescribe(
+            input(
+                planned = easySession(durationMin = 30),
+                readiness = readiness(ReadinessLevel.RED, score = 20),
+                load = null,
+                planConfidence = DataConfidence.HIGH,
+            ),
+        )
+
+        assertThat(prescription.adjustment).isEqualTo(PrescriptionAdjustment.REST)
+        assertThat(prescription.prescribedType).isEqualTo(WorkoutType.REST)
+        assertThat(prescription.prescribedDurationMin).isNull()
+        assertThat(prescription.targets).isEqualTo(PrescriptionTargets(primary = TargetKind.RPE))
+        assertThat(prescription.confidence).isEqualTo(DataConfidence.MEDIUM)
+    }
+
+    @Test
+    fun `planned rest with complete data keeps the common confidence`() {
+        val prescription = engine.prescribe(
+            input(
+                planned = plannedRestSession(),
+                readiness = readiness(ReadinessLevel.GREEN),
+                load = load(acwr = 1.0),
+                planConfidence = DataConfidence.HIGH,
+            ),
+        )
+
+        assertThat(prescription.adjustment).isEqualTo(PrescriptionAdjustment.KEEP)
+        assertThat(prescription.prescribedType).isEqualTo(WorkoutType.REST)
+        assertThat(prescription.prescribedDurationMin).isNull()
+        assertThat(prescription.targets).isEqualTo(PrescriptionTargets(primary = TargetKind.RPE))
+        assertThat(prescription.confidence).isEqualTo(DataConfidence.HIGH)
+    }
+
+    @Test
+    fun `forced rest with complete data keeps the common confidence`() {
+        val prescription = engine.prescribe(
+            input(
+                planned = easySession(durationMin = 30),
+                readiness = readiness(ReadinessLevel.RED, score = 20),
+                load = load(acwr = 1.0),
+                planConfidence = DataConfidence.HIGH,
+            ),
+        )
+
+        assertThat(prescription.adjustment).isEqualTo(PrescriptionAdjustment.REST)
+        assertThat(prescription.prescribedType).isEqualTo(WorkoutType.REST)
+        assertThat(prescription.prescribedDurationMin).isNull()
+        assertThat(prescription.targets).isEqualTo(PrescriptionTargets(primary = TargetKind.RPE))
+        assertThat(prescription.confidence).isEqualTo(DataConfidence.HIGH)
+    }
+
+    @Test
     fun `downgrades a planned quality during post-race recovery`() {
         val plan = planWithQuality()
         val quality = plan.sessions.first { it.type == WorkoutType.QUALITY }
@@ -1463,6 +1535,7 @@ class DailyPrescriptionEngineTest {
         phase: MesoPhase? = null,
         raceWeek: Boolean = false,
         race: RacePlan? = null,
+        planConfidence: DataConfidence? = null,
     ) = DailyPrescriptionInput(
         date = date,
         profile = profile,
@@ -1471,7 +1544,7 @@ class DailyPrescriptionEngineTest {
         heatSignal = heatSignal ?: HeatSignal.selfReport(heat),
         plannedSession = planned,
         plannedSessionId = planned?.let { "${plan?.weekStart}-${it.date}" },
-        planConfidence = plan?.confidence,
+        planConfidence = planConfidence ?: plan?.confidence,
         recovery = recovery,
         phase = phase,
         raceWeek = raceWeek,
@@ -1495,6 +1568,16 @@ class DailyPrescriptionEngineTest {
             today = monday,
             race = RacePlan("race-1", RaceDistance.FIVE_K, monday.plusDays(34)),
         ),
+    )
+
+    private fun plannedRestSession() = PlannedSession(
+        date = monday,
+        type = WorkoutType.REST,
+        title = "Descanso",
+        durationMin = null,
+        rationale = "Descanso planejado.",
+        ruleIds = listOf("R-PLAN-01"),
+        evidenceIds = listOf("EV-SEILER-2010"),
     )
 
     private fun easySession(durationMin: Int) = PlannedSession(

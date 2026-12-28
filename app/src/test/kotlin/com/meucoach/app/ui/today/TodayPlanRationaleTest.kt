@@ -70,8 +70,10 @@ class TodayPlanRationaleTest {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
-                    onDemoAction = {},
-                    state = demoTodayUiState(today).copy(plan = planWithRationale(today, longRationale)),
+                    onMissingProfile = {},
+                    state = demoTodayUiState(today).copy(
+                        plan = demoTodayUiState(today).plan.copy(plan = planWithRationale(today, longRationale)),
+                    ),
                 )
             }
         }
@@ -90,8 +92,10 @@ class TodayPlanRationaleTest {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
-                    onDemoAction = {},
-                    state = demoTodayUiState(today).copy(plan = planWithRationale(today, longRationale)),
+                    onMissingProfile = {},
+                    state = demoTodayUiState(today).copy(
+                        plan = demoTodayUiState(today).plan.copy(plan = planWithRationale(today, longRationale)),
+                    ),
                 )
             }
         }
@@ -111,8 +115,10 @@ class TodayPlanRationaleTest {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
-                    onDemoAction = {},
-                    state = demoTodayUiState(today).copy(plan = planWithRationale(today, longRationale)),
+                    onMissingProfile = {},
+                    state = demoTodayUiState(today).copy(
+                        plan = demoTodayUiState(today).plan.copy(plan = planWithRationale(today, longRationale)),
+                    ),
                 )
             }
         }
@@ -141,8 +147,10 @@ class TodayPlanRationaleTest {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
-                    onDemoAction = {},
-                    state = demoTodayUiState(today).copy(plan = planWithRationale(today, short)),
+                    onMissingProfile = {},
+                    state = demoTodayUiState(today).copy(
+                        plan = demoTodayUiState(today).plan.copy(plan = planWithRationale(today, short)),
+                    ),
                 )
             }
         }

@@ -29,7 +29,7 @@ class SessionBriefingEngine {
             targets = prescription.targets,
             rationale = prescription.rationale,
             confidence = prescription.confidence,
-            ruleIds = (prescription.ruleIds + STOP_RULE).distinct(),
+            ruleIds = prescription.ruleIds.distinct(),
             evidenceIds = prescription.evidenceIds.distinct(),
             howToRun = howToRun(prescription),
             ifHard = ifHard(prescription),

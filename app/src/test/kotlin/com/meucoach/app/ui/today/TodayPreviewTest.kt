@@ -11,6 +11,8 @@ import com.meucoach.app.application.GetTodayPrescription
 import com.meucoach.app.application.ReplaceManualCompletion
 import com.meucoach.app.application.ReplanContextBuilder
 import com.meucoach.app.application.StartToRunCoordinator
+import com.meucoach.app.application.TodayPreviewGenerator
+import com.meucoach.app.application.TodayPreviewInput
 import com.meucoach.app.application.TrainingSignalSource
 import com.meucoach.app.application.UndoRaceAutoCompletion
 import com.meucoach.app.application.UpgradeWeekOnOpening
@@ -196,10 +198,10 @@ class TodayPreviewTest {
 
         val viewModel = createViewModel(timeProvider)
         val state = withTimeout(10_000) {
-            viewModel.uiState.first { it.nextWeekPlan?.weekStart == nextWeekStart }
+            viewModel.uiState.first { it.plan.nextWeekPlan?.weekStart == nextWeekStart }
         }
 
-        val preview = state.nextWeekPlan!!
+        val preview = state.plan.nextWeekPlan!!
         assertThat(preview.rationale)
             .contains("média das 3 semanas", "108 min")
             .doesNotContain("maior semana forte recente")

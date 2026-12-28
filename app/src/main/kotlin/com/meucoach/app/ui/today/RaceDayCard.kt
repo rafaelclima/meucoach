@@ -1,6 +1,5 @@
 package com.meucoach.app.ui.today
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,6 +8,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -20,7 +21,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
+import com.meucoach.app.application.ActivitySuggestionUi
+import com.meucoach.app.application.RaceConfirmationOfferUi
 import com.meucoach.app.ui.common.RacePredictionBlock
 import com.meucoach.app.ui.common.RaceTargetProjectionBlock
 import com.meucoach.app.ui.common.raceDateLabel
@@ -266,7 +272,7 @@ private fun CompleteRaceDialog(
         modifier = Modifier.testTag("race-complete-dialog"),
         title = { Text(text = "Concluir prova") },
         text = {
-            Column {
+            Column(modifier = Modifier.selectableGroup()) {
                 Text(
                     text = "A corrida é opcional. Se vincular, ela também entra em volume, carga e zonas.",
                     style = MaterialTheme.typography.bodyMedium,
@@ -280,8 +286,17 @@ private fun CompleteRaceDialog(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable {
-                                    selectedActivityId = if (selected) null else suggestion.id
+                                .selectable(
+                                    selected = selected,
+                                    onClick = {
+                                        selectedActivityId = if (selected) null else suggestion.id
+                                    },
+                                    role = Role.RadioButton,
+                                )
+                                .semantics {
+                                    if (selected) {
+                                        stateDescription = "Selecionada"
+                                    }
                                 }
                                 .testTag("race-activity-${suggestion.id}")
                                 .padding(vertical = 10.dp),

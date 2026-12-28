@@ -22,7 +22,7 @@ data class SessionBriefing(
     val targets: PrescriptionTargets,
     val rationale: String,
     val confidence: DataConfidence,
-    /** Persisted prescription IDs plus the stop rule (`R-SAFE-01`) for the hard-day guidance. */
+    /** Persisted prescription IDs, copied unchanged (stop rule only if already cited). */
     val ruleIds: List<String>,
     val evidenceIds: List<String>,
     /** Generic guidance compatible with the prescribed type and targets. */

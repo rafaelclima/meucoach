@@ -7,6 +7,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.dp
 import com.meucoach.app.application.ReplanChangeKind
@@ -58,8 +59,10 @@ class TodayLinksPolicyTest {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
-                    onDemoAction = {},
-                    state = demoTodayUiState(today).copy(plan = planWithFuture()),
+                    onMissingProfile = {},
+                    state = demoTodayUiState(today).copy(
+                        plan = demoTodayUiState(today).plan.copy(plan = planWithFuture()),
+                    ),
                     replan = ReplanUiState(planVersion = 2),
                     onReplanRequest = {},
                 )
@@ -72,6 +75,8 @@ class TodayLinksPolicyTest {
         assertNoArrow("complete-today")
         assertMinHeight("complete-today")
         // Replanejar semana: gera novo plano (ação), sem seta.
+        list.performScrollToNode(hasTestTag("plan-more-actions"))
+        compose.onNodeWithTag("plan-more-actions").performClick()
         list.performScrollToNode(hasText("Replanejar semana"))
         assertNoArrow("plan-replan")
         assertMinHeight("plan-replan")
@@ -85,10 +90,12 @@ class TodayLinksPolicyTest {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
-                    onDemoAction = {},
+                    onMissingProfile = {},
                     state = demoTodayUiState(today).copy(
-                        plan = planWithFuture(),
-                        cycleOverview = CycleOverviewFixtures.overview(),
+                        plan = demoTodayUiState(today).plan.copy(
+                            plan = planWithFuture(),
+                            cycleOverview = CycleOverviewFixtures.overview(),
+                        ),
                     ),
                     replan = ReplanUiState(
                         planVersion = 2,
@@ -127,6 +134,8 @@ class TodayLinksPolicyTest {
         list.performScrollToNode(hasText("Por que este plano?"))
         assertHasArrow("plan-explanation-link")
         assertMinHeight("plan-explanation-link")
+        list.performScrollToNode(hasTestTag("plan-more-actions"))
+        compose.onNodeWithTag("plan-more-actions").performClick()
         list.performScrollToNode(hasText("Ver o que mudou"))
         assertHasArrow("plan-changes")
         assertMinHeight("plan-changes")
@@ -141,8 +150,10 @@ class TodayLinksPolicyTest {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
-                    onDemoAction = {},
-                    state = demoTodayUiState(today).copy(plan = planWithFuture()),
+                    onMissingProfile = {},
+                    state = demoTodayUiState(today).copy(
+                        plan = demoTodayUiState(today).plan.copy(plan = planWithFuture()),
+                    ),
                     replan = ReplanUiState(
                         planVersion = 2,
                         lastChange = ReplanVersionChangeUi(
@@ -166,6 +177,8 @@ class TodayLinksPolicyTest {
         }
 
         val list = compose.onNodeWithTag("today-list")
+        list.performScrollToNode(hasTestTag("plan-more-actions"))
+        compose.onNodeWithTag("plan-more-actions").performClick()
         list.performScrollToNode(hasText("Replanejar semana"))
         val density = compose.density
         fun left(tag: String) = with(density) {

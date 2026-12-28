@@ -1,8 +1,10 @@
 package com.meucoach.core.domain.prescription
 
 import com.meucoach.core.model.CompletionEvidence
+import com.meucoach.core.model.ExecutionPause
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.Test
+import java.time.Instant
 import java.time.LocalDate
 
 class SessionCompletionRulesTest {
@@ -114,6 +116,78 @@ class SessionCompletionRulesTest {
             .isEqualTo(SessionCompletionDecision.Allowed())
         assertThat(SessionCompletionRules.checkManual(40, 10))
             .isEqualTo(SessionCompletionDecision.Allowed())
+    }
+
+    @Test
+    fun `guided evidence accepts a planned session with net duration and RPE`() {
+        assertThat(guidedDecision()).isEqualTo(SessionCompletionDecision.Allowed())
+        // Sem fim persistido, a duração líquida declarada pelo player vale.
+        assertThat(guidedDecision(endedAt = null, pauses = emptyList(), declaredNetDurationMin = 30))
+            .isEqualTo(SessionCompletionDecision.Allowed())
+    }
+
+    @Test
+    fun `guided evidence reuses the rest and illness gates`() {
+        val rest = guidedDecision(prescriptionIsRest = true) as SessionCompletionDecision.Blocked
+        val illness = guidedDecision(illnessOrInjury = true) as SessionCompletionDecision.Blocked
+
+        assertThat(rest.closureReason).isEqualTo(SessionClosureReason.REST_PRESCRIBED)
+        assertThat(illness.closureReason).isEqualTo(SessionClosureReason.ILLNESS_OR_INJURY)
+        assertThat(illness.message).contains("doença ou lesão")
+    }
+
+    @Test
+    fun `guided evidence requires a planned session`() {
+        assertThat(guidedDecision(status = SessionStatus.DONE))
+            .isInstanceOf(SessionCompletionDecision.Blocked::class.java)
+        assertThat(guidedDecision(status = SessionStatus.CLOSED))
+            .isInstanceOf(SessionCompletionDecision.Blocked::class.java)
+    }
+
+    @Test
+    fun `guided evidence requires a start and a positive net duration`() {
+        val start = Instant.parse("2026-11-04T10:00:00Z")
+
+        assertThat(guidedDecision(startedAt = null))
+            .isInstanceOf(SessionCompletionDecision.Blocked::class.java)
+        assertThat(guidedDecision(endedAt = start, pauses = emptyList()))
+            .isInstanceOf(SessionCompletionDecision.Blocked::class.java)
+        assertThat(guidedDecision(endedAt = null, pauses = emptyList(), declaredNetDurationMin = 0))
+            .isInstanceOf(SessionCompletionDecision.Blocked::class.java)
+        assertThat(guidedDecision(endedAt = null, pauses = emptyList(), declaredNetDurationMin = null))
+            .isInstanceOf(SessionCompletionDecision.Blocked::class.java)
+    }
+
+    @Test
+    fun `guided evidence requires RPE from 1 to 10`() {
+        assertThat(guidedDecision(rpe = null)).isInstanceOf(SessionCompletionDecision.Blocked::class.java)
+        assertThat(guidedDecision(rpe = 0)).isInstanceOf(SessionCompletionDecision.Blocked::class.java)
+        assertThat(guidedDecision(rpe = 11)).isInstanceOf(SessionCompletionDecision.Blocked::class.java)
+        assertThat(guidedDecision(rpe = 1)).isEqualTo(SessionCompletionDecision.Allowed())
+        assertThat(guidedDecision(rpe = 10)).isEqualTo(SessionCompletionDecision.Allowed())
+    }
+
+    @Test
+    fun `guided net duration subtracts pauses and rejects incoherent instants`() {
+        val start = Instant.parse("2026-11-04T10:00:00Z")
+        val end = Instant.parse("2026-11-04T10:35:00Z")
+        val pause = ExecutionPause(
+            Instant.parse("2026-11-04T10:10:00Z"),
+            Instant.parse("2026-11-04T10:15:00Z"),
+        )
+
+        assertThat(SessionCompletionRules.guidedNetDurationSec(start, end, listOf(pause), null))
+            .isEqualTo(1_800)
+        assertThat(SessionCompletionRules.guidedNetDurationSec(start, null, emptyList(), 30))
+            .isEqualTo(1_800)
+        assertThat(SessionCompletionRules.guidedNetDurationSec(start, start.minusSeconds(1), emptyList(), 30))
+            .isNull()
+        val outside = ExecutionPause(
+            Instant.parse("2026-11-04T10:30:00Z"),
+            Instant.parse("2026-11-04T10:40:00Z"),
+        )
+        assertThat(SessionCompletionRules.guidedNetDurationSec(start, end, listOf(outside), null))
+            .isNull()
     }
 
     @Test
@@ -233,6 +307,34 @@ class SessionCompletionRulesTest {
         assertThat(planned.message).contains("registro legado")
         assertThat(manual.message).contains("registro legado")
     }
+
+    private fun guidedDecision(
+        status: SessionStatus = SessionStatus.PLANNED,
+        prescriptionIsRest: Boolean = false,
+        illnessOrInjury: Boolean = false,
+        startedAt: Instant? = Instant.parse("2026-11-04T10:00:00Z"),
+        endedAt: Instant? = Instant.parse("2026-11-04T10:35:00Z"),
+        pauses: List<ExecutionPause> = listOf(
+            ExecutionPause(
+                Instant.parse("2026-11-04T10:10:00Z"),
+                Instant.parse("2026-11-04T10:15:00Z"),
+            ),
+        ),
+        declaredNetDurationMin: Int? = null,
+        rpe: Int? = 6,
+    ): SessionCompletionDecision = SessionCompletionRules.checkGuided(
+        sessionDate = wednesday,
+        weekStart = monday,
+        today = thursday,
+        status = status,
+        prescriptionIsRest = prescriptionIsRest,
+        illnessOrInjury = illnessOrInjury,
+        startedAt = startedAt,
+        endedAt = endedAt,
+        pauses = pauses,
+        declaredNetDurationMin = declaredNetDurationMin,
+        rpe = rpe,
+    )
 
     private fun legacySession(
         date: LocalDate,

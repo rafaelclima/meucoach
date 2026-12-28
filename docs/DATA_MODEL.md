@@ -274,7 +274,7 @@ O aceite é transacional: valida `expectedVersion`/baseline, insere o snapshot, 
 | `pausesJson` | JSON | pausas da execução guiada; vazio neste ciclo |
 | `durationSec` | Int | positivo |
 | `distanceM` | Double? | nulo em `MANUAL` |
-| `rpe` | Int? | obrigatório em `MANUAL` (1–10); opcional em `ACTIVITY` (única fonte de sRPE/carga, ADR 0039); a correção `MANUAL → ACTIVITY` preserva o RPE manual do registro substituído (ADR 0107) |
+| `rpe` | Int? | obrigatório em `MANUAL` (1–10); opcional em `ACTIVITY`/`GUIDED` (única fonte de sRPE/carga, ADR 0039); a correção `MANUAL → ACTIVITY` preserva o RPE manual do registro substituído (ADR 0107) |
 | `source` | enum | `ACTIVITY`, `GUIDED`, `MANUAL` |
 | `createdAt` | Instant | |
 | `lowImpact` | Boolean | **Implementado (ADR 0092/T-42, schema v31):** execução de caminhada de baixo impacto aceita no dia (default `0`); conclui a sessão para adesão sem entrar em `StrongRun`/`strongMinutes`. A correção `MANUAL → ACTIVITY` preserva o marcador da execução manual |

@@ -5,7 +5,6 @@ package com.meucoach.app.ui.today
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,6 +25,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -69,6 +70,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -77,6 +79,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.meucoach.app.R
+import com.meucoach.app.application.ActivitySuggestionUi
 import com.meucoach.app.firstrun.FirstRunTipIds
 import com.meucoach.app.ui.common.ProfileAvatar
 import com.meucoach.app.ui.common.readinessLabel
@@ -143,7 +146,7 @@ internal fun SwapSessionDialog(
         onDismissRequest = onDismiss,
         title = { Text(text = "Trocar treino") },
         text = {
-            Column {
+            Column(modifier = Modifier.selectableGroup()) {
                 if (week == null || todaySession == null) {
                     Text(text = "Hoje não há uma sessão planejada para trocar.")
                 } else if (candidates.isEmpty()) {
@@ -162,7 +165,12 @@ internal fun SwapSessionDialog(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable(enabled = enabled) { onSwap(today, candidate.date) }
+                                .selectable(
+                                    selected = false,
+                                    enabled = enabled,
+                                    onClick = { onSwap(today, candidate.date) },
+                                    role = Role.RadioButton,
+                                )
                                 .testTag("swap-candidate-${candidate.date}")
                                 .padding(vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -227,7 +235,9 @@ internal fun ReplaceSessionDialog(
         modifier = Modifier.testTag("replace-dialog"),
         title = { Text(text = "Corrigir registro") },
         text = {
-            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()).selectableGroup(),
+            ) {
                 Text(
                     text = "Escolha a corrida que deve substituir o registro manual. A duração e o " +
                         "RPE informados à mão serão descartados.",
@@ -244,10 +254,19 @@ internal fun ReplaceSessionDialog(
                             .clip(RoundedCornerShape(8.dp))
                             .border(
                                 width = if (selected) 1.dp else 0.dp,
-                                color = if (selected) colors.accent else Color.Transparent,
+                                color = if (selected) colors.accentText else Color.Transparent,
                                 shape = RoundedCornerShape(8.dp),
                             )
-                            .clickable { selectedActivityId = suggestion.id }
+                            .selectable(
+                                selected = selected,
+                                onClick = { selectedActivityId = suggestion.id },
+                                role = Role.RadioButton,
+                            )
+                            .semantics {
+                                if (selected) {
+                                    stateDescription = "Selecionada"
+                                }
+                            }
                             .padding(vertical = 8.dp, horizontal = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -343,40 +362,51 @@ internal fun CompleteSessionDialog(
                         color = colors.textSecondary,
                     )
                 } else {
-                    suggestions.forEach { suggestion ->
-                        val selected = selectedActivityId == suggestion.id
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("suggestion-${suggestion.id}")
-                                .clip(RoundedCornerShape(8.dp))
-                                .border(
-                                    width = if (selected) 1.dp else 0.dp,
-                                    color = if (selected) colors.accent else Color.Transparent,
-                                    shape = RoundedCornerShape(8.dp),
-                                )
-                                .clickable { selectedActivityId = suggestion.id }
-                                .padding(vertical = 8.dp, horizontal = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
+                    Column(modifier = Modifier.selectableGroup()) {
+                        suggestions.forEach { suggestion ->
+                            val selected = selectedActivityId == suggestion.id
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("suggestion-${suggestion.id}")
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .border(
+                                        width = if (selected) 1.dp else 0.dp,
+                                        color = if (selected) colors.accentText else Color.Transparent,
+                                        shape = RoundedCornerShape(8.dp),
+                                    )
+                                    .selectable(
+                                        selected = selected,
+                                        onClick = { selectedActivityId = suggestion.id },
+                                        role = Role.RadioButton,
+                                    )
+                                    .semantics {
+                                        if (selected) {
+                                            stateDescription = "Selecionada"
+                                        }
+                                    }
+                                    .padding(vertical = 8.dp, horizontal = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = suggestion.title,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = colors.textPrimary,
+                                    )
+                                    Text(
+                                        text = "${suggestion.subtitle} · ${suggestion.duration} · " +
+                                            suggestion.distance,
+                                        style = McTextStyles.caption,
+                                        color = colors.textSecondary,
+                                    )
+                                }
                                 Text(
-                                    text = suggestion.title,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = colors.textPrimary,
-                                )
-                                Text(
-                                    text = "${suggestion.subtitle} · ${suggestion.duration} · " +
-                                        suggestion.distance,
+                                    text = if (selected) "Selecionada" else "Selecionar",
                                     style = McTextStyles.caption,
-                                    color = colors.textSecondary,
+                                    color = if (selected) colors.accentText else colors.textTertiary,
                                 )
                             }
-                            Text(
-                                text = if (selected) "Selecionada" else "Selecionar",
-                                style = McTextStyles.caption,
-                                color = if (selected) colors.accentText else colors.textTertiary,
-                            )
                         }
                     }
                     Spacer(modifier = Modifier.height(6.dp))
@@ -450,8 +480,8 @@ internal fun CompleteSessionDialog(
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "Sem registro conta para a sequência e para a carga estimada pelo esforço; " +
-                        "não entra em volume, carga medida ou zonas.",
+                    text = "Treino manual entra como esforço percebido (fadiga estimada), " +
+                        "sem distância, ritmo ou zonas.",
                     style = McTextStyles.caption,
                     color = colors.textTertiary,
                 )
@@ -483,9 +513,81 @@ internal fun CompleteSessionDialog(
 }
 
 @Composable
-private fun RpeChips(selected: Int?, onSelect: (Int) -> Unit, tagPrefix: String) {
+internal fun CorrectNoPlanManualDialog(
+    initialDurationMin: Int?,
+    initialRpe: Int?,
+    onDismiss: () -> Unit,
+    onConfirm: (Int, Int) -> Unit,
+) {
     val colors = McTheme.colors
-    Column {
+    var durationInput by remember { mutableStateOf(initialDurationMin?.toString().orEmpty()) }
+    var rpe by remember { mutableStateOf(initialRpe) }
+    val duration = durationInput.toIntOrNull()
+    val valid = duration != null && duration > 0 && rpe != null
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.testTag("correct-noplan-dialog"),
+        title = { Text(text = "Corrigir registro") },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                Text(
+                    text = "Ajuste a duração e o esforço do registro manual de hoje. " +
+                        "Ele continua sem distância, ritmo ou zonas.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.textSecondary,
+                )
+                Spacer(modifier = Modifier.height(14.dp))
+                androidx.compose.material3.OutlinedTextField(
+                    value = durationInput,
+                    onValueChange = { value -> durationInput = value.filter(Char::isDigit) },
+                    label = { Text(text = "Duração (min)") },
+                    singleLine = true,
+                    modifier = Modifier.testTag("correct-noplan-duration"),
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = "Esforço percebido (RPE)",
+                    style = McTextStyles.caption,
+                    color = colors.textSecondary,
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                RpeChips(
+                    selected = rpe,
+                    onSelect = { value -> rpe = if (value == rpe) null else value },
+                    tagPrefix = "correct-noplan-rpe",
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                McTextButton(
+                    text = "Salvar correção",
+                    onClick = {
+                        if (valid) {
+                            onConfirm(requireNotNull(duration), requireNotNull(rpe))
+                        }
+                    },
+                    trailingArrow = false,
+                    enabled = valid,
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("correct-noplan-save"),
+                )
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            McTextButton(
+                text = "Cancelar",
+                onClick = onDismiss,
+                trailingArrow = false,
+                contentColor = colors.textSecondary,
+                modifier = Modifier.heightIn(min = 48.dp).testTag("correct-noplan-cancel"),
+            )
+        },
+    )
+}
+
+@Composable
+internal fun RpeChips(selected: Int?, onSelect: (Int) -> Unit, tagPrefix: String) {
+    val colors = McTheme.colors
+    Column(modifier = Modifier.selectableGroup()) {
         (1..10).chunked(5).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 row.forEach { value ->
@@ -499,7 +601,11 @@ private fun RpeChips(selected: Int?, onSelect: (Int) -> Unit, tagPrefix: String)
                             }
                             .clip(CircleShape)
                             .background(if (isSelected) colors.accent else colors.surfaceInset)
-                            .clickable { onSelect(value) },
+                            .selectable(
+                                selected = isSelected,
+                                onClick = { onSelect(value) },
+                                role = Role.RadioButton,
+                            ),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
@@ -573,7 +679,7 @@ internal fun WorkoutSessionDialog(
                 Spacer(modifier = Modifier.height(12.dp))
                 Text(
                     text = "${workout.duration} min · ${workout.pace} /km · ${workout.heartRate} bpm",
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
                     color = colors.textPrimary,
                 )
                 if (hasPlannedSession) {

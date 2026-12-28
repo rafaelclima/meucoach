@@ -30,8 +30,24 @@ interface SessionExecutionDao {
     @Query("SELECT * FROM session_executions ORDER BY createdAt")
     fun observeAll(): Flow<List<SessionExecutionEntity>>
 
+    @Query(
+        "SELECT se.* FROM session_executions se " +
+            "LEFT JOIN planned_sessions ps ON ps.id = se.plannedSessionId " +
+            "WHERE ps.date >= :fromDate " +
+            "OR (se.plannedSessionId LIKE 'noplan-%' AND substr(se.plannedSessionId, 8) >= :fromDate) " +
+            "ORDER BY se.createdAt",
+    )
+    fun observeSince(fromDate: String): Flow<List<SessionExecutionEntity>>
+
     @Query("SELECT activityId FROM session_executions WHERE activityId IS NOT NULL")
     fun observeLinkedActivityIds(): Flow<List<String>>
+
+    @Query(
+        "SELECT se.activityId FROM session_executions se " +
+            "INNER JOIN planned_sessions ps ON ps.id = se.plannedSessionId " +
+            "WHERE se.activityId IS NOT NULL AND ps.date >= :fromDate",
+    )
+    fun observeLinkedActivityIdsSince(fromDate: String): Flow<List<String>>
 
     @Query("DELETE FROM session_executions WHERE activityId = :activityId")
     suspend fun deleteForActivity(activityId: String): Int
@@ -41,7 +57,10 @@ interface SessionExecutionDao {
 
     @Query(
         "DELETE FROM session_executions WHERE plannedSessionId IN " +
-            "(SELECT id FROM planned_sessions WHERE weekStart = :weekStart)",
+            "(SELECT id FROM planned_sessions WHERE weekStart = :weekStart) " +
+            "OR (plannedSessionId LIKE 'noplan-%' " +
+            "AND substr(plannedSessionId, 8) >= :weekStart " +
+            "AND substr(plannedSessionId, 8) <= date(:weekStart, '+6 days'))",
     )
     suspend fun deleteForWeek(weekStart: String): Int
 

@@ -78,11 +78,15 @@ class PlanWeekHeaderTest {
             ) {
                 McTheme(darkTheme = true) {
                     TodayScreen(
-                        onDemoAction = {},
+                        onMissingProfile = {},
                         state = demoTodayUiState(today).copy(
-                            plan = plan,
-                            prescription = adjusted,
-                            recovery = RecoveryUi(dayOfWindow = 1, totalDays = 5, until = today.plusDays(4)),
+                            plan = demoTodayUiState(today).plan.copy(
+                                plan = plan,
+                                recovery = RecoveryUi(dayOfWindow = 1, totalDays = 5, until = today.plusDays(4)),
+                            ),
+                            workout = demoTodayUiState(today).workout.copy(
+                                prescription = adjusted,
+                            ),
                         ),
                     )
                 }

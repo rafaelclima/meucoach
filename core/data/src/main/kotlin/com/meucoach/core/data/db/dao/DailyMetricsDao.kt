@@ -14,6 +14,9 @@ interface DailyMetricsDao {
     @Query("SELECT * FROM daily_metrics ORDER BY date")
     fun observeAll(): Flow<List<DailyMetricsEntity>>
 
+    @Query("SELECT * FROM daily_metrics WHERE date >= :from ORDER BY date")
+    fun observeSince(from: String): Flow<List<DailyMetricsEntity>>
+
     @Query("SELECT * FROM daily_metrics ORDER BY date")
     suspend fun getAll(): List<DailyMetricsEntity>
 

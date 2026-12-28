@@ -8,6 +8,7 @@ import com.meucoach.core.domain.prescription.DailyPrescription
 import com.meucoach.core.domain.prescription.DailyPrescriptionEngine
 import com.meucoach.core.domain.prescription.DailyPrescriptionInput
 import com.meucoach.core.domain.prescription.HeatSignal
+import com.meucoach.core.domain.prescription.MesoPhase
 import com.meucoach.core.domain.prescription.PainToleranceEvaluator
 import com.meucoach.core.domain.prescription.RacePlan
 import com.meucoach.core.domain.prescription.RecoveryWindow
@@ -16,7 +17,9 @@ import com.meucoach.core.domain.prescription.WeeklyPlan
 import com.meucoach.core.domain.readiness.ReadinessResult
 import com.meucoach.core.model.AthleteProfile
 import com.meucoach.core.model.DailyCheckIn
+import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.temporal.TemporalAdjusters
 import javax.inject.Inject
 
 data class TodayPrescriptionRequest(
@@ -73,6 +76,25 @@ class GetTodayPrescription @Inject constructor(private val repository: DailyPres
         val finished = todaySession != null && todaySession.status != SessionStatus.PLANNED
         if (finished && latest != null) return latest
 
+        // ADR 0044 §2.4: the day gate needs the plan context the request does
+        // not carry, so it is derived here with the generator's own windows:
+        // a recovery window intersecting this civil week (Mon..Sun) is
+        // RECOVERY; a date inside RacePlan's taper window (14/21 days by
+        // distance, never re-derived here) is TAPER. The gate already exempts
+        // the strides micro-dose, so no intention logic is duplicated.
+        val weekStart = weekStartOf(request.date)
+        val phase = when {
+            request.recovery?.intersects(weekStart, weekStart.plusDays(6)) == true ->
+                MesoPhase.RECOVERY
+
+            request.race?.isInTaperWindow(request.date) == true -> MesoPhase.TAPER
+
+            else -> null
+        }
+        // Race week = the civil week (Mon..Sun) containing the race date,
+        // the generator's isRaceWeek definition.
+        val raceWeek = request.race?.let { weekStartOf(it.targetDate) } == weekStart
+
         val input = DailyPrescriptionInput(
             date = request.date,
             profile = request.profile,
@@ -89,6 +111,8 @@ class GetTodayPrescription @Inject constructor(private val repository: DailyPres
             planConfidence = plan?.confidence,
             recovery = request.recovery,
             race = request.race,
+            phase = phase,
+            raceWeek = raceWeek,
             coldStart = ColdStartAllowance.fromProfile(request.profile, request.date),
             startToRunWeek = request.startToRunWeek,
             painTolerance = PainToleranceEvaluator.evaluate(request.checkIn),
@@ -108,4 +132,6 @@ class GetTodayPrescription @Inject constructor(private val repository: DailyPres
         }
         return repository.append(fresh)
     }
+
+    private fun weekStartOf(date: LocalDate): LocalDate = date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
 }

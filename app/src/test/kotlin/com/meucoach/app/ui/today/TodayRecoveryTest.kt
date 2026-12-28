@@ -6,10 +6,15 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollToNode
+import com.meucoach.app.application.todayState
 import com.meucoach.core.designsystem.theme.McTheme
 import com.meucoach.core.domain.prescription.CompletedRace
+import com.meucoach.core.domain.prescription.DailyPrescription
 import com.meucoach.core.domain.prescription.PlannedSession
+import com.meucoach.core.domain.prescription.PrescriptionAdjustment
+import com.meucoach.core.domain.prescription.PrescriptionTargets
 import com.meucoach.core.domain.prescription.RecoveryWindow
+import com.meucoach.core.domain.prescription.TargetKind
 import com.meucoach.core.domain.prescription.WeeklyPlan
 import com.meucoach.core.domain.prescription.WorkoutType
 import com.meucoach.core.model.AthleteProfile
@@ -49,15 +54,20 @@ class TodayRecoveryTest {
             profile = profile(),
             today = today,
             plan = qualityPlan(today),
+            prescription = prescription(
+                prescribedType = WorkoutType.EASY,
+                adjustment = PrescriptionAdjustment.DOWNGRADE,
+                ruleIds = listOf("R-RACE-04"),
+            ),
             recovery = recovery,
         )
 
-        assertThat(state.recovery).isNotNull()
-        assertThat(state.recovery?.dayOfWindow).isEqualTo(1)
-        assertThat(state.recovery?.totalDays).isEqualTo(5)
-        assertThat(state.recovery?.until).isEqualTo(today.plusDays(4))
-        assertThat(state.prescription?.prescribedType).isEqualTo(WorkoutType.EASY)
-        assertThat(state.prescription?.ruleIds).contains("R-RACE-04")
+        assertThat(state.plan.recovery).isNotNull()
+        assertThat(state.plan.recovery?.dayOfWindow).isEqualTo(1)
+        assertThat(state.plan.recovery?.totalDays).isEqualTo(5)
+        assertThat(state.plan.recovery?.until).isEqualTo(today.plusDays(4))
+        assertThat(state.workout.prescription?.prescribedType).isEqualTo(WorkoutType.EASY)
+        assertThat(state.workout.prescription?.ruleIds).contains("R-RACE-04")
     }
 
     @Test
@@ -71,11 +81,16 @@ class TodayRecoveryTest {
             profile = profile(),
             today = today,
             plan = qualityPlan(today),
+            prescription = prescription(
+                prescribedType = WorkoutType.QUALITY,
+                adjustment = PrescriptionAdjustment.KEEP,
+                ruleIds = listOf("R-PRESC-01"),
+            ),
             recovery = recovery,
         )
 
-        assertThat(state.recovery).isNull()
-        assertThat(state.prescription?.ruleIds).doesNotContain("R-RACE-04")
+        assertThat(state.plan.recovery).isNull()
+        assertThat(state.workout.prescription?.ruleIds).doesNotContain("R-RACE-04")
     }
 
     @Test
@@ -93,13 +108,35 @@ class TodayRecoveryTest {
 
         compose.setContent {
             McTheme(darkTheme = true) {
-                TodayScreen(onDemoAction = {}, state = state)
+                TodayScreen(onMissingProfile = {}, state = state)
             }
         }
 
         compose.onNodeWithTag("today-list").performScrollToNode(hasTestTag("today-recovery"))
         compose.onNodeWithText("Recuperação após a prova · dia 1 de 5 · até 06/11").assertIsDisplayed()
     }
+
+    // Prescrição explícita equivalente à saída do motor em cada cenário
+    // (o fallback de preview em todayState foi removido na Onda 1 da auditoria).
+    private fun prescription(prescribedType: WorkoutType, adjustment: PrescriptionAdjustment, ruleIds: List<String>) =
+        DailyPrescription(
+            date = today,
+            plannedSessionId = "week-$today",
+            plannedType = WorkoutType.QUALITY,
+            plannedTitle = "Tempo",
+            plannedDurationMin = 40,
+            prescribedType = prescribedType,
+            title = if (prescribedType == WorkoutType.QUALITY) "Tempo" else "Fácil e conversável",
+            prescribedDurationMin = 40,
+            targets = PrescriptionTargets(zone = "Z2", rpe = 4, primary = TargetKind.RPE),
+            adjustment = adjustment,
+            rationale = "Planejado: Tempo (40 min). Hoje: fácil, 40 min.",
+            ruleIds = ruleIds,
+            evidenceIds = listOf("EV-SEILER-2010"),
+            confidence = DataConfidence.MEDIUM,
+            engineVersion = "daily-prescription-v6",
+            inputsHash = "inputs-hash",
+        )
 
     private fun checkIn() = com.meucoach.core.model.DailyCheckIn(
         date = today,

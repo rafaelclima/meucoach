@@ -1,10 +1,12 @@
 package com.meucoach.app.ui.today
 
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import com.meucoach.app.ui.replan.ReplanSuggestionUi
 import com.meucoach.app.ui.replan.ReplanUiState
@@ -55,12 +57,18 @@ class TodayMicrocopyTest {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
-                    onDemoAction = {},
+                    onMissingProfile = {},
                     state = demoTodayUiState(today).copy(
-                        hasCheckedIn = true,
-                        plan = planWithDoneAdjusted(),
-                        prescription = adjustedPrescription(tuesday),
-                        weekPrescriptions = mapOf(tuesday to adjustedPrescription(tuesday)),
+                        readiness = demoTodayUiState(today).readiness.copy(
+                            hasCheckedIn = true,
+                        ),
+                        plan = demoTodayUiState(today).plan.copy(
+                            plan = planWithDoneAdjusted(),
+                            weekPrescriptions = mapOf(tuesday to adjustedPrescription(tuesday)),
+                        ),
+                        workout = demoTodayUiState(today).workout.copy(
+                            prescription = adjustedPrescription(tuesday),
+                        ),
                     ),
                     replan = ReplanUiState(
                         planVersion = 1,
@@ -86,7 +94,9 @@ class TodayMicrocopyTest {
         list.performScrollToNode(hasText("AJUSTE DA SEMANA"))
         compose.onNodeWithText("Ajuste · confiança média").assertExists()
         list.performScrollToNode(hasText("PLANO DA SEMANA"))
-        compose.onNodeWithTag("plan-session-adjusted-$tuesday")
+        list.performScrollToNode(hasTestTag("plan-week-toggle"))
+        compose.onNodeWithTag("plan-week-toggle").performClick()
+        compose.onNodeWithTag("plan-session-adjusted-$tuesday", useUnmergedTree = true)
             .assertTextEquals("Era Intervalado · 40 min")
         list.performScrollToNode(hasText("Sono, fadiga, dor e estresse registrados."))
         compose.onNodeWithText("Check-in de hoje").assertExists()
@@ -105,8 +115,10 @@ class TodayMicrocopyTest {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
-                    onDemoAction = {},
-                    state = demoTodayUiState(today).copy(plan = planWithDoneAdjusted()),
+                    onMissingProfile = {},
+                    state = demoTodayUiState(today).copy(
+                        plan = demoTodayUiState(today).plan.copy(plan = planWithDoneAdjusted()),
+                    ),
                     replan = ReplanUiState(
                         planVersion = 1,
                         suggestion = ReplanSuggestionUi(

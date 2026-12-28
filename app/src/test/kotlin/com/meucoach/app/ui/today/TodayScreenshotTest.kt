@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.Density
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.meucoach.app.application.ReplanChangeKind
+import com.meucoach.app.application.todayState
 import com.meucoach.app.firstrun.FirstRunTipStore
 import com.meucoach.app.ui.replan.ReplanChangeUi
 import com.meucoach.app.ui.replan.ReplanUiState
@@ -51,8 +52,8 @@ import org.robolectric.annotation.GraphicsMode
 import java.time.LocalDate
 import java.time.LocalTime
 
-/** Greeting (0), readiness (1), next workout (2). */
-private const val WORKOUT_CARD_INDEX = 2
+/** Greeting (0), next workout hero (1), readiness (2). */
+private const val WORKOUT_CARD_INDEX = 1
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "w393dp-h852dp-xxhdpi")
@@ -354,7 +355,7 @@ class TodayScreenshotTest {
             darkTheme = true,
             file = "src/test/screenshots/today-next-week-dark.png",
             nextWeekPlan = nextWeekPlan(LocalDate.of(2026, 10, 30)),
-            scrollTo = "PRÓXIMA SEMANA",
+            scrollTo = "Prévia pronta",
         )
     }
 
@@ -436,37 +437,47 @@ class TodayScreenshotTest {
         )
         val raced = raceEvent?.let { event ->
             baseState.copy(
-                decision = TodayDecision.Competition(event),
-                prescription = null,
-                briefing = null,
-                raceProjection = com.meucoach.core.domain.race.RaceTargetProjector.project(
-                    event.distance,
-                    event.targetTimeSec,
-                ),
-                racePrediction = com.meucoach.core.domain.race.RaceTimePredictor.predict(
-                    vdot = 29.6477,
-                    confidence = com.meucoach.core.model.DataConfidence.HIGH,
-                    calibratedAt = today,
-                    reference = com.meucoach.core.domain.race.RaceReference(
-                        distanceM = 5_000.0,
-                        durationSec = 1_859,
+                workout = baseState.workout.copy(
+                    decision = TodayDecision.Competition(event),
+                    prescription = null,
+                    briefing = null,
+                    raceProjection = com.meucoach.core.domain.race.RaceTargetProjector.project(
+                        event.distance,
+                        event.targetTimeSec,
                     ),
-                    distance = event.distance,
-                    today = today,
+                    racePrediction = com.meucoach.core.domain.race.RaceTimePredictor.predict(
+                        vdot = 29.6477,
+                        confidence = com.meucoach.core.model.DataConfidence.HIGH,
+                        calibratedAt = today,
+                        reference = com.meucoach.core.domain.race.RaceReference(
+                            distanceM = 5_000.0,
+                            durationSec = 1_859,
+                        ),
+                        distance = event.distance,
+                        today = today,
+                    ),
                 ),
-                eventDates = setOf(event.targetDate),
+                plan = baseState.plan.copy(
+                    eventDates = setOf(event.targetDate),
+                ),
             )
         } ?: baseState
         val state = raced.copy(
-            nextWeekPlan = nextWeekPlan,
-            weekPrescriptions = weekPrescriptions,
+            plan = raced.plan.copy(
+                nextWeekPlan = nextWeekPlan,
+                weekPrescriptions = weekPrescriptions,
+                recovery = recovery,
+            ),
             weather = weather,
-            cityLabel = if (weather != null) "Natal" else raced.cityLabel,
-            treadmillHeatOverrideAvailable = treadmillHeatOverrideAvailable,
-            treadmillHeatOverride = treadmillHeatOverride,
-            lowImpactOfferDate = if (lowImpactOffer) today else null,
+            header = raced.header.copy(
+                cityLabel = if (weather != null) "Natal" else raced.header.cityLabel,
+            ),
+            workout = raced.workout.copy(
+                treadmillHeatOverrideAvailable = treadmillHeatOverrideAvailable,
+                treadmillHeatOverride = treadmillHeatOverride,
+                lowImpactOfferDate = if (lowImpactOffer) today else null,
+            ),
             completionMessage = completionMessage,
-            recovery = recovery,
         )
         compose.setContent {
             val density = LocalDensity.current
@@ -475,7 +486,7 @@ class TodayScreenshotTest {
             ) {
                 McTheme(darkTheme = darkTheme) {
                     TodayScreen(
-                        onDemoAction = {},
+                        onMissingProfile = {},
                         state = state,
                         checklistState = checklistState,
                         replan = replan,

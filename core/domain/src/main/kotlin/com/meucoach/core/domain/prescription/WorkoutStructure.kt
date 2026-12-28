@@ -218,6 +218,44 @@ data class WorkoutStructure(
         }
     }
 
+    /**
+     * The same steps as [steps] with their planned durations (ADR 0100 §2.2),
+     * so the guided player can turn blocks by accumulated time. Each block
+     * occupies its conservative [WorkoutBlock.plannedSeconds]; the spare
+     * minutes up to [totalMin] become a final easy step, exactly like [steps].
+     */
+    fun timedSteps(): List<WorkoutStep> = buildList {
+        if (warmupMin > 0) {
+            add(
+                WorkoutStep(
+                    label = "Aqueça $warmupMin min em ritmo leve.",
+                    durationSec = warmupMin * SECONDS_PER_MINUTE.toInt(),
+                ),
+            )
+        }
+        blocks.forEach { block ->
+            add(WorkoutStep(label = describeBlock(block), durationSec = block.plannedSeconds.toInt()))
+        }
+        if (cooldownMin > 0) {
+            add(
+                WorkoutStep(
+                    label = "Termine com $cooldownMin min em ritmo leve.",
+                    durationSec = cooldownMin * SECONDS_PER_MINUTE.toInt(),
+                ),
+            )
+        }
+        val remaining = totalMin - plannedMinutes
+        if (remaining >= 1) {
+            val verb = if (isStartToRun || lowImpact) "Caminhe" else "Complete"
+            add(
+                WorkoutStep(
+                    label = "$verb os $remaining min restantes em ritmo leve.",
+                    durationSec = remaining * SECONDS_PER_MINUTE.toInt(),
+                ),
+            )
+        }
+    }
+
     private fun describeBlock(block: WorkoutBlock): String {
         val work = requireNotNull(block.workSec) { "Block work duration must be positive" }
         val repetitions = block.repetitions

@@ -8,11 +8,14 @@ import com.meucoach.core.data.repository.DailyPrescriptionRepository
 import com.meucoach.core.data.repository.TrainingPlanRepository
 import com.meucoach.core.domain.load.LoadCoverage
 import com.meucoach.core.domain.load.LoadSnapshot
+import com.meucoach.core.domain.prescription.CompletedRace
 import com.meucoach.core.domain.prescription.DailyPrescription
 import com.meucoach.core.domain.prescription.PlannedSession
 import com.meucoach.core.domain.prescription.PrescriptionAdjustment
 import com.meucoach.core.domain.prescription.PrescriptionTargets
+import com.meucoach.core.domain.prescription.QualityBlockReason
 import com.meucoach.core.domain.prescription.RacePlan
+import com.meucoach.core.domain.prescription.RecoveryWindow
 import com.meucoach.core.domain.prescription.SessionClosureReason
 import com.meucoach.core.domain.prescription.SessionStatus
 import com.meucoach.core.domain.prescription.WeeklyPlan
@@ -228,6 +231,96 @@ class GetTodayPrescriptionTest {
         assertThat(prescription.adjustment).isEqualTo(PrescriptionAdjustment.KEEP)
         assertThat(prescription.prescribedType).isEqualTo(WorkoutType.QUALITY)
         assertThat(prescription.ruleIds).doesNotContain("R-PRESC-04")
+    }
+
+    @Test
+    fun `a quality planned inside the taper window is downgraded by the gate`(): Unit = runBlocking {
+        val prescription = useCase(
+            request(
+                plan = qualityPlan(),
+                profile = profile(experience = Experience.INTERMEDIATE),
+                race = RacePlan("race-1", RaceDistance.FIVE_K, today.plusDays(13)),
+            ),
+        )
+
+        assertThat(prescription.adjustment).isEqualTo(PrescriptionAdjustment.DOWNGRADE)
+        assertThat(prescription.plannedType).isEqualTo(WorkoutType.QUALITY)
+        assertThat(prescription.prescribedType).isEqualTo(WorkoutType.EASY)
+        assertThat(prescription.qualityBlockReason).isEqualTo(QualityBlockReason.TAPER_WINDOW)
+        assertThat(prescription.rationale).contains("semana de prova")
+        assertThat(prescription.ruleIds).contains("R-PLAN-05", "R-PRESC-02")
+    }
+
+    @Test
+    fun `a quality planned in race week is downgraded by the gate`(): Unit = runBlocking {
+        val prescription = useCase(
+            request(
+                plan = qualityPlan(),
+                profile = profile(experience = Experience.INTERMEDIATE),
+                race = RacePlan("race-1", RaceDistance.FIVE_K, today.plusDays(3)),
+            ),
+        )
+
+        assertThat(prescription.adjustment).isEqualTo(PrescriptionAdjustment.DOWNGRADE)
+        assertThat(prescription.plannedType).isEqualTo(WorkoutType.QUALITY)
+        assertThat(prescription.prescribedType).isEqualTo(WorkoutType.EASY)
+        assertThat(prescription.qualityBlockReason).isEqualTo(QualityBlockReason.RACE_WEEK)
+        assertThat(prescription.ruleIds).contains("R-PLAN-10", "R-PRESC-02")
+    }
+
+    @Test
+    fun `a quality planned during active post-race recovery is downgraded`(): Unit = runBlocking {
+        val prescription = useCase(
+            request(
+                plan = qualityPlan(),
+                profile = profile(experience = Experience.INTERMEDIATE),
+                recovery = RecoveryWindow(
+                    CompletedRace("race-1", RaceDistance.TEN_K, today.minusDays(3)),
+                ),
+            ),
+        )
+
+        assertThat(prescription.adjustment).isEqualTo(PrescriptionAdjustment.DOWNGRADE)
+        assertThat(prescription.plannedType).isEqualTo(WorkoutType.QUALITY)
+        assertThat(prescription.prescribedType).isEqualTo(WorkoutType.EASY)
+        assertThat(prescription.qualityBlockReason).isEqualTo(QualityBlockReason.RECOVERY_WINDOW)
+        assertThat(prescription.rationale).contains("recuperação após a prova")
+        assertThat(prescription.ruleIds).contains("R-RACE-04", "R-PRESC-02")
+    }
+
+    @Test
+    fun `a recovery window starting later this week blocks today's planned quality`(): Unit = runBlocking {
+        val prescription = useCase(
+            request(
+                plan = qualityPlan(),
+                profile = profile(experience = Experience.INTERMEDIATE),
+                recovery = RecoveryWindow(
+                    CompletedRace("race-1", RaceDistance.TEN_K, today),
+                ),
+            ),
+        )
+
+        assertThat(prescription.adjustment).isEqualTo(PrescriptionAdjustment.DOWNGRADE)
+        assertThat(prescription.prescribedType).isEqualTo(WorkoutType.EASY)
+        assertThat(prescription.qualityBlockReason).isEqualTo(QualityBlockReason.RECOVERY_WINDOW)
+        assertThat(prescription.rationale).contains("semana de recuperação")
+        assertThat(prescription.ruleIds).contains("R-RACE-04", "R-PRESC-02")
+    }
+
+    @Test
+    fun `a quality planned outside the taper window keeps the strong session`(): Unit = runBlocking {
+        val prescription = useCase(
+            request(
+                plan = qualityPlan(),
+                profile = profile(experience = Experience.INTERMEDIATE),
+                race = RacePlan("race-1", RaceDistance.FIVE_K, today.plusDays(15)),
+            ),
+        )
+
+        assertThat(prescription.adjustment).isEqualTo(PrescriptionAdjustment.KEEP)
+        assertThat(prescription.prescribedType).isEqualTo(WorkoutType.QUALITY)
+        assertThat(prescription.qualityBlockReason).isNull()
+        assertThat(prescription.ruleIds).contains("R-PRESC-01", "R-PER-03")
     }
 
     @Test
@@ -516,6 +609,7 @@ class GetTodayPrescriptionTest {
         profile: AthleteProfile = profile(),
         load: LoadSnapshot = load(acwr = 1.0),
         race: RacePlan? = null,
+        recovery: RecoveryWindow? = null,
     ) = TodayPrescriptionRequest(
         date = today,
         profile = profile,
@@ -523,6 +617,7 @@ class GetTodayPrescriptionTest {
         load = load,
         plan = plan,
         race = race,
+        recovery = recovery,
     )
 
     private fun plan() = WeeklyPlan(

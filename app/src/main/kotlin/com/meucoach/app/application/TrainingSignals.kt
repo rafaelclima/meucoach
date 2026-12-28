@@ -23,8 +23,10 @@ import com.meucoach.core.model.SessionExecution
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import javax.inject.Inject
 
 /**
@@ -35,7 +37,11 @@ import javax.inject.Inject
  * Executions with a perceived effort (RPE) feed the subjective tier of the
  * series (ADR 0039) and keep the source fresh even without an import. The
  * engine still prefers TRIMP/rTSS when the linked activity has them — sRPE only
- * fills days without an objective metric (R-LOAD-01).
+ * fills days without an objective metric (R-LOAD-01). Since 28/12/2026 (ADR
+ * 0100 addendum), GUIDED feeds the subjective tier exactly like MANUAL: its
+ * duration is measured by the timer (pauses deducted) and its RPE is collected
+ * at close. GUIDED stays out of the objective tier and out of the
+ * planned-minutes fallback (fromPlans/objective projection).
  */
 internal fun buildLoadSnapshot(
     activities: List<ActivitySummary>,
@@ -146,6 +152,31 @@ class TrainingSignalSource @Inject constructor(
     }
 
     /**
+     * Windowed variant of [snapshot] for callers that only feed bounded
+     * consumers (the replanner): same calculations, but the persisted lists
+     * start at [since]. The global scalars that keep coverage honest under a
+     * window (`lastImportedAt`, first activity) still read the whole history,
+     * exactly like the Hoje screen does since the 240d window.
+     */
+    suspend fun snapshot(
+        profile: AthleteProfile,
+        today: LocalDate,
+        checkedAt: Instant,
+        since: LocalDate,
+    ): TrainingSignals {
+        val zone = runCatching { ZoneId.of(profile.timezone) }.getOrNull() ?: ZoneId.systemDefault()
+        val persisted = PersistedTrainingSignals(
+            checkIns = checkIns.observeSince(since).first(),
+            metrics = metrics.observeSince(since).first(),
+            activities = activities.observeActivitySummariesSince(since.atStartOfDay(zone).toInstant()).first(),
+            lastImportedAt = activities.lastImportedAt(),
+            executions = executions.observeSince(since).first(),
+            firstActivityAt = activities.observeFirstActivityAt().first(),
+        )
+        return snapshot(persisted, profile, today, checkedAt)
+    }
+
+    /**
      * Same snapshot from one already-observed read. The Coach cards share a
      * single reactive emission instead of each repository being read again.
      */
@@ -168,7 +199,9 @@ class TrainingSignalSource @Inject constructor(
                 sourceStatus = ActivitySourceStatus(
                     lastImportedAt = persisted.lastImportedAt,
                     checkedAt = checkedAt,
-                    firstActivityAt = persisted.activities.minOfOrNull { it.startTime },
+                    // A windowed read reports the global first activity explicitly so
+                    // pre-history stays honest; integral reads derive it from the list.
+                    firstActivityAt = persisted.firstActivityAt ?: persisted.activities.minOfOrNull { it.startTime },
                 ),
                 executions = persisted.executions,
             ),
@@ -200,6 +233,8 @@ data class PersistedTrainingSignals(
     val activities: List<ActivitySummary>,
     val lastImportedAt: Instant?,
     val executions: List<SessionExecution>,
+    /** Global oldest activity when [activities] is windowed; null derives it from the list. */
+    val firstActivityAt: Instant? = null,
 ) {
     fun checkInOn(date: LocalDate): DailyCheckIn? = checkIns.firstOrNull { it.date == date }
 }

@@ -23,6 +23,8 @@ import com.meucoach.app.replan.ReplanControllerFactory
 import com.meucoach.app.replan.ReplanOperations
 import com.meucoach.app.replan.ReplanSuggestionStore
 import com.meucoach.app.time.FakeTimeProvider
+import com.meucoach.app.ui.today.TodayReplanKind
+import com.meucoach.app.ui.today.TodayReplanPhase
 import com.meucoach.core.data.db.MeuCoachDatabase
 import com.meucoach.core.data.repository.ActivityRepository
 import com.meucoach.core.data.repository.CheckInRepository
@@ -418,6 +420,38 @@ class ReplanViewModelTest {
         }
         assertThat(refused.message).contains("futuros")
         assertThat(refused.explicitResultId).isGreaterThan(afterMove)
+    }
+
+    @Test
+    fun `explicit flow moves from choosing to review and dismisses without applying`(): Unit = runBlocking {
+        seedWithoutMissed()
+        val fromDate = REPLAN_WEEK_START.plusDays(4)
+
+        viewModel.beginReplanFlow(TodayReplanKind.MOVE_SESSION, fromDate)
+        assertThat(viewModel.explicitFlow.value?.phase).isEqualTo(TodayReplanPhase.CHOOSING)
+        assertThat(viewModel.explicitFlow.value?.fromDate).isEqualTo(fromDate)
+
+        viewModel.submitReplanFlow()
+        assertThat(viewModel.explicitFlow.value?.phase).isEqualTo(TodayReplanPhase.LOADING)
+
+        viewModel.replanSessionMove(
+            com.meucoach.core.domain.replan.SessionMove(
+                fromDate = fromDate,
+                toDate = REPLAN_WEEK_START.plusDays(3),
+                targetMinutes = 30,
+            ),
+        )
+        awaitSuggestion()
+        val review = withTimeout(5_000) {
+            viewModel.explicitFlow.first { it?.phase == TodayReplanPhase.REVIEW }
+        }
+        assertThat(review?.kind).isEqualTo(TodayReplanKind.MOVE_SESSION)
+
+        viewModel.dismissReplanFlow()
+
+        assertThat(viewModel.explicitFlow.value).isNull()
+        assertThat(viewModel.uiState.value.suggestion).isNull()
+        assertThat(plans.getWeekRecord(REPLAN_WEEK_START)?.version).isEqualTo(1)
     }
 
     @Test

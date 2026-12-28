@@ -16,6 +16,13 @@ class CheckInRepository(private val database: MeuCoachDatabase, private val cloc
 
     fun observeAll(): Flow<List<DailyCheckIn>> = dao.observeAll().map { list -> list.map { it.toModel() } }
 
+    /** True when any check-in row exists, whatever its date. */
+    fun observeAny(): Flow<Boolean> = dao.observeAny()
+
+    /** Rows on or after [from] (stored as ISO `yyyy-MM-dd` text), oldest first. */
+    fun observeSince(from: LocalDate): Flow<List<DailyCheckIn>> =
+        dao.observeSince(from.toString()).map { list -> list.map { it.toModel() } }
+
     suspend fun get(date: LocalDate): DailyCheckIn? = dao.get(date.toString())?.toModel()
 
     /** Full history, ordered by date. Used by weekly consolidations. */

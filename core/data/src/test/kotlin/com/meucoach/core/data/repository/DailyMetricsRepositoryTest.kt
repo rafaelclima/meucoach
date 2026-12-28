@@ -64,6 +64,23 @@ class DailyMetricsRepositoryTest {
     }
 
     @Test
+    fun `observeSince returns only rows on or after the from date`(): Unit = runBlocking {
+        repository.saveAll(
+            listOf(
+                metrics(date = LocalDate.of(2026, 10, 28)),
+                metrics(date = LocalDate.of(2026, 10, 29), hrv = 55.0),
+                metrics(date = LocalDate.of(2026, 10, 30)),
+            ),
+        )
+
+        assertThat(repository.observeSince(LocalDate.of(2026, 10, 29)).first()).containsExactly(
+            metrics(date = LocalDate.of(2026, 10, 29), hrv = 55.0),
+            metrics(date = LocalDate.of(2026, 10, 30)),
+        )
+        assertThat(repository.observeSince(LocalDate.of(2026, 10, 31)).first()).isEmpty()
+    }
+
+    @Test
     fun `updates a date and preserves createdAt`(): Unit = runBlocking {
         repository.saveAll(listOf(metrics(date = date)))
         clock.instant = Instant.parse("2026-10-31T12:00:00Z")

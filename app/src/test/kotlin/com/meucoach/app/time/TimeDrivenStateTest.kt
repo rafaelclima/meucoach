@@ -240,19 +240,19 @@ class TimeDrivenStateTest {
         )
 
         val sundayState = withTimeout(5_000) {
-            viewModel.uiState.first { it.today == sunday && it.plan?.sessions?.isNotEmpty() == true }
+            viewModel.uiState.first { it.today == sunday && it.plan.plan?.sessions?.isNotEmpty() == true }
         }
-        assertThat(sundayState.plan?.weekStart).isEqualTo(sunday.weekStart())
+        assertThat(sundayState.plan.plan?.weekStart).isEqualTo(sunday.weekStart())
 
         time.setNow(Instant.parse("2026-11-09T12:00:00Z"))
         val monday = LocalDate.of(2026, 11, 9)
         val mondayState = withTimeout(5_000) {
-            viewModel.uiState.first { it.today == monday && it.plan?.weekStart == monday }
+            viewModel.uiState.first { it.today == monday && it.plan.plan?.weekStart == monday }
         }
 
         assertThat(mondayState.today).isEqualTo(monday)
-        assertThat(mondayState.plan?.weekStart).isEqualTo(monday.weekStart())
-        assertThat(mondayState.plan?.weekStart?.dayOfWeek).isEqualTo(DayOfWeek.MONDAY)
+        assertThat(mondayState.plan.plan?.weekStart).isEqualTo(monday.weekStart())
+        assertThat(mondayState.plan.plan?.weekStart?.dayOfWeek).isEqualTo(DayOfWeek.MONDAY)
         assertThat(plans.getWeek(monday)?.weekStart).isEqualTo(monday)
     }
 

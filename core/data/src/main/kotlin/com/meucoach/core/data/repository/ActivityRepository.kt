@@ -27,8 +27,11 @@ import com.meucoach.core.model.Pace
 import com.meucoach.core.model.Sport
 import com.meucoach.core.model.hasRealRoute
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.withContext
@@ -63,6 +66,38 @@ class ActivityRepository(
         val sourcesByActivity = sourceRows.groupBy({ it.activityId }, { it.source })
         activities.map { it.toSummary(sourcesByActivity[it.id].orEmpty()) }
     }
+
+    /** True when any non-trashed activity exists, whatever its date. */
+    fun observeAny(): Flow<Boolean> = database.activityDao().observeAny()
+
+    /** Windowed variant for the Hoje screen; trash and alternates follow the same window. */
+    fun observeActivitySummariesSince(since: Instant): Flow<List<ActivitySummary>> = combine(
+        database.activityDao().observeSince(since.toEpochMilli()),
+        database.activityAlternateDao().observeSourcesSince(since.toEpochMilli()),
+    ) { activities, sourceRows ->
+        val sourcesByActivity = sourceRows.groupBy({ it.activityId }, { it.source })
+        activities.map { it.toSummary(sourcesByActivity[it.id].orEmpty()) }
+    }
+
+    /** Most recent non-trashed activity, regardless of any caller window. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun observeLastActivitySummary(): Flow<ActivitySummary?> =
+        database.activityDao().observeLast().flatMapLatest { entity ->
+            if (entity == null) {
+                flowOf(null)
+            } else {
+                database
+                    .activityAlternateDao()
+                    .observeSourcesForActivity(entity.id)
+                    .map { rows -> entity.toSummary(rows.map { it.source }) }
+            }
+        }
+
+    /** Oldest non-trashed activity start; keeps load coverage honest under a caller window. */
+    fun observeFirstActivityAt(): Flow<Instant?> = database
+        .activityDao()
+        .observeFirstStartedAt()
+        .map { millis -> millis?.let(Instant::ofEpochMilli) }
 
     suspend fun listActivitySummaries(): List<ActivitySummary> = database.withTransaction {
         val sourcesByActivity = database

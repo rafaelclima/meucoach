@@ -33,6 +33,9 @@ interface TrainingPlanDao {
     @Query("SELECT activityId FROM planned_sessions WHERE activityId IS NOT NULL")
     fun observeLinkedActivityIds(): Flow<List<String>>
 
+    @Query("SELECT activityId FROM planned_sessions WHERE activityId IS NOT NULL AND date >= :fromDate")
+    fun observeLinkedActivityIdsSince(fromDate: String): Flow<List<String>>
+
     @Query("SELECT * FROM planned_sessions WHERE weekStart = :weekStart ORDER BY date")
     fun observeSessions(weekStart: String): Flow<List<PlannedSessionEntity>>
 

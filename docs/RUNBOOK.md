@@ -1,6 +1,6 @@
 # RUNBOOK.md — MeuCoach
 
-**Versão:** 1.3 · **Data:** 26/12/2026 · Coach Livre (ADR 0097/0099): proxy stateless permanece produção; rota `/api/v1/coach/livre/chat`, limites e envs foram implementados no CP-03 em `infra/coach-proxy` (local, sem commit/deploy); **redeploy Dokploy + smoke da rota ainda são pré-condição do CP-08** — nada abaixo afirma deploy feito; configuração do build no Dokploy explicitada (contexto = raiz do repo); soak D-05/D-13 cessado em 26/12/2026.
+**Versão:** 1.4 · **Data:** 27/12/2026 · Coach Livre (ADR 0097/0099): proxy stateless permanece produção; rota `/api/v1/coach/livre/chat`, limites e envs foram implementados no CP-03 em `infra/coach-proxy`; **usuário 0 confirmou em 27/12/2026 que produção no Dokploy roda o commit CP-07 (`6787307`); smoke real autenticado + eval do CP-08 seguem pendentes** (default LOCAL); configuração do build no Dokploy explicitada (contexto = raiz do repo); soak D-05/D-13 cessado em 26/12/2026.
 
 ## 1. Pré-requisitos
 
@@ -234,9 +234,13 @@ canônicas/`tool_choice:auto`/`thinking:{"type":"disabled"}`/`max_tokens`/`tempe
 `stream_options.include_usage` pinados no servidor (sem `top_p`/`response_format`), timeouts de
 inatividade e total por request, rate limit por rodada com `Retry-After`, teto de custo/tokens
 DP-20, budget mensal/alerta existentes (`COACH_BUDGET_BLOCKING` escopado na rota) e logs
-estruturais sem payload. **O redeploy Dokploy com as envs novas + smoke da rota continuam
-pendentes e são pré-condição do CP-08** (sem deploy o eval mede fallback, não DeepSeek); as
-rotas legadas `/api/v1/coach/{kind}` e `/health` seguem intactas.
+estruturais sem payload. **Estado de deploy em 27/12/2026:** usuário 0 confirmou que produção
+no Dokploy roda o commit CP-07 (`6787307`); checagem externa sem segredo: `/health` e
+`/health?probe=true` responderam 200 (`probe` com `deepseek configured reachable=false` no
+momento, não conclusivo sobre a rota autenticada) e `POST /api/v1/coach/livre/chat` sem token
+respondeu 401 NDJSON `unauthorized`. **Smoke real autenticado + eval do CP-08 continuam
+pendentes** (sem opt-in de custo nesta sessão; sem deploy/smoke confirmados o eval não é
+declarado; default LOCAL); as rotas legadas `/api/v1/coach/{kind}` e `/health` seguem intactas.
 
 - **Env existentes (somente nomes; nenhum valor secreto no repo):** `COACH_PROXY_TOKEN`
   (mínimo 32 chars, comparação em tempo constante), `DEEPSEEK_API_KEY` (só no ambiente do

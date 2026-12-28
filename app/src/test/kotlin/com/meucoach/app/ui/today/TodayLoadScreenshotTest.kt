@@ -54,7 +54,7 @@ class TodayLoadScreenshotTest {
             ) {
                 McTheme(darkTheme = darkTheme) {
                     TodayScreen(
-                        onDemoAction = {},
+                        onMissingProfile = {},
                         state = loadHeaderState(),
                     )
                 }
@@ -67,12 +67,14 @@ class TodayLoadScreenshotTest {
     private fun loadHeaderState(): TodayUiState {
         val today = LocalDate.of(2026, 10, 30)
         return demoTodayUiState(today).copy(
-            weeklyLoadKm = 11.31,
-            acwr = 1.42,
-            ctl = null,
-            atl = null,
-            tsb = null,
-            days = emptyList(),
+            load = demoTodayUiState(today).load.copy(
+                weeklyLoadKm = 11.31,
+                acwr = 1.42,
+                ctl = null,
+                atl = null,
+                tsb = null,
+                days = emptyList(),
+            ),
         )
     }
 }

@@ -1,6 +1,5 @@
-package com.meucoach.app.ui.today
+package com.meucoach.app.application
 
-import com.meucoach.app.application.VolumeReferenceProjection
 import com.meucoach.core.domain.load.LoadSnapshot
 import com.meucoach.core.domain.prescription.CompletedRace
 import com.meucoach.core.domain.prescription.MesoCycle

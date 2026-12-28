@@ -38,6 +38,7 @@ import com.meucoach.app.weather.TreadmillHeatOverrideStore
 import com.meucoach.app.weather.WeatherOptInStore
 import com.meucoach.core.data.epoch.DataEpochStore
 import com.meucoach.core.data.epoch.DataWriteMutex
+import com.meucoach.core.data.guided.GuidedSessionStore
 import com.meucoach.core.data.repository.UserDataDeletion
 import com.meucoach.core.data.repository.UserDataRepository
 import com.meucoach.core.data.start.StartToRunStore
@@ -106,6 +107,7 @@ class DataResetCoordinator @Inject constructor(
     private val coachModelStore: CoachModelStore,
     private val coachLocalRuntime: CoachLocalRuntime,
     private val coachLocalSettings: CoachLocalSettings,
+    private val guidedSession: GuidedSessionStore,
 ) : DataResetter {
     override suspend fun reset(): DataResetResult = withContext(Dispatchers.IO) {
         writeMutex.mutex.withLock {
@@ -143,6 +145,7 @@ class DataResetCoordinator @Inject constructor(
             cleanup("override de esteira") { treadmillHeatOverride.reset() }?.let(failures::add)
             cleanup("caminhada de baixo impacto") { lowImpactWalk.reset() }?.let(failures::add)
             cleanup("Começo") { startToRun.reset() }?.let(failures::add)
+            cleanup("sessão guiada em andamento") { guidedSession.clear() }?.let(failures::add)
             cleanup("modelo do Coach offline") {
                 coachLocalRuntime.close()
                 coachModelStore.delete()

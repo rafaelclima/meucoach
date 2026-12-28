@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.Density
 import com.meucoach.core.designsystem.theme.McTheme
 import org.junit.Rule
@@ -34,8 +35,8 @@ class TodayWeatherCardTest {
         setState(forecast())
 
         compose.onNodeWithText("Ter, 27 de outubro · Natal").assertIsDisplayed()
-        compose.onNodeWithText("Previsão 18h · 31 °C · sensação 35 °C").assertIsDisplayed()
-        compose.onNodeWithText("Open-Meteo · coleta 15:20").assertIsDisplayed()
+        compose.onNodeWithText("Previsão 18h · 31 °C · sensação 35 °C", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithText("Open-Meteo · coleta 15:20", useUnmergedTree = true).assertIsDisplayed()
     }
 
     @Test
@@ -44,14 +45,16 @@ class TodayWeatherCardTest {
 
         compose.onNodeWithText(
             "Open-Meteo · coleta 09:10 · pode estar desatualizada",
+            useUnmergedTree = true,
         ).assertIsDisplayed()
     }
 
+    // Onda 2: sem card no topo — Loading/Unavailable simplesmente não renderizam linha.
     @Test
     fun `loading state has no temperature`() {
         setState(TodayWeatherUi.Loading)
 
-        compose.onNodeWithText("Consultando previsão…").assertIsDisplayed()
+        compose.onNodeWithTag("today-weather-line").assertDoesNotExist()
         compose.onAllNodesWithText("°C", substring = true).assertCountEquals(0)
     }
 
@@ -59,8 +62,7 @@ class TodayWeatherCardTest {
     fun `unavailable state never shows a number`() {
         setState(TodayWeatherUi.Unavailable)
 
-        compose.onNodeWithText("Sem previsão agora.").assertIsDisplayed()
-        compose.onNodeWithText("O check-in continua valendo.").assertIsDisplayed()
+        compose.onNodeWithTag("today-weather-line").assertDoesNotExist()
         compose.onAllNodesWithText("°C", substring = true).assertCountEquals(0)
     }
 
@@ -69,9 +71,11 @@ class TodayWeatherCardTest {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
-                    onDemoAction = {},
+                    onMissingProfile = {},
                     state = demoTodayUiState(today).copy(
-                        cityLabel = "Natal",
+                        header = demoTodayUiState(today).header.copy(
+                            cityLabel = "Natal",
+                        ),
                         weather = null,
                     ),
                 )
@@ -79,19 +83,22 @@ class TodayWeatherCardTest {
         }
 
         compose.onNodeWithText("Ter, 27 de outubro · Natal").assertIsDisplayed()
-        compose.onNodeWithTag("today-weather-card").assertDoesNotExist()
+        compose.onNodeWithTag("today-weather-line").assertDoesNotExist()
         compose.onAllNodesWithText("Consultando previsão…").assertCountEquals(0)
         compose.onAllNodesWithText("Sem previsão agora.").assertCountEquals(0)
     }
 
+    // Onda 2: a previsão virou linha dentro do hero; a descrição mesclada do card
+    // antigo volta numa onda futura de acessibilidade (fora do escopo atual).
     @Test
-    fun `accessibility announces the full forecast instead of loose fragments`() {
+    fun `forecast line inside the workout shows hour temperature sensation and attribution`() {
         setState(forecast())
 
-        compose.onNodeWithContentDescription(
-            "Previsão para 18h. 31 graus Celsius. Sensação de 35 graus. " +
-                "Fonte Open-Meteo, coleta às 15:20.",
-        ).assertIsDisplayed()
+        compose.onNodeWithTag("today-list")
+            .performScrollToNode(hasTestTag("today-weather-line"))
+        compose.onNodeWithTag("today-weather-line").assertIsDisplayed()
+        compose.onNodeWithText("Previsão 18h · 31 °C · sensação 35 °C", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithText("Open-Meteo · coleta 15:20", useUnmergedTree = true).assertIsDisplayed()
     }
 
     @Test
@@ -103,9 +110,11 @@ class TodayWeatherCardTest {
             ) {
                 McTheme(darkTheme = true) {
                     TodayScreen(
-                        onDemoAction = {},
+                        onMissingProfile = {},
                         state = demoTodayUiState(today).copy(
-                            cityLabel = "Natal",
+                            header = demoTodayUiState(today).header.copy(
+                                cityLabel = "Natal",
+                            ),
                             weather = forecast(stale = true),
                         ),
                     )
@@ -113,9 +122,12 @@ class TodayWeatherCardTest {
             }
         }
 
-        compose.onNodeWithTag("today-weather-card").assertIsDisplayed()
+        compose.onNodeWithTag("today-list")
+            .performScrollToNode(hasTestTag("today-weather-line"))
+        compose.onNodeWithTag("today-weather-line").assertIsDisplayed()
         compose.onNodeWithText(
             "Open-Meteo · coleta 09:10 · pode estar desatualizada",
+            useUnmergedTree = true,
         ).assertIsDisplayed()
     }
 
@@ -124,11 +136,15 @@ class TodayWeatherCardTest {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
-                    onDemoAction = {},
+                    onMissingProfile = {},
                     state = demoTodayUiState(today).copy(
-                        cityLabel = "Natal",
+                        header = demoTodayUiState(today).header.copy(
+                            cityLabel = "Natal",
+                        ),
                         weather = forecast(),
-                        treadmillHeatOverrideAvailable = true,
+                        workout = demoTodayUiState(today).workout.copy(
+                            treadmillHeatOverrideAvailable = true,
+                        ),
                     ),
                 )
             }
@@ -136,7 +152,7 @@ class TodayWeatherCardTest {
 
         compose.onNode(
             hasTestTag("today-treadmill-toggle") and
-                hasAnyAncestor(hasTestTag("today-weather-card")),
+                hasAnyAncestor(hasTestTag("today-weather-line")),
         ).assertDoesNotExist()
     }
 
@@ -144,9 +160,11 @@ class TodayWeatherCardTest {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
-                    onDemoAction = {},
+                    onMissingProfile = {},
                     state = demoTodayUiState(today).copy(
-                        cityLabel = "Natal",
+                        header = demoTodayUiState(today).header.copy(
+                            cityLabel = "Natal",
+                        ),
                         weather = weather,
                     ),
                 )

@@ -1,6 +1,5 @@
-package com.meucoach.app.ui.today
+package com.meucoach.app.application
 
-import com.meucoach.app.application.buildLoadSnapshot
 import com.meucoach.app.time.weekStart
 import com.meucoach.app.ui.activities.formatDateTime
 import com.meucoach.app.ui.activities.formatDistance
@@ -24,6 +23,10 @@ internal data class ContextInputs(
     val profile: AthleteProfile?,
     val activities: List<ActivitySummary>,
     val lastImportedAt: Instant?,
+    /** Latest activity overall, from its own query; the windowed list may be empty. */
+    val lastActivity: ActivitySummary? = null,
+    /** Oldest activity overall; keeps load pre-history honest under the window. */
+    val firstActivityAt: Instant? = null,
 )
 
 internal data class TodayContext(
@@ -56,6 +59,8 @@ internal fun buildTodayContext(
     val profile = inputs.profile
     val activities = inputs.activities
     val lastImportedAt = inputs.lastImportedAt
+    val lastActivity = inputs.lastActivity
+    val firstActivityAt = inputs.firstActivityAt
     val load = profile?.let {
         buildLoadSnapshot(
             activities = activities,
@@ -64,7 +69,7 @@ internal fun buildTodayContext(
             sourceStatus = ActivitySourceStatus(
                 lastImportedAt = lastImportedAt,
                 checkedAt = checkedAt,
-                firstActivityAt = activities.minOfOrNull { summary -> summary.startTime },
+                firstActivityAt = firstActivityAt,
             ),
             executions = executions,
         )
@@ -78,7 +83,7 @@ internal fun buildTodayContext(
         .sumOf { it.distance.kilometers }
     val kmByDay = activities.groupBy { it.startTime.atZone(zone).toLocalDate() }
         .mapValues { (_, rows) -> rows.sumOf { it.distance.kilometers } }
-    val recent = activities.maxByOrNull { it.startTime }?.let { summary ->
+    val recent = lastActivity?.let { summary ->
         RecentActivityUi(
             id = summary.id,
             title = sportLabel(summary.sport),

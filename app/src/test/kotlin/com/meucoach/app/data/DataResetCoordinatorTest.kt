@@ -44,6 +44,9 @@ import com.meucoach.app.weather.WeatherOptInStore
 import com.meucoach.core.data.db.MeuCoachDatabase
 import com.meucoach.core.data.epoch.DataEpochStore
 import com.meucoach.core.data.epoch.DataWriteMutex
+import com.meucoach.core.data.guided.GuidedPhase
+import com.meucoach.core.data.guided.GuidedSessionState
+import com.meucoach.core.data.guided.GuidedSessionStore
 import com.meucoach.core.data.health.HealthConnectReadResult
 import com.meucoach.core.data.health.HealthConnectStatus
 import com.meucoach.core.data.health.HealthDailySource
@@ -57,8 +60,10 @@ import com.meucoach.core.data.repository.SaveActivityResult
 import com.meucoach.core.data.repository.TrainingPlanRepository
 import com.meucoach.core.data.repository.UserDataRepository
 import com.meucoach.core.data.start.StartToRunStore
+import com.meucoach.core.domain.prescription.WorkoutStep
 import com.meucoach.core.domain.story.StoryExtra
 import com.meucoach.core.domain.story.StoryRecipe
+import com.meucoach.core.model.ActivityModality
 import com.meucoach.core.model.ActivitySource
 import com.meucoach.core.model.AthleteProfile
 import com.meucoach.core.model.DailyCheckIn
@@ -123,6 +128,7 @@ class DataResetCoordinatorTest {
     private lateinit var treadmillHeatOverride: TreadmillHeatOverrideStore
     private lateinit var coachModelStore: FileCoachModelStore
     private lateinit var coachLocalSettings: CoachLocalSettings
+    private lateinit var guidedSession: FakeGuidedSessionStore
     private val coachLocalRuntime = object : CoachLocalRuntime {
         var closed = false
 
@@ -186,6 +192,7 @@ class DataResetCoordinatorTest {
             )
         coachModelStore = FileCoachModelStore(context, NoopDownloadScheduler)
         coachLocalSettings = CoachLocalSettings(context).apply { reset() }
+        guidedSession = FakeGuidedSessionStore()
         userData = UserDataRepository(database, healthStore, clock)
         val source = FakeSource()
         healthSync = HealthSyncCoordinator(
@@ -237,6 +244,7 @@ class DataResetCoordinatorTest {
             coachModelStore = coachModelStore,
             coachLocalRuntime = coachLocalRuntime,
             coachLocalSettings = coachLocalSettings,
+            guidedSession = guidedSession,
         )
         clearStores()
     }
@@ -278,6 +286,7 @@ class DataResetCoordinatorTest {
         assertThat(storyIntro.seen()).isFalse()
         assertThat(weatherOptIn.isEnabled()).isFalse()
         assertThat(treadmillHeatOverride.overriddenDate.value).isNull()
+        assertThat(guidedSession.stored).isNull()
         assertThat(storyRecipe.load()).isEqualTo(StoryRecipe())
         assertThat(artRecipeStore.load()).isEqualTo(com.meucoach.core.domain.story.ArtRecipe())
         assertThat(storyFailures.messageFor("activity-1")).isNull()
@@ -395,6 +404,7 @@ class DataResetCoordinatorTest {
             coachModelStore = coachModelStore,
             coachLocalRuntime = coachLocalRuntime,
             coachLocalSettings = coachLocalSettings,
+            guidedSession = guidedSession,
         )
 
         val result = failing.reset()
@@ -474,6 +484,17 @@ class DataResetCoordinatorTest {
         )
         healthStore.markSynced(Instant.parse("2026-11-06T10:00:00Z"), LocalDate.of(2026, 11, 6))
         healthSync.syncNow()
+        guidedSession.stored = GuidedSessionState(
+            plannedSessionId = "2026-11-02-2026-11-06",
+            date = LocalDate.of(2026, 11, 6),
+            startedAtEpochMs = 0,
+            pauses = emptyList(),
+            phase = GuidedPhase.RUNNING,
+            modality = ActivityModality.UNKNOWN,
+            updatedAtEpochMs = 0,
+            steps = listOf(WorkoutStep("Sessão completa", 3_600)),
+            totalDurationMin = 60,
+        )
     }
 
     private fun clearStores() {
@@ -501,6 +522,20 @@ class DataResetCoordinatorTest {
 
         override suspend fun read(from: LocalDate, to: LocalDate, zoneId: ZoneId): HealthConnectReadResult =
             HealthConnectReadResult(emptyList(), emptySet())
+    }
+
+    private class FakeGuidedSessionStore : GuidedSessionStore {
+        var stored: GuidedSessionState? = null
+
+        override suspend fun load(): GuidedSessionState? = stored
+
+        override suspend fun save(state: GuidedSessionState) {
+            stored = state
+        }
+
+        override suspend fun clear() {
+            stored = null
+        }
     }
 
     private class FakeArtExporter : ArtPngExporter {

@@ -170,8 +170,23 @@ domínio 20s, `:core:domain:check` 9s (Kover/detekt/FIT 93,01%), `spotlessCheck`
 isolado em 9s, `check_docs`/`git diff --check` OK; sem proxy/contrato/`core:data`/schema/motor/
 `SPORTS_SCIENCE`/`install.sh`/UI/`app/src/debug`/`testDebug`/dependência, sem chamada de nuvem e
 default LOCAL preservado; nada commitado.
-**Próxima fatia:** CP-08 (eval final + redeploy/smoke do proxy no Dokploy + aceite explícito do
-usuário 0; sem flip antes de CP-08 verde + aceite — não iniciado).
+**CP-08 (eval final + deploy/smoke + aceite) bloqueado no gate de opt-in/custo em 27/12/2026:**
+usuário 0 confirmou que produção no Dokploy roda o commit CP-07
+(`678730706e94b4ff3d3d0b42817c819423271112`, `feat(coach): adiciona guardião determinístico D-03 no
+caminho pago (CP-07)`) e conectou o S24U; checagens externas sem segredo em 27/12/2026:
+`GET /health` 200 (`ok upstreams=deepseek,go,openrouter`), `GET /health?probe=true` 200
+(`deepseek configured reachable=false`; `go`/`openrouter` `reachable=true`) e
+`POST /api/v1/coach/livre/chat` sem token 401 NDJSON
+`{"type":"error","code":"unauthorized"}` (rota publicada + auth antes do upstream; legado
+`/api/v1/coach/explain` também 401). Usuário 0 respondeu à decisão de teto de custo: “deixe que os
+testes eu vou fazendo ao longo do uso” — **sem opt-in explícito/teto de gasto nesta sessão**;
+nenhuma chamada paga, smoke real autenticado, eval end-to-end app/proxy, injeção de falhas,
+rubrica cega, preferência vs local ou validação de UI no aparelho foi executada; gates §9.2 e a
+meta de falsos positivos ≤5% seguem **NÃO AVALIADOS/NÃO VERIFICÁVEIS**; default continua
+**LOCAL**; sem flip/CP-06b/CP-09.
+**Próxima fatia:** CP-08 permanece aberto (smoke real autenticado + eval + validação no S24U +
+aceite explícito do usuário 0; sem opt-in/teto de custo não há medição); sem flip antes de CP-08
+verde + aceite.
 **Data:** 2026-12-26
 **Escopo:** `core:coach-contract`, `core:domain/coach/chat`, `core:data/coach` (integração),
 `app/coach`, `app/ui/coach`, `app/ui/data`, `app/di`, `infra/coach-proxy`, testes/goldens e docs.
@@ -523,7 +538,7 @@ Ordem revisada (uma fatia por sessão; parar em cada gate):
 | **CP-05b** | UI da preferência em Dados/serviços (“Motor do Coach”), texto honesto de envio de dados na nuvem + consentimento DP-16, badge “Na nuvem · DeepSeek”/modelo externo independente do catálogo local; goldens só com revisão visual registrada; dark/light, 200%, TalkBack. |
 | **CP-06a** | Contexto/cache: integrar `CloudContextPlanner` calibrado com dados do spike (taxa chars/token declarada vs `usage` real); prefixo estável com snapshot só no fim; prova de cache por `prompt_cache_hit_tokens` medido, não por comparação de string. |
 | **CP-07** | Guardião D-03 puro: equivalências de formato (pace relógio↔segundos, sono `6h47`↔minutos, vírgula/decimal, arredondamentos), didáticos/`calculate`/pergunta permitidos, `null`≠0; reparo 1 tentativa (prompt/tetos nomeados) → supressão de frase com fecho determinístico (vazio → erro tipado/fallback nomeado); meta de falsos positivos pré-registrada sobre respostas limpas; log só com contagens. **Concluído localmente em 26/12/2026:** `CoachGroundingGuard` puro + `CoachLivreGroundingTurn` atrás da costura bufferizada P0-1; equivalências pace/sono/distância/tempo/FC/check-in/percentual/RPE/datas, faixas, arredondamento explícito 5%, `null`≠0, falha/truncamento, resumo nunca fato; meta pré-registrada ≤5% de falsos positivos/supressão em limpos (corpus sintético 14/14 sem supressão; eval real no CP-08); reparo 1 tentativa no protocolo fechado `messages` contando +1 rodada/request dentro de budget/deadline/4 rodadas/8 chamadas, sem tools no reparo nem recursão, `trace`/`facts`/`factsTruncated`/`usage` preservados, falhas/timeouts sem parcial; supressão por frase + fecho determinístico (vazio → `Error(INFERENCE)`); logs estruturais só com contagens/classes; +32 `@Test` canônicos (**4.875**). |
-| **CP-08** | Eval final + deploy + aceite: pré-condição operável de redeploy do proxy no Dokploy com envs novas + smoke (`/health?probe=true` + 1 pergunta sintética real), dono e rollback registrados; corpus × repetições pré-registradas no S24U/proxy real (opt-in, nunca CI), injeção de falhas enumerada (rota morta, 429, avião, timeout); gates §9.2 corrigidos: TTFT pós-guarda, fallback separando “local respondeu” de “erro tipado honesto”, tool calls 100% válidas/0 escrita, ≥90% limpos/0 falha crítica, 0 número sem lastro nos âncoras pós-guardião, p50/p95/TTFT, custo dentro do budget com multiplicador de rodadas, rubrica cega ≥4,0/preferência ≥70% vs local; relatório `docs/COACH_LIVRE_DEEPSEEK_EVAL_2026-...md` só agregados. **Gate: aceite explícito do usuário 0.** |
+| **CP-08** | Eval final + deploy + aceite: pré-condição operável de redeploy do proxy no Dokploy com envs novas + smoke (`/health?probe=true` + 1 pergunta sintética real), dono e rollback registrados; corpus × repetições pré-registradas no S24U/proxy real (opt-in, nunca CI), injeção de falhas enumerada (rota morta, 429, avião, timeout); gates §9.2 corrigidos: TTFT pós-guarda, fallback separando “local respondeu” de “erro tipado honesto”, tool calls 100% válidas/0 escrita, ≥90% limpos/0 falha crítica, 0 número sem lastro nos âncoras pós-guardião, p50/p95/TTFT, custo dentro do budget com multiplicador de rodadas, rubrica cega ≥4,0/preferência ≥70% vs local; relatório `docs/COACH_LIVRE_DEEPSEEK_EVAL_2026-...md` só agregados. **Gate: aceite explícito do usuário 0.** **Bloqueado em 27/12/2026 no gate de opt-in/custo:** produção confirmada pelo usuário 0 no Dokploy no commit CP-07 (`6787307`), S24U conectado, health/probe/401 da rota checados sem segredo; usuário 0 deixou os testes para o uso contínuo (“deixe que os testes eu vou fazendo ao longo do uso”); nenhuma chamada paga/smoke/eval/rubrica/validação no aparelho; gates §9.2 **NÃO AVALIADOS**; default **LOCAL**. |
 | **Flip do default** | **Somente após CP-08 verde + aceite:** preferência default vira AUTO; instalar no aparelho do usuário 0 e validar caminho único (streaming, badge, fallback em avião, trocar para LOCAL nas configurações). Rollback = preferência LOCAL ou remover token/URL do build ou desabilitar rota no servidor, sem downgrade de schema. |
 | **CP-06b** | Condicional, somente depois do CP-08: `CHAT_SUMMARY` gerado com gatilho/custo/modo de falha nomeados via `recordChatSummary` existente, sempre contexto-nunca-fato; sem evidência de ganho, registrar adiamento e seguir com `get_chat_history`. |
 | **CP-09** | Fechamento: ADR 0099 como implementado, docs finais, `install.sh`/RUNBOOK com o texto novo do token (vazio = sem nuvem; presente = DeepSeek habilitado; nunca pedir chave DeepSeek no APK), limpeza de legado/`COACH_LOCAL_ROUTING` só com inventário e fatia próprios, gates completos (`check`, `spotlessCheck`, `koverVerify`, `:app:assembleDebug`, `check_docs.py`, `git diff --check`) e validação manual no aparelho. |

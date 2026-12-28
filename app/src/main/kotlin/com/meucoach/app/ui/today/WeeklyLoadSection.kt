@@ -128,11 +128,11 @@ private val LoadChartValueStyle = McTextStyles.caption.copy(fontFeatureSettings 
 @Composable
 internal fun WeeklyLoadCard(state: TodayUiState, onTrendsClick: () -> Unit) {
     val colors = McTheme.colors
-    val hasLoad = (state.ctl ?: 0) > 0
-    val hasDistance = (state.weeklyLoadKm ?: 0.0) > 0.0
+    val hasLoad = state.load.ctl != null
+    val hasDistance = (state.load.weeklyLoadKm ?: 0.0) > 0.0
     McCard(modifier = Modifier.testTag("today-load-card")) {
         Text(text = "CARGA DA SEMANA", style = McTextStyles.overline, color = colors.textTertiary)
-        if (state.loadMetric == LoadMetric.SRPE) {
+        if (state.load.loadMetric == LoadMetric.SRPE) {
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = "Hoje: carga estimada pelo esforço que você sentiu.",
@@ -143,9 +143,9 @@ internal fun WeeklyLoadCard(state: TodayUiState, onTrendsClick: () -> Unit) {
         }
         Spacer(modifier = Modifier.height(4.dp))
         if (!hasLoad && !hasDistance) {
-            val stale = state.loadDataState == LoadDataState.STALE
+            val stale = state.load.loadDataState == LoadDataState.STALE
             Text(
-                text = when (state.loadDataState) {
+                text = when (state.load.loadDataState) {
                     LoadDataState.STALE -> "Dados de carga desatualizados"
                     LoadDataState.INSUFFICIENT -> "Dados de carga insuficientes"
                     else -> "Nenhuma corrida nesta semana"
@@ -177,16 +177,16 @@ internal fun WeeklyLoadCard(state: TodayUiState, onTrendsClick: () -> Unit) {
             }
             return@McCard
         }
-        if (hasDistance || state.acwr != null) {
+        if (hasDistance || state.load.acwr != null) {
             WeeklyLoadHeader(
-                weeklyLoadKm = state.weeklyLoadKm,
-                acwr = state.acwr,
-                acwrReliable = state.acwrReliable,
+                weeklyLoadKm = state.load.weeklyLoadKm,
+                acwr = state.load.acwr,
+                acwrReliable = state.load.acwrReliable,
             )
         }
-        if (state.days.isNotEmpty()) {
+        if (state.load.days.isNotEmpty()) {
             Spacer(modifier = Modifier.height(16.dp))
-            WeeklyLoadChart(days = state.days)
+            WeeklyLoadChart(days = state.load.days)
         }
         if (hasLoad) {
             Spacer(modifier = Modifier.height(12.dp))
@@ -204,7 +204,7 @@ internal fun WeeklyLoadCard(state: TodayUiState, onTrendsClick: () -> Unit) {
             ) {
                 McStat(
                     label = "Base",
-                    value = state.ctl?.toString() ?: NO_VALUE,
+                    value = state.load.ctl?.toString() ?: NO_VALUE,
                     unitBelowValue = "carga",
                     hint = "média 42\u00A0d",
                     modifier = Modifier.weight(1f),
@@ -221,7 +221,7 @@ internal fun WeeklyLoadCard(state: TodayUiState, onTrendsClick: () -> Unit) {
                 )
                 McStat(
                     label = "Fadiga",
-                    value = state.atl?.toString() ?: NO_VALUE,
+                    value = state.load.atl?.toString() ?: NO_VALUE,
                     unitBelowValue = "carga",
                     hint = "média 7\u00A0d",
                     modifier = Modifier.weight(1f),
@@ -238,12 +238,12 @@ internal fun WeeklyLoadCard(state: TodayUiState, onTrendsClick: () -> Unit) {
                 )
                 McStat(
                     label = "Balanço",
-                    value = state.tsb?.toString() ?: NO_VALUE,
+                    value = state.load.tsb?.toString() ?: NO_VALUE,
                     unitBelowValue = "carga",
                     hint = "base − fadiga",
                     modifier = Modifier.weight(1f),
                     // UX-HOJE-13: warning só para atenção (balanço negativo = descanso, não força).
-                    valueColor = loadBalanceColor(state.tsb, normal = colors.textPrimary, alert = colors.warning),
+                    valueColor = loadBalanceColor(state.load.tsb, normal = colors.textPrimary, alert = colors.warning),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     labelMaxLines = 2,
                     hintMaxLines = 2,

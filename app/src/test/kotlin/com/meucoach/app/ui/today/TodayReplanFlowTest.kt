@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -63,8 +64,10 @@ class TodayReplanFlowTest {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
-                    onDemoAction = {},
-                    state = demoTodayUiState(today).copy(plan = planWithFuture()),
+                    onMissingProfile = {},
+                    state = demoTodayUiState(today).copy(
+                        plan = demoTodayUiState(today).plan.copy(plan = planWithFuture()),
+                    ),
                     availabilityMinutes = availability,
                     replan = replan,
                     onMoveSession = { from, to, target ->
@@ -132,8 +135,10 @@ class TodayReplanFlowTest {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
-                    onDemoAction = {},
-                    state = demoTodayUiState(today).copy(plan = planWithFuture()),
+                    onMissingProfile = {},
+                    state = demoTodayUiState(today).copy(
+                        plan = demoTodayUiState(today).plan.copy(plan = planWithFuture()),
+                    ),
                     availabilityMinutes = availability,
                     replan = replan,
                     onMoveSession = { from, to, target ->
@@ -180,8 +185,10 @@ class TodayReplanFlowTest {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
-                    onDemoAction = {},
-                    state = demoTodayUiState(today).copy(plan = planWithFuture()),
+                    onMissingProfile = {},
+                    state = demoTodayUiState(today).copy(
+                        plan = demoTodayUiState(today).plan.copy(plan = planWithFuture()),
+                    ),
                     availabilityMinutes = availability,
                     replan = replan,
                     onMoveSession = { _, _, _ -> replan = replan.copy(isLoading = true) },
@@ -221,8 +228,10 @@ class TodayReplanFlowTest {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
-                    onDemoAction = {},
-                    state = demoTodayUiState(today).copy(plan = planWithFuture()),
+                    onMissingProfile = {},
+                    state = demoTodayUiState(today).copy(
+                        plan = demoTodayUiState(today).plan.copy(plan = planWithFuture()),
+                    ),
                     availabilityMinutes = availability,
                     replan = replan,
                     onMoveSession = { _, _, _ -> },
@@ -269,8 +278,10 @@ class TodayReplanFlowTest {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
-                    onDemoAction = {},
-                    state = demoTodayUiState(today).copy(plan = planWithFuture()),
+                    onMissingProfile = {},
+                    state = demoTodayUiState(today).copy(
+                        plan = demoTodayUiState(today).plan.copy(plan = planWithFuture()),
+                    ),
                     availabilityMinutes = availability,
                     replan = replan,
                     onDayPreferences = {
@@ -315,8 +326,10 @@ class TodayReplanFlowTest {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
-                    onDemoAction = {},
-                    state = demoTodayUiState(today).copy(plan = planWithFuture()),
+                    onMissingProfile = {},
+                    state = demoTodayUiState(today).copy(
+                        plan = demoTodayUiState(today).plan.copy(plan = planWithFuture()),
+                    ),
                     availabilityMinutes = availability,
                     replan = replan,
                     onReplanRequest = {
@@ -330,6 +343,8 @@ class TodayReplanFlowTest {
             }
         }
 
+        compose.onNodeWithTag("today-list").performScrollToNode(hasTestTag("plan-more-actions"))
+        compose.onNodeWithTag("plan-more-actions").performClick()
         compose.onNodeWithTag("today-list").performScrollToNode(hasText("Replanejar semana"))
         compose.onNodeWithTag("plan-replan").performClick()
         assertThat(requested).isTrue()
@@ -368,8 +383,10 @@ class TodayReplanFlowTest {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
-                    onDemoAction = {},
-                    state = demoTodayUiState(today).copy(plan = planWithFuture()),
+                    onMissingProfile = {},
+                    state = demoTodayUiState(today).copy(
+                        plan = demoTodayUiState(today).plan.copy(plan = planWithFuture()),
+                    ),
                     availabilityMinutes = availability,
                     replan = replan,
                     onReplanRequest = { replan = replan.copy(isLoading = true) },
@@ -378,6 +395,8 @@ class TodayReplanFlowTest {
             }
         }
 
+        compose.onNodeWithTag("today-list").performScrollToNode(hasTestTag("plan-more-actions"))
+        compose.onNodeWithTag("plan-more-actions").performClick()
         compose.onNodeWithTag("today-list").performScrollToNode(hasText("Replanejar semana"))
         compose.onNodeWithTag("plan-replan").performClick()
         compose.runOnIdle {
@@ -403,8 +422,10 @@ class TodayReplanFlowTest {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
-                    onDemoAction = {},
-                    state = demoTodayUiState(today).copy(plan = planWithFuture()),
+                    onMissingProfile = {},
+                    state = demoTodayUiState(today).copy(
+                        plan = demoTodayUiState(today).plan.copy(plan = planWithFuture()),
+                    ),
                     availabilityMinutes = availability,
                     replan = replan,
                     onMoveSession = { _, _, _ -> replan = replan.copy(isLoading = true) },

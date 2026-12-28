@@ -47,7 +47,7 @@ class TodayWorkoutHeaderTest {
             ) {
                 McTheme(darkTheme = true) {
                     TodayScreen(
-                        onDemoAction = {},
+                        onMissingProfile = {},
                         state = demoTodayUiState(today),
                     )
                 }
@@ -85,8 +85,10 @@ class TodayWorkoutHeaderTest {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
-                    onDemoAction = {},
-                    state = demoTodayUiState(today).copy(prescription = adjustedPrescription(today)),
+                    onMissingProfile = {},
+                    state = demoTodayUiState(today).copy(
+                        workout = demoTodayUiState(today).workout.copy(prescription = adjustedPrescription(today)),
+                    ),
                 )
             }
         }

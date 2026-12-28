@@ -19,6 +19,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Clock
 import java.time.Instant
+import java.time.LocalDate
 
 /** What happened when trying to conclude a planned session. */
 sealed interface CompletionOutcome {
@@ -37,6 +38,14 @@ sealed interface UndoActivityLinkOutcome {
 
     data class Rejected(val reason: String) : UndoActivityLinkOutcome
 }
+
+/** Date encoded in an orphan NO_PLAN execution id (`noplan-<date>`), or null for regular ids. */
+internal fun noPlanDateOf(plannedSessionId: String): LocalDate? {
+    if (!plannedSessionId.startsWith(NO_PLAN_PREFIX)) return null
+    return runCatching { LocalDate.parse(plannedSessionId.removePrefix(NO_PLAN_PREFIX)) }.getOrNull()
+}
+
+private const val NO_PLAN_PREFIX = "noplan-"
 
 /**
  * Owns the session execution and the activity link (ADR 0024).
@@ -59,9 +68,20 @@ class SessionExecutionRepository(
         executions.observeLinkedActivityIds(),
     ) { fromSessions, fromExecutions -> (fromSessions + fromExecutions).toSet() }
 
+    /** Linked ids whose session date is on or after [from]; old links are never suggested again. */
+    fun observeLinkedActivityIdsSince(from: LocalDate): Flow<Set<String>> = combine(
+        sessions.observeLinkedActivityIdsSince(from.toString()),
+        executions.observeLinkedActivityIdsSince(from.toString()),
+    ) { fromSessions, fromExecutions -> (fromSessions + fromExecutions).toSet() }
+
     /** All executions, oldest first. Used to feed subjective load (ADR 0039). */
     fun observeAll(): Flow<List<SessionExecution>> = executions
         .observeAll()
+        .map { rows -> rows.map { it.toModel() } }
+
+    /** Executions whose planned session date is on or after [from], oldest first. */
+    fun observeSince(from: LocalDate): Flow<List<SessionExecution>> = executions
+        .observeSince(from.toString())
         .map { rows -> rows.map { it.toModel() } }
 
     suspend fun getExecution(id: String): SessionExecution? = executions.findById(id)?.toModel()
@@ -159,12 +179,18 @@ class SessionExecutionRepository(
         lowImpact: Boolean = false,
     ): CompletionOutcome = runCatching {
         database.withTransaction {
-            val session = sessions.getSession(plannedSessionId)
-                ?: return@withTransaction CompletionOutcome.Rejected("Sessão planejada não encontrada.")
-            if (session.status != SessionStatus.PLANNED) {
-                return@withTransaction CompletionOutcome.AlreadyCompleted(
-                    "Este treino já foi concluído ou encerrado.",
-                )
+            // Orphan manual completion of a NO_PLAN suggestion: no planned_sessions
+            // row exists by design, so there is nothing to mark done; the
+            // findBySession uniqueness check below still guards duplicates.
+            val orphanDate = noPlanDateOf(plannedSessionId)
+            if (orphanDate == null) {
+                val session = sessions.getSession(plannedSessionId)
+                    ?: return@withTransaction CompletionOutcome.Rejected("Sessão planejada não encontrada.")
+                if (session.status != SessionStatus.PLANNED) {
+                    return@withTransaction CompletionOutcome.AlreadyCompleted(
+                        "Este treino já foi concluído ou encerrado.",
+                    )
+                }
             }
             if (executions.findBySession(plannedSessionId) != null) {
                 return@withTransaction CompletionOutcome.AlreadyCompleted(
@@ -186,9 +212,80 @@ class SessionExecutionRepository(
                 lowImpact = lowImpact,
             )
             executions.insert(execution.toEntity())
+            if (orphanDate == null) {
+                val updated = sessions.markDone(
+                    id = plannedSessionId,
+                    evidence = CompletionEvidence.MANUAL.name,
+                    executionId = execution.id,
+                    activityId = null,
+                    completedAt = clock.millis(),
+                )
+                if (updated != 1) throw SessionChangedException()
+            }
+            CompletionOutcome.Recorded(execution)
+        }
+    }.getOrElse { error ->
+        when (error) {
+            is SQLiteConstraintException -> CompletionOutcome.AlreadyCompleted(
+                "Este treino já tem uma execução registrada.",
+            )
+
+            is SessionChangedException -> CompletionOutcome.AlreadyCompleted(
+                "Este treino já foi concluído ou encerrado.",
+            )
+
+            else -> throw error
+        }
+    }
+
+    /**
+     * Records a guided execution (ADR 0100 §2.5) in one transaction, 1:1 with
+     * a planned session, mirroring the activity path. There is no orphan
+     * path: a guided run always belongs to a planned session, so an id
+     * without a planned_sessions row (including `noplan-*`) is rejected.
+     * Distance stays null — the player does not measure it.
+     */
+    suspend fun recordGuidedExecution(
+        plannedSessionId: String,
+        startedAt: Instant,
+        endedAt: Instant,
+        pauses: List<ExecutionPause>,
+        durationSec: Int,
+        rpe: Int,
+        /** Where the guided session happened (ADR 0085); UNKNOWN when unstated. */
+        modality: ActivityModality = ActivityModality.UNKNOWN,
+    ): CompletionOutcome = runCatching {
+        database.withTransaction {
+            val session = sessions.getSession(plannedSessionId)
+                ?: return@withTransaction CompletionOutcome.Rejected("Sessão planejada não encontrada.")
+            if (session.status != SessionStatus.PLANNED) {
+                return@withTransaction CompletionOutcome.AlreadyCompleted(
+                    "Este treino já foi concluído ou encerrado.",
+                )
+            }
+            if (executions.findBySession(plannedSessionId) != null) {
+                return@withTransaction CompletionOutcome.AlreadyCompleted(
+                    "Este treino já tem uma execução registrada.",
+                )
+            }
+            val execution = SessionExecution(
+                id = idGenerator(),
+                plannedSessionId = plannedSessionId,
+                activityId = null,
+                startedAt = startedAt,
+                endedAt = endedAt,
+                pauses = pauses,
+                durationSec = durationSec,
+                distanceM = null,
+                rpe = rpe,
+                source = ExecutionSource.GUIDED,
+                createdAt = clock.instant(),
+                modality = modality,
+            )
+            executions.insert(execution.toEntity())
             val updated = sessions.markDone(
                 id = plannedSessionId,
-                evidence = CompletionEvidence.MANUAL.name,
+                evidence = CompletionEvidence.GUIDED.name,
                 executionId = execution.id,
                 activityId = null,
                 completedAt = clock.millis(),
@@ -211,12 +308,48 @@ class SessionExecutionRepository(
     }
 
     /**
+     * Corrects duration/RPE of an orphan NO_PLAN manual execution in place.
+     *
+     * The orphan (`noplan-<date>`) has no planned_sessions row, so there is
+     * nothing to mark done or replace: only the execution row changes. Any
+     * other execution (planned session, linked activity, unknown id) is
+     * rejected — planned manual records keep their own correction path.
+     */
+    suspend fun correctManualExecution(executionId: String, durationSec: Int, rpe: Int): CompletionOutcome =
+        runCatching {
+            database.withTransaction {
+                val execution = executions.findById(executionId)?.toModel()
+                    ?: return@withTransaction CompletionOutcome.Rejected(
+                        "Execução do registro manual não encontrada.",
+                    )
+                if (execution.source != ExecutionSource.MANUAL ||
+                    execution.plannedSessionId?.let(::noPlanDateOf) == null
+                ) {
+                    return@withTransaction CompletionOutcome.Rejected(
+                        "Este treino não tem um registro manual para corrigir.",
+                    )
+                }
+                val updated = execution.copy(durationSec = durationSec, rpe = rpe)
+                if (executions.update(updated.toEntity()) != 1) throw SessionChangedException()
+                CompletionOutcome.Recorded(updated)
+            }
+        }.getOrElse { error ->
+            when (error) {
+                is SessionChangedException -> CompletionOutcome.Rejected(
+                    "Não foi possível corrigir o registro. Tente novamente.",
+                )
+
+                else -> throw error
+            }
+        }
+
+    /**
      * Replaces an explicit MANUAL completion with the real imported run.
      *
      * This is a correction, not a new completion: the manual duration is
      * discarded, the manual RPE is preserved (ADR 0107), the execution row is
-     * upgraded in place and the session keeps its completion date. The 1:1 indexes still guarantee
-     * that an activity never points to two sessions.
+     * upgraded in place and the session keeps its completion date. The 1:1
+     * indexes still guarantee that an activity never points to two sessions.
      */
     suspend fun replaceManualWithActivity(
         plannedSessionId: String,

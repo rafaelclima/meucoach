@@ -120,7 +120,7 @@ private fun WeatherHourRow(hour: WeatherHourUi) {
             Text(
                 text = "treino",
                 style = McTextStyles.caption,
-                color = colors.accent,
+                color = colors.accentText,
                 modifier = Modifier.padding(start = 8.dp),
             )
         }

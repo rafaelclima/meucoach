@@ -30,7 +30,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -61,6 +63,9 @@ import com.meucoach.app.ui.checkin.CheckInScreen
 import com.meucoach.app.ui.coach.CoachRoute
 import com.meucoach.app.ui.data.DataManagementScreen
 import com.meucoach.app.ui.data.coach.CoachOfflineScreen
+import com.meucoach.app.ui.guided.GuidedRoute
+import com.meucoach.app.ui.guided.guidedStartArgsFromJson
+import com.meucoach.app.ui.guided.guidedStartArgsToJson
 import com.meucoach.app.ui.importer.ImportedRunPromptHost
 import com.meucoach.app.ui.metrics.HealthScreen
 import com.meucoach.app.ui.onboarding.OnboardingScreen
@@ -116,6 +121,10 @@ private const val GUIDE_ROUTE = "profile/guide"
 private const val CHECK_IN_ROUTE = "check-in"
 private const val TUTORIAL_ROUTE = "tutorial"
 private const val PERIOD_COMPARISON_ROUTE = "trends/compare"
+private const val GUIDED_ROUTE = "guided"
+
+/** Draft pre-filled (never sent) when Hoje bridges to the Coach Livre (A6). */
+private const val TODAY_COACH_DRAFT = "Por que meu treino de hoje foi prescrito assim?"
 
 private fun activityDetailRoute(activityId: String): String = "activity/${Uri.encode(activityId)}"
 
@@ -179,6 +188,12 @@ private fun MainContent() {
     val tourAnchors = remember { TourSpotlightAnchors() }
     val healthSyncViewModel: HealthSyncViewModel = hiltViewModel()
     val navController = rememberNavController()
+    // One-shot draft for the Coach Livre composer, set only by the Hoje bridge
+    // link (A6); cleared as soon as the composer consumes it. Never sent here.
+    var coachDraft by rememberSaveable { mutableStateOf<String?>(null) }
+    // One-shot guided start args (ADR 0100), same saveable-String pattern as
+    // the Coach draft above: the step list does not fit plain route arguments.
+    var guidedArgsJson by rememberSaveable { mutableStateOf<String?>(null) }
     LifecycleResumeEffect(Unit) {
         healthSyncViewModel.syncOnResume()
         onPauseOrDispose { }
@@ -197,6 +212,7 @@ private fun MainContent() {
         currentRoute != CHECK_IN_ROUTE &&
         currentRoute != TUTORIAL_ROUTE &&
         currentRoute != PERIOD_COMPARISON_ROUTE &&
+        currentRoute != GUIDED_ROUTE &&
         currentRoute != AppDestination.Profile.route &&
         !imeVisible
     val showGear = showBottomBar &&
@@ -248,7 +264,7 @@ private fun MainContent() {
                     ) {
                         composable(AppDestination.Today.route) {
                             TodayRoute(
-                                onDemoAction = showDemoMessage,
+                                onMissingProfile = showDemoMessage,
                                 onCheckInClick = { navController.navigate(CHECK_IN_ROUTE) },
                                 onTrendsClick = {
                                     navController.navigateToTab(AppDestination.Trends.route)
@@ -265,6 +281,14 @@ private fun MainContent() {
                                 onHealthClick = {
                                     navController.navigateToTab(AppDestination.Health.route)
                                 },
+                                onOpenCoach = {
+                                    coachDraft = TODAY_COACH_DRAFT
+                                    navController.navigateToTab(AppDestination.Coach.route)
+                                },
+                                onStartGuided = { args ->
+                                    guidedArgsJson = guidedStartArgsToJson(args)
+                                    navController.navigate(GUIDED_ROUTE) { launchSingleTop = true }
+                                },
                                 onOpenProfileDayPreferences = {
                                     navController.navigate(PROFILE_EDIT_DAYS_ROUTE)
                                 },
@@ -275,6 +299,17 @@ private fun MainContent() {
                             CheckInScreen(
                                 onBack = { navController.popBackStack() },
                                 onSaved = { navController.popBackStack() },
+                            )
+                        }
+                        composable(GUIDED_ROUTE) {
+                            GuidedRoute(
+                                args = guidedArgsJson?.let(::guidedStartArgsFromJson),
+                                onFinished = {
+                                    navController.popBackStack(
+                                        AppDestination.Today.route,
+                                        inclusive = false,
+                                    )
+                                },
                             )
                         }
                         composable(AppDestination.Activities.route) {
@@ -305,6 +340,8 @@ private fun MainContent() {
                         }
                         composable(AppDestination.Coach.route) {
                             CoachRoute(
+                                initialDraft = coachDraft,
+                                onInitialDraftConsumed = { coachDraft = null },
                                 onTodayClick = { navController.navigateToTab(AppDestination.Today.route) },
                                 onTrendsClick = { navController.navigateToTab(AppDestination.Trends.route) },
                                 onActivityClick = { activityId ->
