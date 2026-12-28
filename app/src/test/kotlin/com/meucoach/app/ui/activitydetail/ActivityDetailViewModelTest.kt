@@ -1528,6 +1528,28 @@ class ActivityDetailViewModelTest {
     }
 
     @Test
+    fun `changing the duration reuses the story invariants`() {
+        runBlocking {
+            repository.saveImportedActivity(gpsActivity(), "sha")
+            val viewModel = viewModel("activity-1")
+            val before = viewModel.uiState.first { !it.isLoading && it.storyStudio.plan != null }
+                .storyStudio.plan!!
+
+            viewModel.selectStoryDuration(StoryDuration.SEC_45)
+            val after = withTimeout(5_000) {
+                viewModel.uiState.first { it.storyStudio.plan?.durationSec == 45f }.storyStudio.plan!!
+            }
+
+            assertThat(after.durationSec).isEqualTo(45f)
+            assertThat(after.segments).isNotEqualTo(before.segments)
+            assertThat(after.route).isSameAs(before.route)
+            assertThat(after.allSplits).isSameAs(before.allSplits)
+            assertThat(after.verdict).isSameAs(before.verdict)
+            assertThat(after.zoneRuns).isSameAs(before.zoneRuns)
+        }
+    }
+
+    @Test
     fun `ignores the satellite style outside the mvp`() {
         runBlocking {
             repository.saveImportedActivity(gpsActivity(), "sha")

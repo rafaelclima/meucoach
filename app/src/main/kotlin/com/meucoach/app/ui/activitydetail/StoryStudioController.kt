@@ -22,6 +22,7 @@ import com.meucoach.app.story.StoryPalette
 import com.meucoach.app.story.StoryRecipeStore
 import com.meucoach.app.story.StorySessionResolver
 import com.meucoach.core.data.repository.StoredActivity
+import com.meucoach.core.domain.prescription.PlannedSession
 import com.meucoach.core.domain.story.ArtBackgroundMode
 import com.meucoach.core.domain.story.ArtBlock
 import com.meucoach.core.domain.story.ArtColor
@@ -42,6 +43,7 @@ import com.meucoach.core.domain.story.StoryMetricValues
 import com.meucoach.core.domain.story.StoryMetricValuesResolver
 import com.meucoach.core.domain.story.StoryPlan
 import com.meucoach.core.domain.story.StoryPlanCalculator
+import com.meucoach.core.domain.story.StoryPlanInvariants
 import com.meucoach.core.domain.story.StoryPreset
 import com.meucoach.core.domain.story.StoryRecipe
 import com.meucoach.core.domain.story.StoryRouteStroke
@@ -115,6 +117,18 @@ internal class StoryStudioController @Inject constructor(
     /** Guards the studio plan/availability against out-of-order duration changes. */
     private var studioRevision = 0
     private var recomputeJob: Job? = null
+
+    private class CachedInvariants(
+        val stored: StoredActivity,
+        val lthr: Int?,
+        val current: PlannedSession?,
+        val next: PlannedSession?,
+        val invariants: StoryPlanInvariants?,
+    )
+
+    /** PER-09: route/splits/zones/verdict reused across duration/camera edits. */
+    @Volatile
+    private var cachedInvariants: CachedInvariants? = null
 
     /** Keeps the decoded avatar only when the profile path actually changed. */
     private var avatarLoaded = false
@@ -296,15 +310,37 @@ internal class StoryStudioController @Inject constructor(
 
     internal suspend fun calculateStoryPlan(stored: StoredActivity, recipe: StoryRecipe, lthr: Int?): StoryPlan? {
         val planned = exportDeps.sessions.resolve(attached.activityId, stored.localDate)
+        val targetSec = recipe.targetDurationSec(stored.imported.distanceM?.let { it / 1_000.0 })
+        if (targetSec <= 0) return null
         return withContext(Dispatchers.Default) {
-            StoryPlanCalculator.calculate(
-                activity = stored.imported,
-                targetDurationSec = recipe.targetDurationSec(stored.imported.distanceM?.let { it / 1_000.0 }),
-                lthrBpm = lthr,
-                session = planned.current,
-                nextSession = planned.next,
-            )?.copy(localDate = stored.localDate)
+            val invariants = invariantsFor(stored, lthr, planned.current, planned.next)
+            invariants?.let { StoryPlanCalculator.calculate(it, targetSec) }?.copy(localDate = stored.localDate)
         }
+    }
+
+    private fun invariantsFor(
+        stored: StoredActivity,
+        lthr: Int?,
+        current: PlannedSession?,
+        next: PlannedSession?,
+    ): StoryPlanInvariants? {
+        val cached = cachedInvariants
+        if (cached != null &&
+            cached.stored === stored &&
+            cached.lthr == lthr &&
+            cached.current == current &&
+            cached.next == next
+        ) {
+            return cached.invariants
+        }
+        val invariants = StoryPlanCalculator.invariants(
+            activity = stored.imported,
+            lthrBpm = lthr,
+            session = current,
+            nextSession = next,
+        )
+        cachedInvariants = CachedInvariants(stored, lthr, current, next, invariants)
+        return invariants
     }
 
     /**

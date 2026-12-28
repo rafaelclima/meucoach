@@ -265,6 +265,96 @@ class StoryPlanCalculatorTest {
     }
 
     @Test
+    fun `reuses route splits zones and verdict when only the timeline target changes`() {
+        val activity = activity(
+            samples = listOf(
+                sample(offsetSec = 0, latitude = -5.790, longitude = -35.210, hr = 150),
+                sample(offsetSec = 360, latitude = -5.781, longitude = -35.210, hr = 150),
+                sample(offsetSec = 720, latitude = -5.772, longitude = -35.210, hr = 150),
+            ),
+            durationSec = 720,
+            distanceM = 2_000.0,
+            calories = 140,
+        )
+        val invariants = checkNotNull(
+            StoryPlanCalculator.invariants(
+                activity = activity,
+                lthrBpm = 180,
+                session = easySession(),
+            ),
+        )
+
+        val thirty = checkNotNull(StoryPlanCalculator.calculate(invariants, targetDurationSec = 30))
+        val sixty = checkNotNull(StoryPlanCalculator.calculate(invariants, targetDurationSec = 60))
+
+        assertThat(invariants.route.points).hasSize(3)
+        assertThat(invariants.allSplits).hasSize(2)
+        assertThat(invariants.verdict.tone).isEqualTo(StoryVerdictTone.ON_TARGET)
+        assertThat(invariants.zoneRuns.map { it.zone }).containsOnly(HeartRateZone.Z2)
+        assertThat(thirty.allSplits).isEqualTo(invariants.allSplits)
+        assertThat(sixty.allSplits).isEqualTo(invariants.allSplits)
+        assertThat(sixty.route).isEqualTo(thirty.route)
+        assertThat(sixty.verdict).isEqualTo(thirty.verdict)
+        assertThat(sixty.zoneRuns).isEqualTo(thirty.zoneRuns)
+        assertThat(thirty.durationSec).isEqualTo(30f)
+        assertThat(sixty.durationSec).isEqualTo(60f)
+        assertThat(sixty.segments).isNotEqualTo(thirty.segments)
+    }
+
+    @Test
+    fun `invariants overload matches the direct calculation`() {
+        val activity = activity(
+            samples = listOf(
+                sample(offsetSec = 0, latitude = -5.790, longitude = -35.210, hr = 150),
+                sample(offsetSec = 360, latitude = -5.781, longitude = -35.210, hr = 150),
+                sample(offsetSec = 720, latitude = -5.772, longitude = -35.210, hr = 150),
+            ),
+            durationSec = 720,
+            distanceM = 2_000.0,
+            calories = 140,
+        )
+        val invariants = checkNotNull(
+            StoryPlanCalculator.invariants(activity, lthrBpm = 180, session = easySession()),
+        )
+
+        val fromInvariants = StoryPlanCalculator.calculate(invariants, targetDurationSec = 30)
+        val direct = StoryPlanCalculator.calculate(
+            activity = activity,
+            targetDurationSec = 30,
+            lthrBpm = 180,
+            session = easySession(),
+        )
+
+        assertThat(fromInvariants).isEqualTo(direct)
+    }
+
+    @Test
+    fun `invariants are null without a gps route and calculate rejects non-positive targets`() {
+        val noRoute = activity(
+            samples = listOf(sample(offsetSec = 0, latitude = null, longitude = null, hr = 140)),
+            durationSec = 600,
+            distanceM = 1_500.0,
+            calories = 90,
+        )
+
+        assertThat(StoryPlanCalculator.invariants(noRoute)).isNull()
+        assertThat(
+            StoryPlanCalculator.calculate(
+                activity = activity(
+                    samples = listOf(
+                        sample(offsetSec = 0, latitude = -5.790, longitude = -35.210, hr = 150),
+                        sample(offsetSec = 360, latitude = -5.781, longitude = -35.210, hr = 150),
+                    ),
+                    durationSec = 360,
+                    distanceM = 1_000.0,
+                    calories = 70,
+                ),
+                targetDurationSec = 0,
+            ),
+        ).isNull()
+    }
+
+    @Test
     fun `keeps the route unpainted without calibration`() {
         val activity = activity(
             samples = listOf(

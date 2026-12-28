@@ -13,6 +13,31 @@ import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 /**
+ * Activity-only inputs of a story plan, reused whenever only the timeline
+ * target changes (duration/camera edits, PER-09). Route, splits, zones and
+ * verdict depend on the activity/session/calibration, never on the target
+ * duration; recomputing them per preview tick was the avoidable cost.
+ */
+data class StoryPlanInvariants(
+    val route: RouteData,
+    val allSplits: List<StorySplit>,
+    val cards: List<StorySplit>,
+    val requiredKms: Set<Int>,
+    val geoPoints: List<StoryGeoPoint>,
+    val boundingBox: BoundingBox?,
+    val distanceKm: Double,
+    val durationTotalSec: Int,
+    val calories: Int?,
+    val averagePace: Pace?,
+    val averageHeartRate: Int?,
+    val maxHeartRate: Int?,
+    val elevationGainM: Double?,
+    val averageCadenceSpm: Int?,
+    val zoneRuns: List<StoryZoneRun>,
+    val verdict: StoryVerdict,
+)
+
+/**
  * Builds the 9:16 story plan from a GPS run. The route moves between km cards;
  * each card pauses for its effort-based duration and the video always closes
  * with a [StorySegmentType.FINAL] summary (ADR 0015 §2.6, ADR 0040 §2.5).
@@ -32,6 +57,58 @@ object StoryPlanCalculator {
         nextSession: PlannedSession? = null,
     ): StoryPlan? {
         if (targetDurationSec <= 0) return null
+        val invariants = invariants(activity, lthrBpm, session, nextSession) ?: return null
+        return calculate(invariants, targetDurationSec)
+    }
+
+    /**
+     * Projects activity invariants onto a new target duration. Only the
+     * timeline, card selection fit and split bar are recomputed; samples,
+     * route, km splits, zone runs and verdict are reused (PER-09).
+     */
+    fun calculate(invariants: StoryPlanInvariants, targetDurationSec: Int): StoryPlan? {
+        if (targetDurationSec <= 0) return null
+        val timeline = StoryTimelinePlanner.plan(
+            splits = invariants.cards,
+            targetDurationSec = targetDurationSec,
+            requiredKms = invariants.requiredKms,
+        )
+        return StoryPlan(
+            route = invariants.route,
+            splits = timeline.cards,
+            allSplits = invariants.allSplits,
+            splitBar = StorySplitBarCalculator.calculate(
+                allSplits = invariants.allSplits,
+                cardKms = timeline.cards.map { it.km }.toSet(),
+            ),
+            segments = timeline.segments,
+            durationSec = timeline.durationSec,
+            distanceKm = invariants.distanceKm,
+            durationTotalSec = invariants.durationTotalSec,
+            calories = invariants.calories,
+            averagePace = invariants.averagePace,
+            averageHeartRate = invariants.averageHeartRate,
+            maxHeartRate = invariants.maxHeartRate,
+            elevationGainM = invariants.elevationGainM,
+            averageCadenceSpm = invariants.averageCadenceSpm,
+            boundingBox = invariants.boundingBox,
+            zoneRuns = invariants.zoneRuns,
+            verdict = invariants.verdict,
+            geoPoints = invariants.geoPoints,
+        )
+    }
+
+    /**
+     * Computes the activity-only part of the plan once: sanitized route,
+     * projected points, cumulative distance, km splits, zone runs and verdict.
+     * Null when the run has no usable GPS route (callers keep art fallback).
+     */
+    fun invariants(
+        activity: ImportedActivity,
+        lthrBpm: Int? = null,
+        session: PlannedSession? = null,
+        nextSession: PlannedSession? = null,
+    ): StoryPlanInvariants? {
         val samples = sanitizeSampleCoordinates(activity.samples)
         val route = routeData(samples) ?: return null
         val points = geoPoints(samples)
@@ -51,22 +128,14 @@ object StoryPlanCalculator {
         val stamps = verdict.stamps.associateBy { it.km }
         val allSplits = rawSplits.map { split -> split.copy(verdict = stamps[split.km]?.tone) }
         val cards = StoryCardSelector.select(allSplits)
-        val timeline = StoryTimelinePlanner.plan(
-            splits = cards,
-            targetDurationSec = targetDurationSec,
-            requiredKms = requiredKms(cards),
-        )
         val distanceKm = totalMeters / 1_000.0
-        return StoryPlan(
+        return StoryPlanInvariants(
             route = route,
-            splits = timeline.cards,
             allSplits = allSplits,
-            splitBar = StorySplitBarCalculator.calculate(
-                allSplits = allSplits,
-                cardKms = timeline.cards.map { it.km }.toSet(),
-            ),
-            segments = timeline.segments,
-            durationSec = timeline.durationSec,
+            cards = cards,
+            requiredKms = requiredKms(cards),
+            geoPoints = sampledGeoPoints(points),
+            boundingBox = bounds(points),
             distanceKm = distanceKm,
             durationTotalSec = activity.durationSec,
             calories = activity.calories,
@@ -75,10 +144,8 @@ object StoryPlanCalculator {
             maxHeartRate = activity.maxHeartRate ?: points.mapNotNull { it.heartRate }.maxOrNull(),
             elevationGainM = activity.elevationGainM ?: StoryElevation.gain(points.mapNotNull { it.altitudeM }),
             averageCadenceSpm = activity.averageCadenceSpm ?: averageCadence(points),
-            boundingBox = bounds(points),
             zoneRuns = lthrBpm?.let { zoneRuns(points, cumulative, totalMeters, it) }.orEmpty(),
             verdict = verdict,
-            geoPoints = sampledGeoPoints(points),
         )
     }
 
