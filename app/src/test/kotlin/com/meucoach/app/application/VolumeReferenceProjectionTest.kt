@@ -204,12 +204,85 @@ class VolumeReferenceProjectionTest {
 
     @Test
     fun `a run in a week without a plan stays visible but is not a reference`() {
+        // Legacy edge (no anchor): callers that only consume strongRuns keep
+        // the pre-ADR-0103 projection exactly as it was.
         val activities = listOf(activity(id = "extra", start = "2026-11-03T10:00:00Z", minutes = 28))
 
         val projection = VolumeReferenceProjection.build(emptyList(), activities, zone)
 
         assertThat(projection.strongRuns.single().durationMin).isEqualTo(28)
         assertThat(projection.references).isEmpty()
+    }
+
+    @Test
+    fun `with an anchor a planless week becomes an imported reference`() {
+        // ADR 0103 (fatia 1): weeks with strong runs but no plan are emitted as
+        // planless references grouped by Monday; strongRuns stays unfiltered.
+        val activities = listOf(
+            activity(id = "w2-mon", start = "2026-10-19T10:00:00Z", minutes = 50),
+            activity(id = "w2-wed", start = "2026-10-21T10:00:00Z", minutes = 40),
+            activity(id = "w1-mon", start = "2026-10-26T10:00:00Z", minutes = 28),
+        )
+
+        val projection = VolumeReferenceProjection.build(
+            plans = emptyList(),
+            activities = activities,
+            zoneId = zone,
+            anchorWeekStart = monday,
+        )
+
+        assertThat(projection.strongRuns).hasSize(3)
+        assertThat(projection.references.map { it.weekStart })
+            .containsExactly(LocalDate.of(2026, 10, 19), LocalDate.of(2026, 10, 26))
+        val older = projection.references.first()
+        assertThat(older.hasPlan).isFalse()
+        assertThat(older.plannedMinutes).isNull()
+        assertThat(older.createdOn).isNull()
+        assertThat(older.specialWeek).isFalse()
+        assertThat(older.strongMinutes).isEqualTo(90)
+        assertThat(older.strongSessions).isEqualTo(2)
+        assertThat(projection.references.last().strongMinutes).isEqualTo(28)
+    }
+
+    @Test
+    fun `a stored plan wins over the imported reference of the same week`() {
+        val plan = plan()
+        val activities = listOf(
+            activity(id = "prev", start = "2026-10-26T10:00:00Z", minutes = 30),
+            activity(id = "planned", start = "2026-11-03T10:00:00Z", minutes = 28),
+        )
+
+        val projection = VolumeReferenceProjection.build(
+            plans = listOf(plan),
+            activities = activities,
+            zoneId = zone,
+            anchorWeekStart = monday.plusWeeks(1),
+        )
+
+        assertThat(projection.references.map { it.weekStart })
+            .containsExactly(LocalDate.of(2026, 10, 26), monday)
+        val planned = projection.references.last()
+        assertThat(planned.hasPlan).isTrue()
+        assertThat(planned.plannedMinutes).isEqualTo(40)
+        assertThat(planned.strongMinutes).isEqualTo(28)
+    }
+
+    @Test
+    fun `imported references stop twelve weeks before the anchor`() {
+        val activities = listOf(
+            activity(id = "edge", start = "2026-08-10T10:00:00Z", minutes = 40),
+            activity(id = "old", start = "2026-08-03T10:00:00Z", minutes = 40),
+        )
+
+        val projection = VolumeReferenceProjection.build(
+            plans = emptyList(),
+            activities = activities,
+            zoneId = zone,
+            anchorWeekStart = monday,
+        )
+
+        assertThat(projection.references.map { it.weekStart })
+            .containsExactly(LocalDate.of(2026, 8, 10))
     }
 
     @Test

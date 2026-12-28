@@ -626,6 +626,168 @@ class OnboardingValidatorTest {
         assertThat(validation.isValid).isTrue()
     }
 
+    // ADR 0103 fatia 2 (Via A): branch "já corro regularmente" (step 0).
+
+    @Test
+    fun `already running branch accepts a complete current routine`() {
+        val validation = OnboardingValidator.validateStep(0, regularForm(), today)
+
+        assertThat(validation.isValid).isTrue()
+    }
+
+    @Test
+    fun `already running branch requires days minutes and long run`() {
+        val incomplete = form().copy(alreadyRunning = true)
+
+        assertInvalid(0, incomplete, OnboardingField.CURRENT_DAYS_PER_WEEK)
+        assertInvalid(0, incomplete, OnboardingField.CURRENT_MINUTES_PER_WEEK)
+        assertInvalid(0, incomplete, OnboardingField.CURRENT_LONG_RUN_MINUTES)
+    }
+
+    @Test
+    fun `already running branch rejects implausible routine values`() {
+        assertInvalid(
+            0,
+            regularForm().copy(currentDaysPerWeek = "8"),
+            OnboardingField.CURRENT_DAYS_PER_WEEK,
+        )
+        assertInvalid(
+            0,
+            regularForm().copy(currentMinutesPerWeek = "20"),
+            OnboardingField.CURRENT_MINUTES_PER_WEEK,
+        )
+        assertInvalid(
+            0,
+            regularForm().copy(currentLongRunMinutes = "500"),
+            OnboardingField.CURRENT_LONG_RUN_MINUTES,
+        )
+        assertInvalid(
+            0,
+            regularForm().copy(currentLongRunMinutes = "250"),
+            OnboardingField.CURRENT_LONG_RUN_MINUTES,
+        )
+    }
+
+    @Test
+    fun `last race trio is all or nothing`() {
+        assertInvalid(
+            0,
+            regularForm().copy(lastRaceDate = ""),
+            OnboardingField.LAST_RACE_DATE,
+        )
+        assertInvalid(
+            0,
+            regularForm().copy(lastRaceTimeParts = TargetTimeParts()),
+            OnboardingField.LAST_RACE_TIME,
+        )
+        assertInvalid(
+            0,
+            regularForm().copy(lastRaceDistanceKm = ""),
+            OnboardingField.LAST_RACE_DISTANCE,
+        )
+    }
+
+    @Test
+    fun `last race rejects a future date and out of range values`() {
+        assertInvalid(
+            0,
+            regularForm().copy(lastRaceDate = "31/10/2026"),
+            OnboardingField.LAST_RACE_DATE,
+        )
+        assertInvalid(
+            0,
+            regularForm().copy(lastRaceDistanceKm = "0,5"),
+            OnboardingField.LAST_RACE_DISTANCE,
+        )
+        assertInvalid(
+            0,
+            regularForm().copy(lastRaceTimeParts = TargetTimeParts(minutes = "4", seconds = "00")),
+            OnboardingField.LAST_RACE_TIME,
+        )
+    }
+
+    @Test
+    fun `recent last race calibrates as tier A and wins over the manual pace`() {
+        val form = regularForm().copy(
+            lactateThresholdHeartRate = "180",
+            thresholdPace = "0610",
+        )
+
+        val profile = OnboardingValidator.toProfile(form, id = "athlete-1", today = today)
+
+        val expectedVdot = com.meucoach.core.domain.calibration.CalibrationCalculator.vdot(5_000.0, 1_799)
+        assertThat(expectedVdot).isNotNull()
+        assertThat(profile.vdotSource).isEqualTo(VdotSource.PERFORMANCE)
+        assertThat(profile.vdot).isEqualTo(expectedVdot)
+        assertThat(profile.thresholdPace).isEqualTo(
+            com.meucoach.core.domain.calibration.CalibrationCalculator.thresholdPaceForVdot(expectedVdot!!),
+        )
+        assertThat(profile.thresholdPace).isNotEqualTo(Pace.fromSecondsPerKm(370))
+        assertThat(profile.vdotReferenceDistanceM).isEqualTo(5_000.0)
+        assertThat(profile.vdotReferenceDurationSec).isEqualTo(1_799)
+        assertThat(profile.vdotCalibratedAt).isEqualTo(today)
+        // No average HR was collected: the manual LTHR stays as the fallback pair.
+        assertThat(profile.lactateThresholdHeartRate).isEqualTo(180)
+    }
+
+    @Test
+    fun `stale last race does not calibrate and the manual pace path stays`() {
+        val form = regularForm().copy(
+            thresholdPace = "0610",
+            lastRaceDate = "01/08/2026",
+        )
+
+        val profile = OnboardingValidator.toProfile(form, id = "athlete-1", today = today)
+
+        assertThat(profile.vdotSource).isEqualTo(VdotSource.MANUAL)
+        assertThat(profile.thresholdPace).isEqualTo(Pace.fromSecondsPerKm(370))
+        assertThat(profile.vdotReferenceDistanceM).isNull()
+    }
+
+    @Test
+    fun `last race tier A only applies on the first save`() {
+        val existing = AthleteProfile(
+            id = "athlete-1",
+            name = "Rafael",
+            birthDate = LocalDate.of(1988, 1, 1),
+            sex = Sex.MALE,
+            lactateThresholdHeartRate = 180,
+            thresholdPace = Pace.fromSecondsPerKm(364),
+            vdot = 31.0,
+            vdotSource = VdotSource.PERFORMANCE,
+            vdotCalibratedAt = LocalDate.of(2026, 10, 20),
+            vdotReferenceDistanceM = 5_000.0,
+            vdotReferenceDurationSec = 1_859,
+            timezone = "America/Sao_Paulo",
+            weeklyAvailability = WeeklyAvailability(mapOf(DayOfWeek.MONDAY to 40)),
+        )
+        val form = OnboardingValidator.fromProfile(existing).copy(
+            alreadyRunning = true,
+            currentDaysPerWeek = "4",
+            currentMinutesPerWeek = "240",
+            currentLongRunMinutes = "90",
+            lastRaceDistanceKm = "10",
+            lastRaceDate = "20/10/2026",
+            lastRaceTimeParts = TargetTimeParts(minutes = "49", seconds = "00"),
+        )
+
+        val rebuilt = OnboardingValidator.toProfile(form, id = existing.id, existing = existing, today = today)
+
+        assertThat(rebuilt.vdot).isEqualTo(31.0)
+        assertThat(rebuilt.vdotReferenceDurationSec).isEqualTo(1_859)
+        assertThat(rebuilt.vdotCalibratedAt).isEqualTo(LocalDate.of(2026, 10, 20))
+    }
+
+    private fun regularForm() = form().copy(
+        alreadyRunning = true,
+        currentDaysPerWeek = "4",
+        currentMinutesPerWeek = "240",
+        currentLongRunMinutes = "90",
+        lastRaceDistanceKm = "5",
+        lastRaceDate = "20/10/2026",
+        lastRaceTimeParts = TargetTimeParts(minutes = "29", seconds = "59"),
+    )
+
     private fun assertInvalid(step: Int, form: OnboardingForm, field: OnboardingField) {
         assertThat(OnboardingValidator.validateStep(step, form, today).errors)
             .containsKey(field)

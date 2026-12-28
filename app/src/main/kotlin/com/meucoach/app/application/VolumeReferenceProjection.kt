@@ -11,8 +11,10 @@ import com.meucoach.core.model.ActivitySummary
 import com.meucoach.core.model.ExecutionSource
 import com.meucoach.core.model.SessionExecution
 import com.meucoach.core.model.Sport
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.temporal.TemporalAdjusters
 
 /** Real execution projection: weekly references plus the strong runs behind them. */
 data class VolumeProjection(
@@ -35,6 +37,10 @@ data class VolumeProjection(
  * [VolumeProjection.strongRuns] and is reported in the low-impact list instead.
  * A run shorter than one minute rounds down to zero and is not counted, so
  * volume is never inflated.
+ *
+ * With [anchorWeekStart], planless weeks inside the seeded window are also
+ * emitted as references (ADR 0103); without an anchor the projection keeps
+ * the legacy plans-only shape for callers that only read strong runs.
  */
 object VolumeReferenceProjection {
     fun build(
@@ -42,6 +48,7 @@ object VolumeReferenceProjection {
         activities: List<ActivitySummary>,
         zoneId: ZoneId,
         executions: List<SessionExecution> = emptyList(),
+        anchorWeekStart: LocalDate? = null,
     ): VolumeProjection {
         val orderedPlans = plans.distinctBy { it.weekStart }.sortedBy { it.weekStart }
         val linkedSessions = mutableMapOf<String, String>()
@@ -101,8 +108,30 @@ object VolumeReferenceProjection {
         val sortedLowImpact = lowImpactRuns.sortedWith(
             compareBy({ it.date }, { it.durationMin }, { it.source.name }, { it.plannedSessionId }),
         )
-        val references = orderedPlans.map { plan ->
+        val planReferences = orderedPlans.map { plan ->
             VolumeReferenceBuilder.build(plan.weekStart, plan, sortedStrong, sortedLowImpact)
+        }
+        // ADR 0103: with an anchor week, weeks known only through imported
+        // strong runs also become references (planless: no createdOn, never a
+        // mesocycle/taper/adherence week). Only the volume seed may use them.
+        // The window mirrors the plan history the callers already load, so an
+        // unbounded activity list cannot hydrate ancient weeks forever.
+        // strongRuns stays unfiltered: graduation consumes the full list.
+        val references = if (anchorWeekStart == null) {
+            planReferences
+        } else {
+            val planWeeks = orderedPlans.map { it.weekStart }.toSet()
+            val earliest = anchorWeekStart.minusWeeks(SEEDED_REFERENCE_WEEKS.toLong())
+            val imported = sortedStrong
+                .groupBy { it.date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)) }
+                .entries
+                .filter { (monday, _) ->
+                    monday !in planWeeks && !monday.isBefore(earliest) && monday.isBefore(anchorWeekStart)
+                }
+                .map { (monday, runs) ->
+                    VolumeReferenceBuilder.build(monday, null, runs, sortedLowImpact)
+                }
+            (planReferences + imported).distinctBy { it.weekStart }.sortedBy { it.weekStart }
         }
         return VolumeProjection(
             references = references,
@@ -112,4 +141,5 @@ object VolumeReferenceProjection {
     }
 
     private const val SECONDS_PER_MINUTE = 60
+    private const val SEEDED_REFERENCE_WEEKS = 12L
 }

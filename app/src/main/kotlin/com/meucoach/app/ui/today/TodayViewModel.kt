@@ -321,6 +321,7 @@ class TodayViewModel @Inject constructor(
                         activities = context.activities,
                         zoneId = zone,
                         executions = context.executions,
+                        anchorWeekStart = weekStart,
                     ).references
                     val recentPain = com.meucoach.core.domain.prescription.PainToleranceEvaluator
                         .recentlyTriggered(checkInRepository.getAll(), context.today)
@@ -475,6 +476,7 @@ class TodayViewModel @Inject constructor(
                     activities = context.activities,
                     zoneId = zone,
                     executions = context.executions,
+                    anchorWeekStart = context.today.weekStart(),
                 ).references
             }.orEmpty()
         }

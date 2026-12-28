@@ -48,6 +48,8 @@ data class OnboardingUiState(
     val isSaved: Boolean = false,
     /** Explicit confirmation required before saving a divergent manual threshold. */
     val manualCalibrationConfirmation: ManualCalibrationConfirmation? = null,
+    /** ADR 0103 fatia 2: Tier A preview from the declared last race, when eligible. */
+    val lastRacePreview: String? = null,
 ) {
     val isEditing: Boolean get() = existingProfile != null
 }
@@ -79,10 +81,17 @@ class OnboardingViewModel @Inject constructor(
     }
 
     fun update(transform: (OnboardingForm) -> OnboardingForm) {
+        var form = transform(_uiState.value.form)
+        // ADR 0103 fatia 2: while the user has not picked an experience chip,
+        // the declared routine keeps suggesting the starting level.
+        if (form.alreadyRunning && !form.experienceTouched) {
+            suggestedExperience(form)?.let { form = form.copy(experience = it) }
+        }
         _uiState.value = _uiState.value.copy(
-            form = transform(_uiState.value.form),
+            form = form,
             errors = emptyMap(),
             manualCalibrationConfirmation = null,
+            lastRacePreview = lastRacePreviewText(form, timeProvider.currentDate()),
         )
     }
 
@@ -90,7 +99,7 @@ class OnboardingViewModel @Inject constructor(
         update { form ->
             val minutes = form.availabilityMinutes.toMutableMap()
             val removed = minutes.remove(day) != null
-            if (!removed) minutes[day] = DEFAULT_DAY_MINUTES
+            if (!removed) minutes[day] = seededDayMinutes(form)?.toString() ?: DEFAULT_DAY_MINUTES
             form.copy(
                 availabilityMinutes = minutes,
                 preferredLongRunDay = if (removed) {
@@ -100,6 +109,39 @@ class OnboardingViewModel @Inject constructor(
                 },
                 preferredQualityDays = if (removed) form.preferredQualityDays - day else form.preferredQualityDays,
             )
+        }
+    }
+
+    /**
+     * ADR 0103 fatia 2: picking the preferred long-run day raises that day to
+     * the declared current long run when it is larger — the declared routine
+     * is the floor the plan starts from, never invented beyond it.
+     */
+    fun selectPreferredLongRunDay(day: DayOfWeek?) {
+        update { form ->
+            if (day == null) {
+                form.copy(preferredLongRunDay = null)
+            } else {
+                val current = form.availabilityMinutes[day]?.toIntOrNull()
+                val declaredLong = if (form.alreadyRunning) {
+                    form.currentLongRunMinutes.toIntOrNull()
+                } else {
+                    null
+                }
+                val elevated = if (declaredLong != null && (current == null || declaredLong > current)) {
+                    declaredLong.toString()
+                } else {
+                    form.availabilityMinutes[day]
+                }
+                form.copy(
+                    preferredLongRunDay = day,
+                    availabilityMinutes = if (elevated != null) {
+                        form.availabilityMinutes + (day to elevated)
+                    } else {
+                        form.availabilityMinutes
+                    },
+                )
+            }
         }
     }
 
@@ -316,6 +358,13 @@ class OnboardingViewModel @Inject constructor(
             OnboardingField.BIRTH_DATE,
             OnboardingField.HEIGHT,
             OnboardingField.WEIGHT,
+            OnboardingField.ALREADY_RUNNING,
+            OnboardingField.CURRENT_DAYS_PER_WEEK,
+            OnboardingField.CURRENT_MINUTES_PER_WEEK,
+            OnboardingField.CURRENT_LONG_RUN_MINUTES,
+            OnboardingField.LAST_RACE_DISTANCE,
+            OnboardingField.LAST_RACE_TIME,
+            OnboardingField.LAST_RACE_DATE,
         )
         private val GOAL_FIELDS = setOf(
             OnboardingField.TARGET_DATE,

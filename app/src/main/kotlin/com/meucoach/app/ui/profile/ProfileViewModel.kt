@@ -253,6 +253,7 @@ class ProfileViewModel @Inject constructor(
                 activities = summaries,
                 zoneId = zone,
                 executions = race.executions,
+                anchorWeekStart = currentWeekStart,
             ).references
         }
         val cycleResult = profile?.let { athlete ->

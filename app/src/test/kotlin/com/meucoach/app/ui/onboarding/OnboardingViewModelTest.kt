@@ -248,6 +248,99 @@ class OnboardingViewModelTest {
         assertThat(viewModel.uiState.value.form.availabilityMinutes).isEmpty()
     }
 
+    // ADR 0103 fatia 2: the declared routine seeds step 1 and the start level.
+
+    @Test
+    fun `toggle day prefills the seeded minutes per day from the declared routine`(): Unit = runBlocking {
+        val viewModel = viewModel()
+        viewModel.uiState.first { !it.isLoading }
+        viewModel.update {
+            it.copy(
+                alreadyRunning = true,
+                currentDaysPerWeek = "4",
+                currentMinutesPerWeek = "241",
+                currentLongRunMinutes = "90",
+            )
+        }
+
+        viewModel.toggleDay(java.time.DayOfWeek.MONDAY)
+
+        assertThat(viewModel.uiState.value.form.availabilityMinutes)
+            .containsEntry(java.time.DayOfWeek.MONDAY, "61")
+    }
+
+    @Test
+    fun `selecting the preferred long run day raises it to the declared long run`(): Unit = runBlocking {
+        val viewModel = viewModel()
+        viewModel.uiState.first { !it.isLoading }
+        viewModel.update {
+            it.copy(
+                alreadyRunning = true,
+                currentDaysPerWeek = "4",
+                currentMinutesPerWeek = "240",
+                currentLongRunMinutes = "90",
+            )
+        }
+        viewModel.toggleDay(java.time.DayOfWeek.WEDNESDAY)
+        assertThat(viewModel.uiState.value.form.availabilityMinutes)
+            .containsEntry(java.time.DayOfWeek.WEDNESDAY, "60")
+
+        viewModel.selectPreferredLongRunDay(java.time.DayOfWeek.WEDNESDAY)
+
+        val form = viewModel.uiState.value.form
+        assertThat(form.preferredLongRunDay).isEqualTo(java.time.DayOfWeek.WEDNESDAY)
+        assertThat(form.availabilityMinutes).containsEntry(java.time.DayOfWeek.WEDNESDAY, "90")
+    }
+
+    @Test
+    fun `the declared routine suggests the starting experience until the user picks one`(): Unit = runBlocking {
+        val viewModel = viewModel()
+        viewModel.uiState.first { !it.isLoading }
+
+        viewModel.update {
+            it.copy(
+                alreadyRunning = true,
+                currentDaysPerWeek = "5",
+                currentMinutesPerWeek = "300",
+                currentLongRunMinutes = "100",
+            )
+        }
+        assertThat(viewModel.uiState.value.form.experience).isEqualTo(Experience.ADVANCED)
+
+        viewModel.update {
+            it.copy(experience = Experience.BEGINNER, experienceTouched = true)
+        }
+        viewModel.update { it.copy(currentMinutesPerWeek = "320") }
+
+        assertThat(viewModel.uiState.value.form.experience).isEqualTo(Experience.BEGINNER)
+        assertThat(viewModel.uiState.value.form.currentMinutesPerWeek).isEqualTo("320")
+    }
+
+    @Test
+    fun `a recent last race previews the tier A threshold pace`(): Unit = runBlocking {
+        val viewModel = viewModel(FakeTimeProvider(Instant.parse("2026-10-30T12:00:00Z"), ZoneOffset.UTC))
+        viewModel.uiState.first { !it.isLoading }
+
+        viewModel.update {
+            it.copy(
+                alreadyRunning = true,
+                currentDaysPerWeek = "4",
+                currentMinutesPerWeek = "240",
+                currentLongRunMinutes = "90",
+                lastRaceDistanceKm = "5",
+                lastRaceDate = "20/10/2026",
+                lastRaceTimeParts = TargetTimeParts(minutes = "29", seconds = "59"),
+            )
+        }
+
+        assertThat(viewModel.uiState.value.lastRacePreview)
+            .contains("ritmo de limiar", "/km")
+
+        viewModel.update { it.copy(lastRaceDate = "01/08/2026") }
+
+        assertThat(viewModel.uiState.value.lastRacePreview).isNull()
+    }
+
     @Test
     fun `saving an edited profile evaluates T4 and publishes the suggestion`(): Unit = runBlocking {
         val timeProvider = FakeTimeProvider(

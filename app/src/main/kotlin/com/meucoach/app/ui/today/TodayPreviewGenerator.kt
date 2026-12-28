@@ -72,6 +72,7 @@ internal class TodayPreviewGenerator(private val generator: WeeklyPlanGenerator 
             activities = input.activities,
             zoneId = input.zoneId,
             executions = input.executions,
+            anchorWeekStart = input.weekStart,
         ).references
         val recovery = RecoveryWindow.covering(
             races = input.events.mapNotNull(CompletedRace::from),
