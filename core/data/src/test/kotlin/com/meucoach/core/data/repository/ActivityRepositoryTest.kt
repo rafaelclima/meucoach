@@ -408,6 +408,53 @@ class ActivityRepositoryTest {
         }
     }
 
+    // ADR 0105: file-less Health Connect imports key on (source, sourceId).
+
+    @Test
+    fun `health connect resync is idempotent without stacking alternates`() {
+        runBlocking {
+            val imported = importedActivity(source = ActivitySource.HEALTH_CONNECT, sampleCount = 0)
+            val saved = repository.saveImportedActivity(imported) as SaveActivityResult.Saved
+
+            assertThat(repository.saveImportedActivity(imported))
+                .isEqualTo(SaveActivityResult.Duplicate(saved.id))
+            assertThat(repository.listActivitySummaries()).hasSize(1)
+            assertThat(repository.openActivity(saved.id)?.alternates).isEmpty()
+        }
+    }
+
+    @Test
+    fun `health connect resync conflicts with the trash instead of resurrecting`() {
+        runBlocking {
+            val imported = importedActivity(source = ActivitySource.HEALTH_CONNECT, sampleCount = 0)
+            val saved = repository.saveImportedActivity(imported) as SaveActivityResult.Saved
+            assertThat(repository.deleteActivity(saved.id)).isTrue()
+
+            assertThat(repository.saveImportedActivity(imported))
+                .isEqualTo(SaveActivityResult.ConflictingTrash(saved.id))
+            assertThat(repository.listActivitySummaries()).isEmpty()
+            assertThat(repository.observeTrash().first().single().id).isEqualTo(saved.id)
+        }
+    }
+
+    @Test
+    fun `fit replaces health connect and a resync does not stack its alternate`() {
+        runBlocking {
+            val health = importedActivity(source = ActivitySource.HEALTH_CONNECT, sampleCount = 0)
+            val saved = repository.saveImportedActivity(health) as SaveActivityResult.Saved
+            val fit = importedActivity(source = ActivitySource.FIT)
+
+            assertThat(repository.saveImportedActivity(fit, "fit-sha"))
+                .isEqualTo(SaveActivityResult.Replaced(saved.id, ActivitySource.HEALTH_CONNECT))
+            assertThat(repository.openActivity(saved.id)?.alternates).hasSize(1)
+
+            assertThat(repository.saveImportedActivity(health))
+                .isEqualTo(SaveActivityResult.Duplicate(saved.id))
+            assertThat(repository.openActivity(saved.id)?.alternates).hasSize(1)
+            assertThat(repository.listActivitySummaries()).hasSize(1)
+        }
+    }
+
     @Test
     fun `permanent delete removes a trashed activity and its children`() {
         runBlocking {
