@@ -1,6 +1,8 @@
 package com.meucoach.app.ui.metrics
 
 import android.content.Context
+import androidx.health.connect.client.records.ExerciseSessionRecord
+import androidx.health.connect.client.records.metadata.Metadata
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.meucoach.app.firstrun.FirstActionType
@@ -10,11 +12,15 @@ import com.meucoach.app.firstrun.FirstRunTipStore
 import com.meucoach.app.health.HealthSyncCoordinator
 import com.meucoach.app.time.FakeTimeProvider
 import com.meucoach.core.data.db.MeuCoachDatabase
+import com.meucoach.core.data.health.HealthConnectExerciseSyncService
 import com.meucoach.core.data.health.HealthConnectReadResult
 import com.meucoach.core.data.health.HealthConnectStatus
 import com.meucoach.core.data.health.HealthDailySource
+import com.meucoach.core.data.health.HealthExerciseCandidate
+import com.meucoach.core.data.health.HealthExerciseSource
 import com.meucoach.core.data.health.HealthSyncService
 import com.meucoach.core.data.health.HealthSyncStore
+import com.meucoach.core.data.repository.ActivityRepository
 import com.meucoach.core.data.repository.DailyMetricsRepository
 import com.meucoach.core.data.repository.ProfileRepository
 import com.meucoach.core.model.AthleteProfile
@@ -102,6 +108,8 @@ class HealthConnectViewModelTest {
             syncStore,
             FakeTimeProvider(),
             firstRunMetrics,
+            exerciseSource = FakeExerciseSource(),
+            exerciseSyncService = exerciseSyncService(FakeExerciseSource()),
         ).uiState.first {
             !it.isLoading
         }
@@ -121,6 +129,8 @@ class HealthConnectViewModelTest {
             FakeTimeProvider(),
             firstRunMetrics,
             firstRunTips = firstRunTips,
+            exerciseSource = FakeExerciseSource(),
+            exerciseSyncService = exerciseSyncService(FakeExerciseSource()),
         )
         viewModel.uiState.first { !it.isLoading }
         assertThat(firstRunMetrics.toJson().isNull(FirstRunMetricsStore.KEY_FIRST_ACTION_TYPE)).isTrue()
@@ -142,7 +152,15 @@ class HealthConnectViewModelTest {
     fun `opening the screen with complete permissions is not a first action`(): Unit = runBlocking {
         val source = FakeSource(granted = setOf("sleep", "hr"))
         val viewModel =
-            HealthConnectViewModel(source, coordinator(source), syncStore, FakeTimeProvider(), firstRunMetrics)
+            HealthConnectViewModel(
+                source,
+                coordinator(source),
+                syncStore,
+                FakeTimeProvider(),
+                firstRunMetrics,
+                exerciseSource = FakeExerciseSource(),
+                exerciseSyncService = exerciseSyncService(FakeExerciseSource()),
+            )
         viewModel.uiState.first { !it.isLoading }
 
         assertThat(firstRunMetrics.toJson().isNull(FirstRunMetricsStore.KEY_FIRST_ACTION_TYPE)).isTrue()
@@ -152,7 +170,15 @@ class HealthConnectViewModelTest {
     fun `a partial grant is not a first action`(): Unit = runBlocking {
         val source = FakeSource(granted = emptySet())
         val viewModel =
-            HealthConnectViewModel(source, coordinator(source), syncStore, FakeTimeProvider(), firstRunMetrics)
+            HealthConnectViewModel(
+                source,
+                coordinator(source),
+                syncStore,
+                FakeTimeProvider(),
+                firstRunMetrics,
+                exerciseSource = FakeExerciseSource(),
+                exerciseSyncService = exerciseSyncService(FakeExerciseSource()),
+            )
         viewModel.uiState.first { !it.isLoading }
 
         source.granted = setOf("sleep")
@@ -176,7 +202,15 @@ class HealthConnectViewModelTest {
             ),
         )
         val viewModel =
-            HealthConnectViewModel(source, coordinator(source), syncStore, FakeTimeProvider(), firstRunMetrics)
+            HealthConnectViewModel(
+                source,
+                coordinator(source),
+                syncStore,
+                FakeTimeProvider(),
+                firstRunMetrics,
+                exerciseSource = FakeExerciseSource(),
+                exerciseSyncService = exerciseSyncService(FakeExerciseSource()),
+            )
         viewModel.uiState.first { !it.isLoading }
 
         viewModel.sync()
@@ -198,7 +232,15 @@ class HealthConnectViewModelTest {
             ),
         )
         val viewModel =
-            HealthConnectViewModel(source, coordinator(source), syncStore, FakeTimeProvider(), firstRunMetrics)
+            HealthConnectViewModel(
+                source,
+                coordinator(source),
+                syncStore,
+                FakeTimeProvider(),
+                firstRunMetrics,
+                exerciseSource = FakeExerciseSource(),
+                exerciseSyncService = exerciseSyncService(FakeExerciseSource()),
+            )
         viewModel.uiState.first { !it.isLoading }
 
         viewModel.sync()
@@ -220,7 +262,15 @@ class HealthConnectViewModelTest {
             ),
         )
         val viewModel =
-            HealthConnectViewModel(source, coordinator(source), syncStore, FakeTimeProvider(), firstRunMetrics)
+            HealthConnectViewModel(
+                source,
+                coordinator(source),
+                syncStore,
+                FakeTimeProvider(),
+                firstRunMetrics,
+                exerciseSource = FakeExerciseSource(),
+                exerciseSyncService = exerciseSyncService(FakeExerciseSource()),
+            )
         viewModel.uiState.first { !it.isLoading }
 
         viewModel.sync()
@@ -234,7 +284,15 @@ class HealthConnectViewModelTest {
     fun `reports an unavailable client`(): Unit = runBlocking {
         val source = FakeSource(status = HealthConnectStatus.UNAVAILABLE)
         val viewModel =
-            HealthConnectViewModel(source, coordinator(source), syncStore, FakeTimeProvider(), firstRunMetrics)
+            HealthConnectViewModel(
+                source,
+                coordinator(source),
+                syncStore,
+                FakeTimeProvider(),
+                firstRunMetrics,
+                exerciseSource = FakeExerciseSource(),
+                exerciseSyncService = exerciseSyncService(FakeExerciseSource()),
+            )
         viewModel.uiState.first { !it.isLoading }
 
         viewModel.sync()
@@ -253,7 +311,15 @@ class HealthConnectViewModelTest {
             ),
         )
         val viewModel =
-            HealthConnectViewModel(source, coordinator(source), syncStore, FakeTimeProvider(), firstRunMetrics)
+            HealthConnectViewModel(
+                source,
+                coordinator(source),
+                syncStore,
+                FakeTimeProvider(),
+                firstRunMetrics,
+                exerciseSource = FakeExerciseSource(),
+                exerciseSyncService = exerciseSyncService(FakeExerciseSource()),
+            )
         viewModel.uiState.first { !it.isLoading }
 
         viewModel.sync()
@@ -300,5 +366,96 @@ class HealthConnectViewModelTest {
         override suspend fun grantedPermissions(): Set<String> = granted
 
         override suspend fun read(from: LocalDate, to: LocalDate, zoneId: ZoneId): HealthConnectReadResult = result
+    }
+
+    // ADR 0105: exercise import state and sync through the Saúde view model.
+
+    @Test
+    fun `enabling exercise import persists the toggle and syncs granted runs`(): Unit = runBlocking {
+        val exerciseSource = FakeExerciseSource(candidates = listOf(exerciseCandidate()))
+        val viewModel = HealthConnectViewModel(
+            FakeSource(),
+            coordinator(FakeSource()),
+            syncStore,
+            FakeTimeProvider(),
+            firstRunMetrics,
+            exerciseSource = exerciseSource,
+            exerciseSyncService = exerciseSyncService(exerciseSource),
+        )
+        viewModel.uiState.first { !it.isLoading }
+
+        viewModel.setExerciseImportEnabled(true)
+        val state = withTimeout(5_000) { viewModel.uiState.first { it.exerciseMessage != null } }
+
+        assertThat(syncStore.exerciseImportEnabled()).isTrue()
+        assertThat(state.exerciseImportEnabled).isTrue()
+        assertThat(state.exercisePermissionsGranted).isTrue()
+        assertThat(state.exerciseMessage).contains("1 corridas importadas")
+        assertThat(ActivityRepository(database, clock = fixedClock()).listActivitySummaries()).hasSize(1)
+    }
+
+    @Test
+    fun `exercise sync without grants asks for the run permissions`(): Unit = runBlocking {
+        val exerciseSource = FakeExerciseSource(granted = emptySet())
+        val viewModel = HealthConnectViewModel(
+            FakeSource(),
+            coordinator(FakeSource()),
+            syncStore,
+            FakeTimeProvider(),
+            firstRunMetrics,
+            exerciseSource = exerciseSource,
+            exerciseSyncService = exerciseSyncService(exerciseSource),
+        )
+        viewModel.uiState.first { !it.isLoading }
+
+        viewModel.syncExercises()
+        val state = withTimeout(5_000) { viewModel.uiState.first { it.exerciseMessage != null } }
+
+        assertThat(state.exercisePermissionsGranted).isFalse()
+        assertThat(state.exerciseMessage).contains("Autorize a leitura de corridas")
+    }
+
+    private fun fixedClock(): Clock = Clock.fixed(Instant.parse("2026-10-30T12:00:00Z"), ZoneOffset.UTC)
+
+    private fun exerciseSyncService(exerciseSource: HealthExerciseSource) = HealthConnectExerciseSyncService(
+        source = exerciseSource,
+        activityRepository = ActivityRepository(database, clock = fixedClock()),
+        profileRepository = profiles,
+        syncStore = syncStore,
+        clock = fixedClock(),
+    )
+
+    private fun exerciseCandidate() = HealthExerciseCandidate(
+        session = ExerciseSessionRecord(
+            startTime = Instant.parse("2026-10-29T10:00:00Z"),
+            startZoneOffset = ZoneOffset.UTC,
+            endTime = Instant.parse("2026-10-29T10:30:00Z"),
+            endZoneOffset = ZoneOffset.UTC,
+            metadata = Metadata.manualEntryWithId("session-1"),
+            exerciseType = ExerciseSessionRecord.EXERCISE_TYPE_RUNNING,
+        ),
+        distanceM = 5_000.0,
+        averageHeartRate = 150,
+        maxHeartRate = 170,
+        calories = 320,
+    )
+
+    private class FakeExerciseSource(
+        var granted: Set<String> = DEFAULT_GRANTED,
+        var candidates: List<HealthExerciseCandidate> = emptyList(),
+    ) : HealthExerciseSource {
+        override val requiredPermissions: Set<String> = DEFAULT_GRANTED
+        override val historyPermission: String = "history"
+
+        override suspend fun status(): HealthConnectStatus = HealthConnectStatus.AVAILABLE
+
+        override suspend fun grantedPermissions(): Set<String> = granted
+
+        override suspend fun read(from: LocalDate, to: LocalDate, zoneId: ZoneId): List<HealthExerciseCandidate> =
+            candidates
+
+        companion object {
+            val DEFAULT_GRANTED: Set<String> = setOf("exercise", "distance", "heart-rate")
+        }
     }
 }

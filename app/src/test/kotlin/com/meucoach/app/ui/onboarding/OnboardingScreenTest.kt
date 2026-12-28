@@ -415,6 +415,65 @@ class OnboardingScreenTest {
         assertThat(state.form.preferredTrainingTime).isEqualTo("0400")
     }
 
+    // ADR 0103 fatia 2: the "already running" branch on step 0.
+
+    @Test
+    fun `already running switch reveals the current routine fields`() {
+        var state by mutableStateOf(step(0))
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                OnboardingContent(
+                    state = state,
+                    onUpdate = { transform -> state = state.copy(form = transform(state.form)) },
+                    onNext = {},
+                    onBack = {},
+                    onSave = {},
+                    onToggleDay = {},
+                    onDayMinutes = { _, _ -> },
+                )
+            }
+        }
+
+        compose.onNodeWithTag("onboarding-list")
+            .performScrollToNode(hasTestTag("regular-runner-opt-in"))
+        compose.onNodeWithTag("regular-runner-opt-in").performClick()
+
+        assertThat(state.form.alreadyRunning).isTrue()
+        compose.onNodeWithTag("onboarding-list")
+            .performScrollToNode(hasTestTag("current-days-field"))
+        compose.onNodeWithTag("current-days-field").assertIsDisplayed()
+        compose.onNodeWithTag("current-long-run-field").assertExists()
+        compose.onNodeWithTag("last-race-date-field").assertExists()
+    }
+
+    @Test
+    fun `already running branch is hidden while editing the profile`() {
+        setContent(state = step(0).copy(existingProfile = existingProfile()))
+
+        compose.onNodeWithTag("regular-runner-card").assertDoesNotExist()
+    }
+
+    @Test
+    fun `already running branch is hidden when the athlete cannot run twenty minutes`() {
+        setContent(state = step(0).copy(form = form().copy(runAnswer = RunAnswer.CANNOT_RUN_20)))
+
+        compose.onNodeWithTag("regular-runner-card").assertDoesNotExist()
+    }
+
+    @Test
+    fun `shows the last race calibration preview when provided`() {
+        val previewState = step(0).copy(
+            form = form().copy(alreadyRunning = true),
+            lastRacePreview = "Com essa prova, o ritmo de limiar estimado é 5:57/km (VDOT 31.0) " +
+                "e será aplicado ao salvar.",
+        )
+        setContent(state = previewState)
+
+        compose.onNodeWithTag("onboarding-list")
+            .performScrollToNode(hasTestTag("last-race-preview"))
+        compose.onNodeWithTag("last-race-preview").assertIsDisplayed()
+    }
+
     private fun setContent(
         state: OnboardingUiState,
         onNext: () -> Unit = {},

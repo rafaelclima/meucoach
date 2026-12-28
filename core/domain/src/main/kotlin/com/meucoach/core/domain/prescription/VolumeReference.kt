@@ -87,7 +87,12 @@ data class VolumeReference(
         require(plannedSessions >= 0) { "Planned sessions must not be negative" }
     }
 
-    /** False for a week without a stored plan; such a week is never a reference. */
+    /**
+     * False for a week without a stored plan. Planned-reference consumers
+     * (mesocycle, taper, adherence) ignore such weeks entirely; only the
+     * imported-history seed in `VolumeProgression` may use one as a
+     * maintained volume base (ADR 0103).
+     */
     val hasPlan: Boolean get() = plannedMinutes != null
 }
 

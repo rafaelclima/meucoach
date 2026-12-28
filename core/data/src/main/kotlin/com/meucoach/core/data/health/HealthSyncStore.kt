@@ -37,6 +37,30 @@ class HealthSyncStore(context: Context, prefsName: String = PREFS_NAME) {
         prefs.edit().putLong(KEY_LAST_ATTEMPT_AT, at.toEpochMilli()).apply()
     }
 
+    /** ADR 0105: exercise sync has its own watermark, independent of the daily one. */
+    fun lastExerciseSyncDate(): LocalDate? = prefs
+        .getString(KEY_LAST_EXERCISE_SYNC, null)
+        ?.let { value -> runCatching { LocalDate.parse(value) }.getOrNull() }
+
+    fun markExerciseSynced(at: Instant, date: LocalDate) {
+        prefs.edit()
+            .putString(KEY_LAST_EXERCISE_SYNC, date.toString())
+            .putLong(KEY_LAST_EXERCISE_SYNC_AT, at.toEpochMilli())
+            .apply()
+    }
+
+    fun lastExerciseSyncedAt(): Instant? = prefs
+        .getLong(KEY_LAST_EXERCISE_SYNC_AT, MISSING)
+        .takeIf { it != MISSING }
+        ?.let(Instant::ofEpochMilli)
+
+    /** ADR 0105: opt-in for importing Health Connect exercise sessions (default off). */
+    fun exerciseImportEnabled(): Boolean = prefs.getBoolean(KEY_EXERCISE_IMPORT_ENABLED, false)
+
+    fun setExerciseImportEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_EXERCISE_IMPORT_ENABLED, enabled).apply()
+    }
+
     /** Forgets the watermark so the next sync reads the full initial window again. */
     fun reset() {
         prefs.edit().clear().apply()
@@ -47,6 +71,9 @@ class HealthSyncStore(context: Context, prefsName: String = PREFS_NAME) {
         private const val KEY_LAST_SYNC = "lastSyncDate"
         private const val KEY_LAST_SYNC_AT = "lastSyncedAt"
         private const val KEY_LAST_ATTEMPT_AT = "lastAttemptAt"
+        private const val KEY_LAST_EXERCISE_SYNC = "lastExerciseSyncDate"
+        private const val KEY_LAST_EXERCISE_SYNC_AT = "lastExerciseSyncedAt"
+        private const val KEY_EXERCISE_IMPORT_ENABLED = "exerciseImportEnabled"
         private const val MISSING = Long.MIN_VALUE
     }
 }

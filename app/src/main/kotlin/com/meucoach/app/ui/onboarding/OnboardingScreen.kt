@@ -126,6 +126,7 @@ fun OnboardingScreen(
         onSave = viewModel::save,
         onToggleDay = viewModel::toggleDay,
         onDayMinutes = viewModel::updateDayMinutes,
+        onSelectLongRunDay = viewModel::selectPreferredLongRunDay,
         onPickAvatar = {
             picker.launch(
                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
@@ -148,6 +149,7 @@ internal fun OnboardingContent(
     onSave: () -> Unit,
     onToggleDay: (DayOfWeek) -> Unit,
     onDayMinutes: (DayOfWeek, String) -> Unit,
+    onSelectLongRunDay: (DayOfWeek?) -> Unit = { day -> onUpdate { it.copy(preferredLongRunDay = day) } },
     onPickAvatar: () -> Unit = {},
     onClearAvatar: () -> Unit = {},
     modifier: Modifier = Modifier,
@@ -215,7 +217,7 @@ internal fun OnboardingContent(
                     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                         when (state.step) {
                             0 -> aboutStep(state, onUpdate, onPickAvatar, onClearAvatar)
-                            1 -> goalStep(state, onUpdate, onToggleDay, onDayMinutes)
+                            1 -> goalStep(state, onUpdate, onToggleDay, onDayMinutes, onSelectLongRunDay)
                             else -> routineStep(state, onUpdate)
                         }
                     }
@@ -468,7 +470,7 @@ private fun aboutStep(
         label = "Experiência",
         options = Experience.entries.map { it to experienceLabel(it) },
         selected = form.experience,
-        onSelect = { value -> onUpdate { it.copy(experience = value) } },
+        onSelect = { value -> onUpdate { it.copy(experience = value, experienceTouched = true) } },
     )
     Text(
         text = "A base inicial é a mesma para iniciante e intermediário. " +
@@ -478,6 +480,11 @@ private fun aboutStep(
     )
     if (!state.isEditing) {
         StartToRunSection(state = state, onUpdate = onUpdate)
+    }
+    // ADR 0103 fatia 2: mutually exclusive with the Começo path above — the
+    // branch only makes sense for someone who already runs 20 minutes.
+    if (!state.isEditing && form.runAnswer == RunAnswer.RUNS_20) {
+        RegularRunnerSection(state = state, onUpdate = onUpdate)
     }
 }
 
@@ -498,6 +505,7 @@ private fun StartToRunSection(state: OnboardingUiState, onUpdate: ((OnboardingFo
                 it.copy(
                     runAnswer = value,
                     startToRunOptIn = value != RunAnswer.RUNS_20,
+                    alreadyRunning = false,
                 )
             }
         },
@@ -591,12 +599,161 @@ private fun StartToRunSection(state: OnboardingUiState, onUpdate: ((OnboardingFo
     }
 }
 
+/**
+ * ADR 0103 fatia 2: branch for athletes who already train. The declared
+ * routine only seeds step 1 (minutes per day, long-run day) and the starting
+ * level suggestion; a recent last race calibrates as Tier A on save. Nothing
+ * here is persisted as declared — only the derived profile fields survive.
+ */
+@Composable
+private fun RegularRunnerSection(state: OnboardingUiState, onUpdate: ((OnboardingForm) -> OnboardingForm) -> Unit) {
+    val form = state.form
+    val colors = McTheme.colors
+    McCard(variant = McCardVariant.INSET, modifier = Modifier.testTag("regular-runner-card")) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Já corro regularmente",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = colors.textPrimary,
+                    )
+                    Text(
+                        text = "Conte como você treina hoje para o plano nascer no seu volume, " +
+                            "sem recomeçar do zero.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.textSecondary,
+                    )
+                }
+                Switch(
+                    checked = form.alreadyRunning,
+                    onCheckedChange = { checked ->
+                        onUpdate {
+                            it.copy(
+                                alreadyRunning = checked,
+                                runAnswer = RunAnswer.RUNS_20,
+                                startToRunOptIn = false,
+                            )
+                        }
+                    },
+                    colors = SwitchDefaults.colors(checkedTrackColor = colors.accent),
+                    modifier = Modifier
+                        .testTag("regular-runner-opt-in")
+                        .semantics { contentDescription = "Já corro regularmente" },
+                )
+            }
+            if (form.alreadyRunning) {
+                Text(
+                    text = "Como está sua rotina hoje?",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = colors.textPrimary,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    FormTextField(
+                        label = "Dias por semana",
+                        value = form.currentDaysPerWeek,
+                        onValueChange = { value -> onUpdate { it.copy(currentDaysPerWeek = value) } },
+                        keyboardType = KeyboardType.Number,
+                        error = state.errors[OnboardingField.CURRENT_DAYS_PER_WEEK],
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("current-days-field"),
+                    )
+                    FormTextField(
+                        label = "Minutos por semana",
+                        value = form.currentMinutesPerWeek,
+                        onValueChange = { value -> onUpdate { it.copy(currentMinutesPerWeek = value) } },
+                        suffix = "min",
+                        keyboardType = KeyboardType.Number,
+                        error = state.errors[OnboardingField.CURRENT_MINUTES_PER_WEEK],
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("current-minutes-field"),
+                    )
+                }
+                FormTextField(
+                    label = "Longão atual",
+                    value = form.currentLongRunMinutes,
+                    onValueChange = { value -> onUpdate { it.copy(currentLongRunMinutes = value) } },
+                    placeholder = "Ex.: 90",
+                    suffix = "min",
+                    keyboardType = KeyboardType.Number,
+                    error = state.errors[OnboardingField.CURRENT_LONG_RUN_MINUTES],
+                    modifier = Modifier.testTag("current-long-run-field"),
+                )
+                Text(
+                    text = "Última prova ou teste (opcional)",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = colors.textPrimary,
+                )
+                Text(
+                    text = "Se foi nos últimos 56 dias, ela calibra seus ritmos de treino ao salvar.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.textSecondary,
+                )
+                FormTextField(
+                    label = "Distância",
+                    value = form.lastRaceDistanceKm,
+                    onValueChange = { value -> onUpdate { it.copy(lastRaceDistanceKm = value) } },
+                    placeholder = "Ex.: 10",
+                    suffix = "km",
+                    keyboardType = KeyboardType.Decimal,
+                    error = state.errors[OnboardingField.LAST_RACE_DISTANCE],
+                    modifier = Modifier.testTag("last-race-distance-field"),
+                )
+                FormTextField(
+                    label = "Data da prova",
+                    value = form.lastRaceDate,
+                    onValueChange = { value -> onUpdate { it.copy(lastRaceDate = DateMask.digits(value)) } },
+                    placeholder = "dd/mm/aaaa",
+                    keyboardType = KeyboardType.Number,
+                    error = state.errors[OnboardingField.LAST_RACE_DATE],
+                    visualTransformation = DateVisualTransformation,
+                    modifier = Modifier.testTag("last-race-date-field"),
+                )
+                TargetTimeField(
+                    label = "Tempo da prova",
+                    parts = form.lastRaceTimeParts,
+                    unit = form.lastRaceTimeUnit,
+                    onPartsChange = { parts -> onUpdate { it.copy(lastRaceTimeParts = parts) } },
+                    onUnitChange = { unit ->
+                        onUpdate {
+                            it.copy(
+                                lastRaceTimeParts = it.lastRaceTimeParts.convert(it.lastRaceTimeUnit, unit),
+                                lastRaceTimeUnit = unit,
+                            )
+                        }
+                    },
+                    tagPrefix = "last-race-time",
+                    error = state.errors[OnboardingField.LAST_RACE_TIME],
+                )
+                state.lastRacePreview?.let { preview ->
+                    Text(
+                        text = preview,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.textPrimary,
+                        modifier = Modifier.testTag("last-race-preview"),
+                    )
+                }
+                state.errors[OnboardingField.ALREADY_RUNNING]?.let { error ->
+                    Text(text = error, style = McTextStyles.caption, color = colors.danger)
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun goalStep(
     state: OnboardingUiState,
     onUpdate: ((OnboardingForm) -> OnboardingForm) -> Unit,
     onToggleDay: (DayOfWeek) -> Unit,
     onDayMinutes: (DayOfWeek, String) -> Unit,
+    onSelectLongRunDay: (DayOfWeek?) -> Unit = {},
 ) {
     val form = state.form
     ChoiceChips(
@@ -679,9 +836,7 @@ private fun goalStep(
                     availableMinutes = availableMinutes,
                     longRunDay = form.preferredLongRunDay,
                     qualityDays = form.preferredQualityDays,
-                    onLongRunDay = { day ->
-                        if (day != null) onUpdate { it.copy(preferredLongRunDay = day) }
-                    },
+                    onLongRunDay = onSelectLongRunDay,
                     onQualityDay = { day ->
                         onUpdate {
                             val current = it.preferredQualityDays
@@ -694,7 +849,7 @@ private fun goalStep(
                             }
                         }
                     },
-                    onClearLongRun = { onUpdate { it.copy(preferredLongRunDay = null) } },
+                    onClearLongRun = { onSelectLongRunDay(null) },
                     onClearQuality = { onUpdate { it.copy(preferredQualityDays = emptySet()) } },
                     error = state.errors[OnboardingField.DAY_PREFERENCES],
                     isBeginner = form.experience == Experience.BEGINNER,

@@ -1,6 +1,7 @@
 # SPORTS_SCIENCE.md — MeuCoach
 
-**Versão:** 1.60 · **Data:** 28/12/2026 · **Modelo:** `engine 1.0.0` · **Evidências:** `evidence 1.2.1`
+**Versão:** 1.61 · **Data:** 28/12/2026 · **Modelo:** `engine 1.0.0` · **Evidências:** `evidence 1.2.1`
+> Revisão 1.61 (28/12/2026, integração branch `feat/adr-0103-atletas-que-ja-treiam` + `dev`): **seed de volume do histórico importado** (`R-PLAN-17`, ADR 0103), **tetos por sessão escalados pela base demonstrada** (ADR 0103 fatia 3, `weekly-plan-v22`) e **dedup HC×arquivo alargado** (ADR 0105 emenda: km cheio/fragmentos do escritor Zepp) passam a conviver com a distância ausente (ADR 0101), os insights por amostras (ADR 0102) e o RPE/nota somente-leitura (ADR 0107) abaixo; §8.3 registra seed e caps.
 > Revisão 1.60 (28/12/2026, ADR 0107/PRD-08): **RPE/nota de corrida importada é registro somente leitura do atleta** — `activities.userRpe` (1–10), `userNote` (≤ 200 chars) e `userFeedbackAt` (schema v36 aditivo, proveniência `USER`) não alteram sRPE/carga/motor: sRPE continua exclusivamente via `session_executions.rpe` (`R-LOAD-01`/`R-LOAD-04`, ADR 0039). A comparação usa fallback de leitura `execution?.rpe ?: activity.userRpe` sem criar carga; a correção `MANUAL → ACTIVITY` preserva o RPE manual. Nenhuma regra fisiológica, equação, evidência ou motor novo; schema apenas o aditivo v36.
 > Revisão 1.59 (27/12/2026, ADR 0102/PRD-05): **insights por amostras para corridas sem voltas** — quando as voltas não produzem insight (GPX ou atividade sem ≥2 voltas/divisão honesta), o cálculo determinístico cai para meias por tempo a partir das amostras (`durationSec/2`, intervalo que cruza o meio dividido proporcionalmente), reusando estritamente `R-ACT-01`/`R-ACT-02`, as mesmas evidências (`EV-ABBISS-2008`/`EV-DANIELS-2014`, `EV-FRIEL-2018`), limiares, tons e copy por modalidade. O pace sai só de intervalos com `speedMps > 0` (distância = velocidade × tempo; nunca inventa km nem usa distância da rota) e a FC média é ponderada pelo tempo dos intervalos com FC; cada metade exige cobertura positiva e pelo menos 50% do seu tempo coberto por speed (para pace) e por FC (para drift). Cobertura insuficiente ou ausência de speed → nenhum insight (ausência honesta); sem FC suficiente em uma metade → sem drift. A confiança do pacing derivado de amostras cai para `LOW` por ser fallback sem voltas (drift já é `LOW`; laps válidos mantêm `MEDIUM`). Nenhuma regra fisiológica, equação, evidência ou motor novo.
 > Revisão 1.58 (27/12/2026, ADR 0101/DAD-02): **ausência de distância é `null`, nunca zero** — meias de insights com alguma volta sem distância (todas ou lista mista) caem para o eixo de tempo usando todas as voltas e o pace declarado, sem inventar quilômetros; sem pace utilizável não há insight. Volume/recordes/cobertura/longest/calibração e confirmação de distância de treino/prova só usam atividades com `hasDistance=true`; corrida sem distância continua contando como corrida/duração, mas não soma km nem vira recorde de distância/pace. Nenhuma regra fisiológica, equação, evidência ou motor muda.
@@ -439,6 +440,34 @@ protegidas em 25 min); se a soma dos pisos exceder o teto, a semana fica como
 com histórico forte, valem a base demonstrada e os gates de +6% sem o teto por cima.
 A confiança em `NO_HISTORY` continua baixa.
 
+**Seed do histórico importado (`R-PLAN-17`, ADR 0103, `weekly-plan-v21`):** sem
+referência planejada utilizável e fora de semana especial, semanas conhecidas só
+por atividades importadas fortes podem semear a primeira base — apenas
+**mantida**, nunca crescida — quando há ≥2 semanas elegíveis nas últimas 4 (cada
+uma com ≥2 sessões fortes e ≥60 min) e a elegível mais recente está a ≤14 dias
+da semana-alvo. A base é o maior `strongMinutes` elegível, capada pela
+disponibilidade; confiança `LOW`. Sem elegibilidade, vale a dose inicial acima;
+com plano utilizável, o caminho normal (`R-PLAN-01`) tem precedência e o seed é
+ignorado. Semana importada não conta como semana forte de mesociclo/deload, não
+alimenta o taper (ADR 0066) nem a adesão da graduação — esses seguem lendo só
+planos; `BEGINNER` semeado recebe os minutos demonstrados, mas continua sem
+`QUALITY` (`R-PRESC-04`).
+
+**Tetos por sessão escalados (ADR 0103 fatia 3, `weekly-plan-v22`):** com
+`ADVANCED` **e** base demonstrada ≥300 min/semana (maior semana utilizável
+planejada ou semeada, mesma janela de 4 semanas de `R-PLAN-01`/`R-PLAN-17`), os
+tetos por sessão sobem para fácil 75 min, qualidade 60 min e longão 210 min —
+convenção `LIMITED` calibrável no piloto, sem alegação fisiológica nova. Fora
+do gate (outro nível ou base menor), valem os tetos atuais (fácil 60, qualidade
+45, longão 150/180, máx. 2 qualidades/semana). Os tetos são tetos, não alvos: o
+volume semanal continua governado pela base demonstrada e pelos gates de
++6%/manutenção, e `fitToVolume` só escala para baixo. A dose de trabalho dos
+templates de qualidade não muda — minutos acima do template aparecem como
+filler honesto na copy da sessão (“Complete os N min restantes em ritmo
+leve”). Pisos (fácil 20, qualidade 25, longão 45/60), share de 28% do longão,
+rampa do iniciante (+10 min/sem), taper e deload ficam intactos; o fallback sem
+plano (`WorkoutRecommender`, fácil ≤60) não escala.
+
 **Deload:** a cada 4ª semana de carga demonstrada em `recentWeeks` reais
 (3 semanas com ao menos 1 conclusão forte + descarga), reduzir o volume em
 **20–30%** (o motor usa −25%) mantendo o tipo/intensidade das sessões
@@ -841,6 +870,7 @@ A UI mostra um resumo no card e o detalhe em "Por que este treino?". O bottom sh
 | `R-PLAN-12` | Preferência de dia é soft: longão tenta o dia preferido e forte tenta até 2 dias preferidos, só entre dias que já satisfazem disponibilidade, mínimos (30/25 min), piso/rampa, máximo de 2 fortes, espaçamento e fases; fallback usa o próximo dia seguro e explica; nunca cria sessão, muda dose ou relaxa guarda | ADR 0082; `R-PLAN-02`/`R-PLAN-03` como guardas | LIMITED — convenção de produto, sem alegação fisiológica |
 | `R-PLAN-16` | Alternativa opcional de baixo impacto por dia: com aceite explícito do usuário no Hoje, uma sessão prescrita fácil/longa `PLANNED` fora do Começo vira caminhada em ritmo leve (`EASY`, bloco único `WALK`, alvos só RPE 3 conversável) na **mesma duração já prescrita** — reduções de prontidão/dor/calor valem antes e não são devolvidas; nunca em descanso/qualidade/sem plano/Começo/dia encerrado, nunca automática e recusável sem penalidade (desfazer antes de concluir volta ao prescrito). Os minutos executados ficam fora de `StrongRun`/`strongMinutes` (marcador `lowImpact` na execução, schema v31) e são nomeados separadamente na revisão semanal; esteira correndo continua corrida (`R-MOD-01`). Sem alegação de prevenção de lesão; sem peso/IMC | ACSM-2018 (`EV-ACSM-2018`), VANHOOREN-2020 (`EV-VANHOOREN-2020`); ADR 0092 | LIMITED — convenção de produto, calibrável no piloto |
 | `R-PLAN-15` | Dose inicial sem histórico: com `NO_HISTORY` (sem referência forte utilizável) e semana não especial (deload/taper/prova/recuperação mantêm precedência), o volume semanal é limitado ao teto por experiência (BEGINNER 110, INTERMEDIATE 160, ADVANCED 200 min/semana), sempre `min` com a disponibilidade rígida, via `fitToVolume` preservando os pisos (longão 45/60, fácil 20, sessão forte 25, acelerações/estrutura fácil 25); se os pisos excederem o teto, semana mínima declarada acima do teto nomeando teto e pisos, sem descartar dias; com histórico forte valem base demonstrada e gates de +6% sem o teto por cima; confiança `LOW` em `NO_HISTORY`; sem peso/altura/IMC em nenhuma decisão | ACSM-2018 (`EV-ACSM-2018`), INJURY-2015 (`EV-INJURY-2015`), RELPH-2023 (`EV-RELPH-2023`); ADR 0090 | LIMITED — convenção de produto, calibrável no piloto |
+| `R-PLAN-17` | Seed do histórico importado (ADR 0103): sem referência planejada utilizável e fora de semana especial, ≥2 semanas importadas elegíveis nas últimas 4 (≥2 sessões fortes e ≥60 min cada; a mais recente a ≤14 dias) mantêm a maior semana elegível como base semanal, capada pela disponibilidade, sem crescimento e com confiança `LOW`; sem elegibilidade vale a dose inicial `R-PLAN-15`; plano utilizável tem precedência; semana importada não é semana de mesociclo/taper/adesão e `BEGINNER` segue sem `QUALITY` | GABBETT-2016 (`EV-GABBETT-2016`), SEILER-2010 (`EV-SEILER-2010`); ADR 0038/0050/0090 | LIMITED — convenção de produto, calibrável no piloto |
 | `R-PER-01` | Blocos de preparação pela classe de distância (ADR 0095): com prova, blocos até o `PEAK` (5K 12 semanas a partir de 9 semanas; 10K 8; meia 12; maratona 16; custom arredonda para cima); entrada tardia de 5K mantém a tabela curta com `BASE` curta; sem prova ou prova distante, modo geral com oportunidade semanal de qualidade | ISSURIN | MODERATE |
 | `R-PER-02` | Sessões por fase e nível, com trava de iniciante: intermediário/avançado recebem os estímulos do catálogo; iniciante recebe strides + intro fartlek `EASY`, sem `QUALITY` estruturada; **na fase Começo não recebe strides nem intro fartlek** (ADR 0087); após a formatura, volta à regra atual | DANIELS, SEILER, TID-2021, INJURY-2015, HIIT-2016, HIIT-2024; ADR 0087 | MODERATE (trava e dose do iniciante: LIMITED — convenção de produto) |
 | `R-PER-03` | Oportunidade de qualidade é estrutural; o dia confirma com prontidão/carga; a primeira oportunidade não depende da prontidão da segunda | DANIELS, SEILER; ADR 0023/0044 | LIMITED — convenção de produto |

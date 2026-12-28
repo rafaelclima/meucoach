@@ -1,6 +1,7 @@
 package com.meucoach.app.ui.metrics
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -10,6 +11,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
 import com.meucoach.app.firstrun.FirstRunTipStore
+import com.meucoach.core.data.health.HealthConnectStatus
 import com.meucoach.core.designsystem.theme.McTheme
 import com.meucoach.core.domain.importer.CsvRowError
 import org.assertj.core.api.Assertions.assertThat
@@ -101,6 +103,109 @@ class HealthScreenTest {
         compose.onNodeWithText("Health Connect conectado").assertIsDisplayed()
         compose.onNodeWithText("Conectado. Sono e recuperação já entram na prontidão — sem você precisar abrir nada.")
             .assertIsDisplayed()
+    }
+
+    // ADR 0105: exercise import card on the Saúde screen.
+
+    @Test
+    fun `exercise card toggle reports the new enabled state`() {
+        var enabled: Boolean? = null
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                HealthContent(
+                    state = MetricsImportUiState(),
+                    onPick = {},
+                    healthState = HealthConnectUiState(
+                        isLoading = false,
+                        status = HealthConnectStatus.AVAILABLE,
+                        exerciseImportEnabled = false,
+                    ),
+                    onExerciseEnabledChange = { enabled = it },
+                )
+            }
+        }
+
+        compose.onNodeWithTag("metrics-import-list")
+            .performScrollToNode(hasTestTag("exercise-import-toggle"))
+        compose.onNodeWithTag("exercise-import-toggle").performClick()
+
+        assertThat(enabled).isTrue()
+    }
+
+    @Test
+    fun `exercise card asks for the run permissions before syncing`() {
+        var authorized = false
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                HealthContent(
+                    state = MetricsImportUiState(),
+                    onPick = {},
+                    healthState = HealthConnectUiState(
+                        isLoading = false,
+                        status = HealthConnectStatus.AVAILABLE,
+                        exerciseImportEnabled = true,
+                        exercisePermissionsGranted = false,
+                    ),
+                    onAuthorizeExercises = { authorized = true },
+                )
+            }
+        }
+
+        compose.onNodeWithTag("metrics-import-list")
+            .performScrollToNode(hasText("Permitir leitura de corridas"))
+        compose.onNodeWithText("Permitir leitura de corridas").performClick()
+
+        assertThat(authorized).isTrue()
+    }
+
+    @Test
+    fun `exercise card offers full history only while the history permission is missing`() {
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                HealthContent(
+                    state = MetricsImportUiState(),
+                    onPick = {},
+                    healthState = HealthConnectUiState(
+                        isLoading = false,
+                        status = HealthConnectStatus.AVAILABLE,
+                        exerciseImportEnabled = true,
+                        exercisePermissionsGranted = true,
+                        historyGranted = false,
+                    ),
+                )
+            }
+        }
+
+        compose.onNodeWithTag("metrics-import-list")
+            .performScrollToNode(hasText("Importar histórico completo"))
+        compose.onNodeWithText("Importar histórico completo").assertIsDisplayed()
+        compose.onNodeWithTag("metrics-import-list")
+            .performScrollToNode(hasText("Sincronizar corridas agora"))
+        compose.onNodeWithText("Sincronizar corridas agora").assertIsDisplayed()
+    }
+
+    @Test
+    fun `exercise card hides full history once the history permission is granted`() {
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                HealthContent(
+                    state = MetricsImportUiState(),
+                    onPick = {},
+                    healthState = HealthConnectUiState(
+                        isLoading = false,
+                        status = HealthConnectStatus.AVAILABLE,
+                        exerciseImportEnabled = true,
+                        exercisePermissionsGranted = true,
+                        historyGranted = true,
+                    ),
+                )
+            }
+        }
+
+        compose.onNodeWithTag("metrics-import-list")
+            .performScrollToNode(hasText("Sincronizar corridas agora"))
+        compose.onNodeWithText("Importar histórico completo").assertDoesNotExist()
+        compose.onNodeWithText("Sincronizar corridas agora").assertIsDisplayed()
     }
 
     private fun setContent(state: MetricsImportUiState, onPick: () -> Unit = {}) {

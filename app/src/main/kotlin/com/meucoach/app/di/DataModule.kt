@@ -43,7 +43,10 @@ import com.meucoach.core.data.epoch.DataWriteMutex
 import com.meucoach.core.data.guided.DataStoreGuidedSessionStore
 import com.meucoach.core.data.guided.GuidedSessionStore
 import com.meucoach.core.data.health.HealthConnectDailySource
+import com.meucoach.core.data.health.HealthConnectExerciseSource
+import com.meucoach.core.data.health.HealthConnectExerciseSyncService
 import com.meucoach.core.data.health.HealthDailySource
+import com.meucoach.core.data.health.HealthExerciseSource
 import com.meucoach.core.data.health.HealthSyncService
 import com.meucoach.core.data.health.HealthSyncStore
 import com.meucoach.core.data.importer.ImportService
@@ -111,6 +114,31 @@ object DataModule {
     @Provides
     @Singleton
     fun provideHealthSyncStore(@ApplicationContext context: Context): HealthSyncStore = HealthSyncStore(context)
+
+    @Provides
+    @Singleton
+    fun provideHealthExerciseSource(@ApplicationContext context: Context): HealthExerciseSource =
+        HealthConnectExerciseSource(context)
+
+    @Provides
+    @Singleton
+    fun provideHealthConnectExerciseSyncService(
+        source: HealthExerciseSource,
+        activityRepository: ActivityRepository,
+        profileRepository: ProfileRepository,
+        syncStore: HealthSyncStore,
+        clock: Clock,
+        epochStore: DataEpochStore,
+        writeMutex: DataWriteMutex,
+    ): HealthConnectExerciseSyncService = HealthConnectExerciseSyncService(
+        source = source,
+        activityRepository = activityRepository,
+        profileRepository = profileRepository,
+        syncStore = syncStore,
+        clock = clock,
+        epochStore = epochStore,
+        writeMutex = writeMutex,
+    )
 
     @Provides
     @Singleton

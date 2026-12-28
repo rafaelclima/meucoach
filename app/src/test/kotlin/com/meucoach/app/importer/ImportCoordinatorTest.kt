@@ -90,6 +90,49 @@ class ImportCoordinatorTest {
         }
     }
 
+    // ADR 0104 fatia A: one picked ZIP enqueues one job per activity entry.
+
+    @Test
+    fun `enqueueing a zip enqueues one request per activity entry`() {
+        runBlocking {
+            val zip = sourceFile("export.zip", zipBytes("a.fit" to byteArrayOf(1), "b.tcx" to byteArrayOf(2)))
+
+            val result = coordinator.enqueue(listOf(Uri.fromFile(zip)))
+
+            assertThat(result.queued).isEqualTo(2)
+            assertThat(result.failures).isEmpty()
+            assertThat(requests.map { it.workSpec.input.getString(ImportWorker.KEY_DISPLAY_NAME) })
+                .containsExactlyInAnyOrder("a.fit", "b.tcx")
+        }
+    }
+
+    @Test
+    fun `a corrupt zip fails by name without blocking a valid file`() {
+        runBlocking {
+            val corrupt = sourceFile("quebrado.zip", byteArrayOf(0x50, 0x4B, 3, 4, 9, 9))
+            val valid = sourceFile("corrida.fit", byteArrayOf(1))
+
+            val result = coordinator.enqueue(listOf(Uri.fromFile(corrupt), Uri.fromFile(valid)))
+
+            assertThat(result.queued).isEqualTo(1)
+            assertThat(result.failures).hasSize(1)
+            assertThat(result.failures.single().fileName).isEqualTo("quebrado.zip")
+            assertThat(requests).hasSize(1)
+        }
+    }
+
+    private fun zipBytes(vararg entries: Pair<String, ByteArray>): ByteArray {
+        val out = java.io.ByteArrayOutputStream()
+        java.util.zip.ZipOutputStream(out).use { zip ->
+            entries.forEach { (name, bytes) ->
+                zip.putNextEntry(java.util.zip.ZipEntry(name))
+                zip.write(bytes)
+                zip.closeEntry()
+            }
+        }
+        return out.toByteArray()
+    }
+
     private fun sourceFile(name: String, bytes: ByteArray): File = File(context.cacheDir, name).apply {
         parentFile?.mkdirs()
         writeBytes(bytes)

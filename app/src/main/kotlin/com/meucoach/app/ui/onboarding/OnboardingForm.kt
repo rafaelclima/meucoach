@@ -24,6 +24,7 @@ import com.meucoach.core.model.isRace
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.temporal.ChronoUnit
 import java.util.Locale
 
 enum class OnboardingField {
@@ -43,6 +44,13 @@ enum class OnboardingField {
     CITY,
     TRAINING_TIME,
     TRIAGE,
+    ALREADY_RUNNING,
+    CURRENT_DAYS_PER_WEEK,
+    CURRENT_MINUTES_PER_WEEK,
+    CURRENT_LONG_RUN_MINUTES,
+    LAST_RACE_DISTANCE,
+    LAST_RACE_TIME,
+    LAST_RACE_DATE,
 }
 
 /** Functional answer to “can you run 20 continuous minutes while talking?”. */
@@ -112,6 +120,17 @@ data class OnboardingForm(
     val runAnswer: RunAnswer = RunAnswer.RUNS_20,
     val startToRunOptIn: Boolean = false,
     val triageAnswers: TriageAnswers = TriageAnswers.EMPTY,
+    /** ADR 0103 fatia 2: the athlete already trains regularly (creation only). */
+    val alreadyRunning: Boolean = false,
+    val currentDaysPerWeek: String = "",
+    val currentMinutesPerWeek: String = "",
+    val currentLongRunMinutes: String = "",
+    val lastRaceDistanceKm: String = "",
+    val lastRaceTimeParts: TargetTimeParts = TargetTimeParts(),
+    val lastRaceTimeUnit: TargetTimeUnit = TargetTimeUnit.MINUTES,
+    val lastRaceDate: String = "",
+    /** True once the user picked an experience chip; blocks the suggestion. */
+    val experienceTouched: Boolean = false,
 ) {
     val isRaceGoal: Boolean
         get() = goalType.isRace
@@ -124,7 +143,7 @@ data class OnboardingValidation(val errors: Map<OnboardingField, String> = empty
 object OnboardingValidator {
     fun validateStep(step: Int, form: OnboardingForm, today: LocalDate): OnboardingValidation = when (step) {
         0 -> OnboardingValidation(
-            validateAbout(form, today).errors + validateStart(form).errors,
+            validateAbout(form, today).errors + validateStart(form).errors + validateRegular(form, today).errors,
         )
 
         1 -> validateGoal(form, today)
@@ -147,6 +166,153 @@ object OnboardingValidator {
         return OnboardingValidation(errors)
     }
 
+    /**
+     * ADR 0103 fatia 2: the "already running" branch. Ignored entirely while
+     * the toggle is off, so a legacy form stays valid untouched. The last
+     * race trio is all-or-nothing; a race older than the Tier A window is
+     * not an error — it simply does not calibrate (see [lastRaceCalibration]).
+     */
+    private fun validateRegular(form: OnboardingForm, today: LocalDate): OnboardingValidation {
+        if (!form.alreadyRunning) return OnboardingValidation()
+        val errors = mutableMapOf<OnboardingField, String>()
+        if (form.startToRunOptIn) {
+            errors[OnboardingField.ALREADY_RUNNING] =
+                "Já corro regularmente e o Começo não combinam: desligue um dos dois."
+        }
+        val days = form.currentDaysPerWeek.toIntOrNull()
+        if (days == null || days !in 1..7) {
+            errors[OnboardingField.CURRENT_DAYS_PER_WEEK] = "Informe de 1 a 7 dias por semana."
+        }
+        val minutes = form.currentMinutesPerWeek.toIntOrNull()
+        if (minutes == null || minutes !in MIN_CURRENT_MINUTES..MAX_CURRENT_MINUTES) {
+            errors[OnboardingField.CURRENT_MINUTES_PER_WEEK] =
+                "Informe entre $MIN_CURRENT_MINUTES e $MAX_CURRENT_MINUTES minutos por semana."
+        }
+        val longRun = form.currentLongRunMinutes.toIntOrNull()
+        when {
+            longRun == null || longRun !in MIN_CURRENT_LONG_MINUTES..MAX_CURRENT_LONG_MINUTES ->
+                errors[OnboardingField.CURRENT_LONG_RUN_MINUTES] =
+                    "Informe um longão entre $MIN_CURRENT_LONG_MINUTES e $MAX_CURRENT_LONG_MINUTES minutos."
+
+            minutes != null && minutes in MIN_CURRENT_MINUTES..MAX_CURRENT_MINUTES && longRun > minutes ->
+                errors[OnboardingField.CURRENT_LONG_RUN_MINUTES] =
+                    "O longão não pode passar dos minutos da semana."
+        }
+        validateLastRace(form, today, errors)
+        return OnboardingValidation(errors)
+    }
+
+    private fun validateLastRace(form: OnboardingForm, today: LocalDate, errors: MutableMap<OnboardingField, String>) {
+        val distanceFilled = form.lastRaceDistanceKm.isNotBlank()
+        val dateFilled = form.lastRaceDate.isNotBlank()
+        val timeFilled = !form.lastRaceTimeParts.isBlank
+        if (!distanceFilled && !dateFilled && !timeFilled) return
+        if (!distanceFilled) {
+            errors[OnboardingField.LAST_RACE_DISTANCE] = "Informe a distância da prova."
+        } else {
+            val distanceM = form.lastRaceDistanceKm.trim().replace(',', '.').toDoubleOrNull()?.times(1_000.0)
+            if (distanceM == null || distanceM !in MIN_LAST_RACE_M..MAX_LAST_RACE_M) {
+                errors[OnboardingField.LAST_RACE_DISTANCE] = "Distância entre 1 e 100 km."
+            }
+        }
+        if (!dateFilled) {
+            errors[OnboardingField.LAST_RACE_DATE] = "Informe a data da prova."
+        } else {
+            val date = DateMask.parse(form.lastRaceDate)
+            when {
+                date == null -> errors[OnboardingField.LAST_RACE_DATE] = "Use dd/mm/aaaa."
+
+                date.isAfter(today) ->
+                    errors[OnboardingField.LAST_RACE_DATE] = "A data da prova precisa estar no passado."
+            }
+        }
+        if (!timeFilled) {
+            errors[OnboardingField.LAST_RACE_TIME] = "Informe o tempo da prova."
+        } else {
+            val seconds = form.lastRaceTimeParts.totalSeconds(form.lastRaceTimeUnit)
+            when {
+                seconds == null ->
+                    errors[OnboardingField.LAST_RACE_TIME] = invalidTargetTimeMessage(form.lastRaceTimeUnit)
+
+                seconds !in MIN_LAST_RACE_SEC..MAX_LAST_RACE_SEC ->
+                    errors[OnboardingField.LAST_RACE_TIME] = "Tempo de prova entre 8 min e 3 h."
+            }
+        }
+    }
+
+    private data class ResolvedCalibration(
+        val vdot: Double?,
+        val vdotSource: VdotSource?,
+        val vdotCalibratedAt: LocalDate?,
+        val thresholdPace: Pace?,
+        val referenceDistanceM: Double?,
+        val referenceDurationSec: Int?,
+    )
+
+    /**
+     * Calibration provenance cascade (ADR 0103 fatia 2 over ADR 0089): a
+     * recent declared race calibrates as Tier A on the first save and wins
+     * over the manual pair (mirrors the calibration screen save:
+     * PERFORMANCE, reference kept, calibratedAt = today); the manual LTHR
+     * stays as fallback because no average HR is collected. Otherwise a
+     * manual threshold edit is its own provenance: the old calibration no
+     * longer describes the pair, and VDOT follows the 88% equation when the
+     * pace changed.
+     */
+    private fun resolvedCalibration(
+        form: OnboardingForm,
+        existing: AthleteProfile?,
+        today: LocalDate,
+        parsedLthr: Int?,
+        parsedPace: Pace?,
+    ): ResolvedCalibration {
+        val lastRace = if (existing == null) lastRaceCalibration(form, today) else null
+        if (lastRace != null) {
+            return ResolvedCalibration(
+                vdot = lastRace.vdot,
+                vdotSource = VdotSource.PERFORMANCE,
+                vdotCalibratedAt = today,
+                thresholdPace = lastRace.thresholdPace,
+                referenceDistanceM = lastRace.distanceM,
+                referenceDurationSec = lastRace.durationSec,
+            )
+        }
+        return manualCalibration(existing, today, parsedLthr, parsedPace)
+    }
+
+    private fun manualCalibration(
+        existing: AthleteProfile?,
+        today: LocalDate,
+        parsedLthr: Int?,
+        parsedPace: Pace?,
+    ): ResolvedCalibration {
+        val manualChanged = if (existing == null) {
+            parsedLthr != null || parsedPace != null
+        } else {
+            parsedLthr != existing.lactateThresholdHeartRate || parsedPace != existing.thresholdPace
+        }
+        val paceChanged = parsedPace != existing?.thresholdPace
+        val vdot = if (manualChanged) {
+            if (paceChanged) parsedPace?.let(CalibrationCalculator::vdotForThresholdPace) else existing?.vdot
+        } else {
+            existing?.vdot
+        }
+        return ResolvedCalibration(
+            vdot = vdot,
+            vdotSource = when {
+                manualChanged -> if (vdot != null) VdotSource.MANUAL else null
+                else -> existing?.vdotSource
+            },
+            vdotCalibratedAt = when {
+                manualChanged -> if (vdot != null) today else null
+                else -> existing?.vdotCalibratedAt
+            },
+            thresholdPace = parsedPace,
+            referenceDistanceM = if (manualChanged) null else existing?.vdotReferenceDistanceM,
+            referenceDurationSec = if (manualChanged) null else existing?.vdotReferenceDurationSec,
+        )
+    }
+
     fun toProfile(
         form: OnboardingForm,
         id: String,
@@ -161,32 +327,7 @@ object OnboardingValidator {
         val availableDays = form.availabilityMinutes.keys
         val parsedLthr = form.lactateThresholdHeartRate.toIntOrNull()
         val parsedPace = parseThresholdPace(form.thresholdPace)
-        val manualChanged = if (existing == null) {
-            parsedLthr != null || parsedPace != null
-        } else {
-            parsedLthr != existing.lactateThresholdHeartRate || parsedPace != existing.thresholdPace
-        }
-        val paceChanged = if (existing == null) {
-            parsedPace != null
-        } else {
-            parsedPace != existing.thresholdPace
-        }
-        // A manual threshold edit is its own provenance (ADR 0089): the old
-        // performance/training calibration no longer describes the pair. When
-        // the pace changed, VDOT follows the documented 88% equation.
-        val vdot = if (manualChanged) {
-            if (paceChanged) parsedPace?.let(CalibrationCalculator::vdotForThresholdPace) else existing?.vdot
-        } else {
-            existing?.vdot
-        }
-        val vdotSource = when {
-            manualChanged -> if (vdot != null) VdotSource.MANUAL else null
-            else -> existing?.vdotSource
-        }
-        val vdotCalibratedAt = when {
-            manualChanged -> if (vdot != null) today else null
-            else -> existing?.vdotCalibratedAt
-        }
+        val calibration = resolvedCalibration(form, existing, today, parsedLthr, parsedPace)
         return AthleteProfile(
             id = id,
             name = form.name.trim().ifBlank { null },
@@ -198,12 +339,12 @@ object OnboardingValidator {
             restingHeartRate = form.restingHeartRate.toIntOrNull(),
             maxHeartRateObserved = form.maxHeartRateObserved.toIntOrNull(),
             lactateThresholdHeartRate = parsedLthr,
-            thresholdPace = parsedPace,
-            vdot = vdot,
-            vdotSource = vdotSource,
-            vdotCalibratedAt = vdotCalibratedAt,
-            vdotReferenceDistanceM = if (manualChanged) null else existing?.vdotReferenceDistanceM,
-            vdotReferenceDurationSec = if (manualChanged) null else existing?.vdotReferenceDurationSec,
+            thresholdPace = calibration.thresholdPace,
+            vdot = calibration.vdot,
+            vdotSource = calibration.vdotSource,
+            vdotCalibratedAt = calibration.vdotCalibratedAt,
+            vdotReferenceDistanceM = calibration.referenceDistanceM,
+            vdotReferenceDurationSec = calibration.referenceDurationSec,
             experience = form.experience,
             timezone = form.timezone.trim(),
             weeklyAvailability = WeeklyAvailability(
@@ -488,4 +629,78 @@ object OnboardingValidator {
     private const val MAX_MINUTES_PER_DAY = 1_440
     private const val MIN_THRESHOLD_PACE_SEC = 150
     private const val MAX_THRESHOLD_PACE_SEC = 900
+}
+
+// ADR 0103 fatia 2 ranges: declared routine plausibility (convention).
+private const val MIN_CURRENT_MINUTES = 30
+private const val MAX_CURRENT_MINUTES = 2_400
+private const val MIN_CURRENT_LONG_MINUTES = 10
+private const val MAX_CURRENT_LONG_MINUTES = 400
+private const val MIN_LAST_RACE_M = 1_000.0
+private const val MAX_LAST_RACE_M = 100_000.0
+private const val MIN_LAST_RACE_SEC = 8 * 60
+private const val MAX_LAST_RACE_SEC = 180 * 60
+private const val LAST_RACE_RECENT_DAYS = 56L
+
+/** Tier A calibration derived from the declared last race (ADR 0103 fatia 2). */
+internal data class LastRaceCalibration(
+    val vdot: Double,
+    val thresholdPace: Pace,
+    val distanceM: Double,
+    val durationSec: Int,
+)
+
+/**
+ * Mirrors the Tier A gates of `CalibrationCalculator.calibrate` (recent ≤56d,
+ * 1–100 km, 8–180 min, Daniels VDOT 10–90) using the same public equations,
+ * so the onboarding does not need a provisional profile. Returns null when
+ * the trio is incomplete or ineligible — never throws on typed input.
+ */
+internal fun lastRaceCalibration(form: OnboardingForm, today: LocalDate): LastRaceCalibration? {
+    if (!form.alreadyRunning) return null
+    val date = DateMask.parse(form.lastRaceDate) ?: return null
+    if (date.isAfter(today)) return null
+    if (ChronoUnit.DAYS.between(date, today) > LAST_RACE_RECENT_DAYS) return null
+    val seconds = form.lastRaceTimeParts.totalSeconds(form.lastRaceTimeUnit) ?: return null
+    if (seconds !in MIN_LAST_RACE_SEC..MAX_LAST_RACE_SEC) return null
+    val distanceM = form.lastRaceDistanceKm.trim().replace(',', '.').toDoubleOrNull()?.times(1_000.0) ?: return null
+    if (distanceM !in MIN_LAST_RACE_M..MAX_LAST_RACE_M) return null
+    val vdot = CalibrationCalculator.vdot(distanceM, seconds) ?: return null
+    return LastRaceCalibration(
+        vdot = vdot,
+        thresholdPace = CalibrationCalculator.thresholdPaceForVdot(vdot),
+        distanceM = distanceM,
+        durationSec = seconds,
+    )
+}
+
+internal fun lastRacePreviewText(form: OnboardingForm, today: LocalDate): String? {
+    val calibration = lastRaceCalibration(form, today) ?: return null
+    val pace = calibration.thresholdPace
+    val paceText = String.format(Locale.US, "%d:%02d/km", pace.secondsPerKm / 60, pace.secondsPerKm % 60)
+    val vdotText = String.format(Locale.US, "%.1f", calibration.vdot)
+    return "Com essa prova, o ritmo de limiar estimado é $paceText (VDOT $vdotText) " +
+        "e será aplicado ao salvar."
+}
+
+/** Per-day minutes prefilled in step 1 from the declared routine: ceil(minutes/days). */
+internal fun seededDayMinutes(form: OnboardingForm): Int? {
+    if (!form.alreadyRunning) return null
+    val days = form.currentDaysPerWeek.toIntOrNull()?.takeIf { it in 1..7 } ?: return null
+    val minutes = form.currentMinutesPerWeek.toIntOrNull()
+        ?.takeIf { it in MIN_CURRENT_MINUTES..MAX_CURRENT_MINUTES } ?: return null
+    return (minutes + days - 1) / days
+}
+
+/** Declared-routine experience suggestion (ADR 0103 convention, calibratable). */
+internal fun suggestedExperience(form: OnboardingForm): Experience? {
+    if (!form.alreadyRunning) return null
+    val minutes = form.currentMinutesPerWeek.toIntOrNull() ?: return null
+    val longRun = form.currentLongRunMinutes.toIntOrNull()
+    val days = form.currentDaysPerWeek.toIntOrNull()
+    return when {
+        minutes >= 300 || (longRun != null && longRun >= 120) -> Experience.ADVANCED
+        minutes >= 120 || (days != null && days >= 3 && minutes >= 90) -> Experience.INTERMEDIATE
+        else -> null
+    }
 }

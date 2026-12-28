@@ -199,6 +199,7 @@ internal class TodayWeekAssembler(
                     activities = context.activities,
                     zoneId = zone,
                     executions = context.executions,
+                    anchorWeekStart = weekStart,
                 )
                 volumeProjection = projection
                 val recentPain = PainToleranceEvaluator

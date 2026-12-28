@@ -35,6 +35,9 @@ interface ActivityAlternateDao {
     @Query("SELECT * FROM activity_alternates WHERE sourceFileSha256 = :sha256 LIMIT 1")
     suspend fun findBySha256(sha256: String): ActivityAlternateEntity?
 
+    @Query("SELECT * FROM activity_alternates WHERE source = :source AND sourceId = :sourceId LIMIT 1")
+    suspend fun findBySourceAndSourceId(source: ActivitySource, sourceId: String): ActivityAlternateEntity?
+
     @Query("DELETE FROM activity_alternates WHERE activityId = :activityId")
     suspend fun deleteForActivity(activityId: String): Int
 }

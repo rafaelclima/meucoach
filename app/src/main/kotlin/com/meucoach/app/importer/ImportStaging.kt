@@ -5,13 +5,17 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import com.meucoach.core.data.id.UuidV7
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import java.util.zip.GZIPInputStream
+import java.util.zip.ZipInputStream
 import javax.inject.Inject
 
 /**
@@ -75,6 +79,135 @@ class ImportStaging internal constructor(
         resolve(relativePath).readBytes()
     }
 
+    /** ADR 0104: ZIP containers are detected by magic bytes, never by name. */
+    suspend fun isZip(staged: StagedImport): Boolean = withContext(dispatcher) {
+        runCatching {
+            resolve(staged.relativePath).inputStream().use { input ->
+                val head = ByteArray(ZIP_MAGIC_BYTES)
+                var read = 0
+                while (read < head.size) {
+                    val count = input.read(head, read, head.size - read)
+                    if (count < 0) break
+                    read += count
+                }
+                read == head.size &&
+                    head[0] == ZIP_MAGIC_P &&
+                    head[1] == ZIP_MAGIC_K &&
+                    (
+                        (head[2] == 3.toByte() && head[3] == 4.toByte()) ||
+                            (head[2] == 5.toByte() && head[3] == 6.toByte()) ||
+                            (head[2] == 7.toByte() && head[3] == 8.toByte())
+                        )
+            }
+        }.getOrDefault(false)
+    }
+
+    /**
+     * ADR 0104 fatia A: expands a staged ZIP into one staged file per activity
+     * entry (FIT/TCX/GPX, `.gz`-wrapped included), flattening folders. Every
+     * entry goes through the same size/empty guards as a picked file; a bad
+     * entry fails alone. The ZIP copy is always deleted afterwards.
+     */
+    suspend fun expandZip(staged: StagedImport): ZipExpansion = withContext(dispatcher) {
+        val expanded = mutableListOf<StagedImport>()
+        val failures = mutableListOf<ImportEnqueueFailure>()
+        val zipFile = resolve(staged.relativePath)
+        try {
+            ZipInputStream(ByteArrayInputStream(zipFile.readBytes())).use { input ->
+                var entriesSeen = 0
+                var entry = input.nextEntry
+                while (entry != null) {
+                    val segment = entry.name.substringAfterLast('/').substringAfterLast('\\')
+                    if (!entry.isDirectory && segment.isNotBlank()) {
+                        entriesSeen++
+                        if (entriesSeen > MAX_ZIP_ENTRIES) {
+                            failures += ImportEnqueueFailure(
+                                staged.displayName,
+                                "ZIP com corridas em excesso: só as primeiras $MAX_ZIP_ENTRIES foram preparadas.",
+                            )
+                            break
+                        }
+                        expandEntry(input, segment, expanded, failures)
+                    }
+                    entry = input.nextEntry
+                }
+            }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            failures += ImportEnqueueFailure(
+                staged.displayName,
+                "Não foi possível ler este ZIP. Verifique se o arquivo está completo.",
+            )
+        } finally {
+            zipFile.delete()
+        }
+        if (expanded.isEmpty() && failures.isEmpty()) {
+            failures += ImportEnqueueFailure(
+                staged.displayName,
+                "Nenhuma corrida (FIT/TCX/GPX) encontrada neste ZIP.",
+            )
+        }
+        ZipExpansion(stagedFiles = expanded, failures = failures)
+    }
+
+    private fun expandEntry(
+        input: ZipInputStream,
+        segment: String,
+        expanded: MutableList<StagedImport>,
+        failures: MutableList<ImportEnqueueFailure>,
+    ) {
+        val gzipped = segment.lowercase().endsWith(".gz")
+        val innerName = if (gzipped) segment.dropLast(3) else segment
+        val extension = innerName.substringAfterLast('.', "").lowercase()
+        if (extension !in ACTIVITY_EXTENSIONS) return
+        try {
+            val stream: InputStream = if (gzipped) GZIPInputStream(input) else input
+            expanded += writeZipEntry(innerName, stream)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: ImportStagingException) {
+            failures += ImportEnqueueFailure(
+                innerName,
+                error.message ?: "Não foi possível preparar o arquivo.",
+            )
+        } catch (_: IOException) {
+            failures += ImportEnqueueFailure(innerName, "Não foi possível ler esta entrada do ZIP.")
+        }
+    }
+
+    private fun writeZipEntry(displayName: String, input: InputStream): StagedImport {
+        val extension = displayName
+            .substringAfterLast('.', "")
+            .lowercase()
+            .filter { it.isLetterOrDigit() }
+            .take(MAX_EXTENSION_LENGTH)
+        val fileName = if (extension.isEmpty()) UuidV7.generate() else "${UuidV7.generate()}.$extension"
+        val relativePath = "$RELATIVE_DIR/$fileName"
+        val target = File(appContext.filesDir, relativePath)
+        val part = File(appContext.filesDir, "$relativePath.part")
+        target.parentFile?.mkdirs()
+        val size = runCatching { part.outputStream().use { output -> copyLimited(input, output) } }
+            .onFailure { part.delete() }
+            .getOrElse { error ->
+                throw when (error) {
+                    is ImportStagingException -> error
+                    is IOException -> ImportStagingException("Não foi possível copiar o arquivo.", error)
+                    else -> error
+                }
+            }
+        if (!part.renameTo(target)) {
+            part.delete()
+            throw ImportStagingException("Não foi possível preparar o arquivo.")
+        }
+        return StagedImport(
+            relativePath = relativePath,
+            displayName = displayName.take(MAX_NAME_LENGTH),
+            mime = null,
+            sizeBytes = size,
+        )
+    }
+
     suspend fun delete(relativePath: String): Boolean = withContext(dispatcher) {
         resolve(relativePath).delete()
     }
@@ -136,8 +269,16 @@ class ImportStaging internal constructor(
         private const val MAX_NAME_LENGTH = 200
         private const val FALLBACK_NAME = "arquivo"
         private const val MEBIBYTE = 1024L * 1024L
+        private const val ZIP_MAGIC_BYTES = 4
+        private const val MAX_ZIP_ENTRIES = 2_000
+        private const val ZIP_MAGIC_P: Byte = 0x50
+        private const val ZIP_MAGIC_K: Byte = 0x4B
+        private val ACTIVITY_EXTENSIONS = setOf("fit", "tcx", "gpx")
     }
 }
+
+/** ADR 0104: outcome of expanding one staged ZIP (queued files + per-entry failures). */
+data class ZipExpansion(val stagedFiles: List<StagedImport>, val failures: List<ImportEnqueueFailure> = emptyList())
 
 data class StagedImport(val relativePath: String, val displayName: String, val mime: String?, val sizeBytes: Long)
 

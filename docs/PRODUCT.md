@@ -1,6 +1,6 @@
 # PRODUCT.md — MeuCoach
 
-**Versão:** 1.10 · **Data:** 25/12/2026 · **Status:** aprovado para a Fase 1; revisão 1.10 emenda **Comparar períodos** (ADR 0098 §6.1): A é a base mais antiga e B o comparado recente; taxas semanais pela janela observável (suprimidas com <14 dias em janela parcial/de estreia), sem percentual bruto com mês parcial, cobertura de distância rotulada sem delta quando incompleta, piso de 3 também nos pontos dos gráficos e resumo determinístico no topo. A revisão 1.9 registra **Comparar períodos** (ADR 0098): rota secundária de Tendências com comparação A×B de dois meses do calendário (volume, FC média, ritmo e economia por modalidade, gráficos de evolução mensal/economia, deltas neutros, ausência como ausência, piso de 3 corridas para FC/ritmo/economia; sem persistência, schema, motor ou LLM). As revisões 1.8 (Fase A do Começo, ADR 0087), 1.7 (dias preferidos, ADR 0082), 1.6 (clima, ADR 0079) e 1.5 (ciclo/prova, ADR 0072) seguem vigentes.
+**Versão:** 1.12 · **Data:** 28/12/2026 · **Status:** aprovado para a Fase 1; revisão 1.12 registra as **corridas do Health Connect** (ADR 0105: opt-in próprio na Saúde, backfill 30d/365d conforme permissão de histórico, sem distância pulada com contagem). Revisão 1.11 registra o **import ZIP** (ADR 0104 fatia A: ZIP de exportação expande no staging, uma job por corrida FIT/TCX/GPX, `.gz` do Strava incluso; Health Connect `ExerciseSession` segue fatia B registrada). Revisão 1.10 emenda **Comparar períodos** (ADR 0098 §6.1): A é a base mais antiga e B o comparado recente; taxas semanais pela janela observável (suprimidas com <14 dias em janela parcial/de estreia), sem percentual bruto com mês parcial, cobertura de distância rotulada sem delta quando incompleta, piso de 3 também nos pontos dos gráficos e resumo determinístico no topo. A revisão 1.9 registra **Comparar períodos** (ADR 0098): rota secundária de Tendências com comparação A×B de dois meses do calendário (volume, FC média, ritmo e economia por modalidade, gráficos de evolução mensal/economia, deltas neutros, ausência como ausência, piso de 3 corridas para FC/ritmo/economia; sem persistência, schema, motor ou LLM). As revisões 1.8 (Fase A do Começo, ADR 0087), 1.7 (dias preferidos, ADR 0082), 1.6 (clima, ADR 0079) e 1.5 (ciclo/prova, ADR 0072) seguem vigentes.
 
 **Histórico de revisão**
 
@@ -64,7 +64,7 @@ A promessa central:
 
 ### Dentro
 
-- Importação manual de **FIT, TCX e GPX** (file picker + share intent).
+- Importação manual de **FIT, TCX e GPX** (file picker + share intent); **ZIP** de exportação (Garmin/Strava) é expandido na borda do staging — uma job por corrida, `.fit.gz` do Strava incluso (ADR 0104). **Corridas do Health Connect** importadas por opt-in próprio na Saúde (ADR 0105): só running/treadmill com distância evidenciada; sem a permissão de histórico, a leitura alcança só os últimos 30 dias.
 - Deduplicação de atividades importadas em mais de um formato.
 - **Navegação:** barra inferior **Hoje · Corridas · Coach · Tendências · Saúde**; Perfil fica fora da barra, acessível pelo avatar no Hoje e pela engrenagem global, sem quebrar as rotas existentes.
 - Detalhe do treino: resumo, laps/splits, FC, pace, cadência, potência (quando houver), elevação, rota, zonas.

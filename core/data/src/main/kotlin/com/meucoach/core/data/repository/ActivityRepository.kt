@@ -201,6 +201,34 @@ class ActivityRepository(
             }
         }
 
+        // ADR 0105: file-less Health Connect imports carry no sha; their
+        // (source, sourceId) identity is the idempotency key. Without this
+        // guard a re-sync would resurrect trashed rows (the window query
+        // excludes deletes) and stack alternates on every sync.
+        if (sha == null && imported.source == ActivitySource.HEALTH_CONNECT) {
+            imported.sourceId?.takeIf { it.isNotBlank() }?.let { sourceId ->
+                database.activityDao()
+                    .findBySourceIncludingDeleted(ActivitySource.HEALTH_CONNECT, sourceId)
+                    ?.let { existing ->
+                        return@withTransaction if (existing.deletedAt != null) {
+                            SaveActivityResult.ConflictingTrash(existing.id)
+                        } else {
+                            SaveActivityResult.Duplicate(existing.id)
+                        }
+                    }
+                database.activityAlternateDao()
+                    .findBySourceAndSourceId(ActivitySource.HEALTH_CONNECT, sourceId)
+                    ?.let { alternate ->
+                        val parent = database.activityDao().findByIdIncludingDeleted(alternate.activityId)
+                        return@withTransaction if (parent?.deletedAt != null) {
+                            SaveActivityResult.ConflictingTrash(alternate.activityId)
+                        } else {
+                            SaveActivityResult.Duplicate(alternate.activityId)
+                        }
+                    }
+            }
+        }
+
         val importedAt = clock.instant()
         val matching = findMatchingActivity(imported)
         if (matching == null) {
@@ -368,9 +396,16 @@ class ActivityRepository(
         modality: ActivityModality = ActivityModality.UNKNOWN,
         modalitySource: ModalitySource? = null,
     ) {
-        if (sourceFileSha256 != null && database.activityAlternateDao().findBySha256(sourceFileSha256) != null) {
-            return
+        val alreadyRecorded = when {
+            sourceFileSha256 != null ->
+                database.activityAlternateDao().findBySha256(sourceFileSha256) != null
+
+            source == ActivitySource.HEALTH_CONNECT && !sourceId.isNullOrBlank() ->
+                database.activityAlternateDao().findBySourceAndSourceId(source, sourceId) != null
+
+            else -> false
         }
+        if (alreadyRecorded) return
         database.activityAlternateDao().insert(
             ActivityAlternateEntity(
                 id = alternateIdGenerator(),

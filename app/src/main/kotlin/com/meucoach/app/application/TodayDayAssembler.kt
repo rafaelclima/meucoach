@@ -331,6 +331,9 @@ internal class TodayDayAssembler(
                     activities = context.activities,
                     zoneId = zone,
                     executions = context.executions,
+                    anchorWeekStart = context.today.with(
+                        java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY),
+                    ),
                 ).references
             }.orEmpty()
         }

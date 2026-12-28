@@ -6,6 +6,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
 import com.meucoach.core.data.db.entity.ActivityEntity
+import com.meucoach.core.model.ActivitySource
 import com.meucoach.core.model.Sport
 import kotlinx.coroutines.flow.Flow
 
@@ -28,6 +29,9 @@ interface ActivityDao {
 
     @Query("SELECT * FROM activities WHERE sourceFileSha256 = :sha256 LIMIT 1")
     suspend fun findBySha256IncludingDeleted(sha256: String): ActivityEntity?
+
+    @Query("SELECT * FROM activities WHERE source = :source AND sourceId = :sourceId LIMIT 1")
+    suspend fun findBySourceIncludingDeleted(source: ActivitySource, sourceId: String): ActivityEntity?
 
     @Query(
         "SELECT * FROM activities WHERE deletedAt IS NULL AND sport = :sport " +

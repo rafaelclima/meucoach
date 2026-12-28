@@ -122,7 +122,8 @@ class StartToRunGoldenTest {
         assertThat(plans.first().ruleIds).contains("R-PLAN-03", "R-PLAN-15")
         assertThat(plans.first().ruleIds).doesNotContain("R-PLAN-14")
         assertThat(plans.first().rationale).contains("ponte")
-        assertThat(plans.first().engineVersion).isEqualTo("weekly-plan-v20")
+        // ADR 0103: seed joins v21; boosted session caps join v22.
+        assertThat(plans.first().engineVersion).isEqualTo("weekly-plan-v22")
     }
 
     private fun profile() = AthleteProfile(
