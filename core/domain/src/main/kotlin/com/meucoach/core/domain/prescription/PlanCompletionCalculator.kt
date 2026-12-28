@@ -58,16 +58,8 @@ class PlanCompletionCalculator {
         val rows = weekStarts.map { weekStart ->
             val plan = byWeek[weekStart]
             val sessions = plan
-                ?.sessions
+                ?.let { PlanSessionEligibility.eligible(it, today, excludedDates) }
                 .orEmpty()
-                // N-02: a plan created midweek must not count days before its creation.
-                .filter { plan == null || !it.date.isBefore(plan.createdOn) }
-                .filter { it.type != WorkoutType.REST && !it.date.isAfter(today) }
-                .filterNot { it.date in excludedDates }
-                // ADR 0024: a non-trainable closure is not a failure of adherence.
-                .filterNot {
-                    it.status == SessionStatus.CLOSED && it.closureReason?.isNonTrainable == true
-                }
             PlanCompletionWeek(
                 weekStart = weekStart,
                 planned = sessions.size,

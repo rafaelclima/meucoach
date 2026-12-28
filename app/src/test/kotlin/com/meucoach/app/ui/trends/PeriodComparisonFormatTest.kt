@@ -340,6 +340,154 @@ class PeriodComparisonFormatTest {
         assertThat(rows[0].direction).isEqualTo(TrendDirection.FLAT)
     }
 
+    @Test
+    fun `includes the year in labels when comparing months from different years`() {
+        val january2025 = YearMonth.of(2025, 1)
+        val january2026 = YearMonth.of(2026, 1)
+        val runs = listOf(
+            outdoor("jan25-1", "2025-01-03T10:00:00Z", paceSec = 360, heartRate = 150),
+            outdoor("jan25-2", "2025-01-04T10:00:00Z", paceSec = 360, heartRate = 150),
+            outdoor("jan25-3", "2025-01-05T10:00:00Z", paceSec = 360, heartRate = 150),
+            outdoor("jan26-1", "2026-01-03T10:00:00Z", paceSec = 330, heartRate = 150),
+            outdoor("jan26-2", "2026-01-04T10:00:00Z", paceSec = 330, heartRate = 150),
+            outdoor("jan26-3", "2026-01-05T10:00:00Z", paceSec = 330, heartRate = 150),
+            activity(
+                "jan26-unknown",
+                "2026-01-08T10:00:00Z",
+                averagePace = Pace.fromSecondsPerKm(345),
+                averageHeartRate = 149,
+                modality = ActivityModality.UNKNOWN,
+                modalitySource = null,
+            ),
+        )
+        val comparison = calculator.compare(
+            activities = runs,
+            periodA = ComparisonPeriod.ofMonth(january2025),
+            periodB = ComparisonPeriod.ofMonth(january2026),
+            zoneId = zone,
+            today = today,
+        )
+
+        assertThat(PeriodComparisonFormat.includeYear(january2025, january2026)).isTrue()
+        assertThat(PeriodComparisonFormat.includeYear(february, may)).isFalse()
+        assertThat(PeriodComparisonFormat.includeYear(may, may)).isTrue()
+        assertThat(PeriodComparisonFormat.monthName(january2025, includeYear = true))
+            .isEqualTo("Janeiro de 2025")
+        assertThat(PeriodComparisonFormat.shortMonth(january2025, includeYear = true)).isEqualTo("Jan/25")
+
+        val rows = PeriodComparisonFormat.volumeRows(comparison, january2025, january2026)
+        assertThat(rows[0].description).contains("Janeiro de 2025: 18,0 km. Janeiro de 2026: 23,0 km.")
+        assertThat(rows[0].footnote).isEqualTo("Variação de +28% sobre Janeiro de 2025.")
+
+        val lines = PeriodComparisonFormat.summaryLines(comparison, january2025, january2026)
+        assertThat(lines[0]).isEqualTo(
+            "Volume por semana: 4,3 km em Janeiro de 2025 → 5,2 km em Janeiro de 2026.",
+        )
+        assertThat(lines[1]).isEqualTo(
+            "FC média: 150 bpm em Janeiro de 2025 → 150 bpm em Janeiro de 2026 (3 de 3 e 4 de 4 com FC).",
+        )
+
+        val heartRate = PeriodComparisonFormat.heartRateRow(comparison, january2025, january2026)
+        assertThat(heartRate.footnote).contains("Cobertura de FC — Jan/25 3 de 3 · Jan/26 4 de 4 corridas.")
+        val pace = PeriodComparisonFormat.modalityRows(
+            comparison,
+            ComparisonModality.OUTDOOR,
+            january2025,
+            january2026,
+        )[0]
+        assertThat(pace.footnote).contains("Cobertura de ritmo — Jan/25 3 de 3 · Jan/26 3 de 3 corridas de rua.")
+        assertThat(PeriodComparisonFormat.unknownModalityNote(comparison, january2025, january2026)).isEqualTo(
+            "Corridas sem modalidade declarada ficam fora de rua e esteira (Jan/25: 0 · Jan/26: 1).",
+        )
+    }
+
+    @Test
+    fun `includes the year in partial, short-window and missing notes across years`() {
+        val january2025 = YearMonth.of(2025, 1)
+        val may2026 = YearMonth.of(2026, 5)
+        val runs = listOf(
+            activity("jan25", "2025-01-03T10:00:00Z", distanceM = 5_000.0, durationSec = 1_800),
+            activity("may26", "2026-05-02T10:00:00Z", distanceM = 4_000.0, durationSec = 1_500),
+        )
+        val comparison = calculator.compare(
+            activities = runs,
+            periodA = ComparisonPeriod.ofMonth(january2025),
+            periodB = ComparisonPeriod.ofMonth(may2026),
+            zoneId = zone,
+            today = LocalDate.of(2026, 5, 5),
+        )
+
+        assertThat(PeriodComparisonFormat.partialNote(comparison, january2025, may2026))
+            .isEqualTo(
+                "Janeiro de 2025 começou em 03/01 (primeira corrida registrada); " +
+                    "as taxas por semana consideram só os dias desde então. " +
+                    "Maio de 2026 está em andamento: entram só os dias até 05/05; " +
+                    "por ser uma janela curta, a taxa por semana não é exibida.",
+            )
+        val rows = PeriodComparisonFormat.volumeRows(comparison, january2025, may2026)
+        assertThat(rows[4].footnote)
+            .isEqualTo("Taxa por semana não exibida: janela observável curta em Maio de 2026.")
+
+        val missing = calculator.compare(
+            activities = listOf(outdoor("jan26", "2026-01-03T10:00:00Z", paceSec = 330, heartRate = 150)),
+            periodA = ComparisonPeriod.ofMonth(january2025),
+            periodB = ComparisonPeriod.ofMonth(YearMonth.of(2026, 1)),
+            zoneId = zone,
+            today = today,
+        )
+        val missingRows = PeriodComparisonFormat.volumeRows(missing, january2025, YearMonth.of(2026, 1))
+        assertThat(missingRows[0].footnote).isEqualTo("Janeiro de 2025 sem dado; diferença não calculada.")
+    }
+
+    @Test
+    fun `includes the year in distance coverage notes across years`() {
+        val january2025 = YearMonth.of(2025, 1)
+        val january2026 = YearMonth.of(2026, 1)
+        val runs = listOf(
+            activity("jan25-with-distance", "2025-01-03T10:00:00Z", distanceM = 5_000.0),
+            activity("jan25-no-distance", "2025-01-05T10:00:00Z", distanceM = 0.0),
+            activity("jan26-1", "2026-01-03T10:00:00Z", distanceM = 5_000.0),
+            activity("jan26-2", "2026-01-04T10:00:00Z", distanceM = 5_000.0),
+            activity("jan26-3", "2026-01-05T10:00:00Z", distanceM = 5_000.0),
+        )
+        val comparison = calculator.compare(
+            activities = runs,
+            periodA = ComparisonPeriod.ofMonth(january2025),
+            periodB = ComparisonPeriod.ofMonth(january2026),
+            zoneId = zone,
+            today = today,
+        )
+
+        val rows = PeriodComparisonFormat.volumeRows(comparison, january2025, january2026)
+
+        assertThat(rows[0].footnote).isEqualTo(
+            "Distância registrada em Jan/25 1 de 2 e Jan/26 3 de 3 corridas; diferença não calculada.",
+        )
+    }
+
+    @Test
+    fun `keeps same-year labels without a redundant year and includes it on a single month`() {
+        val comparison = comparison(baseRuns() + mayRuns())
+
+        assertThat(PeriodComparisonFormat.includeYear(february, may)).isFalse()
+        assertThat(PeriodComparisonFormat.monthName(february)).isEqualTo("Fevereiro")
+        assertThat(PeriodComparisonFormat.shortMonth(february)).isEqualTo("Fev")
+        assertThat(PeriodComparisonFormat.summaryLines(comparison, february, may).joinToString(" "))
+            .doesNotContain("2026")
+        assertThat(PeriodComparisonFormat.monthName(may, includeYear = PeriodComparisonFormat.includeYear(may, may)))
+            .isEqualTo("Maio de 2026")
+
+        val single = calculator.compare(
+            activities = mayRuns(),
+            periodA = ComparisonPeriod.ofMonth(may),
+            periodB = ComparisonPeriod.ofMonth(may),
+            zoneId = zone,
+            today = today,
+        )
+        assertThat(PeriodComparisonFormat.partialNote(single, may, may))
+            .contains("Maio de 2026 está em andamento")
+    }
+
     private fun comparison(runs: List<ActivitySummary>): PeriodComparison = calculator.compare(
         activities = runs,
         periodA = ComparisonPeriod.ofMonth(february),

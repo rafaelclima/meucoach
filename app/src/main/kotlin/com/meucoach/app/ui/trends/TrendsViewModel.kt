@@ -71,6 +71,7 @@ class TrendsViewModel @Inject constructor(
         planRepository = planRepository,
         prescriptionRepository = prescriptionRepository,
         signalSource = signalSource,
+        raceEventRepository = raceEventRepository,
     )
     private val _uiState = MutableStateFlow(TrendsUiState())
     val uiState: StateFlow<TrendsUiState> = _uiState.asStateFlow()
@@ -124,7 +125,6 @@ class TrendsViewModel @Inject constructor(
                 zone = zone,
                 completionWeek = completion.weeks.firstOrNull { it.weekStart == reviewWeekStart },
                 intensity = intensity,
-                intensitySessions = intensitySessions,
             )
             _uiState.value = TrendsUiState(
                 isLoading = false,

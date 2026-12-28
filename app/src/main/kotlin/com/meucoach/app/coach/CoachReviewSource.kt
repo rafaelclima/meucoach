@@ -113,7 +113,6 @@ class RoomCoachReviewSource @Inject constructor(
             zone = zone,
             completionWeek = completionWeek,
             intensity = intensity,
-            intensitySessions = sessions,
         )
     }
 

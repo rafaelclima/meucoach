@@ -62,7 +62,11 @@ internal object PeriodComparisonFormat {
 
     fun monthLabel(month: YearMonth): String = capitalize(month.format(MONTH_YEAR))
 
-    fun monthName(month: YearMonth): String = capitalize(month.format(MONTH_NAME))
+    fun monthName(month: YearMonth, includeYear: Boolean = false): String =
+        capitalize(month.format(if (includeYear) MONTH_YEAR else MONTH_NAME))
+
+    /** Different years always carry the year; a single-month view shows the year of B as well. */
+    fun includeYear(monthA: YearMonth, monthB: YearMonth): Boolean = monthA == monthB || monthA.year != monthB.year
 
     fun shortMonth(month: YearMonth, includeYear: Boolean = false): String {
         val label = month.format(MONTH_SHORT).removeSuffix(".").let(::capitalize)
@@ -99,16 +103,17 @@ internal object PeriodComparisonFormat {
     }
 
     fun partialNote(comparison: PeriodComparison, monthA: YearMonth, monthB: YearMonth): String? {
+        val withYear = includeYear(monthA, monthB)
         val notes = buildList {
-            startedSentence(monthName(monthA), comparison.a)?.let(::add)
+            startedSentence(monthName(monthA, withYear), comparison.a)?.let(::add)
             if (monthB != monthA) {
-                startedSentence(monthName(monthB), comparison.b)?.let(::add)
+                startedSentence(monthName(monthB, withYear), comparison.b)?.let(::add)
             }
             if (comparison.a.isPartial) {
-                add(partialSentence("${monthName(monthA)} está em andamento", comparison.a))
+                add(partialSentence("${monthName(monthA, withYear)} está em andamento", comparison.a))
             }
             if (comparison.b.isPartial && (monthB != monthA || !comparison.a.isPartial)) {
-                add(partialSentence("${monthName(monthB)} está em andamento", comparison.b))
+                add(partialSentence("${monthName(monthB, withYear)} está em andamento", comparison.b))
             }
         }
         return notes.takeIf { it.isNotEmpty() }?.joinToString(" ")
@@ -123,19 +128,20 @@ internal object PeriodComparisonFormat {
         if (monthA == monthB) return emptyList()
         val a = comparison.a
         val b = comparison.b
+        val withYear = includeYear(monthA, monthB)
         val weeklyVolume = weeklyVolumePair(a, b)
         return buildList {
             if (weeklyVolume != null) {
                 val suffix = if (b.isPartial) " (até dia ${b.coveredUntil.dayOfMonth})" else ""
                 add(
-                    "Volume por semana: ${formatKm(weeklyVolume.first)} em ${monthName(monthA)} → " +
-                        "${formatKm(weeklyVolume.second)} em ${monthName(monthB)}$suffix.",
+                    "Volume por semana: ${formatKm(weeklyVolume.first)} em ${monthName(monthA, withYear)} → " +
+                        "${formatKm(weeklyVolume.second)} em ${monthName(monthB, withYear)}$suffix.",
                 )
             }
             if (comparison.heartRateComparable) {
                 add(
-                    "FC média: ${a.heartRate.averageBpm} bpm em ${monthName(monthA)} → " +
-                        "${b.heartRate.averageBpm} bpm em ${monthName(monthB)} " +
+                    "FC média: ${a.heartRate.averageBpm} bpm em ${monthName(monthA, withYear)} → " +
+                        "${b.heartRate.averageBpm} bpm em ${monthName(monthB, withYear)} " +
                         "(${a.heartRate.runs} de ${a.volume.runs} e ${b.heartRate.runs} de ${b.volume.runs} com FC).",
                 )
             }
@@ -150,8 +156,9 @@ internal object PeriodComparisonFormat {
         val unknownA = comparison.a.unknownModalityRuns
         val unknownB = comparison.b.unknownModalityRuns
         if (unknownA == 0 && unknownB == 0) return null
+        val withYear = includeYear(monthA, monthB)
         return "Corridas sem modalidade declarada ficam fora de rua e esteira " +
-            "(${shortMonth(monthA)}: $unknownA · ${shortMonth(monthB)}: $unknownB)."
+            "(${shortMonth(monthA, withYear)}: $unknownA · ${shortMonth(monthB, withYear)}: $unknownB)."
     }
 
     fun volumeRows(comparison: PeriodComparison, monthA: YearMonth, monthB: YearMonth): List<MetricRowUi> {
@@ -503,7 +510,7 @@ internal object PeriodComparisonFormat {
         if (missing != null) return missing
         if (isPartial) return "Totais de janelas diferentes; a variação está na taxa por semana."
         val percent = delta.percent ?: return null
-        return "Variação de ${signedPercent(percent)} sobre ${monthName(monthA)}."
+        return "Variação de ${signedPercent(percent)} sobre ${monthName(monthA, includeYear(monthA, monthB))}."
     }
 
     private fun distanceCoverageNote(comparison: PeriodComparison, monthA: YearMonth, monthB: YearMonth): String? {
@@ -512,28 +519,37 @@ internal object PeriodComparisonFormat {
         val completeA = a.volume.runs == 0 || a.hasCompleteDistanceCoverage
         val completeB = b.volume.runs == 0 || b.hasCompleteDistanceCoverage
         if (completeA && completeB) return null
+        val withYear = includeYear(monthA, monthB)
         fun side(month: YearMonth, summary: PeriodSummary): String = if (summary.volume.runs == 0) {
-            "${shortMonth(month)} sem corridas"
+            "${shortMonth(month, withYear)} sem corridas"
         } else {
-            "${shortMonth(month)} ${summary.volume.runsWithDistance} de ${summary.volume.runs}"
+            "${shortMonth(month, withYear)} ${summary.volume.runsWithDistance} de ${summary.volume.runs}"
         }
         return "Distância registrada em ${side(monthA, a)} e ${side(monthB, b)} corridas; diferença não calculada."
     }
 
     private fun weeklyShortWindowNote(comparison: PeriodComparison, monthA: YearMonth, monthB: YearMonth): String? {
+        val withYear = includeYear(monthA, monthB)
         val shortMonths = buildList {
-            if (!comparison.a.isWeeklyRateReliable && comparison.a.volume.distanceKm != null) add(monthName(monthA))
-            if (!comparison.b.isWeeklyRateReliable && comparison.b.volume.distanceKm != null) add(monthName(monthB))
+            if (!comparison.a.isWeeklyRateReliable && comparison.a.volume.distanceKm != null) {
+                add(monthName(monthA, withYear))
+            }
+            if (!comparison.b.isWeeklyRateReliable && comparison.b.volume.distanceKm != null) {
+                add(monthName(monthB, withYear))
+            }
         }
         if (shortMonths.isEmpty()) return null
         return "Taxa por semana não exibida: janela observável curta em ${shortMonths.joinToString(" e ")}."
     }
 
-    private fun missingSideNote(delta: MetricDelta, monthA: YearMonth, monthB: YearMonth): String? = when {
-        delta.a == null && delta.b == null -> "Sem dado nos dois períodos."
-        delta.a == null -> "${monthName(monthA)} sem dado; diferença não calculada."
-        delta.b == null -> "${monthName(monthB)} sem dado; diferença não calculada."
-        else -> null
+    private fun missingSideNote(delta: MetricDelta, monthA: YearMonth, monthB: YearMonth): String? {
+        val withYear = includeYear(monthA, monthB)
+        return when {
+            delta.a == null && delta.b == null -> "Sem dado nos dois períodos."
+            delta.a == null -> "${monthName(monthA, withYear)} sem dado; diferença não calculada."
+            delta.b == null -> "${monthName(monthB, withYear)} sem dado; diferença não calculada."
+            else -> null
+        }
     }
 
     private fun coverageNote(kind: String, nouns: NounForms, samples: SamplePair, months: MonthPair): String {
@@ -543,10 +559,11 @@ internal object PeriodComparisonFormat {
             return "Sem ${nouns.plural} com $kind nos dois períodos."
         }
         val noun = if (a.total == 1 && b.total == 1) nouns.singular else nouns.plural
+        val withYear = includeYear(months.a, months.b)
         fun side(month: YearMonth, sample: SampleCounts): String = if (sample.total == 0) {
-            "${shortMonth(month)} sem ${nouns.plural}"
+            "${shortMonth(month, withYear)} sem ${nouns.plural}"
         } else {
-            "${shortMonth(month)} ${sample.count} de ${sample.total}"
+            "${shortMonth(month, withYear)} ${sample.count} de ${sample.total}"
         }
         return "Cobertura de $kind — ${side(months.a, a)} · ${side(months.b, b)} $noun."
     }

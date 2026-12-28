@@ -114,7 +114,12 @@ class CoachSourceReactivityTest {
         val signals = TrainingSignalSource(checkIns, metrics, activities, executions)
         val coachSignals = RoomCoachSignalsSource(checkIns, metrics, activities, executions)
         prescriptions = DailyPrescriptionRepository(database, clock)
-        val assembler = WeeklyReviewAssembler(plans, prescriptions, signals)
+        val assembler = WeeklyReviewAssembler(
+            planRepository = plans,
+            prescriptionRepository = prescriptions,
+            signalSource = signals,
+            raceEventRepository = raceEvents,
+        )
         val time = FakeTimeProvider(Instant.parse("2026-11-18T12:00:00Z"), ZoneOffset.UTC)
         next = RoomCoachNextSource(plans, prescriptions, raceEvents, profiles, coachSignals, time)
         guards = RoomCoachGuardsSource(

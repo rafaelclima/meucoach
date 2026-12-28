@@ -16,7 +16,9 @@ data class ReadinessHistoryDay(
 
 /**
  * Replays readiness day by day using only data available up to each date.
- * Days with neither a check-in nor a metric row are omitted.
+ * Days with neither a check-in nor a metric row are omitted, and days whose
+ * metrics produce no scorable component (e.g. SpO2 only) are omitted too so a
+ * placeholder score never plots as a real reading; illness stays visible.
  */
 class ReadinessHistoryCalculator {
     fun calculate(
@@ -46,6 +48,9 @@ class ReadinessHistoryCalculator {
                 restingHeartRate = inputs.restingHeartRate,
                 signals = signals,
             )
+            if (result.components.isEmpty() && ReadinessFlag.ILLNESS_OR_INJURY !in result.flags) {
+                return@mapNotNull null
+            }
             ReadinessHistoryDay(
                 date = date,
                 score = result.score,

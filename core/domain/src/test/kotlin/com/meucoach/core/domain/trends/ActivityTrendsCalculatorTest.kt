@@ -33,12 +33,16 @@ class ActivityTrendsCalculatorTest {
         assertThat(trends.weeks).hasSize(4)
         assertThat(trends.weeks.last().kilometers).isEqualTo(13.0)
         assertThat(trends.weeks.last().runs).isEqualTo(2)
+        assertThat(trends.weeks.last().runsWithDistance).isEqualTo(2)
         assertThat(trends.weeks[2].kilometers).isEqualTo(6.0)
+        assertThat(trends.weeks[2].runsWithDistance).isEqualTo(1)
         assertThat(trends.consistency.activeDays).isEqualTo(3)
         assertThat(trends.consistency.runs).isEqualTo(3)
         assertThat(trends.consistency.daysSinceLastRun).isEqualTo(1)
         assertThat(trends.totalKilometers).isEqualTo(19.0)
-        assertThat(trends.averagePace).isEqualTo(Pace.fromSecondsPerKm(370))
+        assertThat(trends.runsWithDistance).isEqualTo(3)
+        assertThat(trends.outdoorAveragePace).isEqualTo(Pace.fromSecondsPerKm(370))
+        assertThat(trends.treadmillAveragePace).isNull()
         assertThat(trends.averageHeartRate).isEqualTo(148)
         assertThat(trends.paceHeartRate).hasSize(3)
     }
@@ -78,8 +82,11 @@ class ActivityTrendsCalculatorTest {
         val trends = calculator.calculate(activities, today, zone, consistencyDays = 28)
 
         assertThat(trends.consistency.runs).isZero()
-        assertThat(trends.totalKilometers).isZero()
-        assertThat(trends.weeks.sumOf { it.kilometers }).isZero()
+        assertThat(trends.totalKilometers).isEqualTo(0.0)
+        assertThat(trends.runsWithDistance).isZero()
+        assertThat(trends.outdoorAveragePace).isNull()
+        assertThat(trends.treadmillAveragePace).isNull()
+        assertThat(trends.weeks.sumOf { it.kilometers ?: 0.0 }).isZero()
     }
 
     @Test
@@ -100,6 +107,35 @@ class ActivityTrendsCalculatorTest {
         assertThat(records.outdoorBestPaceDate).isEqualTo(today.minusDays(4))
         assertThat(records.treadmillBestPace).isNull()
         assertThat(records.longestDurationSec).isEqualTo(3_040)
+    }
+
+    @Test
+    fun `excludes walking and other sports from all trends`() {
+        val activities = listOf(
+            activity(today.minusDays(1), km = 5.0, pace = 360, hr = 150),
+            activity(today.minusDays(2), km = 10.0, pace = 300, hr = 100, sport = Sport.WALKING),
+            activity(today.minusDays(3), km = 20.0, pace = 280, hr = 110, sport = Sport.OTHER),
+        )
+
+        val trends = calculator.calculate(activities, today, zone, weeks = 2)
+
+        assertThat(trends.weeks.last().kilometers).isEqualTo(5.0)
+        assertThat(trends.weeks.last().runs).isEqualTo(1)
+        assertThat(trends.weeks.last().runsWithDistance).isEqualTo(1)
+        assertThat(trends.consistency.runs).isEqualTo(1)
+        assertThat(trends.consistency.activeDays).isEqualTo(1)
+        assertThat(trends.totalKilometers).isEqualTo(5.0)
+        assertThat(trends.runsWithDistance).isEqualTo(1)
+        assertThat(trends.paceHeartRate).hasSize(1)
+        assertThat(trends.outdoorAveragePace).isEqualTo(Pace.fromSecondsPerKm(360))
+        assertThat(trends.treadmillAveragePace).isNull()
+        assertThat(trends.averageHeartRate).isEqualTo(150)
+        assertThat(trends.records.longestDistanceKm).isEqualTo(5.0)
+        assertThat(trends.records.longestDurationSec).isEqualTo(1_800)
+        assertThat(trends.heatmap.first { it.date == today.minusDays(2) }.runs).isZero()
+        assertThat(trends.heatmap.first { it.date == today.minusDays(2) }.kilometers).isZero()
+        assertThat(trends.heatmap.first { it.date == today.minusDays(3) }.runs).isZero()
+        assertThat(trends.heatmap.first { it.date == today.minusDays(3) }.kilometers).isZero()
     }
 
     @Test
@@ -131,7 +167,17 @@ class ActivityTrendsCalculatorTest {
         // Dose continua somada: a maior distância pode vir da esteira.
         assertThat(records.longestDistanceKm).isEqualTo(10.0)
         assertThat(trends.totalKilometers).isEqualTo(25.0)
+        assertThat(trends.runsWithDistance).isEqualTo(4)
         assertThat(trends.consistency.runs).isEqualTo(4)
+        // Médias de ritmo separadas por modalidade; UNKNOWN fica de fora.
+        assertThat(trends.outdoorAveragePace).isEqualTo(Pace.fromSecondsPerKm(350))
+        assertThat(trends.treadmillAveragePace).isEqualTo(Pace.fromSecondsPerKm(300))
+        assertThat(trends.paceHeartRate).hasSize(3)
+        assertThat(trends.paceHeartRate.map { it.modality }).containsExactly(
+            ActivityModality.OUTDOOR,
+            ActivityModality.TREADMILL,
+            ActivityModality.OUTDOOR,
+        )
     }
 
     @Test
@@ -141,10 +187,60 @@ class ActivityTrendsCalculatorTest {
         )
 
         val records = calculator.calculate(activities, today, zone).records
+        val trends = calculator.calculate(activities, today, zone)
 
         assertThat(records.longestDistanceKm).isEqualTo(5.0)
         assertThat(records.outdoorBestPace).isNull()
         assertThat(records.treadmillBestPace).isNull()
+        assertThat(trends.paceHeartRate).isEmpty()
+        assertThat(trends.outdoorAveragePace).isNull()
+        assertThat(trends.treadmillAveragePace).isNull()
+        assertThat(trends.totalKilometers).isEqualTo(5.0)
+        assertThat(trends.averageHeartRate).isEqualTo(150)
+    }
+
+    @Test
+    fun `separates pace heart rate points and averages by modality`() {
+        val activities = listOf(
+            activity(today.minusDays(1), km = 5.0, pace = 360, hr = 150),
+            activity(today.minusDays(2), km = 5.0, pace = 340, hr = 152),
+            activity(
+                today.minusDays(3),
+                km = 5.0,
+                pace = 300,
+                hr = 154,
+                sport = Sport.TREADMILL,
+                modality = ActivityModality.TREADMILL,
+            ),
+            activity(today.minusDays(4), km = 5.0, pace = 320, hr = 156, modality = ActivityModality.UNKNOWN),
+            activity(
+                today.minusDays(5),
+                km = 10.0,
+                pace = 250,
+                hr = 120,
+                sport = Sport.WALKING,
+                modality = ActivityModality.OUTDOOR,
+            ),
+        )
+
+        val trends = calculator.calculate(activities, today, zone)
+
+        assertThat(trends.outdoorAveragePace).isEqualTo(Pace.fromSecondsPerKm(350))
+        assertThat(trends.treadmillAveragePace).isEqualTo(Pace.fromSecondsPerKm(300))
+        assertThat(trends.outdoorAveragePace).isNotEqualTo(trends.treadmillAveragePace)
+        assertThat(trends.paceHeartRate).hasSize(3)
+        assertThat(trends.paceHeartRate.map { it.date }).containsExactly(
+            today.minusDays(3),
+            today.minusDays(2),
+            today.minusDays(1),
+        )
+        assertThat(trends.paceHeartRate.map { it.modality }).containsExactly(
+            ActivityModality.TREADMILL,
+            ActivityModality.OUTDOOR,
+            ActivityModality.OUTDOOR,
+        )
+        assertThat(trends.paceHeartRate.first().pace).isEqualTo(Pace.fromSecondsPerKm(300))
+        assertThat(trends.paceHeartRate.last().pace).isEqualTo(Pace.fromSecondsPerKm(360))
     }
 
     @Test
@@ -152,9 +248,13 @@ class ActivityTrendsCalculatorTest {
         val trends = calculator.calculate(emptyList(), today, zone)
 
         assertThat(trends.weeks).hasSize(6)
+        assertThat(trends.weeks.all { it.kilometers == 0.0 && it.runsWithDistance == 0 }).isTrue()
         assertThat(trends.consistency.activeDays).isZero()
         assertThat(trends.consistency.daysSinceLastRun).isNull()
-        assertThat(trends.averagePace).isNull()
+        assertThat(trends.totalKilometers).isEqualTo(0.0)
+        assertThat(trends.runsWithDistance).isZero()
+        assertThat(trends.outdoorAveragePace).isNull()
+        assertThat(trends.treadmillAveragePace).isNull()
         assertThat(trends.averageHeartRate).isNull()
         assertThat(trends.records.hasData).isFalse()
     }
@@ -191,7 +291,11 @@ class ActivityTrendsCalculatorTest {
         assertThat(trends.consistency.runs).isEqualTo(2)
         assertThat(trends.consistency.activeDays).isEqualTo(2)
         assertThat(trends.totalKilometers).isEqualTo(4.0)
-        assertThat(trends.weeks.sumOf { it.kilometers }).isEqualTo(4.0)
+        assertThat(trends.runsWithDistance).isEqualTo(1)
+        assertThat(trends.weeks.last().kilometers).isEqualTo(4.0)
+        assertThat(trends.weeks.last().runs).isEqualTo(2)
+        assertThat(trends.weeks.last().runsWithDistance).isEqualTo(1)
+        assertThat(trends.weeks.sumOf { it.kilometers ?: 0.0 }).isEqualTo(4.0)
         assertThat(trends.heatmap.first { it.date == today.minusDays(1) }.kilometers).isZero()
         assertThat(trends.heatmap.first { it.date == today.minusDays(1) }.runs).isEqualTo(1)
         assertThat(trends.records.longestDistanceKm).isEqualTo(4.0)
@@ -200,14 +304,38 @@ class ActivityTrendsCalculatorTest {
     }
 
     @Test
+    fun `run without measured distance yields null kilometers while still counting as a run`() {
+        val noDistance = activity(today.minusDays(1), km = 10.0, pace = 300, hr = 150)
+            .copy(distance = Distance(0.0), hasDistance = false)
+
+        val trends = calculator.calculate(listOf(noDistance), today, zone, weeks = 2)
+
+        assertThat(trends.consistency.runs).isEqualTo(1)
+        assertThat(trends.consistency.activeDays).isEqualTo(1)
+        assertThat(trends.totalKilometers).isNull()
+        assertThat(trends.runsWithDistance).isZero()
+        assertThat(trends.weeks.last().kilometers).isNull()
+        assertThat(trends.weeks.last().runs).isEqualTo(1)
+        assertThat(trends.weeks.last().runsWithDistance).isZero()
+        assertThat(trends.weeks.first().kilometers).isEqualTo(0.0)
+        assertThat(trends.weeks.first().runs).isZero()
+        assertThat(trends.weeks.first().runsWithDistance).isZero()
+        assertThat(trends.heatmap.first { it.date == today.minusDays(1) }.kilometers).isZero()
+        assertThat(trends.heatmap.first { it.date == today.minusDays(1) }.runs).isEqualTo(1)
+        assertThat(trends.records.longestDistanceKm).isNull()
+    }
+
+    @Test
     fun `computes efficiency in meters per heartbeat`() {
         val point = PaceHeartRatePoint(
             date = today,
             pace = Pace.fromSecondsPerKm(360),
             heartRate = 150,
+            modality = ActivityModality.OUTDOOR,
         )
 
         assertThat(point.efficiencyMetersPerBeat).isCloseTo(1.111, within(0.001))
+        assertThat(point.modality).isEqualTo(ActivityModality.OUTDOOR)
     }
 
     @Test

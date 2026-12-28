@@ -90,8 +90,31 @@ class IntensityDistributionCalculatorTest {
             LocalDate.of(2026, 10, 26),
         )
         assertThat(distribution.weeks.map { it.easySec }).containsExactly(600, 900, 300)
+        assertThat(distribution.weeks.map { it.sessions }).containsExactly(1, 1, 1)
         assertThat(distribution.weeks.map { it.easyPercent() }).containsOnly(100.0)
         assertThat(distribution.weeks.map { it.qualityPercent() }).containsOnly(0.0)
+    }
+
+    @Test
+    fun `counts only sessions with measurable heart rate per week`() {
+        val measured = today.minusDays(1) // 2026-10-29, week of 2026-10-26
+        val sameWeek = today.minusDays(2) // 2026-10-28, week of 2026-10-26
+        val previousWeek = today.minusDays(8) // 2026-10-22, week of 2026-10-19
+        val sessions = listOf(
+            IntensitySession(measured, samples(hr(0, 140) to 300)),
+            IntensitySession(sameWeek, samples(hr(0, 140) to 300)),
+            // Raw samples exist but carry no heart rate: not a measured session.
+            IntensitySession(measured, listOf(hr(0, null), hr(60, null))),
+            IntensitySession(previousWeek, samples(hr(0, 140) to 600)),
+        )
+
+        val distribution = requireNotNull(calculator.calculate(sessions, today, lthr))
+
+        assertThat(distribution.sessions).isEqualTo(3)
+        assertThat(distribution.weeks.map { it.weekStart to it.sessions }).containsExactly(
+            LocalDate.of(2026, 10, 19) to 1,
+            LocalDate.of(2026, 10, 26) to 2,
+        )
     }
 
     @Test
@@ -141,6 +164,8 @@ class IntensityDistributionCalculatorTest {
             .isInstanceOf(IllegalArgumentException::class.java)
         assertThatThrownBy { WeeklyIntensity(today, 0, 0, 0) }
             .isInstanceOf(IllegalArgumentException::class.java)
+        assertThatThrownBy { WeeklyIntensity(today, 600, 600, 600, sessions = 0) }
+            .isInstanceOf(IllegalArgumentException::class.java)
         val valid = distribution(easySec = 600, moderateSec = 300, hardSec = 100)
         assertThatThrownBy { valid.copy(windowDays = 6) }
             .isInstanceOf(IllegalArgumentException::class.java)
@@ -158,6 +183,7 @@ class IntensityDistributionCalculatorTest {
             easySec = easySec,
             moderateSec = moderateSec,
             hardSec = hardSec,
+            sessions = 1,
         )
         return IntensityDistribution(
             windowDays = 28,

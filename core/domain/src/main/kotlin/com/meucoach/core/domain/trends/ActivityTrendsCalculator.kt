@@ -11,13 +11,27 @@ import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
 import kotlin.math.roundToInt
 
-data class WeeklyVolume(val weekStart: LocalDate, val kilometers: Double, val runs: Int)
+/**
+ * Weekly running dose. [kilometers] is `null` when there were runs but none
+ * carried a measured distance (null is not zero, ADR 0101) and `0.0` only
+ * when there were no runs; [runsWithDistance] makes partial coverage visible.
+ */
+data class WeeklyVolume(val weekStart: LocalDate, val kilometers: Double?, val runs: Int, val runsWithDistance: Int)
 
 data class ConsistencySummary(val windowDays: Int, val activeDays: Int, val runs: Int, val daysSinceLastRun: Long?)
 
+/**
+ * Heatmap cell. [kilometers] is only a color-intensity weight for the grid,
+ * never shown as a total; runs without distance contribute 0.0 there.
+ */
 data class ConsistencyDay(val date: LocalDate, val kilometers: Double, val runs: Int)
 
-data class PaceHeartRatePoint(val date: LocalDate, val pace: Pace, val heartRate: Int) {
+data class PaceHeartRatePoint(
+    val date: LocalDate,
+    val pace: Pace,
+    val heartRate: Int,
+    val modality: ActivityModality = ActivityModality.OUTDOOR,
+) {
     /**
      * Descriptive running-economy proxy: speed in meters per minute divided by
      * heart rate (meters per heartbeat). Heat/fatigue confound it, so compare
@@ -53,12 +67,21 @@ data class PersonalRecords(
     val hasData: Boolean get() = longestDistanceKm != null || longestDurationSec != null
 }
 
+/**
+ * Descriptive trends over imported running activities (`RUNNING`/`TREADMILL`).
+ * Missing distance stays `null` in [totalKilometers] when the consistency window
+ * has runs but none measured distance, with coverage exposed by
+ * [runsWithDistance]. Pace averages and the pace/heart-rate series are split by
+ * declared modality (ADR 0085); UNKNOWN stays in dose and average heart rate only.
+ */
 data class ActivityTrends(
     val weeks: List<WeeklyVolume>,
     val consistency: ConsistencySummary,
     val paceHeartRate: List<PaceHeartRatePoint>,
-    val totalKilometers: Double,
-    val averagePace: Pace?,
+    val totalKilometers: Double?,
+    val runsWithDistance: Int,
+    val outdoorAveragePace: Pace?,
+    val treadmillAveragePace: Pace?,
     val averageHeartRate: Int?,
     val records: PersonalRecords = PersonalRecords(),
     val heatmap: List<ConsistencyDay> = emptyList(),
@@ -74,19 +97,23 @@ class ActivityTrendsCalculator {
     ): ActivityTrends {
         require(weeks in 1..26) { "Week window must be between 1 and 26" }
         require(consistencyDays in 7..365) { "Consistency window must be between 7 and 365 days" }
+        val runs = activities.filter { it.sport == Sport.RUNNING || it.sport == Sport.TREADMILL }
         val currentWeekStart = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
         val weekStarts = (weeks - 1 downTo 0).map { currentWeekStart.minusWeeks(it.toLong()) }
-        val byLocalDate = activities.groupBy { it.startTime.atZone(zoneId).toLocalDate() }
+        val byLocalDate = runs.groupBy { it.startTime.atZone(zoneId).toLocalDate() }
         val weekly = weekStarts.map { weekStart ->
             val days = (0..6).map { weekStart.plusDays(it.toLong()) }
-            val runs = days.sumOf { day -> byLocalDate[day]?.size ?: 0 }
-            val km = days.sumOf { day ->
-                byLocalDate[day].orEmpty().filter { it.hasDistance }.sumOf { it.distance.kilometers }
+            val weekRuns = days.flatMap { day -> byLocalDate[day].orEmpty() }
+            val withDistance = weekRuns.filter { it.hasDistance }
+            val km = when {
+                weekRuns.isEmpty() -> 0.0
+                withDistance.isEmpty() -> null
+                else -> withDistance.sumOf { it.distance.kilometers }
             }
-            WeeklyVolume(weekStart, km, runs)
+            WeeklyVolume(weekStart, km, weekRuns.size, withDistance.size)
         }
         val consistencyStart = today.minusDays(consistencyDays - 1L)
-        val consistencyActivities = activities.filter {
+        val consistencyActivities = runs.filter {
             val date = it.startTime.atZone(zoneId).toLocalDate()
             !date.isBefore(consistencyStart) && !date.isAfter(today)
         }
@@ -111,6 +138,7 @@ class ActivityTrendsCalculator {
             consistencyDays = consistencyDays,
         )
         val pacePoints = consistencyActivities
+            .filter { it.modality == ActivityModality.OUTDOOR || it.modality == ActivityModality.TREADMILL }
             .sortedBy { it.startTime }
             .mapNotNull { activity ->
                 val pace = activity.averagePace ?: return@mapNotNull null
@@ -119,18 +147,37 @@ class ActivityTrendsCalculator {
                     date = activity.startTime.atZone(zoneId).toLocalDate(),
                     pace = pace,
                     heartRate = heartRate,
+                    modality = activity.modality,
                 )
             }
-        val records = records(activities = activities, zoneId = zoneId)
-        val totalKm = consistencyActivities.filter { it.hasDistance }.sumOf { it.distance.kilometers }
-        val paceValues = consistencyActivities.mapNotNull { it.averagePace?.secondsPerKm }
+        val records = records(activities = runs, zoneId = zoneId)
+        val withDistance = consistencyActivities.filter { it.hasDistance }
+        val totalKm = when {
+            consistencyActivities.isEmpty() -> 0.0
+            withDistance.isEmpty() -> null
+            else -> withDistance.sumOf { it.distance.kilometers }
+        }
+        val outdoorPaceValues = consistencyActivities
+            .filter { it.modality == ActivityModality.OUTDOOR }
+            .mapNotNull { it.averagePace?.secondsPerKm }
+        val treadmillPaceValues = consistencyActivities
+            .filter { it.modality == ActivityModality.TREADMILL }
+            .mapNotNull { it.averagePace?.secondsPerKm }
         val heartRates = consistencyActivities.mapNotNull { it.averageHeartRate }
         return ActivityTrends(
             weeks = weekly,
             consistency = consistency,
             paceHeartRate = pacePoints,
             totalKilometers = totalKm,
-            averagePace = paceValues.takeIf { it.isNotEmpty() }?.average()?.roundToInt()?.let(Pace::fromSecondsPerKm),
+            runsWithDistance = withDistance.size,
+            outdoorAveragePace = outdoorPaceValues.takeIf { it.isNotEmpty() }
+                ?.average()
+                ?.roundToInt()
+                ?.let(Pace::fromSecondsPerKm),
+            treadmillAveragePace = treadmillPaceValues.takeIf { it.isNotEmpty() }
+                ?.average()
+                ?.roundToInt()
+                ?.let(Pace::fromSecondsPerKm),
             averageHeartRate = heartRates.takeIf { it.isNotEmpty() }?.average()?.roundToInt(),
             records = records,
             heatmap = heatmap,

@@ -69,6 +69,7 @@ internal fun ComparisonHeroCard(
     val bKm = comparison.b.volume.distanceKm
     val largeText = LocalDensity.current.fontScale >= 1.5f
     val samePeriod = monthA == monthB
+    val includeYear = PeriodComparisonFormat.includeYear(monthA, monthB)
     val isPartial = comparison.a.isPartial || comparison.b.isPartial
     val weeklyReliable = comparison.a.isWeeklyRateReliable && comparison.b.isWeeklyRateReliable
     val completeCoverage = comparison.a.hasCompleteDistanceCoverage && comparison.b.hasCompleteDistanceCoverage
@@ -78,31 +79,36 @@ internal fun ComparisonHeroCard(
         samePeriod -> "Sem outro mês de corridas para comparar por enquanto."
 
         aKm != null && bKm != null && !completeCoverage ->
-            "${PeriodComparisonFormat.monthName(monthA)}: ${PeriodComparisonFormat.formatKm(aKm)} · " +
+            "${PeriodComparisonFormat.monthName(monthA, includeYear)}: " +
+                "${PeriodComparisonFormat.formatKm(aKm)} · " +
                 "distância incompleta em um dos períodos; diferença não calculada."
 
         aKm != null && bKm != null && isPartial && weeklyReliable && weeklyAbsolute != null ->
-            "${PeriodComparisonFormat.monthName(monthA)}: ${PeriodComparisonFormat.formatKm(aKm)} · " +
-                "${PeriodComparisonFormat.monthName(monthB)} até dia ${comparison.b.coveredUntil.dayOfMonth}: " +
+            "${PeriodComparisonFormat.monthName(monthA, includeYear)}: " +
+                "${PeriodComparisonFormat.formatKm(aKm)} · " +
+                "${PeriodComparisonFormat.monthName(monthB, includeYear)} até dia " +
+                "${comparison.b.coveredUntil.dayOfMonth}: " +
                 "${PeriodComparisonFormat.formatKm(bKm)} · diferença de " +
                 "${PeriodComparisonFormat.signedKm(weeklyAbsolute)} por semana."
 
         aKm != null && bKm != null && isPartial ->
-            "${PeriodComparisonFormat.monthName(monthA)}: ${PeriodComparisonFormat.formatKm(aKm)} · " +
-                "${PeriodComparisonFormat.monthName(monthB)} até dia ${comparison.b.coveredUntil.dayOfMonth}: " +
+            "${PeriodComparisonFormat.monthName(monthA, includeYear)}: " +
+                "${PeriodComparisonFormat.formatKm(aKm)} · " +
+                "${PeriodComparisonFormat.monthName(monthB, includeYear)} até dia " +
+                "${comparison.b.coveredUntil.dayOfMonth}: " +
                 "${PeriodComparisonFormat.formatKm(bKm)} · taxa por semana ainda não exibida."
 
-        aKm != null && bKm != null -> "${PeriodComparisonFormat.monthName(monthA)}: " +
+        aKm != null && bKm != null -> "${PeriodComparisonFormat.monthName(monthA, includeYear)}: " +
             "${PeriodComparisonFormat.formatKm(aKm)} · diferença de " +
             PeriodComparisonFormat.signedKm(distance.absolute ?: 0.0)
 
         aKm == null && bKm != null ->
             "Sem distância registrada em " +
-                "${PeriodComparisonFormat.monthName(monthA)} para comparar."
+                "${PeriodComparisonFormat.monthName(monthA, includeYear)} para comparar."
 
         aKm != null && bKm == null ->
             "Sem distância registrada em " +
-                "${PeriodComparisonFormat.monthName(monthB)}."
+                "${PeriodComparisonFormat.monthName(monthB, includeYear)}."
 
         else -> "Sem distância registrada nos dois períodos."
     }
@@ -153,8 +159,8 @@ internal fun ComparisonHeroCard(
                     DeltaPill(
                         text = deltaText,
                         direction = deltaText.directionFromText(),
-                        description = "${PeriodComparisonFormat.monthName(monthB)} contra " +
-                            "${PeriodComparisonFormat.monthName(monthA)}: $deltaText.",
+                        description = "${PeriodComparisonFormat.monthName(monthB, includeYear)} contra " +
+                            "${PeriodComparisonFormat.monthName(monthA, includeYear)}: $deltaText.",
                     )
                 }
             }
@@ -264,6 +270,7 @@ internal fun MetricComparisonRow(
     val highlightA = periodHighlightA(colors)
     val highlightB = periodHighlightB(colors)
     val largeText = LocalDensity.current.fontScale >= 1.5f
+    val includeYear = PeriodComparisonFormat.includeYear(monthA, monthB)
     val valueStyle = MaterialTheme.typography.titleSmall.copy(
         fontWeight = FontWeight.SemiBold,
         fontSize = 13.sp,
@@ -311,9 +318,9 @@ internal fun MetricComparisonRow(
         }
         Spacer(modifier = Modifier.height(6.dp))
         if (largeText) {
-            ValueLine(monthA, row.aValue, highlightA, colors.textSecondary, valueStyle)
+            ValueLine(monthA, row.aValue, highlightA, colors.textSecondary, valueStyle, includeYear)
             Spacer(modifier = Modifier.height(3.dp))
-            ValueLine(monthB, row.bValue, highlightB, colors.textPrimary, valueStyle)
+            ValueLine(monthB, row.bValue, highlightB, colors.textPrimary, valueStyle, includeYear)
         } else {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -326,6 +333,7 @@ internal fun MetricComparisonRow(
                     valueColor = colors.textSecondary,
                     valueStyle = valueStyle,
                     alignEnd = false,
+                    includeYear = includeYear,
                     modifier = Modifier.weight(1f),
                 )
                 Spacer(modifier = Modifier.width(12.dp))
@@ -336,6 +344,7 @@ internal fun MetricComparisonRow(
                     valueColor = colors.textPrimary,
                     valueStyle = valueStyle,
                     alignEnd = true,
+                    includeYear = includeYear,
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -359,6 +368,7 @@ private fun ValueColumn(
     valueColor: Color,
     valueStyle: androidx.compose.ui.text.TextStyle,
     alignEnd: Boolean,
+    includeYear: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val colors = McTheme.colors
@@ -372,7 +382,7 @@ private fun ValueColumn(
         ) {
             PeriodDot(color = dotColor)
             Text(
-                text = PeriodComparisonFormat.shortMonth(month).uppercase(PT_BR),
+                text = PeriodComparisonFormat.shortMonth(month, includeYear).uppercase(PT_BR),
                 style = McTextStyles.overline,
                 color = colors.textTertiary,
             )
@@ -394,13 +404,14 @@ private fun ValueLine(
     dotColor: Color,
     valueColor: Color,
     valueStyle: androidx.compose.ui.text.TextStyle,
+    includeYear: Boolean,
 ) {
     val colors = McTheme.colors
     Row(verticalAlignment = Alignment.CenterVertically) {
         PeriodDot(color = dotColor)
         Spacer(modifier = Modifier.width(5.dp))
         Text(
-            text = "${PeriodComparisonFormat.shortMonth(month)} · $value",
+            text = "${PeriodComparisonFormat.shortMonth(month, includeYear)} · $value",
             style = valueStyle,
             color = valueColor,
         )
@@ -450,7 +461,8 @@ internal fun VolumeComparisonCard(
                 " e ${PeriodComparisonFormat.formatKm(it)} registrados"
             }.orEmpty()
             Text(
-                text = "Um só mês com corridas por enquanto. Em ${PeriodComparisonFormat.monthName(monthA)}: " +
+                text = "Um só mês com corridas por enquanto. Em " +
+                    "${PeriodComparisonFormat.monthName(monthB, includeYear = true)}: " +
                     "${comparison.a.volume.runs} corridas$distanceText.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.textSecondary,
@@ -566,8 +578,9 @@ internal fun IntensityComparisonCard(
 
 private fun MetricRowUi.deltaDescription(monthA: YearMonth, monthB: YearMonth): String {
     val delta = delta ?: return label
-    return "$label: ${PeriodComparisonFormat.monthName(monthB)} contra " +
-        "${PeriodComparisonFormat.monthName(monthA)}: $delta."
+    val includeYear = PeriodComparisonFormat.includeYear(monthA, monthB)
+    return "$label: ${PeriodComparisonFormat.monthName(monthB, includeYear)} contra " +
+        "${PeriodComparisonFormat.monthName(monthA, includeYear)}: $delta."
 }
 
 private fun String.directionFromText(): TrendDirection = when {

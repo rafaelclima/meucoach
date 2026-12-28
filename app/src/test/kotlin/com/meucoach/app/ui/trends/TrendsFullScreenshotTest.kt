@@ -146,7 +146,8 @@ class TrendsFullScreenshotTest {
         val start = LocalDate.of(2026, 10, 5)
         return ActivityTrends(
             weeks = (0 until 6).map { index ->
-                WeeklyVolume(start.plusWeeks(index.toLong()), 8.0 + index * 2.5, 2 + index % 2)
+                val runs = 2 + index % 2
+                WeeklyVolume(start.plusWeeks(index.toLong()), 8.0 + index * 2.5, runs, runs)
             },
             consistency = ConsistencySummary(
                 windowDays = 42,
@@ -163,7 +164,9 @@ class TrendsFullScreenshotTest {
                 PaceHeartRatePoint(LocalDate.of(2026, 11, 2), Pace.fromSecondsPerKm(348), 150),
             ),
             totalKilometers = 61.5,
-            averagePace = Pace.fromSecondsPerKm(360),
+            runsWithDistance = 18,
+            outdoorAveragePace = Pace.fromSecondsPerKm(360),
+            treadmillAveragePace = null,
             averageHeartRate = 149,
             heatmap = (0 until 42).map { offset ->
                 val date = start.plusDays(offset.toLong())

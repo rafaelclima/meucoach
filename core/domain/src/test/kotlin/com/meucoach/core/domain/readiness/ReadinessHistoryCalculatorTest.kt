@@ -83,6 +83,34 @@ class ReadinessHistoryCalculatorTest {
     }
 
     @Test
+    fun `skips days with only spo2 and no scorable component`() {
+        val history = calculator.calculate(
+            checkIns = listOf(checkIn(today.minusDays(2))),
+            metrics = listOf(
+                DailyMetrics(date = today, spo2Avg = 97.0),
+                DailyMetrics(date = today.minusDays(1), spo2Avg = 98.0),
+            ),
+            today = today,
+            days = 7,
+        )
+
+        assertThat(history.map { it.date }).containsExactly(today.minusDays(2))
+        assertThat(history.single().hasCheckIn).isTrue()
+    }
+
+    @Test
+    fun `keeps an illness check-in even with only spo2 metrics`() {
+        val history = calculator.calculate(
+            checkIns = listOf(checkIn(today, illness = true)),
+            metrics = listOf(DailyMetrics(date = today, spo2Avg = 96.0)),
+            today = today,
+        )
+
+        assertThat(history.single().level).isEqualTo(ReadinessLevel.RED)
+        assertThat(history.single().hasCheckIn).isTrue()
+    }
+
+    @Test
     fun `rejects an invalid window`() {
         assertThatThrownBy { calculator.calculate(emptyList(), emptyList(), today, days = 0) }
             .isInstanceOf(IllegalArgumentException::class.java)

@@ -120,7 +120,6 @@ class RoomCoachProgressSource @Inject constructor(
                 zone = zone,
                 completionWeek = completion.weeks.firstOrNull { it.weekStart == weekStart },
                 intensity = null,
-                intensitySessions = emptyList(),
             )
         }
         val sessions = intensitySessions(summaries, today, zone)

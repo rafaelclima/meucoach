@@ -216,6 +216,74 @@ class WeeklyReviewFormatTest {
         assertThat(WeeklyReviewFormat.volumeLowImpact(0)).isNull()
     }
 
+    @Test
+    fun `never fabricates zero counts or percents when a section is absent`() {
+        val missing = WeeklyReview(
+            weekStart = weekStart,
+            weekEnd = weekEnd,
+            status = WeeklyReviewStatus.EMPTY_NO_DATA,
+            adherence = null,
+            volume = null,
+            intensity = null,
+            intensitySessions = 0,
+            readiness = null,
+            sleep = null,
+            observations = emptyList(),
+            ruleIds = emptyList(),
+            evidenceIds = emptyList(),
+            confidence = DataConfidence.LOW,
+        )
+
+        val sleepText = WeeklyReviewFormat.observationText(
+            missing,
+            observation(WeeklyReviewObservationKind.SHORT_SLEEP),
+        )
+        assertThat(sleepText).contains("Sono curto", "6h30").doesNotContain("0 noite")
+
+        val readinessText = WeeklyReviewFormat.observationText(
+            missing,
+            observation(WeeklyReviewObservationKind.LOW_READINESS),
+        )
+        assertThat(readinessText).contains("Prontidão baixa").doesNotContain("0 dia")
+
+        val partialText = WeeklyReviewFormat.observationText(
+            missing,
+            observation(WeeklyReviewObservationKind.ADHERENCE_PARTIAL),
+        )
+        assertThat(partialText).contains("sessões planejadas").doesNotContain("0 de 0")
+
+        val noneText = WeeklyReviewFormat.observationText(
+            missing,
+            observation(WeeklyReviewObservationKind.ADHERENCE_NONE),
+        )
+        assertThat(noneText).contains("Nenhuma das sessões planejadas").doesNotContain("0")
+
+        val belowText = WeeklyReviewFormat.observationText(
+            missing,
+            observation(WeeklyReviewObservationKind.VOLUME_BELOW_PLAN),
+        )
+        assertThat(belowText).isEqualTo("O volume ficou abaixo do planejado.")
+
+        val aboveText = WeeklyReviewFormat.observationText(
+            missing,
+            observation(WeeklyReviewObservationKind.VOLUME_ABOVE_PLAN),
+        )
+        assertThat(aboveText).isEqualTo("O volume ficou acima do planejado.")
+
+        val intensityText = WeeklyReviewFormat.observationText(
+            missing,
+            observation(WeeklyReviewObservationKind.INTENSITY_ABOVE_EASY_TARGET),
+        )
+        assertThat(intensityText).isEqualTo("O tempo fácil ficou abaixo dos 80% do total.")
+    }
+
+    @Test
+    fun `keeps the no-alerts copy aligned with the three covered dimensions`() {
+        val review = review()
+        assertThat(WeeklyReviewFormat.observationText(review, observation(WeeklyReviewObservationKind.NO_ALERTS)))
+            .isEqualTo("Nenhum alerta de recuperação, adesão ou intensidade nesta semana.")
+    }
+
     private fun review(
         adherence: WeeklyAdherence = WeeklyAdherence(
             planned = 4,

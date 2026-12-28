@@ -67,7 +67,9 @@ import com.meucoach.core.designsystem.component.McStat
 import com.meucoach.core.designsystem.component.McTextButton
 import com.meucoach.core.designsystem.theme.McTextStyles
 import com.meucoach.core.designsystem.theme.McTheme
+import com.meucoach.core.domain.load.AcwrStatus
 import com.meucoach.core.domain.load.LoadSnapshot
+import com.meucoach.core.domain.load.acwrStatus
 import com.meucoach.core.domain.load.calibrationNote
 import com.meucoach.core.domain.prescription.PlanCompletion
 import com.meucoach.core.domain.readiness.ReadinessHistoryDay
@@ -78,6 +80,7 @@ import com.meucoach.core.domain.trends.IntensityDistribution
 import com.meucoach.core.domain.trends.PaceHeartRatePoint
 import com.meucoach.core.domain.trends.PersonalRecords
 import com.meucoach.core.domain.trends.WeeklyIntensity
+import com.meucoach.core.model.ActivityModality
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -228,7 +231,7 @@ private fun LoadDetails(
             LoadSummaryCard(snapshot = snapshot, onHelpClick = { loadHelpOpen = true })
         }
         item {
-            val flag = acwrFlag(snapshot.acwr)
+            val flag = acwrCopy(snapshot.acwrStatus())
             McCard(variant = com.meucoach.core.designsystem.component.McCardVariant.INSET) {
                 Text(
                     text = flag.title,
@@ -547,10 +550,25 @@ private fun PeriodFilter(period: TrendsPeriod, onSelect: (TrendsPeriod) -> Unit)
 @Composable
 private fun WeeklyVolumeCard(weeks: List<com.meucoach.core.domain.trends.WeeklyVolume>) {
     val colors = McTheme.colors
-    val total = weeks.sumOf { it.kilometers }
-    val average = total / weeks.size
-    val best = weeks.maxByOrNull { it.kilometers }
-    val maxKilometers = weeks.maxOfOrNull { it.kilometers } ?: 0.0
+    val totalRuns = weeks.sumOf { it.runs }
+    val runsWithDistance = weeks.sumOf { it.runsWithDistance }
+    // A week with runs but no measured distance makes the aggregate unknown:
+    // summing it as zero would silently under-report the period (ADR 0101).
+    val hasUnmeasuredWeek = weeks.any { it.runs > 0 && it.kilometers == null }
+    val total = if (weeks.isEmpty() || hasUnmeasuredWeek) null else weeks.sumOf { it.kilometers ?: 0.0 }
+    val average = total?.let { it / weeks.size }
+    val best = if (hasUnmeasuredWeek) {
+        null
+    } else {
+        weeks.filter { it.kilometers != null }.maxByOrNull { it.kilometers ?: 0.0 }
+    }
+    val maxKilometers = weeks.mapNotNull { it.kilometers }.maxOrNull() ?: 0.0
+    val partialCoverage = runsWithDistance < totalRuns
+    val totalCaption = when {
+        total == null && totalRuns > 0 -> "sem distância medida"
+        partialCoverage -> "km medidos no total"
+        else -> "km no total"
+    }
     val yStep = when {
         maxKilometers <= 6.0 -> 1.0
         maxKilometers <= 12.0 -> 2.0
@@ -574,12 +592,12 @@ private fun WeeklyVolumeCard(weeks: List<com.meucoach.core.domain.trends.WeeklyV
             }
             Column(horizontalAlignment = Alignment.End) {
                 Text(
-                    text = String.format(PT_BR, "%.1f", total),
+                    text = total?.let { String.format(PT_BR, "%.1f", it) } ?: "—",
                     style = McTextStyles.metricSmall,
                     color = colors.textPrimary,
                 )
                 Text(
-                    text = "km no total",
+                    text = totalCaption,
                     style = McTextStyles.caption,
                     color = colors.textTertiary,
                 )
@@ -608,20 +626,29 @@ private fun WeeklyVolumeCard(weeks: List<com.meucoach.core.domain.trends.WeeklyV
             McStat(
                 label = "Média",
                 hint = "por semana",
-                value = String.format(PT_BR, "%.1f km", average),
+                value = average?.let { String.format(PT_BR, "%.1f km", it) } ?: "—",
                 modifier = Modifier.weight(1f),
             )
             McStat(
                 label = "Melhor",
                 hint = best?.weekStart?.format(DAY_FORMAT) ?: "—",
-                value = best?.let { String.format(PT_BR, "%.1f km", it.kilometers) } ?: "—",
+                value = best?.kilometers?.let { String.format(PT_BR, "%.1f km", it) } ?: "—",
                 modifier = Modifier.weight(1f),
             )
             McStat(
                 label = "Corridas",
                 hint = "no período",
-                value = weeks.sumOf { it.runs }.toString(),
+                value = totalRuns.toString(),
                 modifier = Modifier.weight(1f),
+            )
+        }
+        if (partialCoverage) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = "$runsWithDistance de $totalRuns corridas com distância",
+                style = McTextStyles.caption,
+                color = colors.textTertiary,
+                modifier = Modifier.testTag("volume-distance-coverage"),
             )
         }
     }
@@ -709,6 +736,17 @@ private fun PlanCompletionCard(completion: PlanCompletion) {
 @Composable
 private fun ConsistencyCard(trends: com.meucoach.core.domain.trends.ActivityTrends) {
     val consistency = trends.consistency
+    val colors = McTheme.colors
+    val distance = trends.totalKilometers?.let { String.format(PT_BR, "%.1f km", it) } ?: "—"
+    val paces = buildList {
+        trends.outdoorAveragePace?.let { add("ritmo médio rua ${it.format()} /km") }
+        trends.treadmillAveragePace?.let { add("ritmo médio esteira ${it.format()} /km") }
+    }
+    val summary = if (paces.isEmpty()) {
+        "$distance no período"
+    } else {
+        "$distance no período · ${paces.joinToString(" · ")}"
+    }
     McCard(variant = com.meucoach.core.designsystem.component.McCardVariant.INSET) {
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             McStat(
@@ -729,15 +767,19 @@ private fun ConsistencyCard(trends: com.meucoach.core.domain.trends.ActivityTren
         }
         Spacer(modifier = Modifier.height(12.dp))
         Text(
-            text = String.format(
-                PT_BR,
-                "%.1f km no período · ritmo médio %s",
-                trends.totalKilometers,
-                trends.averagePace?.format() ?: "—",
-            ),
+            text = summary,
             style = McTextStyles.caption,
-            color = McTheme.colors.textSecondary,
+            color = colors.textSecondary,
         )
+        if (trends.runsWithDistance < consistency.runs) {
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "Distância registrada em ${trends.runsWithDistance} de ${consistency.runs} corridas",
+                style = McTextStyles.caption,
+                color = colors.textTertiary,
+                modifier = Modifier.testTag("consistency-distance-coverage"),
+            )
+        }
         if (trends.heatmap.isNotEmpty()) {
             McDivider(modifier = Modifier.padding(vertical = 10.dp))
             ConsistencyHeatmap(trends.heatmap)
@@ -920,6 +962,54 @@ private fun RecordRow(label: String, value: String, hint: String?) {
 @Composable
 private fun PaceHeartRateCard(points: List<PaceHeartRatePoint>) {
     val colors = McTheme.colors
+    val groups = listOf(
+        ActivityModality.OUTDOOR to points.filter { it.modality == ActivityModality.OUTDOOR },
+        ActivityModality.TREADMILL to points.filter { it.modality == ActivityModality.TREADMILL },
+    ).filter { it.second.isNotEmpty() }
+    McCard {
+        Text(
+            text = "Metros por batimento",
+            style = MaterialTheme.typography.titleMedium,
+            color = colors.textPrimary,
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = "Quanto você corre por batimento cardíaco. Se sobe com o mesmo esforço, " +
+                "você está mais econômico. Compare sob condições semelhantes.",
+            style = McTextStyles.caption,
+            color = colors.textSecondary,
+        )
+        groups.forEachIndexed { index, (modality, modalityPoints) ->
+            if (index > 0) {
+                McDivider(modifier = Modifier.padding(vertical = 12.dp))
+            } else {
+                Spacer(modifier = Modifier.height(14.dp))
+            }
+            PaceHeartRateGroup(modality = modality, points = modalityPoints)
+        }
+    }
+}
+
+@Composable
+private fun PaceHeartRateGroup(modality: ActivityModality, points: List<PaceHeartRatePoint>) {
+    val colors = McTheme.colors
+    val title = if (modality == ActivityModality.TREADMILL) "Esteira" else "Rua"
+    val place = if (modality == ActivityModality.TREADMILL) "na esteira" else "na rua"
+    if (points.size < MIN_ECONOMY_RUNS) {
+        val runWord = if (points.size == 1) "corrida" else "corridas"
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleSmall,
+            color = colors.textPrimary,
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = "${points.size} $runWord $place — mínimo de $MIN_ECONOMY_RUNS para o gráfico",
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.textSecondary,
+        )
+        return
+    }
     val averageEfficiency = points.map { it.efficiencyMetersPerBeat }.average()
     val latest = points.last().efficiencyMetersPerBeat
     val change = if (points.size > 1) latest - points.first().efficiencyMetersPerBeat else null
@@ -927,128 +1017,119 @@ private fun PaceHeartRateCard(points: List<PaceHeartRatePoint>) {
     val maxEfficiency = points.maxOf { it.efficiencyMetersPerBeat }
     val axisMin = (minEfficiency * 12).toInt() / 12.0 - 0.05
     val axisMax = (maxEfficiency * 12).toInt() / 12.0 + 0.10
-    McCard {
-        Row(verticalAlignment = Alignment.Top) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Metros por batimento",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = colors.textPrimary,
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "Quanto você corre por batimento cardíaco. Se sobe com o mesmo esforço, " +
-                        "você está mais econômico. Compare sob condições semelhantes.",
-                    style = McTextStyles.caption,
-                    color = colors.textSecondary,
-                )
-            }
-            Column(horizontalAlignment = Alignment.End) {
-                Text(
-                    text = String.format(PT_BR, "%.2f", latest),
-                    style = McTextStyles.metricSmall,
-                    color = colors.textPrimary,
-                )
-                Text(
-                    text = "m/batimento",
-                    style = McTextStyles.caption,
-                    color = colors.textTertiary,
-                )
-            }
-        }
-        Spacer(modifier = Modifier.height(14.dp))
-        McLineChart(
-            series = listOf(
-                McChartSeries(
-                    label = "Metros por batimento",
-                    values = points.map { it.efficiencyMetersPerBeat },
-                    color = colors.accent,
-                    area = true,
-                    showPoints = true,
-                ),
-            ),
-            xLabels = points.map { it.date.format(DAY_FORMAT) },
-            ySuffix = " m/b",
-            yDecimals = 2,
-            yStep = 0.05,
-            minY = axisMin,
-            maxY = axisMax,
-            labelSpacing = if (points.size > 8) 2 else 1,
-            height = 168.dp,
-            showLegend = false,
-            contentDescription = String.format(
-                PT_BR,
-                "Evolução da economia de corrida em %d corridas. " +
-                    "Escala ampliada de %.2f a %.2f metros por batimento.",
-                points.size,
-                axisMin,
-                axisMax,
-            ),
-        )
-        Spacer(modifier = Modifier.height(8.dp))
+    Row(verticalAlignment = Alignment.Top) {
         Text(
-            text = String.format(
-                PT_BR,
-                "Escala ampliada (%.2f a %.2f m/batimento) para destacar diferenças pequenas entre corridas.",
-                axisMin,
-                axisMax,
-            ),
-            style = McTextStyles.caption,
-            color = colors.textTertiary,
+            text = title,
+            style = MaterialTheme.typography.titleSmall,
+            color = colors.textPrimary,
+            modifier = Modifier.weight(1f),
         )
-        Spacer(modifier = Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            McStat(
-                label = "Média",
-                hint = "m/batimento",
-                value = String.format(PT_BR, "%.2f", averageEfficiency),
-                modifier = Modifier.weight(1f),
+        Column(horizontalAlignment = Alignment.End) {
+            Text(
+                text = String.format(PT_BR, "%.2f", latest),
+                style = McTextStyles.metricSmall,
+                color = colors.textPrimary,
             )
-            McStat(
-                label = "Última",
-                hint = "m/batimento",
-                value = String.format(PT_BR, "%.2f", latest),
-                modifier = Modifier.weight(1f),
-            )
-            McStat(
-                label = "Variação",
-                hint = "1ª → última",
-                value = change?.let { String.format(PT_BR, "%+.2f", it) } ?: "—",
-                modifier = Modifier.weight(1f),
+            Text(
+                text = "m/batimento",
+                style = McTextStyles.caption,
+                color = colors.textTertiary,
             )
         }
-        McDivider(modifier = Modifier.padding(vertical = 10.dp))
-        Text(
-            text = "Últimas corridas",
-            style = McTextStyles.caption,
-            color = colors.textTertiary,
+    }
+    Spacer(modifier = Modifier.height(14.dp))
+    McLineChart(
+        series = listOf(
+            McChartSeries(
+                label = "Metros por batimento",
+                values = points.map { it.efficiencyMetersPerBeat },
+                color = colors.accent,
+                area = true,
+                showPoints = true,
+            ),
+        ),
+        xLabels = points.map { it.date.format(DAY_FORMAT) },
+        ySuffix = " m/b",
+        yDecimals = 2,
+        yStep = 0.05,
+        minY = axisMin,
+        maxY = axisMax,
+        labelSpacing = if (points.size > 8) 2 else 1,
+        height = 168.dp,
+        showLegend = false,
+        contentDescription = String.format(
+            PT_BR,
+            "Evolução da economia de corrida em %d corridas %s. " +
+                "Escala ampliada de %.2f a %.2f metros por batimento.",
+            points.size,
+            place,
+            axisMin,
+            axisMax,
+        ),
+    )
+    Spacer(modifier = Modifier.height(8.dp))
+    Text(
+        text = String.format(
+            PT_BR,
+            "Escala ampliada (%.2f a %.2f m/batimento) para destacar diferenças pequenas entre corridas.",
+            axisMin,
+            axisMax,
+        ),
+        style = McTextStyles.caption,
+        color = colors.textTertiary,
+    )
+    Spacer(modifier = Modifier.height(10.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        McStat(
+            label = "Média",
+            hint = "m/batimento",
+            value = String.format(PT_BR, "%.2f", averageEfficiency),
+            modifier = Modifier.weight(1f),
         )
-        points.takeLast(8).reversed().forEachIndexed { index, point ->
-            if (index > 0) {
-                McDivider(modifier = Modifier.padding(vertical = 6.dp))
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = point.date.format(DAY_FORMAT),
-                    style = McTextStyles.caption,
-                    color = colors.textTertiary,
-                    modifier = Modifier.width(52.dp),
-                )
-                Text(
-                    text = "${point.pace.format()} /km",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = colors.textPrimary,
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    text = "${point.heartRate} bpm",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.textSecondary,
-                )
-            }
+        McStat(
+            label = "Última",
+            hint = "m/batimento",
+            value = String.format(PT_BR, "%.2f", latest),
+            modifier = Modifier.weight(1f),
+        )
+        McStat(
+            label = "Variação",
+            hint = "1ª → última",
+            value = change?.let { String.format(PT_BR, "%+.2f", it) } ?: "—",
+            modifier = Modifier.weight(1f),
+        )
+    }
+    McDivider(modifier = Modifier.padding(vertical = 10.dp))
+    Text(
+        text = "Últimas corridas",
+        style = McTextStyles.caption,
+        color = colors.textTertiary,
+    )
+    points.takeLast(8).reversed().forEachIndexed { index, point ->
+        if (index > 0) {
+            McDivider(modifier = Modifier.padding(vertical = 6.dp))
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = point.date.format(DAY_FORMAT),
+                style = McTextStyles.caption,
+                color = colors.textTertiary,
+                modifier = Modifier.width(52.dp),
+            )
+            Text(
+                text = "${point.pace.format()} /km",
+                style = MaterialTheme.typography.titleSmall,
+                color = colors.textPrimary,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = "${point.heartRate} bpm",
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.textSecondary,
+            )
         }
     }
 }
@@ -1355,7 +1436,7 @@ private fun PmcCard(snapshot: LoadSnapshot) {
                 Text(
                     text = formatOneDecimal(snapshot.tsb),
                     style = McTextStyles.metricSmall,
-                    color = if (snapshot.tsb < 0) colors.coral else colors.success,
+                    color = colors.textPrimary,
                 )
                 Text(
                     text = "balanço hoje",
@@ -1406,14 +1487,43 @@ private fun PmcCard(snapshot: LoadSnapshot) {
 private data class AcwrFlag(val title: String, val color: Color)
 
 @Composable
-private fun acwrFlag(acwr: Double?): AcwrFlag {
+private fun acwrCopy(status: AcwrStatus): AcwrFlag {
     val colors = McTheme.colors
-    return when {
-        acwr == null -> AcwrFlag("Sem dados suficientes para comparar a carga", colors.textTertiary)
-        acwr > 1.5 -> AcwrFlag("Carga subindo rápido: não aumente", colors.danger)
-        acwr > 1.3 -> AcwrFlag("Carga recente acima da faixa; revise a semana", colors.warning)
-        acwr < 0.8 -> AcwrFlag("Carga recente baixa; retome com cautela", colors.warning)
-        else -> AcwrFlag("Sem alerta de carga", colors.success)
+    return when (status) {
+        AcwrStatus.INSUFFICIENT_DATA -> AcwrFlag(
+            title = "Sem dados suficientes para comparar a carga",
+            color = colors.textTertiary,
+        )
+
+        AcwrStatus.STALE -> AcwrFlag(
+            title = "Dados de carga desatualizados",
+            color = colors.textTertiary,
+        )
+
+        AcwrStatus.CALIBRATING -> AcwrFlag(
+            title = "Aumento em calibração: sem alerta de carga",
+            color = colors.textTertiary,
+        )
+
+        AcwrStatus.NO_ALERT -> AcwrFlag(
+            title = "Sem alerta de carga",
+            color = colors.success,
+        )
+
+        AcwrStatus.LOW -> AcwrFlag(
+            title = "Carga recente baixa; retome com cautela",
+            color = colors.warning,
+        )
+
+        AcwrStatus.ABOVE_RANGE -> AcwrFlag(
+            title = "Carga recente acima da faixa; revise a semana",
+            color = colors.warning,
+        )
+
+        AcwrStatus.HIGH -> AcwrFlag(
+            title = "Carga subindo rápido: não aumente",
+            color = colors.danger,
+        )
     }
 }
 
@@ -1423,3 +1533,4 @@ private fun formatTwoDecimals(value: Double): String = String.format(PT_BR, "%.2
 
 private val PT_BR = Locale.forLanguageTag("pt-BR")
 private val DAY_FORMAT = DateTimeFormatter.ofPattern("dd/MM")
+private const val MIN_ECONOMY_RUNS = 3

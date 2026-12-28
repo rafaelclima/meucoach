@@ -189,9 +189,11 @@ data class PeriodSummary(
     val durationMinPerWeek: Double?
         get() = if (isWeeklyRateReliable) durationMin?.let { it / weekFraction } else null
 
-    val runsPerWeek: Double get() = volume.runs / weekFraction
+    val runsPerWeek: Double?
+        get() = if (isWeeklyRateReliable) volume.runs / weekFraction else null
 
-    val activeDaysPerWeek: Double get() = volume.activeDays / weekFraction
+    val activeDaysPerWeek: Double?
+        get() = if (isWeeklyRateReliable) volume.activeDays / weekFraction else null
 
     val unknownModalityRuns: Int get() = volume.runs - outdoor.runs - treadmill.runs
 

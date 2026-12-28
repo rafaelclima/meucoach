@@ -238,20 +238,51 @@ class WeeklyReviewCalculatorTest {
 
     @Test
     fun `reports a week without alerts when everything is inside the expected range`() {
-        val review = review(
-            completion = completionWeek(planned = 3, done = 3, verified = 2, manual = 1, skipped = 0),
-            plannedDurationMin = 100,
-            executedDurationMin = 100,
-            intensity = WeeklyIntensity(weekStart, easySec = 7_200, moderateSec = 900, hardSec = 900),
-            intensitySessions = 4,
-            readinessDays = greenDays(5),
-            metrics = sleepNights(listOf(450, 460, 440, 430, 470)),
-        )
+        val review = healthyReview()
 
         val observation = review.observations.single()
         assertThat(observation.kind).isEqualTo(WeeklyReviewObservationKind.NO_ALERTS)
         assertThat(observation.ruleId).isEqualTo(WeeklyReviewCalculator.RULE_ID)
         assertThat(review.confidence).isEqualTo(DataConfidence.HIGH)
+    }
+
+    @Test
+    fun `does not report no alerts without adherence coverage`() {
+        val review = healthyReview(
+            completion = completionWeek(planned = 0, done = 0, verified = 0, manual = 0, skipped = 0),
+        )
+
+        assertThat(review.status).isEqualTo(WeeklyReviewStatus.AVAILABLE)
+        assertThat(review.adherence?.completionRatio).isNull()
+        assertThat(review.observations).isEmpty()
+    }
+
+    @Test
+    fun `does not report no alerts without readiness or sleep`() {
+        val review = healthyReview(readinessDays = emptyList(), metrics = emptyList())
+
+        assertThat(review.readiness).isNull()
+        assertThat(review.sleep).isNull()
+        assertThat(review.observations).isEmpty()
+    }
+
+    @Test
+    fun `does not report no alerts without measured intensity`() {
+        val review = healthyReview(intensity = null, intensitySessions = 0)
+
+        assertThat(review.intensity).isNull()
+        assertThat(review.observations).isEmpty()
+    }
+
+    @Test
+    fun `reports no alerts with only one health dimension covered`() {
+        val sleepOnly = healthyReview(readinessDays = emptyList())
+        val readinessOnly = healthyReview(metrics = emptyList())
+
+        assertThat(sleepOnly.observations.map { it.kind })
+            .containsExactly(WeeklyReviewObservationKind.NO_ALERTS)
+        assertThat(readinessOnly.observations.map { it.kind })
+            .containsExactly(WeeklyReviewObservationKind.NO_ALERTS)
     }
 
     @Test
@@ -469,6 +500,24 @@ class WeeklyReviewCalculatorTest {
         }.isInstanceOf(IllegalArgumentException::class.java)
             .hasMessageContaining("plan")
     }
+
+    private fun healthyReview(
+        completion: PlanCompletionWeek = completionWeek(planned = 3, done = 3, verified = 2, manual = 1, skipped = 0),
+        plannedDurationMin: Int? = 100,
+        executedDurationMin: Int? = 100,
+        intensity: WeeklyIntensity? = WeeklyIntensity(weekStart, 7_200, 900, 900, sessions = 4),
+        intensitySessions: Int = 4,
+        readinessDays: List<ReadinessHistoryDay> = greenDays(5),
+        metrics: List<DailyMetrics> = sleepNights(listOf(450, 460, 440, 430, 470)),
+    ) = review(
+        completion = completion,
+        plannedDurationMin = plannedDurationMin,
+        executedDurationMin = executedDurationMin,
+        intensity = intensity,
+        intensitySessions = intensitySessions,
+        readinessDays = readinessDays,
+        metrics = metrics,
+    )
 
     private fun review(
         completion: PlanCompletionWeek = completionWeek(),

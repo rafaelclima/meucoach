@@ -18,7 +18,9 @@ import com.meucoach.core.data.db.entity.WeatherSnapshotEntity
 import com.meucoach.core.data.db.entity.WeeklyPlanRevisionEntity
 import com.meucoach.core.data.prescription.PlanJson
 import com.meucoach.core.data.repository.DailyPrescriptionRepository
+import com.meucoach.core.data.repository.NewRaceEvent
 import com.meucoach.core.data.repository.ProfileRepository
+import com.meucoach.core.data.repository.RaceEventOutcome
 import com.meucoach.core.data.repository.RaceEventRepository
 import com.meucoach.core.data.repository.TrainingPlanRepository
 import com.meucoach.core.data.samples.SampleBlobCodec
@@ -47,6 +49,7 @@ import com.meucoach.core.domain.prescription.DailyPrescription
 import com.meucoach.core.domain.prescription.PlannedSession
 import com.meucoach.core.domain.prescription.PrescriptionAdjustment
 import com.meucoach.core.domain.prescription.PrescriptionTargets
+import com.meucoach.core.domain.prescription.SessionClosureReason
 import com.meucoach.core.domain.prescription.SessionStatus
 import com.meucoach.core.domain.prescription.StartToRunState
 import com.meucoach.core.domain.prescription.TargetKind
@@ -319,6 +322,55 @@ class RoomCoachDataGatewayTest {
         assertThat(treadmillWeek.adherence?.planned).isEqualTo(2)
         assertThat(result.data.summary.availableWeeks).isEqualTo(1)
         assertThat(result.data.summary.easyPercent28d).isNull()
+    }
+
+    @Test
+    fun `get_progress planned volume uses the same eligible sessions as adherence`(): Unit = runBlocking {
+        val raceDay = LocalDate.of(2026, 12, 9)
+        val races = RaceEventRepository(database, clock)
+        val plannedRace = requireNotNull(races.getPlanned())
+        assertThat(races.update(plannedRace.id, NewRaceEvent(RaceDistance.FIVE_K, raceDay)))
+            .isInstanceOf(RaceEventOutcome.Saved::class.java)
+        TrainingPlanRepository(database, clock).saveWeek(
+            weekPlan(
+                weekStart = LocalDate.of(2026, 12, 7),
+                plannedSession(LocalDate.of(2026, 12, 7), durationMin = 30),
+                plannedSession(
+                    LocalDate.of(2026, 12, 8),
+                    durationMin = 20,
+                    status = SessionStatus.CLOSED,
+                    closureReason = SessionClosureReason.ILLNESS_OR_INJURY,
+                ),
+                plannedSession(raceDay, durationMin = 40),
+            ),
+        )
+
+        val result = gateway.getProgress(ProgressQuery(weeks = 2))
+        val week = result.data.weeks.first { it.weekStart == "2026-12-07" }
+
+        assertThat(week.adherence?.planned).isEqualTo(1)
+        assertThat(week.volume?.plannedMin).isEqualTo(30)
+    }
+
+    @Test
+    fun `get_progress has no plan when every session is excluded`(): Unit = runBlocking {
+        val raceDay = LocalDate.of(2026, 12, 9)
+        val races = RaceEventRepository(database, clock)
+        val plannedRace = requireNotNull(races.getPlanned())
+        assertThat(races.update(plannedRace.id, NewRaceEvent(RaceDistance.FIVE_K, raceDay)))
+            .isInstanceOf(RaceEventOutcome.Saved::class.java)
+        TrainingPlanRepository(database, clock).saveWeek(
+            weekPlan(
+                weekStart = LocalDate.of(2026, 12, 7),
+                plannedSession(raceDay, durationMin = 45),
+            ),
+        )
+
+        val result = gateway.getProgress(ProgressQuery(weeks = 2))
+        val week = result.data.weeks.first { it.weekStart == "2026-12-07" }
+
+        assertThat(week.adherence).isNull()
+        assertThat(week.volume?.plannedMin).isNull()
     }
 
     @Test
@@ -1303,6 +1355,37 @@ class RoomCoachDataGatewayTest {
             ).event
         assertThat(planned.status).isEqualTo(RaceStatus.PLANNED)
     }
+
+    private fun plannedSession(
+        date: LocalDate,
+        durationMin: Int,
+        status: SessionStatus = SessionStatus.PLANNED,
+        closureReason: SessionClosureReason? = null,
+    ) = PlannedSession(
+        date = date,
+        type = WorkoutType.EASY,
+        title = "Rodagem",
+        durationMin = durationMin,
+        rationale = "Base.",
+        ruleIds = listOf("R-PLAN-01"),
+        evidenceIds = listOf("EV-ACSM-2018"),
+        status = status,
+        closureReason = closureReason,
+        closedAt = if (status == SessionStatus.CLOSED) Instant.EPOCH else null,
+    )
+
+    private fun weekPlan(weekStart: LocalDate, vararg sessions: PlannedSession) = WeeklyPlan(
+        weekStart = weekStart,
+        sessions = sessions.toList(),
+        weeklyMinutes = sessions.sumOf { it.durationMin ?: 0 },
+        longRunMinutes = null,
+        qualityCount = 0,
+        rationale = "Base.",
+        confidence = DataConfidence.MEDIUM,
+        ruleIds = listOf("R-PLAN-01"),
+        evidenceIds = listOf("EV-ACSM-2018"),
+        createdOn = weekStart,
+    )
 
     private suspend fun seedWeather() {
         val key = weatherLocationKey(-5.8, -35.2)

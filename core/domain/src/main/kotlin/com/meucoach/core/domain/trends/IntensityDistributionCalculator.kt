@@ -15,11 +15,19 @@ data class IntensitySession(val date: LocalDate, val samples: List<ActivitySampl
  * Time in the three polarized buckets of `R-ZONE-02`: easy (Z1–Z2), moderate
  * (Z3) and hard (Z4–Z5).
  */
-data class WeeklyIntensity(val weekStart: LocalDate, val easySec: Int, val moderateSec: Int, val hardSec: Int) {
+data class WeeklyIntensity(
+    val weekStart: LocalDate,
+    val easySec: Int,
+    val moderateSec: Int,
+    val hardSec: Int,
+    /** Measured sessions that contributed time to this week. */
+    val sessions: Int = 1,
+) {
     init {
         require(easySec >= 0 && moderateSec >= 0 && hardSec >= 0) {
             "Intensity durations must not be negative"
         }
+        require(sessions >= 1) { "Weekly intensity requires at least one measured session" }
         require(easySec + moderateSec + hardSec > 0) {
             "Weekly intensity requires measured time"
         }
@@ -143,6 +151,7 @@ class IntensityDistributionCalculator {
             easySec = inWeek.sumOf { it.easySec },
             moderateSec = inWeek.sumOf { it.moderateSec },
             hardSec = inWeek.sumOf { it.hardSec },
+            sessions = inWeek.size,
         )
     }
 

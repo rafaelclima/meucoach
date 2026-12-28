@@ -8,6 +8,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -17,6 +18,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.Density
 import com.meucoach.core.designsystem.theme.McTheme
 import com.meucoach.core.domain.load.DailyLoad
+import com.meucoach.core.domain.load.LoadCoverage
 import com.meucoach.core.domain.load.LoadSnapshot
 import com.meucoach.core.domain.prescription.PlanCompletion
 import com.meucoach.core.domain.prescription.PlanCompletionWeek
@@ -40,6 +42,7 @@ import com.meucoach.core.domain.trends.PaceHeartRatePoint
 import com.meucoach.core.domain.trends.PersonalRecords
 import com.meucoach.core.domain.trends.WeeklyIntensity
 import com.meucoach.core.domain.trends.WeeklyVolume
+import com.meucoach.core.model.ActivityModality
 import com.meucoach.core.model.AthleteProfile
 import com.meucoach.core.model.DataConfidence
 import com.meucoach.core.model.Pace
@@ -130,6 +133,112 @@ class TrendsScreenTest {
         list.performScrollToNode(hasText("8 de 28 dias de histórico; ACWR em calibração"))
         compose.onNodeWithText("8 de 28 dias de histórico; ACWR em calibração").assertIsDisplayed()
         compose.onNodeWithText("1,60", substring = true).assertDoesNotExist()
+
+        list.performScrollToNode(hasText("Aumento em calibração: sem alerta de carga"))
+        compose.onNodeWithText("Aumento em calibração: sem alerta de carga").assertIsDisplayed()
+        compose.onNodeWithText("Carga subindo rápido: não aumente").assertDoesNotExist()
+        compose.onAllNodesWithText("não aumente", substring = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun `shows the high load alert for a reliable high ratio`() {
+        setContent(
+            TrendsUiState(
+                isLoading = false,
+                profile = profile(),
+                snapshot = snapshot(hasData = true, acwrOverride = 1.6),
+            ),
+        )
+
+        val list = compose.onNodeWithTag("trends-list")
+        list.performScrollToNode(hasText("Carga subindo rápido: não aumente"))
+        compose.onNodeWithText("Carga subindo rápido: não aumente").assertIsDisplayed()
+    }
+
+    @Test
+    fun `shows the above range warning for a reliable elevated ratio`() {
+        setContent(
+            TrendsUiState(
+                isLoading = false,
+                profile = profile(),
+                snapshot = snapshot(hasData = true, acwrOverride = 1.4),
+            ),
+        )
+
+        val list = compose.onNodeWithTag("trends-list")
+        list.performScrollToNode(hasText("Carga recente acima da faixa; revise a semana"))
+        compose.onNodeWithText("Carga recente acima da faixa; revise a semana").assertIsDisplayed()
+    }
+
+    @Test
+    fun `shows the low load warning for a reliable low ratio`() {
+        setContent(
+            TrendsUiState(
+                isLoading = false,
+                profile = profile(),
+                snapshot = snapshot(hasData = true, acwrOverride = 0.7),
+            ),
+        )
+
+        val list = compose.onNodeWithTag("trends-list")
+        list.performScrollToNode(hasText("Carga recente baixa; retome com cautela"))
+        compose.onNodeWithText("Carga recente baixa; retome com cautela").assertIsDisplayed()
+    }
+
+    @Test
+    fun `shows no alert for a reliable ratio in range`() {
+        setContent(
+            TrendsUiState(
+                isLoading = false,
+                profile = profile(),
+                snapshot = snapshot(hasData = true, acwrOverride = 1.1),
+            ),
+        )
+
+        val list = compose.onNodeWithTag("trends-list")
+        list.performScrollToNode(hasText("Sem alerta de carga"))
+        compose.onNodeWithText("Sem alerta de carga").assertIsDisplayed()
+        compose.onNodeWithText("Carga subindo rápido: não aumente").assertDoesNotExist()
+    }
+
+    @Test
+    fun `shows the stale copy when the load source is not fresh`() {
+        setContent(
+            TrendsUiState(
+                isLoading = false,
+                profile = profile(),
+                snapshot = snapshot(hasData = true).copy(
+                    acwr = null,
+                    coverage = LoadCoverage(
+                        daysInWindow = 28,
+                        daysWithLoad = 12,
+                        daysWithoutActivity = 16,
+                        daysWithoutData = 0,
+                        lastActivityAt = null,
+                        sourceFresh = false,
+                    ),
+                ),
+            ),
+        )
+
+        val list = compose.onNodeWithTag("trends-list")
+        list.performScrollToNode(hasText("Dados de carga desatualizados"))
+        compose.onNodeWithText("Dados de carga desatualizados").assertIsDisplayed()
+    }
+
+    @Test
+    fun `shows the insufficient data copy without a ratio`() {
+        setContent(
+            TrendsUiState(
+                isLoading = false,
+                profile = profile(),
+                snapshot = snapshot(hasData = true).copy(acwr = null),
+            ),
+        )
+
+        val list = compose.onNodeWithTag("trends-list")
+        list.performScrollToNode(hasText("Sem dados suficientes para comparar a carga"))
+        compose.onNodeWithText("Sem dados suficientes para comparar a carga").assertIsDisplayed()
     }
 
     @Test
@@ -620,8 +729,8 @@ class TrendsScreenTest {
 
     private fun trends() = ActivityTrends(
         weeks = listOf(
-            WeeklyVolume(LocalDate.of(2026, 10, 19), 10.0, 2),
-            WeeklyVolume(LocalDate.of(2026, 10, 26), 13.0, 3),
+            WeeklyVolume(LocalDate.of(2026, 10, 19), 10.0, runs = 2, runsWithDistance = 2),
+            WeeklyVolume(LocalDate.of(2026, 10, 26), 13.0, runs = 3, runsWithDistance = 3),
         ),
         consistency = ConsistencySummary(
             windowDays = 28,
@@ -631,15 +740,275 @@ class TrendsScreenTest {
         ),
         paceHeartRate = listOf(
             PaceHeartRatePoint(
+                date = LocalDate.of(2026, 10, 20),
+                pace = Pace.fromSecondsPerKm(372),
+                heartRate = 148,
+                modality = ActivityModality.OUTDOOR,
+            ),
+            PaceHeartRatePoint(
+                date = LocalDate.of(2026, 10, 24),
+                pace = Pace.fromSecondsPerKm(366),
+                heartRate = 149,
+                modality = ActivityModality.OUTDOOR,
+            ),
+            PaceHeartRatePoint(
                 date = LocalDate.of(2026, 10, 29),
                 pace = Pace.fromSecondsPerKm(360),
                 heartRate = 150,
+                modality = ActivityModality.OUTDOOR,
             ),
         ),
         totalKilometers = 23.0,
-        averagePace = Pace.fromSecondsPerKm(360),
+        runsWithDistance = 5,
+        outdoorAveragePace = Pace.fromSecondsPerKm(360),
+        treadmillAveragePace = null,
         averageHeartRate = 150,
     )
+
+    @Test
+    fun `shows missing distance as dash with coverage instead of zero`() {
+        val trends = trends().copy(
+            weeks = listOf(
+                WeeklyVolume(LocalDate.of(2026, 10, 19), null, runs = 2, runsWithDistance = 0),
+                WeeklyVolume(LocalDate.of(2026, 10, 26), 13.0, runs = 3, runsWithDistance = 2),
+            ),
+            consistency = ConsistencySummary(
+                windowDays = 28,
+                activeDays = 3,
+                runs = 5,
+                daysSinceLastRun = 1,
+            ),
+            paceHeartRate = emptyList(),
+            totalKilometers = null,
+            runsWithDistance = 2,
+            outdoorAveragePace = null,
+            treadmillAveragePace = null,
+        )
+        setContent(
+            TrendsUiState(
+                isLoading = false,
+                profile = profile(),
+                snapshot = snapshot(hasData = true),
+                activityTrends = trends,
+            ),
+        )
+
+        val list = compose.onNodeWithTag("trends-list")
+        list.performScrollToNode(hasText("Distância por semana"))
+        compose.onNodeWithText("sem distância medida").assertIsDisplayed()
+        list.performScrollToNode(hasTestTag("volume-distance-coverage"))
+        compose.onNodeWithTag("volume-distance-coverage").assertIsDisplayed()
+        list.performScrollToNode(hasText("Hábito · Dias ativos"))
+        list.performScrollToNode(hasText("— no período"))
+        compose.onNodeWithText("— no período").assertIsDisplayed()
+        list.performScrollToNode(hasTestTag("consistency-distance-coverage"))
+        compose.onNodeWithTag("consistency-distance-coverage").assertIsDisplayed()
+        compose.onAllNodesWithText("0,0 km", substring = true).assertCountEquals(0)
+        compose.onNodeWithText("Economia · Ritmo vs FC").assertDoesNotExist()
+    }
+
+    @Test
+    fun `labels measured volume when only some runs have distance`() {
+        val trends = trends().copy(
+            weeks = listOf(
+                WeeklyVolume(LocalDate.of(2026, 10, 19), 10.0, runs = 2, runsWithDistance = 1),
+                WeeklyVolume(LocalDate.of(2026, 10, 26), 13.0, runs = 3, runsWithDistance = 2),
+            ),
+            consistency = ConsistencySummary(
+                windowDays = 28,
+                activeDays = 3,
+                runs = 5,
+                daysSinceLastRun = 1,
+            ),
+            totalKilometers = 23.0,
+            runsWithDistance = 3,
+            outdoorAveragePace = null,
+            treadmillAveragePace = null,
+        )
+        setContent(
+            TrendsUiState(
+                isLoading = false,
+                profile = profile(),
+                snapshot = snapshot(hasData = true),
+                activityTrends = trends,
+            ),
+        )
+
+        val list = compose.onNodeWithTag("trends-list")
+        list.performScrollToNode(hasText("Distância por semana"))
+        compose.onNodeWithText("23,0").assertIsDisplayed()
+        compose.onNodeWithText("km medidos no total").assertIsDisplayed()
+        list.performScrollToNode(hasTestTag("volume-distance-coverage"))
+        compose.onNodeWithTag("volume-distance-coverage").assertIsDisplayed()
+        list.performScrollToNode(hasText("Hábito · Dias ativos"))
+        list.performScrollToNode(hasTestTag("consistency-distance-coverage"))
+        compose.onNodeWithTag("consistency-distance-coverage").assertIsDisplayed()
+    }
+
+    @Test
+    fun `shows consistency pace per modality with unit`() {
+        val trends = trends().copy(
+            outdoorAveragePace = Pace.fromSecondsPerKm(360),
+            treadmillAveragePace = Pace.fromSecondsPerKm(330),
+        )
+        setContent(
+            TrendsUiState(
+                isLoading = false,
+                profile = profile(),
+                snapshot = snapshot(hasData = true),
+                activityTrends = trends,
+            ),
+        )
+
+        val list = compose.onNodeWithTag("trends-list")
+        val summary = "23,0 km no período · ritmo médio rua 6:00 /km · ritmo médio esteira 5:30 /km"
+        list.performScrollToNode(hasText(summary))
+        compose.onNodeWithText(summary).assertIsDisplayed()
+        compose.onNodeWithText("5 de 5 corridas com distância").assertDoesNotExist()
+    }
+
+    @Test
+    fun `shows legitimate zero distance when the period has no runs`() {
+        val trends = trends().copy(
+            consistency = ConsistencySummary(
+                windowDays = 28,
+                activeDays = 0,
+                runs = 0,
+                daysSinceLastRun = null,
+            ),
+            totalKilometers = 0.0,
+            runsWithDistance = 0,
+            outdoorAveragePace = null,
+            treadmillAveragePace = null,
+        )
+        setContent(
+            TrendsUiState(
+                isLoading = false,
+                profile = profile(),
+                snapshot = snapshot(hasData = true),
+                activityTrends = trends,
+            ),
+        )
+
+        val list = compose.onNodeWithTag("trends-list")
+        list.performScrollToNode(hasText("0,0 km no período"))
+        compose.onNodeWithText("0,0 km no período").assertIsDisplayed()
+        compose.onNodeWithTag("consistency-distance-coverage").assertDoesNotExist()
+    }
+
+    @Test
+    fun `separates economy by modality and refuses chart below three runs`() {
+        val trends = trends().copy(
+            paceHeartRate = listOf(
+                PaceHeartRatePoint(
+                    date = LocalDate.of(2026, 10, 20),
+                    pace = Pace.fromSecondsPerKm(360),
+                    heartRate = 150,
+                    modality = ActivityModality.OUTDOOR,
+                ),
+                PaceHeartRatePoint(
+                    date = LocalDate.of(2026, 10, 22),
+                    pace = Pace.fromSecondsPerKm(330),
+                    heartRate = 142,
+                    modality = ActivityModality.TREADMILL,
+                ),
+                PaceHeartRatePoint(
+                    date = LocalDate.of(2026, 10, 24),
+                    pace = Pace.fromSecondsPerKm(330),
+                    heartRate = 143,
+                    modality = ActivityModality.TREADMILL,
+                ),
+            ),
+        )
+        setContent(
+            TrendsUiState(
+                isLoading = false,
+                profile = profile(),
+                snapshot = snapshot(hasData = true),
+                activityTrends = trends,
+            ),
+        )
+
+        val list = compose.onNodeWithTag("trends-list")
+        list.performScrollToNode(hasText("Economia · Ritmo vs FC"))
+        list.performScrollToNode(hasText("1 corrida na rua — mínimo de 3 para o gráfico"))
+        compose.onNodeWithText("1 corrida na rua — mínimo de 3 para o gráfico").assertIsDisplayed()
+        compose.onNodeWithText("Rua").assertExists()
+        list.performScrollToNode(hasText("2 corridas na esteira — mínimo de 3 para o gráfico"))
+        compose.onNodeWithText("2 corridas na esteira — mínimo de 3 para o gráfico").assertIsDisplayed()
+        compose.onNodeWithText("Esteira").assertExists()
+        compose.onNodeWithContentDescription("Evolução da economia de corrida", substring = true)
+            .assertDoesNotExist()
+        compose.onNodeWithText("Escala ampliada", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `charts each modality separately with at least three runs`() {
+        val outdoor = listOf(
+            PaceHeartRatePoint(
+                date = LocalDate.of(2026, 10, 1),
+                pace = Pace.fromSecondsPerKm(370),
+                heartRate = 148,
+                modality = ActivityModality.OUTDOOR,
+            ),
+            PaceHeartRatePoint(
+                date = LocalDate.of(2026, 10, 5),
+                pace = Pace.fromSecondsPerKm(365),
+                heartRate = 149,
+                modality = ActivityModality.OUTDOOR,
+            ),
+            PaceHeartRatePoint(
+                date = LocalDate.of(2026, 10, 9),
+                pace = Pace.fromSecondsPerKm(360),
+                heartRate = 150,
+                modality = ActivityModality.OUTDOOR,
+            ),
+        )
+        val treadmill = listOf(
+            PaceHeartRatePoint(
+                date = LocalDate.of(2026, 10, 2),
+                pace = Pace.fromSecondsPerKm(340),
+                heartRate = 140,
+                modality = ActivityModality.TREADMILL,
+            ),
+            PaceHeartRatePoint(
+                date = LocalDate.of(2026, 10, 6),
+                pace = Pace.fromSecondsPerKm(335),
+                heartRate = 141,
+                modality = ActivityModality.TREADMILL,
+            ),
+            PaceHeartRatePoint(
+                date = LocalDate.of(2026, 10, 10),
+                pace = Pace.fromSecondsPerKm(330),
+                heartRate = 142,
+                modality = ActivityModality.TREADMILL,
+            ),
+        )
+        setContent(
+            TrendsUiState(
+                isLoading = false,
+                profile = profile(),
+                snapshot = snapshot(hasData = true),
+                activityTrends = trends().copy(paceHeartRate = outdoor + treadmill),
+            ),
+        )
+
+        val list = compose.onNodeWithTag("trends-list")
+        list.performScrollToNode(hasText("Metros por batimento"))
+        compose.onAllNodesWithContentDescription(
+            "Evolução da economia de corrida em 3 corridas na rua",
+            substring = true,
+        ).assertCountEquals(1)
+        compose.onAllNodesWithContentDescription(
+            "Evolução da economia de corrida em 3 corridas na esteira",
+            substring = true,
+        ).assertCountEquals(1)
+        compose.onAllNodesWithText("Rua").assertCountEquals(1)
+        compose.onAllNodesWithText("Esteira").assertCountEquals(1)
+        compose.onAllNodesWithText("Últimas corridas").assertCountEquals(2)
+        compose.onAllNodesWithText("6:00 /km").assertCountEquals(1)
+        compose.onAllNodesWithText("5:30 /km").assertCountEquals(1)
+    }
 
     @Test
     fun `opens the period comparison from the trends entry card`() {
@@ -752,7 +1121,7 @@ class TrendsScreenTest {
         confidence = DataConfidence.MEDIUM,
     )
 
-    private fun snapshot(hasData: Boolean, reliable: Boolean = true): LoadSnapshot {
+    private fun snapshot(hasData: Boolean, reliable: Boolean = true, acwrOverride: Double? = null): LoadSnapshot {
         val start = LocalDate.of(2026, 9, 19)
         val daily = List(42) { index ->
             DailyLoad(
@@ -774,10 +1143,10 @@ class TrendsScreenTest {
             tsb = if (hasData) -10.0 else 0.0,
             acuteAverage7d = if (hasData) 25.0 else 0.0,
             chronicAverage28d = if (hasData) 22.0 else 0.0,
-            acwr = if (hasData) 1.1 else null,
+            acwr = if (hasData) acwrOverride ?: 1.1 else null,
             monotony = if (hasData) 0.8 else null,
             missingDays = if (hasData) 35 else 42,
-            coverage = com.meucoach.core.domain.load.LoadCoverage(
+            coverage = LoadCoverage(
                 daysInWindow = 28,
                 daysWithLoad = if (hasData) 12 else 0,
                 daysWithoutActivity = if (hasData) 16 else 28,
@@ -788,9 +1157,9 @@ class TrendsScreenTest {
         ).let { snapshot ->
             if (hasData && !reliable) {
                 snapshot.copy(
-                    acwr = 1.6,
+                    acwr = acwrOverride ?: 1.6,
                     monotony = 0.63,
-                    coverage = com.meucoach.core.domain.load.LoadCoverage(
+                    coverage = LoadCoverage(
                         daysInWindow = 28,
                         daysWithLoad = 8,
                         daysWithoutActivity = 7,

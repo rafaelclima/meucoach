@@ -80,6 +80,7 @@ import com.meucoach.core.domain.load.LoadSnapshot
 import com.meucoach.core.domain.load.TrainingLoadEngine
 import com.meucoach.core.domain.prescription.DailyPrescription
 import com.meucoach.core.domain.prescription.PlanCompletionCalculator
+import com.meucoach.core.domain.prescription.PlanSessionEligibility
 import com.meucoach.core.domain.prescription.PlannedSession
 import com.meucoach.core.domain.prescription.PrescriptionTargets
 import com.meucoach.core.domain.prescription.StartToRunState
@@ -346,6 +347,7 @@ class RoomCoachDataGateway(
                 zone,
                 today,
                 completion.weeks.firstOrNull { it.weekStart == weekStart },
+                excludedRaceDates,
             )
         }
         val easyPercent = easyPercent28d(profile, zone, today)
@@ -433,6 +435,7 @@ class RoomCoachDataGateway(
         zone: ZoneId,
         today: LocalDate,
         completion: com.meucoach.core.domain.prescription.PlanCompletionWeek?,
+        excludedDates: Set<LocalDate>,
     ): WeeklyReview {
         val weekEnd = weekStart.plusDays(6)
         val plan = plans.getWeek(weekStart)
@@ -467,14 +470,14 @@ class RoomCoachDataGateway(
         val linkedIds = plan?.sessions.orEmpty().mapNotNull { it.activityId }.toSet()
         val extraMin = runSummaries.filter { it.id !in linkedIds }
             .sumOf { it.durationSec }.toMinutesOrNull()
-        val plannedMin = plan?.let { week ->
-            week.sessions
-                .filter { it.type != WorkoutType.REST && !it.date.isBefore(week.createdOn) }
-                .mapNotNull { it.durationMin }
-                .sum()
-                .takeIf { it > 0 }
-        }
-        val hasPlan = plan?.sessions.orEmpty().any { it.type != WorkoutType.REST }
+        val eligibleSessions = plan
+            ?.let { PlanSessionEligibility.eligible(it, today, excludedDates) }
+            .orEmpty()
+        val plannedMin = eligibleSessions
+            .mapNotNull { it.durationMin }
+            .sum()
+            .takeIf { it > 0 }
+        val hasPlan = eligibleSessions.isNotEmpty()
         return WeeklyReviewCalculator().calculate(
             weekStart = weekStart,
             today = today,

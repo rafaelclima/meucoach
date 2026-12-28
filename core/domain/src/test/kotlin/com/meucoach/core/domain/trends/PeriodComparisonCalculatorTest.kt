@@ -64,7 +64,52 @@ class PeriodComparisonCalculatorTest {
         assertThat(summary.exposureDays).isEqualTo(9)
         assertThat(summary.isWeeklyRateReliable).isFalse()
         assertThat(summary.distanceKmPerWeek).isNull()
+        assertThat(summary.runsPerWeek).isNull()
+        assertThat(summary.activeDaysPerWeek).isNull()
         assertThat(summary.volume.distanceKm).isEqualTo(5.0)
+    }
+
+    @Test
+    fun `suppresses weekly run and active-day rates for a short partial month`() {
+        val period = ComparisonPeriod.ofMonth(YearMonth.of(2026, 5))
+        val runs = listOf(
+            activity("may-1", "2026-05-02T10:00:00Z", distanceM = 5_000.0, durationSec = 1_800),
+            activity("may-2", "2026-05-03T10:00:00Z", distanceM = 4_000.0, durationSec = 1_500),
+        )
+
+        val summary = calculator.summarize(runs, period, zone, LocalDate.of(2026, 5, 5))
+
+        assertThat(summary.isPartial).isTrue()
+        assertThat(summary.startedOn).isEqualTo(LocalDate.of(2026, 5, 2))
+        assertThat(summary.exposureDays).isEqualTo(4)
+        assertThat(summary.isWeeklyRateReliable).isFalse()
+        assertThat(summary.distanceKmPerWeek).isNull()
+        assertThat(summary.durationMinPerWeek).isNull()
+        assertThat(summary.runsPerWeek).isNull()
+        assertThat(summary.activeDaysPerWeek).isNull()
+        assertThat(summary.volume.runs).isEqualTo(2)
+        assertThat(summary.volume.activeDays).isEqualTo(2)
+    }
+
+    @Test
+    fun `keeps weekly run and active-day rates on a reliable window`() {
+        val runs = listOf(
+            activity("may-1", "2026-05-02T10:00:00Z", distanceM = 5_000.0, durationSec = 1_800),
+            activity("may-2", "2026-05-02T22:00:00Z", distanceM = 3_000.0, durationSec = 1_200),
+            activity("may-3", "2026-05-10T10:00:00Z", distanceM = 4_000.0, durationSec = 1_500),
+        )
+
+        val summary = calculator.summarize(
+            runs,
+            ComparisonPeriod.trailingDays(today, 28),
+            zone,
+            today,
+        )
+
+        assertThat(summary.isWeeklyRateReliable).isTrue()
+        assertThat(summary.exposureDays).isEqualTo(24)
+        assertThat(summary.runsPerWeek).isCloseTo(3.0 / (24.0 / 7.0), within(0.0001))
+        assertThat(summary.activeDaysPerWeek).isCloseTo(2.0 / (24.0 / 7.0), within(0.0001))
     }
 
     @Test

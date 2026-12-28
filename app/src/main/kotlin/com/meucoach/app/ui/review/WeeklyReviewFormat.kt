@@ -119,37 +119,46 @@ internal object WeeklyReviewFormat {
             "Um check-in registrou doença ou lesão. O app não inicia recuperação automática; " +
                 "procure avaliação se o sinal persistir."
 
-        WeeklyReviewObservationKind.SHORT_SLEEP ->
-            "Sono curto em ${review.sleep?.shortNights ?: 0} " +
-                plural(review.sleep?.shortNights ?: 0, "noite", "noites") +
+        WeeklyReviewObservationKind.SHORT_SLEEP -> review.sleep?.let { sleep ->
+            "Sono curto em ${sleep.shortNights} " +
+                plural(sleep.shortNights, "noite", "noites") +
                 ", abaixo de 6h30. " +
                 "A recomendação é não aumentar o volume até o sono normalizar."
+        } ?: "Sono curto, abaixo de 6h30. A recomendação é não aumentar o volume até o sono normalizar."
 
-        WeeklyReviewObservationKind.LOW_READINESS ->
-            "Prontidão baixa em ${review.readiness?.redDays ?: 0} " +
-                plural(review.readiness?.redDays ?: 0, "dia", "dias") +
+        WeeklyReviewObservationKind.LOW_READINESS -> review.readiness?.let { readiness ->
+            "Prontidão baixa em ${readiness.redDays} " +
+                plural(readiness.redDays, "dia", "dias") +
                 ". A semana pediu mais recuperação."
+        } ?: "Prontidão baixa. A semana pediu mais recuperação."
 
-        WeeklyReviewObservationKind.ADHERENCE_PARTIAL ->
-            "${review.adherence?.done ?: 0} de ${review.adherence?.planned ?: 0} sessões " +
-                "planejadas foram concluídas."
+        WeeklyReviewObservationKind.ADHERENCE_PARTIAL -> review.adherence?.let { adherence ->
+            "${adherence.done} de ${adherence.planned} sessões planejadas foram concluídas."
+        } ?: "Parte das sessões planejadas foi concluída."
 
-        WeeklyReviewObservationKind.ADHERENCE_NONE ->
-            if ((review.adherence?.planned ?: 0) == 1) {
+        WeeklyReviewObservationKind.ADHERENCE_NONE -> review.adherence?.takeIf { it.planned > 0 }?.let { adherence ->
+            if (adherence.planned == 1) {
                 "A única sessão planejada não foi concluída."
             } else {
-                "Nenhuma das ${review.adherence?.planned ?: 0} sessões planejadas foi concluída."
+                "Nenhuma das ${adherence.planned} sessões planejadas foi concluída."
             }
+        } ?: "Nenhuma das sessões planejadas foi concluída."
 
-        WeeklyReviewObservationKind.VOLUME_BELOW_PLAN ->
-            "O volume ficou ${100 - (review.volume?.percentOfPlan ?: 100)}% abaixo do planejado."
+        WeeklyReviewObservationKind.VOLUME_BELOW_PLAN -> review.volume?.percentOfPlan?.let { percent ->
+            "O volume ficou ${100 - percent}% abaixo do planejado."
+        } ?: "O volume ficou abaixo do planejado."
 
-        WeeklyReviewObservationKind.VOLUME_ABOVE_PLAN ->
-            "O volume ficou ${(review.volume?.percentOfPlan ?: 100) - 100}% acima do planejado."
+        WeeklyReviewObservationKind.VOLUME_ABOVE_PLAN -> review.volume?.percentOfPlan?.let { percent ->
+            "O volume ficou ${percent - 100}% acima do planejado."
+        } ?: "O volume ficou acima do planejado."
 
-        WeeklyReviewObservationKind.INTENSITY_ABOVE_EASY_TARGET ->
-            "O tempo fácil ficou em ${easyPercent(review)}% do total, abaixo dos 80%."
+        WeeklyReviewObservationKind.INTENSITY_ABOVE_EASY_TARGET -> review.intensity?.let { intensity ->
+            val percent = String.format(PT_BR, "%.0f", intensity.easyPercent())
+            "O tempo fácil ficou em $percent% do total, abaixo dos 80%."
+        } ?: "O tempo fácil ficou abaixo dos 80% do total."
 
+        // The domain only emits NO_ALERTS when adherence, recovery and
+        // intensity all have coverage and nothing crossed its thresholds.
         WeeklyReviewObservationKind.NO_ALERTS ->
             "Nenhum alerta de recuperação, adesão ou intensidade nesta semana."
     }
@@ -157,9 +166,6 @@ internal object WeeklyReviewFormat {
     fun emptyDescription(): String = "Semana sem plano ou registro. Sem relógio, o tempo, as " +
         "sessões concluídas, o maior tempo contínuo e o esforço já contam; ritmo e FC só aparecem " +
         "quando houver uma fonte."
-
-    private fun easyPercent(review: WeeklyReview): String =
-        review.intensity?.let { String.format(PT_BR, "%.0f", it.easyPercent()) } ?: "—"
 
     private fun plural(count: Int, singular: String, plural: String): String = if (count == 1) singular else plural
 }

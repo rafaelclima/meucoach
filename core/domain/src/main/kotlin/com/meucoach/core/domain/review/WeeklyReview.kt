@@ -399,10 +399,14 @@ class WeeklyReviewCalculator {
             }
         }.take(MAX_OBSERVATIONS)
 
+        val hasAllObservedDimensions =
+            adherence?.completionRatio != null &&
+                (readinessSummary != null || sleep != null) &&
+                intensity != null
         val observations = when {
             alerts.isNotEmpty() -> alerts
 
-            status == WeeklyReviewStatus.AVAILABLE ->
+            status == WeeklyReviewStatus.AVAILABLE && hasAllObservedDimensions ->
                 listOf(observation(WeeklyReviewObservationKind.NO_ALERTS, confidence = confidence))
 
             else -> emptyList()

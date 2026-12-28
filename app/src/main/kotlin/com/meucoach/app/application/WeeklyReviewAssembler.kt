@@ -2,15 +2,16 @@ package com.meucoach.app.application
 
 import com.meucoach.core.data.db.entity.plannedSessionId
 import com.meucoach.core.data.repository.DailyPrescriptionRepository
+import com.meucoach.core.data.repository.RaceEventRepository
 import com.meucoach.core.data.repository.TrainingPlanRepository
 import com.meucoach.core.domain.prescription.PlanCompletionWeek
+import com.meucoach.core.domain.prescription.PlanSessionEligibility
 import com.meucoach.core.domain.prescription.WeeklyPlan
 import com.meucoach.core.domain.prescription.WorkoutType
 import com.meucoach.core.domain.review.QualityWeekSummary
 import com.meucoach.core.domain.review.WeeklyReview
 import com.meucoach.core.domain.review.WeeklyReviewCalculator
 import com.meucoach.core.domain.trends.IntensityDistribution
-import com.meucoach.core.domain.trends.IntensitySession
 import com.meucoach.core.model.ActivitySummary
 import com.meucoach.core.model.ExecutionSource
 import com.meucoach.core.model.Sport
@@ -30,6 +31,7 @@ class WeeklyReviewAssembler @Inject constructor(
     private val planRepository: TrainingPlanRepository,
     private val prescriptionRepository: DailyPrescriptionRepository,
     private val signalSource: TrainingSignalSource,
+    private val raceEventRepository: RaceEventRepository,
 ) {
     private val weeklyReviewCalculator = WeeklyReviewCalculator()
 
@@ -40,7 +42,6 @@ class WeeklyReviewAssembler @Inject constructor(
         zone: ZoneId,
         completionWeek: PlanCompletionWeek?,
         intensity: IntensityDistribution?,
-        intensitySessions: List<IntensitySession>,
     ): WeeklyReview {
         val weekEnd = weekStart.plusDays(6)
         val plan = planRepository.getWeek(weekStart)
@@ -87,21 +88,17 @@ class WeeklyReviewAssembler @Inject constructor(
             .filter { it.id !in linkedIds }
             .sumOf { it.durationSec }
             .let { seconds -> if (seconds <= 0) null else (seconds / 60.0).roundToInt().takeIf { it > 0 } }
-        val plannedMin = plan
-            ?.let { week ->
-                week.sessions
-                    .filter { it.type != WorkoutType.REST && !it.date.isBefore(week.createdOn) }
-                    .mapNotNull { it.durationMin }
-                    .sum()
-                    .takeIf { it > 0 }
-            }
-        val hasPlan = plan?.sessions.orEmpty().any { it.type != WorkoutType.REST }
+        val excludedDates = raceEventRepository.getDatesBetween(weekStart, weekEnd)
+        val eligibleSessions = plan
+            ?.let { PlanSessionEligibility.eligible(it, today, excludedDates) }
+            .orEmpty()
+        val plannedMin = eligibleSessions
+            .mapNotNull { it.durationMin }
+            .sum()
+            .takeIf { it > 0 }
+        val hasPlan = eligibleSessions.isNotEmpty()
         val intensityWeek = intensity?.weeks?.firstOrNull { it.weekStart == weekStart }
-        val weekIntensitySessions = if (intensityWeek == null) {
-            0
-        } else {
-            intensitySessions.count { it.date in weekStart..weekEnd }.coerceAtLeast(1)
-        }
+        val weekIntensitySessions = intensityWeek?.sessions ?: 0
 
         return weeklyReviewCalculator.calculate(
             weekStart = weekStart,

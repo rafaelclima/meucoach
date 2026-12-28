@@ -88,7 +88,12 @@ class CoachReviewSourceTest {
             activities = activities,
             plans = plans,
             raceEvents = raceEvents,
-            assembler = WeeklyReviewAssembler(plans, prescriptions, signals),
+            assembler = WeeklyReviewAssembler(
+                planRepository = plans,
+                prescriptionRepository = prescriptions,
+                signalSource = signals,
+                raceEventRepository = raceEvents,
+            ),
             coachSignals = RoomCoachSignalsSource(checkIns, metrics, activities, executions),
             time = FakeTimeProvider(Instant.parse("2026-11-18T12:00:00Z"), ZoneOffset.UTC),
         )

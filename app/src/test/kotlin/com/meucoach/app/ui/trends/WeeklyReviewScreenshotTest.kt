@@ -142,7 +142,7 @@ class WeeklyReviewScreenshotTest {
             skipped = 1,
         ),
         volume = WeeklyVolume(plannedMin = 150, executedMin = 160, percentOfPlan = 107),
-        intensity = WeeklyIntensity(LocalDate.of(2026, 10, 19), 7_200, 1_800, 1_800),
+        intensity = WeeklyIntensity(LocalDate.of(2026, 10, 19), 7_200, 1_800, 1_800, sessions = 4),
         intensitySessions = 4,
         readiness = WeeklyReadiness(measuredDays = 5, averageScore = 72, redDays = 0),
         sleep = WeeklySleep(measuredNights = 6, averageMinutes = 451, shortNights = 1),
