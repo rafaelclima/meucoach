@@ -165,6 +165,10 @@ object ExplanationCatalog {
             "R-PLAN-16",
             "Caminhar hoje em vez de correr, pela sua escolha: mesma duração, fora do volume de corrida",
         ),
+        "R-PLAN-17" to RuleExplanation(
+            "R-PLAN-17",
+            "Primeira semana a partir do histórico importado: volume demonstrado mantido, sem aumento",
+        ),
         "R-FEEDBACK-01" to RuleExplanation(
             "R-FEEDBACK-01",
             "Planejado × executado descreve a diferença, sem julgar",

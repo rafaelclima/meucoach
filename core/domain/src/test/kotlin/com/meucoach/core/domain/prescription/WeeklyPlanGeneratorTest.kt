@@ -37,12 +37,13 @@ class WeeklyPlanGeneratorTest {
     }
 
     @Test
-    fun `weekly engine version is weekly-plan-v20`() {
+    fun `weekly engine version is weekly-plan-v22`() {
         // ADR 0087: the Start-path generator joins the same persisted engine
         // version so the standard upgrade path can detect stale weeks.
         // ADR 0090/T-37: the initial-dose ceiling for NO_HISTORY joins v18.
         // ADR 0090/T-38: the post-Start bridge joins v19.
-        assertThat(WeeklyPlanGenerator.ENGINE_VERSION).isEqualTo("weekly-plan-v20")
+        // ADR 0103: the imported-history volume seed (R-PLAN-17) joins v21.
+        assertThat(WeeklyPlanGenerator.ENGINE_VERSION).isEqualTo("weekly-plan-v22")
     }
 
     @Test
@@ -296,6 +297,153 @@ class WeeklyPlanGeneratorTest {
         assertThat(plan.ruleIds).doesNotContain("R-PLAN-15")
         assertThat(plan.rationale).contains("você fez 200 min")
     }
+
+    @Test
+    fun `imported history seeds the first week above the initial ceiling`() {
+        // ADR 0103 (fatia 1): eligible imported weeks replace NO_HISTORY on the
+        // first plan — maintained at the demonstrated volume, never grown,
+        // confidence LOW, cited by R-PLAN-17 instead of the initial dose.
+        val sixDays = mapOf(
+            DayOfWeek.MONDAY to 60,
+            DayOfWeek.TUESDAY to 60,
+            DayOfWeek.WEDNESDAY to 60,
+            DayOfWeek.THURSDAY to 60,
+            DayOfWeek.FRIDAY to 60,
+            DayOfWeek.SATURDAY to 60,
+        )
+        val plan = generator.generate(
+            input(
+                profile = profile(experience = Experience.ADVANCED, availability = sixDays),
+                readiness = readiness(ReadinessLevel.GREEN),
+                volumeReferences = listOf(
+                    importedVolumeReference(monday.minusWeeks(1), strongMinutes = 300, strongSessions = 4),
+                    importedVolumeReference(monday.minusWeeks(2), strongMinutes = 290, strongSessions = 3),
+                ),
+            ),
+        )
+
+        assertThat(plan.weeklyMinutes).isGreaterThan(200)
+        assertThat(plan.ruleIds).contains("R-PLAN-17")
+        assertThat(plan.ruleIds).doesNotContain("R-PLAN-15", "R-PLAN-01")
+        assertThat(plan.confidence).isEqualTo(DataConfidence.LOW)
+        assertThat(plan.rationale).contains("histórico importado", "300 min")
+    }
+
+    @Test
+    fun `imported history seeds a beginner volume without quality`() {
+        // ADR 0103 §2.1.8: the seed governs demonstrated minutes for every
+        // declared level, but a beginner still never receives QUALITY.
+        val availability = mapOf(
+            DayOfWeek.MONDAY to 60,
+            DayOfWeek.WEDNESDAY to 60,
+            DayOfWeek.FRIDAY to 60,
+            DayOfWeek.SATURDAY to 60,
+        )
+        val plan = generator.generate(
+            input(
+                profile = profile(experience = Experience.BEGINNER, availability = availability),
+                readiness = readiness(ReadinessLevel.GREEN),
+                volumeReferences = listOf(
+                    importedVolumeReference(monday.minusWeeks(1), strongMinutes = 180, strongSessions = 3),
+                    importedVolumeReference(monday.minusWeeks(2), strongMinutes = 170, strongSessions = 3),
+                ),
+            ),
+        )
+
+        assertThat(plan.weeklyMinutes).isGreaterThan(110)
+        assertThat(plan.weeklyMinutes).isLessThanOrEqualTo(180)
+        assertThat(plan.qualityCount).isZero()
+        assertThat(plan.sessions.map { it.type }).doesNotContain(WorkoutType.QUALITY)
+        assertThat(plan.ruleIds).contains("R-PLAN-17")
+        assertThat(plan.ruleIds).doesNotContain("R-PLAN-15")
+    }
+
+    // ADR 0103 fatia 3: session caps scale only for ADVANCED athletes whose
+    // demonstrated base reaches 300 min/week. The quality dose of work does
+    // not grow — extra minutes are declared easy filler in the session copy.
+
+    @Test
+    fun `advanced with a demonstrated base of three hundred gets raised session caps`() {
+        val previous = volumeWeek(monday.minusWeeks(1), List(4) { 125 })
+        val plan = generator.generate(
+            input(
+                profile = profile(experience = Experience.ADVANCED, availability = sixDaysOf90()),
+                readiness = readiness(ReadinessLevel.GREEN),
+                race = RacePlan("race-1", RaceDistance.FIVE_K, monday.plusDays(28)),
+                previousWeek = previous,
+                recentWeeks = listOf(previous),
+                volumeReferences = listOf(plannedVolumeReference(monday.minusWeeks(1), strongMinutes = 500)),
+            ),
+        )
+
+        val quality = plan.sessions.single { it.type == WorkoutType.QUALITY }
+        assertThat(quality.durationMin).isEqualTo(60)
+        assertThat(quality.structure?.steps().orEmpty().joinToString(" "))
+            .contains("min restantes em ritmo leve")
+        assertThat(plan.sessions.filter { it.type == WorkoutType.EASY }.mapNotNull { it.durationMin }.max())
+            .isEqualTo(75)
+        assertThat(plan.longRunMinutes).isLessThanOrEqualTo(210)
+    }
+
+    @Test
+    fun `advanced below the demonstrated base keeps the standard caps`() {
+        val previous = volumeWeek(monday.minusWeeks(1), listOf(74, 75, 75, 75))
+        val plan = generator.generate(
+            input(
+                profile = profile(experience = Experience.ADVANCED, availability = sixDaysOf90()),
+                readiness = readiness(ReadinessLevel.GREEN),
+                race = RacePlan("race-1", RaceDistance.FIVE_K, monday.plusDays(28)),
+                previousWeek = previous,
+                recentWeeks = listOf(previous),
+                volumeReferences = listOf(plannedVolumeReference(monday.minusWeeks(1), strongMinutes = 299)),
+            ),
+        )
+
+        assertThat(plan.sessions.filter { it.type == WorkoutType.QUALITY }.mapNotNull { it.durationMin }.max())
+            .isLessThanOrEqualTo(45)
+        assertThat(plan.sessions.filter { it.type == WorkoutType.EASY }.mapNotNull { it.durationMin }.max())
+            .isLessThanOrEqualTo(60)
+    }
+
+    @Test
+    fun `raised caps do not apply to intermediate athletes`() {
+        val previous = volumeWeek(monday.minusWeeks(1), List(4) { 125 })
+        val plan = generator.generate(
+            input(
+                profile = profile(experience = Experience.INTERMEDIATE, availability = sixDaysOf90()),
+                readiness = readiness(ReadinessLevel.GREEN),
+                race = RacePlan("race-1", RaceDistance.FIVE_K, monday.plusDays(28)),
+                previousWeek = previous,
+                recentWeeks = listOf(previous),
+                volumeReferences = listOf(plannedVolumeReference(monday.minusWeeks(1), strongMinutes = 500)),
+            ),
+        )
+
+        assertThat(plan.sessions.filter { it.type == WorkoutType.QUALITY }.mapNotNull { it.durationMin }.max())
+            .isEqualTo(45)
+        assertThat(plan.sessions.filter { it.type == WorkoutType.EASY }.mapNotNull { it.durationMin }.max())
+            .isEqualTo(60)
+    }
+
+    private fun sixDaysOf90() = mapOf(
+        DayOfWeek.MONDAY to 90,
+        DayOfWeek.TUESDAY to 90,
+        DayOfWeek.WEDNESDAY to 90,
+        DayOfWeek.THURSDAY to 90,
+        DayOfWeek.FRIDAY to 90,
+        DayOfWeek.SATURDAY to 90,
+    )
+
+    private fun plannedVolumeReference(weekStart: LocalDate, strongMinutes: Int) = VolumeReference(
+        weekStart = weekStart,
+        plannedMinutes = strongMinutes,
+        executedMinutes = strongMinutes,
+        strongMinutes = strongMinutes,
+        strongSessions = 4,
+        plannedSessions = 4,
+        createdOn = weekStart,
+        specialWeek = false,
+    )
 
     @Test
     fun `post-start bridge sequences the long run thirty to forty-five over four weeks`() {
@@ -2624,6 +2772,19 @@ class WeeklyPlanGeneratorTest {
         createdOn = weekStart,
         specialWeek = false,
     )
+
+    /** ADR 0103: a week known only through imported activities, before any app plan. */
+    private fun importedVolumeReference(weekStart: LocalDate, strongMinutes: Int, strongSessions: Int) =
+        VolumeReference(
+            weekStart = weekStart,
+            plannedMinutes = null,
+            executedMinutes = strongMinutes,
+            strongMinutes = strongMinutes,
+            strongSessions = strongSessions,
+            plannedSessions = 0,
+            createdOn = null,
+            specialWeek = false,
+        )
 
     private fun volumeWeek(weekStart: LocalDate, durations: List<Int>): WeeklyPlan {
         val sessions = durations.mapIndexed { index, minutes ->

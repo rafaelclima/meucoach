@@ -655,6 +655,15 @@ class WeeklyPlanGenerator {
                 input.profile.experience,
             )
         }
+        // ADR 0103 fatia 3: caps scale only on a demonstrated base at or above
+        // the gate; the volume decision below still owns the weekly total, so
+        // raised caps only stop strangling single sessions (fitToVolume
+        // still shrinks the week to the demonstrated target).
+        val demonstratedBase = VolumeProgression().demonstratedBaseMinutes(weekStart, volumeReferences)
+        val capsBoosted = input.profile.experience == Experience.ADVANCED &&
+            (demonstratedBase ?: 0) >= BOOSTED_BASE_MIN
+        val easyCapMin = if (capsBoosted) BOOSTED_EASY_MIN else MAX_EASY_MIN
+        val qualityCapMin = if (capsBoosted) BOOSTED_QUALITY_MIN else MAX_QUALITY_MIN
         val otherDurations = (days + postRaceDays)
             .filter { it != longDay }
             .associateWith { day ->
@@ -671,6 +680,8 @@ class WeeklyPlanGenerator {
                         postRaceDays = postRaceDays,
                         recovery = recovery,
                         raceEve = raceEve,
+                        easyCapMin = easyCapMin,
+                        qualityCapMin = qualityCapMin,
                     ),
                 )
             }
@@ -679,7 +690,7 @@ class WeeklyPlanGenerator {
                 floor = longFloor,
                 otherDurations = otherDurations.values,
                 reference = lastNormalLongRun,
-                cap = longRunCap(input.profile.experience),
+                cap = longRunCap(input.profile.experience, demonstratedBase),
                 // ADR 0090/T-38: during the bridge the target itself is the
                 // limit (+5/week); the +10 ramp over a bridge long run would
                 // overshoot the step. Bridge long runs still count as the
@@ -696,6 +707,7 @@ class WeeklyPlanGenerator {
                 otherDurations = otherDurations.values,
                 reducedByPeriodization = reducedByPeriodization,
                 ramp = longRamp,
+                demonstratedBase = demonstratedBase,
             )
         }
         val durationByDay = otherDurations.toMutableMap().apply {
@@ -1054,6 +1066,7 @@ class WeeklyPlanGenerator {
             reducedByPeriodization = reducedByPeriodization,
             ramp = longRamp,
             bridge = bridge,
+            demonstratedBase = demonstratedBase,
         ).map { session ->
             session
                 .withQualityCopy(input.profile, race, deload, originalDurations[session.date], racePacePlan)
@@ -1065,6 +1078,10 @@ class WeeklyPlanGenerator {
         val qualityCount = adjusted.count { it.type == WorkoutType.QUALITY }
         val baseConfidence = cappedConfidence(input.readiness.confidence, DataConfidence.MEDIUM)
         val confidence = when {
+            // ADR 0103: an imported-history seed proves minutes but carries no
+            // adherence or intent, so the week stays LOW like NO_HISTORY.
+            volumeDecision.block == VolumeGrowthBlock.SEEDED_FROM_IMPORTS -> DataConfidence.LOW
+
             // Without a volume base the week still comes from availability; the
             // rationale says so, and confidence must not claim otherwise.
             !volumeDecision.hasHistory -> DataConfidence.LOW
@@ -1341,7 +1358,13 @@ class WeeklyPlanGenerator {
                 add("R-PLAN-03")
                 add("R-PLAN-06")
                 if (qualityCount > 0) add("R-PER-03")
-                if (volumeDecision.hasHistory) add("R-PLAN-01")
+                // ADR 0103: a seeded week is maintained from imported evidence,
+                // not grown from planned adherence — R-PLAN-17, not R-PLAN-01.
+                if (volumeDecision.block == VolumeGrowthBlock.SEEDED_FROM_IMPORTS) {
+                    add("R-PLAN-17")
+                } else if (volumeDecision.hasHistory) {
+                    add("R-PLAN-01")
+                }
                 if (volumeDecision.block == VolumeGrowthBlock.PAIN_TOLERANCE) add("R-START-02")
                 if (initialDoseApplied) add("R-PLAN-15")
                 if (!loadTrusted) add("R-DATA-01")
@@ -1437,7 +1460,7 @@ class WeeklyPlanGenerator {
             minOf(available, POST_RACE_EASY_MAX_MIN).let { if (cap != null) minOf(it, cap) else it }
         }
 
-        day in plan.qualityDays -> minOf(available, MAX_QUALITY_MIN)
+        day in plan.qualityDays -> minOf(available, plan.qualityCapMin)
 
         day in plan.microDoseDays -> minOf(available, MICRO_DOSE_MIN)
 
@@ -1447,7 +1470,7 @@ class WeeklyPlanGenerator {
 
         else -> {
             val cap = plan.recovery?.maxSessionMinutes(date)
-            minOf(available, MAX_EASY_MIN).let { if (cap != null) minOf(it, cap) else it }
+            minOf(available, plan.easyCapMin).let { if (cap != null) minOf(it, cap) else it }
         }
     }
 
@@ -1459,14 +1482,18 @@ class WeeklyPlanGenerator {
         val postRaceDays: List<DayOfWeek>,
         val recovery: RecoveryWindow?,
         val raceEve: LocalDate? = null,
+        val easyCapMin: Int = MAX_EASY_MIN,
+        val qualityCapMin: Int = MAX_QUALITY_MIN,
     )
 
     /** Product floor: 45 min for beginner/intermediate, 60 for advanced (FR-402). */
     private fun longRunFloor(experience: Experience): Int = longRunFloorMinutes(experience)
 
-    private fun longRunCap(experience: Experience): Int = when (experience) {
+    private fun longRunCap(experience: Experience, demonstratedBase: Int? = null): Int = when (experience) {
         Experience.BEGINNER, Experience.INTERMEDIATE -> 150
-        Experience.ADVANCED -> 180
+
+        Experience.ADVANCED ->
+            if ((demonstratedBase ?: 0) >= BOOSTED_BASE_MIN) BOOSTED_LONG_RUN_CAP_MIN else 180
     }
 
     /**
@@ -1481,6 +1508,7 @@ class WeeklyPlanGenerator {
         otherDurations: Collection<Int>,
         reducedByPeriodization: Boolean,
         ramp: LongRunRamp?,
+        demonstratedBase: Int? = null,
     ): Int {
         val floor = if (reducedByPeriodization) SessionDayRules.MIN_LONG_MINUTES else longRunFloor(experience)
         val candidate = longRunCandidate(floor, otherDurations)
@@ -1492,7 +1520,7 @@ class WeeklyPlanGenerator {
         } else {
             candidate
         }
-        return minOf(maxAvailable, longRunCap(experience), bounded)
+        return minOf(maxAvailable, longRunCap(experience, demonstratedBase), bounded)
     }
 
     /**
@@ -1537,6 +1565,7 @@ class WeeklyPlanGenerator {
         reducedByPeriodization: Boolean,
         ramp: LongRunRamp? = null,
         bridge: PostStartBridgePolicy.Bridge? = null,
+        demonstratedBase: Int? = null,
     ): List<PlannedSession> {
         val long = sessions.firstOrNull { it.type == WorkoutType.LONG && it.durationMin != null }
             ?: return sessions
@@ -1557,6 +1586,7 @@ class WeeklyPlanGenerator {
                 reducedByPeriodization = reducedByPeriodization,
                 ramp = ramp,
                 bridge = bridge,
+                demonstratedBase = demonstratedBase,
             ),
         )
         return sessions.map { session ->
@@ -1583,6 +1613,7 @@ class WeeklyPlanGenerator {
         val reducedByPeriodization: Boolean,
         val ramp: LongRunRamp?,
         val bridge: PostStartBridgePolicy.Bridge?,
+        val demonstratedBase: Int? = null,
     )
 
     /** Copy selection extracted from [applyLongRunHonesty] (detekt complexity bound). */
@@ -1601,7 +1632,7 @@ class WeeklyPlanGenerator {
 
             duration >= floor && duration >= longestOther -> LongRunCopy(
                 title = LONG_RUN_TITLE,
-                rationale = "Longão em ritmo fácil: entre $floor e ${longRunCap(experience)} min, " +
+                rationale = "Longão em ritmo fácil: entre $floor e ${longRunCap(experience, demonstratedBase)} min, " +
                     "mirando 25–30% do volume da semana.",
                 decision = null,
             )
@@ -1625,7 +1656,7 @@ class WeeklyPlanGenerator {
 
             else -> {
                 val label = dayLabel(day)
-                val ceiling = minOf(floor + LONG_FLOOR_HINT_RANGE, longRunCap(experience))
+                val ceiling = minOf(floor + LONG_FLOOR_HINT_RANGE, longRunCap(experience, demonstratedBase))
                 LongRunCopy(
                     title = LONG_RUN_HONEST_TITLE,
                     rationale = "Corrida mais longa em ritmo fácil: seu dia mais longo tem " +
@@ -2295,6 +2326,18 @@ class WeeklyPlanGenerator {
         val extraHint = if (extraNote != null) " $extraNote" else ""
         val suffix = "$minimalHint$extraHint"
         return when {
+            decision.block == VolumeGrowthBlock.SEEDED_FROM_IMPORTS && base != null && week != null -> {
+                // ADR 0103/R-PLAN-17: name the imported origin and the
+                // maintained-only deal; there is no plan adherence to cite.
+                val cappedHint = if (decision.cappedByAvailability) {
+                    " (limitado pela sua disponibilidade em ${decision.minutes} min)"
+                } else {
+                    ""
+                }
+                "No seu histórico importado, na semana de $week você fez $base min. " +
+                    "Esta semana: $deliveredMinutes min, sem aumento$cappedHint.$suffix"
+            }
+
             base == null || week == null ->
                 "Volume definido pela sua disponibilidade: ainda não há semana concluída " +
                     "com evidência para ajustar.$deliveredHint$suffix"
@@ -2345,6 +2388,7 @@ class WeeklyPlanGenerator {
     private fun volumeBlockHint(block: VolumeGrowthBlock): String = when (block) {
         VolumeGrowthBlock.NONE,
         VolumeGrowthBlock.NO_HISTORY,
+        VolumeGrowthBlock.SEEDED_FROM_IMPORTS,
         -> ""
 
         VolumeGrowthBlock.NO_PREVIOUS_WEEK -> " (sem semana anterior concluída)"
@@ -2388,7 +2432,7 @@ class WeeklyPlanGenerator {
 
     companion object {
         /** Version of the weekly generation rules; persisted with each plan revision. */
-        const val ENGINE_VERSION = "weekly-plan-v20"
+        const val ENGINE_VERSION = "weekly-plan-v22"
 
         private const val RECOVERY_TITLE = "Recuperação: fácil e curto"
         private const val LONG_RUN_TITLE = "Longão"
@@ -2401,6 +2445,12 @@ class WeeklyPlanGenerator {
         private const val POST_RACE_EASY_MAX_MIN = 30
         private const val MAX_EASY_MIN = 60
         private const val MAX_QUALITY_MIN = 45
+
+        /** ADR 0103 fatia 3: caps for ADVANCED athletes with a demonstrated base. */
+        private const val BOOSTED_BASE_MIN = 300
+        private const val BOOSTED_EASY_MIN = 75
+        private const val BOOSTED_QUALITY_MIN = 60
+        private const val BOOSTED_LONG_RUN_CAP_MIN = 210
 
         /** Long-run target: 28% of the final week, so the share is a target, not a ceiling. */
         private const val LONG_TARGET_SHARE = 0.28
