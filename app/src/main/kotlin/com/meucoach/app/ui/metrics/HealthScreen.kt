@@ -27,6 +27,8 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -38,6 +40,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.PermissionController
@@ -86,12 +90,20 @@ fun HealthScreen(
         contract = PermissionController.createRequestPermissionResultContract(),
         onResult = { healthViewModel.onPermissionsResult() },
     )
+    val exercisePermissionLauncher = rememberLauncherForActivityResult(
+        contract = PermissionController.createRequestPermissionResultContract(),
+        onResult = { healthViewModel.onExercisePermissionsResult() },
+    )
 
     HealthContent(
         state = state,
         healthState = healthState,
         onPick = { launcher.launch(CSV_MIME_TYPES) },
         onAuthorize = { permissionLauncher.launch(healthState.requiredPermissions) },
+        onAuthorizeExercises = { exercisePermissionLauncher.launch(healthState.exerciseRequiredPermissions) },
+        onAuthorizeHistory = { exercisePermissionLauncher.launch(setOf(healthState.historyPermission)) },
+        onSyncExercises = healthViewModel::syncExercises,
+        onExerciseEnabledChange = healthViewModel::setExerciseImportEnabled,
         onSync = healthViewModel::sync,
         onInstallHealthConnect = { openHealthConnectStore(context) },
         onOpenHealthConnect = { openHealthConnectSettings(context) },
@@ -110,6 +122,10 @@ internal fun HealthContent(
     onBack: (() -> Unit)? = null,
     healthState: HealthConnectUiState = HealthConnectUiState(),
     onAuthorize: () -> Unit = {},
+    onAuthorizeExercises: () -> Unit = {},
+    onAuthorizeHistory: () -> Unit = {},
+    onSyncExercises: () -> Unit = {},
+    onExerciseEnabledChange: (Boolean) -> Unit = {},
     onSync: () -> Unit = {},
     onInstallHealthConnect: () -> Unit = {},
     onOpenHealthConnect: () -> Unit = {},
@@ -202,6 +218,15 @@ internal fun HealthContent(
                         onSync = onSync,
                         onInstall = onInstallHealthConnect,
                         onOpenHealthConnect = onOpenHealthConnect,
+                    )
+                }
+                item {
+                    ExerciseImportCard(
+                        state = healthState,
+                        onEnabledChange = onExerciseEnabledChange,
+                        onAuthorizeExercises = onAuthorizeExercises,
+                        onAuthorizeHistory = onAuthorizeHistory,
+                        onSyncExercises = onSyncExercises,
                     )
                 }
                 item { WhyItMattersCard() }
@@ -304,6 +329,115 @@ internal fun HealthContent(
                     items(state.errors.take(10)) { error ->
                         Text(
                             text = "Linha ${error.line}: ${error.message}",
+                            style = McTextStyles.caption,
+                            color = colors.textSecondary,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * ADR 0105: opt-in import of exercise sessions written by other apps into the
+ * Health Connect (Zepp, Samsung Health…). Separate permission set and toggle
+ * from the daily sleep/vitals connection above: granting exercise never
+ * changes the daily flow, and the >30-day history permission is its own
+ * explicit step.
+ */
+@Composable
+private fun ExerciseImportCard(
+    state: HealthConnectUiState,
+    onEnabledChange: (Boolean) -> Unit,
+    onAuthorizeExercises: () -> Unit,
+    onAuthorizeHistory: () -> Unit,
+    onSyncExercises: () -> Unit,
+) {
+    val colors = McTheme.colors
+    McCard(variant = McCardVariant.INSET, modifier = Modifier.testTag("exercise-import-card")) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = "Corridas do Health Connect",
+                style = MaterialTheme.typography.titleMedium,
+                color = colors.textPrimary,
+            )
+            Text(
+                text = "Importa as corridas que outros apps registraram (Zepp, Samsung Health…) " +
+                    "sem precisar exportar arquivos. Só entram corridas; sono e recuperação " +
+                    "continuam na conexão acima.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.textSecondary,
+            )
+            if (state.status != HealthConnectStatus.AVAILABLE) {
+                Text(
+                    text = "Health Connect indisponível neste aparelho.",
+                    style = McTextStyles.caption,
+                    color = colors.textSecondary,
+                )
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "Importar corridas do Health Connect",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = colors.textPrimary,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Switch(
+                        checked = state.exerciseImportEnabled,
+                        onCheckedChange = onEnabledChange,
+                        colors = SwitchDefaults.colors(checkedTrackColor = colors.accent),
+                        modifier = Modifier
+                            .testTag("exercise-import-toggle")
+                            .semantics { contentDescription = "Importar corridas do Health Connect" },
+                    )
+                }
+                if (state.exerciseImportEnabled) {
+                    when {
+                        !state.exercisePermissionsGranted -> McPrimaryButton(
+                            text = "Permitir leitura de corridas",
+                            onClick = onAuthorizeExercises,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("exercise-authorize"),
+                        )
+
+                        else -> {
+                            if (!state.historyGranted) {
+                                Text(
+                                    text = "Sem o histórico completo, a leitura alcança só os últimos 30 dias.",
+                                    style = McTextStyles.caption,
+                                    color = colors.textSecondary,
+                                )
+                                McSecondaryButton(
+                                    text = "Importar histórico completo",
+                                    onClick = onAuthorizeHistory,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("exercise-history-authorize"),
+                                )
+                            }
+                            McPrimaryButton(
+                                text = if (state.isSyncingExercises) {
+                                    "Sincronizando..."
+                                } else {
+                                    "Sincronizar corridas agora"
+                                },
+                                onClick = onSyncExercises,
+                                enabled = !state.isSyncingExercises,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("exercise-sync"),
+                            )
+                        }
+                    }
+                    state.exerciseMessage?.let { message ->
+                        Text(
+                            text = message,
                             style = McTextStyles.caption,
                             color = colors.textSecondary,
                         )

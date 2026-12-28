@@ -8,8 +8,11 @@ import com.meucoach.app.firstrun.FirstRunTipIds
 import com.meucoach.app.firstrun.FirstRunTipStore
 import com.meucoach.app.health.HealthSyncCoordinator
 import com.meucoach.app.time.TimeProvider
+import com.meucoach.core.data.health.HealthConnectExerciseSyncService
 import com.meucoach.core.data.health.HealthConnectStatus
 import com.meucoach.core.data.health.HealthDailySource
+import com.meucoach.core.data.health.HealthExerciseSource
+import com.meucoach.core.data.health.HealthExerciseSyncResult
 import com.meucoach.core.data.health.HealthSyncResult
 import com.meucoach.core.data.health.HealthSyncStore
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -39,6 +42,15 @@ data class HealthConnectUiState(
     val zone: ZoneId = ZoneId.systemDefault(),
     /** One-time tip armed when the authorization first became complete. */
     val showConnectedTip: Boolean = false,
+    /** ADR 0105: exercise-session import state (separate opt-in and permissions). */
+    val exerciseRequiredPermissions: Set<String> = emptySet(),
+    val historyPermission: String = "",
+    val exerciseImportEnabled: Boolean = false,
+    val exercisePermissionsGranted: Boolean = false,
+    val historyGranted: Boolean = false,
+    val isSyncingExercises: Boolean = false,
+    val exerciseMessage: String? = null,
+    val lastExerciseSyncedAt: Instant? = null,
 ) {
     val hasPermissions: Boolean get() = missingPermissions.isEmpty()
 }
@@ -51,11 +63,19 @@ class HealthConnectViewModel @Inject constructor(
     private val timeProvider: TimeProvider,
     private val firstRunMetrics: FirstRunMetricsStore,
     private val firstRunTips: FirstRunTipStore? = null,
+    private val exerciseSource: HealthExerciseSource,
+    private val exerciseSyncService: HealthConnectExerciseSyncService,
 ) : ViewModel() {
     private data class Access(
         val isLoading: Boolean = true,
         val status: HealthConnectStatus = HealthConnectStatus.UNAVAILABLE,
         val missingPermissions: Set<String> = emptySet(),
+        val exerciseImportEnabled: Boolean = false,
+        val exercisePermissionsGranted: Boolean = false,
+        val historyGranted: Boolean = false,
+        val isSyncingExercises: Boolean = false,
+        val exerciseMessage: String? = null,
+        val lastExerciseSyncedAt: Instant? = null,
     ) {
         val isAuthorized: Boolean
             get() = !isLoading &&
@@ -88,6 +108,14 @@ class HealthConnectViewModel @Inject constructor(
             now = timeProvider.now(),
             zone = timeProvider.zoneId.value,
             showConnectedTip = firstRunTips?.isDue(FirstRunTipIds.HEALTH_CONNECTED) == true,
+            exerciseRequiredPermissions = exerciseSource.requiredPermissions,
+            historyPermission = exerciseSource.historyPermission,
+            exerciseImportEnabled = access.exerciseImportEnabled,
+            exercisePermissionsGranted = access.exercisePermissionsGranted,
+            historyGranted = access.historyGranted,
+            isSyncingExercises = access.isSyncingExercises,
+            exerciseMessage = access.exerciseMessage,
+            lastExerciseSyncedAt = access.lastExerciseSyncedAt,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -100,27 +128,35 @@ class HealthConnectViewModel @Inject constructor(
     }
 
     fun refresh() {
-        viewModelScope.launch {
-            val status = source.status()
-            val granted = source.grantedPermissions()
-            val next = Access(
-                isLoading = false,
-                status = status,
-                missingPermissions = if (status == HealthConnectStatus.AVAILABLE) {
-                    source.requiredPermissions - granted
-                } else {
-                    source.requiredPermissions
-                },
-            )
-            val previous = access.value
-            access.value = next
-            // BV-07: authorization counts when it becomes complete after a real
-            // refresh (dialog result, resume, manual sync), never on first open.
-            if (!previous.isLoading && !previous.isAuthorized && next.isAuthorized) {
-                runCatching { firstRunMetrics.markFirstAction(FirstActionType.HEALTH) }
-                // Same real success arms the one-time tip at the top of Saúde.
-                runCatching { firstRunTips?.markPending(FirstRunTipIds.HEALTH_CONNECTED) }
-            }
+        viewModelScope.launch { loadAccessIntoState() }
+    }
+
+    private suspend fun loadAccessIntoState() {
+        val status = source.status()
+        val granted = source.grantedPermissions()
+        val exerciseGranted = exerciseSource.grantedPermissions()
+        val next = access.value.copy(
+            isLoading = false,
+            status = status,
+            missingPermissions = if (status == HealthConnectStatus.AVAILABLE) {
+                source.requiredPermissions - granted
+            } else {
+                source.requiredPermissions
+            },
+            exerciseImportEnabled = syncStore.exerciseImportEnabled(),
+            exercisePermissionsGranted = status == HealthConnectStatus.AVAILABLE &&
+                exerciseSource.requiredPermissions.all { it in exerciseGranted },
+            historyGranted = exerciseSource.historyPermission in exerciseGranted,
+            lastExerciseSyncedAt = syncStore.lastExerciseSyncedAt(),
+        )
+        val previous = access.value
+        access.value = next
+        // BV-07: authorization counts when it becomes complete after a real
+        // refresh (dialog result, resume, manual sync), never on first open.
+        if (!previous.isLoading && !previous.isAuthorized && next.isAuthorized) {
+            runCatching { firstRunMetrics.markFirstAction(FirstActionType.HEALTH) }
+            // Same real success arms the one-time tip at the top of Saúde.
+            runCatching { firstRunTips?.markPending(FirstRunTipIds.HEALTH_CONNECTED) }
         }
     }
 
@@ -161,6 +197,55 @@ class HealthConnectViewModel @Inject constructor(
 
     fun consumeMessage() {
         manualMessage.value = null
+    }
+
+    /** ADR 0105: opt-in toggle persisted in the sync store; enabling with grants syncs now. */
+    fun setExerciseImportEnabled(enabled: Boolean) {
+        syncStore.setExerciseImportEnabled(enabled)
+        access.value = access.value.copy(exerciseImportEnabled = enabled, exerciseMessage = null)
+        if (enabled && access.value.exercisePermissionsGranted) {
+            syncExercises()
+        }
+    }
+
+    fun onExercisePermissionsResult() {
+        viewModelScope.launch {
+            loadAccessIntoState()
+            if (access.value.exerciseImportEnabled && access.value.exercisePermissionsGranted) {
+                syncExercises()
+            }
+        }
+    }
+
+    fun syncExercises() {
+        if (access.value.isSyncingExercises) return
+        viewModelScope.launch {
+            access.value = access.value.copy(isSyncingExercises = true, exerciseMessage = null)
+            val message = runCatching { exerciseSyncService.sync() }.fold(
+                onSuccess = { result -> exerciseSyncMessage(result) },
+                onFailure = { error -> error.message ?: "Não foi possível sincronizar as corridas agora." },
+            )
+            access.value = access.value.copy(
+                isSyncingExercises = false,
+                exerciseMessage = message,
+                lastExerciseSyncedAt = syncStore.lastExerciseSyncedAt(),
+            )
+        }
+    }
+
+    private fun exerciseSyncMessage(result: HealthExerciseSyncResult): String {
+        val error = result.error
+        return when {
+            error != null -> error
+
+            result.missingPermissions.isNotEmpty() ->
+                "Autorize a leitura de corridas (exercício, distância e FC) no Health Connect."
+
+            result.imported > 0 ->
+                "${result.imported} corridas importadas do Health Connect."
+
+            else -> "Nenhuma corrida nova encontrada no Health Connect."
+        }
     }
 
     /**
