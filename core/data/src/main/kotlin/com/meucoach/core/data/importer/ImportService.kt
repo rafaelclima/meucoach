@@ -10,6 +10,7 @@ import com.meucoach.core.data.repository.ActivityRepository
 import com.meucoach.core.data.repository.ProfileRepository
 import com.meucoach.core.data.repository.SaveActivityResult
 import com.meucoach.core.domain.parser.fit.FitParser
+import com.meucoach.core.domain.parser.fit.FitWarningCode
 import com.meucoach.core.domain.parser.gpx.GpxParser
 import com.meucoach.core.domain.parser.tcx.TcxParser
 import com.meucoach.core.model.ActivitySource
@@ -127,7 +128,12 @@ class ImportService(
                     if (epochStore != null && epochStore.current() != epoch) {
                         null
                     } else {
-                        repository.saveImportedActivity(parsed.activity, sha256, request.rawFilePath)
+                        repository.saveImportedActivity(
+                            imported = parsed.activity,
+                            sourceFileSha256 = sha256,
+                            rawFilePath = request.rawFilePath,
+                            warnings = parsed.warnings,
+                        )
                     }
                 }
                 writeMutex?.let { guard -> guard.mutex.withLock { save() } } ?: save()
@@ -217,7 +223,7 @@ class ImportService(
         ImportFormat.FIT -> fitParser.parse(bytes).let { result ->
             ParsedImport(
                 activity = result.activity,
-                warnings = result.warnings.map { "${it.code}: ${it.message}" },
+                warnings = result.warnings.map { fitWarningMessage(it.code) }.distinct(),
             )
         }
 
@@ -252,7 +258,7 @@ class ImportService(
             job.copy(
                 status = ImportJobStatus.TRASH_CONFLICT,
                 activityId = activityId,
-                errorMessage = "Atividade na lixeira. Restaure-a em Dados antes de importar de novo.",
+                errorMessage = "Corrida na lixeira. Restaure-a em Dados e serviços antes de importar de novo.",
                 finishedAt = clock.instant().toEpochMilli(),
             ),
         )
@@ -279,6 +285,46 @@ class ImportService(
         const val MAX_ERROR_MESSAGE_LENGTH = 500
         const val START_FAILED_MESSAGE = "Não foi possível iniciar a importação. Importe o arquivo de novo."
     }
+}
+
+/**
+ * User-facing pt-BR message for each FIT parser warning (DAD-11/ADR 0101).
+ * Exhaustive on purpose: a new warning code must be given readable copy.
+ * Never exposes codes, serials, device names or paths.
+ */
+internal fun fitWarningMessage(code: FitWarningCode): String = when (code) {
+    FitWarningCode.MISSING_CRC ->
+        "O arquivo não trouxe a verificação de integridade; ele pode estar incompleto."
+
+    FitWarningCode.TRAILING_DATA ->
+        "O arquivo tinha dados extras no final; eles foram ignorados."
+
+    FitWarningCode.UNKNOWN_MESSAGE ->
+        "O arquivo tinha registros que o app não reconhece; eles foram ignorados."
+
+    FitWarningCode.UNKNOWN_DEVELOPER_FIELD ->
+        "O arquivo tinha campos extras desconhecidos; eles foram ignorados."
+
+    FitWarningCode.MISSING_FILE_ID ->
+        "O arquivo não trouxe a identificação do relógio."
+
+    FitWarningCode.MULTIPLE_SESSIONS ->
+        "O arquivo tinha mais de uma sessão; só a primeira foi importada."
+
+    FitWarningCode.MISSING_SESSION ->
+        "O arquivo não trouxe o resumo da sessão; alguns dados podem faltar."
+
+    FitWarningCode.UNKNOWN_SPORT ->
+        "O esporte não foi informado; a atividade ficou como Atividade."
+
+    FitWarningCode.MISSING_TIMESTAMP ->
+        "Alguns registros sem horário foram ignorados."
+
+    FitWarningCode.NEGATIVE_SAMPLE_OFFSET ->
+        "Alguns registros fora do período da atividade foram ignorados."
+
+    FitWarningCode.COMPRESSED_WITHOUT_TIMESTAMP ->
+        "Alguns registros comprimidos sem horário foram ignorados."
 }
 
 data class ImportRequest(

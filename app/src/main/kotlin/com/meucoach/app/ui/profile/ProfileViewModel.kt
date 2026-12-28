@@ -223,7 +223,8 @@ class ProfileViewModel @Inject constructor(
         } else {
             summaries
                 .filter { summary ->
-                    (summary.sport == Sport.RUNNING || summary.sport == Sport.TREADMILL) &&
+                    summary.hasDistance &&
+                        (summary.sport == Sport.RUNNING || summary.sport == Sport.TREADMILL) &&
                         summary.startTime.atZone(zone).toLocalDate() == planned.targetDate
                 }
                 .map { summary ->

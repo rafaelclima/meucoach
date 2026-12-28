@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
-import com.meucoach.app.importer.ImportStaging
 import com.meucoach.app.time.TimeProvider
 import com.meucoach.core.data.repository.ActivityRepository
 import com.meucoach.core.data.repository.ProfileRepository
@@ -18,15 +17,17 @@ class TrashPurgeWorker @AssistedInject constructor(
     @Assisted params: WorkerParameters,
     private val profiles: ProfileRepository,
     private val activities: ActivityRepository,
-    private val staging: ImportStaging,
     private val timeProvider: TimeProvider,
+    private val cleanup: TrashPurgeCleanup,
 ) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result {
         // After a reset there is no profile; purge is a no-op and must not retry.
         if (profiles.getProfile() == null) return Result.success()
         val purged = runCatching { activities.purgeTrashBefore(timeProvider.now()) }
             .getOrElse { return Result.retry() }
-        purged.forEach { item -> item.rawFilePath?.let { runCatching { staging.delete(it) } } }
+        // ADR 0109: the photo/art stayed through the trash window and is only
+        // removed now that the activity is gone for good.
+        purged.forEach { item -> cleanup.purge(item) }
         return Result.success()
     }
 

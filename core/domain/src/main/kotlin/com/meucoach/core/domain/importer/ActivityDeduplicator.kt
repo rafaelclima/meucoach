@@ -12,7 +12,10 @@ import kotlin.math.roundToInt
  *
  * Matching follows the data-model tolerance: start within one second, duration
  * within two seconds and distance within one percent (at least one meter).
- * RUNNING and TREADMILL are compatible sports (ADR 0085): a lossy export that
+ * Distance is only compared when both files state one (ADR 0101): two runs
+ * without distance remain compatible, but a missing distance never matches a
+ * measured distance because the formats cannot be proven to describe the same
+ * session. RUNNING and TREADMILL are compatible sports (ADR 0085): a lossy export that
  * dropped the treadmill marker must still match the canonical treadmill file.
  * When two adapters describe the same run, FIT wins over TCX, which wins over
  * GPX. Within one source the candidate with more samples is kept.
@@ -58,15 +61,20 @@ class ActivityDeduplicator {
         startEpochSecond = activity.startTime.epochSecond,
         sport = activity.sport,
         durationSec = activity.durationSec,
-        distanceM = activity.distanceM.roundToInt(),
+        distanceM = activity.distanceM?.roundToInt(),
     )
 
     private fun sameActivity(first: ImportedActivity, second: ImportedActivity): Boolean {
         if (!sportsCompatible(first.sport, second.sport)) return false
         if (abs(first.startTime.epochSecond - second.startTime.epochSecond) > 1) return false
         if (abs(first.durationSec - second.durationSec) > 2) return false
-        val distanceTolerance = max(1.0, max(first.distanceM, second.distanceM) * 0.01)
-        return abs(first.distanceM - second.distanceM) <= distanceTolerance
+        val firstDistance = first.distanceM
+        val secondDistance = second.distanceM
+        if (firstDistance == null || secondDistance == null) {
+            return firstDistance == null && secondDistance == null
+        }
+        val distanceTolerance = max(1.0, max(firstDistance, secondDistance) * 0.01)
+        return abs(firstDistance - secondDistance) <= distanceTolerance
     }
 
     /**
@@ -97,5 +105,5 @@ data class ActivityDeduplicationKey(
     val startEpochSecond: Long,
     val sport: Sport,
     val durationSec: Int,
-    val distanceM: Int,
+    val distanceM: Int?,
 )

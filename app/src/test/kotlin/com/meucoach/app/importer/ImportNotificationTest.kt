@@ -31,13 +31,13 @@ class ImportNotificationTest {
             fileName = "corrida.fit",
         )
 
-        assertThat(message.title).isEqualTo("Treino importado")
+        assertThat(message.title).isEqualTo("Corrida importada")
         assertThat(message.body).isEqualTo("corrida.fit. Toque para abrir.")
         assertThat(message.deepLink).isEqualTo("meucoach://activity/activity-1")
     }
 
     @Test
-    fun `mentions replacement and warnings`() {
+    fun `mentions replacement and the single warning`() {
         val message = ImportNotification.message(
             ImportResult.Imported(
                 jobId = "job-1",
@@ -49,8 +49,63 @@ class ImportNotificationTest {
             fileName = "corrida.fit",
         )
 
+        assertThat(message.title).isEqualTo("Corrida importada")
         assertThat(message.body)
-            .isEqualTo("corrida.fit · substituiu o arquivo TCX · 1 aviso(s). Toque para abrir.")
+            .isEqualTo("corrida.fit · substituiu o arquivo TCX · GPS: 2 pontos descartados. Toque para abrir.")
+    }
+
+    @Test
+    fun `shows the first warning and count when there are several`() {
+        val message = ImportNotification.message(
+            ImportResult.Imported(
+                jobId = "job-1",
+                activityId = "activity-1",
+                source = ActivitySource.FIT,
+                warnings = listOf(
+                    "O arquivo não trouxe a identificação do relógio.",
+                    "O arquivo tinha mais de uma sessão; só a primeira foi importada.",
+                ),
+            ),
+            fileName = "corrida.fit",
+        )
+
+        assertThat(message.title).isEqualTo("Corrida importada")
+        assertThat(message.body).isEqualTo(
+            "corrida.fit · 2 avisos: O arquivo não trouxe a identificação do relógio. Toque para ver.",
+        )
+        assertThat(message.deepLink).isEqualTo("meucoach://activity/activity-1")
+    }
+
+    @Test
+    fun `truncates a long warning so the notification stays compact`() {
+        val warning = "A".repeat(120)
+        val message = ImportNotification.message(
+            ImportResult.Imported(
+                jobId = "job-1",
+                activityId = "activity-1",
+                source = ActivitySource.FIT,
+                warnings = listOf(warning),
+            ),
+            fileName = "corrida.fit",
+        )
+
+        assertThat(message.body).isEqualTo("corrida.fit · ${"A".repeat(79)}… Toque para abrir.")
+    }
+
+    @Test
+    fun `imported run without warnings says only the file and tap action`() {
+        val message = ImportNotification.message(
+            ImportResult.Imported(
+                jobId = "job-1",
+                activityId = "activity-1",
+                source = ActivitySource.GPX,
+                warnings = emptyList(),
+            ),
+            fileName = "volta.gpx",
+        )
+
+        assertThat(message.body).isEqualTo("volta.gpx. Toque para abrir.")
+        assertThat(message.body).doesNotContain("aviso")
     }
 
     @Test
@@ -65,7 +120,7 @@ class ImportNotificationTest {
             fileName = "volta.gpx",
         )
 
-        assertThat(message.title).isEqualTo("Treino restaurado")
+        assertThat(message.title).isEqualTo("Corrida restaurada")
     }
 
     @Test
@@ -75,20 +130,22 @@ class ImportNotificationTest {
             fileName = "corrida.fit",
         )
 
-        assertThat(message.title).isEqualTo("Treino já importado")
+        assertThat(message.title).isEqualTo("Corrida já importada")
         assertThat(message.body).isEqualTo("corrida.fit já está no app. Toque para abrir.")
         assertThat(message.deepLink).isEqualTo("meucoach://activity/activity-9")
     }
 
     @Test
-    fun `trash conflicts send the user to data`() {
+    fun `trash conflicts send the user to data and services`() {
         val message = ImportNotification.message(
             ImportResult.TrashConflict(jobId = "job-1", activityId = "activity-1"),
             fileName = "corrida.fit",
         )
 
-        assertThat(message.title).isEqualTo("Atividade na lixeira")
-        assertThat(message.body).contains("Restaure")
+        assertThat(message.title).isEqualTo("Corrida na lixeira")
+        assertThat(message.body).isEqualTo(
+            "corrida.fit já existe na lixeira. Restaure-a em Dados e serviços antes de importar de novo.",
+        )
         assertThat(message.deepLink).isEqualTo("meucoach://data")
     }
 

@@ -52,7 +52,9 @@ object StoryRecordDetector {
         if (distance < MIN_DISTANCE_M) return false
         val pace = current.averagePace?.takeIf { it.secondsPerKm > 0 } ?: return false
         val comparable = past
-            .filter { (it.distanceM ?: 0.0) >= MIN_DISTANCE_M }
+            .filter { candidate ->
+                candidate.distanceM?.let { it.isFinite() && it >= MIN_DISTANCE_M } == true
+            }
             .mapNotNull { it.averagePace?.takeIf { value -> value.secondsPerKm > 0 } }
         if (comparable.isEmpty()) return false
         return comparable.all { pace.secondsPerKm < it.secondsPerKm }

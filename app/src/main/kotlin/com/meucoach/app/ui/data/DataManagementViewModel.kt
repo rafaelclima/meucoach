@@ -6,13 +6,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.meucoach.app.data.DataResetResult
 import com.meucoach.app.data.DataResetter
+import com.meucoach.app.data.TrashPurgeCleanup
 import com.meucoach.app.firstrun.FirstRunMetricsStore
-import com.meucoach.app.importer.ImportStaging
 import com.meucoach.app.time.TimeProvider
-import com.meucoach.app.ui.activities.formatDateTime
-import com.meucoach.app.ui.activities.formatDistance
-import com.meucoach.app.ui.activities.formatDuration
-import com.meucoach.app.ui.activities.sportLabel
+import com.meucoach.app.ui.common.formatDateTime
+import com.meucoach.app.ui.common.formatDistance
+import com.meucoach.app.ui.common.formatDuration
+import com.meucoach.app.ui.common.sportLabel
 import com.meucoach.app.ui.tutorial.TutorialStore
 import com.meucoach.app.weather.WeatherOptInStore
 import com.meucoach.core.data.repository.ActivityRepository
@@ -68,7 +68,7 @@ class DataManagementViewModel @Inject constructor(
     private val profiles: ProfileRepository,
     private val weather: WeatherRepository,
     private val weatherOptIn: WeatherOptInStore,
-    private val staging: ImportStaging,
+    private val trashCleanup: TrashPurgeCleanup,
     private val resetCoordinator: DataResetter,
     private val firstRunMetrics: FirstRunMetricsStore,
     private val startToRun: StartToRunStore,
@@ -229,7 +229,9 @@ class DataManagementViewModel @Inject constructor(
         viewModelScope.launch {
             val purged = runCatching { activities.purgeActivity(id) }.getOrNull()
             if (purged != null) {
-                purged.rawFilePath?.let { path -> runCatching { staging.delete(path) } }
+                // ADR 0109: the photo/art kept during the trash window is removed
+                // only now that the activity is gone for good.
+                trashCleanup.purge(purged)
                 _uiState.update { it.copy(message = "Atividade apagada definitivamente.", error = null) }
             } else {
                 _uiState.update { it.copy(error = "Não foi possível apagar a atividade.") }
@@ -268,10 +270,11 @@ class DataManagementViewModel @Inject constructor(
 
     private fun TrashedActivity.toUi(): TrashItemUi {
         val zone = timeProvider.zoneId.value
+        val distanceLabel = if (hasDistance) "${formatDistance(distance)} km" else "—"
         return TrashItemUi(
             id = id,
             title = sportLabel(sport),
-            detail = "${formatDistance(distance)} km · ${formatDuration(durationSec)} · " +
+            detail = "$distanceLabel · ${formatDuration(durationSec)} · " +
                 "apagada em ${formatDateTime(deletedAt, zone)}",
             daysRemaining = TrashPolicy.daysRemaining(deletedAt, timeProvider.now()),
         )

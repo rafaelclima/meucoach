@@ -353,6 +353,13 @@ private fun DailyPrescriptionEntity.toJson(): JSONObject = JSONObject().apply {
     put("createdAt", Instant.ofEpochMilli(createdAt).toString())
 }
 
+/**
+ * Activity export (ADR 0101/PRV-02). Device/file identifiers are redacted to
+ * explicit `null` while keeping the stable key shape: serial/`sourceId`,
+ * source hash, device name and internal raw path never leave the app in a
+ * shared backup. `distanceM` is `null` when [ActivityEntity.hasDistance] is
+ * false and [importWarnings] is always an additive JSON array (possibly empty).
+ */
 private fun ActivityEntity.toJson(
     laps: List<LapEntity>,
     blob: SampleBlobEntity?,
@@ -360,8 +367,8 @@ private fun ActivityEntity.toJson(
 ): JSONObject = JSONObject().apply {
     put("id", id)
     put("source", source.name)
-    putNullable("sourceId", sourceId)
-    putNullable("sourceFileSha256", sourceFileSha256)
+    putNullable("sourceId", null)
+    putNullable("sourceFileSha256", null)
     put("sport", sport.name)
     putNullable("subSport", subSport)
     put("modality", modality.name)
@@ -372,7 +379,8 @@ private fun ActivityEntity.toJson(
     put("localDate", localDate)
     put("durationSec", durationSec)
     putNullable("movingTimeSec", movingTimeSec)
-    put("distanceM", distanceM)
+    putNullable("distanceM", distanceM.takeIf { hasDistance })
+    put("hasDistance", hasDistance)
     putNullable("averagePaceSecPerKm", averagePaceSecPerKm)
     putNullable("bestPaceSecPerKm", bestPaceSecPerKm)
     putNullable("averageHeartRate", averageHeartRate)
@@ -388,26 +396,32 @@ private fun ActivityEntity.toJson(
     putNullable("trainingEffectAerobic", trainingEffectAerobic)
     putNullable("trainingEffectAnaerobic", trainingEffectAnaerobic)
     putNullable("trainingLoadPeak", trainingLoadPeak)
-    putNullable("deviceName", deviceName)
-    putNullable("rawFilePath", rawFilePath)
+    putNullable("deviceName", null)
+    putNullable("rawFilePath", null)
     put("parserVersion", parserVersion)
     put("importedAt", Instant.ofEpochMilli(importedAt).toString())
     putNullable("deletedAt", deletedAt?.let { Instant.ofEpochMilli(it).toString() })
     put("sampleCount", blob?.sampleCount ?: 0)
     put("laps", laps.toJsonArray { it.toJson() })
     put("alternates", alternates.toJsonArray { it.toJson() })
+    put("importWarnings", decodeWarningsJson(importWarnings))
+    putNullable("userRpe", userRpe)
+    putNullable("userNote", userNote)
+    putNullable("userFeedbackAt", userFeedbackAt?.let { Instant.ofEpochMilli(it).toString() })
+    putNullable("userFeedbackProvenance", if (userRpe != null || userNote != null) "USER" else null)
 }
 
 private fun ActivityAlternateEntity.toJson(): JSONObject = JSONObject().apply {
     put("source", source.name)
-    putNullable("sourceId", sourceId)
-    putNullable("sourceFileSha256", sourceFileSha256)
-    putNullable("rawFilePath", rawFilePath)
+    putNullable("sourceId", null)
+    putNullable("sourceFileSha256", null)
+    putNullable("rawFilePath", null)
     put("parserVersion", parserVersion)
     put("importedAt", Instant.ofEpochMilli(importedAt).toString())
     put("sampleCount", sampleCount)
     put("durationSec", durationSec)
-    put("distanceM", distanceM)
+    putNullable("distanceM", distanceM.takeIf { hasDistance })
+    put("hasDistance", hasDistance)
     put("modality", modality.name)
     putNullable("modalitySource", modalitySource?.name)
 }
@@ -416,7 +430,8 @@ private fun LapEntity.toJson(): JSONObject = JSONObject().apply {
     put("index", lapIndex)
     putNullable("startTimeUtc", startTimeUtc?.let { Instant.ofEpochMilli(it).toString() })
     put("durationSec", durationSec)
-    put("distanceM", distanceM)
+    putNullable("distanceM", distanceM.takeIf { hasDistance })
+    put("hasDistance", hasDistance)
     putNullable("averageHeartRate", averageHeartRate)
     putNullable("maxHeartRate", maxHeartRate)
     putNullable("averagePaceSecPerKm", averagePaceSecPerKm)
@@ -425,10 +440,21 @@ private fun LapEntity.toJson(): JSONObject = JSONObject().apply {
     putNullable("elevationGainM", elevationGainM)
 }
 
+private fun decodeWarningsJson(raw: String?): JSONArray {
+    if (raw.isNullOrBlank()) return JSONArray()
+    val parsed = runCatching { JSONArray(raw) }.getOrNull() ?: return JSONArray()
+    val cleaned = JSONArray()
+    for (index in 0 until parsed.length()) {
+        (parsed.opt(index) as? String)?.takeIf { it.isNotBlank() }?.let(cleaned::put)
+    }
+    return cleaned
+}
+
 private fun ImportJobEntity.toJson(): JSONObject = JSONObject().apply {
     put("id", id)
-    put("fileName", fileName)
-    put("sha256", sha256)
+    // Original file name and hash are device/file identifiers (PRV-02).
+    putNullable("fileName", null)
+    putNullable("sha256", null)
     putNullable("mime", mime)
     put("sizeBytes", sizeBytes)
     put("status", status.name)

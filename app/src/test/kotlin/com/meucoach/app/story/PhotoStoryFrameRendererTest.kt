@@ -114,6 +114,70 @@ class PhotoStoryFrameRendererTest {
     }
 
     @Test
+    fun `renderInto matches render pixel for pixel without an intermediate bitmap`() {
+        val plan = fiveKStoryPlan()
+        val photo = photo()
+        val renderer = renderer()
+
+        val rendered = checkNotNull(renderer.render(plan, plan.localDate, photo, timeSec = 2.5f, 540, 960))
+        val target = Bitmap.createBitmap(540, 960, Bitmap.Config.ARGB_8888)
+        try {
+            assertThat(renderer.renderInto(Canvas(target), plan, plan.localDate, photo, 2.5f)).isTrue()
+            assertThat(target.sameAs(rendered)).isTrue()
+        } finally {
+            rendered.recycle()
+            target.recycle()
+        }
+    }
+
+    @Test
+    fun `prepared frame is reused across times and invalidated by size and date`() {
+        val plan = fiveKStoryPlan()
+        val photo = photo()
+        val renderer = renderer(
+            ArtRecipe(
+                background = ArtBackgroundMode.PHOTO,
+                extras = listOf(com.meucoach.core.domain.story.StoryExtra.DATE),
+            ),
+        )
+
+        val first = checkNotNull(renderer.render(plan, plan.localDate, photo, timeSec = 1f, 360, 640))
+        val later = checkNotNull(renderer.render(plan, plan.localDate, photo, timeSec = 3f, 360, 640))
+        try {
+            assertThat(first.sameAs(later)).isFalse()
+            val otherSize = checkNotNull(renderer.render(plan, plan.localDate, photo, timeSec = 1f, 540, 960))
+            val freshSize = checkNotNull(
+                renderer(
+                    ArtRecipe(
+                        background = ArtBackgroundMode.PHOTO,
+                        extras = listOf(com.meucoach.core.domain.story.StoryExtra.DATE),
+                    ),
+                ).render(plan, plan.localDate, photo, timeSec = 1f, 540, 960),
+            )
+            assertThat(otherSize.sameAs(freshSize)).isTrue()
+            otherSize.recycle()
+            freshSize.recycle()
+
+            val otherDate = plan.copy(localDate = java.time.LocalDate.parse("2026-11-01"))
+            val dated = checkNotNull(renderer.render(otherDate, otherDate.localDate, photo, timeSec = 1f, 360, 640))
+            val freshDate = checkNotNull(
+                renderer(
+                    ArtRecipe(
+                        background = ArtBackgroundMode.PHOTO,
+                        extras = listOf(com.meucoach.core.domain.story.StoryExtra.DATE),
+                    ),
+                ).render(otherDate, otherDate.localDate, photo, timeSec = 1f, 360, 640),
+            )
+            assertThat(dated.sameAs(freshDate)).isTrue()
+            dated.recycle()
+            freshDate.recycle()
+        } finally {
+            first.recycle()
+            later.recycle()
+        }
+    }
+
+    @Test
     fun `renderInto paints the frame on the caller canvas`() {
         val plan = fiveKStoryPlan()
         val target = Bitmap.createBitmap(540, 960, Bitmap.Config.ARGB_8888)

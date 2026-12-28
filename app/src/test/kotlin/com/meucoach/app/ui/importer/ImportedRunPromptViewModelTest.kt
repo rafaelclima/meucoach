@@ -124,6 +124,21 @@ class ImportedRunPromptViewModelTest {
     }
 
     @Test
+    fun `missing distance is shown as a dash in the prompt detail`(): Unit = runBlocking {
+        plans.saveWeek(plan())
+        val id = saveRun(distanceM = null)
+        store.add(id)
+
+        val state = withTimeout(TIMEOUT_MILLIS) {
+            viewModel.uiState.first { it.prompt is ImportedRunPromptUi.Offer }
+        }
+
+        val offer = state.prompt as ImportedRunPromptUi.Offer
+        assertThat(offer.activityDetail).isEqualTo("— · 40:00")
+        assertThat(offer.activityDetail).doesNotContain("0,00 km")
+    }
+
+    @Test
     fun `warns instead of offering when today is already done`(): Unit = runBlocking {
         plans.saveWeek(donePlan(evidence = CompletionEvidence.MANUAL))
         val id = saveRun()
@@ -203,7 +218,8 @@ class ImportedRunPromptViewModelTest {
         assertThat(session.activityId).isEqualTo(id)
         val execution = executions.getForActivity(id)!!
         assertThat(execution.source.name).isEqualTo("ACTIVITY")
-        assertThat(execution.rpe).isNull()
+        // ADR 0107: the manual RPE declared by the athlete survives the correction.
+        assertThat(execution.rpe).isEqualTo(6)
         assertThat(state.message).contains("substituído")
         assertThat(store.pending.value).isEmpty()
     }
@@ -270,15 +286,15 @@ class ImportedRunPromptViewModelTest {
         assertThat(plans.getWeek(weekStart())!!.sessions.single().status).isEqualTo(SessionStatus.PLANNED)
     }
 
-    private suspend fun saveRun(): String {
+    private suspend fun saveRun(distanceM: Double? = 6_000.0): String {
         val saved = activities.saveImportedActivity(
             ImportedActivity(
                 source = ActivitySource.FIT,
                 sport = Sport.RUNNING,
                 startTime = today.atTime(7, 0).atZone(zone).toInstant(),
                 durationSec = 2_400,
-                distanceM = 6_000.0,
-                averagePace = Pace.fromSecondsPerKm(400),
+                distanceM = distanceM,
+                averagePace = distanceM?.let { Pace.fromSecondsPerKm(400) },
             ),
         )
         return (saved as SaveActivityResult.Saved).id

@@ -30,7 +30,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.time.Instant
-import java.time.ZoneId
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "w393dp-h852dp-xxhdpi")
@@ -71,7 +70,27 @@ class ActivitiesScreenshotTest {
         )
     }
 
-    private fun capture(darkTheme: Boolean, file: String, fontScale: Float = 1f, scrollToActivity: Boolean = false) {
+    @Test
+    fun activitiesFilterEmptyDark() {
+        capture(
+            darkTheme = true,
+            file = "src/test/screenshots/activities-filter-empty-dark.png",
+            state = ActivitiesUiState(
+                isLoading = false,
+                activities = emptyList(),
+                totalActivityCount = 4,
+                filter = ActivityHistoryFilter(query = "xyz"),
+            ),
+        )
+    }
+
+    private fun capture(
+        darkTheme: Boolean,
+        file: String,
+        fontScale: Float = 1f,
+        scrollToActivity: Boolean = false,
+        state: ActivitiesUiState? = null,
+    ) {
         compose.setContent {
             val density = LocalDensity.current
             CompositionLocalProvider(
@@ -84,14 +103,13 @@ class ActivitiesScreenshotTest {
                             .background(McTheme.colors.background),
                     ) {
                         ActivitiesContent(
-                            state = ActivitiesUiState(
+                            state = state ?: ActivitiesUiState(
                                 isLoading = false,
                                 activities = activities(),
                             ),
                             onImportClick = {},
                             onMessageShown = {},
                             onActivityClick = {},
-                            zoneId = ZoneId.of("UTC"),
                         )
                     }
                 }
@@ -147,5 +165,6 @@ class ActivitiesScreenshotTest {
         maxHeartRate = 160,
         averagePace = pace,
         averageCadenceSpm = 174,
+        zoneId = "UTC",
     )
 }

@@ -21,6 +21,7 @@ class HrZoneDistributionCalculatorTest {
         )!!
 
         assertThat(distribution.totalSec).isEqualTo(240)
+        assertThat(distribution.elapsedSec).isEqualTo(240)
         assertThat(distribution.durationOf(HeartRateZone.Z1)).isEqualTo(60)
         assertThat(distribution.durationOf(HeartRateZone.Z2)).isEqualTo(60)
         assertThat(distribution.durationOf(HeartRateZone.Z3)).isZero()
@@ -42,8 +43,40 @@ class HrZoneDistributionCalculatorTest {
         )!!
 
         assertThat(distribution.totalSec).isEqualTo(120)
+        assertThat(distribution.elapsedSec).isEqualTo(180)
         assertThat(distribution.durationOf(HeartRateZone.Z2)).isEqualTo(120)
         assertThat(distribution.durationOf(HeartRateZone.Z1)).isZero()
+        assertThat(distribution.percentOf(HeartRateZone.Z2)).isEqualTo(100.0)
+    }
+
+    @Test
+    fun `reports partial coverage while percentages stay over covered time`() {
+        val distribution = HrZoneDistributionCalculator.calculate(
+            samples = listOf(
+                sample(offset = 0, heartRate = 150),
+                sample(offset = 60, heartRate = null),
+                sample(offset = 120, heartRate = null),
+                sample(offset = 180, heartRate = 170),
+                sample(offset = 240, heartRate = null),
+            ),
+            lthrBpm = 180,
+        )!!
+
+        assertThat(distribution.elapsedSec).isEqualTo(240)
+        assertThat(distribution.totalSec).isEqualTo(120)
+        assertThat(distribution.percentOf(HeartRateZone.Z2)).isEqualTo(50.0)
+        assertThat(distribution.percentOf(HeartRateZone.Z4)).isEqualTo(50.0)
+    }
+
+    @Test
+    fun `rejects elapsed shorter than covered time`() {
+        assertThatThrownBy {
+            HrZoneDistribution(
+                zones = HeartRateZone.entries.map { HrZoneDuration(it, if (it == HeartRateZone.Z2) 60 else 0) },
+                totalSec = 60,
+                elapsedSec = 59,
+            )
+        }.isInstanceOf(IllegalArgumentException::class.java)
     }
 
     @Test

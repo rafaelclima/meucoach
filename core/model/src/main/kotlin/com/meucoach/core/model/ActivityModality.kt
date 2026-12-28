@@ -1,9 +1,6 @@
 package com.meucoach.core.model
 
-import kotlin.math.asin
 import kotlin.math.cos
-import kotlin.math.sin
-import kotlin.math.sqrt
 
 /**
  * Where a workout actually happened (ADR 0085), kept separate from [Sport]:
@@ -56,18 +53,12 @@ fun deriveModality(sport: Sport, subSport: String?, hasRealRoute: Boolean = fals
  * of the recorded distance. Indoor GPS wander around one spot fails the box
  * and the path ratio; a constant fix fails every test.
  */
-fun hasRealRoute(samples: List<ActivitySample>, distanceM: Double): Boolean {
-    if (!distanceM.isFinite() || distanceM <= 0.0) return false
-    val points = samples.mapNotNull { sample ->
+fun hasRealRoute(samples: List<ActivitySample>, distanceM: Double?): Boolean {
+    if (distanceM != null && (!distanceM.isFinite() || distanceM <= 0.0)) return false
+    val points = sanitizeSampleCoordinates(samples).mapNotNull { sample ->
         val latitude = sample.latitude ?: return@mapNotNull null
         val longitude = sample.longitude ?: return@mapNotNull null
-        if (latitude == 0.0 && longitude == 0.0) {
-            null
-        } else if (latitude in -90.0..90.0 && longitude in -180.0..180.0) {
-            latitude to longitude
-        } else {
-            null
-        }
+        latitude to longitude
     }
     if (points.size < MIN_ROUTE_POINTS) return false
 
@@ -80,17 +71,11 @@ fun hasRealRoute(samples: List<ActivitySample>, distanceM: Double): Boolean {
     val boxWidthM = (maxLon - minLon) * METERS_PER_DEGREE_LATITUDE * cos(meanLatRadians)
     if (kotlin.math.hypot(boxWidthM, boxHeightM) < MIN_ROUTE_BOX_DIAGONAL_M) return false
 
-    val pathM = points.zipWithNext { from, to -> haversineM(from, to) }.sum()
-    return pathM >= MIN_ROUTE_PATH_M && pathM >= MIN_ROUTE_PATH_RATIO * distanceM
-}
-
-private fun haversineM(from: Pair<Double, Double>, to: Pair<Double, Double>): Double {
-    val deltaLat = Math.toRadians(to.first - from.first)
-    val deltaLon = Math.toRadians(to.second - from.second)
-    val a = sin(deltaLat / 2) * sin(deltaLat / 2) +
-        cos(Math.toRadians(from.first)) * cos(Math.toRadians(to.first)) *
-        sin(deltaLon / 2) * sin(deltaLon / 2)
-    return 2 * EARTH_RADIUS_M * asin(sqrt(a.coerceIn(0.0, 1.0)))
+    val pathM = points.zipWithNext { from, to ->
+        haversineMeters(from.first, from.second, to.first, to.second)
+    }.sum()
+    val pathMatchesRecordedDistance = distanceM == null || pathM >= MIN_ROUTE_PATH_RATIO * distanceM
+    return pathM >= MIN_ROUTE_PATH_M && pathMatchesRecordedDistance
 }
 
 private const val MIN_ROUTE_POINTS = 10
@@ -98,7 +83,6 @@ private const val MIN_ROUTE_BOX_DIAGONAL_M = 100.0
 private const val MIN_ROUTE_PATH_M = 500.0
 private const val MIN_ROUTE_PATH_RATIO = 0.5
 private const val METERS_PER_DEGREE_LATITUDE = 111_320.0
-private const val EARTH_RADIUS_M = 6_371_000.0
 
 private val OUTDOOR_SUB_SPORTS = setOf("street", "track", "trail")
 

@@ -31,6 +31,9 @@ import com.meucoach.app.story.ArtPhotoStore
 import com.meucoach.app.story.ArtPngExport
 import com.meucoach.app.story.ArtPngExporter
 import com.meucoach.app.story.ArtRecipeStore
+import com.meucoach.app.story.PhotoFilmExportFailureStore
+import com.meucoach.app.story.PhotoFilmExportWorker
+import com.meucoach.app.story.PhotoFilmNotifier
 import com.meucoach.app.story.StoryExportFailureStore
 import com.meucoach.app.story.StoryIntroStore
 import com.meucoach.app.story.StoryNotifier
@@ -104,6 +107,8 @@ class DataResetCoordinatorTest {
     private lateinit var firstRunMetrics: FirstRunMetricsStore
     private lateinit var firstRunTips: FirstRunTipStore
     private lateinit var storyFailures: StoryExportFailureStore
+    private lateinit var photoFilmFailures: PhotoFilmExportFailureStore
+    private lateinit var photoFilmNotifier: PhotoFilmNotifier
     private lateinit var storyIntro: StoryIntroStore
     private lateinit var storyRecipe: StoryRecipeStore
     private lateinit var artRecipeStore: ArtRecipeStore
@@ -164,6 +169,8 @@ class DataResetCoordinatorTest {
         )
         firstRunTips = FirstRunTipStore(context, prefsName = "reset-tips-${System.nanoTime()}")
         storyFailures = StoryExportFailureStore(context)
+        photoFilmFailures = PhotoFilmExportFailureStore(context)
+        photoFilmNotifier = PhotoFilmNotifier(context)
         storyIntro = StoryIntroStore(context)
         storyRecipe = StoryRecipeStore(context)
         artRecipeStore = ArtRecipeStore(context)
@@ -212,6 +219,7 @@ class DataResetCoordinatorTest {
             firstRunMetrics = firstRunMetrics,
             firstRunTips = firstRunTips,
             storyFailures = storyFailures,
+            photoFilmFailures = photoFilmFailures,
             storyIntro = storyIntro,
             storyRecipe = storyRecipe,
             artRecipe = artRecipeStore,
@@ -221,6 +229,7 @@ class DataResetCoordinatorTest {
             reminderNotifier = ReminderNotifier(context),
             importNotifier = ImportNotifier(context),
             storyNotifier = StoryNotifier(context),
+            photoFilmNotifier = photoFilmNotifier,
             weatherOptIn = weatherOptIn,
             treadmillHeatOverride = treadmillHeatOverride,
             lowImpactWalk = com.meucoach.app.application.LowImpactWalkStore(context),
@@ -272,6 +281,8 @@ class DataResetCoordinatorTest {
         assertThat(storyRecipe.load()).isEqualTo(StoryRecipe())
         assertThat(artRecipeStore.load()).isEqualTo(com.meucoach.core.domain.story.ArtRecipe())
         assertThat(storyFailures.messageFor("activity-1")).isNull()
+        assertThat(photoFilmFailures.messageFor("activity-1")).isNull()
+        assertThat(photoFilmFailures.isStale("activity-1")).isFalse()
         assertThat(healthStore.lastSyncedDate()).isNull()
         assertThat(healthSync.state.value.lastSyncedAt).isNull()
     }
@@ -301,6 +312,27 @@ class DataResetCoordinatorTest {
 
         val infos = workManager.getWorkInfosByTag(ImportWorker.TAG).get()
         assertThat(infos).allMatch { it.state == WorkInfo.State.CANCELLED }
+    }
+
+    @Test
+    fun `reset cancels queued photo film work and clears its notification channel`(): Unit = runBlocking {
+        val workManager = WorkManager.getInstance(context)
+        val request = OneTimeWorkRequestBuilder<ResetTestWorker>()
+            .setInitialDelay(1, java.util.concurrent.TimeUnit.HOURS)
+            .addTag(PhotoFilmExportWorker.TAG)
+            .build()
+        workManager.enqueue(request).result.get()
+        photoFilmNotifier.ensureChannel()
+        photoFilmFailures.saveStale("activity-1")
+        val manager = context.getSystemService(android.app.NotificationManager::class.java)
+        assertThat(manager.getNotificationChannel(PhotoFilmNotifier.CHANNEL_ID)).isNotNull()
+
+        coordinator.reset()
+
+        val infos = workManager.getWorkInfosByTag(PhotoFilmExportWorker.TAG).get()
+        assertThat(infos).allMatch { it.state == WorkInfo.State.CANCELLED }
+        assertThat(manager.getNotificationChannel(PhotoFilmNotifier.CHANNEL_ID)).isNull()
+        assertThat(photoFilmFailures.isStale("activity-1")).isFalse()
     }
 
     @Test
@@ -345,6 +377,7 @@ class DataResetCoordinatorTest {
             firstRunMetrics = firstRunMetrics,
             firstRunTips = firstRunTips,
             storyFailures = storyFailures,
+            photoFilmFailures = photoFilmFailures,
             storyIntro = storyIntro,
             storyRecipe = storyRecipe,
             artRecipe = artRecipeStore,
@@ -354,6 +387,7 @@ class DataResetCoordinatorTest {
             reminderNotifier = ReminderNotifier(context),
             importNotifier = ImportNotifier(context),
             storyNotifier = StoryNotifier(context),
+            photoFilmNotifier = photoFilmNotifier,
             weatherOptIn = weatherOptIn,
             treadmillHeatOverride = treadmillHeatOverride,
             lowImpactWalk = com.meucoach.app.application.LowImpactWalkStore(context),
@@ -431,6 +465,7 @@ class DataResetCoordinatorTest {
         levelGraduations.suppress(LocalDate.of(2026, 11, 6))
         levelGraduations.decline("athlete-1", "level-graduation-v1", "hash-a")
         storyFailures.save("activity-1", "erro")
+        photoFilmFailures.saveFailure("activity-1", "erro da foto viva")
         weatherOptIn.setEnabled(true)
         storyIntro.markSeen()
         storyRecipe.save(StoryRecipe(extras = listOf(StoryExtra.DATE)))
@@ -448,6 +483,7 @@ class DataResetCoordinatorTest {
         replanSuggestions.reset()
         levelGraduations.reset()
         storyFailures.clearAll()
+        photoFilmFailures.clearAll()
         storyIntro.reset()
         storyRecipe.reset()
         artRecipeStore.reset()

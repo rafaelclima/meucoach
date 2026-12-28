@@ -41,9 +41,13 @@ internal class ArtExportController(
 
     fun consumeShare() {
         val current = studio()
-        val export = current.artExport
-        if (export is ArtExportUiState.Done && export.forShare) {
-            applyStudio(current.copy(artExport = ArtExportUiState.Idle))
+        val next = consumeShareConfirmation(
+            current = current.artExport,
+            isShareDone = { it is ArtExportUiState.Done && it.forShare },
+            idle = ArtExportUiState.Idle,
+        )
+        if (next != current.artExport) {
+            applyStudio(current.copy(artExport = next))
         }
     }
 
@@ -54,9 +58,12 @@ internal class ArtExportController(
      */
     fun onRecipeChanged() {
         val current = studio()
-        val export = current.artExport
-        if (export is ArtExportUiState.Exporting) return
-        applyStudio(current.copy(artExport = ArtExportUiState.Idle))
+        val next = invalidateExportWhenEdited(
+            current = current.artExport,
+            isExporting = { it is ArtExportUiState.Exporting },
+            idle = ArtExportUiState.Idle,
+        )
+        applyStudio(current.copy(artExport = next))
     }
 
     private fun export(forShare: Boolean, target: ArtShareTarget = ArtShareTarget.GENERIC) {
@@ -92,7 +99,7 @@ internal class ArtExportController(
             if (running.forShare != forShare || running.target != target) return@launch
             // P0-3: the control changed while rendering, so the image on
             // disk no longer matches the recipe the user sees. Discard it.
-            val next = if (inFlight.artRecipe != recipe) {
+            val next = if (isArtRecipeStale(captured = recipe, current = inFlight.artRecipe)) {
                 ArtExportUiState.Stale
             } else {
                 when (export) {

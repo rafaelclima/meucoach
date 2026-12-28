@@ -3,7 +3,9 @@ package com.meucoach.app.ui.activitydetail
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -14,6 +16,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.meucoach.app.story.SyntheticArtPhoto
 import com.meucoach.core.designsystem.theme.McTheme
@@ -114,6 +117,36 @@ class StoryStudioScreenshotTest {
     @Config(qualifiers = "w360dp-h800dp-xxhdpi")
     fun videoStudioNarrow200Dark() {
         captureVideo(name = "story-studio-video-narrow-200-dark.png", fontScale = 2f, darkTheme = true)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-xxhdpi")
+    fun storyPreviewErrorNarrow200Dark() {
+        compose.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density.density, fontScale = 2f),
+            ) {
+                McTheme(darkTheme = true) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(McTheme.colors.background)
+                            .padding(20.dp),
+                        contentAlignment = Alignment.TopCenter,
+                    ) {
+                        StoryPreviewSurface(
+                            state = StoryPreviewState.Error,
+                            imageHeight = 240.dp,
+                            contentDescription = "Prévia do story — Abertura",
+                            onRetry = {},
+                        )
+                    }
+                }
+            }
+        }
+        compose.onRoot()
+            .captureRoboImage("src/test/screenshots/story-studio-preview-error-narrow-200-dark.png")
     }
 
     @Test
@@ -385,10 +418,17 @@ class StoryStudioScreenshotTest {
             compose.onAllNodesWithTag("art-preview-ready-anton").fetchSemanticsNodes().isNotEmpty()
         }
         if (waitFilm) {
+            compose.onNodeWithTag("photo-film-preview").performScrollTo()
             compose.waitUntil(timeoutMillis = 10_000) {
                 compose.onAllNodesWithTag("photo-film-preview-ready").fetchSemanticsNodes().isNotEmpty()
             }
+            compose.onNodeWithTag("art-summary").performScrollTo()
         }
+        compose.onNodeWithTag("art-photo-change").performScrollTo()
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose.onAllNodesWithTag("art-photo-thumbnail").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("art-summary").performScrollTo()
         compose.onNodeWithTag("art-photo-thumbnail").performScrollTo()
         if (sectionTag != null) {
             compose.onNodeWithTag(sectionTag).performScrollTo()

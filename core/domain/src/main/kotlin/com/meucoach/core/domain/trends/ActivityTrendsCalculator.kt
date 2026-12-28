@@ -80,7 +80,9 @@ class ActivityTrendsCalculator {
         val weekly = weekStarts.map { weekStart ->
             val days = (0..6).map { weekStart.plusDays(it.toLong()) }
             val runs = days.sumOf { day -> byLocalDate[day]?.size ?: 0 }
-            val km = days.sumOf { day -> byLocalDate[day]?.sumOf { it.distance.kilometers } ?: 0.0 }
+            val km = days.sumOf { day ->
+                byLocalDate[day].orEmpty().filter { it.hasDistance }.sumOf { it.distance.kilometers }
+            }
             WeeklyVolume(weekStart, km, runs)
         }
         val consistencyStart = today.minusDays(consistencyDays - 1L)
@@ -120,7 +122,7 @@ class ActivityTrendsCalculator {
                 )
             }
         val records = records(activities = activities, zoneId = zoneId)
-        val totalKm = consistencyActivities.sumOf { it.distance.kilometers }
+        val totalKm = consistencyActivities.filter { it.hasDistance }.sumOf { it.distance.kilometers }
         val paceValues = consistencyActivities.mapNotNull { it.averagePace?.secondsPerKm }
         val heartRates = consistencyActivities.mapNotNull { it.averageHeartRate }
         return ActivityTrends(
@@ -150,7 +152,7 @@ class ActivityTrendsCalculator {
                 val day = byLocalDate[date].orEmpty()
                 ConsistencyDay(
                     date = date,
-                    kilometers = day.sumOf { it.distance.kilometers },
+                    kilometers = day.filter { it.hasDistance }.sumOf { it.distance.kilometers },
                     runs = day.size,
                 )
             }
@@ -159,7 +161,7 @@ class ActivityTrendsCalculator {
 
     private fun records(activities: List<ActivitySummary>, zoneId: ZoneId): PersonalRecords {
         val runs = activities.filter { it.sport == Sport.RUNNING || it.sport == Sport.TREADMILL }
-        val distanceRuns = runs.filter { it.distance.meters > 0.0 }
+        val distanceRuns = runs.filter { it.hasDistance && it.distance.meters > 0.0 }
         val longest = distanceRuns.maxByOrNull { it.distance.meters }
         val longestTime = runs.maxByOrNull { it.durationSec }
         val outdoorBestPace = bestPaceOf(distanceRuns.filter { it.modality == ActivityModality.OUTDOOR })

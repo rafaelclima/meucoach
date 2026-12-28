@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.meucoach.core.data.db.MeuCoachDatabase
+import com.meucoach.core.data.db.entity.ActivityAlternateEntity
 import com.meucoach.core.data.db.entity.ChatTurnEntity
 import com.meucoach.core.data.db.entity.WeatherSnapshotEntity
 import com.meucoach.core.data.health.HealthSyncStore
@@ -128,7 +129,21 @@ class UserDataRepositoryTest {
         assertThat(revision.getJSONArray("replacedSessions").length()).isEqualTo(2)
         val activity = export.getJSONArray("activities").getJSONObject(0)
         assertThat(activity.getDouble("distanceM")).isEqualTo(5_000.0)
+        assertThat(activity.getBoolean("hasDistance")).isTrue()
         assertThat(activity.getInt("sampleCount")).isEqualTo(0)
+        assertThat(activity.isNull("sourceId")).isTrue()
+        assertThat(activity.isNull("sourceFileSha256")).isTrue()
+        assertThat(activity.isNull("deviceName")).isTrue()
+        assertThat(activity.isNull("rawFilePath")).isTrue()
+        assertThat(activity.getJSONArray("importWarnings").getString(0))
+            .isEqualTo("O arquivo não trouxe a identificação do relógio.")
+        assertThat(activity.isNull("userRpe")).isTrue()
+        assertThat(activity.isNull("userNote")).isTrue()
+        assertThat(activity.isNull("userFeedbackAt")).isTrue()
+        assertThat(activity.isNull("userFeedbackProvenance")).isTrue()
+        val job = export.getJSONArray("importJobs").getJSONObject(0)
+        assertThat(job.isNull("fileName")).isTrue()
+        assertThat(job.isNull("sha256")).isTrue()
         assertThat(export.getJSONArray("importJobs").length()).isEqualTo(1)
         val prescription = export.getJSONArray("dailyPrescriptions").getJSONObject(0)
         assertThat(prescription.getString("date")).isEqualTo(monday.toString())
@@ -170,6 +185,93 @@ class UserDataRepositoryTest {
         assertThat(weather.getString("source")).isEqualTo("OPEN_METEO")
         assertThat(weather.getString("timezone")).isEqualTo("America/Fortaleza")
         assertThat(turn.isNull("weekStart")).isTrue()
+    }
+
+    @Test
+    fun `export redacts identifiers and exports null distance and warnings honestly`(): Unit = runBlocking {
+        val noDistance = ImportedActivity(
+            source = ActivitySource.GPX,
+            sport = Sport.RUNNING,
+            startTime = Instant.parse("2026-11-02T10:00:00Z"),
+            durationSec = 1_800,
+            distanceM = null,
+            sourceId = "gpx-source",
+            deviceName = "Test Watch",
+            laps = listOf(
+                com.meucoach.core.model.ActivityLap(index = 0, durationSec = 900, distanceM = null),
+            ),
+            samples = emptyList(),
+        )
+        val saved = activities.saveImportedActivity(
+            noDistance,
+            sourceFileSha256 = "file-sha",
+            rawFilePath = "imports/private.gpx",
+            warnings = listOf("O arquivo não trouxe o resumo da sessão; alguns dados podem faltar."),
+        ) as SaveActivityResult.Saved
+        database.activityAlternateDao().insert(
+            ActivityAlternateEntity(
+                id = "alternate-1",
+                activityId = saved.id,
+                source = ActivitySource.TCX,
+                sourceId = "tcx-source",
+                sourceFileSha256 = "alt-sha",
+                rawFilePath = "imports/private.tcx",
+                parserVersion = "1.0.0",
+                importedAt = clock.millis(),
+                sampleCount = 0,
+                durationSec = 1_800,
+                distanceM = 0.0,
+                hasDistance = false,
+            ),
+        )
+
+        val export = JSONObject(userData.exportJson())
+        val activity = export.getJSONArray("activities").getJSONObject(0)
+
+        assertThat(activity.isNull("sourceId")).isTrue()
+        assertThat(activity.isNull("sourceFileSha256")).isTrue()
+        assertThat(activity.isNull("deviceName")).isTrue()
+        assertThat(activity.isNull("rawFilePath")).isTrue()
+        assertThat(activity.isNull("distanceM")).isTrue()
+        assertThat(activity.getBoolean("hasDistance")).isFalse()
+        assertThat(activity.getJSONArray("importWarnings").getString(0))
+            .isEqualTo("O arquivo não trouxe o resumo da sessão; alguns dados podem faltar.")
+        val lap = activity.getJSONArray("laps").getJSONObject(0)
+        assertThat(lap.isNull("distanceM")).isTrue()
+        assertThat(lap.getBoolean("hasDistance")).isFalse()
+        val alternate = activity.getJSONArray("alternates").getJSONObject(0)
+        assertThat(alternate.isNull("sourceId")).isTrue()
+        assertThat(alternate.isNull("sourceFileSha256")).isTrue()
+        assertThat(alternate.isNull("rawFilePath")).isTrue()
+        assertThat(alternate.isNull("distanceM")).isTrue()
+        assertThat(alternate.getBoolean("hasDistance")).isFalse()
+    }
+
+    @Test
+    fun `export includes user feedback and USER provenance only when present`(): Unit = runBlocking {
+        val saved = activities.saveImportedActivity(activity(), "sha-feedback-1") as SaveActivityResult.Saved
+        val recordedAt = Instant.parse("2026-11-02T14:00:00Z")
+
+        val exportedBefore = JSONObject(userData.exportJson()).getJSONArray("activities").getJSONObject(0)
+        assertThat(exportedBefore.isNull("userRpe")).isTrue()
+        assertThat(exportedBefore.isNull("userNote")).isTrue()
+        assertThat(exportedBefore.isNull("userFeedbackAt")).isTrue()
+        assertThat(exportedBefore.isNull("userFeedbackProvenance")).isTrue()
+
+        activities.updateUserFeedback(saved.id, rpe = 6, note = "  forte no fim  ", recordedAt = recordedAt)
+        val withFeedback = JSONObject(userData.exportJson()).getJSONArray("activities").getJSONObject(0)
+
+        assertThat(withFeedback.getInt("userRpe")).isEqualTo(6)
+        assertThat(withFeedback.getString("userNote")).isEqualTo("forte no fim")
+        assertThat(withFeedback.getString("userFeedbackAt")).isEqualTo(recordedAt.toString())
+        assertThat(withFeedback.getString("userFeedbackProvenance")).isEqualTo("USER")
+
+        activities.updateUserFeedback(saved.id, rpe = null, note = null)
+        val cleared = JSONObject(userData.exportJson()).getJSONArray("activities").getJSONObject(0)
+        assertThat(cleared.isNull("userRpe")).isTrue()
+        assertThat(cleared.isNull("userNote")).isTrue()
+        assertThat(cleared.isNull("userFeedbackAt")).isTrue()
+        assertThat(cleared.isNull("userFeedbackProvenance")).isTrue()
     }
 
     @Test
@@ -510,7 +612,12 @@ class UserDataRepositoryTest {
         plans.saveWeek(plan())
         database.weeklyPlanRevisionDao().insert(planRevision())
         prescriptions.append(prescription())
-        val saved = activities.saveImportedActivity(activity()) as SaveActivityResult.Saved
+        val saved = activities.saveImportedActivity(
+            activity().copy(sourceId = "serial-123", deviceName = "Amazfit Balance"),
+            sourceFileSha256 = "file-sha",
+            rawFilePath = "imports/activity.fit",
+            warnings = listOf("O arquivo não trouxe a identificação do relógio."),
+        ) as SaveActivityResult.Saved
         database.importJobDao().insert(com.meucoach.core.data.db.testJob(saved.id))
         SessionExecutionRepository(database, clock).recordActivityExecution(
             plannedSessionId = "2026-11-02-2026-11-02",

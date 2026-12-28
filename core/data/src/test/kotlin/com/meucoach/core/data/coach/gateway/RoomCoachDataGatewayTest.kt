@@ -426,6 +426,49 @@ class RoomCoachDataGatewayTest {
         }
 
     @Test
+    fun `activities without distance expose null distance and missing fact instead of zero`(): Unit = runBlocking {
+        val noDistance = activity(
+            id = "act-no-distance",
+            sport = Sport.RUNNING,
+            subSport = "street",
+            start = Instant.parse("2026-12-22T13:00:00Z"),
+            durationSec = 1800,
+            distanceM = 0.0,
+            avgPace = null,
+            avgHr = 150,
+            modality = ActivityModality.UNKNOWN,
+            hasDistance = false,
+        )
+        database.activityDao().insert(noDistance)
+        database.lapDao().insertAll(
+            listOf(
+                LapEntity(
+                    activityId = "act-no-distance",
+                    lapIndex = 0,
+                    startTimeUtc = Instant.parse("2026-12-22T13:00:00Z").toEpochMilli(),
+                    durationSec = 900,
+                    distanceM = 0.0,
+                    averageHeartRate = 150,
+                    maxHeartRate = 160,
+                    averagePaceSecPerKm = null,
+                    averageCadenceSpm = null,
+                    averagePowerW = null,
+                    elevationGainM = null,
+                    hasDistance = false,
+                ),
+            ),
+        )
+
+        val search = gateway.searchActivities(SearchActivitiesQuery(limit = 20))
+        assertThat(search.data.first { it.id == "act-no-distance" }.distanceM).isNull()
+        val dto = gateway.getActivity(ActivityQuery("act-no-distance")).data
+        assertThat(dto).isNotNull
+        assertThat(dto?.summary?.distanceM).isNull()
+        assertThat(dto?.missingFacts).contains("DISTANCE")
+        assertThat(dto?.laps?.single()?.distanceM).isNull()
+    }
+
+    @Test
     fun `get_activity excludes trashed and unknown ids`(): Unit = runBlocking {
         val trashed = gateway.getActivity(ActivityQuery("act-trash"))
         assertThat(trashed.data).isNull()
@@ -979,10 +1022,11 @@ class RoomCoachDataGatewayTest {
         start: Instant,
         durationSec: Int,
         distanceM: Double,
-        avgPace: Double,
+        avgPace: Double?,
         avgHr: Int,
         modality: ActivityModality,
         deletedAt: Long? = null,
+        hasDistance: Boolean = true,
     ) = ActivityEntity(
         id = id,
         source = ActivitySource.FIT,
@@ -1018,6 +1062,7 @@ class RoomCoachDataGatewayTest {
         deletedAt = deletedAt,
         modality = modality,
         modalitySource = ModalitySource.PARSER,
+        hasDistance = hasDistance,
     )
 
     private suspend fun seedCurrentWeek() {

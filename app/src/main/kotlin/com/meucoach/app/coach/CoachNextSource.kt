@@ -146,7 +146,11 @@ class RoomCoachNextSource @Inject constructor(
             return CoachExecution(
                 date = session.date,
                 durationMin = (durationSec / SECONDS_PER_MINUTE).coerceAtLeast(1),
-                distanceKm = activity?.distance?.kilometers?.let { roundToOneDecimal(it) },
+                distanceKm = activity
+                    ?.takeIf { it.hasDistance }
+                    ?.distance
+                    ?.kilometers
+                    ?.let { roundToOneDecimal(it) },
                 rpe = execution?.rpe,
                 evidence = session.completionEvidence,
                 comparison = comparison,

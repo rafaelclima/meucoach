@@ -2,6 +2,7 @@ package com.meucoach.core.data.repository
 
 import androidx.room.withTransaction
 import com.meucoach.core.data.db.MeuCoachDatabase
+import com.meucoach.core.data.db.dao.ActivityDao
 import com.meucoach.core.data.db.entity.ActivityAlternateEntity
 import com.meucoach.core.data.db.entity.ActivityEntity
 import com.meucoach.core.data.db.entity.ImportJobEntity
@@ -25,10 +26,13 @@ import com.meucoach.core.model.ModalitySource
 import com.meucoach.core.model.Pace
 import com.meucoach.core.model.Sport
 import com.meucoach.core.model.hasRealRoute
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
@@ -117,6 +121,12 @@ class ActivityRepository(
     }
 
     /**
+     * Acknowledges and removes one import-job row (PRD-01). Only the audit
+     * row disappears; the activity it may reference stays untouched.
+     */
+    suspend fun dismissImportJob(jobId: String): Boolean = database.importJobDao().deleteById(jobId) > 0
+
+    /**
      * A job only leaves `QUEUED`/`PARSING` from inside the import pipeline. A
      * process killed mid-import never gets there, so the row would show "Lendo"
      * forever and a retry would pile up more ghosts. Readers close them first;
@@ -137,6 +147,7 @@ class ActivityRepository(
         imported: ImportedActivity,
         sourceFileSha256: String? = null,
         rawFilePath: String? = null,
+        warnings: List<String> = emptyList(),
     ): SaveActivityResult = database.withTransaction {
         val sha = sourceFileSha256?.takeIf { it.isNotBlank() }
         if (sha != null) {
@@ -159,15 +170,18 @@ class ActivityRepository(
         val matching = findMatchingActivity(imported)
         if (matching == null) {
             val id = idGenerator()
-            insertAggregate(imported, id, importedAt, sha, rawFilePath)
+            insertAggregate(imported, id, importedAt, sha, rawFilePath, warnings)
             return@withTransaction SaveActivityResult.Saved(id)
+        }
+        if (matching.deletedAt != null) {
+            return@withTransaction SaveActivityResult.ConflictingTrash(matching.id)
         }
 
         val existing = matching.toImportedActivity(laps = emptyList(), samples = emptyList())
         val existingSampleCount = database.sampleBlobDao().getSampleCount(matching.id) ?: 0
         if (deduplicator.isPreferred(imported, existing, existingSampleCount)) {
             recordAlternate(matching)
-            replaceAggregate(matching.id, imported, importedAt, sha, rawFilePath)
+            replaceAggregate(matching.id, imported, importedAt, sha, rawFilePath, warnings)
             SaveActivityResult.Replaced(matching.id, matching.source)
         } else {
             recordAlternate(
@@ -186,9 +200,11 @@ class ActivityRepository(
         // Window query without a sport filter (ADR 0085): the semantic match
         // in the deduplicator decides compatibility, so RUNNING ≈ TREADMILL
         // across formats even when the lossy file lost its treadmill marker.
+        // Trashed rows are included so a different format of a trashed run is
+        // reported as a trash conflict instead of creating a duplicate.
         return database
             .activityDao()
-            .findBetween(
+            .findBetweenIncludingDeleted(
                 fromUtc = startUtc - DEDUP_START_TOLERANCE_MS,
                 toUtc = startUtc + DEDUP_START_TOLERANCE_MS + 1,
             )
@@ -206,6 +222,7 @@ class ActivityRepository(
         importedAt: Instant,
         sourceFileSha256: String?,
         rawFilePath: String?,
+        warnings: List<String>,
     ) {
         database.activityDao().insert(
             imported.toEntity(
@@ -213,6 +230,7 @@ class ActivityRepository(
                 importedAt = importedAt,
                 sourceFileSha256 = sourceFileSha256,
                 rawFilePath = rawFilePath,
+                warnings = warnings,
             ),
         )
         insertChildren(id, imported)
@@ -224,6 +242,7 @@ class ActivityRepository(
         importedAt: Instant,
         sourceFileSha256: String?,
         rawFilePath: String?,
+        warnings: List<String>,
     ) {
         database.activityDao().update(
             imported.toEntity(
@@ -231,6 +250,7 @@ class ActivityRepository(
                 importedAt = importedAt,
                 sourceFileSha256 = sourceFileSha256,
                 rawFilePath = rawFilePath,
+                warnings = warnings,
             ),
         )
         database.lapDao().deleteForActivity(id)
@@ -270,7 +290,7 @@ class ActivityRepository(
             importedAt = Instant.ofEpochMilli(existing.importedAt),
             sampleCount = blob?.sampleCount ?: 0,
             durationSec = existing.durationSec,
-            distanceM = existing.distanceM,
+            distanceM = existing.distanceM.takeIf { existing.hasDistance },
             modality = existing.modality,
             modalitySource = existing.modalitySource,
         )
@@ -309,7 +329,7 @@ class ActivityRepository(
         importedAt: Instant,
         sampleCount: Int,
         durationSec: Int,
-        distanceM: Double,
+        distanceM: Double?,
         modality: ActivityModality = ActivityModality.UNKNOWN,
         modalitySource: ModalitySource? = null,
     ) {
@@ -328,9 +348,10 @@ class ActivityRepository(
                 importedAt = importedAt.toEpochMilli(),
                 sampleCount = sampleCount,
                 durationSec = durationSec,
-                distanceM = distanceM,
+                distanceM = distanceM ?: 0.0,
                 modality = modality,
                 modalitySource = modalitySource,
+                hasDistance = distanceM != null,
             ),
         )
     }
@@ -387,42 +408,110 @@ class ActivityRepository(
         return true
     }
 
-    suspend fun openActivity(id: String): StoredActivity? = database.withTransaction {
+    /**
+     * Records or clears the user's own RPE/note for an imported run (ADR 0107).
+     * Record-only: never feeds sRPE/load (ADR 0039), and both null clears all
+     * three columns. Returns false when missing or in the trash.
+     */
+    suspend fun updateUserFeedback(
+        activityId: String,
+        rpe: Int?,
+        note: String?,
+        recordedAt: Instant = clock.instant(),
+    ): Boolean = saveUserFeedback(database.activityDao(), activityId, rpe, note, recordedAt)
+
+    /**
+     * Opens an activity reading its row, laps, alternates and compressed sample
+     * blob in one short transaction; the GZIP decode and sample mapping run
+     * afterwards, outside the transaction, on [Dispatchers.Default].
+     */
+    suspend fun openActivity(id: String): StoredActivity? {
+        val snapshot = readActivitySnapshot(id) ?: return null
+        return withContext(Dispatchers.Default) { decodeActivity(snapshot) }
+    }
+
+    /**
+     * Same as [openActivity] but heals a legacy UNKNOWN modality with route
+     * evidence from the already decoded samples, updating the row and the
+     * returned model without decoding the blob a second time.
+     */
+    suspend fun openActivityWithModalityHeal(id: String): StoredActivity? {
+        val snapshot = readActivitySnapshot(id) ?: return null
+        val stored = withContext(Dispatchers.Default) { decodeActivity(snapshot) }
+        val imported = stored.imported
+        if (imported.modality != ActivityModality.UNKNOWN) return stored
+        if (!hasRealRoute(imported.samples, imported.distanceM)) return stored
+        val healed = database.withTransaction {
+            val current = database.activityDao().findById(id) ?: return@withTransaction null
+            if (current.modality != ActivityModality.UNKNOWN) {
+                return@withTransaction current
+            }
+            val updated = current.copy(
+                modality = ActivityModality.OUTDOOR,
+                modalitySource = ModalitySource.PARSER,
+                inclinePercent = null,
+            )
+            database.activityDao().update(updated)
+            updated
+        } ?: return stored
+        return stored.copy(
+            imported = imported.copy(
+                modality = healed.modality,
+                modalitySource = healed.modalitySource,
+                inclinePercent = healed.inclinePercent,
+            ),
+        )
+    }
+
+    private suspend fun readActivitySnapshot(id: String): ActivitySnapshot? = database.withTransaction {
         val entity = database.activityDao().findById(id) ?: return@withTransaction null
         val laps = database.lapDao().getForActivity(id).map { it.toModel() }
         val alternates = database.activityAlternateDao().getForActivity(id).map { it.toStoredAlternate() }
         val blob = database.sampleBlobDao().getForActivity(id)
-        var samples = emptyList<ActivitySample>()
-        var sampleWarning: String? = null
+        ActivitySnapshot(entity = entity, laps = laps, alternates = alternates, blob = blob)
+    }
 
-        if (blob != null) {
-            if (blob.version != SampleBlobCodec.VERSION || blob.encoding != SampleBlobCodec.ENCODING) {
-                sampleWarning =
-                    "As séries temporais desta atividade estão em um formato que esta versão não lê."
-            } else {
-                try {
-                    samples = codec.decode(blob.bytes, Instant.ofEpochMilli(blob.startTimeUtc))
-                    if (samples.size != blob.sampleCount) {
-                        sampleWarning = "As séries temporais desta atividade estão incompletas."
-                    }
-                } catch (error: SampleBlobException) {
-                    sampleWarning = "Não foi possível ler as séries temporais desta atividade."
-                }
-            }
-        }
-
-        StoredActivity(
+    private fun decodeActivity(snapshot: ActivitySnapshot): StoredActivity {
+        val entity = snapshot.entity
+        val decoded = decodeSamples(snapshot.blob)
+        val feedback = decodeUserFeedback(entity)
+        return StoredActivity(
             id = entity.id,
-            imported = entity.toImportedActivity(laps, samples),
+            imported = entity.toImportedActivity(snapshot.laps, decoded.samples),
             importedAt = Instant.ofEpochMilli(entity.importedAt),
             rawFilePath = entity.rawFilePath,
             sourceFileSha256 = entity.sourceFileSha256,
             zoneId = entity.zoneId,
             localDate = LocalDate.parse(entity.localDate),
-            sampleWarning = sampleWarning,
-            alternates = alternates,
+            sampleWarning = decoded.warning,
+            alternates = snapshot.alternates,
+            importWarnings = decodeImportWarnings(entity.importWarnings),
+            userRpe = feedback.rpe,
+            userNote = feedback.note,
+            userFeedbackAt = feedback.at,
         )
     }
+
+    private fun decodeSamples(blob: SampleBlobEntity?): DecodedSamples {
+        if (blob == null) return DecodedSamples(emptyList(), null)
+        if (blob.version != SampleBlobCodec.VERSION || blob.encoding != SampleBlobCodec.ENCODING) {
+            return DecodedSamples(emptyList(), SAMPLE_FORMAT_WARNING)
+        }
+        return try {
+            val samples = codec.decode(blob.bytes, Instant.ofEpochMilli(blob.startTimeUtc))
+            val warning = if (samples.size != blob.sampleCount) SAMPLE_INCOMPLETE_WARNING else null
+            DecodedSamples(samples, warning)
+        } catch (error: SampleBlobException) {
+            DecodedSamples(emptyList(), SAMPLE_READ_WARNING)
+        }
+    }
+
+    private data class ActivitySnapshot(
+        val entity: ActivityEntity,
+        val laps: List<ActivityLap>,
+        val alternates: List<StoredAlternate>,
+        val blob: SampleBlobEntity?,
+    )
 
     fun observeTrash(): Flow<List<TrashedActivity>> = database
         .activityDao()
@@ -488,6 +577,7 @@ class ActivityRepository(
         importedAt: Instant,
         sourceFileSha256: String?,
         rawFilePath: String?,
+        warnings: List<String>,
     ): ActivityEntity {
         val zone = currentZone()
         return ActivityEntity(
@@ -502,7 +592,7 @@ class ActivityRepository(
             localDate = startTime.atZone(zone).toLocalDate().toString(),
             durationSec = durationSec,
             movingTimeSec = movingTimeSec,
-            distanceM = distanceM,
+            distanceM = distanceM ?: 0.0,
             averagePaceSecPerKm = averagePace?.secondsPerKm?.toDouble(),
             bestPaceSecPerKm = null,
             averageHeartRate = averageHeartRate,
@@ -526,6 +616,8 @@ class ActivityRepository(
             modality = modality,
             modalitySource = modalitySource,
             inclinePercent = inclinePercent,
+            hasDistance = distanceM != null,
+            importWarnings = encodeImportWarnings(warnings),
         )
     }
 
@@ -534,67 +626,20 @@ class ActivityRepository(
         lapIndex = index,
         startTimeUtc = startTime?.toEpochMilli(),
         durationSec = durationSec,
-        distanceM = distanceM,
+        distanceM = distanceM ?: 0.0,
         averageHeartRate = averageHeartRate,
         maxHeartRate = maxHeartRate,
         averagePaceSecPerKm = averagePace?.secondsPerKm?.toDouble(),
         averageCadenceSpm = averageCadenceSpm,
         averagePowerW = averagePowerW,
         elevationGainM = elevationGainM,
+        hasDistance = distanceM != null,
     )
-
-    private fun ActivityEntity.toSummary(alternateSources: List<ActivitySource> = emptyList()) = ActivitySummary(
-        id = id,
-        source = source,
-        sport = sport,
-        startTime = Instant.ofEpochMilli(startTimeUtc),
-        durationSec = durationSec,
-        distance = Distance(distanceM),
-        averageHeartRate = averageHeartRate,
-        maxHeartRate = maxHeartRate,
-        averagePace = averagePaceSecPerKm.toPace(),
-        averageCadenceSpm = averageCadenceSpm?.takeIf { it > 0 },
-        trainingLoad = null,
-        // Canonical source first; alternates keep their import order.
-        sources = (listOf(source) + alternateSources).distinct(),
-        modality = modality,
-        modalitySource = modalitySource,
-    )
-
-    private fun ActivityEntity.toImportedActivity(laps: List<ActivityLap>, samples: List<ActivitySample>) =
-        ImportedActivity(
-            source = source,
-            sport = sport,
-            startTime = Instant.ofEpochMilli(startTimeUtc),
-            durationSec = durationSec,
-            distanceM = distanceM,
-            sourceId = sourceId,
-            subSport = subSport,
-            movingTimeSec = movingTimeSec,
-            averageHeartRate = averageHeartRate,
-            maxHeartRate = maxHeartRate,
-            averagePace = averagePaceSecPerKm.toPace(),
-            averageCadenceSpm = averageCadenceSpm,
-            maxCadenceSpm = maxCadenceSpm,
-            averagePowerW = averagePowerW,
-            maxPowerW = maxPowerW,
-            averageStepLengthM = averageStepLengthM,
-            elevationGainM = elevationGainM,
-            elevationLossM = elevationLossM,
-            calories = calories,
-            laps = laps,
-            samples = samples,
-            deviceName = deviceName,
-            parserVersion = parserVersion,
-            modality = modality,
-            modalitySource = modalitySource,
-            inclinePercent = inclinePercent,
-        )
 
     private fun LapEntity.toModel() = ActivityLap(
         index = lapIndex,
         durationSec = durationSec,
-        distanceM = distanceM,
+        distanceM = distanceM.takeIf { hasDistance },
         startTime = startTimeUtc?.let(Instant::ofEpochMilli),
         averageHeartRate = averageHeartRate,
         maxHeartRate = maxHeartRate,
@@ -603,11 +648,6 @@ class ActivityRepository(
         averagePowerW = averagePowerW,
         elevationGainM = elevationGainM,
     )
-
-    private fun Double?.toPace(): Pace? {
-        val seconds = this?.takeIf { it.isFinite() && it > 0.0 }?.roundToInt() ?: return null
-        return Pace.fromSecondsPerKm(seconds)
-    }
 
     private fun ActivityAlternateEntity.toStoredAlternate() = StoredAlternate(
         source = source,
@@ -672,7 +712,25 @@ data class StoredActivity(
     val localDate: LocalDate,
     val sampleWarning: String? = null,
     val alternates: List<StoredAlternate> = emptyList(),
-)
+    /** Parser warnings persisted with the canonical import, in pt-BR (ADR 0101/DAD-11). */
+    val importWarnings: List<String> = emptyList(),
+    /** User-recorded RPE (1–10); record-only, never load (ADR 0107). */
+    val userRpe: Int? = null,
+    /** User note about the run (trimmed, max 200 chars); record-only, never load (ADR 0107). */
+    val userNote: String? = null,
+    /** When the user recorded RPE/note; present only when one of them exists (ADR 0107). */
+    val userFeedbackAt: Instant? = null,
+) {
+    init {
+        require(userRpe == null || userRpe in 1..10) { "User RPE must be between 1 and 10" }
+        require(userNote == null || userNote.length <= MAX_USER_NOTE_LENGTH) {
+            "User note must be at most $MAX_USER_NOTE_LENGTH characters"
+        }
+        require(userFeedbackAt == null || userRpe != null || userNote != null) {
+            "User feedback timestamp requires RPE or note"
+        }
+    }
+}
 
 data class TrashedActivity(
     val id: String,
@@ -681,6 +739,8 @@ data class TrashedActivity(
     val durationSec: Int,
     val distance: Distance,
     val deletedAt: Instant,
+    /** False when the trashed activity had no distance (ADR 0101). */
+    val hasDistance: Boolean = true,
 )
 
 data class PurgedActivity(val id: String, val rawFilePath: String?)
@@ -692,10 +752,127 @@ private fun ActivityEntity.toTrashed() = TrashedActivity(
     durationSec = durationSec,
     distance = Distance(distanceM),
     deletedAt = Instant.ofEpochMilli(requireNotNull(deletedAt) { "Trash item must have deletedAt" }),
+    hasDistance = hasDistance,
 )
 
+private fun ActivityEntity.toSummary(alternateSources: List<ActivitySource> = emptyList()) = ActivitySummary(
+    id = id,
+    source = source,
+    sport = sport,
+    startTime = Instant.ofEpochMilli(startTimeUtc),
+    durationSec = durationSec,
+    distance = Distance(distanceM),
+    averageHeartRate = averageHeartRate,
+    maxHeartRate = maxHeartRate,
+    averagePace = averagePaceSecPerKm.toPace(),
+    averageCadenceSpm = averageCadenceSpm?.takeIf { it > 0 },
+    trainingLoad = null,
+    // Canonical source first; alternates keep their import order.
+    sources = (listOf(source) + alternateSources).distinct(),
+    modality = modality,
+    modalitySource = modalitySource,
+    zoneId = zoneId,
+    hasDistance = hasDistance,
+)
+
+private fun ActivityEntity.toImportedActivity(laps: List<ActivityLap>, samples: List<ActivitySample>) =
+    ImportedActivity(
+        source = source,
+        sport = sport,
+        startTime = Instant.ofEpochMilli(startTimeUtc),
+        durationSec = durationSec,
+        distanceM = distanceM.takeIf { hasDistance },
+        sourceId = sourceId,
+        subSport = subSport,
+        movingTimeSec = movingTimeSec,
+        averageHeartRate = averageHeartRate,
+        maxHeartRate = maxHeartRate,
+        averagePace = averagePaceSecPerKm.toPace(),
+        averageCadenceSpm = averageCadenceSpm,
+        maxCadenceSpm = maxCadenceSpm,
+        averagePowerW = averagePowerW,
+        maxPowerW = maxPowerW,
+        averageStepLengthM = averageStepLengthM,
+        elevationGainM = elevationGainM,
+        elevationLossM = elevationLossM,
+        calories = calories,
+        laps = laps,
+        samples = samples,
+        deviceName = deviceName,
+        parserVersion = parserVersion,
+        modality = modality,
+        modalitySource = modalitySource,
+        inclinePercent = inclinePercent,
+    )
+
+private fun Double?.toPace(): Pace? {
+    val seconds = this?.takeIf { it.isFinite() && it > 0.0 }?.roundToInt() ?: return null
+    return Pace.fromSecondsPerKm(seconds)
+}
+
+private data class DecodedSamples(val samples: List<ActivitySample>, val warning: String?)
+
+private data class DecodedUserFeedback(val rpe: Int?, val note: String?, val at: Instant?)
+
+private fun decodeUserFeedback(entity: ActivityEntity): DecodedUserFeedback {
+    val rpe = entity.userRpe?.takeIf { it in 1..10 }
+    val note = entity.userNote?.trim()?.takeIf { it.isNotEmpty() }?.take(MAX_USER_NOTE_LENGTH)
+    val at = entity.userFeedbackAt?.takeIf { rpe != null || note != null }?.let(Instant::ofEpochMilli)
+    return DecodedUserFeedback(rpe, note, at)
+}
+
+private suspend fun saveUserFeedback(
+    dao: ActivityDao,
+    activityId: String,
+    rpe: Int?,
+    note: String?,
+    recordedAt: Instant,
+): Boolean {
+    require(rpe == null || rpe in 1..10) { "RPE must be between 1 and 10" }
+    val trimmed = note?.trim()?.takeIf { it.isNotEmpty() }
+    require(trimmed == null || trimmed.length <= MAX_USER_NOTE_LENGTH) {
+        "User note must be at most $MAX_USER_NOTE_LENGTH characters"
+    }
+    val entity = dao.findById(activityId) ?: return false
+    val hasFeedback = rpe != null || trimmed != null
+    dao.update(
+        entity.copy(
+            userRpe = rpe,
+            userNote = trimmed,
+            userFeedbackAt = if (hasFeedback) recordedAt.toEpochMilli() else null,
+        ),
+    )
+    return true
+}
+
 private const val DEDUP_START_TOLERANCE_MS = 1_000L
+private const val MAX_IMPORT_WARNINGS = 20
+private const val MAX_IMPORT_WARNING_LENGTH = 300
+private const val MAX_USER_NOTE_LENGTH = 200
+private const val SAMPLE_FORMAT_WARNING =
+    "As séries temporais desta atividade estão em um formato que esta versão não lê."
+private const val SAMPLE_INCOMPLETE_WARNING = "As séries temporais desta atividade estão incompletas."
+private const val SAMPLE_READ_WARNING = "Não foi possível ler as séries temporais desta atividade."
 
 /** A parse takes seconds; anything older than this was interrupted, not slow. */
 private val INTERRUPTED_IMPORT_AFTER: Duration = Duration.ofHours(1)
 private const val INTERRUPTED_IMPORT_MESSAGE = "A importação foi interrompida. Importe o arquivo de novo."
+
+private fun encodeImportWarnings(warnings: List<String>): String? {
+    val cleaned = warnings
+        .map { it.trim().take(MAX_IMPORT_WARNING_LENGTH) }
+        .filter { it.isNotEmpty() }
+        .distinct()
+        .take(MAX_IMPORT_WARNINGS)
+    return if (cleaned.isEmpty()) null else JSONArray(cleaned).toString()
+}
+
+private fun decodeImportWarnings(raw: String?): List<String> {
+    if (raw.isNullOrBlank()) return emptyList()
+    return runCatching {
+        val array = JSONArray(raw)
+        (0 until array.length()).mapNotNull { index ->
+            (array.opt(index) as? String)?.trim()?.takeIf { it.isNotEmpty() }
+        }.distinct().take(MAX_IMPORT_WARNINGS)
+    }.getOrElse { emptyList() }
+}

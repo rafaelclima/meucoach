@@ -169,13 +169,15 @@ class CoachRunAnalysisTest {
             baseInput().copy(
                 laps = emptyList(),
                 samples = emptyList(),
-                distanceM = 0.0,
+                distanceM = null,
                 durationSec = 1_800,
                 averagePace = null,
                 comparison = null,
             ),
         )
 
+        assertThat(analysis.distanceKm).isNull()
+        assertThat(analysis.averagePace).isNull()
         assertThat(analysis.splits).isEmpty()
         assertThat(analysis.halves).isNull()
         assertThat(analysis.bestPace).isNull()

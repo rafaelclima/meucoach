@@ -1,6 +1,7 @@
 package com.meucoach.app.ui.activitydetail
 
-import com.meucoach.app.ui.activities.paceLabel
+import com.meucoach.app.ui.common.paceLabel
+import com.meucoach.core.domain.feedback.ComparisonTarget
 import com.meucoach.core.domain.feedback.ComparisonVerdict
 import com.meucoach.core.domain.feedback.SessionComparison
 import com.meucoach.core.domain.feedback.SessionComparisonKind
@@ -26,26 +27,32 @@ internal fun comparisonRows(comparison: SessionComparison): List<ComparisonRowUi
                 ),
             )
         }
+        val actualDistanceM = comparison.actualDistanceM?.takeIf { it > 0.0 }
         plan.targets.distanceKm
-            ?.takeIf { comparison.actualDistanceM > 0.0 }
+            ?.takeIf { it > 0.0 }
             ?.let { planned ->
+                val actual = actualDistanceM ?: return@let
                 add(
                     ComparisonRowUi(
                         label = "Distância",
                         planned = "${formatDistanceMeters(planned * 1_000.0)} km",
-                        actual = "${formatDistanceMeters(comparison.actualDistanceM)} km",
+                        actual = "${formatDistanceMeters(actual)} km",
                     ),
                 )
             }
-        plan.targets.pace?.let { target ->
-            comparison.actualAveragePace?.let { actual ->
-                add(
-                    ComparisonRowUi(
-                        label = "Ritmo",
-                        planned = "${paceLabel(target.fast)}–${paceLabel(target.slow)}/km",
-                        actual = "${paceLabel(actual)}/km",
-                    ),
-                )
+        // A missing verdict means pace was deliberately not comparable (for
+        // example belt pace under an RPE-led prescription): no row is invented.
+        if (comparison.paceVerdict != null) {
+            plan.targets.pace?.let { target ->
+                comparison.actualAveragePace?.let { actual ->
+                    add(
+                        ComparisonRowUi(
+                            label = "Ritmo",
+                            planned = "${paceLabel(target.fast)}–${paceLabel(target.slow)}/km",
+                            actual = "${paceLabel(actual)}/km",
+                        ),
+                    )
+                }
             }
         }
         plan.targets.heartRate?.let { target ->
@@ -58,8 +65,8 @@ internal fun comparisonRows(comparison: SessionComparison): List<ComparisonRowUi
             add(
                 ComparisonRowUi(
                     label = "Esforço",
-                    planned = plan.targets.rpe?.let { "RPE $it" } ?: "—",
-                    actual = "RPE $actual",
+                    planned = plan.targets.rpe?.let { "$it/10" } ?: "—",
+                    actual = "$actual/10",
                 ),
             )
         }
@@ -97,22 +104,48 @@ internal fun comparisonNotes(comparison: SessionComparison): List<String> {
 /** Closing line of the card: honest empty states instead of a neutral claim. */
 internal fun comparisonSummary(comparison: SessionComparison): String? = when {
     comparison.kind == SessionComparisonKind.FREE_RUN -> null
+
     !comparison.hasComparableTarget -> "Sem alvos suficientes para comparar."
-    comparisonNotes(comparison).isEmpty() -> "Tudo dentro do planejado."
-    else -> null
+
+    comparisonNotes(comparison).isNotEmpty() -> null
+
+    comparison.unmeasuredTargets.isEmpty() -> "Tudo dentro do planejado."
+
+    else -> {
+        "Dentro do planejado no que foi medido; sem dados para " +
+            "${joinTargets(comparison.unmeasuredTargets)}."
+    }
 }
 
 /** Actual values of a run that was not evidence of a planned session. */
 internal fun freeRunSummary(comparison: SessionComparison): String {
     val distance = comparison.actualDistanceM
-        .takeIf { it > 0.0 }
+        ?.takeIf { it > 0.0 }
         ?.let { "${formatDistanceMeters(it)} km" }
         ?: "—"
     val pace = comparison.actualAveragePace?.let { "${paceLabel(it)}/km" } ?: "—"
     val heartRate = comparison.actualAverageHeartRate?.let { "$it bpm" } ?: "—"
-    val effort = comparison.actualRpe?.let { " · Esforço RPE $it" }.orEmpty()
+    val effort = comparison.actualRpe?.let { " · Esforço $it/10" }.orEmpty()
     return "Duração ${comparison.actualDurationSec.toMinutes()} min · Distância $distance · " +
         "Ritmo $pace · FC média $heartRate$effort"
+}
+
+private fun ComparisonTarget.label(): String = when (this) {
+    ComparisonTarget.DURATION -> "duração"
+    ComparisonTarget.DISTANCE -> "distância"
+    ComparisonTarget.PACE -> "ritmo"
+    ComparisonTarget.HEART_RATE -> "FC média"
+    ComparisonTarget.RPE -> "esforço"
+}
+
+private fun joinTargets(targets: List<ComparisonTarget>): String {
+    val labels = targets.map { it.label() }
+    return when (labels.size) {
+        0 -> ""
+        1 -> labels.single()
+        2 -> "${labels[0]} e ${labels[1]}"
+        else -> labels.dropLast(1).joinToString(", ") + " e " + labels.last()
+    }
 }
 
 private fun Int.toMinutes(): Int = (this / 60.0).roundToInt()

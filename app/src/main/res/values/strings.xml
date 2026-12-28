@@ -154,7 +154,7 @@
     <string name="tour_spotlight_skip_all">Pular tudo</string>
     <string name="tour_spotlight_tabs_cta">Ver meu treino de hoje</string>
     <string name="tour_tip_first_import_title">Corrida importada</string>
-    <string name="tour_tip_first_import_body">Corrida importada. Abra o detalhe para ver trechos, zonas e o planejado × executado.</string>
+    <string name="tour_tip_first_import_body">Corrida importada. Abra a corrida para ver o resumo, os gráficos e a comparação com o plano quando houver.</string>
     <string name="tour_tip_run_detail_story_title">Sua corrida em detalhe</string>
     <string name="tour_tip_health_connected_title">Health Connect conectado</string>
     <string name="tour_tip_coach_first_open_title">O Coach explica o porquê</string>

@@ -48,7 +48,7 @@ class ImportNotifierTest {
         val notifications = Shadows.shadowOf(manager).allNotifications
         assertThat(notifications).hasSize(1)
         assertThat(Shadows.shadowOf(notifications.single()).contentTitle.toString())
-            .isEqualTo("Treino importado")
+            .isEqualTo("Corrida importada")
     }
 
     @Test

@@ -342,7 +342,7 @@ internal fun ActivitySummary.toGatewayDto(zone: ZoneId): ActivitySummaryDto = Ac
     modality = modality.name,
     sourceKind = source.toGatewayKind(),
     durationSec = durationSec,
-    distanceM = distance.meters,
+    distanceM = distance.meters.takeIf { hasDistance },
     averagePaceSecPerKm = averagePace?.secondsPerKm,
     averageHeartRate = averageHeartRate,
     maxHeartRate = maxHeartRate,
@@ -400,7 +400,7 @@ internal fun com.meucoach.core.data.db.entity.ActivityAlternateEntity.toGatewayD
     importedAt = java.time.Instant.ofEpochMilli(importedAt).atZone(zone).toLocalDate().toString(),
     sampleCount = sampleCount,
     durationSec = durationSec,
-    distanceM = distanceM,
+    distanceM = distanceM.takeIf { hasDistance },
     modality = modality.name,
     modalitySource = modalitySource?.name,
 )

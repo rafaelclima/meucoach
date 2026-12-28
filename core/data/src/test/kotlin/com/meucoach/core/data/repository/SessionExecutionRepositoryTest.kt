@@ -13,6 +13,7 @@ import com.meucoach.core.model.ActivityModality
 import com.meucoach.core.model.ActivitySource
 import com.meucoach.core.model.CompletionEvidence
 import com.meucoach.core.model.DataConfidence
+import com.meucoach.core.model.ExecutionSource
 import com.meucoach.core.model.ImportedActivity
 import com.meucoach.core.model.Pace
 import com.meucoach.core.model.RaceCompletionSource
@@ -137,6 +138,133 @@ class SessionExecutionRepositoryTest {
         ) as CompletionOutcome.Recorded
         assertThat(replaced.execution.lowImpact).isTrue()
         assertThat(executions.getForActivity("activity-1")?.lowImpact).isTrue()
+        assertThat(replaced.execution.rpe).isEqualTo(3)
+    }
+
+    @Test
+    fun `preserves manual RPE when a manual completion is replaced by an imported run`(): Unit = runBlocking {
+        plans.saveWeek(plan())
+        activities.saveImportedActivity(activity())
+        executions.recordManualExecution(
+            plannedSessionId = "2026-11-02-2026-11-02",
+            durationMin = 35,
+            rpe = 6,
+        )
+
+        val outcome = executions.replaceManualWithActivity(
+            plannedSessionId = "2026-11-02-2026-11-02",
+            activityId = "activity-1",
+            startedAt = Instant.parse("2026-11-02T10:00:00Z"),
+            durationSec = 1_800,
+            distanceM = 5_000.0,
+        ) as CompletionOutcome.Recorded
+
+        assertThat(outcome.execution.source).isEqualTo(ExecutionSource.ACTIVITY)
+        assertThat(outcome.execution.rpe).isEqualTo(6)
+        assertThat(executions.getForActivity("activity-1")?.rpe).isEqualTo(6)
+        assertThat(executions.getForSession("2026-11-02-2026-11-02")?.rpe).isEqualTo(6)
+    }
+
+    @Test
+    fun `undoes a historical activity link back to planned and deletes the execution`(): Unit = runBlocking {
+        plans.saveWeek(plan())
+        activities.saveImportedActivity(activity())
+        val recorded = executions.recordActivityExecution(
+            plannedSessionId = "2026-11-02-2026-11-02",
+            activityId = "activity-1",
+            startedAt = Instant.parse("2026-11-02T10:00:00Z"),
+            durationSec = 1_800,
+            distanceM = 5_000.0,
+        ) as CompletionOutcome.Recorded
+
+        val outcome = executions.undoActivityLink(
+            plannedSessionId = "2026-11-02-2026-11-02",
+            executionId = recorded.execution.id,
+            activityId = "activity-1",
+        )
+
+        assertThat(outcome).isEqualTo(UndoActivityLinkOutcome.Undone)
+        assertThat(executions.getExecution(recorded.execution.id)).isNull()
+        assertThat(executions.getForSession("2026-11-02-2026-11-02")).isNull()
+        assertThat(executions.getForActivity("activity-1")).isNull()
+        val session = plans.getWeek(monday)?.sessions?.first()
+        assertThat(session?.status).isEqualTo(SessionStatus.PLANNED)
+        assertThat(session?.completionEvidence).isNull()
+        assertThat(session?.executionId).isNull()
+        assertThat(session?.activityId).isNull()
+        assertThat(database.trainingPlanDao().getSession("2026-11-02-2026-11-02")?.completedAt).isNull()
+        assertThat(session?.title).isEqualTo("Fácil")
+        assertThat(session?.durationMin).isEqualTo(30)
+        val row = database.trainingPlanDao().getPlan(monday.toString())
+        assertThat(row?.version).isEqualTo(1)
+        assertThat(database.weeklyPlanRevisionDao().getForWeek(monday.toString())).isEmpty()
+        // The free run can be linked again after undo.
+        val relinked = executions.recordActivityExecution(
+            plannedSessionId = "2026-11-02-2026-11-02",
+            activityId = "activity-1",
+            startedAt = Instant.parse("2026-11-02T10:00:00Z"),
+            durationSec = 1_800,
+            distanceM = 5_000.0,
+        )
+        assertThat(relinked).isInstanceOf(CompletionOutcome.Recorded::class.java)
+    }
+
+    @Test
+    fun `undo rejects divergent execution or session without changing anything`(): Unit = runBlocking {
+        plans.saveWeek(plan())
+        activities.saveImportedActivity(activity())
+        val recorded = executions.recordActivityExecution(
+            plannedSessionId = "2026-11-02-2026-11-02",
+            activityId = "activity-1",
+            startedAt = Instant.parse("2026-11-02T10:00:00Z"),
+            durationSec = 1_800,
+            distanceM = 5_000.0,
+        ) as CompletionOutcome.Recorded
+
+        val wrongExecution = executions.undoActivityLink(
+            plannedSessionId = "2026-11-02-2026-11-02",
+            executionId = "missing-execution",
+            activityId = "activity-1",
+        )
+        assertThat(wrongExecution).isInstanceOf(UndoActivityLinkOutcome.Rejected::class.java)
+        assertThat((wrongExecution as UndoActivityLinkOutcome.Rejected).reason)
+            .isEqualTo("Não foi possível desfazer: o vínculo mudou depois.")
+
+        val wrongActivity = executions.undoActivityLink(
+            plannedSessionId = "2026-11-02-2026-11-02",
+            executionId = recorded.execution.id,
+            activityId = "other-activity",
+        )
+        assertThat(wrongActivity).isInstanceOf(UndoActivityLinkOutcome.Rejected::class.java)
+
+        // Trashing the activity suspends the evidence; the link is no longer reversible.
+        activities.deleteActivity("activity-1")
+        val suspended = executions.undoActivityLink(
+            plannedSessionId = "2026-11-02-2026-11-02",
+            executionId = recorded.execution.id,
+            activityId = "activity-1",
+        )
+        assertThat(suspended).isInstanceOf(UndoActivityLinkOutcome.Rejected::class.java)
+        assertThat(executions.getForActivity("activity-1")?.id).isEqualTo(recorded.execution.id)
+        val session = plans.getWeek(monday)?.sessions?.first()
+        assertThat(session?.status).isEqualTo(SessionStatus.DONE)
+        assertThat(session?.completionEvidence).isEqualTo(CompletionEvidence.LEGACY_UNVERIFIED)
+        assertThat(session?.activityId).isEqualTo("activity-1")
+
+        // A manual execution cannot be undone through the activity-link path.
+        activities.restoreActivity("activity-1")
+        val manual = executions.recordManualExecution(
+            plannedSessionId = "2026-11-02-2026-11-03",
+            durationMin = 30,
+            rpe = 5,
+        ) as CompletionOutcome.Recorded
+        val manualUndo = executions.undoActivityLink(
+            plannedSessionId = "2026-11-02-2026-11-03",
+            executionId = manual.execution.id,
+            activityId = "activity-1",
+        )
+        assertThat(manualUndo).isInstanceOf(UndoActivityLinkOutcome.Rejected::class.java)
+        assertThat(executions.getExecution(manual.execution.id)).isNotNull()
     }
 
     @Test
@@ -206,7 +334,8 @@ class SessionExecutionRepositoryTest {
         assertThat(execution.source.name).isEqualTo("ACTIVITY")
         assertThat(execution.activityId).isEqualTo("activity-1")
         assertThat(execution.distanceM).isEqualTo(5_000.0)
-        assertThat(execution.rpe).isNull()
+        // ADR 0107: the manual RPE declared by the athlete survives the correction.
+        assertThat(execution.rpe).isEqualTo(6)
         assertThat(executions.getForActivity("activity-1")?.id).isEqualTo(execution.id)
         assertThat(executions.getForSession("2026-11-02-2026-11-02")?.id).isEqualTo(execution.id)
 

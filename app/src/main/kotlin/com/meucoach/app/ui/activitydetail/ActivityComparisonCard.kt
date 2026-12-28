@@ -17,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -24,8 +25,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import com.meucoach.app.application.SessionLinkPreview
 import com.meucoach.core.designsystem.component.McCard
 import com.meucoach.core.designsystem.component.McConfidenceBadge
+import com.meucoach.core.designsystem.component.McSecondaryButton
 import com.meucoach.core.designsystem.theme.McTextStyles
 import com.meucoach.core.designsystem.theme.McTheme
 import com.meucoach.core.domain.feedback.SessionComparison
@@ -39,7 +42,12 @@ import com.meucoach.core.domain.feedback.SessionComparisonKind
  * surface. A run without a linked plan is labelled as a free run.
  */
 @Composable
-internal fun ActivityComparisonCard(comparison: SessionComparison, modifier: Modifier = Modifier) {
+internal fun ActivityComparisonCard(
+    comparison: SessionComparison,
+    modifier: Modifier = Modifier,
+    linkCandidate: SessionLinkPreview? = null,
+    onLinkClick: (() -> Unit)? = null,
+) {
     val colors = McTheme.colors
     val largeText = LocalDensity.current.fontScale >= 1.5f
     McCard(modifier = modifier.testTag("activity-comparison")) {
@@ -49,6 +57,7 @@ internal fun ActivityComparisonCard(comparison: SessionComparison, modifier: Mod
                     text = "PLANEJADO × EXECUTADO",
                     style = McTextStyles.overline,
                     color = colors.textTertiary,
+                    modifier = Modifier.semantics { heading() },
                 )
                 if (comparison.kind == SessionComparisonKind.LINKED) {
                     Spacer(modifier = Modifier.height(4.dp))
@@ -61,7 +70,9 @@ internal fun ActivityComparisonCard(comparison: SessionComparison, modifier: Mod
                     text = "PLANEJADO × EXECUTADO",
                     style = McTextStyles.overline,
                     color = colors.textTertiary,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .weight(1f)
+                        .semantics { heading() },
                 )
                 if (comparison.kind == SessionComparisonKind.LINKED) {
                     McConfidenceBadge(confidence = comparison.confidence)
@@ -70,14 +81,18 @@ internal fun ActivityComparisonCard(comparison: SessionComparison, modifier: Mod
         }
         Spacer(modifier = Modifier.height(8.dp))
         when (comparison.kind) {
-            SessionComparisonKind.FREE_RUN -> FreeRunBody(comparison)
+            SessionComparisonKind.FREE_RUN -> FreeRunBody(comparison, linkCandidate, onLinkClick)
             SessionComparisonKind.LINKED -> LinkedBody(comparison, largeText)
         }
     }
 }
 
 @Composable
-private fun FreeRunBody(comparison: SessionComparison) {
+private fun FreeRunBody(
+    comparison: SessionComparison,
+    linkCandidate: SessionLinkPreview?,
+    onLinkClick: (() -> Unit)?,
+) {
     val colors = McTheme.colors
     Text(
         text = "Treino livre",
@@ -96,6 +111,23 @@ private fun FreeRunBody(comparison: SessionComparison) {
         style = MaterialTheme.typography.bodyMedium,
         color = colors.textPrimary,
     )
+    if (linkCandidate != null && onLinkClick != null) {
+        Spacer(modifier = Modifier.height(12.dp))
+        Text(
+            text = "Este dia tem um treino planejado sem corrida vinculada.",
+            style = McTextStyles.caption,
+            color = colors.textSecondary,
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        McSecondaryButton(
+            text = "Vincular a um treino do plano",
+            onClick = onLinkClick,
+            minHeight = 48.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("activity-link-session"),
+        )
+    }
 }
 
 @Composable

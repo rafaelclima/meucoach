@@ -6,20 +6,21 @@ import com.meucoach.core.domain.parser.xml.elements
 import com.meucoach.core.domain.parser.xml.text
 import com.meucoach.core.model.ActivitySample
 import com.meucoach.core.model.ActivitySource
+import com.meucoach.core.model.GeoPointFix
 import com.meucoach.core.model.ImportedActivity
 import com.meucoach.core.model.Pace
 import com.meucoach.core.model.Sport
 import com.meucoach.core.model.deriveModality
 import com.meucoach.core.model.hasRealRoute
+import com.meucoach.core.model.haversineMeters
 import com.meucoach.core.model.modalitySourceForParser
+import com.meucoach.core.model.sanitizeGeoPoints
+import com.meucoach.core.model.sanitizeSampleCoordinates
+import com.meucoach.core.model.validGeoPoint
 import org.w3c.dom.Element
 import java.time.Duration
 import java.time.Instant
-import kotlin.math.atan2
-import kotlin.math.cos
 import kotlin.math.roundToInt
-import kotlin.math.sin
-import kotlin.math.sqrt
 
 class GpxParseException(message: String, cause: Throwable? = null) :
     IllegalArgumentException("GPX: $message", cause)
@@ -53,7 +54,7 @@ class GpxParser {
         val sport = sport(document)
         val samples = buildSamples(points, startTime, sport)
         val distance = distanceFromPoints(points).takeIf { it > 0.0 }
-            ?: distanceFromSamples(samples)
+            ?: distanceFromSamples(samples).takeIf { it > 0.0 }
         // Explicit type token wins; otherwise a real GPS route is outdoor
         // evidence and a bare "running" type without one stays UNKNOWN (ADR 0085).
         val modality = deriveModality(sport, typeToken(document)?.lowercase(), hasRealRoute(samples, distance))
@@ -91,7 +92,7 @@ class GpxParser {
 
     private fun buildSamples(points: List<Element>, startTime: Instant, sport: Sport): List<ActivitySample> {
         val normalizeCadence = sport == Sport.RUNNING || sport == Sport.TREADMILL
-        return points.mapNotNull { point ->
+        val samples = points.mapNotNull { point ->
             val timestamp = point.text("time")?.toInstantOrNull() ?: return@mapNotNull null
             val offset = Duration.between(startTime, timestamp).seconds
             if (offset < 0 || offset > Int.MAX_VALUE) return@mapNotNull null
@@ -110,6 +111,7 @@ class GpxParser {
                     ?.takeIf { it in 0..2500 },
             )
         }.sortedBy { it.offsetSec }
+        return sanitizeSampleCoordinates(samples)
     }
 
     private fun extensionDouble(point: Element, name: String): Double? =
@@ -120,17 +122,22 @@ class GpxParser {
         extensionDouble(point, name)?.takeIf { it.isFinite() }?.roundToInt()
 
     private fun distanceFromPoints(points: List<Element>): Double {
+        val fixes = points.map { point ->
+            validGeoPoint(
+                latitude = point.getAttribute("lat").toDoubleOrNull(),
+                longitude = point.getAttribute("lon").toDoubleOrNull(),
+                timestamp = point.text("time")?.toInstantOrNull(),
+            )
+        }
         var distance = 0.0
-        var previous: Pair<Double, Double>? = null
-        for (point in points) {
-            val latitude = point.getAttribute("lat").toDoubleOrNull()?.takeIf { it in -90.0..90.0 }
-                ?: continue
-            val longitude = point.getAttribute("lon").toDoubleOrNull()?.takeIf { it in -180.0..180.0 }
-                ?: continue
-            val current = latitude to longitude
+        var previous: GeoPointFix? = null
+        for (fix in sanitizeGeoPoints(fixes)) {
+            if (fix == null) continue
             val last = previous
-            if (last != null) distance += haversineMeters(last, current)
-            previous = current
+            if (last != null) {
+                distance += haversineMeters(last.latitude, last.longitude, fix.latitude, fix.longitude)
+            }
+            previous = fix
         }
         return distance
     }
@@ -160,25 +167,14 @@ class GpxParser {
         return gain to loss
     }
 
-    private fun averagePace(durationSec: Int, distanceM: Double, samples: List<ActivitySample>): Pace? {
-        if (distanceM > 0.0) {
+    private fun averagePace(durationSec: Int, distanceM: Double?, samples: List<ActivitySample>): Pace? {
+        if (distanceM != null && distanceM > 0.0) {
             val secondsPerKm = (durationSec / (distanceM / 1_000.0)).roundToInt()
             if (secondsPerKm > 0) return Pace.fromSecondsPerKm(secondsPerKm)
         }
         val speeds = samples.mapNotNull { it.speedMps }.filter { it > 0.0 }
         if (speeds.isEmpty()) return null
         return Pace.fromSpeedMetersPerSecond(speeds.average())
-    }
-
-    private fun haversineMeters(from: Pair<Double, Double>, to: Pair<Double, Double>): Double {
-        val earthRadius = 6_371_000.0
-        val latitudeDelta = Math.toRadians(to.first - from.first)
-        val longitudeDelta = Math.toRadians(to.second - from.second)
-        val fromLatitude = Math.toRadians(from.first)
-        val toLatitude = Math.toRadians(to.first)
-        val a = sin(latitudeDelta / 2) * sin(latitudeDelta / 2) +
-            cos(fromLatitude) * cos(toLatitude) * sin(longitudeDelta / 2) * sin(longitudeDelta / 2)
-        return earthRadius * 2 * atan2(sqrt(a), sqrt(1 - a.coerceIn(0.0, 1.0)))
     }
 
     private fun deviceName(document: org.w3c.dom.Document): String? =
@@ -194,7 +190,7 @@ class GpxParser {
             "RUNNING", "RUN" -> Sport.RUNNING
             "TREADMILL" -> Sport.TREADMILL
             "WALKING", "WALK" -> Sport.WALKING
-            else -> Sport.RUNNING
+            else -> Sport.OTHER
         }
     }
 

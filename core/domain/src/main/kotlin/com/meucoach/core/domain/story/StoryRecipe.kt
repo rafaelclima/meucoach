@@ -150,9 +150,48 @@ data class StoryRecipe(
     fun targetDurationSec(distanceKm: Double?): Int {
         val base = duration.targetSeconds(distanceKm)
         if (camera != StoryCameraMode.CHASE) return base
-        val floor = if ((distanceKm ?: 0.0) >= CHASE_LONG_KM) CHASE_LONG_MIN_SECONDS else CHASE_MIN_SECONDS
-        return maxOf(base, floor).coerceAtMost(60)
+        return maxOf(base, chaseFloorSeconds(distanceKm)).coerceAtMost(60)
     }
+
+    /**
+     * True when [duration] is legal for this camera and run distance. Aerial
+     * accepts every option; chase rejects explicit timelines below its floor
+     * (15/30 s always, and 45 s on runs of 10 km or more). AUTO stays legal
+     * because it resolves to the floor itself.
+     */
+    fun isDurationAllowed(duration: StoryDuration, distanceKm: Double?): Boolean {
+        if (camera != StoryCameraMode.CHASE || duration == StoryDuration.AUTO) return true
+        return duration.targetSeconds(distanceKm) >= chaseFloorSeconds(distanceKm)
+    }
+
+    /**
+     * Switches camera mode applying the chase duration floor to the recipe.
+     * The pill, the summary and the export then all show the same effective
+     * duration (the stale 15/30 s default never survives the switch).
+     */
+    fun withCamera(camera: StoryCameraMode, distanceKm: Double?): StoryRecipe = copy(
+        camera = camera,
+        duration = normalizedDuration(camera, duration, distanceKm),
+    )
+
+    /** Raises an explicit duration below the chase floor for this distance. */
+    fun normalizedForDistance(distanceKm: Double?): StoryRecipe = copy(
+        duration = normalizedDuration(camera, duration, distanceKm),
+    )
+
+    private fun normalizedDuration(
+        camera: StoryCameraMode,
+        duration: StoryDuration,
+        distanceKm: Double?,
+    ): StoryDuration {
+        if (camera != StoryCameraMode.CHASE || duration == StoryDuration.AUTO) return duration
+        val floor = chaseFloorSeconds(distanceKm)
+        if (duration.targetSeconds(distanceKm) >= floor) return duration
+        return if (floor >= CHASE_LONG_MIN_SECONDS) StoryDuration.SEC_60 else StoryDuration.SEC_45
+    }
+
+    private fun chaseFloorSeconds(distanceKm: Double?): Int =
+        if ((distanceKm ?: 0.0) >= CHASE_LONG_KM) CHASE_LONG_MIN_SECONDS else CHASE_MIN_SECONDS
 
     companion object {
         const val MAX_EXTRAS = 2

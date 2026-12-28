@@ -282,6 +282,8 @@ private fun MainContent() {
                                 onActivityClick = { activityId ->
                                     navController.navigate(activityDetailRoute(activityId))
                                 },
+                                onOpenData = { navController.navigate(DATA_MANAGEMENT_ROUTE) },
+                                onComparePeriods = { navController.navigate(PERIOD_COMPARISON_ROUTE) },
                             )
                         }
                         composable(ACTIVITY_DETAIL_ROUTE) {

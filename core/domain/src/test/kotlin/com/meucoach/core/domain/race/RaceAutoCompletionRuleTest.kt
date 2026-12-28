@@ -38,6 +38,20 @@ class RaceAutoCompletionRuleTest {
     }
 
     @Test
+    fun `activity without distance is never a candidate`() {
+        val noDistance = activity("run-1", meters = 10_000.0).copy(
+            distance = Distance(0.0),
+            hasDistance = false,
+        )
+
+        assertThat(evaluate(activity = noDistance, activities = listOf(noDistance)))
+            .isEqualTo(rejected(RaceAutoCompletionRejection.DISTANCE_MISSING))
+        val outdoor = activity("run-2")
+        assertThat(evaluate(activity = outdoor, activities = listOf(outdoor, noDistance)))
+            .isEqualTo(RaceAutoCompletionDecision.Eligible("race-1", "run-2"))
+    }
+
+    @Test
     fun `below ninety percent is too short`() {
         val activity = activity("run-1", meters = 8_999.0)
 

@@ -5,6 +5,8 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PathMeasure
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffColorFilter
 import android.graphics.RectF
 import android.graphics.Typeface
 import com.meucoach.app.story.render.applyRouteStroke
@@ -17,7 +19,6 @@ import com.meucoach.core.domain.story.ArtRecipe
 import com.meucoach.core.domain.story.PhotoStoryTimeline
 import com.meucoach.core.domain.story.StoryElapsedCalculator
 import com.meucoach.core.domain.story.StoryPlan
-import com.meucoach.core.domain.story.StoryRenderSpecResolver
 import com.meucoach.core.domain.story.StoryRouteStroke
 import com.meucoach.core.domain.story.StoryRouteSurface
 import com.meucoach.core.domain.story.storyStrokeWidths
@@ -31,6 +32,15 @@ import java.util.Locale
  * progress 1 the HUD hides and the frame equals today's static art plus the
  * pin at the finish. Route-gated like the map video: without GPS there is
  * nothing to animate.
+ *
+ * PER-01/PER-07: the renderer keeps one prepared frame (recipe format pinned
+ * to 9:16, measured text/layout, full route path/measure, reusable paints)
+ * keyed by `(plan, localDate, width, height)`. The export loop and the Studio
+ * preview reuse the same instance across frames, and [renderInto] paints the
+ * frame straight onto the encoder canvas without an intermediate bitmap.
+ * Instances are owned by one export/preview coroutine; the synchronized draw
+ * keeps an obsolete preview render from racing with the next one, and the
+ * owner must not recycle the logo/avatar bitmaps while frames are rendering.
  */
 class PhotoStoryFrameRenderer(
     private val recipe: ArtRecipe,
@@ -38,11 +48,16 @@ class PhotoStoryFrameRenderer(
     private val logoBitmap: Bitmap? = null,
     private val avatarBitmap: Bitmap? = null,
 ) {
+    private var cachedPlan: StoryPlan? = null
+    private var cachedLocalDate: LocalDate? = null
+    private var cachedWidth = 0
+    private var cachedHeight = 0
+    private var cachedPrepared: PreparedFrame? = null
+
     /**
      * Renders one frame into an already-owned canvas (the encoder's scratch
-     * frame). The produced bitmap is drawn over and recycled inside, so the
-     * caller never holds two 1080×1920 buffers. Returns false without a photo
-     * or a usable route.
+     * frame or the preview bitmap) without allocating an intermediate frame.
+     * Returns false without a photo or a usable route.
      */
     fun renderInto(
         canvas: Canvas,
@@ -51,20 +66,13 @@ class PhotoStoryFrameRenderer(
         photoBitmap: Bitmap?,
         timeSec: Float,
     ): Boolean {
-        val rendered = render(
-            plan,
-            localDate,
-            photoBitmap,
-            timeSec,
-            canvas.width,
-            canvas.height,
-        ) ?: return false
-        try {
-            canvas.drawBitmap(rendered, 0f, 0f, null)
-        } finally {
-            rendered.recycle()
+        if (photoBitmap == null || plan.route.points.size < 2) return false
+        return synchronized(this) {
+            val prepared = preparedFrame(plan, localDate, canvas.width, canvas.height)
+                ?: return@synchronized false
+            drawPrepared(canvas, prepared, plan, photoBitmap, timeSec)
+            true
         }
-        return true
     }
 
     /**
@@ -80,30 +88,13 @@ class PhotoStoryFrameRenderer(
         height: Int = StoryVideoExporter.HEIGHT,
     ): Bitmap? {
         if (photoBitmap == null || plan.route.points.size < 2) return null
-        // The foto viva is always a 9:16 story, whatever the saved art format.
-        val videoRecipe = recipe.copy(format = ArtFormat.PORTRAIT_9_16)
-        val text = ArtLayoutTextFactory.fromPlan(plan, localDate, videoRecipe) ?: return null
+        val prepared = synchronized(this) {
+            preparedFrame(plan, localDate, width, height)
+        } ?: return null
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         try {
-            val scale = width.toFloat() / ArtLayoutSpec.DESIGN_WIDTH
-            val layout = ArtLayoutEngine(typeface).layout(
-                format = ArtFormat.PORTRAIT_9_16,
-                background = ArtBackgroundMode.PHOTO,
-                layout = videoRecipe.layout,
-                text = text,
-                canvasHeight = height / scale,
-                logoAspectRatio = logoBitmap?.let { it.width.toFloat() / it.height },
-                scrim = videoRecipe.scrim,
-            )
-            val progress = PhotoStoryTimeline.progressAt(timeSec, plan.distanceKm)
-            val canvas = Canvas(bitmap)
-            canvas.drawArtPhoto(photoBitmap, width.toFloat(), height.toFloat())
-            layout.scrims.forEach { canvas.drawArtScrim(it, scale) }
-            canvas.drawArtBrand(layout.brand, logoBitmap, recipe.textColor.argb, scale, typeface)
-            drawTexts(canvas, layout, scale)
-            drawRoute(canvas, plan, layout.route, progress, scale)
-            if (progress < 1f) {
-                drawHud(canvas, layout, plan, progress, scale)
+            synchronized(this) {
+                drawPrepared(Canvas(bitmap), prepared, plan, photoBitmap, timeSec)
             }
         } catch (error: Throwable) {
             bitmap.recycle()
@@ -112,75 +103,228 @@ class PhotoStoryFrameRenderer(
         return bitmap
     }
 
-    private fun drawTexts(canvas: Canvas, layout: ArtCardLayout, scale: Float) {
-        val textColor = recipe.textColor.argb
-        canvas.drawArtText(layout.distance.label, withAlpha(textColor, LABEL_ALPHA), scale, typeface)
-        canvas.drawArtText(layout.distance.number, textColor, scale, typeface)
-        layout.distance.unit?.let { canvas.drawArtText(it, textColor, scale, typeface) }
-        canvas.drawArtText(layout.paceTime.paceLabel, withAlpha(textColor, LABEL_ALPHA), scale, typeface)
-        canvas.drawArtText(layout.paceTime.paceValue, textColor, scale, typeface)
-        canvas.drawArtText(layout.paceTime.timeLabel, withAlpha(textColor, LABEL_ALPHA), scale, typeface)
-        canvas.drawArtText(layout.paceTime.timeValue, textColor, scale, typeface)
-        layout.extras?.let { canvas.drawArtText(it.line, withAlpha(textColor, LABEL_ALPHA), scale, typeface) }
+    private fun preparedFrame(plan: StoryPlan, localDate: LocalDate?, width: Int, height: Int): PreparedFrame? {
+        if (isCached(plan, localDate, width, height)) return cachedPrepared
+        val prepared = prepare(plan, localDate, width, height) ?: return null
+        cachedPlan = plan
+        cachedLocalDate = localDate
+        cachedWidth = width
+        cachedHeight = height
+        cachedPrepared = prepared
+        return prepared
     }
 
-    private fun drawRoute(canvas: Canvas, plan: StoryPlan, route: ArtRouteLayout, progress: Float, scale: Float) {
-        val area = route.path.toRectF(scale)
-        val full = Path()
+    private fun isCached(plan: StoryPlan, localDate: LocalDate?, width: Int, height: Int): Boolean {
+        if (cachedPrepared == null) return false
+        val samePlan = cachedPlan === plan && cachedLocalDate == localDate
+        val sameSize = cachedWidth == width && cachedHeight == height
+        return samePlan && sameSize
+    }
+
+    private fun prepare(plan: StoryPlan, localDate: LocalDate?, width: Int, height: Int): PreparedFrame? {
+        if (plan.route.points.size < 2) return null
+        // The foto viva is always a 9:16 story, whatever the saved art format.
+        val videoRecipe = recipe.copy(format = ArtFormat.PORTRAIT_9_16)
+        val text = ArtLayoutTextFactory.fromPlan(plan, localDate, videoRecipe) ?: return null
+        val scale = width.toFloat() / ArtLayoutSpec.DESIGN_WIDTH
+        val layout = ArtLayoutEngine(typeface).layout(
+            format = ArtFormat.PORTRAIT_9_16,
+            background = ArtBackgroundMode.PHOTO,
+            layout = videoRecipe.layout,
+            text = text,
+            canvasHeight = height / scale,
+            logoAspectRatio = logoBitmap?.let { it.width.toFloat() / it.height },
+            scrim = videoRecipe.scrim,
+        )
+        val textColor = recipe.textColor.argb
+        return PreparedFrame(
+            scale = scale,
+            brand = prepareBrand(layout, scale, textColor),
+            texts = prepareTexts(layout, scale, textColor),
+            scrims = PreparedScrims(
+                rects = layout.scrims.map { it.toRectF(scale) },
+                paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ArtScrim.argb },
+                radius = ArtScrim.RADIUS * scale,
+            ),
+            geometry = prepareRouteGeometry(plan, layout, scale),
+            routePaints = prepareRoutePaints(textColor, scale),
+            hud = prepareHud(layout, scale, textColor),
+        )
+    }
+
+    private fun prepareTexts(layout: ArtCardLayout, scale: Float, textColor: Int): List<PreparedText> = buildList {
+        add(preparedText(layout.distance.label, withAlpha(textColor, LABEL_ALPHA), scale))
+        add(preparedText(layout.distance.number, textColor, scale))
+        layout.distance.unit?.let { add(preparedText(it, textColor, scale)) }
+        add(preparedText(layout.paceTime.paceLabel, withAlpha(textColor, LABEL_ALPHA), scale))
+        add(preparedText(layout.paceTime.paceValue, textColor, scale))
+        add(preparedText(layout.paceTime.timeLabel, withAlpha(textColor, LABEL_ALPHA), scale))
+        add(preparedText(layout.paceTime.timeValue, textColor, scale))
+        layout.extras?.let { add(preparedText(it.line, withAlpha(textColor, LABEL_ALPHA), scale)) }
+    }
+
+    private fun prepareBrand(layout: ArtCardLayout, scale: Float, textColor: Int): PreparedBrand {
+        val brandBounds = layout.brand.logoBounds
+        if (logoBitmap != null && brandBounds != null) {
+            return PreparedBrand(
+                text = null,
+                logoBounds = brandBounds.toRectF(scale),
+                logoPaint = Paint(Paint.FILTER_BITMAP_FLAG).apply {
+                    colorFilter = PorterDuffColorFilter(textColor, PorterDuff.Mode.SRC_IN)
+                },
+            )
+        }
+        return PreparedBrand(
+            text = layout.brand.text?.let { preparedText(it, textColor, scale) },
+            logoBounds = null,
+            logoPaint = null,
+        )
+    }
+
+    private fun prepareRouteGeometry(plan: StoryPlan, layout: ArtCardLayout, scale: Float): PreparedRouteGeometry {
+        val area = layout.route.path.toRectF(scale)
+        val routePath = Path()
         plan.route.points.forEachIndexed { index, point ->
             val x = area.left + point.x * area.width()
             val y = area.top + point.y * area.height()
-            if (index == 0) full.moveTo(x, y) else full.lineTo(x, y)
+            if (index == 0) routePath.moveTo(x, y) else routePath.lineTo(x, y)
         }
-        val measure = PathMeasure(full, false)
-        if (measure.length <= 0f) return
-        val head = FloatArray(2)
-        measure.getPosTan(measure.length * progress, head, null)
+        val measure = PathMeasure(routePath, false)
+        val routeLength = measure.length
+        val startPoint = FloatArray(2)
+        val endPoint = FloatArray(2)
+        if (routeLength > 0f) {
+            measure.getPosTan(0f, startPoint, null)
+            measure.getPosTan(routeLength, endPoint, null)
+        }
+        return PreparedRouteGeometry(
+            measure = measure,
+            length = routeLength,
+            startPoint = startPoint,
+            endPoint = endPoint,
+            head = FloatArray(2),
+            traveledPath = Path(),
+        )
+    }
+
+    private fun prepareRoutePaints(textColor: Int, scale: Float): PreparedRoutePaints {
+        val routeColor = recipe.routeColor.argb
         val stroke = recipe.routeStroke
         val widths = storyStrokeWidths(stroke, StoryRouteSurface.ART)
-        if (progress > 0f) {
-            val traveled = Path()
-            measure.getSegment(0f, measure.length * progress, traveled, true)
-            if (stroke == StoryRouteStroke.NEON) {
-                canvas.drawPath(
-                    traveled,
-                    routePaint(withAlpha(routeColor(), NEON_GLOW_ALPHA), NEON_GLOW_WIDTH * scale),
-                )
-            }
-            canvas.drawPath(
-                traveled,
-                routePaint(
-                    withAlpha(StoryArtRenderer.ROUTE_CASING, StoryArtRenderer.ROUTE_CASING_ALPHA),
-                    widths.casing * scale,
-                ).applyRouteStroke(stroke, scale),
-            )
-            canvas.drawPath(
-                traveled,
-                routePaint(routeColor(), widths.line * scale).applyRouteStroke(stroke, scale),
-            )
+        val neonPaint = if (stroke == StoryRouteStroke.NEON) {
+            routePaint(withAlpha(routeColor, NEON_GLOW_ALPHA), NEON_GLOW_WIDTH * scale)
+        } else {
+            null
         }
-        drawDot(canvas, FloatArray(2).also { measure.getPosTan(0f, it, null) }, recipe.textColor.argb, scale)
+        return PreparedRoutePaints(
+            color = routeColor,
+            neon = neonPaint,
+            casing = routePaint(
+                withAlpha(StoryArtRenderer.ROUTE_CASING, StoryArtRenderer.ROUTE_CASING_ALPHA),
+                widths.casing * scale,
+            ).applyRouteStroke(stroke, scale),
+            line = routePaint(routeColor, widths.line * scale).applyRouteStroke(stroke, scale),
+            dotRadius = DOT_RADIUS * scale,
+            dotStart = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = textColor },
+            dotEnd = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ArtColor.CORAL.argb },
+        )
+    }
+
+    private fun prepareHud(layout: ArtCardLayout, scale: Float, textColor: Int): PreparedHud = PreparedHud(
+        centerX = layout.route.square.centerX * scale,
+        routeTop = layout.route.square.top * scale,
+        routeBottom = layout.route.square.bottom * scale,
+        safeTop = layout.safeArea.top * scale,
+        pill = RectF(),
+        pillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = withAlpha(StoryArtRenderer.ROUTE_CASING, HUD_PILL_ALPHA)
+        },
+        textPaint = storyTextPaint(textColor, HUD_TEXT_SIZE * scale, typeface, bold = true).apply {
+            textAlign = Paint.Align.CENTER
+        },
+    )
+
+    private fun preparedText(layout: ArtTextLayout, color: Int, scale: Float): PreparedText {
+        val paint = storyTextPaint(color, layout.size * scale, typeface, layout.bold).apply {
+            textAlign = when (layout.align) {
+                ArtTextAlign.LEFT -> Paint.Align.LEFT
+                ArtTextAlign.CENTER -> Paint.Align.CENTER
+                ArtTextAlign.RIGHT -> Paint.Align.RIGHT
+            }
+        }
+        return PreparedText(
+            text = layout.text,
+            x = layout.x * scale,
+            baseline = layout.baseline * scale,
+            paint = paint,
+        )
+    }
+
+    private fun drawPrepared(
+        canvas: Canvas,
+        prepared: PreparedFrame,
+        plan: StoryPlan,
+        photoBitmap: Bitmap,
+        timeSec: Float,
+    ) {
+        val progress = PhotoStoryTimeline.progressAt(timeSec, plan.distanceKm)
+        canvas.drawArtPhoto(photoBitmap, width = canvas.width.toFloat(), height = canvas.height.toFloat())
+        val scrims = prepared.scrims
+        scrims.rects.forEach { rect ->
+            canvas.drawRoundRect(rect, scrims.radius, scrims.radius, scrims.paint)
+        }
+        val brand = prepared.brand
+        if (logoBitmap != null && brand.logoBounds != null && brand.logoPaint != null) {
+            canvas.drawBitmap(logoBitmap, null, brand.logoBounds, brand.logoPaint)
+        } else {
+            brand.text?.drawOn(canvas)
+        }
+        prepared.texts.forEach { it.drawOn(canvas) }
+        drawRoute(canvas, prepared.scale, prepared.geometry, prepared.routePaints, progress)
+        if (progress < 1f) {
+            drawHud(canvas, prepared.hud, prepared.scale, plan, progress)
+        }
+    }
+
+    private fun drawRoute(
+        canvas: Canvas,
+        scale: Float,
+        geometry: PreparedRouteGeometry,
+        paints: PreparedRoutePaints,
+        progress: Float,
+    ) {
+        val length = geometry.length
+        if (length <= 0f) return
+        geometry.measure.getPosTan(length * progress, geometry.head, null)
+        if (progress > 0f) {
+            geometry.traveledPath.reset()
+            geometry.measure.getSegment(0f, length * progress, geometry.traveledPath, true)
+            paints.neon?.let { canvas.drawPath(geometry.traveledPath, it) }
+            canvas.drawPath(geometry.traveledPath, paints.casing)
+            canvas.drawPath(geometry.traveledPath, paints.line)
+        }
+        canvas.drawCircle(
+            geometry.startPoint[0],
+            geometry.startPoint[1],
+            paints.dotRadius,
+            paints.dotStart,
+        )
         if (progress >= 1f) {
-            drawDot(
-                canvas,
-                FloatArray(2).also { measure.getPosTan(measure.length, it, null) },
-                ArtColor.CORAL.argb,
-                scale,
+            canvas.drawCircle(
+                geometry.endPoint[0],
+                geometry.endPoint[1],
+                paints.dotRadius,
+                paints.dotEnd,
             )
         }
         canvas.drawAvatarPin(
             avatarBitmap,
-            head[0],
-            head[1],
+            geometry.head[0],
+            geometry.head[1],
             scale,
-            recipe.routeColor.argb,
+            paints.color,
             StoryArtRenderer.ROUTE_CASING,
         )
-    }
-
-    private fun drawDot(canvas: Canvas, point: FloatArray, color: Int, scale: Float) {
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color }
-        canvas.drawCircle(point[0], point[1], 13f * scale, paint)
     }
 
     /**
@@ -188,36 +332,33 @@ class PhotoStoryFrameRenderer(
      * above it when there is room, below it otherwise. Only while animating:
      * the finished frame keeps just the static art and the pin.
      */
-    private fun drawHud(canvas: Canvas, layout: ArtCardLayout, plan: StoryPlan, progress: Float, scale: Float) {
+    private fun drawHud(canvas: Canvas, hud: PreparedHud, scale: Float, plan: StoryPlan, progress: Float) {
         val km = PhotoStoryTimeline.currentKmAt(plan, progress)
         val elapsed = StoryElapsedCalculator.elapsedSecAt(plan, progress)
         val text = "KM $km · ${formatMmSs(elapsed)}"
-        val paint = storyTextPaint(recipe.textColor.argb, HUD_TEXT_SIZE * scale, typeface, bold = true).apply {
-            textAlign = Paint.Align.CENTER
-        }
-        val textWidth = paint.measureText(text)
+        val textWidth = hud.textPaint.measureText(text)
         val pillWidth = textWidth + HUD_PAD_H * 2f * scale
         val pillHeight = HUD_PILL_H * scale
-        val centerX = layout.route.square.centerX * scale
-        val aboveTop = layout.route.square.top * scale - pillHeight - HUD_GAP * scale
-        val pillTop = if (aboveTop >= layout.safeArea.top * scale) {
+        val aboveTop = hud.routeTop - pillHeight - HUD_GAP * scale
+        val pillTop = if (aboveTop >= hud.safeTop) {
             aboveTop
         } else {
-            layout.route.square.bottom * scale + HUD_GAP * scale
+            hud.routeBottom + HUD_GAP * scale
         }
-        val pill = RectF(centerX - pillWidth / 2f, pillTop, centerX + pillWidth / 2f, pillTop + pillHeight)
-        canvas.drawRoundRect(
-            pill,
-            pillHeight / 2f,
-            pillHeight / 2f,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = withAlpha(StoryArtRenderer.ROUTE_CASING, HUD_PILL_ALPHA)
-            },
+        hud.pill.set(
+            hud.centerX - pillWidth / 2f,
+            pillTop,
+            hud.centerX + pillWidth / 2f,
+            pillTop + pillHeight,
         )
-        canvas.drawText(text, centerX, pill.centerY() + HUD_TEXT_SIZE * scale * HUD_BASELINE_RATIO, paint)
+        canvas.drawRoundRect(hud.pill, pillHeight / 2f, pillHeight / 2f, hud.pillPaint)
+        canvas.drawText(
+            text,
+            hud.centerX,
+            hud.pill.centerY() + HUD_TEXT_SIZE * scale * HUD_BASELINE_RATIO,
+            hud.textPaint,
+        )
     }
-
-    private fun routeColor(): Int = recipe.routeColor.argb
 
     private fun routePaint(color: Int, strokeWidth: Float): Paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -234,10 +375,58 @@ class PhotoStoryFrameRenderer(
         totalSec % 60,
     )
 
+    private data class PreparedText(val text: String, val x: Float, val baseline: Float, val paint: Paint) {
+        fun drawOn(canvas: Canvas) = canvas.drawText(text, x, baseline, paint)
+    }
+
+    private data class PreparedBrand(val text: PreparedText?, val logoBounds: RectF?, val logoPaint: Paint?)
+
+    private data class PreparedScrims(val rects: List<RectF>, val paint: Paint, val radius: Float)
+
+    private data class PreparedRouteGeometry(
+        val measure: PathMeasure,
+        val length: Float,
+        val startPoint: FloatArray,
+        val endPoint: FloatArray,
+        val head: FloatArray,
+        val traveledPath: Path,
+    )
+
+    private data class PreparedRoutePaints(
+        val color: Int,
+        val neon: Paint?,
+        val casing: Paint,
+        val line: Paint,
+        val dotRadius: Float,
+        val dotStart: Paint,
+        val dotEnd: Paint,
+    )
+
+    private data class PreparedHud(
+        val centerX: Float,
+        val routeTop: Float,
+        val routeBottom: Float,
+        val safeTop: Float,
+        val pill: RectF,
+        val pillPaint: Paint,
+        val textPaint: Paint,
+    )
+
+    private class PreparedFrame(
+        val scale: Float,
+        val brand: PreparedBrand,
+        val texts: List<PreparedText>,
+        val scrims: PreparedScrims,
+        val geometry: PreparedRouteGeometry,
+        val routePaints: PreparedRoutePaints,
+        val hud: PreparedHud,
+    )
+
     companion object {
         private const val LABEL_ALPHA = 178
         private const val NEON_GLOW_ALPHA = 70
         private const val NEON_GLOW_WIDTH = 44f
+        private const val DOT_RADIUS = 13f
         private const val HUD_TEXT_SIZE = 44f
         private const val HUD_PILL_H = 88f
         private const val HUD_PAD_H = 36f

@@ -31,6 +31,13 @@ sealed interface CompletionOutcome {
     data class ActivityAlreadyLinked(val reason: String) : CompletionOutcome
 }
 
+/** Result of reverting a historical activity link (ADR 0106). */
+sealed interface UndoActivityLinkOutcome {
+    data object Undone : UndoActivityLinkOutcome
+
+    data class Rejected(val reason: String) : UndoActivityLinkOutcome
+}
+
 /**
  * Owns the session execution and the activity link (ADR 0024).
  *
@@ -206,9 +213,9 @@ class SessionExecutionRepository(
     /**
      * Replaces an explicit MANUAL completion with the real imported run.
      *
-     * This is a correction, not a new completion: the manual declaration
-     * (duration/RPE) is discarded, the execution row is upgraded in place and
-     * the session keeps its completion date. The 1:1 indexes still guarantee
+     * This is a correction, not a new completion: the manual duration is
+     * discarded, the manual RPE is preserved (ADR 0107), the execution row is
+     * upgraded in place and the session keeps its completion date. The 1:1 indexes still guarantee
      * that an activity never points to two sessions.
      */
     suspend fun replaceManualWithActivity(
@@ -253,8 +260,8 @@ class SessionExecutionRepository(
                 endedAt = startedAt.plusSeconds(durationSec.toLong()).toEpochMilli(),
                 durationSec = durationSec,
                 distanceM = distanceM,
-                // The manual RPE was tied to the discarded declaration.
-                rpe = null,
+                // ADR 0107: the athlete declared this RPE; keep it after the correction.
+                rpe = execution.rpe,
                 source = ExecutionSource.ACTIVITY,
                 modality = modality,
             )
@@ -364,6 +371,51 @@ class SessionExecutionRepository(
         }
     }
 
+    /**
+     * Reverts a historical activity link created by `LinkImportedActivityToSession`
+     * (ADR 0106): the execution row is deleted and the session returns to
+     * PLANNED with completion fields cleared. Plan version/revisions are
+     * untouched. Anything unexpected (wrong source/ids, trashed activity with
+     * suspended evidence, session changed) rejects without changing data.
+     */
+    suspend fun undoActivityLink(
+        plannedSessionId: String,
+        executionId: String,
+        activityId: String,
+    ): UndoActivityLinkOutcome = runCatching {
+        database.withTransaction {
+            val execution = executions.findById(executionId)?.toModel()
+            val session = sessions.getSession(plannedSessionId)
+            val matches = execution != null &&
+                execution.source == ExecutionSource.ACTIVITY &&
+                execution.plannedSessionId == plannedSessionId &&
+                execution.activityId == activityId &&
+                session != null &&
+                session.status == SessionStatus.DONE &&
+                session.completionEvidence == CompletionEvidence.ACTIVITY &&
+                session.activityId == activityId &&
+                session.executionId == executionId
+            if (!matches) {
+                return@withTransaction UndoActivityLinkOutcome.Rejected(UNDO_LINK_CHANGED)
+            }
+            val updated = sessions.undoActivityCompletion(
+                id = plannedSessionId,
+                executionId = executionId,
+                activityId = activityId,
+            )
+            if (updated != 1) throw SessionChangedException()
+            if (executions.deleteById(executionId) != 1) throw SessionChangedException()
+            UndoActivityLinkOutcome.Undone
+        }
+    }.getOrElse { error ->
+        when (error) {
+            is SessionChangedException, is SQLiteConstraintException ->
+                UndoActivityLinkOutcome.Rejected(UNDO_LINK_CHANGED)
+
+            else -> throw error
+        }
+    }
+
     /** Closes a day that will not be trained (rest, illness, skip, missed, replaced). */
     suspend fun closeSession(
         plannedSessionId: String,
@@ -432,6 +484,7 @@ class SessionExecutionRepository(
 
     private companion object {
         const val SECONDS_PER_MINUTE = 60
+        const val UNDO_LINK_CHANGED = "Não foi possível desfazer: o vínculo mudou depois."
     }
 }
 

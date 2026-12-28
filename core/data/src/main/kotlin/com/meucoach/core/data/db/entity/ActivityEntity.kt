@@ -1,5 +1,6 @@
 package com.meucoach.core.data.db.entity
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -58,4 +59,17 @@ data class ActivityEntity(
     val modalitySource: ModalitySource? = null,
     /** Declared average treadmill incline %; null when unknown (never 0). */
     val inclinePercent: Double? = null,
+    /**
+     * False when the file had no distance (ADR 0101). [distanceM] is then the
+     * zero placeholder and must not be read as a measurement.
+     */
+    @ColumnInfo(defaultValue = "1") val hasDistance: Boolean = true,
+    /** Parser warnings in pt-BR as a JSON array; null/legacy means no warnings. */
+    val importWarnings: String? = null,
+    /** User-recorded perceived effort (1–10) for this run; record-only, never load (ADR 0107). */
+    val userRpe: Int? = null,
+    /** User note about the run (trimmed, max 200 chars); record-only, never load (ADR 0107). */
+    val userNote: String? = null,
+    /** Epoch ms when the user recorded RPE/note; null unless one of them exists (ADR 0107). */
+    val userFeedbackAt: Long? = null,
 )

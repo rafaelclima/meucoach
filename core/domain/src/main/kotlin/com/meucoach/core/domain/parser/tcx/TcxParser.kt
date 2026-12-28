@@ -10,20 +10,21 @@ import com.meucoach.core.domain.parser.xml.text
 import com.meucoach.core.model.ActivityLap
 import com.meucoach.core.model.ActivitySample
 import com.meucoach.core.model.ActivitySource
+import com.meucoach.core.model.GeoPointFix
 import com.meucoach.core.model.ImportedActivity
 import com.meucoach.core.model.Pace
 import com.meucoach.core.model.Sport
 import com.meucoach.core.model.deriveModality
 import com.meucoach.core.model.hasRealRoute
+import com.meucoach.core.model.haversineMeters
 import com.meucoach.core.model.modalitySourceForParser
+import com.meucoach.core.model.sanitizeGeoPoints
+import com.meucoach.core.model.sanitizeSampleCoordinates
+import com.meucoach.core.model.validGeoPoint
 import org.w3c.dom.Element
 import java.time.Duration
 import java.time.Instant
-import kotlin.math.atan2
-import kotlin.math.cos
 import kotlin.math.roundToInt
-import kotlin.math.sin
-import kotlin.math.sqrt
 
 class TcxParseException(message: String, cause: Throwable? = null) :
     IllegalArgumentException("TCX: $message", cause)
@@ -62,9 +63,9 @@ class TcxParser {
             ?: throw TcxParseException("Activity has no positive duration")
 
         val lapDistances = laps.map { lapDistance(it) }
-        var distance = lapDistances.sum()
-        if (distance <= 0.0) distance = distanceFromPoints(allPoints)
-        if (distance <= 0.0) distance = distanceFromSamples(samples)
+        val distance = lapDistances.mapNotNull { it }.sum().takeIf { it > 0.0 }
+            ?: distanceFromPoints(allPoints).takeIf { it > 0.0 }
+            ?: distanceFromSamples(samples).takeIf { it > 0.0 }
 
         val averageHeartRate = averageHeartRate(laps) ?: samples.mapNotNull { it.heartRate }.averageOrNull()
         val maxHeartRate = maxHeartRate(laps) ?: samples.mapNotNull { it.heartRate }.maxOrNull()
@@ -148,7 +149,7 @@ class TcxParser {
 
     private fun buildSamples(points: List<Element>, startTime: Instant, sport: Sport): List<ActivitySample> {
         val normalizeCadence = sport == Sport.RUNNING || sport == Sport.TREADMILL
-        return points.mapNotNull { point ->
+        val samples = points.mapNotNull { point ->
             val timestamp = point.text("Time")?.toInstantOrNull() ?: return@mapNotNull null
             val offset = Duration.between(startTime, timestamp).seconds
             if (offset < 0 || offset > Int.MAX_VALUE) return@mapNotNull null
@@ -168,6 +169,7 @@ class TcxParser {
                     ?.takeIf { it in 0..2500 },
             )
         }.sortedBy { it.offsetSec }
+        return sanitizeSampleCoordinates(samples)
     }
 
     // Non-finite XML numbers (1e309, Infinity) are absent data, never measurements:
@@ -176,13 +178,14 @@ class TcxParser {
         lap.double("TotalTimeSeconds")?.takeIf { it > 0.0 && it.isFinite() }?.roundToInt()
             ?: pointSpan(lap.elements("Trackpoint"))
 
-    private fun lapDistance(lap: Element): Double {
+    private fun lapDistance(lap: Element): Double? {
         val declared = lap.double("DistanceMeters")?.takeIf { it > 0.0 && it.isFinite() }
         if (declared != null) return declared
         val points = lap.elements("Trackpoint")
-        val fromPoints = distanceFromPoints(points)
-        if (fromPoints > 0.0) return fromPoints
+        val fromPoints = distanceFromPoints(points).takeIf { it > 0.0 }
+        if (fromPoints != null) return fromPoints
         return distanceFromSamples(buildSamples(points, pointStart(points), Sport.OTHER))
+            .takeIf { it > 0.0 }
     }
 
     private fun pointStart(points: List<Element>): Instant =
@@ -211,8 +214,8 @@ class TcxParser {
     private fun extensionDouble(point: Element, name: String): Double? =
         point.elements(name).firstOrNull()?.textContent?.trim()?.toDoubleOrNull()
 
-    private fun averagePace(durationSec: Int, distanceM: Double, samples: List<ActivitySample>): Pace? {
-        if (distanceM > 0.0) {
+    private fun averagePace(durationSec: Int, distanceM: Double?, samples: List<ActivitySample>): Pace? {
+        if (distanceM != null && distanceM > 0.0) {
             val secondsPerKm = (durationSec / (distanceM / 1_000.0)).roundToInt()
             if (secondsPerKm > 0) return Pace.fromSecondsPerKm(secondsPerKm)
         }
@@ -235,16 +238,23 @@ class TcxParser {
     }
 
     private fun distanceFromPoints(points: List<Element>): Double {
+        val fixes = points.map { point ->
+            val position = point.child("Position")
+            validGeoPoint(
+                latitude = position?.double("LatitudeDegrees"),
+                longitude = position?.double("LongitudeDegrees"),
+                timestamp = point.text("Time")?.toInstantOrNull(),
+            )
+        }
         var distance = 0.0
-        var previous: Pair<Double, Double>? = null
-        for (point in points) {
-            val position = point.child("Position") ?: continue
-            val latitude = position.double("LatitudeDegrees")?.takeIf { it in -90.0..90.0 } ?: continue
-            val longitude = position.double("LongitudeDegrees")?.takeIf { it in -180.0..180.0 } ?: continue
-            val current = latitude to longitude
+        var previous: GeoPointFix? = null
+        for (fix in sanitizeGeoPoints(fixes)) {
+            if (fix == null) continue
             val last = previous
-            if (last != null) distance += haversineMeters(last, current)
-            previous = current
+            if (last != null) {
+                distance += haversineMeters(last.latitude, last.longitude, fix.latitude, fix.longitude)
+            }
+            previous = fix
         }
         return distance
     }
@@ -259,17 +269,6 @@ class TcxParser {
             if (delta > 0.0) gain += delta else loss -= delta
         }
         return gain to loss
-    }
-
-    private fun haversineMeters(from: Pair<Double, Double>, to: Pair<Double, Double>): Double {
-        val earthRadius = 6_371_000.0
-        val latitudeDelta = Math.toRadians(to.first - from.first)
-        val longitudeDelta = Math.toRadians(to.second - from.second)
-        val fromLatitude = Math.toRadians(from.first)
-        val toLatitude = Math.toRadians(to.first)
-        val a = sin(latitudeDelta / 2) * sin(latitudeDelta / 2) +
-            cos(fromLatitude) * cos(toLatitude) * sin(longitudeDelta / 2) * sin(longitudeDelta / 2)
-        return earthRadius * 2 * atan2(sqrt(a), sqrt(1 - a.coerceIn(0.0, 1.0)))
     }
 
     private fun String.toInstantOrNull(): Instant? = runCatching { Instant.parse(trim()) }.getOrNull()

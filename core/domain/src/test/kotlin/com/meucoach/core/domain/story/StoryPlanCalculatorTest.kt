@@ -161,6 +161,38 @@ class StoryPlanCalculatorTest {
     }
 
     @Test
+    fun `ignores zero-zero dropouts in route bounds splits and distance`() {
+        val samples = listOf(
+            sample(offsetSec = 0, latitude = -5.790, longitude = -35.210, hr = 145),
+            sample(offsetSec = 180, latitude = 0.0, longitude = 0.0, hr = null),
+            sample(offsetSec = 360, latitude = -5.781, longitude = -35.210, hr = 150),
+            sample(offsetSec = 720, latitude = -5.772, longitude = -35.210, hr = 155),
+        )
+        val activity = activity(
+            samples = samples,
+            durationSec = 720,
+            distanceM = 2_000.0,
+            calories = 140,
+        )
+
+        val plan = StoryPlanCalculator.calculate(activity, targetDurationSec = 30)!!
+
+        assertThat(plan.boundingBox).isEqualTo(
+            BoundingBox(
+                minLat = -5.790,
+                maxLat = -5.772,
+                minLon = -35.210,
+                maxLon = -35.210,
+            ),
+        )
+        assertThat(plan.route.points).hasSize(3)
+        assertThat(plan.geoPoints).hasSize(3)
+        assertThat(plan.distanceKm).isCloseTo(2.0, within(0.01))
+        assertThat(plan.splits).hasSize(2)
+        assertThat(plan.splits.map { it.pace }).containsOnly(Pace.fromSecondsPerKm(360))
+    }
+
+    @Test
     fun `keeps missing heart rate null instead of zero`() {
         val activity = activity(
             samples = listOf(
@@ -304,6 +336,28 @@ class StoryPlanCalculatorTest {
         )
 
         assertThat(StoryPlanCalculator.calculateWithoutRoute(activity)).isNull()
+        assertThat(StoryPlanCalculator.calculateWithoutRoute(activity.copy(distanceM = null))).isNull()
+    }
+
+    @Test
+    fun `route story works with missing total distance and keeps route distance`() {
+        val activity = activity(
+            samples = listOf(
+                sample(offsetSec = 0, latitude = -5.790, longitude = -35.210, hr = 145),
+                sample(offsetSec = 360, latitude = -5.781, longitude = -35.210, hr = 150),
+                sample(offsetSec = 720, latitude = -5.772, longitude = -35.210, hr = 155),
+            ),
+            durationSec = 720,
+            distanceM = 2_000.0,
+            calories = 140,
+        ).copy(distanceM = null)
+
+        val plan = StoryPlanCalculator.calculate(activity)
+
+        assertThat(plan).isNotNull
+        assertThat(plan!!.distanceKm).isCloseTo(2.0, within(0.05))
+        assertThat(StoryDuration.AUTO.targetSeconds(null)).isEqualTo(15)
+        assertThat(StoryRecipe().targetDurationSec(null)).isEqualTo(15)
     }
 
     private fun easySession() = PlannedSession(

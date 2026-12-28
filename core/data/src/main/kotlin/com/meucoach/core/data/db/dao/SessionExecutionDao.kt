@@ -36,6 +36,9 @@ interface SessionExecutionDao {
     @Query("DELETE FROM session_executions WHERE activityId = :activityId")
     suspend fun deleteForActivity(activityId: String): Int
 
+    @Query("DELETE FROM session_executions WHERE id = :id")
+    suspend fun deleteById(id: String): Int
+
     @Query(
         "DELETE FROM session_executions WHERE plannedSessionId IN " +
             "(SELECT id FROM planned_sessions WHERE weekStart = :weekStart)",

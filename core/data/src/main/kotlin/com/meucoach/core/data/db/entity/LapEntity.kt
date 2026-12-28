@@ -1,5 +1,6 @@
 package com.meucoach.core.data.db.entity
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 
@@ -27,4 +28,6 @@ data class LapEntity(
     val averageCadenceSpm: Int?,
     val averagePowerW: Int?,
     val elevationGainM: Double?,
+    /** False when the lap had no distance (ADR 0101); [distanceM] is then placeholder zero. */
+    @ColumnInfo(defaultValue = "1") val hasDistance: Boolean = true,
 )

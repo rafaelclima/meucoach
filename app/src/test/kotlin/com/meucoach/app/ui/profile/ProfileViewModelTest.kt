@@ -16,8 +16,10 @@ import com.meucoach.core.data.health.HealthDailySource
 import com.meucoach.core.data.health.HealthSyncStore
 import com.meucoach.core.data.repository.ActivityRepository
 import com.meucoach.core.data.repository.DailyMetricsRepository
+import com.meucoach.core.data.repository.NewRaceEvent
 import com.meucoach.core.data.repository.ProfileRepository
 import com.meucoach.core.data.repository.RaceEventRepository
+import com.meucoach.core.data.repository.SaveActivityResult
 import com.meucoach.core.data.repository.TrainingPlanRepository
 import com.meucoach.core.model.ActivityModality
 import com.meucoach.core.model.ActivitySample
@@ -28,6 +30,7 @@ import com.meucoach.core.model.DailyMetricsSource
 import com.meucoach.core.model.ImportedActivity
 import com.meucoach.core.model.ModalitySource
 import com.meucoach.core.model.Pace
+import com.meucoach.core.model.RaceDistance
 import com.meucoach.core.model.Sex
 import com.meucoach.core.model.Sport
 import kotlinx.coroutines.Dispatchers
@@ -239,6 +242,48 @@ class ProfileViewModelTest {
 
             assertThat(state.showCalibrationHint).isFalse()
             assertThat(firstRunTips.isPending(FirstRunTipIds.CALIBRATION_HINT)).isFalse()
+        }
+    }
+
+    @Test
+    fun `race activity options skip runs without distance`() {
+        runBlocking {
+            profileRepository.saveProfile(profile())
+            raceEvents.create(
+                NewRaceEvent(
+                    distance = RaceDistance(5_000.0),
+                    targetDate = today,
+                ),
+            )
+            val start = today.atTime(10, 0).atZone(zone).toInstant()
+            val noDistance = activities.saveImportedActivity(
+                ImportedActivity(
+                    source = ActivitySource.FIT,
+                    sport = Sport.RUNNING,
+                    startTime = start,
+                    durationSec = 1_800,
+                    distanceM = null,
+                ),
+                sourceFileSha256 = "sha-no-distance",
+            ) as SaveActivityResult.Saved
+            val withDistance = activities.saveImportedActivity(
+                ImportedActivity(
+                    source = ActivitySource.FIT,
+                    sport = Sport.RUNNING,
+                    startTime = start.plusSeconds(60),
+                    durationSec = 1_800,
+                    distanceM = 5_000.0,
+                    averagePace = Pace.fromSecondsPerKm(360),
+                ),
+                sourceFileSha256 = "sha-with-distance",
+            ) as SaveActivityResult.Saved
+
+            val state = awaitState(viewModel()) { it.raceActivities.size == 1 }
+
+            assertThat(state.raceActivities).hasSize(1)
+            assertThat(state.raceActivities.single().title).isEqualTo("Corrida · 5,0 km")
+            assertThat(state.raceActivities.single().id).isEqualTo(withDistance.id)
+            assertThat(state.raceActivities.single().id).isNotEqualTo(noDistance.id)
         }
     }
 

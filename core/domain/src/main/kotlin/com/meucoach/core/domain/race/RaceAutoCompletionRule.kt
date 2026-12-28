@@ -47,6 +47,7 @@ enum class RaceAutoCompletionRejection {
     ACTIVITY_ALREADY_LINKED_TO_SESSION,
     ACTIVITY_ALREADY_LINKED_TO_RACE,
     PREVIOUSLY_DECLINED,
+    DISTANCE_MISSING,
     DISTANCE_TOO_SHORT,
     DISTANCE_TOO_LONG,
     MULTIPLE_CANDIDATES,
@@ -92,6 +93,9 @@ object RaceAutoCompletionRule {
             return RaceAutoCompletionDecision.Rejected(RaceAutoCompletionRejection.PREVIOUSLY_DECLINED)
         }
 
+        if (!activity.hasDistance) {
+            return RaceAutoCompletionDecision.Rejected(RaceAutoCompletionRejection.DISTANCE_MISSING)
+        }
         val ratio = activity.distance.meters / event.distance.meters
         if (ratio < MIN_DISTANCE_RATIO) {
             return RaceAutoCompletionDecision.Rejected(RaceAutoCompletionRejection.DISTANCE_TOO_SHORT)
@@ -102,6 +106,7 @@ object RaceAutoCompletionRule {
 
         val eligible = input.activitiesOnDate.count { candidate ->
             candidate.isRunning &&
+                candidate.hasDistance &&
                 candidate.isOn(event.targetDate, input.zoneId) &&
                 candidate.id !in input.sessionLinkedActivityIds &&
                 candidate.id !in input.raceLinkedActivityIds &&

@@ -170,6 +170,51 @@ class GetSessionComparisonTest {
     }
 
     @Test
+    fun `falls back to the activity user RPE when the execution has no RPE`() {
+        runBlocking {
+            saveActivity()
+            activities.updateUserFeedback("activity-1", rpe = 8, note = "forte")
+            savePlan(status = SessionStatus.PLANNED, activityId = null, title = "Fácil 40 min", duration = 40)
+            executions.recordActivityExecution(
+                plannedSessionId = "2026-10-19-2026-10-24",
+                activityId = "activity-1",
+                startedAt = Instant.parse("2026-10-24T08:17:10Z"),
+                durationSec = 1_800,
+                distanceM = 5_000.0,
+                rpe = null,
+            )
+
+            val result = comparison.forActivity(activity())!!
+
+            assertThat(result.kind).isEqualTo(SessionComparisonKind.LINKED)
+            assertThat(executions.getForActivity("activity-1")?.rpe).isNull()
+            assertThat(result.actualRpe).isEqualTo(8)
+        }
+    }
+
+    @Test
+    fun `prefers the execution RPE over the activity user RPE`() {
+        runBlocking {
+            saveActivity()
+            activities.updateUserFeedback("activity-1", rpe = 8, note = null)
+            savePlan(status = SessionStatus.PLANNED, activityId = null, title = "Fácil 40 min", duration = 40)
+            executions.recordActivityExecution(
+                plannedSessionId = "2026-10-19-2026-10-24",
+                activityId = "activity-1",
+                startedAt = Instant.parse("2026-10-24T08:17:10Z"),
+                durationSec = 1_800,
+                distanceM = 5_000.0,
+                rpe = 5,
+            )
+
+            val result = comparison.forActivity(activity())!!
+
+            assertThat(result.kind).isEqualTo(SessionComparisonKind.LINKED)
+            assertThat(result.actualRpe).isEqualTo(5)
+        }
+    }
+
+    @Test
     fun `does not fall back to the session when the day was prescribed as rest`() {
         runBlocking {
             saveActivity()

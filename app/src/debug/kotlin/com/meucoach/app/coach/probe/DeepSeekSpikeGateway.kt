@@ -497,7 +497,7 @@ class DeepSeekSpikeSyntheticGateway : CoachDataGateway {
             ?: return GatewayResult(null, GatewayMeta(count = 0, available = false))
         val index = activities.indexOf(activity)
         val previous = activities.getOrNull(index + 1)
-        val splits = (0 until activity.distanceM.toInt() / 1000).map { km ->
+        val splits = (0 until (activity.distanceM?.toInt()?.div(1_000) ?: 0)).map { km ->
             ActivitySplitDto(
                 index = km + 1,
                 distanceKm = 1.0,
@@ -529,7 +529,7 @@ class DeepSeekSpikeSyntheticGateway : CoachDataGateway {
             null,
             GatewayMeta(count = 0, available = false),
         )
-        val buckets = (0 until activity.distanceM.toInt() / 1000).map { km ->
+        val buckets = (0 until (activity.distanceM?.toInt()?.div(1_000) ?: 0)).map { km ->
             ActivitySeriesBucketDto(
                 index = km + 1,
                 distanceKm = 1.0,

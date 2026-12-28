@@ -11,10 +11,14 @@ import androidx.work.Data
 import androidx.work.WorkInfo
 import androidx.work.workDataOf
 import com.meucoach.app.application.GetSessionComparison
+import com.meucoach.app.application.LinkImportedActivityToSession
+import com.meucoach.app.story.ArtPhotoRecord
 import com.meucoach.app.story.ArtPngExport
 import com.meucoach.app.story.ArtPngExporter
 import com.meucoach.app.story.ArtRecipeStore
 import com.meucoach.app.story.MapBackgroundRenderer
+import com.meucoach.app.story.PhotoFilmExportCoordinator
+import com.meucoach.app.story.PhotoFilmExportFailureStore
 import com.meucoach.app.story.StoryExportCoordinator
 import com.meucoach.app.story.StoryExportFailureStore
 import com.meucoach.app.story.StoryExportWorker
@@ -30,13 +34,18 @@ import com.meucoach.core.data.db.MeuCoachDatabase
 import com.meucoach.core.data.repository.ActivityRepository
 import com.meucoach.core.data.repository.DailyPrescriptionRepository
 import com.meucoach.core.data.repository.ProfileRepository
+import com.meucoach.core.data.repository.RaceEventRepository
 import com.meucoach.core.data.repository.SessionExecutionRepository
 import com.meucoach.core.data.repository.TrainingPlanRepository
 import com.meucoach.core.domain.feedback.ComparisonVerdict
 import com.meucoach.core.domain.feedback.SessionComparisonKind
 import com.meucoach.core.domain.insights.ActivityInsightRules
+import com.meucoach.core.domain.prescription.PaceTarget
 import com.meucoach.core.domain.prescription.PlannedSession
+import com.meucoach.core.domain.prescription.PrescriptionTargets
+import com.meucoach.core.domain.prescription.QualityKind
 import com.meucoach.core.domain.prescription.SessionStatus
+import com.meucoach.core.domain.prescription.TargetKind
 import com.meucoach.core.domain.prescription.WeeklyPlan
 import com.meucoach.core.domain.prescription.WorkoutType
 import com.meucoach.core.domain.story.ArtColor
@@ -56,7 +65,9 @@ import com.meucoach.core.model.ActivityModality
 import com.meucoach.core.model.ActivitySample
 import com.meucoach.core.model.ActivitySource
 import com.meucoach.core.model.AthleteProfile
+import com.meucoach.core.model.CompletionEvidence
 import com.meucoach.core.model.DataConfidence
+import com.meucoach.core.model.ExecutionSource
 import com.meucoach.core.model.ImportedActivity
 import com.meucoach.core.model.ModalitySource
 import com.meucoach.core.model.Pace
@@ -68,10 +79,12 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeout
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.After
@@ -83,6 +96,7 @@ import org.robolectric.annotation.Config
 import java.time.Clock
 import java.time.DayOfWeek
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.temporal.TemporalAdjusters
@@ -163,6 +177,95 @@ class ActivityDetailViewModelTest {
     }
 
     @Test
+    fun `loads an activity without distance without inventing a placeholder`() {
+        runBlocking {
+            val imported = importedActivity().copy(
+                distanceM = null,
+                averagePace = null,
+                laps = listOf(
+                    ActivityLap(index = 0, durationSec = 1_000, distanceM = null, averageHeartRate = 150),
+                    ActivityLap(index = 1, durationSec = 800, distanceM = null, averageHeartRate = 155),
+                ),
+            )
+            repository.saveImportedActivity(imported, "sha")
+
+            val state = viewModel("activity-1").uiState.first { !it.isLoading }
+
+            assertThat(state.activity?.imported?.distanceM).isNull()
+            assertThat(state.activity?.imported?.laps?.map { it.distanceM }).containsOnlyNulls()
+            assertThat(state.storyStudio.plan).isNull()
+            assertThat(state.storyStudio.artPlan).isNull()
+        }
+    }
+
+    @Test
+    fun `precomputes bounded chart and route data for the detail state`() {
+        runBlocking {
+            val samples = (0..499).map { index ->
+                ActivitySample(
+                    offsetSec = index * 3,
+                    speedMps = 2.8,
+                    heartRate = 140 + index % 30,
+                    latitude = -5.79 + index * 0.00001,
+                    longitude = -35.21 + index * 0.00001 * (1 + index % 3),
+                )
+            }
+            val imported = importedActivity().copy(
+                durationSec = 1_800,
+                samples = samples,
+            )
+            repository.saveImportedActivity(imported, "sha")
+
+            val state = viewModel("activity-1").uiState.first { !it.isLoading }
+
+            assertThat(state.hasHeartRateSamples).isTrue()
+            val chart = requireNotNull(state.chartData)
+            assertThat(chart.points).isNotEmpty().hasSizeLessThanOrEqualTo(240)
+            assertThat(chart.points.first().paceSecPerKm).isEqualTo(357)
+            assertThat(chart.durationSec).isEqualTo(1_800)
+            val route = requireNotNull(state.routeData)
+            assertThat(route.points).isNotEmpty().hasSizeLessThanOrEqualTo(400)
+        }
+    }
+
+    @Test
+    fun `leaves chart and route data null when samples have no usable series or path`() {
+        runBlocking {
+            val samples = listOf(
+                ActivitySample(offsetSec = 0),
+                ActivitySample(offsetSec = 600),
+            )
+            repository.saveImportedActivity(importedActivity().copy(samples = samples), "sha")
+
+            val state = viewModel("activity-1").uiState.first { !it.isLoading }
+
+            assertThat(state.chartData).isNull()
+            assertThat(state.routeData).isNull()
+            assertThat(state.hasHeartRateSamples).isFalse()
+        }
+    }
+
+    @Test
+    fun `loads persisted import warnings and keeps them after saving modality`() {
+        runBlocking {
+            val warnings = listOf(
+                "O arquivo não trouxe a identificação do relógio.",
+                "O arquivo tinha mais de uma sessão; só a primeira foi importada.",
+            )
+            repository.saveImportedActivity(importedActivity(), "sha", warnings = warnings)
+            val viewModel = viewModel("activity-1")
+            val before = viewModel.uiState.first { !it.isLoading }
+
+            assertThat(before.importWarnings).containsExactlyElementsOf(warnings)
+
+            viewModel.updateModality(ActivityModality.TREADMILL)
+            val after = viewModel.uiState.first { it.modalitySave is ModalitySaveUiState.Saved }
+
+            assertThat(after.importWarnings).containsExactlyElementsOf(warnings)
+        }
+    }
+
+    @Test
     fun `arms the story tip on the first routed detail and shows it`() {
         runBlocking {
             repository.saveImportedActivity(gpsActivity(), "sha")
@@ -225,6 +328,118 @@ class ActivityDetailViewModelTest {
     }
 
     @Test
+    fun `exposes the next planned session of the same week`() = runBlocking<Unit> {
+        repository.saveImportedActivity(importedActivity(), "sha")
+        savePlanWithNext(currentActivityId = "activity-1")
+
+        val state = viewModel("activity-1", timeProvider = detailTimeProvider())
+            .uiState
+            .first { !it.isLoading }
+
+        assertThat(state.nextPlanStep).isEqualTo(
+            NextPlanStep(
+                date = LocalDate.parse("2026-10-25"),
+                title = "Descanso",
+                isRest = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `has no next plan step without a plan or a later session in the week`() = runBlocking<Unit> {
+        repository.saveImportedActivity(importedActivity(), "sha")
+        val noPlan = viewModel("activity-1", timeProvider = detailTimeProvider())
+            .uiState
+            .first { !it.isLoading }
+        assertThat(noPlan.nextPlanStep).isNull()
+
+        saveEasyPlan(activityId = null)
+        val noNext = viewModel("activity-1", timeProvider = detailTimeProvider())
+            .uiState
+            .first { !it.isLoading }
+        assertThat(noNext.nextPlanStep).isNull()
+    }
+
+    @Test
+    fun `keeps the next plan step after linking the run`() = runBlocking<Unit> {
+        repository.saveImportedActivity(importedActivity(), "sha")
+        savePlanWithNext(currentActivityId = null)
+        val viewModel = viewModel("activity-1", timeProvider = detailTimeProvider())
+        val before = viewModel.uiState.first { !it.isLoading }
+        assertThat(before.nextPlanStep?.isRest).isTrue()
+
+        viewModel.confirmSessionLink()
+        val linked = viewModel.uiState.first { it.sessionLinkReceipt != null }
+
+        assertThat(linked.nextPlanStep).isEqualTo(before.nextPlanStep)
+    }
+
+    @Test
+    fun `refresh picks up a next plan step saved after load`() = runBlocking<Unit> {
+        repository.saveImportedActivity(importedActivity(), "sha")
+        val viewModel = viewModel("activity-1", timeProvider = detailTimeProvider())
+        assertThat(viewModel.uiState.first { !it.isLoading }.nextPlanStep).isNull()
+        viewModel.onScreenResumed()
+
+        savePlanWithNext(currentActivityId = null)
+        viewModel.onScreenResumed()
+        val refreshed = viewModel.uiState.first { it.nextPlanStep != null }
+
+        assertThat(refreshed.nextPlanStep?.title).isEqualTo("Descanso")
+    }
+
+    @Test
+    fun `surfaces a friendly load error instead of an endless spinner`() = runBlocking<Unit> {
+        repository.saveImportedActivity(gpsActivity(), "sha")
+        database.close()
+
+        val viewModel = viewModel("activity-1")
+        val state = withTimeout(5_000) { viewModel.uiState.first { !it.isLoading } }
+
+        assertThat(state.loadError).isEqualTo(ActivityDetailViewModel.LOAD_ERROR_MESSAGE)
+        assertThat(state.activity).isNull()
+        assertThat(state.notFound).isFalse()
+    }
+
+    @Test
+    fun `retry load clears the error and loads the activity`() = runBlocking<Unit> {
+        repository.saveImportedActivity(gpsActivity(), "sha")
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = context.getSharedPreferences(ArtRecipeStore.PREFERENCES, Context.MODE_PRIVATE)
+        var failRead = true
+        val flakyPrefs = object : android.content.SharedPreferences by prefs {
+            override fun getString(key: String?, defValue: String?): String? {
+                if (failRead) {
+                    failRead = false
+                    throw IllegalStateException("Simulated preferences failure")
+                }
+                return prefs.getString(key, defValue)
+            }
+        }
+        val flakyContext = object : android.content.ContextWrapper(context) {
+            override fun getApplicationContext(): Context = this
+
+            override fun getSharedPreferences(name: String?, mode: Int): android.content.SharedPreferences =
+                if (name == ArtRecipeStore.PREFERENCES) {
+                    flakyPrefs
+                } else {
+                    super.getSharedPreferences(name, mode)
+                }
+        }
+        val viewModel = viewModel("activity-1", artStore = ArtRecipeStore(flakyContext))
+        val failed = withTimeout(5_000) { viewModel.uiState.first { !it.isLoading } }
+        assertThat(failed.loadError).isEqualTo(ActivityDetailViewModel.LOAD_ERROR_MESSAGE)
+
+        viewModel.retryLoad()
+
+        val state = withTimeout(5_000) {
+            viewModel.uiState.first { !it.isLoading && it.loadError == null && it.activity != null }
+        }
+        assertThat(state.activity?.id).isEqualTo("activity-1")
+        assertThat(state.loadError).isNull()
+    }
+
+    @Test
     fun `marks a missing activity as not found`() {
         runBlocking {
             val state = viewModel("missing").uiState.first { !it.isLoading }
@@ -272,7 +487,9 @@ class ActivityDetailViewModelTest {
     fun `offers calibration for a sustained thirty minute effort`() {
         runBlocking {
             repository.saveImportedActivity(sustainedEffortActivity(), "sha")
-            val state = viewModel("activity-1").uiState.first { !it.isLoading }
+            val state = viewModel("activity-1", timeProvider = detailTimeProvider())
+                .uiState
+                .first { !it.isLoading }
 
             assertThat(state.calibrationCandidate).isNotNull
             assertThat(state.calibrationCandidate?.durationSec).isEqualTo(30 * 60)
@@ -307,7 +524,8 @@ class ActivityDetailViewModelTest {
         runBlocking {
             repository.saveImportedActivity(importedActivity(), "sha")
             val coordinator = FakeStoryExportCoordinator()
-            val viewModel = viewModel("activity-1", coordinator = coordinator)
+            val filmCoordinator = FakePhotoFilmCoordinator()
+            val viewModel = viewModel("activity-1", coordinator = coordinator, filmCoordinator = filmCoordinator)
             viewModel.uiState.first { !it.isLoading }
 
             viewModel.deleteActivity()
@@ -317,6 +535,294 @@ class ActivityDetailViewModelTest {
             assertThat(state.deleteError).isNull()
             assertThat(repository.openActivity("activity-1")).isNull()
             assertThat(coordinator.cancelledActivityId).isEqualTo("activity-1")
+            assertThat(filmCoordinator.cancelled).contains("activity-1")
+        }
+    }
+
+    @Test
+    fun `does not arm the story tip without a route plan`() {
+        runBlocking {
+            val route = gpsActivity()
+            repository.saveImportedActivity(route.copy(samples = listOf(route.samples.first())), "sha")
+            val tips = com.meucoach.app.firstrun.FirstRunTipStore(
+                ApplicationProvider.getApplicationContext(),
+                prefsName = "detail-tips-${System.nanoTime()}",
+            )
+            val viewModel = viewModel("activity-1", firstRunTips = tips)
+
+            val state = viewModel.uiState.first { !it.isLoading }
+
+            assertThat(state.storyStudio.plan).isNull()
+            assertThat(state.storyStudio.artPlan).isNotNull()
+            assertThat(state.showStoryTip).isFalse()
+            assertThat(tips.isPending(com.meucoach.app.firstrun.FirstRunTipIds.RUN_DETAIL_STORY)).isFalse()
+            assertThat(tips.isDue(com.meucoach.app.firstrun.FirstRunTipIds.RUN_DETAIL_STORY)).isFalse()
+        }
+    }
+
+    @Test
+    fun `saves treadmill modality and recalculates derived state`() {
+        runBlocking {
+            profiles.saveProfile(
+                AthleteProfile(
+                    id = "athlete-1",
+                    birthDate = java.time.LocalDate.of(1988, 1, 1),
+                    sex = Sex.MALE,
+                    lactateThresholdHeartRate = 180,
+                    timezone = "America/Sao_Paulo",
+                ),
+            )
+            repository.saveImportedActivity(modalityActivity(), "sha")
+            saveRpeQualityPlan("activity-1")
+            val viewModel = viewModel("activity-1", timeProvider = detailTimeProvider())
+            val before = viewModel.uiState.first { !it.isLoading }
+
+            assertThat(before.activity?.imported?.modality).isEqualTo(ActivityModality.UNKNOWN)
+            assertThat(before.comparison?.paceVerdict).isNotNull()
+            assertThat(before.insights.single().message).contains("fadiga ou largada forte")
+            assertThat(before.calibrationCandidate).isNull()
+            assertThat(before.storyStudio.plan).isNotNull()
+            assertThat(before.storyStudio.plan?.verdict).isNotNull()
+            assertThat(before.hrZones).isNotNull()
+            assertThat(before.chartData).isNotNull()
+            assertThat(before.routeData).isNotNull()
+
+            viewModel.updateModality(ActivityModality.TREADMILL, inclinePercent = 2.0)
+            val after = viewModel.uiState.first { it.modalitySave is ModalitySaveUiState.Saved }
+
+            assertThat(after.activity?.imported?.modality).isEqualTo(ActivityModality.TREADMILL)
+            assertThat(after.activity?.imported?.inclinePercent).isEqualTo(2.0)
+            assertThat(after.comparison?.paceVerdict).isNull()
+            assertThat(after.insights.single().message).contains("troca de velocidade do cinto")
+            assertThat(after.calibrationCandidate).isNull()
+            assertThat(after.storyStudio.plan).isNotNull()
+            assertThat(after.storyStudio.artPlan).isNotNull()
+            assertThat(after.storyStudio.plan?.verdict).isNotNull()
+            assertThat(after.hrZones).isNotNull()
+            assertThat(after.chartData).isNotNull()
+            assertThat(after.routeData).isNotNull()
+
+            viewModel.resetModalitySave()
+            assertThat(viewModel.uiState.value.modalitySave).isEqualTo(ModalitySaveUiState.Idle)
+        }
+    }
+
+    @Test
+    fun `recomputes calibration with the linked structured session when corrected to outdoor`() {
+        runBlocking {
+            repository.saveImportedActivity(modalityActivity(), "sha")
+            saveRpeQualityPlan("activity-1")
+            val viewModel = viewModel("activity-1", timeProvider = detailTimeProvider())
+            val before = viewModel.uiState.first { !it.isLoading }
+            assertThat(before.calibrationCandidate).isNull()
+
+            viewModel.updateModality(ActivityModality.OUTDOOR)
+            val after = viewModel.uiState.first { it.modalitySave is ModalitySaveUiState.Saved }
+
+            assertThat(after.activity?.imported?.modality).isEqualTo(ActivityModality.OUTDOOR)
+            assertThat(after.calibrationCandidate).isNotNull()
+            assertThat(after.calibrationCandidate?.linkedSession?.isStructured).isTrue()
+            assertThat(after.comparison?.paceVerdict).isNotNull()
+            assertThat(after.insights.single().message).contains("calor")
+            assertThat(after.storyStudio.plan).isNotNull()
+            assertThat(after.storyStudio.plan?.verdict).isNotNull()
+        }
+    }
+
+    @Test
+    fun `loads the linked structured session for the initial calibration candidate`() {
+        runBlocking {
+            val activity = modalityActivity().copy(
+                modality = ActivityModality.OUTDOOR,
+                modalitySource = ModalitySource.PARSER,
+            )
+            repository.saveImportedActivity(activity, "sha")
+            saveRpeQualityPlan("activity-1")
+
+            val state = viewModel("activity-1", timeProvider = detailTimeProvider())
+                .uiState
+                .first { !it.isLoading }
+
+            assertThat(state.calibrationCandidate?.linkedSession?.type).isEqualTo(WorkoutType.QUALITY)
+            assertThat(state.calibrationCandidate?.linkedSession?.isStructured).isTrue()
+        }
+    }
+
+    @Test
+    fun `reports a modality save failure without confirming`() {
+        runBlocking {
+            repository.saveImportedActivity(importedActivity(), "sha")
+            val viewModel = viewModel("activity-1")
+            viewModel.uiState.first { !it.isLoading }
+            repository.deleteActivity("activity-1")
+
+            viewModel.updateModality(ActivityModality.TREADMILL)
+
+            val state = viewModel.uiState.first { it.modalitySave !is ModalitySaveUiState.Saving }
+            assertThat(state.modalitySave)
+                .isEqualTo(ModalitySaveUiState.Error("Não foi possível salvar. Tente de novo."))
+            assertThat(state.activity?.imported?.modality).isNotEqualTo(ActivityModality.TREADMILL)
+        }
+    }
+
+    @Test
+    fun `reports an out-of-range incline as a modality save error`() {
+        runBlocking {
+            repository.saveImportedActivity(importedActivity(), "sha")
+            val viewModel = viewModel("activity-1")
+            viewModel.uiState.first { !it.isLoading }
+
+            viewModel.updateModality(ActivityModality.TREADMILL, inclinePercent = 45.0)
+
+            val state = viewModel.uiState.value
+            assertThat(state.modalitySave)
+                .isEqualTo(ModalitySaveUiState.Error("Não foi possível salvar. Tente de novo."))
+            assertThat(state.activity?.imported?.modality).isEqualTo(ActivityModality.UNKNOWN)
+        }
+    }
+
+    @Test
+    fun `ignores the first resume and refreshes profile and activity on the next one`() {
+        runBlocking {
+            profiles.saveProfile(
+                AthleteProfile(
+                    id = "athlete-1",
+                    birthDate = java.time.LocalDate.of(1988, 1, 1),
+                    sex = Sex.MALE,
+                    lactateThresholdHeartRate = 180,
+                    timezone = "America/Sao_Paulo",
+                ),
+            )
+            val warnings = listOf("O arquivo tinha mais de uma sessão; só a primeira foi importada.")
+            repository.saveImportedActivity(modalityActivity(), "sha", warnings = warnings)
+            saveRpeQualityPlan("activity-1")
+            val viewModel = viewModel("activity-1", timeProvider = detailTimeProvider())
+            val before = viewModel.uiState.first { !it.isLoading }
+            assertThat(before.lthr).isEqualTo(180)
+            assertThat(before.hrZones).isNotNull()
+            assertThat(before.comparison?.paceVerdict).isNotNull()
+            assertThat(before.insights.single().message).contains("fadiga ou largada forte")
+            assertThat(before.calibrationCandidate).isNull()
+            assertThat(before.importWarnings).containsExactlyElementsOf(warnings)
+
+            profiles.saveProfile(
+                AthleteProfile(
+                    id = "athlete-1",
+                    birthDate = java.time.LocalDate.of(1988, 1, 1),
+                    sex = Sex.MALE,
+                    lactateThresholdHeartRate = 200,
+                    timezone = "America/Sao_Paulo",
+                ),
+            )
+            repository.updateModality("activity-1", ActivityModality.OUTDOOR)
+
+            // The first resume belongs to the initial composition and is ignored.
+            viewModel.onScreenResumed()
+            assertThat(viewModel.uiState.value.lthr).isEqualTo(180)
+            assertThat(viewModel.uiState.value.activity?.imported?.modality).isEqualTo(ActivityModality.UNKNOWN)
+
+            viewModel.onScreenResumed()
+            val after = viewModel.uiState.first {
+                it.lthr == 200 && it.activity?.imported?.modality == ActivityModality.OUTDOOR
+            }
+
+            assertThat(after.hrZones).isNotNull()
+            assertThat(after.calibrationCandidate).isNotNull()
+            assertThat(after.calibrationCandidate?.linkedSession?.isStructured).isTrue()
+            assertThat(after.comparison?.paceVerdict).isNotNull()
+            assertThat(after.insights.single().message).contains("calor")
+            assertThat(after.importWarnings).containsExactlyElementsOf(warnings)
+        }
+    }
+
+    @Test
+    fun `preserves studio and modality save state when refreshing on resume`() {
+        runBlocking {
+            profiles.saveProfile(
+                AthleteProfile(
+                    id = "athlete-1",
+                    birthDate = java.time.LocalDate.of(1988, 1, 1),
+                    sex = Sex.MALE,
+                    lactateThresholdHeartRate = 180,
+                    timezone = "America/Sao_Paulo",
+                ),
+            )
+            repository.saveImportedActivity(gpsActivity(), "sha")
+            val viewModel = viewModel("activity-1")
+            viewModel.uiState.first { !it.isLoading }
+            viewModel.onScreenResumed()
+
+            viewModel.openStoryStudio()
+            viewModel.toggleStoryExtra(StoryExtra.AVG_HR)
+            viewModel.selectArtFont(ArtFont.ANTON)
+            viewModel.shareArt()
+            viewModel.updateModality(ActivityModality.TREADMILL, inclinePercent = 2.0)
+            viewModel.uiState.first { it.modalitySave is ModalitySaveUiState.Saved }
+            viewModel.applyWorkInfo(
+                workInfo(
+                    state = WorkInfo.State.SUCCEEDED,
+                    outputData = workDataOf(
+                        StoryExportWorker.KEY_VIDEO_URI to "content://media/external/video/media/42",
+                        StoryExportWorker.KEY_SAVED_TO_GALLERY to true,
+                    ),
+                ),
+            )
+
+            profiles.saveProfile(
+                AthleteProfile(
+                    id = "athlete-1",
+                    birthDate = java.time.LocalDate.of(1988, 1, 1),
+                    sex = Sex.MALE,
+                    lactateThresholdHeartRate = 200,
+                    timezone = "America/Sao_Paulo",
+                ),
+            )
+            viewModel.onScreenResumed()
+            val after = viewModel.uiState.first { it.lthr == 200 }
+
+            assertThat(after.storyStudio.isOpen).isTrue()
+            assertThat(after.storyStudio.recipe.extras).containsExactly(StoryExtra.AVG_HR)
+            assertThat(after.storyStudio.artRecipe.font).isEqualTo(ArtFont.ANTON)
+            assertThat(after.storyStudio.artExport).isInstanceOf(ArtExportUiState.Done::class.java)
+            val storyExport = after.storyExport as StoryExportUiState.Done
+            assertThat(storyExport.uri.toString()).isEqualTo("content://media/external/video/media/42")
+            assertThat(after.modalitySave).isEqualTo(ModalitySaveUiState.Saved)
+            assertThat(after.activity?.imported?.modality).isEqualTo(ActivityModality.TREADMILL)
+            assertThat(after.activity?.imported?.inclinePercent).isEqualTo(2.0)
+            assertThat(after.hrZones).isNotNull()
+        }
+    }
+
+    @Test
+    fun `uses sample insights when the imported file has no laps`() {
+        runBlocking {
+            val samples = (0..30).map { index ->
+                ActivitySample(
+                    offsetSec = index * 60,
+                    speedMps = 3.0,
+                    heartRate = if (index <= 15) 140 else 160,
+                )
+            }
+            val imported = ImportedActivity(
+                source = ActivitySource.GPX,
+                sport = Sport.RUNNING,
+                startTime = Instant.parse("2026-10-24T08:17:10Z"),
+                durationSec = 1_800,
+                distanceM = 5_400.0,
+                laps = emptyList(),
+                samples = samples,
+            )
+            repository.saveImportedActivity(imported, "sha")
+
+            val state = viewModel("activity-1").uiState.first { !it.isLoading }
+
+            assertThat(state.activity?.imported?.laps).isEmpty()
+            assertThat(state.insights.map { it.ruleId }).containsExactly(
+                ActivityInsightRules.PACING,
+                ActivityInsightRules.HEART_RATE_DRIFT,
+            )
+            assertThat(state.insights.map { it.confidence }).containsOnly(DataConfidence.LOW)
+            assertThat(state.insights.first().message).contains("Ritmo constante")
         }
     }
 
@@ -325,27 +831,20 @@ class ActivityDetailViewModelTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         assertThatThrownBy {
             ActivityDetailViewModel(
-                SavedStateHandle(),
-                repository,
-                profiles,
-                StorySessionResolver(plans),
-                FakeMapBackgroundRenderer(),
-                FakeStoryExportCoordinator(),
-                StoryExportFailureStore(context),
-                StoryIntroStore(context),
-                StoryRecipeStore(context),
-                ArtRecipeStore(context),
-                com.meucoach.app.story.ArtPhotoStore(context),
-                com.meucoach.app.story.ArtPhotoImporter(context, com.meucoach.app.story.ArtPhotoStore(context)),
-                com.meucoach.app.story.ArtPhotoLoader(com.meucoach.app.story.ArtPhotoStore(context)),
-                context,
-                FakeArtPngExporter(),
-                FakePhotoStoryExporter(),
-                com.meucoach.app.profile.ProfilePhotoStore(
-                    context,
+                savedStateHandle = SavedStateHandle(),
+                repository = repository,
+                profileRepository = profiles,
+                timeProvider = FakeTimeProvider(),
+                comparisons = GetSessionComparison(repository, executions, prescriptions, plans),
+                plans = plans,
+                sessionLinks = LinkImportedActivityToSession(
+                    plans,
+                    repository,
+                    executions,
+                    prescriptions,
+                    RaceEventRepository(database),
                 ),
-                FakeTimeProvider(),
-                GetSessionComparison(repository, executions, prescriptions, plans),
+                studio = studioController(context),
             )
         }
             .isInstanceOf(IllegalStateException::class.java)
@@ -361,11 +860,13 @@ class ActivityDetailViewModelTest {
         intro: StoryIntroStore = StoryIntroStore(ApplicationProvider.getApplicationContext()),
         artPngExporter: ArtPngExporter = FakeArtPngExporter(),
         filmExporter: com.meucoach.app.story.PhotoStoryExporter = FakePhotoStoryExporter(),
+        filmCoordinator: PhotoFilmExportCoordinator = FakePhotoFilmCoordinator(),
         artStore: ArtRecipeStore = ArtRecipeStore(ApplicationProvider.getApplicationContext()),
         photoStore: com.meucoach.app.story.ArtPhotoStore? = null,
         photoImporter: com.meucoach.app.story.ArtPhotoImporter? = null,
         photoLoader: com.meucoach.app.story.ArtPhotoLoader? = null,
         firstRunTips: com.meucoach.app.firstrun.FirstRunTipStore? = null,
+        timeProvider: com.meucoach.app.time.TimeProvider = FakeTimeProvider(),
     ): ActivityDetailViewModel {
         val context = ApplicationProvider.getApplicationContext<Context>()
         // One store per test so photo state never leaks between cases; the files
@@ -378,26 +879,74 @@ class ActivityDetailViewModelTest {
             ),
             repository = repository,
             profileRepository = profiles,
-            sessions = StorySessionResolver(plans),
-            mapRenderer = mapRenderer,
-            storyCoordinator = coordinator,
-            storyFailures = failures,
-            storyIntro = intro,
-            storyRecipe = StoryRecipeStore(context),
-            artRecipeStore = artStore,
-            artPhotoStore = resolvedPhotoStore,
-            artPhotoImporter = photoImporter
-                ?: com.meucoach.app.story.ArtPhotoImporter(context, resolvedPhotoStore),
-            artPhotoLoader = photoLoader ?: com.meucoach.app.story.ArtPhotoLoader(resolvedPhotoStore),
-            appContext = context,
-            artPngExporter = artPngExporter,
-            photoStoryExporter = filmExporter,
-            profilePhotos = com.meucoach.app.profile.ProfilePhotoStore(
-                context,
-            ),
-            timeProvider = FakeTimeProvider(),
+            timeProvider = timeProvider,
             comparisons = GetSessionComparison(repository, executions, prescriptions, plans),
+            plans = plans,
+            sessionLinks = LinkImportedActivityToSession(
+                plans,
+                repository,
+                executions,
+                prescriptions,
+                RaceEventRepository(database),
+            ),
+            studio = studioController(
+                context = context,
+                mapRenderer = mapRenderer,
+                coordinator = coordinator,
+                failures = failures,
+                intro = intro,
+                artStore = artStore,
+                photoStore = resolvedPhotoStore,
+                photoImporter = photoImporter,
+                photoLoader = photoLoader,
+                artPngExporter = artPngExporter,
+                filmExporter = filmExporter,
+                filmCoordinator = filmCoordinator,
+            ),
             firstRunTips = firstRunTips,
+        )
+    }
+
+    private fun studioController(
+        context: Context,
+        mapRenderer: MapBackgroundRenderer = FakeMapBackgroundRenderer(),
+        coordinator: StoryExportCoordinator = FakeStoryExportCoordinator(),
+        failures: StoryExportFailureStore = StoryExportFailureStore(context),
+        intro: StoryIntroStore = StoryIntroStore(context),
+        artStore: ArtRecipeStore = ArtRecipeStore(context),
+        photoStore: com.meucoach.app.story.ArtPhotoStore? = null,
+        photoImporter: com.meucoach.app.story.ArtPhotoImporter? = null,
+        photoLoader: com.meucoach.app.story.ArtPhotoLoader? = null,
+        artPngExporter: ArtPngExporter = FakeArtPngExporter(),
+        filmExporter: com.meucoach.app.story.PhotoStoryExporter = FakePhotoStoryExporter(),
+        filmCoordinator: PhotoFilmExportCoordinator = FakePhotoFilmCoordinator(),
+    ): StoryStudioController {
+        val resolvedPhotoStore = photoStore ?: com.meucoach.app.story.ArtPhotoStore(context)
+        return StoryStudioController(
+            exportDeps = StoryStudioExportDeps(
+                sessions = StorySessionResolver(plans),
+                mapRenderer = mapRenderer,
+                storyCoordinator = coordinator,
+                storyFailures = failures,
+                storyRecipe = StoryRecipeStore(context),
+                storyIntro = intro,
+            ),
+            artDeps = StoryStudioArtDeps(
+                artRecipeStore = artStore,
+                artPhotoStore = resolvedPhotoStore,
+                artPhotoImporter = photoImporter
+                    ?: com.meucoach.app.story.ArtPhotoImporter(context, resolvedPhotoStore),
+                artPhotoLoader = photoLoader ?: com.meucoach.app.story.ArtPhotoLoader(resolvedPhotoStore),
+                artPngExporter = artPngExporter,
+                photoStoryExporter = filmExporter,
+            ),
+            photoFilmDeps = PhotoFilmExportDeps(
+                coordinator = filmCoordinator,
+                failures = PhotoFilmExportFailureStore(context),
+                artRecipeStore = artStore,
+            ),
+            appContext = context,
+            profilePhotos = com.meucoach.app.profile.ProfilePhotoStore(context),
         )
     }
 
@@ -466,7 +1015,7 @@ class ActivityDetailViewModelTest {
     }
 
     @Test
-    fun `exposes the private coach reading on the detail screen`() {
+    fun `keeps the story verdict in the plan while the detail reading uses insights`() {
         runBlocking {
             profiles.saveProfile(
                 AthleteProfile(
@@ -478,12 +1027,18 @@ class ActivityDetailViewModelTest {
                     name = "Rafael",
                 ),
             )
-            repository.saveImportedActivity(gpsActivity(), "sha")
+            repository.saveImportedActivity(
+                gpsActivity().let { activity ->
+                    activity.copy(samples = activity.samples.map { it.copy(speedMps = 3.0) })
+                },
+                "sha",
+            )
             saveEasyPlan()
             val state = viewModel("activity-1").uiState.first { !it.isLoading }
 
-            assertThat(state.coachVerdict).isNotNull
-            assertThat(state.coachVerdict?.headline).isNotBlank()
+            assertThat(state.storyStudio.plan?.verdict).isNotNull
+            assertThat(state.storyStudio.plan?.verdict?.headline).isNotBlank()
+            assertThat(state.insights.map { it.ruleId }).contains(ActivityInsightRules.PACING)
         }
     }
 
@@ -1219,6 +1774,118 @@ class ActivityDetailViewModelTest {
     }
 
     @Test
+    fun `switching a long run to chase uses the sixty second floor`() = runBlocking<Unit> {
+        repository.saveImportedActivity(gpsActivity().copy(distanceM = 10_000.0), "sha")
+        val viewModel = viewModel("activity-1")
+        viewModel.uiState.first { !it.isLoading && it.storyStudio.plan != null }
+        viewModel.selectStoryDuration(StoryDuration.SEC_15)
+        withTimeout(5_000) { viewModel.uiState.first { it.storyStudio.plan?.durationSec == 15f } }
+
+        viewModel.selectStoryCamera(StoryCameraMode.CHASE)
+
+        val state = withTimeout(5_000) {
+            viewModel.uiState.first {
+                it.storyStudio.recipe.camera == StoryCameraMode.CHASE &&
+                    it.storyStudio.plan?.durationSec == 60f
+            }
+        }
+        assertThat(state.storyStudio.recipe.duration).isEqualTo(StoryDuration.SEC_60)
+        assertThat(state.storyStudio.recipe.targetDurationSec(10.0)).isEqualTo(60)
+    }
+
+    @Test
+    fun `opening a saved chase recipe applies the long run floor`() = runBlocking<Unit> {
+        StoryRecipeStore(ApplicationProvider.getApplicationContext()).save(
+            StoryRecipe(camera = StoryCameraMode.CHASE, duration = StoryDuration.SEC_15),
+        )
+        repository.saveImportedActivity(gpsActivity().copy(distanceM = 11_000.0), "sha")
+
+        val state = withTimeout(5_000) {
+            viewModel("activity-1").uiState.first { !it.isLoading }
+        }
+
+        assertThat(state.storyStudio.recipe.camera).isEqualTo(StoryCameraMode.CHASE)
+        assertThat(state.storyStudio.recipe.duration).isEqualTo(StoryDuration.SEC_60)
+        assertThat(state.storyStudio.recipe.targetDurationSec(11.0)).isEqualTo(60)
+    }
+
+    @Test
+    fun `chase rejects frantic durations and forty five on long runs`() = runBlocking<Unit> {
+        repository.saveImportedActivity(gpsActivity().copy(distanceM = 12_000.0), "sha")
+        val viewModel = viewModel("activity-1")
+        viewModel.uiState.first { !it.isLoading && it.storyStudio.plan != null }
+        viewModel.selectStoryDuration(StoryDuration.SEC_15)
+        assertThat(viewModel.uiState.value.storyStudio.recipe.duration).isEqualTo(StoryDuration.SEC_15)
+
+        viewModel.selectStoryCamera(StoryCameraMode.CHASE)
+        assertThat(viewModel.uiState.value.storyStudio.recipe.duration).isEqualTo(StoryDuration.SEC_60)
+
+        viewModel.selectStoryDuration(StoryDuration.SEC_15)
+        viewModel.selectStoryDuration(StoryDuration.SEC_30)
+        viewModel.selectStoryDuration(StoryDuration.SEC_45)
+        assertThat(viewModel.uiState.value.storyStudio.recipe.duration).isEqualTo(StoryDuration.SEC_60)
+
+        viewModel.selectStoryDuration(StoryDuration.AUTO)
+        assertThat(viewModel.uiState.value.storyStudio.recipe.duration).isEqualTo(StoryDuration.AUTO)
+        assertThat(viewModel.uiState.value.storyStudio.recipe.targetDurationSec(12.0)).isEqualTo(60)
+    }
+
+    @Test
+    fun `camera switches with the same effective duration reuse the current plan`() = runBlocking<Unit> {
+        repository.saveImportedActivity(gpsActivity(), "sha")
+        val viewModel = viewModel("activity-1")
+        viewModel.uiState.first { !it.isLoading && it.storyStudio.plan != null }
+        viewModel.selectStoryDuration(StoryDuration.SEC_45)
+        val fortyFive = withTimeout(5_000) {
+            viewModel.uiState.first { it.storyStudio.plan?.durationSec == 45f }
+        }
+
+        viewModel.selectStoryCamera(StoryCameraMode.CHASE)
+
+        val planAfterChase = viewModel.uiState.value.storyStudio.plan
+        assertThat(planAfterChase).isSameAs(fortyFive.storyStudio.plan)
+        assertThat(viewModel.uiState.value.storyStudio.recipe.duration).isEqualTo(StoryDuration.SEC_45)
+
+        viewModel.selectStoryCamera(StoryCameraMode.AERIAL)
+
+        assertThat(viewModel.uiState.value.storyStudio.plan).isSameAs(fortyFive.storyStudio.plan)
+    }
+
+    @Test
+    fun `rapid duration taps end on the last choice`() = runBlocking<Unit> {
+        repository.saveImportedActivity(gpsActivity(), "sha")
+        val viewModel = viewModel("activity-1")
+        viewModel.uiState.first { !it.isLoading && it.storyStudio.plan != null }
+
+        viewModel.selectStoryDuration(StoryDuration.SEC_30)
+        viewModel.selectStoryDuration(StoryDuration.SEC_45)
+        viewModel.selectStoryDuration(StoryDuration.SEC_60)
+        viewModel.selectStoryDuration(StoryDuration.SEC_30)
+
+        val state = withTimeout(5_000) {
+            viewModel.uiState.first {
+                it.storyStudio.recipe.duration == StoryDuration.SEC_30 &&
+                    it.storyStudio.plan?.durationSec == 30f
+            }
+        }
+        assertThat(state.storyStudio.plan?.durationSec).isEqualTo(30f)
+    }
+
+    @Test
+    fun `a failing WorkManager observer does not break the detail screen`() = runBlocking<Unit> {
+        repository.saveImportedActivity(gpsActivity(), "sha")
+        val coordinator = FakeStoryExportCoordinator(
+            observeError = IllegalStateException("workmanager off"),
+        )
+        val viewModel = viewModel("activity-1", coordinator = coordinator)
+
+        val state = withTimeout(5_000) { viewModel.uiState.first { !it.isLoading } }
+
+        assertThat(state.activity?.id).isEqualTo("activity-1")
+        assertThat(state.loadError).isNull()
+    }
+
+    @Test
     fun `a successful live replay becomes the same done card as the worker`() {
         runBlocking {
             repository.saveImportedActivity(gpsActivity(), "sha")
@@ -1271,9 +1938,9 @@ class ActivityDetailViewModelTest {
             viewModel.selectStoryMapStyle(StoryMapStyle.TERRAIN)
             viewModel.toggleStoryExtra(StoryExtra.AVG_HR)
             viewModel.generateStory(testPalette())
-            viewModel.uiState.first { it.storyExport is StoryExportUiState.Generating }
+            val generating = viewModel.uiState.first { it.storyExport is StoryExportUiState.Generating }
 
-            assertThat(viewModel.uiState.value.storyExport)
+            assertThat(generating.storyExport)
                 .isEqualTo(StoryExportUiState.Generating(progress = 0f))
             assertThat(coordinator.startedActivityId).isEqualTo("activity-1")
             assertThat(coordinator.startedPalette).isEqualTo(testPalette())
@@ -1303,7 +1970,8 @@ class ActivityDetailViewModelTest {
             val state = viewModel.uiState.first { it.storyExport is StoryExportUiState.Error }
 
             assertThat((state.storyExport as StoryExportUiState.Error).message)
-                .isEqualTo("cache cheio")
+                .isEqualTo(com.meucoach.app.story.StoryMessages.EXPORT_FAILED)
+                .doesNotContain("cache cheio")
         }
     }
 
@@ -1479,6 +2147,276 @@ class ActivityDetailViewModelTest {
         }
     }
 
+    @Test
+    fun `offers a session link candidate for a free run with a same-day planned session`() {
+        runBlocking {
+            repository.saveImportedActivity(importedActivity(), "sha")
+            saveEasyPlan(activityId = null)
+
+            val state = viewModel("activity-1", timeProvider = detailTimeProvider())
+                .uiState
+                .first { !it.isLoading }
+
+            assertThat(state.comparison?.kind).isEqualTo(SessionComparisonKind.FREE_RUN)
+            val candidate = requireNotNull(state.sessionLinkCandidate)
+            assertThat(candidate.target.sessionDate).isEqualTo(LocalDate.parse("2026-10-24"))
+            assertThat(candidate.target.title).isEqualTo("Fácil 40 min")
+            assertThat(candidate.target.durationMin).isEqualTo(40)
+            assertThat(candidate.evidence.activityId).isEqualTo("activity-1")
+            assertThat(candidate.evidence.hasDistance).isTrue()
+            assertThat(candidate.evidence.distanceM).isEqualTo(5_000.0)
+            assertThat(candidate.evidence.averagePaceSecPerKm).isEqualTo(360.0)
+            assertThat(candidate.otherSameDayRuns).isZero()
+            assertThat(state.sessionLinkReceipt).isNull()
+            assertThat(state.sessionLinkFeedback).isNull()
+        }
+    }
+
+    @Test
+    fun `does not offer a session link candidate without an eligible planned session`() {
+        runBlocking {
+            repository.saveImportedActivity(importedActivity(), "sha")
+
+            val state = viewModel("activity-1", timeProvider = detailTimeProvider())
+                .uiState
+                .first { !it.isLoading }
+
+            assertThat(state.comparison?.kind).isEqualTo(SessionComparisonKind.FREE_RUN)
+            assertThat(state.sessionLinkCandidate).isNull()
+        }
+    }
+
+    @Test
+    fun `confirms the session link recalculates comparison and undoes it`() {
+        runBlocking {
+            repository.saveImportedActivity(importedActivity(), "sha")
+            saveEasyPlan(activityId = null)
+            val viewModel = viewModel("activity-1", timeProvider = detailTimeProvider())
+            val before = viewModel.uiState.first { !it.isLoading }
+            assertThat(before.sessionLinkCandidate).isNotNull()
+
+            viewModel.confirmSessionLink()
+            val linked = viewModel.uiState.first { it.sessionLinkReceipt != null }
+
+            assertThat(linked.sessionLinkBusy).isFalse()
+            assertThat(linked.sessionLinkCandidate).isNull()
+            assertThat(linked.sessionLinkError).isNull()
+            assertThat(linked.sessionLinkFeedback)
+                .isEqualTo("Corrida vinculada ao treino “Fácil 40 min”.")
+            assertThat(linked.sessionLinkReceipt?.sessionTitle).isEqualTo("Fácil 40 min")
+            assertThat(linked.comparison?.kind).isEqualTo(SessionComparisonKind.LINKED)
+            assertThat(linked.comparison?.plan?.title).isEqualTo("Fácil 40 min")
+            val execution = executions.getForActivity("activity-1")
+            assertThat(execution?.source).isEqualTo(ExecutionSource.ACTIVITY)
+            val weekStart = LocalDate.parse("2026-10-24")
+                .with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+            val linkedSession = plans.getWeek(weekStart)!!.sessions.single()
+            assertThat(linkedSession.status).isEqualTo(SessionStatus.DONE)
+            assertThat(linkedSession.activityId).isEqualTo("activity-1")
+
+            viewModel.undoSessionLink()
+            val undone = viewModel.uiState.first {
+                it.sessionLinkReceipt == null &&
+                    it.sessionLinkFeedback == "Vínculo desfeito. A corrida voltou a ser treino livre."
+            }
+
+            assertThat(undone.sessionLinkBusy).isFalse()
+            assertThat(undone.sessionLinkError).isNull()
+            assertThat(undone.comparison?.kind).isEqualTo(SessionComparisonKind.FREE_RUN)
+            assertThat(undone.sessionLinkCandidate).isNotNull()
+            assertThat(executions.getForActivity("activity-1")).isNull()
+            val restoredSession = plans.getWeek(weekStart)!!.sessions.single()
+            assertThat(restoredSession.status).isEqualTo(SessionStatus.PLANNED)
+            assertThat(restoredSession.activityId).isNull()
+        }
+    }
+
+    @Test
+    fun `rejects a link when the plan changes after preview and keeps the candidate`() {
+        runBlocking {
+            repository.saveImportedActivity(importedActivity(), "sha")
+            saveEasyPlan(activityId = null)
+            val viewModel = viewModel("activity-1", timeProvider = detailTimeProvider())
+            val before = viewModel.uiState.first { !it.isLoading }
+            assertThat(before.sessionLinkCandidate).isNotNull()
+
+            saveEasyPlan(activityId = "activity-1")
+            viewModel.confirmSessionLink()
+            val rejected = viewModel.uiState.first { it.sessionLinkError != null }
+
+            assertThat(rejected.sessionLinkBusy).isFalse()
+            assertThat(rejected.sessionLinkCandidate).isNotNull()
+            assertThat(rejected.sessionLinkReceipt).isNull()
+            assertThat(rejected.sessionLinkError).isEqualTo("Este treino já foi concluído.")
+            assertThat(rejected.comparison?.kind).isEqualTo(SessionComparisonKind.FREE_RUN)
+        }
+    }
+
+    @Test
+    fun `rejects an undo after the link changed and clears the stale receipt`() {
+        runBlocking {
+            repository.saveImportedActivity(importedActivity(), "sha")
+            saveEasyPlan(activityId = null)
+            val viewModel = viewModel("activity-1", timeProvider = detailTimeProvider())
+            viewModel.uiState.first { !it.isLoading }
+            viewModel.confirmSessionLink()
+            val linked = viewModel.uiState.first { it.sessionLinkReceipt != null }
+            val receipt = requireNotNull(linked.sessionLinkReceipt)
+            executions.undoActivityLink(receipt.plannedSessionId, receipt.executionId, receipt.activityId)
+
+            viewModel.undoSessionLink()
+            val rejected = viewModel.uiState.first { it.sessionLinkError != null }
+
+            assertThat(rejected.sessionLinkBusy).isFalse()
+            assertThat(rejected.sessionLinkReceipt).isNull()
+            assertThat(rejected.sessionLinkFeedback).isNull()
+            assertThat(rejected.sessionLinkError).contains("Não foi possível desfazer")
+            assertThat(rejected.comparison?.kind).isEqualTo(SessionComparisonKind.FREE_RUN)
+            assertThat(rejected.sessionLinkCandidate).isNotNull()
+            viewModel.clearSessionLinkError()
+            assertThat(viewModel.uiState.value.sessionLinkError).isNull()
+        }
+    }
+
+    @Test
+    fun `refresh clears a stale link receipt when the link disappears externally`() {
+        runBlocking {
+            repository.saveImportedActivity(importedActivity(), "sha")
+            saveEasyPlan(activityId = null)
+            val viewModel = viewModel("activity-1", timeProvider = detailTimeProvider())
+            viewModel.uiState.first { !it.isLoading }
+            viewModel.onScreenResumed()
+            viewModel.confirmSessionLink()
+            val linked = viewModel.uiState.first { it.sessionLinkReceipt != null }
+            val receipt = requireNotNull(linked.sessionLinkReceipt)
+            executions.undoActivityLink(receipt.plannedSessionId, receipt.executionId, receipt.activityId)
+
+            viewModel.onScreenResumed()
+            val refreshed = viewModel.uiState.first {
+                it.sessionLinkReceipt == null && it.comparison?.kind == SessionComparisonKind.FREE_RUN
+            }
+
+            assertThat(refreshed.sessionLinkFeedback).isNull()
+            assertThat(refreshed.sessionLinkCandidate).isNotNull()
+        }
+    }
+
+    @Test
+    fun `saves rpe and note and reflects them in comparison reading`() {
+        runBlocking {
+            repository.saveImportedActivity(importedActivity(), "sha")
+            val viewModel = viewModel("activity-1", timeProvider = detailTimeProvider())
+            val before = viewModel.uiState.first { !it.isLoading }
+            assertThat(before.comparison?.actualRpe).isNull()
+
+            viewModel.saveFeedback(9, "  forte no final  ")
+            val saved = viewModel.uiState.first { it.feedbackSave is FeedbackSaveUiState.Saved }
+
+            assertThat(saved.activity?.userRpe).isEqualTo(9)
+            assertThat(saved.activity?.userNote).isEqualTo("forte no final")
+            assertThat(saved.activity?.userFeedbackAt).isEqualTo(Instant.parse("2026-10-30T12:00:00Z"))
+            assertThat(saved.comparison?.actualRpe).isEqualTo(9)
+            val persisted = repository.openActivity("activity-1")
+            assertThat(persisted?.userRpe).isEqualTo(9)
+            assertThat(persisted?.userNote).isEqualTo("forte no final")
+            assertThat(persisted?.userFeedbackAt).isEqualTo(Instant.parse("2026-10-30T12:00:00Z"))
+
+            viewModel.resetFeedbackSave()
+            assertThat(viewModel.uiState.value.feedbackSave).isEqualTo(FeedbackSaveUiState.Idle)
+        }
+    }
+
+    @Test
+    fun `clears user feedback with null rpe and note`() {
+        runBlocking {
+            repository.saveImportedActivity(importedActivity(), "sha")
+            val viewModel = viewModel("activity-1", timeProvider = detailTimeProvider())
+            viewModel.uiState.first { !it.isLoading }
+            viewModel.saveFeedback(6, "ok")
+            viewModel.uiState.first { it.feedbackSave is FeedbackSaveUiState.Saved }
+            viewModel.resetFeedbackSave()
+
+            viewModel.saveFeedback(null, null)
+            val cleared = viewModel.uiState.first {
+                it.feedbackSave is FeedbackSaveUiState.Saved && it.activity?.userRpe == null
+            }
+
+            assertThat(cleared.activity?.userRpe).isNull()
+            assertThat(cleared.activity?.userNote).isNull()
+            assertThat(cleared.activity?.userFeedbackAt).isNull()
+            assertThat(cleared.comparison?.actualRpe).isNull()
+            val persisted = repository.openActivity("activity-1")
+            assertThat(persisted?.userRpe).isNull()
+            assertThat(persisted?.userNote).isNull()
+            assertThat(persisted?.userFeedbackAt).isNull()
+        }
+    }
+
+    @Test
+    fun `normalizes blank notes to clearing and rejects invalid values`() {
+        runBlocking {
+            repository.saveImportedActivity(importedActivity(), "sha")
+            val viewModel = viewModel("activity-1", timeProvider = detailTimeProvider())
+            viewModel.uiState.first { !it.isLoading }
+
+            viewModel.saveFeedback(null, "   ")
+            val blank = viewModel.uiState.first { it.feedbackSave is FeedbackSaveUiState.Saved }
+            assertThat(blank.activity?.userNote).isNull()
+            assertThat(blank.activity?.userRpe).isNull()
+            assertThat(blank.activity?.userFeedbackAt).isNull()
+
+            viewModel.resetFeedbackSave()
+            viewModel.saveFeedback(11, null)
+            val invalidRpe = viewModel.uiState.first { it.feedbackSave is FeedbackSaveUiState.Error }
+            assertThat(invalidRpe.feedbackSave)
+                .isEqualTo(FeedbackSaveUiState.Error(ActivityDetailViewModel.FEEDBACK_SAVE_FAILED))
+            assertThat(invalidRpe.activity?.userRpe).isNull()
+
+            viewModel.resetFeedbackSave()
+            viewModel.saveFeedback(5, "a".repeat(201))
+            val longNote = viewModel.uiState.first { it.feedbackSave is FeedbackSaveUiState.Error }
+            assertThat(longNote.feedbackSave)
+                .isEqualTo(FeedbackSaveUiState.Error(ActivityDetailViewModel.FEEDBACK_SAVE_FAILED))
+            assertThat(longNote.activity?.userRpe).isNull()
+        }
+    }
+
+    @Test
+    fun `reports feedback save failure when the activity is gone`() {
+        runBlocking {
+            repository.saveImportedActivity(importedActivity(), "sha")
+            val viewModel = viewModel("activity-1", timeProvider = detailTimeProvider())
+            viewModel.uiState.first { !it.isLoading }
+            repository.deleteActivity("activity-1")
+
+            viewModel.saveFeedback(5, "forte")
+            val failed = viewModel.uiState.first { it.feedbackSave is FeedbackSaveUiState.Error }
+            assertThat(failed.feedbackSave)
+                .isEqualTo(FeedbackSaveUiState.Error(ActivityDetailViewModel.FEEDBACK_SAVE_FAILED))
+            assertThat(failed.activity?.userRpe).isNull()
+        }
+    }
+
+    @Test
+    fun `refresh brings persisted user feedback back into the state`() {
+        runBlocking {
+            repository.saveImportedActivity(importedActivity(), "sha")
+            val viewModel = viewModel("activity-1", timeProvider = detailTimeProvider())
+            viewModel.uiState.first { !it.isLoading }
+            viewModel.onScreenResumed()
+            repository.updateUserFeedback("activity-1", rpe = 4, note = "leve")
+
+            viewModel.onScreenResumed()
+            val refreshed = viewModel.uiState.first {
+                val stored = it.activity
+                stored?.userRpe == 4 && stored.userNote == "leve"
+            }
+
+            assertThat(refreshed.activity?.userFeedbackAt).isNotNull()
+            assertThat(refreshed.comparison?.actualRpe).isEqualTo(4)
+        }
+    }
+
     private fun workInfo(state: WorkInfo.State, progress: Data = Data.EMPTY, outputData: Data = Data.EMPTY) = WorkInfo(
         id = UUID.randomUUID(),
         state = state,
@@ -1508,6 +2446,116 @@ class ActivityDetailViewModelTest {
         zone4 = 16,
         zone5 = 17,
     )
+
+    private fun detailTimeProvider() = FakeTimeProvider(
+        instant = Instant.parse("2026-10-30T12:00:00Z"),
+        zone = ZoneOffset.UTC,
+    )
+
+    private suspend fun saveRpeQualityPlan(activityId: String) {
+        val date = java.time.LocalDate.parse("2026-10-24")
+        plans.saveWeek(
+            WeeklyPlan(
+                weekStart = date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)),
+                sessions = listOf(
+                    PlannedSession(
+                        date = date,
+                        type = WorkoutType.QUALITY,
+                        title = "Intervalado",
+                        durationMin = 30,
+                        rationale = "Teste determinístico.",
+                        ruleIds = listOf("R-ZONE-01"),
+                        evidenceIds = listOf("EV-FRIEL-2018"),
+                        targets = PrescriptionTargets(
+                            pace = PaceTarget(fast = Pace.fromSecondsPerKm(350), slow = Pace.fromSecondsPerKm(390)),
+                            heartRate = com.meucoach.core.domain.prescription.HeartRateTarget(150, 170),
+                            zone = "Z4",
+                            distanceKm = 5.0,
+                            primary = TargetKind.RPE,
+                        ),
+                        status = SessionStatus.DONE,
+                        completionEvidence = CompletionEvidence.ACTIVITY,
+                        activityId = activityId,
+                        qualityKind = QualityKind.INTERVALS,
+                    ),
+                ),
+                weeklyMinutes = 30,
+                longRunMinutes = null,
+                qualityCount = 1,
+                rationale = "Semana de teste.",
+                confidence = DataConfidence.HIGH,
+                ruleIds = listOf("R-ZONE-01"),
+                evidenceIds = listOf("EV-FRIEL-2018"),
+            ),
+        )
+    }
+
+    private fun modalityActivity() = ImportedActivity(
+        source = ActivitySource.TCX,
+        sport = Sport.RUNNING,
+        startTime = Instant.parse("2026-10-24T08:17:10Z"),
+        durationSec = 1_800,
+        distanceM = 7_000.0,
+        averageHeartRate = 176,
+        averagePace = Pace.fromSecondsPerKm(257),
+        laps = listOf(
+            ActivityLap(index = 0, durationSec = 800, distanceM = 3_500.0, averageHeartRate = 160),
+            ActivityLap(index = 1, durationSec = 1_000, distanceM = 3_500.0, averageHeartRate = 170),
+        ),
+        samples = (0..60).map { index ->
+            ActivitySample(
+                offsetSec = index * 30,
+                latitude = -5.790 + index * 0.00003,
+                longitude = -35.210,
+                heartRate = 176 + (if (index % 3 == 0) 1 else 0),
+                speedMps = 3.0,
+            )
+        },
+    )
+
+    private suspend fun savePlanWithNext(
+        currentActivityId: String? = null,
+        nextDate: String = "2026-10-25",
+        nextType: WorkoutType = WorkoutType.REST,
+        nextTitle: String = "Descanso",
+    ) {
+        val date = LocalDate.parse("2026-10-24")
+        plans.saveWeek(
+            WeeklyPlan(
+                weekStart = date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)),
+                sessions = listOf(
+                    PlannedSession(
+                        date = date,
+                        type = WorkoutType.EASY,
+                        title = "Fácil 40 min",
+                        durationMin = 40,
+                        rationale = "Teste determinístico.",
+                        ruleIds = listOf("R-ZONE-01"),
+                        evidenceIds = listOf("EV-FRIEL-2018"),
+                        status = if (currentActivityId != null) SessionStatus.DONE else SessionStatus.PLANNED,
+                        completionEvidence = if (currentActivityId != null) CompletionEvidence.ACTIVITY else null,
+                        activityId = currentActivityId,
+                    ),
+                    PlannedSession(
+                        date = LocalDate.parse(nextDate),
+                        type = nextType,
+                        title = nextTitle,
+                        durationMin = if (nextType == WorkoutType.REST) null else 30,
+                        rationale = "Teste determinístico.",
+                        ruleIds = listOf("R-ZONE-01"),
+                        evidenceIds = listOf("EV-FRIEL-2018"),
+                    ),
+                ),
+                weeklyMinutes = 40,
+                longRunMinutes = null,
+                qualityCount = 0,
+                rationale = "Semana de teste.",
+                confidence = DataConfidence.HIGH,
+                ruleIds = listOf("R-ZONE-01"),
+                evidenceIds = listOf("EV-FRIEL-2018"),
+            ),
+        )
+    }
 
     private suspend fun saveEasyPlan(activityId: String? = "activity-1") {
         val date = java.time.LocalDate.parse("2026-10-24")
@@ -1571,16 +2619,6 @@ class ActivityDetailViewModelTest {
     }
 
     internal class FakePhotoStoryExporter : com.meucoach.app.story.PhotoStoryExporter {
-        var result: com.meucoach.app.story.PhotoStoryExport =
-            com.meucoach.app.story.PhotoStoryExport.Published(
-                uri = android.net.Uri.parse("content://media/external/video/1"),
-                savedToGallery = true,
-                reused = false,
-            )
-        var gate: CompletableDeferred<Unit>? = null
-        val exports = mutableListOf<Pair<Boolean, ArtRecipe>>()
-        var invalidated = false
-
         override suspend fun export(
             plan: com.meucoach.core.domain.story.StoryPlan,
             localDate: java.time.LocalDate?,
@@ -1588,16 +2626,14 @@ class ActivityDetailViewModelTest {
             activityId: String,
             forShare: Boolean,
             onProgress: suspend (Float) -> Unit,
-            currentRecipe: () -> ArtRecipe,
-        ): com.meucoach.app.story.PhotoStoryExport {
-            exports += forShare to recipe
-            gate?.await()
-            return result
-        }
+            currentRecipe: suspend () -> ArtRecipe,
+        ): com.meucoach.app.story.PhotoStoryExport = com.meucoach.app.story.PhotoStoryExport.Published(
+            uri = android.net.Uri.parse("content://media/external/video/1"),
+            savedToGallery = true,
+            reused = false,
+        )
 
-        override suspend fun invalidate() {
-            invalidated = true
-        }
+        override suspend fun invalidate() = Unit
     }
 
     private fun gpsActivity() = ImportedActivity(
@@ -1633,7 +2669,7 @@ class ActivityDetailViewModelTest {
     private fun sustainedEffortActivity() = ImportedActivity(
         source = ActivitySource.TCX,
         sport = Sport.RUNNING,
-        startTime = Instant.now().minusSeconds(24 * 3_600),
+        startTime = Instant.parse("2026-10-24T08:17:10Z"),
         durationSec = 30 * 60,
         distanceM = 7_000.0,
         averageHeartRate = 176,
@@ -1711,7 +2747,10 @@ class ActivityDetailViewModelTest {
         }
     }
 
-    private class FakeStoryExportCoordinator(private val startError: Throwable? = null) : StoryExportCoordinator {
+    private class FakeStoryExportCoordinator(
+        private val startError: Throwable? = null,
+        private val observeError: Throwable? = null,
+    ) : StoryExportCoordinator {
         val infos = MutableStateFlow<List<WorkInfo>>(emptyList())
         var startedActivityId: String? = null
         var startedRecipe: com.meucoach.core.domain.story.StoryRecipe? = null
@@ -1733,10 +2772,34 @@ class ActivityDetailViewModelTest {
             startedPalette = palette
         }
 
-        override fun observe(activityId: String): Flow<List<WorkInfo>> = infos
+        override fun observe(activityId: String): Flow<List<WorkInfo>> = observeError?.let { error ->
+            flow { throw error }
+        } ?: infos
 
         override fun cancel(activityId: String) {
             cancelledActivityId = activityId
+        }
+    }
+
+    private class FakePhotoFilmCoordinator : PhotoFilmExportCoordinator {
+        private val infos = MutableStateFlow<List<WorkInfo>>(emptyList())
+        val enqueued = mutableListOf<Boolean>()
+        val cancelled = mutableListOf<String>()
+
+        override fun enqueue(
+            activityId: String,
+            storyRecipe: StoryRecipe,
+            artRecipe: ArtRecipe,
+            photoRecord: ArtPhotoRecord,
+            forShare: Boolean,
+        ) {
+            enqueued += forShare
+        }
+
+        override fun observe(activityId: String): Flow<List<WorkInfo>> = infos
+
+        override fun cancel(activityId: String) {
+            cancelled += activityId
         }
     }
 }

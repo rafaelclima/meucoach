@@ -73,7 +73,7 @@ class PeriodComparisonCalculator {
 
     private fun volume(entries: List<RunEntry>): VolumeSummary {
         val activities = entries.map { it.activity }
-        val withDistance = activities.filter { it.distance.meters > 0.0 }
+        val withDistance = activities.filter { it.hasDistance && it.distance.meters > 0.0 }
         val distanceKm = if (withDistance.isEmpty()) null else withDistance.sumOf { it.distance.kilometers }
         return VolumeSummary(
             runs = activities.size,

@@ -66,7 +66,7 @@ object RunSplitCalculator {
         laps: List<ActivityLap>,
         samples: List<ActivitySample>,
         totalDurationSec: Int,
-        totalDistanceM: Double,
+        totalDistanceM: Double?,
     ): RunSplitResult {
         val lapSplits = fromLaps(laps)
         if (lapSplits.isNotEmpty() && coversDistance(lapSplits, totalDistanceM)) {
@@ -82,26 +82,27 @@ object RunSplitCalculator {
         return RunSplitResult(emptyList(), setOf(CoachMissingFact.SPLITS))
     }
 
-    private fun coversDistance(lapSplits: List<CoachRunSplit>, totalDistanceM: Double): Boolean {
-        if (totalDistanceM <= 0.0) return true
+    private fun coversDistance(lapSplits: List<CoachRunSplit>, totalDistanceM: Double?): Boolean {
+        if (totalDistanceM == null || totalDistanceM <= 0.0) return true
         val coveredM = lapSplits.sumOf { it.distanceKm } * METERS_PER_KM
         return coveredM >= totalDistanceM * LAP_COVERAGE_RATIO
     }
 
     private fun fromLaps(laps: List<ActivityLap>): List<CoachRunSplit> {
         val usable = laps.sortedBy { it.index }
-            .filter { it.distanceM > 0.0 && it.durationSec > 0 }
+            .filter { (it.distanceM ?: 0.0) > 0.0 && it.durationSec > 0 }
         if (usable.isEmpty()) return emptyList()
         return usable.mapIndexed { position, lap ->
+            val distanceM = lap.distanceM ?: 0.0
             CoachRunSplit(
                 index = position + 1,
-                distanceKm = lap.distanceM / METERS_PER_KM,
+                distanceKm = distanceM / METERS_PER_KM,
                 durationSec = lap.durationSec,
-                pace = lap.averagePace ?: paceOf(lap.durationSec, lap.distanceM / METERS_PER_KM),
+                pace = lap.averagePace ?: paceOf(lap.durationSec, distanceM / METERS_PER_KM),
                 averageHeartRate = lap.averageHeartRate,
                 maxHeartRate = lap.maxHeartRate,
                 elevationGainM = lap.elevationGainM,
-                isPartial = position == usable.lastIndex && lap.distanceM < LAP_PARTIAL_METERS,
+                isPartial = position == usable.lastIndex && distanceM < LAP_PARTIAL_METERS,
                 source = CoachRunSplitSource.LAP,
             )
         }
@@ -110,7 +111,7 @@ object RunSplitCalculator {
     private fun fromSamples(
         samples: List<ActivitySample>,
         totalDurationSec: Int,
-        totalDistanceM: Double,
+        totalDistanceM: Double?,
     ): List<CoachRunSplit> {
         val ordered = samples.sortedBy { it.offsetSec }.distinctBy { it.offsetSec }
         if (ordered.size < 2) return emptyList()
@@ -124,7 +125,7 @@ object RunSplitCalculator {
         if (integratedM <= 0.0) return emptyList()
 
         val targetM = when {
-            totalDistanceM <= 0.0 -> integratedM
+            totalDistanceM == null || totalDistanceM <= 0.0 -> integratedM
             abs(integratedM - totalDistanceM) / totalDistanceM > MAX_DISTANCE_SCALE_DRIFT -> return emptyList()
             else -> totalDistanceM
         }

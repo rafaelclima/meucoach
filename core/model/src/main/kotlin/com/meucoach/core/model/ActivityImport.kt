@@ -6,14 +6,15 @@ import java.time.Instant
  * Canonical result of an import adapter, before the importer assigns a local id.
  *
  * [samples] are ordered by time. Missing values stay null; zero is a measured
- * value, never a placeholder for absence.
+ * value, never a placeholder for absence. [distanceM] is null when the file
+ * has no distance (ADR 0101); when it is present, a measured zero is valid.
  */
 data class ImportedActivity(
     val source: ActivitySource,
     val sport: Sport,
     val startTime: Instant,
     val durationSec: Int,
-    val distanceM: Double,
+    val distanceM: Double?,
     val sourceId: String? = null,
     val subSport: String? = null,
     val movingTimeSec: Int? = null,
@@ -41,8 +42,8 @@ data class ImportedActivity(
 ) {
     init {
         require(durationSec > 0) { "Duration must be positive" }
-        require(distanceM.isFinite() && distanceM >= 0.0) {
-            "Distance must be finite and non-negative"
+        require(distanceM == null || (distanceM.isFinite() && distanceM >= 0.0)) {
+            "Distance must be null or finite and non-negative"
         }
         require(averageHeartRate == null || averageHeartRate in 30..250) {
             "Average heart rate out of range"
@@ -85,10 +86,14 @@ data class ImportedActivity(
     }
 }
 
+/**
+ * One lap of an imported activity. [distanceM] is null when the lap carries
+ * no distance; missing stays null and zero is a measured value (ADR 0101).
+ */
 data class ActivityLap(
     val index: Int,
     val durationSec: Int,
-    val distanceM: Double,
+    val distanceM: Double?,
     val startTime: Instant? = null,
     val averageHeartRate: Int? = null,
     val maxHeartRate: Int? = null,
@@ -100,8 +105,8 @@ data class ActivityLap(
     init {
         require(index >= 0) { "Lap index must not be negative" }
         require(durationSec >= 0) { "Lap duration must not be negative" }
-        require(distanceM.isFinite() && distanceM >= 0.0) {
-            "Lap distance must be finite and non-negative"
+        require(distanceM == null || (distanceM.isFinite() && distanceM >= 0.0)) {
+            "Lap distance must be null or finite and non-negative"
         }
         require(averageHeartRate == null || averageHeartRate in 30..250) {
             "Lap average heart rate out of range"

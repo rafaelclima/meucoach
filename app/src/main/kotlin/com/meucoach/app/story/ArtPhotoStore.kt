@@ -31,6 +31,12 @@ data class ArtPhotoSnapshot(val record: ArtPhotoRecord, val missingPhoto: Boolea
  * serializes reads, imports, toggles, removals and the orphan sweep; callers
  * that need a transaction (the importer and loader) use [withLock] so a photo
  * cannot be deleted while it is being written or decoded.
+ *
+ * ADR 0109: soft-delete keeps metadata + photo while the activity is in the
+ * seven-day trash so restoring brings the art back; only the definitive purge
+ * (`DataManagementViewModel`/`TrashPurgeWorker`) or the full reset removes
+ * them. Because the metadata stays valid, [sweepOrphans] never deletes the
+ * photo of a trashed activity.
  */
 @Singleton
 class ArtPhotoStore @Inject constructor(@ApplicationContext context: Context) {
@@ -68,7 +74,8 @@ class ArtPhotoStore @Inject constructor(@ApplicationContext context: Context) {
     /**
      * Deletes `.tmp` and unreferenced `.jpg` files older than 24 hours. A file
      * referenced by any valid metadata (including a waiting photo under
-     * `TRANSPARENT`) is never touched. Returns the number of removed files.
+     * `TRANSPARENT` or a trashed activity, ADR 0109) is never touched. Returns
+     * the number of removed files.
      */
     suspend fun sweepOrphans(nowMillis: Long = System.currentTimeMillis()): Int = withContext(Dispatchers.IO) {
         mutex.withLock { sweepOrphansLocked(nowMillis) }

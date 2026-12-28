@@ -8,6 +8,7 @@ import com.meucoach.core.data.db.entity.ImportJobStatus
 import com.meucoach.core.data.db.testJob
 import com.meucoach.core.data.repository.ActivityRepository
 import com.meucoach.core.domain.parser.fit.FitParser
+import com.meucoach.core.domain.parser.fit.FitWarningCode
 import com.meucoach.core.model.ActivitySource
 import kotlinx.coroutines.runBlocking
 import org.assertj.core.api.Assertions.assertThat
@@ -91,6 +92,43 @@ class ImportServiceTest {
             val stored = repository.openActivity(imported.activityId)
             assertThat(stored?.rawFilePath).isEqualTo("imports/run.fit")
             assertThat(stored?.imported?.source).isEqualTo(ActivitySource.FIT)
+            assertThat(imported.warnings).isEmpty()
+            assertThat(stored?.importWarnings).isEmpty()
+        }
+    }
+
+    @Test
+    fun `maps every fit warning code to pt-br copy without codes or identifiers`() {
+        val messages = FitWarningCode.entries.map(::fitWarningMessage)
+
+        assertThat(messages).allSatisfy { message ->
+            assertThat(message).isNotBlank
+            assertThat(message).doesNotContain(":")
+            assertThat(message).doesNotContain("_")
+            FitWarningCode.entries.forEach { code ->
+                assertThat(message).doesNotContain(code.name)
+            }
+        }
+        assertThat(messages.distinct()).hasSize(FitWarningCode.entries.size)
+        assertThat(fitWarningMessage(FitWarningCode.MISSING_FILE_ID))
+            .isEqualTo("O arquivo não trouxe a identificação do relógio.")
+        assertThat(fitWarningMessage(FitWarningCode.MULTIPLE_SESSIONS))
+            .isEqualTo("O arquivo tinha mais de uma sessão; só a primeira foi importada.")
+    }
+
+    @Test
+    fun `returns pt-br warnings and persists them on the activity`() {
+        runBlocking {
+            val bytes = fixture("/fit/Zepp20261022195619.fit") + byteArrayOf(0x7F)
+
+            val result = service.import(
+                ImportRequest(bytes = bytes, fileName = "run.fit", rawFilePath = "imports/run.fit"),
+            ) as ImportResult.Imported
+
+            assertThat(result.warnings)
+                .containsExactly("O arquivo tinha dados extras no final; eles foram ignorados.")
+            val stored = repository.openActivity(result.activityId)
+            assertThat(stored?.importWarnings).isEqualTo(result.warnings)
         }
     }
 
@@ -108,6 +146,8 @@ class ImportServiceTest {
             assertThat(gpx).isInstanceOf(ImportResult.Imported::class.java)
             assertThat((tcx as ImportResult.Imported).source).isEqualTo(ActivitySource.TCX)
             assertThat((gpx as ImportResult.Imported).source).isEqualTo(ActivitySource.GPX)
+            assertThat(tcx.warnings).isEmpty()
+            assertThat(gpx.warnings).isEmpty()
             assertThat(repository.listActivitySummaries()).hasSize(2)
             assertThat(database.importJobDao().getAll()).allSatisfy {
                 assertThat(it.status).isEqualTo(ImportJobStatus.DONE)
@@ -271,6 +311,30 @@ class ImportServiceTest {
             assertThat(repository.listActivitySummaries()).isEmpty()
             val job = database.importJobDao().findById(second.jobId)
             assertThat(job?.status).isEqualTo(ImportJobStatus.TRASH_CONFLICT)
+            assertThat(job?.errorMessage).isEqualTo(
+                "Corrida na lixeira. Restaure-a em Dados e serviços antes de importar de novo.",
+            )
+        }
+    }
+
+    @Test
+    fun `reimporting another format of a trashed activity is a trash conflict`() {
+        runBlocking {
+            val start = Instant.parse("2026-10-24T08:17:10Z")
+            val fit = service.import(
+                ImportRequest(fixture("/fit/Zepp20261024051710.fit"), "run.fit"),
+            ) as ImportResult.Imported
+            repository.deleteActivity(fit.activityId)
+
+            val tcx = service.import(
+                ImportRequest(tcx(start, durationSec = 1_859, distanceM = 5_106.0), "run.tcx"),
+            )
+
+            assertThat(tcx).isInstanceOf(ImportResult.TrashConflict::class.java)
+            assertThat((tcx as ImportResult.TrashConflict).activityId).isEqualTo(fit.activityId)
+            assertThat(repository.listActivitySummaries()).isEmpty()
+            assertThat(database.importJobDao().findById(tcx.jobId)?.status)
+                .isEqualTo(ImportJobStatus.TRASH_CONFLICT)
         }
     }
 
@@ -320,8 +384,8 @@ class ImportServiceTest {
               <trk>
                 <type>running</type>
                 <trkseg>
-                  <trkpt lat="0.0" lon="0.0"><time>$start</time></trkpt>
-                  <trkpt lat="0.0" lon="$longitude"><time>$end</time></trkpt>
+                  <trkpt lat="0.0" lon="-35.21"><time>$start</time></trkpt>
+                  <trkpt lat="0.0" lon="${-35.21 + longitude}"><time>$end</time></trkpt>
                 </trkseg>
               </trk>
             </gpx>

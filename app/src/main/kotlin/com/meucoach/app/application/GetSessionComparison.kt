@@ -45,7 +45,8 @@ class GetSessionComparison @Inject constructor(
         return SessionComparisonCalculator.compare(
             linkedPlan = plan,
             activity = summary,
-            rpe = execution?.rpe,
+            // Run feedback is read-only and only used for comparison, never load (ADR 0107).
+            rpe = execution?.rpe ?: activity.userRpe,
         )
     }
 

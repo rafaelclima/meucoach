@@ -1,6 +1,7 @@
 package com.meucoach.core.model
 
 import java.time.Instant
+import java.time.ZoneId
 import kotlin.math.roundToInt
 
 enum class Sport {
@@ -62,6 +63,14 @@ data class ActivitySummary(
     /** Where it happened (ADR 0085); UNKNOWN when unstated. */
     val modality: ActivityModality = ActivityModality.UNKNOWN,
     val modalitySource: ModalitySource? = null,
+    /** Time zone captured when the activity was imported. */
+    val zoneId: String = ZoneId.systemDefault().id,
+    /**
+     * False when the source file had no distance (ADR 0101). In that case
+     * [distance] is only a zero placeholder and must never be shown or summed
+     * as a measurement; filters and rules use this flag.
+     */
+    val hasDistance: Boolean = true,
 ) {
     init {
         require(id.isNotBlank()) { "Activity id must not be blank" }
@@ -84,11 +93,14 @@ data class ActivitySummary(
         require(modality == ActivityModality.UNKNOWN || modalitySource != null) {
             "A known modality must state who declared it"
         }
+        require(hasDistance || distance.meters == 0.0) {
+            "An activity without distance must keep the zero placeholder"
+        }
     }
 
     val calculatedPace: Pace?
         get() =
-            if (distance.meters > 0.0) {
+            if (hasDistance && distance.meters > 0.0) {
                 Pace.fromSecondsPerKm((durationSec / distance.kilometers).roundToInt())
             } else {
                 null

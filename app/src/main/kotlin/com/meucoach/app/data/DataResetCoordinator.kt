@@ -25,6 +25,9 @@ import com.meucoach.app.replan.ReplanSuggestionStore
 import com.meucoach.app.story.ArtPhotoStore
 import com.meucoach.app.story.ArtPngExporter
 import com.meucoach.app.story.ArtRecipeStore
+import com.meucoach.app.story.PhotoFilmExportFailureStore
+import com.meucoach.app.story.PhotoFilmExportWorker
+import com.meucoach.app.story.PhotoFilmNotifier
 import com.meucoach.app.story.StoryExportFailureStore
 import com.meucoach.app.story.StoryExportWorker
 import com.meucoach.app.story.StoryIntroStore
@@ -85,6 +88,7 @@ class DataResetCoordinator @Inject constructor(
     private val firstRunMetrics: FirstRunMetricsStore,
     private val firstRunTips: FirstRunTipStore,
     private val storyFailures: StoryExportFailureStore,
+    private val photoFilmFailures: PhotoFilmExportFailureStore,
     private val storyIntro: StoryIntroStore,
     private val storyRecipe: StoryRecipeStore,
     private val artRecipe: ArtRecipeStore,
@@ -94,6 +98,7 @@ class DataResetCoordinator @Inject constructor(
     private val reminderNotifier: ReminderNotifier,
     private val importNotifier: ImportNotifier,
     private val storyNotifier: StoryNotifier,
+    private val photoFilmNotifier: PhotoFilmNotifier,
     private val weatherOptIn: WeatherOptInStore,
     private val treadmillHeatOverride: TreadmillHeatOverrideStore,
     private val lowImpactWalk: LowImpactWalkStore,
@@ -147,6 +152,7 @@ class DataResetCoordinator @Inject constructor(
             cleanup("métricas de primeiro uso") { firstRunMetrics.reset() }?.let(failures::add)
             cleanup("dicas de primeiro uso") { firstRunTips.reset() }?.let(failures::add)
             cleanup("falhas de story") { storyFailures.clearAll() }?.let(failures::add)
+            cleanup("falhas da foto viva") { photoFilmFailures.clearAll() }?.let(failures::add)
             cleanup("aviso de story") { storyIntro.reset() }?.let(failures::add)
             cleanup("receita de story") { storyRecipe.reset() }?.let(failures::add)
             cleanup("receita de arte") { artRecipe.reset() }?.let(failures::add)
@@ -162,6 +168,7 @@ class DataResetCoordinator @Inject constructor(
             reminderNotifier.cancelAll()
             importNotifier.cancel()
             storyNotifier.cancelAll()
+            photoFilmNotifier.cancelAll()
             DataResetResult(deletion = deletion, epoch = epoch, failedCleanups = failures)
         }
     }
@@ -172,6 +179,7 @@ class DataResetCoordinator @Inject constructor(
             HealthSyncWorker.TAG,
             ReminderWorker.TAG,
             StoryExportWorker.TAG,
+            PhotoFilmExportWorker.TAG,
             TrashPurgeWorker.TAG,
             CoachModelDownloadWorker.TAG,
         ).forEach { tag -> runCatching { workManager.cancelAllWorkByTag(tag) } }

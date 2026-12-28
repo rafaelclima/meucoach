@@ -44,7 +44,8 @@ class GpxParserTest {
         assertThat(activity.samples).hasSize(3)
         assertThat(activity.samples.first().offsetSec).isZero()
         assertThat(activity.samples.last().offsetSec).isEqualTo(120)
-        assertThat(activity.samples.first().latitude).isEqualTo(0.0)
+        assertThat(activity.samples.first().latitude).isCloseTo(-5.79, within(1e-9))
+        assertThat(activity.samples.first().longitude).isCloseTo(-35.21, within(1e-9))
         assertThat(activity.samples.first().altitudeM).isEqualTo(10.0)
         assertThat(activity.samples.first().speedMps).isEqualTo(2.5)
         assertThat(activity.samples.first().heartRate).isEqualTo(140)
@@ -62,7 +63,7 @@ class GpxParserTest {
     fun `keeps elevation absent when gpx has no elevation data`() {
         val activity = parser.parse(fixture("synthetic-no-elevation.gpx"))
 
-        assertThat(activity.sport).isEqualTo(Sport.RUNNING)
+        assertThat(activity.sport).isEqualTo(Sport.OTHER)
         assertThat(activity.durationSec).isEqualTo(60)
         assertThat(activity.distanceM).isCloseTo(11.12, within(0.1))
         assertThat(activity.elevationGainM).isNull()
@@ -87,7 +88,7 @@ class GpxParserTest {
               <trk>
                 <type>treadmill</type>
                 <trkseg>
-                  <trkpt lat="0.0" lon="0.0">
+                  <trkpt lat="-5.790" lon="-35.210">
                     <time>2026-01-03T10:00:00Z</time>
                     <extensions>
                       <gpxtpx:TrackPointExtension>
@@ -97,7 +98,7 @@ class GpxParserTest {
                       </gpxtpx:TrackPointExtension>
                     </extensions>
                   </trkpt>
-                  <trkpt lat="0.0" lon="0.0">
+                  <trkpt lat="-5.790" lon="-35.210">
                     <time>2026-01-03T10:01:00Z</time>
                     <extensions>
                       <gpxtpx:TrackPointExtension>
@@ -119,7 +120,7 @@ class GpxParserTest {
         assertThat(activity.modalitySource).isEqualTo(ModalitySource.PARSER)
         assertThat(activity.movingTimeSec).isNull()
         assertThat(activity.durationSec).isEqualTo(60)
-        assertThat(activity.distanceM).isZero()
+        assertThat(activity.distanceM).isNull()
         assertThat(activity.averageCadenceSpm).isEqualTo(170)
         assertThat(activity.averagePowerW).isEqualTo(250)
         assertThat(activity.maxPowerW).isEqualTo(250)
@@ -136,8 +137,8 @@ class GpxParserTest {
               <trk>
                 <type>running</type>
                 <trkseg>
-                  <trkpt lat="0.0" lon="0.0"><time>2026-01-05T10:00:00Z</time></trkpt>
-                  <trkpt lat="0.001" lon="0.0"><time>2026-01-05T10:01:00Z</time></trkpt>
+                  <trkpt lat="-5.790" lon="-35.210"><time>2026-01-05T10:00:00Z</time></trkpt>
+                  <trkpt lat="-5.789" lon="-35.210"><time>2026-01-05T10:01:00Z</time></trkpt>
                 </trkseg>
               </trk>
             </gpx>
@@ -205,12 +206,59 @@ class GpxParserTest {
 
         val activity = parser.parse(xml.toByteArray())
 
-        assertThat(activity.distanceM).isZero()
+        assertThat(activity.distanceM).isNull()
         assertThat(activity.samples).hasSize(2)
         assertThat(activity.samples.first().latitude).isNull()
         assertThat(activity.samples.first().longitude).isNull()
         assertThat(activity.samples.first().altitudeM).isNull()
-        assertThat(activity.samples.last().latitude).isEqualTo(0.0)
+        assertThat(activity.samples.last().latitude).isNull()
+        assertThat(activity.samples.last().longitude).isNull()
+    }
+
+    @Test
+    fun `ignores zero-zero dropouts and implausible jumps in distance and samples`() {
+        val xml = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1">
+              <trk><type>running</type><trkseg>
+                <trkpt lat="-5.790" lon="-35.210"><time>2026-01-06T10:00:00Z</time></trkpt>
+                <trkpt lat="0.0" lon="0.0"><time>2026-01-06T10:01:00Z</time></trkpt>
+                <trkpt lat="-5.789" lon="-35.210"><time>2026-01-06T10:02:00Z</time></trkpt>
+                <trkpt lat="45.0" lon="45.0"><time>2026-01-06T10:03:00Z</time></trkpt>
+                <trkpt lat="-5.788" lon="-35.210"><time>2026-01-06T10:04:00Z</time></trkpt>
+              </trkseg></trk>
+            </gpx>
+        """.trimIndent()
+
+        val activity = parser.parse(xml.toByteArray())
+
+        // Two legitimate ~111 m segments remain; the dropout and the jump do not add distance.
+        assertThat(activity.distanceM).isCloseTo(222.4, within(1.0))
+        assertThat(activity.samples).hasSize(5)
+        assertThat(activity.samples[1].latitude).isNull()
+        assertThat(activity.samples[1].longitude).isNull()
+        assertThat(activity.samples[3].latitude).isNull()
+        assertThat(activity.samples[3].longitude).isNull()
+        assertThat(activity.samples.last().latitude).isCloseTo(-5.788, within(1e-9))
+    }
+
+    @Test
+    fun `leaves distance null when no point has a valid position or speed`() {
+        val xml = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1">
+              <trk><type>running</type><trkseg>
+                <trkpt lat="0.0" lon="0.0"><time>2026-01-07T10:00:00Z</time></trkpt>
+                <trkpt lat="0.0" lon="0.0"><time>2026-01-07T10:01:00Z</time></trkpt>
+              </trkseg></trk>
+            </gpx>
+        """.trimIndent()
+
+        val activity = parser.parse(xml.toByteArray())
+
+        assertThat(activity.durationSec).isEqualTo(60)
+        assertThat(activity.distanceM).isNull()
+        assertThat(activity.averagePace).isNull()
     }
 
     @Test
@@ -258,6 +306,7 @@ class GpxParserTest {
         // must not leak into the samples (offsets come from timed points).
         val activity = parser.parse(fixture("synthetic-no-namespace.gpx"))
 
+        assertThat(activity.sport).isEqualTo(Sport.OTHER)
         assertThat(activity.durationSec).isEqualTo(120)
         assertThat(activity.samples).hasSize(2)
         assertThat(activity.samples.map { it.heartRate }).containsExactly(140, 160)

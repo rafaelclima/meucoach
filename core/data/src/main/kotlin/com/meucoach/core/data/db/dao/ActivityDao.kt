@@ -41,6 +41,12 @@ interface ActivityDao {
     )
     suspend fun findBetween(fromUtc: Long, toUtc: Long): List<ActivityEntity>
 
+    @Query(
+        "SELECT * FROM activities " +
+            "WHERE startTimeUtc >= :fromUtc AND startTimeUtc < :toUtc ORDER BY startTimeUtc",
+    )
+    suspend fun findBetweenIncludingDeleted(fromUtc: Long, toUtc: Long): List<ActivityEntity>
+
     @Query("SELECT * FROM activities WHERE deletedAt IS NULL ORDER BY startTimeUtc DESC")
     fun observeAll(): Flow<List<ActivityEntity>>
 

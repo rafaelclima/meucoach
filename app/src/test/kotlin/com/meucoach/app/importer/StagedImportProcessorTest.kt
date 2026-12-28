@@ -211,7 +211,7 @@ class StagedImportProcessorTest {
                     timeProvider = timeProvider,
                 ),
             )
-            val staged = staging.stage(Uri.fromFile(sourceFile("prova.gpx", raceGpx())))
+            val staged = staging.stage(Uri.fromFile(sourceFile("prova.gpx", raceGpx(type = "running", points = 11))))
 
             val result = processor.process(staged.relativePath, staged.displayName, staged.mime)
 
@@ -223,7 +223,9 @@ class StagedImportProcessorTest {
             assertThat(completed.activityId).isEqualTo(firstActivityId)
             assertThat(SessionExecutionRepository(database, clock).listAll()).isEmpty()
 
-            val secondStaged = staging.stage(Uri.fromFile(sourceFile("prova-2.gpx", raceGpx())))
+            val secondStaged = staging.stage(
+                Uri.fromFile(sourceFile("prova-2.gpx", raceGpx(type = "running", points = 11))),
+            )
             val duplicate = processor.process(secondStaged.relativePath, secondStaged.displayName, secondStaged.mime)
 
             assertThat(duplicate).isInstanceOf(ImportResult.Duplicate::class.java)
@@ -309,16 +311,16 @@ class StagedImportProcessorTest {
         }
     }
 
-    private fun raceGpx(type: String = "street"): ByteArray = buildString {
+    private fun raceGpx(type: String = "street", points: Int = 6): ByteArray = buildString {
         append("""<?xml version="1.0" encoding="UTF-8"?>""")
         append("""<gpx version="1.1" creator="meucoach.test" xmlns="http://www.topografix.com/GPX/1/1">""")
         append("<trk><type>$type</type><trkseg>")
-        for (index in 0..5) {
-            val longitude = -35.21 + index * 0.009
-            val minute = 10 + index
+        val stepDegrees = if (points > 1) 0.009 * 5 / (points - 1) else 0.0
+        for (index in 0 until points) {
+            val longitude = -35.21 + index * stepDegrees
             append(
-                """<trkpt lat="-5.79" lon="$longitude">""" +
-                    """<time>2026-11-08T10:$minute:00Z</time></trkpt>""",
+                """<trkpt lat="-5.79" lon="${"%.5f".format(java.util.Locale.US, longitude)}">""" +
+                    """<time>2026-11-08T10:${"%02d".format(java.util.Locale.US, index)}:00Z</time></trkpt>""",
             )
         }
         append("</trkseg></trk></gpx>")

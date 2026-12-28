@@ -91,7 +91,7 @@ class RepairLegacyCompletion @Inject constructor(
             activityId = activity.id,
             startedAt = activity.startTime,
             durationSec = activity.durationSec,
-            distanceM = activity.distance.meters.takeIf { it > 0.0 },
+            distanceM = activity.distance.meters.takeIf { activity.hasDistance && it > 0.0 },
             modality = activity.modality,
             lowImpact = requestLowImpact,
         )

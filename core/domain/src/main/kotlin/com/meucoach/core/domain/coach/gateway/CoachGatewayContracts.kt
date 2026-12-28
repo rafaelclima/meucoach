@@ -621,7 +621,8 @@ data class ActivitySummaryDto(
     val modality: String,
     val sourceKind: String,
     val durationSec: Int,
-    val distanceM: Double,
+    /** Null when the file had no distance (ADR 0101); never zero for absence. */
+    val distanceM: Double? = null,
     val movingTimeSec: Int? = null,
     val averagePaceSecPerKm: Int? = null,
     val bestPaceSecPerKm: Int? = null,
@@ -630,19 +631,32 @@ data class ActivitySummaryDto(
     val averageCadenceSpm: Int? = null,
     val modalitySource: String? = null,
     val inclinePercent: Double? = null,
-)
+) {
+    init {
+        require(distanceM == null || (distanceM.isFinite() && distanceM >= 0.0)) {
+            "Activity distance must be null or finite and non-negative"
+        }
+    }
+}
 
 data class ActivityLapDto(
     val index: Int,
     val durationSec: Int,
-    val distanceM: Double,
+    /** Null when the lap carried no distance (ADR 0101); never zero for absence. */
+    val distanceM: Double? = null,
     val averageHeartRate: Int? = null,
     val maxHeartRate: Int? = null,
     val averagePaceSecPerKm: Int? = null,
     val averageCadenceSpm: Int? = null,
     val averagePowerW: Int? = null,
     val elevationGainM: Double? = null,
-)
+) {
+    init {
+        require(distanceM == null || (distanceM.isFinite() && distanceM >= 0.0)) {
+            "Lap distance must be null or finite and non-negative"
+        }
+    }
+}
 
 data class ActivitySplitDto(
     val index: Int,
@@ -682,10 +696,17 @@ data class ActivityAlternateDto(
     val importedAt: String? = null,
     val sampleCount: Int,
     val durationSec: Int,
-    val distanceM: Double,
+    /** Null when the alternate file had no distance (ADR 0101); never zero for absence. */
+    val distanceM: Double? = null,
     val modality: String,
     val modalitySource: String? = null,
-)
+) {
+    init {
+        require(distanceM == null || (distanceM.isFinite() && distanceM >= 0.0)) {
+            "Alternate distance must be null or finite and non-negative"
+        }
+    }
+}
 
 /**
  * Detail of one activity for `get_activity`: laps, kilometre splits, halves

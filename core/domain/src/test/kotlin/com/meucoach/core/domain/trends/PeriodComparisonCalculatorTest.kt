@@ -196,6 +196,26 @@ class PeriodComparisonCalculatorTest {
     }
 
     @Test
+    fun `activity flagged without distance counts as a run but not as volume`() {
+        val noDistance = activity("no-distance", "2026-02-07T10:00:00Z", distanceM = 10_000.0)
+            .copy(distance = Distance(0.0), hasDistance = false)
+        val measured = activity("measured", "2026-02-08T10:00:00Z", distanceM = 5_000.0)
+
+        val summary = calculator.summarize(
+            listOf(noDistance, measured),
+            ComparisonPeriod.ofMonth(YearMonth.of(2026, 2)),
+            zone,
+            today,
+        )
+
+        assertThat(summary.volume.runs).isEqualTo(2)
+        assertThat(summary.volume.runsWithDistance).isEqualTo(1)
+        assertThat(summary.volume.distanceKm).isEqualTo(5.0)
+        assertThat(summary.volume.longestDistanceKm).isEqualTo(5.0)
+        assertThat(summary.hasCompleteDistanceCoverage).isFalse()
+    }
+
+    @Test
     fun `averages heart rate only over runs that recorded it`() {
         val runs = listOf(
             activity("a", "2026-02-03T10:00:00Z", averageHeartRate = 150),

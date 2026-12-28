@@ -19,20 +19,26 @@ object ImportNotification {
 
     fun message(result: ImportResult, fileName: String): ImportNotificationMessage = when (result) {
         is ImportResult.Imported -> ImportNotificationMessage(
-            title = if (result.restored) "Treino restaurado" else "Treino importado",
+            title = if (result.restored) "Corrida restaurada" else "Corrida importada",
             body = buildString {
                 append(fileName)
                 result.replacedSource?.let { append(" · substituiu o arquivo ${it.name}") }
-                if (result.warnings.isNotEmpty()) {
-                    append(" · ${result.warnings.size} aviso(s)")
+                when (result.warnings.size) {
+                    0 -> append(". Toque para abrir.")
+
+                    1 -> append(" · ${result.warnings.first().snippet()} Toque para abrir.")
+
+                    else -> {
+                        val count = result.warnings.size
+                        append(" · $count avisos: ${result.warnings.first().snippet()} Toque para ver.")
+                    }
                 }
-                append(". Toque para abrir.")
             },
             deepLink = "$DEEP_LINK_ACTIVITY/${result.activityId}",
         )
 
         is ImportResult.Duplicate -> ImportNotificationMessage(
-            title = "Treino já importado",
+            title = "Corrida já importada",
             body = "$fileName já está no app. Toque para abrir.",
             deepLink = "$DEEP_LINK_ACTIVITY/${result.activityId}",
         )
@@ -40,8 +46,8 @@ object ImportNotification {
         is ImportResult.Failed -> failure(fileName, result.message)
 
         is ImportResult.TrashConflict -> ImportNotificationMessage(
-            title = "Atividade na lixeira",
-            body = "$fileName já existe na lixeira. Restaure-a em Dados antes de importar de novo.",
+            title = "Corrida na lixeira",
+            body = "$fileName já existe na lixeira. Restaure-a em Dados e serviços antes de importar de novo.",
             deepLink = DEEP_LINK_DATA,
         )
 
@@ -58,4 +64,16 @@ object ImportNotification {
         body = "$fileName: $message",
         deepLink = DEEP_LINK_ACTIVITIES,
     )
+
+    private fun String.snippet(): String {
+        val trimmed = trim()
+        val cut = if (trimmed.length <= MAX_WARNING_SNIPPET) {
+            trimmed
+        } else {
+            trimmed.take(MAX_WARNING_SNIPPET - 1).trimEnd() + "…"
+        }
+        return if (cut.endsWith(".") || cut.endsWith("…")) cut else "$cut."
+    }
+
+    private const val MAX_WARNING_SNIPPET = 80
 }

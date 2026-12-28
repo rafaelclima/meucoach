@@ -2,6 +2,8 @@ package com.meucoach.app.ui.activitydetail
 
 import android.graphics.Bitmap
 import android.net.Uri
+import com.meucoach.app.application.SessionLinkPreview
+import com.meucoach.app.application.SessionLinkReceipt
 import com.meucoach.core.data.repository.StoredActivity
 import com.meucoach.core.domain.calibration.CalibrationCandidate
 import com.meucoach.core.domain.feedback.SessionComparison
@@ -9,10 +11,10 @@ import com.meucoach.core.domain.insights.ActivityInsight
 import com.meucoach.core.domain.story.ArtBlock
 import com.meucoach.core.domain.story.ArtPhotoCrop
 import com.meucoach.core.domain.story.ArtRecipe
+import com.meucoach.core.domain.story.RouteData
 import com.meucoach.core.domain.story.StoryExtra
 import com.meucoach.core.domain.story.StoryPlan
 import com.meucoach.core.domain.story.StoryRecipe
-import com.meucoach.core.domain.story.StoryVerdict
 import com.meucoach.core.domain.zones.HrZoneDistribution
 import com.meucoach.core.model.Sex
 
@@ -39,10 +41,10 @@ sealed interface StoryExportUiState {
 enum class ArtShareTarget { GENERIC, INSTAGRAM }
 
 /**
- * Sync export of the foto viva video (ADR 0062 §7): photo background with the
- * animated route, HUD and avatar pin as a 9:16 MP4. Foreground like the art
- * (no Worker): the Studio stays open, the CTA shows progress and the failure
- * comes back inline with a retry. Cancellation returns to Idle silently.
+ * Background export of the foto viva video (ADR 0062 §7, ADR 0108): photo
+ * background with the animated route, HUD and avatar pin as a 9:16 MP4. Runs
+ * in a WorkManager foreground worker, so the Studio stays open, the CTA shows
+ * progress and a cancelled/edited export does not publish an obsolete video.
  */
 sealed interface PhotoFilmExportUiState {
     data object Idle : PhotoFilmExportUiState
@@ -128,6 +130,8 @@ data class StoryExtraOption(
 data class StoryStudioUiState(
     val isOpen: Boolean = false,
     val recipe: StoryRecipe = StoryRecipe(),
+    /** Imported activity distance, used by the chase duration floor (ARQ-04). */
+    val distanceKm: Double? = null,
     /** Route-based plan used by the video/capa/poster; null without GPS. */
     val plan: StoryPlan? = null,
     /** Plan used only by the art: the route plan when available, else a summary. */
@@ -166,10 +170,28 @@ data class StoryStudioUiState(
     val artShowRemoveConfirm: Boolean = false,
 )
 
+/** Save state of the modality correction (DAD-04): confirmation only after success. */
+sealed interface ModalitySaveUiState {
+    data object Idle : ModalitySaveUiState
+    data object Saving : ModalitySaveUiState
+    data object Saved : ModalitySaveUiState
+    data class Error(val message: String) : ModalitySaveUiState
+}
+
+/** Save state of the user's "Como foi?" RPE/note (ADR 0107). */
+sealed interface FeedbackSaveUiState {
+    data object Idle : FeedbackSaveUiState
+    data object Saving : FeedbackSaveUiState
+    data object Saved : FeedbackSaveUiState
+    data class Error(val message: String) : FeedbackSaveUiState
+}
+
 data class ActivityDetailUiState(
     val isLoading: Boolean = true,
     val activity: StoredActivity? = null,
     val notFound: Boolean = false,
+    /** Friendly failure of the initial load; retry clears it (ARQ-03). */
+    val loadError: String? = null,
     val insights: List<ActivityInsight> = emptyList(),
     val hrZones: HrZoneDistribution? = null,
     val lthr: Int? = null,
@@ -184,13 +206,34 @@ data class ActivityDetailUiState(
      * sheet; only `FEMALE` switches the art).
      */
     val sex: Sex? = null,
-    /** Private coach reading, shown on this screen and never in the video. */
-    val coachVerdict: StoryVerdict? = null,
     /** Planned × executed reading (FR-010); null while loading or without an activity. */
     val comparison: SessionComparison? = null,
+    /** Next planned session of the activity week shown in the reading when there is room (PRD-05). */
+    val nextPlanStep: NextPlanStep? = null,
+    /** Downsampled chart series precomputed off Main; null without usable speed/heart rate. */
+    val chartData: ActivityChartData? = null,
+    /** Normalized GPS route precomputed off Main; null without a valid path. */
+    val routeData: RouteData? = null,
+    /** Whether any raw sample carries a heart-rate value (cheap precomputed flag for zone copy). */
+    val hasHeartRateSamples: Boolean = false,
     val isDeleting: Boolean = false,
     val deleted: Boolean = false,
     val deleteError: String? = null,
+    /** Parser warnings persisted with the canonical import, in pt-BR (DAD-11). */
+    val importWarnings: List<String> = emptyList(),
+    /** State of the last save of the modality card. */
+    val modalitySave: ModalitySaveUiState = ModalitySaveUiState.Idle,
+    /** Candidate planned session for linking this free run (ADR 0106); null when ineligible. */
+    val sessionLinkCandidate: SessionLinkPreview? = null,
+    val sessionLinkBusy: Boolean = false,
+    /** Rejection/failure of link or undo; shown in the dialog or notice card. */
+    val sessionLinkError: String? = null,
+    /** Last link receipt; enables undo while it still matches the linked state. */
+    val sessionLinkReceipt: SessionLinkReceipt? = null,
+    /** Confirmation of the last link/undo. */
+    val sessionLinkFeedback: String? = null,
+    /** State of the last save of the "Como foi?" RPE/note card. */
+    val feedbackSave: FeedbackSaveUiState = FeedbackSaveUiState.Idle,
     /** One-time tip armed by the first routed detail opening. */
     val showStoryTip: Boolean = false,
 )

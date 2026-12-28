@@ -14,10 +14,10 @@ import com.meucoach.app.application.ReplaceManualCompletionResult
 import com.meucoach.app.importer.ImportedRunPromptStore
 import com.meucoach.app.time.TimeProvider
 import com.meucoach.app.time.weekStart
-import com.meucoach.app.ui.activities.formatDistance
-import com.meucoach.app.ui.activities.formatDuration
-import com.meucoach.app.ui.activities.paceLabel
-import com.meucoach.app.ui.activities.sportLabel
+import com.meucoach.app.ui.common.formatDistance
+import com.meucoach.app.ui.common.formatDuration
+import com.meucoach.app.ui.common.paceLabel
+import com.meucoach.app.ui.common.sportLabel
 import com.meucoach.core.data.repository.ActivityRepository
 import com.meucoach.core.data.repository.CheckInRepository
 import com.meucoach.core.data.repository.DailyPrescriptionRepository
@@ -334,7 +334,7 @@ class ImportedRunPromptViewModel @Inject constructor(
     }
 
     private fun activityDetail(activity: ActivitySummary): String = listOfNotNull(
-        "${formatDistance(activity.distance)} km",
+        if (activity.hasDistance) "${formatDistance(activity.distance)} km" else "—",
         formatDuration(activity.durationSec),
         activity.averagePace?.let { "${paceLabel(it)} /km" },
     ).joinToString(" · ")

@@ -6,18 +6,18 @@
   </wpt>
   <trk>
     <trkseg>
-      <trkpt lat="0.0" lon="0.0">
+      <trkpt lat="-5.7900" lon="-35.2100">
         <time>2026-01-01T10:00:00Z</time>
         <extensions>
           <hr>140</hr>
         </extensions>
       </trkpt>
-      <trkpt lat="0.0001" lon="0.0">
+      <trkpt lat="-5.7899" lon="-35.2100">
         <extensions>
           <hr>150</hr>
         </extensions>
       </trkpt>
-      <trkpt lat="0.0002" lon="0.0">
+      <trkpt lat="-5.7898" lon="-35.2100">
         <time>2026-01-01T10:02:00Z</time>
         <extensions>
           <hr>160</hr>

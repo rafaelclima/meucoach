@@ -56,7 +56,7 @@ class StoryPlanLoader @Inject constructor(
         return withContext(Dispatchers.Default) {
             StoryPlanCalculator.calculate(
                 activity = stored.imported,
-                targetDurationSec = recipe.targetDurationSec(stored.imported.distanceM / 1_000.0),
+                targetDurationSec = recipe.targetDurationSec(stored.imported.distanceM?.let { it / 1_000.0 }),
                 lthrBpm = profiles.getProfile()?.lactateThresholdHeartRate,
                 session = planned.current,
                 nextSession = planned.next,

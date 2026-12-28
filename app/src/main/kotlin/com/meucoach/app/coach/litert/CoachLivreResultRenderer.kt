@@ -106,17 +106,17 @@ internal object CoachLivreResultRenderer {
     private fun digestLine(tool: String, item: Any): String {
         val date = fieldString(item, "date") ?: "?"
         val modality = fieldString(item, "modality") ?: "?"
-        val distance = fieldString(item, "distanceM") ?: "—"
+        val distance = fieldString(item, "distanceM")?.let { "$it m" } ?: "—"
         val duration = fieldString(item, "durationSec") ?: "—"
         return if (tool == "get_training_history") {
             val activityId = fieldString(item, "activityId") ?: "—"
-            "$date | $modality | $distance m | ${duration}s | activityId $activityId"
+            "$date | $modality | $distance | ${duration}s | activityId $activityId"
         } else {
             val pace = paceText(item)
             val heartRate = fieldString(item, "averageHeartRate") ?: "—"
             val maxHeartRate = fieldString(item, "maxHeartRate") ?: "—"
             val id = fieldString(item, "id") ?: "?"
-            "$date | $modality | $distance m | ${duration}s | pace $pace | FC $heartRate bpm | " +
+            "$date | $modality | $distance | ${duration}s | pace $pace | FC $heartRate bpm | " +
                 "FC máx $maxHeartRate bpm | id $id"
         }
     }

@@ -53,6 +53,12 @@ class ActivitySummaryTest {
     }
 
     @Test
+    fun `keeps the activity time zone`() {
+        assertThat(activity().zoneId).isNotBlank()
+        assertThat(activity().copy(zoneId = "America/Sao_Paulo").zoneId).isEqualTo("America/Sao_Paulo")
+    }
+
+    @Test
     fun `keeps canonical source first and rejects invalid source lists`() {
         val summary = activity().copy(
             sources = listOf(ActivitySource.FIT, ActivitySource.TCX, ActivitySource.GPX),
@@ -69,6 +75,18 @@ class ActivitySummaryTest {
             .isInstanceOf(IllegalArgumentException::class.java)
         assertThatThrownBy {
             activity().copy(sources = listOf(ActivitySource.FIT, ActivitySource.FIT))
+        }.isInstanceOf(IllegalArgumentException::class.java)
+    }
+
+    @Test
+    fun `marks missing distance explicitly instead of treating the zero placeholder as measured`() {
+        val withoutDistance = activity(distanceKm = 0.0).copy(hasDistance = false)
+
+        assertThat(withoutDistance.hasDistance).isFalse()
+        assertThat(withoutDistance.distance.meters).isZero()
+        assertThat(withoutDistance.calculatedPace).isNull()
+        assertThatThrownBy {
+            activity(distanceKm = 5.0).copy(hasDistance = false)
         }.isInstanceOf(IllegalArgumentException::class.java)
     }
 

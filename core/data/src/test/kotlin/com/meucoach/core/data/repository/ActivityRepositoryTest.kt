@@ -18,6 +18,7 @@ import com.meucoach.core.model.Sport
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Before
@@ -59,11 +60,12 @@ class ActivityRepositoryTest {
                 idGenerator = { "activity-${++nextId}" },
                 alternateIdGenerator = { "alternate-${++nextAlternateId}" },
             )
-        userData = UserDataRepository(
-            database,
-            HealthSyncStore(context, prefsName = "activity-test-${System.nanoTime()}"),
-            fixedClock,
-        )
+        userData =
+            UserDataRepository(
+                database,
+                HealthSyncStore(context, prefsName = "activity-test-${System.nanoTime()}"),
+                fixedClock,
+            )
     }
 
     @After
@@ -84,7 +86,9 @@ class ActivityRepositoryTest {
             val summary = summaries.single()
             assertThat(summary.id).isEqualTo("activity-1")
             assertThat(summary.distance.meters).isEqualTo(5_000.0)
+            assertThat(summary.hasDistance).isTrue()
             assertThat(summary.averagePace).isEqualTo(Pace.fromSecondsPerKm(360))
+            assertThat(summary.zoneId).isEqualTo("America/Sao_Paulo")
             assertThat(repository.observeActivitySummaries().first()).hasSize(1)
 
             val stored = repository.openActivity("activity-1")
@@ -96,19 +100,83 @@ class ActivityRepositoryTest {
             assertThat(stored?.rawFilePath).isEqualTo("imports/activity.fit")
             assertThat(stored?.sourceFileSha256).isEqualTo("sha")
             assertThat(stored?.sampleWarning).isNull()
+            assertThat(stored?.importWarnings).isEmpty()
+            assertThat(
+                stored
+                    ?.imported
+                    ?.laps
+                    ?.single()
+                    ?.distanceM,
+            ).isEqualTo(2_500.0)
+        }
+    }
+
+    @Test
+    fun `round-trips a missing distance as null with summary hasDistance false`() {
+        runBlocking {
+            val imported =
+                importedActivity(distanceM = null).copy(
+                    laps = listOf(ActivityLap(index = 0, durationSec = 900, distanceM = null)),
+                )
+
+            repository.saveImportedActivity(imported, "sha-no-distance", "imports/no-distance.fit")
+
+            val summary = repository.listActivitySummaries().single()
+            assertThat(summary.hasDistance).isFalse()
+            assertThat(summary.distance.meters).isZero()
+            assertThat(summary.calculatedPace).isNull()
+            val stored = repository.openActivity("activity-1")
+            assertThat(stored?.imported?.distanceM).isNull()
+            assertThat(
+                stored
+                    ?.imported
+                    ?.laps
+                    ?.single()
+                    ?.distanceM,
+            ).isNull()
+        }
+    }
+
+    @Test
+    fun `persists import warnings and updates them on replacement`() {
+        runBlocking {
+            val tcx = importedActivity(source = ActivitySource.TCX)
+            repository.saveImportedActivity(
+                imported = tcx,
+                sourceFileSha256 = "tcx-warning",
+                warnings = listOf("Aviso inicial", "Aviso inicial", " "),
+            )
+            assertThat(repository.openActivity("activity-1")?.importWarnings)
+                .containsExactly("Aviso inicial")
+
+            val fit = importedActivity(source = ActivitySource.FIT)
+            val replaced =
+                repository.saveImportedActivity(
+                    imported = fit,
+                    sourceFileSha256 = "fit-warning",
+                    warnings = listOf("O arquivo tinha mais de uma sessão; só a primeira foi importada."),
+                )
+            assertThat(replaced).isInstanceOf(SaveActivityResult.Replaced::class.java)
+            assertThat(repository.openActivity("activity-1")?.importWarnings)
+                .containsExactly("O arquivo tinha mais de uma sessão; só a primeira foi importada.")
+
+            val entity = database.activityDao().findById("activity-1")!!
+            database.activityDao().update(entity.copy(importWarnings = "{not-json"))
+            assertThat(repository.openActivity("activity-1")?.importWarnings).isEmpty()
         }
     }
 
     @Test
     fun `round-trips treadmill modality source and incline`() {
         runBlocking {
-            val imported = importedActivity().copy(
-                sport = Sport.TREADMILL,
-                subSport = "treadmill",
-                modality = ActivityModality.TREADMILL,
-                modalitySource = ModalitySource.USER,
-                inclinePercent = 1.0,
-            )
+            val imported =
+                importedActivity().copy(
+                    sport = Sport.TREADMILL,
+                    subSport = "treadmill",
+                    modality = ActivityModality.TREADMILL,
+                    modalitySource = ModalitySource.USER,
+                    inclinePercent = 1.0,
+                )
 
             val saved = repository.saveImportedActivity(imported, "sha-treadmill")
             assertThat(saved).isInstanceOf(SaveActivityResult.Saved::class.java)
@@ -125,12 +193,13 @@ class ActivityRepositoryTest {
     @Test
     fun `user correction of modality overwrites parser provenance and can be cleared`() {
         runBlocking {
-            val imported = importedActivity().copy(
-                sport = Sport.TREADMILL,
-                subSport = "treadmill",
-                modality = ActivityModality.TREADMILL,
-                modalitySource = ModalitySource.PARSER,
-            )
+            val imported =
+                importedActivity().copy(
+                    sport = Sport.TREADMILL,
+                    subSport = "treadmill",
+                    modality = ActivityModality.TREADMILL,
+                    modalitySource = ModalitySource.PARSER,
+                )
             repository.saveImportedActivity(imported, "sha-modality")
 
             assertThat(repository.updateModality("activity-1", ActivityModality.OUTDOOR)).isTrue()
@@ -180,16 +249,66 @@ class ActivityRepositoryTest {
             assertThat(repository.openActivity("activity-1")?.imported?.modality)
                 .isEqualTo(ActivityModality.UNKNOWN)
 
-            val treadmill = importedActivity(distanceM = 1_300.0).copy(
-                sport = Sport.TREADMILL,
-                modality = ActivityModality.TREADMILL,
-                modalitySource = ModalitySource.PARSER,
-                samples = routeSamples(),
-            )
+            val treadmill =
+                importedActivity(distanceM = 1_300.0).copy(
+                    sport = Sport.TREADMILL,
+                    modality = ActivityModality.TREADMILL,
+                    modalitySource = ModalitySource.PARSER,
+                    samples = routeSamples(),
+                )
             repository.saveImportedActivity(treadmill, "sha-treadmill-route")
             val claimed = repository.openActivity("activity-2")!!
             assertThat(repository.healModalityFromRoute(claimed)).isFalse()
             assertThat(repository.openActivity("activity-2")?.imported?.modality)
+                .isEqualTo(ActivityModality.TREADMILL)
+        }
+    }
+
+    @Test
+    fun `open with modality heal updates route evidence in the same read`() {
+        runBlocking {
+            val imported = importedActivity(distanceM = 1_300.0).copy(samples = routeSamples())
+            repository.saveImportedActivity(imported, "sha-heal-open")
+
+            val healed = repository.openActivityWithModalityHeal("activity-1")
+
+            assertThat(healed?.imported?.modality).isEqualTo(ActivityModality.OUTDOOR)
+            assertThat(healed?.imported?.modalitySource).isEqualTo(ModalitySource.PARSER)
+            assertThat(healed?.imported?.samples).hasSize(imported.samples.size)
+            assertThat(database.activityDao().findById("activity-1")?.modality)
+                .isEqualTo(ActivityModality.OUTDOOR)
+            assertThat(database.activityDao().findById("activity-1")?.modalitySource)
+                .isEqualTo(ModalitySource.PARSER)
+            assertThat(repository.openActivity("activity-1")?.imported?.modality)
+                .isEqualTo(ActivityModality.OUTDOOR)
+
+            val again = repository.openActivityWithModalityHeal("activity-1")
+            assertThat(again?.imported?.modality).isEqualTo(ActivityModality.OUTDOOR)
+            assertThat(repository.openActivityWithModalityHeal("missing")).isNull()
+        }
+    }
+
+    @Test
+    fun `open with modality heal leaves no route and treadmill rows untouched`() {
+        runBlocking {
+            repository.saveImportedActivity(importedActivity(), "sha-no-route-open")
+            val noRoute = repository.openActivityWithModalityHeal("activity-1")
+            assertThat(noRoute?.imported?.modality).isEqualTo(ActivityModality.UNKNOWN)
+            assertThat(database.activityDao().findById("activity-1")?.modality)
+                .isEqualTo(ActivityModality.UNKNOWN)
+
+            val treadmill =
+                importedActivity(distanceM = 1_300.0).copy(
+                    sport = Sport.TREADMILL,
+                    modality = ActivityModality.TREADMILL,
+                    modalitySource = ModalitySource.PARSER,
+                    samples = routeSamples(),
+                )
+            repository.saveImportedActivity(treadmill, "sha-treadmill-open")
+            val claimed = repository.openActivityWithModalityHeal("activity-2")
+            assertThat(claimed?.imported?.modality).isEqualTo(ActivityModality.TREADMILL)
+            assertThat(claimed?.imported?.modalitySource).isEqualTo(ModalitySource.PARSER)
+            assertThat(database.activityDao().findById("activity-2")?.modality)
                 .isEqualTo(ActivityModality.TREADMILL)
         }
     }
@@ -237,12 +356,13 @@ class ActivityRepositoryTest {
     @Test
     fun `treadmill fit and running gpx of the same session stay one activity`() {
         runBlocking {
-            val fit = importedActivity(source = ActivitySource.FIT).copy(
-                sport = Sport.TREADMILL,
-                subSport = "treadmill",
-                modality = ActivityModality.TREADMILL,
-                modalitySource = ModalitySource.PARSER,
-            )
+            val fit =
+                importedActivity(source = ActivitySource.FIT).copy(
+                    sport = Sport.TREADMILL,
+                    subSport = "treadmill",
+                    modality = ActivityModality.TREADMILL,
+                    modalitySource = ModalitySource.PARSER,
+                )
             val gpx = importedActivity(source = ActivitySource.GPX)
 
             assertThat(repository.saveImportedActivity(fit, "fit-sha", "imports/run.fit"))
@@ -274,8 +394,13 @@ class ActivityRepositoryTest {
             assertThat(repository.listActivitySummaries()).hasSize(1)
             assertThat(repository.listActivitySummaries().single().sources)
                 .containsExactly(ActivitySource.FIT, ActivitySource.TCX)
-            assertThat(repository.observeActivitySummaries().first().single().sources)
-                .containsExactly(ActivitySource.FIT, ActivitySource.TCX)
+            assertThat(
+                repository
+                    .observeActivitySummaries()
+                    .first()
+                    .single()
+                    .sources,
+            ).containsExactly(ActivitySource.FIT, ActivitySource.TCX)
             val stored = repository.openActivity("activity-1")
             assertThat(stored?.imported?.source).isEqualTo(ActivitySource.FIT)
             assertThat(stored?.imported?.samples).hasSize(10)
@@ -374,7 +499,13 @@ class ActivityRepositoryTest {
             val saved = repository.saveImportedActivity(imported, "sha") as SaveActivityResult.Saved
             assertThat(repository.deleteActivity(saved.id)).isTrue()
             assertThat(repository.listActivitySummaries()).isEmpty()
-            assertThat(repository.observeTrash().first().single().id).isEqualTo(saved.id)
+            assertThat(
+                repository
+                    .observeTrash()
+                    .first()
+                    .single()
+                    .id,
+            ).isEqualTo(saved.id)
 
             assertThat(repository.saveImportedActivity(imported, "sha"))
                 .isEqualTo(SaveActivityResult.ConflictingTrash(saved.id))
@@ -383,6 +514,40 @@ class ActivityRepositoryTest {
             assertThat(repository.restoreActivity(saved.id)).isTrue()
             assertThat(repository.listActivitySummaries()).hasSize(1)
             assertThat(repository.openActivity(saved.id)?.sourceFileSha256).isEqualTo("sha")
+        }
+    }
+
+    @Test
+    fun `reimporting another format of a soft deleted activity conflicts with the trash`() {
+        runBlocking {
+            val fit = importedActivity(source = ActivitySource.FIT)
+            val saved = repository.saveImportedActivity(fit, "fit-sha") as SaveActivityResult.Saved
+            assertThat(repository.deleteActivity(saved.id)).isTrue()
+
+            val tcx = importedActivity(source = ActivitySource.TCX)
+            assertThat(repository.saveImportedActivity(tcx, "tcx-sha"))
+                .isEqualTo(SaveActivityResult.ConflictingTrash(saved.id))
+            val gpx = importedActivity(source = ActivitySource.GPX)
+            assertThat(repository.saveImportedActivity(gpx, "gpx-sha"))
+                .isEqualTo(SaveActivityResult.ConflictingTrash(saved.id))
+
+            assertThat(repository.listActivitySummaries()).isEmpty()
+            assertThat(repository.observeTrash().first()).hasSize(1)
+            assertThat(database.activityDao().getAllIncludingDeleted()).hasSize(1)
+            assertThat(repository.openActivity(saved.id)).isNull()
+        }
+    }
+
+    @Test
+    fun `reimporting another format of an active activity still deduplicates`() {
+        runBlocking {
+            val fit = importedActivity(source = ActivitySource.FIT)
+            val saved = repository.saveImportedActivity(fit, "fit-sha") as SaveActivityResult.Saved
+
+            val tcx = importedActivity(source = ActivitySource.TCX)
+            assertThat(repository.saveImportedActivity(tcx, "tcx-sha"))
+                .isEqualTo(SaveActivityResult.Duplicate(saved.id))
+            assertThat(repository.listActivitySummaries()).hasSize(1)
         }
     }
 
@@ -488,18 +653,40 @@ class ActivityRepositoryTest {
     }
 
     @Test
+    fun `dismissing an import job removes only the job row`() {
+        runBlocking {
+            val saved = repository.saveImportedActivity(importedActivity()) as SaveActivityResult.Saved
+            database.importJobDao().insert(testJob(activityId = saved.id))
+            database.importJobDao().insert(testJob(activityId = null).copy(id = "job-2"))
+
+            assertThat(repository.dismissImportJob("job-1")).isTrue()
+
+            assertThat(repository.listImportJobs().map { it.id }).containsExactly("job-2")
+            assertThat(repository.observeImportJobs().first().map { it.id }).containsExactly("job-2")
+            assertThat(repository.listActivitySummaries().map { it.id }).containsExactly(saved.id)
+            assertThat(repository.openActivity(saved.id)).isNotNull()
+            assertThat(repository.dismissImportJob("job-2")).isTrue()
+            assertThat(repository.listImportJobs()).isEmpty()
+            assertThat(repository.observeImportJobs().first()).isEmpty()
+            assertThat(repository.dismissImportJob("missing")).isFalse()
+        }
+    }
+
+    @Test
     fun `closes jobs interrupted by a killed process`() {
         runBlocking {
-            val stale = testJob(activityId = null).copy(
-                id = "job-stale",
-                status = ImportJobStatus.PARSING,
-                createdAt = fixedClock.instant().minus(Duration.ofHours(2)).toEpochMilli(),
-                finishedAt = null,
-            )
-            val recent = stale.copy(
-                id = "job-recent",
-                createdAt = fixedClock.instant().minus(Duration.ofMinutes(5)).toEpochMilli(),
-            )
+            val stale =
+                testJob(activityId = null).copy(
+                    id = "job-stale",
+                    status = ImportJobStatus.PARSING,
+                    createdAt = fixedClock.instant().minus(Duration.ofHours(2)).toEpochMilli(),
+                    finishedAt = null,
+                )
+            val recent =
+                stale.copy(
+                    id = "job-recent",
+                    createdAt = fixedClock.instant().minus(Duration.ofMinutes(5)).toEpochMilli(),
+                )
             database.importJobDao().insert(stale)
             database.importJobDao().insert(recent)
 
@@ -512,11 +699,94 @@ class ActivityRepositoryTest {
         }
     }
 
+    @Test
+    fun `records trims updates and clears user feedback on an imported run`() {
+        runBlocking {
+            val saved = repository.saveImportedActivity(importedActivity(), "sha-feedback") as SaveActivityResult.Saved
+            val recordedAt = Instant.parse("2023-11-15T08:30:00Z")
+
+            assertThat(
+                repository.updateUserFeedback(
+                    activityId = saved.id,
+                    rpe = 7,
+                    note = "  corrida tranquila  ",
+                    recordedAt = recordedAt,
+                ),
+            ).isTrue()
+
+            val stored = repository.openActivity(saved.id)!!
+            assertThat(stored.userRpe).isEqualTo(7)
+            assertThat(stored.userNote).isEqualTo("corrida tranquila")
+            assertThat(stored.userFeedbackAt).isEqualTo(recordedAt)
+            // Other fields are preserved.
+            assertThat(stored.imported).isEqualTo(importedActivity())
+            assertThat(stored.importedAt).isEqualTo(fixedClock.instant())
+            assertThat(stored.localDate).isEqualTo(LocalDate.of(2023, 11, 14))
+            assertThat(repository.openActivityWithModalityHeal(saved.id)?.userRpe).isEqualTo(7)
+
+            assertThat(repository.updateUserFeedback(saved.id, rpe = 6, note = "   ")).isTrue()
+            val onlyRpe = repository.openActivity(saved.id)!!
+            assertThat(onlyRpe.userRpe).isEqualTo(6)
+            assertThat(onlyRpe.userNote).isNull()
+            assertThat(onlyRpe.userFeedbackAt).isEqualTo(fixedClock.instant())
+
+            assertThat(repository.updateUserFeedback(saved.id, rpe = null, note = "só nota")).isTrue()
+            val onlyNote = repository.openActivity(saved.id)!!
+            assertThat(onlyNote.userRpe).isNull()
+            assertThat(onlyNote.userNote).isEqualTo("só nota")
+            assertThat(onlyNote.userFeedbackAt).isEqualTo(fixedClock.instant())
+
+            assertThat(repository.updateUserFeedback(saved.id, rpe = null, note = null)).isTrue()
+            val cleared = repository.openActivity(saved.id)!!
+            assertThat(cleared.userRpe).isNull()
+            assertThat(cleared.userNote).isNull()
+            assertThat(cleared.userFeedbackAt).isNull()
+            val entity = database.activityDao().findById(saved.id)!!
+            assertThat(entity.userRpe).isNull()
+            assertThat(entity.userNote).isNull()
+            assertThat(entity.userFeedbackAt).isNull()
+        }
+    }
+
+    @Test
+    fun `validates user feedback bounds and only updates existing non-trashed activities`() {
+        runBlocking {
+            val saved =
+                repository.saveImportedActivity(
+                    importedActivity(),
+                    "sha-feedback-bounds",
+                ) as SaveActivityResult.Saved
+
+            assertThatThrownBy {
+                runBlocking { repository.updateUserFeedback(saved.id, rpe = 0, note = null) }
+            }.isInstanceOf(IllegalArgumentException::class.java)
+            assertThatThrownBy {
+                runBlocking { repository.updateUserFeedback(saved.id, rpe = 11, note = null) }
+            }.isInstanceOf(IllegalArgumentException::class.java)
+            assertThatThrownBy {
+                runBlocking { repository.updateUserFeedback(saved.id, rpe = 5, note = "a".repeat(201)) }
+            }.isInstanceOf(IllegalArgumentException::class.java)
+            val untouched = repository.openActivity(saved.id)!!
+            assertThat(untouched.userRpe).isNull()
+            assertThat(untouched.userNote).isNull()
+            assertThat(untouched.userFeedbackAt).isNull()
+
+            assertThat(repository.updateUserFeedback(saved.id, rpe = 5, note = "a".repeat(200))).isTrue()
+            assertThat(repository.openActivity(saved.id)?.userNote).hasSize(200)
+
+            assertThat(repository.updateUserFeedback("missing", rpe = 5, note = null)).isFalse()
+
+            repository.deleteActivity(saved.id)
+            assertThat(repository.updateUserFeedback(saved.id, rpe = 8, note = "na lixeira")).isFalse()
+            assertThat(database.activityDao().findByIdIncludingDeleted(saved.id)?.userRpe).isEqualTo(5)
+        }
+    }
+
     private fun importedActivity(
         source: ActivitySource = ActivitySource.FIT,
         start: Instant = Instant.parse("2023-11-14T10:00:00Z"),
         durationSec: Int = 1_800,
-        distanceM: Double = 5_000.0,
+        distanceM: Double? = 5_000.0,
         sampleCount: Int = 2,
     ): ImportedActivity = ImportedActivity(
         source = source,

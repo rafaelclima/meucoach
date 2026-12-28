@@ -45,8 +45,8 @@ class TcxParserSyntheticTest {
         assertThat(activity.laps[1].averagePace?.secondsPerKm).isEqualTo(273)
         assertThat(activity.samples).hasSize(4)
         assertThat(activity.samples.map { it.offsetSec }).containsExactly(0, 59, 60, 119)
-        assertThat(activity.samples.first().latitude).isEqualTo(0.0)
-        assertThat(activity.samples.first().longitude).isEqualTo(0.0)
+        assertThat(activity.samples.first().latitude).isCloseTo(-5.79, within(1e-9))
+        assertThat(activity.samples.first().longitude).isCloseTo(-35.21, within(1e-9))
         assertThat(activity.samples.first().speedMps).isEqualTo(3.0)
         assertThat(activity.samples.first().cadenceSpm).isEqualTo(160)
         assertThat(activity.samples.first().heartRate).isEqualTo(140)
@@ -99,15 +99,15 @@ class TcxParserSyntheticTest {
                     <Trackpoint>
                       <Time>2026-02-02T10:00:00Z</Time>
                       <Position>
-                        <LatitudeDegrees>0.0</LatitudeDegrees>
-                        <LongitudeDegrees>0.0</LongitudeDegrees>
+                        <LatitudeDegrees>-5.790</LatitudeDegrees>
+                        <LongitudeDegrees>-35.210</LongitudeDegrees>
                       </Position>
                     </Trackpoint>
                     <Trackpoint>
                       <Time>2026-02-02T10:01:00Z</Time>
                       <Position>
-                        <LatitudeDegrees>0.001</LatitudeDegrees>
-                        <LongitudeDegrees>0.0</LongitudeDegrees>
+                        <LatitudeDegrees>-5.789</LatitudeDegrees>
+                        <LongitudeDegrees>-35.210</LongitudeDegrees>
                       </Position>
                     </Trackpoint>
                   </Track>
@@ -126,6 +126,44 @@ class TcxParserSyntheticTest {
         assertThat(activity.laps.single().durationSec).isEqualTo(60)
         assertThat(activity.laps.single().distanceM).isCloseTo(111.19, within(0.1))
         assertThat(activity.samples).hasSize(2)
+    }
+
+    @Test
+    fun `ignores zero-zero dropout when deriving distance`() {
+        val xml = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <TrainingCenterDatabase xmlns="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2">
+              <Activities>
+                <Activity Sport="Running">
+                  <Id>2026-02-07T10:00:00Z</Id>
+                  <Lap StartTime="2026-02-07T10:00:00Z">
+                    <TotalTimeSeconds>120</TotalTimeSeconds>
+                    <Track>
+                      <Trackpoint>
+                        <Time>2026-02-07T10:00:00Z</Time>
+                        <Position><LatitudeDegrees>-5.790</LatitudeDegrees><LongitudeDegrees>-35.210</LongitudeDegrees></Position>
+                      </Trackpoint>
+                      <Trackpoint>
+                        <Time>2026-02-07T10:01:00Z</Time>
+                        <Position><LatitudeDegrees>0.0</LatitudeDegrees><LongitudeDegrees>0.0</LongitudeDegrees></Position>
+                      </Trackpoint>
+                      <Trackpoint>
+                        <Time>2026-02-07T10:02:00Z</Time>
+                        <Position><LatitudeDegrees>-5.788</LatitudeDegrees><LongitudeDegrees>-35.210</LongitudeDegrees></Position>
+                      </Trackpoint>
+                    </Track>
+                  </Lap>
+                </Activity>
+              </Activities>
+            </TrainingCenterDatabase>
+        """.trimIndent()
+
+        val activity = parser.parse(xml.toByteArray())
+
+        assertThat(activity.distanceM).isCloseTo(222.4, within(1.0))
+        assertThat(activity.samples).hasSize(3)
+        assertThat(activity.samples[1].latitude).isNull()
+        assertThat(activity.samples[1].longitude).isNull()
     }
 
     @Test
@@ -159,6 +197,42 @@ class TcxParserSyntheticTest {
 
         assertThat(activity.distanceM).isCloseTo(180.0, within(0.001))
         assertThat(activity.averagePace?.secondsPerKm).isEqualTo(333)
+        assertThat(activity.samples).hasSize(2)
+    }
+
+    @Test
+    fun `leaves activity and lap distance null without DistanceMeters positions or speed`() {
+        val xml = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <TrainingCenterDatabase xmlns="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2">
+              <Activities>
+                <Activity Sport="Running">
+                  <Id>2026-02-08T10:00:00Z</Id>
+                  <Lap StartTime="2026-02-08T10:00:00Z">
+                    <TotalTimeSeconds>60</TotalTimeSeconds>
+                    <Track>
+                      <Trackpoint>
+                        <Time>2026-02-08T10:00:00Z</Time>
+                        <HeartRateBpm><Value>140</Value></HeartRateBpm>
+                      </Trackpoint>
+                      <Trackpoint>
+                        <Time>2026-02-08T10:01:00Z</Time>
+                        <HeartRateBpm><Value>145</Value></HeartRateBpm>
+                      </Trackpoint>
+                    </Track>
+                  </Lap>
+                </Activity>
+              </Activities>
+            </TrainingCenterDatabase>
+        """.trimIndent()
+
+        val activity = parser.parse(xml.toByteArray())
+
+        assertThat(activity.durationSec).isEqualTo(60)
+        assertThat(activity.distanceM).isNull()
+        assertThat(activity.averagePace).isNull()
+        assertThat(activity.laps).hasSize(1)
+        assertThat(activity.laps.single().distanceM).isNull()
         assertThat(activity.samples).hasSize(2)
     }
 
@@ -341,7 +415,7 @@ class TcxParserSyntheticTest {
                 <Track>
                   <Trackpoint>
                     <Time>2026-02-01T10:00:00Z</Time>
-                    <Position><LatitudeDegrees>0.0</LatitudeDegrees><LongitudeDegrees>0.0</LongitudeDegrees></Position>
+                    <Position><LatitudeDegrees>-5.790</LatitudeDegrees><LongitudeDegrees>-35.210</LongitudeDegrees></Position>
                     <AltitudeMeters>10</AltitudeMeters>
                     <HeartRateBpm><Value>140</Value></HeartRateBpm>
                     <Cadence>80</Cadence>
@@ -349,7 +423,7 @@ class TcxParserSyntheticTest {
                   </Trackpoint>
                   <Trackpoint>
                     <Time>2026-02-01T10:00:59Z</Time>
-                    <Position><LatitudeDegrees>0.001</LatitudeDegrees><LongitudeDegrees>0.0</LongitudeDegrees></Position>
+                    <Position><LatitudeDegrees>-5.789</LatitudeDegrees><LongitudeDegrees>-35.210</LongitudeDegrees></Position>
                     <AltitudeMeters>12</AltitudeMeters>
                     <HeartRateBpm><Value>140</Value></HeartRateBpm>
                     <Cadence>80</Cadence>
@@ -366,7 +440,7 @@ class TcxParserSyntheticTest {
                 <Track>
                   <Trackpoint>
                     <Time>2026-02-01T10:01:00Z</Time>
-                    <Position><LatitudeDegrees>0.002</LatitudeDegrees><LongitudeDegrees>0.0</LongitudeDegrees></Position>
+                    <Position><LatitudeDegrees>-5.788</LatitudeDegrees><LongitudeDegrees>-35.210</LongitudeDegrees></Position>
                     <AltitudeMeters>11</AltitudeMeters>
                     <HeartRateBpm><Value>150</Value></HeartRateBpm>
                     <Cadence>90</Cadence>
@@ -374,7 +448,7 @@ class TcxParserSyntheticTest {
                   </Trackpoint>
                   <Trackpoint>
                     <Time>2026-02-01T10:01:59Z</Time>
-                    <Position><LatitudeDegrees>0.003</LatitudeDegrees><LongitudeDegrees>0.0</LongitudeDegrees></Position>
+                    <Position><LatitudeDegrees>-5.787</LatitudeDegrees><LongitudeDegrees>-35.210</LongitudeDegrees></Position>
                     <AltitudeMeters>13</AltitudeMeters>
                     <HeartRateBpm><Value>150</Value></HeartRateBpm>
                     <Cadence>90</Cadence>

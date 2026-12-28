@@ -771,6 +771,7 @@ class ContentVocabularyTest {
             HrZoneDuration(HeartRateZone.Z5, z5),
         ),
         totalSec = z1 + z2 + z3 + z4 + z5,
+        elapsedSec = z1 + z2 + z3 + z4 + z5,
     )
 
     private fun raceProfile(

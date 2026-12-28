@@ -42,6 +42,8 @@ data class CalibrationCandidate(
  * The planned-session link travels in the candidate so the screen can flag a
  * structured session (`QUALITY`/`LONG`) and demand the explicit continuous TT
  * confirmation; the Tier B estimate itself never uses structured efforts.
+ * A run without distance is never a candidate (ADR 0101): absence is not zero
+ * and cannot clear the minimum-distance check.
  */
 object CalibrationCandidateDetector {
     const val MIN_DURATION_SEC = 25 * 60
@@ -65,7 +67,8 @@ object CalibrationCandidateDetector {
         if (activity.modality != ActivityModality.OUTDOOR) return null
         if (!isRecent(date, today)) return null
         if (activity.durationSec !in MIN_DURATION_SEC..MAX_DURATION_SEC) return null
-        if (!activity.distanceM.isFinite() || activity.distanceM < MIN_DISTANCE_M) return null
+        val distanceM = activity.distanceM ?: return null
+        if (!distanceM.isFinite() || distanceM < MIN_DISTANCE_M) return null
 
         val averageHeartRate = activity.averageHeartRate ?: return null
         if (averageHeartRate !in 100..230) return null
@@ -79,7 +82,7 @@ object CalibrationCandidateDetector {
         if (hasLongPause(activity.samples.map { it.offsetSec })) return null
 
         return CalibrationCandidate(
-            distanceM = activity.distanceM,
+            distanceM = distanceM,
             durationSec = activity.durationSec,
             date = date,
             averageHeartRate = averageHeartRate,

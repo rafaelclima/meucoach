@@ -140,6 +140,75 @@ class StoryRecipeTest {
     }
 
     @Test
+    fun `switching to chase raises short timelines to the distance floor`() {
+        val short = StoryRecipe(duration = StoryDuration.SEC_15).withCamera(StoryCameraMode.CHASE, 5.0)
+        val long = StoryRecipe(duration = StoryDuration.SEC_30).withCamera(StoryCameraMode.CHASE, 10.0)
+        val longFortyFive = StoryRecipe(duration = StoryDuration.SEC_45).withCamera(StoryCameraMode.CHASE, 12.0)
+
+        assertThat(short.duration).isEqualTo(StoryDuration.SEC_45)
+        assertThat(short.targetDurationSec(5.0)).isEqualTo(45)
+        assertThat(long.duration).isEqualTo(StoryDuration.SEC_60)
+        assertThat(long.targetDurationSec(10.0)).isEqualTo(60)
+        assertThat(longFortyFive.duration).isEqualTo(StoryDuration.SEC_60)
+        assertThat(longFortyFive.targetDurationSec(12.0)).isEqualTo(60)
+    }
+
+    @Test
+    fun `aerial never forces a duration floor`() {
+        val aerial = StoryRecipe(duration = StoryDuration.SEC_15)
+        val fromChase = StoryRecipe(camera = StoryCameraMode.CHASE, duration = StoryDuration.SEC_30)
+            .withCamera(StoryCameraMode.AERIAL, 12.0)
+
+        assertThat(aerial.isDurationAllowed(StoryDuration.SEC_15, 12.0)).isTrue()
+        assertThat(aerial.normalizedForDistance(12.0).duration).isEqualTo(StoryDuration.SEC_15)
+        assertThat(fromChase.camera).isEqualTo(StoryCameraMode.AERIAL)
+        assertThat(fromChase.duration).isEqualTo(StoryDuration.SEC_30)
+        assertThat(fromChase.targetDurationSec(12.0)).isEqualTo(30)
+    }
+
+    @Test
+    fun `chase rejects durations below the distance floor`() {
+        val short = StoryRecipe(camera = StoryCameraMode.CHASE)
+        val long = StoryRecipe(camera = StoryCameraMode.CHASE, duration = StoryDuration.SEC_60)
+
+        assertThat(short.isDurationAllowed(StoryDuration.SEC_15, 5.0)).isFalse()
+        assertThat(short.isDurationAllowed(StoryDuration.SEC_30, 5.0)).isFalse()
+        assertThat(short.isDurationAllowed(StoryDuration.SEC_45, 5.0)).isTrue()
+        assertThat(short.isDurationAllowed(StoryDuration.AUTO, 5.0)).isTrue()
+        assertThat(short.isDurationAllowed(StoryDuration.SEC_45, 10.0)).isFalse()
+        assertThat(long.isDurationAllowed(StoryDuration.SEC_60, 10.0)).isTrue()
+        assertThat(long.isDurationAllowed(StoryDuration.AUTO, 10.0)).isTrue()
+    }
+
+    @Test
+    fun `normalized recipe matches the effective target duration`() {
+        val durationCases = listOf(
+            StoryDuration.AUTO,
+            StoryDuration.SEC_15,
+            StoryDuration.SEC_30,
+            StoryDuration.SEC_45,
+            StoryDuration.SEC_60,
+        )
+        listOf(3.0, 9.99, 10.0, 21.0, null).forEach { distance ->
+            val floor = if ((distance ?: 0.0) >= StoryRecipe.CHASE_LONG_KM) 60 else 45
+            durationCases.forEach { duration ->
+                val recipe = StoryRecipe(
+                    camera = StoryCameraMode.CHASE,
+                    duration = duration,
+                ).normalizedForDistance(distance)
+                val effective = recipe.targetDurationSec(distance)
+                if (recipe.duration == StoryDuration.AUTO) {
+                    assertThat(recipe.duration).isEqualTo(StoryDuration.AUTO)
+                    assertThat(effective).isEqualTo(floor)
+                } else {
+                    assertThat(effective).isEqualTo(recipe.duration.targetSeconds(distance))
+                    assertThat(recipe.isDurationAllowed(recipe.duration, distance)).isTrue()
+                }
+            }
+        }
+    }
+
+    @Test
     fun `legacy map style ordinals stay stable for old jobs`() {
         assertThat(StoryMapStyle.CLASSIC.ordinal).isEqualTo(0)
         assertThat(StoryMapStyle.SATELLITE.ordinal).isEqualTo(1)
