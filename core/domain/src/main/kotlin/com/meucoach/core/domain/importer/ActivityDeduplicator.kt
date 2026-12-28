@@ -12,6 +12,8 @@ import kotlin.math.roundToInt
  *
  * Matching follows the data-model tolerance: start within one second, duration
  * within two seconds and distance within one percent (at least one meter).
+ * Pairs involving Health Connect widen duration and accept whole-kilometer
+ * flooring (ADR 0105 amendment); file-vs-file tolerance stays strict.
  * RUNNING and TREADMILL are compatible sports (ADR 0085): a lossy export that
  * dropped the treadmill marker must still match the canonical treadmill file.
  * When two adapters describe the same run, FIT wins over TCX, which wins over
@@ -64,10 +66,22 @@ class ActivityDeduplicator {
     private fun sameActivity(first: ImportedActivity, second: ImportedActivity): Boolean {
         if (!sportsCompatible(first.sport, second.sport)) return false
         if (abs(first.startTime.epochSecond - second.startTime.epochSecond) > 1) return false
-        if (abs(first.durationSec - second.durationSec) > 2) return false
+        val healthConnectPair = first.source == ActivitySource.HEALTH_CONNECT ||
+            second.source == ActivitySource.HEALTH_CONNECT
+        val durationTolerance = if (healthConnectPair) HEALTH_CONNECT_DURATION_TOLERANCE_SEC else 2
+        if (abs(first.durationSec - second.durationSec) > durationTolerance) return false
         val distanceTolerance = max(1.0, max(first.distanceM, second.distanceM) * 0.01)
-        return abs(first.distanceM - second.distanceM) <= distanceTolerance
+        if (abs(first.distanceM - second.distanceM) <= distanceTolerance) return true
+        // ADR 0105 amendment (device evidence, Zepp writer): Health Connect
+        // distances can be floored to whole kilometers while the file keeps
+        // the measured value. The same-start-second requirement above stays
+        // the identity anchor; file-vs-file pairs never use this rule.
+        return healthConnectPair && flooredKilometerMatch(first.distanceM, second.distanceM)
     }
+
+    private fun flooredKilometerMatch(firstM: Double, secondM: Double): Boolean =
+        (firstM <= secondM && secondM < firstM + FLOORED_KILOMETER_M) ||
+            (secondM <= firstM && firstM < secondM + FLOORED_KILOMETER_M)
 
     /**
      * RUNNING and TREADMILL describe the same run across formats (ADR 0085):
@@ -92,6 +106,12 @@ class ActivityDeduplicator {
 }
 
 private val RUNNING_FAMILY = setOf(Sport.RUNNING, Sport.TREADMILL)
+
+/** ADR 0105: observed Health Connect duration drift vs the wearable file. */
+private const val HEALTH_CONNECT_DURATION_TOLERANCE_SEC = 120
+
+/** ADR 0105: Health Connect whole-kilometer flooring window (meters). */
+private const val FLOORED_KILOMETER_M = 1_000.0
 
 data class ActivityDeduplicationKey(
     val startEpochSecond: Long,

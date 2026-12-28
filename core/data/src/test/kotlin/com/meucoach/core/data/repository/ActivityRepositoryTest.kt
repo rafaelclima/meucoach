@@ -456,6 +456,35 @@ class ActivityRepositoryTest {
     }
 
     @Test
+    fun `a tcx file replaces its whole-kilometer health connect duplicate`() {
+        // ADR 0105 amendment (device evidence): the Health Connect writer
+        // floored 4.899 m to 4.000 m; same start and duration still identify
+        // the run, and the richer file becomes canonical.
+        runBlocking {
+            val healthConnect = importedActivity(
+                source = ActivitySource.HEALTH_CONNECT,
+                durationSec = 1_750,
+                distanceM = 4_000.0,
+                sampleCount = 0,
+            )
+            val saved = repository.saveImportedActivity(healthConnect) as SaveActivityResult.Saved
+            val tcx = importedActivity(
+                source = ActivitySource.TCX,
+                durationSec = 1_750,
+                distanceM = 4_899.0,
+            )
+
+            assertThat(repository.saveImportedActivity(tcx, "tcx-sha"))
+                .isEqualTo(SaveActivityResult.Replaced(saved.id, ActivitySource.HEALTH_CONNECT))
+            assertThat(repository.listActivitySummaries()).hasSize(1)
+            val opened = repository.openActivity(saved.id)
+            assertThat(opened?.sourceFileSha256).isEqualTo("tcx-sha")
+            assertThat(opened?.alternates?.map { it.source })
+                .containsExactly(ActivitySource.HEALTH_CONNECT)
+        }
+    }
+
+    @Test
     fun `permanent delete removes a trashed activity and its children`() {
         runBlocking {
             val saved = repository.saveImportedActivity(importedActivity()) as SaveActivityResult.Saved

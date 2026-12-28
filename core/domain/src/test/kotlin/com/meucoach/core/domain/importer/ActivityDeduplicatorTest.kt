@@ -181,6 +181,60 @@ class ActivityDeduplicatorTest {
         assertThat(deduplicator.matches(first, far)).isFalse()
     }
 
+    // ADR 0105 amendment (device evidence 28/12/2026): some Health Connect
+    // writers floor the distance to whole kilometers and shift the duration,
+    // so HC pairs get a wider window. File-vs-file tolerance stays strict.
+
+    @Test
+    fun `matches a health connect session floored to whole kilometers against its tcx file`() {
+        val tcx = activity(ActivitySource.TCX, durationSec = 1_750, distanceM = 4_899.0, samples = 5)
+        val healthConnect = activity(
+            ActivitySource.HEALTH_CONNECT,
+            durationSec = 1_750,
+            distanceM = 4_000.0,
+            samples = 0,
+        )
+
+        assertThat(deduplicator.matches(tcx, healthConnect)).isTrue()
+        assertThat(deduplicator.matches(healthConnect, tcx)).isTrue()
+        assertThat(deduplicator.deduplicate(listOf(healthConnect, tcx))).containsExactly(tcx)
+    }
+
+    @Test
+    fun `health connect pairs allow the observed duration drift`() {
+        val fit = activity(ActivitySource.FIT, durationSec = 2_003, distanceM = 5_016.0, samples = 5)
+        val healthConnect = activity(
+            ActivitySource.HEALTH_CONNECT,
+            durationSec = 2_057,
+            distanceM = 5_000.0,
+            samples = 0,
+        )
+
+        assertThat(deduplicator.matches(fit, healthConnect)).isTrue()
+    }
+
+    @Test
+    fun `health connect pairs still require the same start second`() {
+        val tcx = activity(ActivitySource.TCX, durationSec = 1_750, distanceM = 4_899.0, samples = 5)
+        val healthConnect = activity(
+            ActivitySource.HEALTH_CONNECT,
+            start = start.plusSeconds(30),
+            durationSec = 1_750,
+            distanceM = 4_000.0,
+            samples = 0,
+        )
+
+        assertThat(deduplicator.matches(tcx, healthConnect)).isFalse()
+    }
+
+    @Test
+    fun `file pairs keep the strict tolerance even with whole kilometer distances`() {
+        val fit = activity(ActivitySource.FIT, durationSec = 1_750, distanceM = 4_899.0, samples = 5)
+        val gpx = activity(ActivitySource.GPX, durationSec = 1_803, distanceM = 4_000.0, samples = 5)
+
+        assertThat(deduplicator.matches(fit, gpx)).isFalse()
+    }
+
     private fun activity(
         source: ActivitySource,
         start: Instant = this.start,
