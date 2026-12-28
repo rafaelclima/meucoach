@@ -23,7 +23,15 @@ class ImportCoordinator @Inject constructor(
 
         uris.distinctBy { it.toString() }.forEach { uri ->
             try {
-                staged += staging.stage(uri)
+                val stagedOne = staging.stage(uri)
+                // ADR 0104: a ZIP expands into one queued job per activity entry.
+                if (staging.isZip(stagedOne)) {
+                    val expansion = staging.expandZip(stagedOne)
+                    staged += expansion.stagedFiles
+                    failures += expansion.failures
+                } else {
+                    staged += stagedOne
+                }
             } catch (error: IOException) {
                 failures += failure(uri, error)
             } catch (error: SecurityException) {
