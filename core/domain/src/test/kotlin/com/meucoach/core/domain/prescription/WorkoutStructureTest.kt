@@ -32,7 +32,7 @@ class WorkoutStructureTest {
 
         assertThat(structure.plannedSeconds).isEqualTo(2_400L)
         assertThat(structure.plannedMinutes).isEqualTo(40)
-        assertThat(structure.version).isEqualTo(1)
+        assertThat(structure.version).isEqualTo(2)
     }
 
     @Test

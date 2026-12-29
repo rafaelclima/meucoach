@@ -16,10 +16,10 @@ import org.json.JSONObject
  * validates the time budget on construction.
  */
 internal object WorkoutStructureJson {
-    const val CURRENT_VERSION = 1
+    const val CURRENT_VERSION = 2
 
     fun toJson(structure: WorkoutStructure): String = JSONObject().apply {
-        put("version", structure.version)
+        put("version", CURRENT_VERSION)
         put("warmupMin", structure.warmupMin)
         put("cooldownMin", structure.cooldownMin)
         put("totalMin", structure.totalMin)
@@ -37,11 +37,11 @@ internal object WorkoutStructureJson {
         if (value.isNullOrBlank() || value.trim() == JSON_NULL) return null
         val root = runCatching { JSONObject(value) }.getOrNull() ?: return null
         val version = root.optInt("version", 0)
-        if (version != CURRENT_VERSION) return null
+        if (version !in 1..CURRENT_VERSION) return null
         return runCatching {
             val blocks = root.getJSONArray("blocks")
             WorkoutStructure(
-                version = version,
+                version = CURRENT_VERSION,
                 warmupMin = root.getInt("warmupMin"),
                 blocks = List(blocks.length()) { index -> blockFromJson(blocks.getJSONObject(index)) },
                 cooldownMin = root.getInt("cooldownMin"),
@@ -56,6 +56,8 @@ internal object WorkoutStructureJson {
         put("kind", block.kind.name)
         block.repetitions?.let { put("repetitions", it) }
         block.workSec?.let { put("workSec", it) }
+        block.workDistanceM?.let { put("workDistanceM", it) }
+        block.workEstSec?.let { put("workEstSec", it) }
         block.recoverySec?.let { put("recoverySec", it) }
         block.recoveryKind?.let { put("recoveryKind", it.name) }
         block.target?.let { put("target", it) }
@@ -70,6 +72,8 @@ internal object WorkoutStructureJson {
         recoveryKind = json.optNullableString("recoveryKind")?.let(BlockKind::valueOf),
         target = json.optNullableString("target"),
         note = json.optNullableString("note"),
+        workDistanceM = json.optNullableInt("workDistanceM"),
+        workEstSec = json.optNullableInt("workEstSec"),
     )
 
     private fun JSONObject.optNullableInt(name: String): Int? = if (has(name) && !isNull(name)) getInt(name) else null

@@ -14,11 +14,13 @@ enum class BlockKind {
 /**
  * One executable block of a session (ADR 0047 §2.1).
  *
- * [repetitions] is `null` for a single continuous block. [workSec] is always the
- * duration of one repetition (or of the whole continuous block). [recoverySec]
- * is the easy interval after a repetition and is counted after every one of
- * them, including the last, so the estimate never undercounts the time the
- * session needs.
+ * [repetitions] is `null` for a single continuous block. Exactly one of
+ * [workSec] (duration of one repetition, or of the whole continuous block)
+ * and [workDistanceM] (meters of one repetition, WORK/RACE_PACE only, ADR
+ * 0113) is present; a distance block also carries [workEstSec], the planning
+ * estimate of its seconds per repetition. [recoverySec] is the easy interval
+ * after a repetition and is counted after every one of them, including the
+ * last, so the estimate never undercounts the time the session needs.
  *
  * A [BlockKind.RECOVERY] block is a standalone easy interval; it cannot nest
  * repetitions nor another recovery.
@@ -35,10 +37,25 @@ data class WorkoutBlock(
     val recoveryKind: BlockKind? = null,
     val target: String? = null,
     val note: String? = null,
+    /** Meters per repetition (ADR 0113); exclusive with [workSec]. */
+    val workDistanceM: Int? = null,
+    /** Planning estimate of one distance repetition, in seconds (ADR 0113). */
+    val workEstSec: Int? = null,
 ) {
     init {
         require(repetitions == null || repetitions > 0) { "Block repetitions must be positive" }
-        require(workSec != null && workSec > 0) { "Block work duration must be positive" }
+        require((workSec != null) != (workDistanceM != null)) {
+            "Block needs exactly one of work duration or work distance"
+        }
+        require(workSec == null || workSec > 0) { "Block work duration must be positive" }
+        require(workDistanceM == null || workDistanceM > 0) { "Block work distance must be positive" }
+        require((workDistanceM != null) == (workEstSec != null)) {
+            "A distance block needs its planning estimate and a duration block forbids one"
+        }
+        require(workEstSec == null || workEstSec > 0) { "Block work estimate must be positive" }
+        require(workDistanceM == null || kind == BlockKind.WORK || kind == BlockKind.RACE_PACE) {
+            "Only work and race-pace blocks may carry a distance"
+        }
         require(recoverySec == null || recoverySec > 0) { "Block recovery must be positive" }
         require(recoveryKind == null || recoverySec != null) {
             "A recovery kind requires a recovery duration"
@@ -59,7 +76,7 @@ data class WorkoutBlock(
     /** Conservative time this block needs, including recovery after every repetition. */
     val plannedSeconds: Long
         get() {
-            val work = workSec?.toLong() ?: 0L
+            val work = (workSec ?: workEstSec)?.toLong() ?: 0L
             val recovery = recoverySec?.toLong() ?: 0L
             return effectiveRepetitions.toLong() * (work + recovery)
         }
@@ -73,6 +90,7 @@ data class WorkoutBlock(
      */
     internal fun fittedTo(maxSeconds: Long): WorkoutBlock {
         if (plannedSeconds <= maxSeconds) return this
+        if (workDistanceM != null) return fittedDistanceTo(maxSeconds)
         val work = requireNotNull(workSec) { "Block work duration must be positive" }
         val recovery = recoverySec?.toLong() ?: 0L
         val repetitions = repetitions
@@ -95,6 +113,31 @@ data class WorkoutBlock(
             recoverySec = fittedRecovery.toInt(),
         )
     }
+
+    /**
+     * Distance variant of [fittedTo]: repetitions fall first, then the
+     * recovery of a single repetition — meters and their estimate never
+     * shrink. A single repetition that cannot fit whole is rejected; the
+     * caller degrades the session instead of cutting distance in silence.
+     */
+    private fun fittedDistanceTo(maxSeconds: Long): WorkoutBlock {
+        val estimate = requireNotNull(workEstSec) { "Distance block needs its planning estimate" }.toLong()
+        val recovery = recoverySec?.toLong() ?: 0L
+        val cycle = estimate + recovery
+        val repetitions = repetitions
+        if (repetitions != null) {
+            val fittedRepetitions = (maxSeconds / cycle).toInt().coerceIn(1, repetitions)
+            if (fittedRepetitions > 1 || cycle <= maxSeconds) {
+                return copy(repetitions = fittedRepetitions)
+            }
+        }
+        require(estimate < maxSeconds) { "One distance repetition must fit the session duration" }
+        val fittedRecovery = (maxSeconds - estimate).coerceIn(1L, recovery)
+        return copy(
+            repetitions = repetitions?.let { 1 },
+            recoverySec = fittedRecovery.toInt(),
+        )
+    }
 }
 
 /**
@@ -102,11 +145,12 @@ data class WorkoutBlock(
  *
  * The invariant is what protects the athlete from an impossible session:
  * warm-up + blocks + recoveries + cool-down never exceed [totalMin]. The
- * structure carries no pace and no clock; targets are labels resolved by the
- * briefing and the targets of the prescription.
+ * structure carries no target pace and no clock; targets are labels resolved
+ * by the briefing and the targets of the prescription. Distance blocks
+ * (ADR 0113) carry only the planning estimate used to fit the time budget.
  */
 data class WorkoutStructure(
-    val version: Int = 1,
+    val version: Int = 2,
     val warmupMin: Int,
     val blocks: List<WorkoutBlock>,
     val cooldownMin: Int,
@@ -301,7 +345,9 @@ data class WorkoutStructure(
     }
 
     private fun stepDescriptorFor(block: WorkoutBlock): WorkoutStepDescriptor {
-        val work = requireNotNull(block.workSec) { "Block work duration must be positive" }
+        val work = requireNotNull(block.workSec ?: block.workEstSec) {
+            "Block work must carry duration or distance"
+        }
         val repetitions = block.repetitions
         if (repetitions == null || repetitions == 1) {
             return WorkoutStepDescriptor(
@@ -381,19 +427,19 @@ data class WorkoutStructure(
         }
 
     private fun describeWorkOnce(block: WorkoutBlock): String {
-        val work = requireNotNull(block.workSec) { "Block work duration must be positive" }
+        val workLabel = workLabel(block)
         return when (block.kind) {
-            BlockKind.STRIDES -> "${durationLabel(work)} rápidos e soltos, sem tensão."
+            BlockKind.STRIDES -> "$workLabel rápidos e soltos, sem tensão."
 
             BlockKind.RACE_PACE ->
-                "Corra ${durationLabel(work)} no ${block.target?.let(::targetPhrase) ?: "pace de prova"}."
+                "Corra $workLabel no ${block.target?.let(::targetPhrase) ?: "pace de prova"}."
 
             BlockKind.WORK ->
-                "Corra ${durationLabel(work)}${block.target?.let { " em ${targetPhrase(it)}" } ?: ""}."
+                "Corra $workLabel${block.target?.let { " em ${targetPhrase(it)}" } ?: ""}."
 
-            BlockKind.RECOVERY -> "Corra ${durationLabel(work)} em ritmo leve."
+            BlockKind.RECOVERY -> "Corra $workLabel em ritmo leve."
 
-            BlockKind.WALK -> "Caminhe ${durationLabel(work)} em ritmo leve."
+            BlockKind.WALK -> "Caminhe $workLabel em ritmo leve."
         }
     }
 
@@ -404,7 +450,7 @@ data class WorkoutStructure(
     }
 
     private fun describeBlock(block: WorkoutBlock): String {
-        val work = requireNotNull(block.workSec) { "Block work duration must be positive" }
+        val workLabel = workLabel(block)
         val repetitions = block.repetitions
         val recoveryVerb = if (block.recoveryKind == BlockKind.WALK) "caminhada" else "recuperação"
         val recovery = block.recoverySec?.let {
@@ -413,24 +459,39 @@ data class WorkoutStructure(
         val target = block.target?.let(::targetPhrase)
         return when (block.kind) {
             BlockKind.STRIDES ->
-                "Faça ${repetitions ?: 1} × ${durationLabel(work)} rápidos e soltos, sem tensão$recovery."
+                "Faça ${repetitions ?: 1} × $workLabel rápidos e soltos, sem tensão$recovery."
 
             BlockKind.RACE_PACE ->
-                "Faça ${repetitions ?: 1} × ${durationLabel(work)} no " +
+                "Faça ${repetitions ?: 1} × $workLabel no " +
                     "${target ?: "pace de prova"}$recovery."
 
             BlockKind.WORK -> if (repetitions != null) {
                 val running = if (block.recoveryKind == BlockKind.WALK) " correndo" else ""
-                "Faça $repetitions × ${durationLabel(work)}$running" +
+                "Faça $repetitions × $workLabel$running" +
                     "${target?.let { " em $it" } ?: ""}$recovery."
             } else {
-                "Corra ${durationLabel(work)}${target?.let { " em $it" } ?: ""}."
+                "Corra $workLabel${target?.let { " em $it" } ?: ""}."
             }
 
-            BlockKind.RECOVERY -> "Corra ${durationLabel(work)} em ritmo leve."
+            BlockKind.RECOVERY -> "Corra $workLabel em ritmo leve."
 
-            BlockKind.WALK -> "Caminhe ${durationLabel(work)} em ritmo leve."
+            BlockKind.WALK -> "Caminhe $workLabel em ritmo leve."
         }
+    }
+
+    private fun workLabel(block: WorkoutBlock): String {
+        val distance = block.workDistanceM
+        if (distance != null) return distanceLabel(distance)
+        val work = requireNotNull(block.workSec) { "Block work duration must be positive" }
+        return durationLabel(work)
+    }
+
+    private fun distanceLabel(meters: Int): String {
+        if (meters < 1_000) return "$meters m"
+        val kmText = String.format(java.util.Locale.US, "%.3f", meters / 1_000.0)
+            .trimEnd('0')
+            .trimEnd('.')
+        return "${kmText.replace('.', ',')} km"
     }
 
     private fun durationLabel(seconds: Int): String {

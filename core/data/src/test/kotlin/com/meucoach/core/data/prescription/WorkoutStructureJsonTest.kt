@@ -49,7 +49,7 @@ class WorkoutStructureJsonTest {
     fun `encoded payload is versioned`() {
         val encoded = WorkoutStructureJson.toJson(intervalStructure)
 
-        assertThat(encoded).contains("\"version\":1")
+        assertThat(encoded).contains("\"version\":2")
     }
 
     @Test
@@ -167,7 +167,7 @@ class WorkoutStructureJsonTest {
         assertThat(
             WorkoutStructureJson.fromJson(
                 """
-                {"version":2,"warmupMin":0,
+                {"version":99,"warmupMin":0,
                  "blocks":[{"kind":"WORK","workSec":600}],
                  "cooldownMin":0,"totalMin":10}
                 """.trimIndent(),
@@ -205,6 +205,52 @@ class WorkoutStructureJsonTest {
                 """
                 {"version":1,"warmupMin":0,
                  "blocks":[{"kind":"WORK","repetitions":5,"workSec":180}],
+                 "cooldownMin":0,"totalMin":10}
+                """.trimIndent(),
+            ),
+        ).isNull()
+    }
+
+    @Test
+    fun `round-trips a distance block`() {
+        val structure = WorkoutStructure(
+            warmupMin = 10,
+            blocks = listOf(
+                WorkoutBlock(
+                    kind = BlockKind.RACE_PACE,
+                    repetitions = 5,
+                    workDistanceM = 1_000,
+                    workEstSec = 240,
+                    recoverySec = 120,
+                    target = "GOAL_5K",
+                ),
+            ),
+            cooldownMin = 5,
+            totalMin = 45,
+        )
+
+        val decoded = WorkoutStructureJson.fromJson(WorkoutStructureJson.toJson(structure))
+
+        assertThat(decoded).isEqualTo(structure)
+    }
+
+    @Test
+    fun `distance without estimate or with both forms decodes as null`() {
+        assertThat(
+            WorkoutStructureJson.fromJson(
+                """
+                {"version":2,"warmupMin":0,
+                 "blocks":[{"kind":"RACE_PACE","repetitions":5,"workDistanceM":1000,"target":"GOAL_5K"}],
+                 "cooldownMin":0,"totalMin":45}
+                """.trimIndent(),
+            ),
+        ).isNull()
+
+        assertThat(
+            WorkoutStructureJson.fromJson(
+                """
+                {"version":2,"warmupMin":0,
+                 "blocks":[{"kind":"WORK","workSec":240,"workDistanceM":1000,"workEstSec":240}],
                  "cooldownMin":0,"totalMin":10}
                 """.trimIndent(),
             ),
