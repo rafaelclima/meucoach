@@ -239,24 +239,30 @@ class WeeklyReviewFormatTest {
             observation(WeeklyReviewObservationKind.SHORT_SLEEP),
         )
         assertThat(sleepText).contains("Sono curto", "6h30").doesNotContain("0 noite")
+        assertThat(sleepText).isEqualTo(
+            "Sono curto, abaixo de 6h30. A recomendação é não aumentar o volume até o sono normalizar.",
+        )
 
         val readinessText = WeeklyReviewFormat.observationText(
             missing,
             observation(WeeklyReviewObservationKind.LOW_READINESS),
         )
         assertThat(readinessText).contains("Prontidão baixa").doesNotContain("0 dia")
+        assertThat(readinessText).isEqualTo("Prontidão baixa. A semana pediu mais recuperação.")
 
         val partialText = WeeklyReviewFormat.observationText(
             missing,
             observation(WeeklyReviewObservationKind.ADHERENCE_PARTIAL),
         )
         assertThat(partialText).contains("sessões planejadas").doesNotContain("0 de 0")
+        assertThat(partialText).isEqualTo("Parte das sessões planejadas foi concluída.")
 
         val noneText = WeeklyReviewFormat.observationText(
             missing,
             observation(WeeklyReviewObservationKind.ADHERENCE_NONE),
         )
         assertThat(noneText).contains("Nenhuma das sessões planejadas").doesNotContain("0")
+        assertThat(noneText).isEqualTo("Nenhuma das sessões planejadas foi concluída.")
 
         val belowText = WeeklyReviewFormat.observationText(
             missing,
@@ -282,6 +288,94 @@ class WeeklyReviewFormatTest {
         val review = review()
         assertThat(WeeklyReviewFormat.observationText(review, observation(WeeklyReviewObservationKind.NO_ALERTS)))
             .isEqualTo("Nenhum alerta de recuperação, adesão ou intensidade nesta semana.")
+    }
+
+    @Test
+    fun `writes the exact observation copy for every kind with data`() {
+        val sample = review()
+
+        assertThat(WeeklyReviewFormat.observationText(sample, observation(WeeklyReviewObservationKind.ILLNESS_SIGNAL)))
+            .isEqualTo(
+                "Um check-in registrou doença ou lesão. O app não inicia recuperação automática; " +
+                    "procure avaliação se o sinal persistir.",
+            )
+        assertThat(WeeklyReviewFormat.observationText(sample, observation(WeeklyReviewObservationKind.SHORT_SLEEP)))
+            .isEqualTo(
+                "Sono curto em 3 noites, abaixo de 6h30. " +
+                    "A recomendação é não aumentar o volume até o sono normalizar.",
+            )
+        assertThat(WeeklyReviewFormat.observationText(sample, observation(WeeklyReviewObservationKind.LOW_READINESS)))
+            .isEqualTo("Prontidão baixa em 3 dias. A semana pediu mais recuperação.")
+        assertThat(
+            WeeklyReviewFormat.observationText(sample, observation(WeeklyReviewObservationKind.ADHERENCE_PARTIAL)),
+        ).isEqualTo("2 de 4 sessões planejadas foram concluídas.")
+        assertThat(
+            WeeklyReviewFormat.observationText(sample, observation(WeeklyReviewObservationKind.ADHERENCE_NONE)),
+        ).isEqualTo("Nenhuma das 4 sessões planejadas foi concluída.")
+        assertThat(
+            WeeklyReviewFormat.observationText(sample, observation(WeeklyReviewObservationKind.VOLUME_BELOW_PLAN)),
+        ).isEqualTo("O volume ficou 33% abaixo do planejado.")
+        assertThat(
+            WeeklyReviewFormat.observationText(
+                review(volume = WeeklyVolume(plannedMin = 100, executedMin = 110, percentOfPlan = 110)),
+                observation(WeeklyReviewObservationKind.VOLUME_ABOVE_PLAN),
+            ),
+        ).isEqualTo("O volume ficou 10% acima do planejado.")
+        assertThat(
+            WeeklyReviewFormat.observationText(
+                sample,
+                observation(WeeklyReviewObservationKind.INTENSITY_ABOVE_EASY_TARGET),
+            ),
+        ).isEqualTo("O tempo fácil ficou em 50% do total, abaixo dos 80%.")
+        assertThat(WeeklyReviewFormat.observationText(sample, observation(WeeklyReviewObservationKind.NO_ALERTS)))
+            .isEqualTo("Nenhum alerta de recuperação, adesão ou intensidade nesta semana.")
+    }
+
+    @Test
+    fun `writes exact singular observation copy for one night and one day`() {
+        assertThat(
+            WeeklyReviewFormat.observationText(
+                review(sleep = WeeklySleep(measuredNights = 6, averageMinutes = 451, shortNights = 1)),
+                observation(WeeklyReviewObservationKind.SHORT_SLEEP),
+            ),
+        ).isEqualTo(
+            "Sono curto em 1 noite, abaixo de 6h30. " +
+                "A recomendação é não aumentar o volume até o sono normalizar.",
+        )
+        assertThat(
+            WeeklyReviewFormat.observationText(
+                review(readiness = WeeklyReadiness(measuredDays = 5, averageScore = 48, redDays = 1)),
+                observation(WeeklyReviewObservationKind.LOW_READINESS),
+            ),
+        ).isEqualTo("Prontidão baixa em 1 dia. A semana pediu mais recuperação.")
+    }
+
+    @Test
+    fun `avoids fabricated zeros for zero-plan and zero-short-night sections`() {
+        val noPlan = WeeklyAdherence(
+            planned = 0,
+            done = 0,
+            verified = 0,
+            manual = 0,
+            legacy = 0,
+            skipped = 0,
+        )
+        assertThat(WeeklyReviewFormat.adherencePercent(noPlan)).isNull()
+        assertThat(
+            WeeklyReviewFormat.observationText(
+                review(adherence = noPlan),
+                observation(WeeklyReviewObservationKind.ADHERENCE_NONE),
+            ),
+        ).isEqualTo("Nenhuma das sessões planejadas foi concluída.")
+
+        val sleep = WeeklySleep(measuredNights = 7, averageMinutes = null, shortNights = 0)
+        assertThat(WeeklyReviewFormat.sleepHint(sleep)).isEqualTo("7 noites")
+        assertThat(WeeklyReviewFormat.sleepHint(sleep)).doesNotContain("curta")
+        assertThat(WeeklyReviewFormat.sleepValue(sleep)).isEqualTo("—")
+
+        val readiness = WeeklyReadiness(measuredDays = 5, averageScore = null, redDays = 0)
+        assertThat(WeeklyReviewFormat.readinessValue(readiness)).isEqualTo("—")
+        assertThat(WeeklyReviewFormat.readinessHint(readiness)).isEqualTo("5 de 7 dias")
     }
 
     private fun review(

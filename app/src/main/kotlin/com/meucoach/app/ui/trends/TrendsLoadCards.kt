@@ -90,11 +90,28 @@ internal fun ComparePeriodsEntryCard(onClick: () -> Unit) {
 }
 
 @Composable
+internal fun LoadEmptyCard() {
+    val colors = McTheme.colors
+    McCard(modifier = Modifier.testTag("load-empty-card")) {
+        Text(
+            text = "Sem dados de carga ainda",
+            style = MaterialTheme.typography.titleMedium,
+            color = colors.textPrimary,
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = "A carga aparece com corridas que tenham FC ou ritmo. " +
+                "Enquanto isso, suas atividades continuam abaixo.",
+            style = McTextStyles.caption,
+            color = colors.textSecondary,
+        )
+    }
+}
+
+@Composable
 internal fun LoadSummaryCard(snapshot: LoadSnapshot, onHelpClick: () -> Unit) {
     val colors = McTheme.colors
     McCard {
-        Text(text = "CARGA DE TREINO", style = McTextStyles.overline, color = colors.textTertiary)
-        Spacer(modifier = Modifier.height(4.dp))
         Text(
             text = "Em pontos de esforço",
             style = MaterialTheme.typography.titleMedium,

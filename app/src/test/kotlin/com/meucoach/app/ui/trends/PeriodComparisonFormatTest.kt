@@ -530,6 +530,379 @@ class PeriodComparisonFormatTest {
             .contains("Maio de 2026 está em andamento")
     }
 
+    @Test
+    fun `formats period status across empty, partial and closed windows`() {
+        val closedEmpty = calculator.summarize(emptyList(), ComparisonPeriod.ofMonth(february), zone, today)
+        val partialEmpty = calculator.summarize(emptyList(), ComparisonPeriod.ofMonth(may), zone, today)
+        assertThat(PeriodComparisonFormat.periodStatus(closedEmpty)).isEqualTo("sem corridas registradas")
+        assertThat(PeriodComparisonFormat.periodStatus(partialEmpty))
+            .isEqualTo("em andamento · sem corridas registradas")
+
+        val partialWithRun = calculator.summarize(
+            listOf(outdoor("may-1", "2026-05-10T10:00:00Z", paceSec = 330, heartRate = 150)),
+            ComparisonPeriod.ofMonth(may),
+            zone,
+            today,
+        )
+        assertThat(PeriodComparisonFormat.periodStatus(partialWithRun))
+            .isEqualTo("começou em 10 mai · em andamento até 25 mai")
+
+        val april = YearMonth.of(2026, 4)
+        val singleDay = calculator.summarize(
+            listOf(outdoor("apr-late", "2026-04-30T10:00:00Z", paceSec = 330, heartRate = 150)),
+            ComparisonPeriod.ofMonth(april),
+            zone,
+            today,
+        )
+        assertThat(PeriodComparisonFormat.periodStatus(singleDay))
+            .isEqualTo("começou em 30 abr · 1 dia registrado")
+
+        val closedWithDays = calculator.summarize(
+            listOf(outdoor("apr-first", "2026-04-01T10:00:00Z", paceSec = 330, heartRate = 150)),
+            ComparisonPeriod.ofMonth(april),
+            zone,
+            today,
+        )
+        assertThat(PeriodComparisonFormat.periodStatus(closedWithDays))
+            .isEqualTo("mês fechado · 30 dias")
+    }
+
+    @Test
+    fun `returns null partial note for closed windows and handles a short observable start`() {
+        val april = YearMonth.of(2026, 4)
+        val closed = calculator.compare(
+            listOf(
+                outdoor("feb-first", "2026-02-01T10:00:00Z", paceSec = 360, heartRate = 150),
+                outdoor("apr-first", "2026-04-01T10:00:00Z", paceSec = 350, heartRate = 150),
+            ),
+            ComparisonPeriod.ofMonth(february),
+            ComparisonPeriod.ofMonth(april),
+            zone,
+            today,
+        )
+        assertThat(PeriodComparisonFormat.partialNote(closed, february, april)).isNull()
+
+        val shortStart = calculator.compare(
+            listOf(outdoor("apr-late", "2026-04-29T10:00:00Z", paceSec = 350, heartRate = 150)),
+            ComparisonPeriod.ofMonth(april),
+            ComparisonPeriod.ofMonth(april),
+            zone,
+            today,
+        )
+        assertThat(PeriodComparisonFormat.partialNote(shortStart, april, april)).isEqualTo(
+            "Abril de 2026 começou em 29/04 (primeira corrida registrada); " +
+                "a taxa por semana não é exibida por a janela observável ser curta.",
+        )
+    }
+
+    @Test
+    fun `notes short weekly windows with one or both months`() {
+        val april = YearMonth.of(2026, 4)
+        val earlyMay = LocalDate.of(2026, 5, 5)
+        val bothShort = calculator.compare(
+            listOf(
+                activity("apr-late", "2026-04-29T10:00:00Z", distanceM = 5_000.0, durationSec = 1_800),
+                activity("may-short", "2026-05-03T10:00:00Z", distanceM = 4_000.0, durationSec = 1_500),
+            ),
+            ComparisonPeriod.ofMonth(april),
+            ComparisonPeriod.ofMonth(may),
+            zone,
+            earlyMay,
+        )
+        assertThat(PeriodComparisonNotes.weeklyShortWindowNote(bothShort, april, may))
+            .isEqualTo("Taxa por semana não exibida: janela observável curta em Abril e Maio.")
+
+        val onlyMayShort = calculator.compare(
+            listOf(
+                activity("apr-start", "2026-04-01T10:00:00Z", distanceM = 5_000.0, durationSec = 1_800),
+                activity("may-short", "2026-05-03T10:00:00Z", distanceM = 4_000.0, durationSec = 1_500),
+            ),
+            ComparisonPeriod.ofMonth(april),
+            ComparisonPeriod.ofMonth(may),
+            zone,
+            earlyMay,
+        )
+        assertThat(PeriodComparisonNotes.weeklyShortWindowNote(onlyMayShort, april, may))
+            .isEqualTo("Taxa por semana não exibida: janela observável curta em Maio.")
+
+        val reliable = calculator.compare(
+            listOf(
+                activity("apr-start", "2026-04-01T10:00:00Z", distanceM = 5_000.0, durationSec = 1_800),
+                activity("may-start", "2026-05-01T10:00:00Z", distanceM = 4_000.0, durationSec = 1_500),
+            ),
+            ComparisonPeriod.ofMonth(april),
+            ComparisonPeriod.ofMonth(may),
+            zone,
+            today,
+        )
+        assertThat(PeriodComparisonNotes.weeklyShortWindowNote(reliable, april, may)).isNull()
+    }
+
+    @Test
+    fun `skips short weekly windows without measured distance`() {
+        val april = YearMonth.of(2026, 4)
+        val earlyMay = LocalDate.of(2026, 5, 5)
+        val shortAWithoutDistance = calculator.compare(
+            listOf(
+                activity("apr-late", "2026-04-29T10:00:00Z", distanceM = 0.0, durationSec = 1_800),
+                activity("may-short", "2026-05-03T10:00:00Z", distanceM = 4_000.0, durationSec = 1_500),
+            ),
+            ComparisonPeriod.ofMonth(april),
+            ComparisonPeriod.ofMonth(may),
+            zone,
+            earlyMay,
+        )
+        assertThat(PeriodComparisonNotes.weeklyShortWindowNote(shortAWithoutDistance, april, may))
+            .isEqualTo("Taxa por semana não exibida: janela observável curta em Maio.")
+
+        val shortBWithoutDistance = calculator.compare(
+            listOf(
+                activity("apr-start", "2026-04-01T10:00:00Z", distanceM = 5_000.0, durationSec = 1_800),
+                activity("may-short", "2026-05-03T10:00:00Z", distanceM = 0.0, durationSec = 1_500),
+            ),
+            ComparisonPeriod.ofMonth(april),
+            ComparisonPeriod.ofMonth(may),
+            zone,
+            earlyMay,
+        )
+        assertThat(PeriodComparisonNotes.weeklyShortWindowNote(shortBWithoutDistance, april, may)).isNull()
+    }
+
+    @Test
+    fun `formats missing side notes and coverage grammar`() {
+        val onlyFebruary = comparison(
+            listOf(
+                outdoor("feb-1", "2026-02-01T10:00:00Z", paceSec = 360, heartRate = 150),
+                outdoor("feb-2", "2026-02-02T10:00:00Z", paceSec = 360, heartRate = 150),
+            ),
+        )
+        val missingB = PeriodComparisonFormat.volumeRows(onlyFebruary, february, may)
+        assertThat(missingB[0].footnote).isEqualTo("Maio sem dado; diferença não calculada.")
+        assertThat(missingB[1].footnote).isEqualTo("Maio sem dado; diferença não calculada.")
+        assertThat(missingB[5].footnote).isEqualTo("Maio sem dado; diferença não calculada.")
+
+        val empty = comparison(emptyList())
+        val missingBoth = PeriodComparisonFormat.volumeRows(empty, february, may)
+        assertThat(missingBoth[0].footnote).isEqualTo("Sem dado nos dois períodos.")
+        assertThat(missingBoth[1].footnote).isEqualTo("Sem dado nos dois períodos.")
+
+        val incompleteB = comparison(
+            listOf(activity("may-1", "2026-05-03T10:00:00Z", distanceM = 0.0)),
+        )
+        assertThat(PeriodComparisonFormat.volumeRows(incompleteB, february, may)[0].footnote).isEqualTo(
+            "Distância registrada em Fev sem corridas e Mai 0 de 1 corridas; diferença não calculada.",
+        )
+
+        assertThat(
+            PeriodComparisonNotes.coverageNote(
+                kind = "FC",
+                singular = "corrida",
+                plural = "corridas",
+                samples = SamplePair(SampleCounts(0, 0), SampleCounts(0, 0)),
+                monthA = february,
+                monthB = may,
+            ),
+        ).isEqualTo("Sem corridas com FC nos dois períodos.")
+        assertThat(
+            PeriodComparisonNotes.coverageNote(
+                kind = "FC",
+                singular = "corrida",
+                plural = "corridas",
+                samples = SamplePair(SampleCounts(1, 1), SampleCounts(1, 1)),
+                monthA = february,
+                monthB = may,
+            ),
+        ).isEqualTo("Cobertura de FC — Fev 1 de 1 · Mai 1 de 1 corrida.")
+        assertThat(
+            PeriodComparisonNotes.coverageNote(
+                kind = "FC",
+                singular = "corrida",
+                plural = "corridas",
+                samples = SamplePair(SampleCounts(0, 0), SampleCounts(2, 3)),
+                monthA = february,
+                monthB = may,
+            ),
+        ).isEqualTo("Cobertura de FC — Fev sem corridas · Mai 2 de 3 corridas.")
+        assertThat(
+            PeriodComparisonNotes.coverageNote(
+                kind = "FC",
+                singular = "corrida",
+                plural = "corridas",
+                samples = SamplePair(SampleCounts(2, 3), SampleCounts(3, 3)),
+                monthA = february,
+                monthB = may,
+            ),
+        ).isEqualTo("Cobertura de FC — Fev 2 de 3 · Mai 3 de 3 corridas.")
+
+        val oneEach = comparison(
+            listOf(
+                outdoor("feb-1", "2026-02-01T10:00:00Z", paceSec = 360, heartRate = 150),
+                outdoor("may-1", "2026-05-01T10:00:00Z", paceSec = 330, heartRate = 150),
+            ),
+        )
+        assertThat(PeriodComparisonFormat.heartRateRow(oneEach, february, may).footnote).isEqualTo(
+            "Cobertura de FC — Fev 1 de 1 · Mai 1 de 1 corrida. " +
+                "Amostra pequena (menos de 3 corridas em um período): diferença não exibida.",
+        )
+        val paceRow = PeriodComparisonFormat.modalityRows(
+            oneEach,
+            ComparisonModality.OUTDOOR,
+            february,
+            may,
+        )[0]
+        assertThat(paceRow.footnote).isEqualTo(
+            "Cobertura de ritmo — Fev 1 de 1 · Mai 1 de 1 corrida de rua. " +
+                "Amostra pequena (menos de 3 corridas em um período): diferença não exibida.",
+        )
+
+        val missingHrSide = comparison(
+            listOf(outdoor("may-1", "2026-05-01T10:00:00Z", paceSec = 330, heartRate = 150)),
+        )
+        assertThat(PeriodComparisonFormat.heartRateRow(missingHrSide, february, may).footnote).isEqualTo(
+            "Cobertura de FC — Fev sem corridas · Mai 1 de 1 corridas. Sem os dois lados para comparar.",
+        )
+
+        assertThat(PeriodComparisonNotes.sampleNote(0, 0, false)).isNull()
+        assertThat(PeriodComparisonNotes.sampleNote(0, 2, false)).isEqualTo("Sem os dois lados para comparar.")
+        assertThat(PeriodComparisonNotes.sampleNote(2, 2, false)).isEqualTo("Diferença não calculada.")
+        assertThat(PeriodComparisonNotes.sampleNote(2, 2, true))
+            .isEqualTo("Amostra pequena (menos de 3 corridas em um período): diferença não exibida.")
+        assertThat(PeriodComparisonNotes.sampleNote(3, 3, true)).isNull()
+    }
+
+    @Test
+    fun `formats duration and empty chart descriptions`() {
+        val runs = listOf(
+            activity("feb-duration", "2026-02-01T10:00:00Z", distanceM = 5_000.0, durationSec = 1_800),
+            activity("may-duration", "2026-05-01T10:00:00Z", distanceM = 4_000.0, durationSec = 1_500),
+        )
+        val march = YearMonth.of(2026, 3)
+        val februarySummary = calculator.summarize(runs, ComparisonPeriod.ofMonth(february), zone, today)
+        val marchSummary = calculator.summarize(runs, ComparisonPeriod.ofMonth(march), zone, today)
+        val maySummary = calculator.summarize(runs, ComparisonPeriod.ofMonth(may), zone, today)
+
+        assertThat(ComparisonChartMetric.DURATION.value(februarySummary)).isEqualTo(30.0)
+        assertThat(ComparisonChartMetric.DURATION.monthValueText(februarySummary)).isEqualTo("30 min")
+        assertThat(ComparisonChartMetric.DURATION.monthValueText(maySummary)).isEqualTo("25 min")
+        assertThat(ComparisonChartMetric.DURATION.monthValueText(marchSummary)).isEqualTo("sem dado")
+        assertThat(ComparisonChartMetric.DURATION.axisUnitLabel()).isEqualTo("minutos")
+        assertThat(ComparisonChartMetric.DURATION.emptyLabel()).isEqualTo("Sem tempo registrado nesses meses.")
+        assertThat(ComparisonChartMetric.DISTANCE.emptyLabel()).isEqualTo("Sem distância registrada nesses meses.")
+        assertThat(ComparisonChartMetric.RUNS.emptyLabel()).isEqualTo("Sem corridas registradas nesses meses.")
+        assertThat(ComparisonChartMetric.HEART_RATE.emptyLabel()).isEqualTo("Sem FC registrada nesses meses.")
+        assertThat(ComparisonChartMetric.DISTANCE.axisUnitLabel()).isEqualTo("km")
+        assertThat(ComparisonChartMetric.RUNS.axisUnitLabel()).isEqualTo("corridas")
+        assertThat(ComparisonChartMetric.HEART_RATE.axisUnitLabel()).isEqualTo("bpm")
+
+        assertThat(
+            chartContentDescription(
+                ComparisonChartMetric.DURATION,
+                listOf(februarySummary, marchSummary, maySummary),
+                february,
+                may,
+            ),
+        ).isEqualTo(
+            "Tempo por mês, em minutos. Fevereiro de 2026 (período A): 30 min; " +
+                "Março de 2026: sem dado; Maio de 2026 (período B): 25 min.",
+        )
+        assertThat(chartContentDescription(ComparisonChartMetric.DURATION, emptyList(), february, may))
+            .isEqualTo("Tempo por mês. Sem dados.")
+    }
+
+    @Test
+    fun `formats shared period markers and economy descriptions with treadmill samples`() {
+        val april = YearMonth.of(2026, 4)
+        val runs = buildList {
+            add(
+                activity(
+                    "feb-out",
+                    "2026-02-01T10:00:00Z",
+                    distanceM = 5_000.0,
+                    durationSec = 1_800,
+                    averagePace = Pace.fromSecondsPerKm(360),
+                    averageHeartRate = 150,
+                ),
+            )
+            repeat(3) { index ->
+                add(
+                    activity(
+                        "apr-tread-$index",
+                        "2026-04-0${index + 1}T10:00:00Z",
+                        distanceM = 5_000.0,
+                        durationSec = 1_800,
+                        averagePace = Pace.fromSecondsPerKm(330),
+                        averageHeartRate = 150,
+                        modality = ActivityModality.TREADMILL,
+                    ),
+                )
+            }
+            add(
+                activity(
+                    "may-tread",
+                    "2026-05-03T10:00:00Z",
+                    distanceM = 4_000.0,
+                    durationSec = 1_500,
+                    averagePace = Pace.fromSecondsPerKm(330),
+                    averageHeartRate = 150,
+                    modality = ActivityModality.TREADMILL,
+                ),
+            )
+        }
+        val februarySummary = calculator.summarize(runs, ComparisonPeriod.ofMonth(february), zone, today)
+        val aprilSummary = calculator.summarize(runs, ComparisonPeriod.ofMonth(april), zone, today)
+        val maySummary = calculator.summarize(runs, ComparisonPeriod.ofMonth(may), zone, today)
+        val emptySummary = calculator.summarize(
+            emptyList(),
+            ComparisonPeriod.ofMonth(YearMonth.of(2026, 3)),
+            zone,
+            today,
+        )
+
+        assertThat(chartContentDescription(ComparisonChartMetric.DISTANCE, listOf(februarySummary), february, february))
+            .isEqualTo("Distância por mês, em km. Fevereiro de 2026 (períodos A e B): 5,0 km.")
+        assertThat(economyChartDescription(listOf(februarySummary), february, february)).isEqualTo(
+            "Economia em metros por batimento por mês. Fevereiro de 2026 (períodos A e B): " +
+                "rua 1,11 m/batimento em 1 corrida; ponto omitido por amostra pequena; esteira sem dado.",
+        )
+
+        val summaryList = listOf(februarySummary, aprilSummary, maySummary)
+        val treadmillSeries = economySeries(summaryList, ComparisonModality.TREADMILL)
+        assertThat(treadmillSeries[0]).isNull()
+        assertThat(treadmillSeries[1]).isNotNull()
+        assertThat(treadmillSeries[2]).isNull()
+        val noEconomy = listOf(
+            calculator.summarize(
+                listOf(outdoor("feb-1", "2026-02-01T10:00:00Z", paceSec = 360, heartRate = null)),
+                ComparisonPeriod.ofMonth(february),
+                zone,
+                today,
+            ),
+        )
+        assertThat(noEconomy.hasEconomyData()).isFalse()
+        assertThat(summaryList.hasEconomyData()).isTrue()
+        assertThat(economySeries(emptyList(), ComparisonModality.OUTDOOR)).isEmpty()
+        assertThat(economyChartDescription(emptyList(), april, may)).isEqualTo("Economia por mês. Sem dados.")
+        assertThat(economyChartDescription(listOf(emptySummary), february, may))
+            .contains("Março de 2026: rua sem dado; esteira sem dado")
+
+        assertThat(economyChartDescription(listOf(aprilSummary, maySummary), april, may)).isEqualTo(
+            "Economia em metros por batimento por mês. Abril de 2026 (período A): " +
+                "rua sem dado; esteira 1,21 m/batimento em 3 corridas; Maio de 2026 (período B): " +
+                "rua sem dado; esteira 1,21 m/batimento em 1 corrida; ponto omitido por amostra pequena.",
+        )
+
+        assertThat(ComparisonChartMetric.HEART_RATE.value(aprilSummary)).isEqualTo(150.0)
+        assertThat(ComparisonChartMetric.HEART_RATE.value(maySummary)).isNull()
+        assertThat(ComparisonChartMetric.HEART_RATE.monthValueText(februarySummary))
+            .isEqualTo("150 bpm em 1 corrida; ponto omitido por amostra pequena")
+        assertThat(ComparisonChartMetric.HEART_RATE.monthValueText(aprilSummary))
+            .isEqualTo("150 bpm em 3 corridas")
+        assertThat(ComparisonChartMetric.HEART_RATE.monthValueText(emptySummary)).isEqualTo("sem dado")
+        assertThat(ComparisonChartMetric.RUNS.monthValueText(februarySummary)).isEqualTo("1 corrida")
+        assertThat(ComparisonChartMetric.RUNS.monthValueText(aprilSummary)).isEqualTo("3 corridas")
+        assertThat(ComparisonChartMetric.RUNS.monthValueText(emptySummary)).isEqualTo("0 corridas")
+    }
+
     private fun comparison(runs: List<ActivitySummary>): PeriodComparison = calculator.compare(
         activities = runs,
         periodA = ComparisonPeriod.ofMonth(february),

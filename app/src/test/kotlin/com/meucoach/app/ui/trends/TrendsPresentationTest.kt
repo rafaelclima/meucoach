@@ -1,6 +1,8 @@
 package com.meucoach.app.ui.trends
 
 import com.meucoach.core.domain.load.AcwrStatus
+import com.meucoach.core.domain.prescription.PlanCompletion
+import com.meucoach.core.domain.prescription.PlanCompletionWeek
 import com.meucoach.core.domain.trends.ActivityTrends
 import com.meucoach.core.domain.trends.ConsistencySummary
 import com.meucoach.core.domain.trends.PaceHeartRatePoint
@@ -28,7 +30,8 @@ class TrendsPresentationTest {
         assertThat(summary.partialCoverage).isFalse()
         assertThat(summary.totalState).isEqualTo(WeeklyVolumeTotalState.MEASURED)
         assertThat(summary.totalText).isEqualTo("—")
-        assertThat(summary.totalCaption).isEqualTo("km no total")
+        assertThat(summary.totalCaption).isEqualTo("km no período")
+        assertThat(summary.averageHint).isEqualTo("semanas fechadas")
         assertThat(summary.averageText).isEqualTo("—")
         assertThat(summary.bestValueText).isEqualTo("—")
         assertThat(summary.bestDateText).isEqualTo("—")
@@ -77,19 +80,19 @@ class TrendsPresentationTest {
         assertThat(summary.hasUnmeasuredWeek).isFalse()
         assertThat(summary.partialCoverage).isTrue()
         assertThat(summary.totalKilometers).isEqualTo(23.0)
-        assertThat(summary.averageKilometers).isEqualTo(11.5)
-        assertThat(summary.bestWeek).isEqualTo(weeks[1])
+        assertThat(summary.averageKilometers).isEqualTo(10.0)
+        assertThat(summary.bestWeek).isEqualTo(weeks[0])
         assertThat(summary.totalState).isEqualTo(WeeklyVolumeTotalState.PARTIAL)
         assertThat(summary.totalText).isEqualTo("23,0")
-        assertThat(summary.totalCaption).isEqualTo("km medidos no total")
-        assertThat(summary.averageText).isEqualTo("11,5 km")
-        assertThat(summary.bestValueText).isEqualTo("13,0 km")
-        assertThat(summary.bestDateText).isEqualTo("26/10")
+        assertThat(summary.totalCaption).isEqualTo("km medidos no período")
+        assertThat(summary.averageText).isEqualTo("10,0 km")
+        assertThat(summary.bestValueText).isEqualTo("10,0 km")
+        assertThat(summary.bestDateText).isEqualTo("19/10")
         assertThat(summary.coverageText).isEqualTo("3 de 5 corridas com distância")
     }
 
     @Test
-    fun `treats zero distance in an empty period as a legitimate measured zero`() {
+    fun `treats zero distance in the current week as a legitimate measured total`() {
         val measuredZero = WeeklyVolume(week, 0.0, runs = 0, runsWithDistance = 0)
 
         val summary = TrendsPresentation.volumeSummary(listOf(measuredZero))
@@ -97,15 +100,105 @@ class TrendsPresentationTest {
         assertThat(summary.hasUnmeasuredWeek).isFalse()
         assertThat(summary.partialCoverage).isFalse()
         assertThat(summary.totalKilometers).isEqualTo(0.0)
-        assertThat(summary.averageKilometers).isEqualTo(0.0)
-        assertThat(summary.bestWeek).isEqualTo(measuredZero)
+        assertThat(summary.averageKilometers).isNull()
+        assertThat(summary.bestWeek).isNull()
         assertThat(summary.totalState).isEqualTo(WeeklyVolumeTotalState.MEASURED)
         assertThat(summary.totalText).isEqualTo("0,0")
-        assertThat(summary.totalCaption).isEqualTo("km no total")
-        assertThat(summary.averageText).isEqualTo("0,0 km")
-        assertThat(summary.bestValueText).isEqualTo("0,0 km")
-        assertThat(summary.bestDateText).isEqualTo("19/10")
+        assertThat(summary.totalCaption).isEqualTo("km no período")
+        assertThat(summary.averageText).isEqualTo("—")
+        assertThat(summary.bestValueText).isEqualTo("—")
+        assertThat(summary.bestDateText).isEqualTo("—")
         assertThat(summary.coverageText).isNull()
+    }
+
+    @Test
+    fun `keeps average and best null when only the current week exists`() {
+        val current = WeeklyVolume(week, 10.0, runs = 2, runsWithDistance = 2)
+
+        val summary = TrendsPresentation.volumeSummary(listOf(current))
+
+        assertThat(summary.totalKilometers).isEqualTo(10.0)
+        assertThat(summary.totalText).isEqualTo("10,0")
+        assertThat(summary.totalCaption).isEqualTo("km no período")
+        assertThat(summary.averageKilometers).isNull()
+        assertThat(summary.bestWeek).isNull()
+        assertThat(summary.averageText).isEqualTo("—")
+        assertThat(summary.bestValueText).isEqualTo("—")
+        assertThat(summary.bestDateText).isEqualTo("—")
+        assertThat(summary.maxKilometers).isEqualTo(10.0)
+        assertThat(summary.yStep).isEqualTo(2.0)
+    }
+
+    @Test
+    fun `excludes partial current week from average and best but keeps it in total and chart scale`() {
+        val weeks = listOf(
+            WeeklyVolume(week, 8.0, runs = 2, runsWithDistance = 2),
+            WeeklyVolume(week.plusWeeks(1), 12.0, runs = 2, runsWithDistance = 2),
+            WeeklyVolume(week.plusWeeks(2), 20.0, runs = 3, runsWithDistance = 3),
+        )
+
+        val summary = TrendsPresentation.volumeSummary(weeks)
+
+        assertThat(summary.totalKilometers).isEqualTo(40.0)
+        assertThat(summary.totalText).isEqualTo("40,0")
+        assertThat(summary.totalCaption).isEqualTo("km no período")
+        assertThat(summary.averageKilometers).isEqualTo(10.0)
+        assertThat(summary.averageText).isEqualTo("10,0 km")
+        assertThat(summary.averageHint).isEqualTo("semanas fechadas")
+        assertThat(summary.bestWeek).isEqualTo(weeks[1])
+        assertThat(summary.bestValueText).isEqualTo("12,0 km")
+        assertThat(summary.bestDateText).isEqualTo("26/10")
+        assertThat(summary.maxKilometers).isEqualTo(20.0)
+        assertThat(summary.yStep).isEqualTo(5.0)
+        assertThat(summary.labelSpacing).isEqualTo(1)
+    }
+
+    @Test
+    fun `keeps closed average and best unknown when a closed week lacks distance`() {
+        val weeks = listOf(
+            WeeklyVolume(week, 8.0, runs = 2, runsWithDistance = 2),
+            WeeklyVolume(week.plusWeeks(1), null, runs = 1, runsWithDistance = 0),
+            WeeklyVolume(week.plusWeeks(2), 5.0, runs = 1, runsWithDistance = 1),
+        )
+
+        val summary = TrendsPresentation.volumeSummary(weeks)
+
+        assertThat(summary.hasUnmeasuredWeek).isTrue()
+        assertThat(summary.totalKilometers).isNull()
+        assertThat(summary.totalState).isEqualTo(WeeklyVolumeTotalState.UNMEASURED)
+        assertThat(summary.totalCaption).isEqualTo("sem distância medida")
+        assertThat(summary.averageKilometers).isNull()
+        assertThat(summary.bestWeek).isNull()
+        assertThat(summary.averageText).isEqualTo("—")
+        assertThat(summary.bestValueText).isEqualTo("—")
+        assertThat(summary.bestDateText).isEqualTo("—")
+        assertThat(summary.partialCoverage).isTrue()
+        assertThat(summary.coverageText).isEqualTo("3 de 4 corridas com distância")
+        assertThat(summary.maxKilometers).isEqualTo(8.0)
+    }
+
+    @Test
+    fun `allows closed average and best when only the current week lacks distance`() {
+        val weeks = listOf(
+            WeeklyVolume(week, 8.0, runs = 2, runsWithDistance = 2),
+            WeeklyVolume(week.plusWeeks(1), 10.0, runs = 2, runsWithDistance = 2),
+            WeeklyVolume(week.plusWeeks(2), null, runs = 1, runsWithDistance = 0),
+        )
+
+        val summary = TrendsPresentation.volumeSummary(weeks)
+
+        assertThat(summary.hasUnmeasuredWeek).isTrue()
+        assertThat(summary.totalKilometers).isNull()
+        assertThat(summary.totalState).isEqualTo(WeeklyVolumeTotalState.UNMEASURED)
+        assertThat(summary.totalCaption).isEqualTo("sem distância medida")
+        assertThat(summary.averageKilometers).isEqualTo(9.0)
+        assertThat(summary.averageText).isEqualTo("9,0 km")
+        assertThat(summary.bestWeek).isEqualTo(weeks[1])
+        assertThat(summary.bestValueText).isEqualTo("10,0 km")
+        assertThat(summary.bestDateText).isEqualTo("26/10")
+        assertThat(summary.partialCoverage).isTrue()
+        assertThat(summary.coverageText).isEqualTo("4 de 5 corridas com distância")
+        assertThat(summary.maxKilometers).isEqualTo(10.0)
     }
 
     @Test
@@ -119,14 +212,14 @@ class TrendsPresentationTest {
         val summary = TrendsPresentation.volumeSummary(weeks)
 
         assertThat(summary.totalKilometers).isEqualTo(20.0)
-        assertThat(requireNotNull(summary.averageKilometers)).isCloseTo(20.0 / 3, within(1e-9))
+        assertThat(summary.averageKilometers).isEqualTo(7.0)
         assertThat(summary.bestWeek).isEqualTo(weeks[1])
         assertThat(summary.totalText).isEqualTo("20,0")
-        assertThat(summary.averageText).isEqualTo("6,7 km")
+        assertThat(summary.averageText).isEqualTo("7,0 km")
         assertThat(summary.bestValueText).isEqualTo("10,0 km")
         assertThat(summary.bestDateText).isEqualTo("26/10")
         assertThat(summary.totalState).isEqualTo(WeeklyVolumeTotalState.MEASURED)
-        assertThat(summary.totalCaption).isEqualTo("km no total")
+        assertThat(summary.totalCaption).isEqualTo("km no período")
         assertThat(summary.coverageText).isNull()
         assertThat(summary.yStep).isEqualTo(2.0)
         assertThat(summary.labelSpacing).isEqualTo(1)
@@ -337,6 +430,74 @@ class TrendsPresentationTest {
         assertThat(fullCoverage.summary).isEqualTo("23,0 km no período · ritmo médio rua 6:00 /km")
         assertThat(fullCoverage.coverageText).isNull()
     }
+
+    @Test
+    fun `plan completion keeps zero percent as zero and null plan as gap`() {
+        val weeks = listOf(
+            completionWeek(week, planned = 0, done = 0),
+            completionWeek(week.plusWeeks(1), planned = 4, done = 0),
+            completionWeek(week.plusWeeks(2), planned = 4, done = 2),
+            completionWeek(week.plusWeeks(3), planned = 2, done = 2),
+        )
+
+        val presentation = TrendsPresentation.planCompletion(
+            PlanCompletion(weeks = weeks, windowWeeks = 4),
+        )
+
+        assertThat(presentation.chartValues).containsExactly(null, 0.0, 50.0, 100.0)
+        assertThat(presentation.zeroWeeksText)
+            .isEqualTo("0% em 26/10: 0 de 4 sessões concluídas")
+    }
+
+    @Test
+    fun `plan completion has no zero weeks text when there are no zero percent weeks`() {
+        val weeks = listOf(
+            completionWeek(week, planned = 0, done = 0),
+            completionWeek(week.plusWeeks(1), planned = 2, done = 1),
+            completionWeek(week.plusWeeks(2), planned = 2, done = 2),
+        )
+
+        val presentation = TrendsPresentation.planCompletion(
+            PlanCompletion(weeks = weeks, windowWeeks = 3),
+        )
+        val empty = TrendsPresentation.planCompletion(
+            PlanCompletion(weeks = emptyList(), windowWeeks = 0),
+        )
+
+        assertThat(presentation.chartValues).containsExactly(null, 50.0, 100.0)
+        assertThat(presentation.zeroWeeksText).isNull()
+        assertThat(empty.chartValues).isEmpty()
+        assertThat(empty.zeroWeeksText).isNull()
+    }
+
+    @Test
+    fun `plan completion summarizes multiple zero percent weeks`() {
+        val weeks = listOf(
+            completionWeek(week, planned = 3, done = 0),
+            completionWeek(week.plusWeeks(1), planned = 2, done = 1),
+            completionWeek(week.plusWeeks(2), planned = 1, done = 0),
+        )
+
+        val presentation = TrendsPresentation.planCompletion(
+            PlanCompletion(weeks = weeks, windowWeeks = 3),
+        )
+
+        assertThat(presentation.chartValues).containsExactly(0.0, 50.0, 0.0)
+        assertThat(presentation.zeroWeeksText).isEqualTo(
+            "0% em 2 semanas: 19/10 (0 de 3 sessões concluídas); " +
+                "02/11 (0 de 1 sessão concluída)",
+        )
+    }
+
+    private fun completionWeek(weekStart: LocalDate, planned: Int, done: Int) = PlanCompletionWeek(
+        weekStart = weekStart,
+        planned = planned,
+        done = done,
+        verified = done,
+        manual = 0,
+        legacy = 0,
+        skipped = 0,
+    )
 
     private fun point(
         day: Int,

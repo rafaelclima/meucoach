@@ -59,12 +59,6 @@ internal fun WeeklyReviewCard(
         Row(verticalAlignment = Alignment.Top) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "REVISÃO DA SEMANA",
-                    style = McTextStyles.overline,
-                    color = colors.textTertiary,
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
                     text = WeeklyReviewFormat.dateRange(review),
                     style = MaterialTheme.typography.titleMedium,
                     color = colors.textPrimary,

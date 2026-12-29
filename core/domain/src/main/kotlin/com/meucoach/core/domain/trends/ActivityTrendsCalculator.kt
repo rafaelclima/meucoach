@@ -121,19 +121,17 @@ class ActivityTrendsCalculator {
             .map { it.startTime.atZone(zoneId).toLocalDate() }
             .distinct()
             .size
-        val lastRun = consistencyActivities.maxByOrNull { it.startTime }
-            ?.startTime
-            ?.atZone(zoneId)
-            ?.toLocalDate()
+        val lastRunDate = byLocalDate.keys
+            .filter { !it.isAfter(today) }
+            .maxOrNull()
         val consistency = ConsistencySummary(
             windowDays = consistencyDays,
             activeDays = activeDays,
             runs = consistencyActivities.size,
-            daysSinceLastRun = lastRun?.let { ChronoUnit.DAYS.between(it, today) },
+            daysSinceLastRun = lastRunDate?.let { ChronoUnit.DAYS.between(it, today) },
         )
         val heatmap = heatmap(
             byLocalDate = byLocalDate,
-            currentWeekStart = currentWeekStart,
             today = today,
             consistencyDays = consistencyDays,
         )
@@ -184,26 +182,27 @@ class ActivityTrendsCalculator {
         )
     }
 
-    /** Full Monday-aligned weeks, ending today, so the grid rows are weekdays. */
+    /**
+     * One cell per day of the exact consistency window ending on [today], so
+     * the heatmap active days match [ConsistencySummary.activeDays]. The first
+     * day is `today - (consistencyDays - 1)`; the UI lays out weekday rows in
+     * blocks of seven consecutive days starting from that first day.
+     */
     private fun heatmap(
         byLocalDate: Map<LocalDate, List<ActivitySummary>>,
-        currentWeekStart: LocalDate,
         today: LocalDate,
         consistencyDays: Int,
     ): List<ConsistencyDay> {
-        val weeks = (consistencyDays / 7).coerceAtLeast(1)
-        val start = currentWeekStart.minusWeeks((weeks - 1).toLong())
-        return generateSequence(start) { it.plusDays(1) }
-            .takeWhile { !it.isAfter(today) }
-            .map { date ->
-                val day = byLocalDate[date].orEmpty()
-                ConsistencyDay(
-                    date = date,
-                    kilometers = day.filter { it.hasDistance }.sumOf { it.distance.kilometers },
-                    runs = day.size,
-                )
-            }
-            .toList()
+        val start = today.minusDays(consistencyDays - 1L)
+        return (0 until consistencyDays).map { offset ->
+            val date = start.plusDays(offset.toLong())
+            val day = byLocalDate[date].orEmpty()
+            ConsistencyDay(
+                date = date,
+                kilometers = day.filter { it.hasDistance }.sumOf { it.distance.kilometers },
+                runs = day.size,
+            )
+        }
     }
 
     private fun records(activities: List<ActivitySummary>, zoneId: ZoneId): PersonalRecords {

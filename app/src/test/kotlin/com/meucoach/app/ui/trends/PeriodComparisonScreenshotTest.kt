@@ -105,6 +105,24 @@ class PeriodComparisonScreenshotTest {
     }
 
     @Test
+    fun comparisonVolumeLight() {
+        capture(
+            darkTheme = false,
+            file = "src/test/screenshots/period-comparison-volume-light.png",
+            scrollToTag = "compare-volume-card",
+        )
+    }
+
+    @Test
+    fun comparisonIntensityLight() {
+        capture(
+            darkTheme = false,
+            file = "src/test/screenshots/period-comparison-intensity-light.png",
+            scrollToTag = "compare-intensity-card",
+        )
+    }
+
+    @Test
     @Config(qualifiers = "w360dp-h800dp-xxhdpi")
     fun comparisonNarrow200TopDark() {
         capture(

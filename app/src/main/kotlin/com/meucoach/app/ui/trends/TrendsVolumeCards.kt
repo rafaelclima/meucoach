@@ -29,7 +29,7 @@ internal fun PeriodFilter(period: TrendsPeriod, onSelect: (TrendsPeriod) -> Unit
     val colors = McTheme.colors
     Column {
         Text(
-            text = "Período das atividades",
+            text = "Período",
             style = McTextStyles.caption,
             color = colors.textTertiary,
         )
@@ -116,7 +116,7 @@ internal fun WeeklyVolumeCard(weeks: List<WeeklyVolume>) {
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             McStat(
                 label = "Média",
-                hint = "por semana",
+                hint = summary.averageHint,
                 value = summary.averageText,
                 modifier = Modifier.weight(1f),
             )
@@ -148,11 +148,12 @@ internal fun WeeklyVolumeCard(weeks: List<WeeklyVolume>) {
 @Composable
 internal fun PlanCompletionCard(completion: PlanCompletion) {
     val colors = McTheme.colors
+    val presentation = TrendsPresentation.planCompletion(completion)
     McCard {
         Row(verticalAlignment = Alignment.Top) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Adesão ao plano",
+                    text = "Sessões concluídas",
                     style = MaterialTheme.typography.titleMedium,
                     color = colors.textPrimary,
                 )
@@ -173,9 +174,7 @@ internal fun PlanCompletionCard(completion: PlanCompletion) {
         }
         Spacer(modifier = Modifier.height(14.dp))
         McBarChart(
-            values = completion.weeks.map { week ->
-                week.completionRatio?.takeIf { it > 0.0 }?.times(100)
-            },
+            values = presentation.chartValues,
             labels = completion.weeks.map { it.weekStart.format(DAY_FORMAT) },
             highlightIndex = completion.weeks.lastIndex,
             ySuffix = "%",
@@ -191,6 +190,15 @@ internal fun PlanCompletionCard(completion: PlanCompletion) {
                 "e ${completion.skipped} puladas",
         )
         Spacer(modifier = Modifier.height(10.dp))
+        presentation.zeroWeeksText?.let { zeroWeeks ->
+            Text(
+                text = zeroWeeks,
+                style = McTextStyles.caption,
+                color = colors.textSecondary,
+                modifier = Modifier.testTag("plan-zero-weeks"),
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+        }
         val skipped = when (completion.skipped) {
             0 -> ""
             1 -> " · 1 pulada"

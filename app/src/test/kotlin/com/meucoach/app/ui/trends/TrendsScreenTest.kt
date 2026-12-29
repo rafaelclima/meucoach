@@ -1,5 +1,6 @@
 package com.meucoach.app.ui.trends
 
+import android.content.Context
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertCountEquals
@@ -14,8 +15,11 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.Density
+import androidx.test.core.app.ApplicationProvider
+import com.meucoach.app.firstrun.FirstRunTipStore
 import com.meucoach.core.designsystem.theme.McTheme
 import com.meucoach.core.domain.load.DailyLoad
 import com.meucoach.core.domain.load.LoadCoverage
@@ -55,6 +59,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.time.DayOfWeek
 import java.time.LocalDate
 import com.meucoach.core.domain.review.WeeklyVolume as ReviewVolume
 
@@ -88,7 +93,7 @@ class TrendsScreenTest {
         compose.onNodeWithTag("trends-error-card").assertIsDisplayed()
         compose.onNodeWithText(TRENDS_ERROR).assertIsDisplayed()
         compose.onNodeWithText("Perfil não configurado").assertDoesNotExist()
-        compose.onNodeWithText("Sem carga para mostrar").assertDoesNotExist()
+        compose.onNodeWithText("Ainda não há corridas para mostrar").assertDoesNotExist()
         compose.onNodeWithTag("trends-error-retry").performClick()
 
         assertThat(retried).isEqualTo(1)
@@ -130,7 +135,7 @@ class TrendsScreenTest {
 
         compose.onNodeWithTag("trends-error-card").assertExists()
         compose.onNodeWithText(TRENDS_ERROR).assertExists()
-        compose.onNodeWithText("Sem carga para mostrar").assertExists()
+        compose.onNodeWithText("Ainda não há corridas para mostrar").assertExists()
         compose.onNodeWithText("Perfil não configurado").assertDoesNotExist()
     }
 
@@ -164,7 +169,36 @@ class TrendsScreenTest {
             ),
         )
 
-        compose.onNodeWithText("Sem carga para mostrar").assertIsDisplayed()
+        compose.onNodeWithText("Ainda não há corridas para mostrar")
+            .performScrollTo()
+            .assertIsDisplayed()
+        compose.onNodeWithText(
+            "Importe uma corrida ou faça o check-in de hoje. " +
+                "Seu volume, hábito e carga aparecem com o tempo.",
+        ).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun `wires the empty state import and check-in actions`() {
+        FirstRunTipStore(ApplicationProvider.getApplicationContext<Context>()).reset()
+        var imported = 0
+        var checkedIn = 0
+        setContent(
+            state = TrendsUiState(
+                isLoading = false,
+                profile = profile(),
+                snapshot = snapshot(hasData = false),
+            ),
+            onCheckInClick = { checkedIn++ },
+            onImportClick = { imported++ },
+        )
+
+        compose.onNodeWithText("A evolução aparece com o tempo").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Importar corrida").performScrollTo().performClick()
+        compose.onNodeWithTag("trends-empty-checkin").performScrollTo().assertIsDisplayed().performClick()
+
+        assertThat(imported).isEqualTo(1)
+        assertThat(checkedIn).isEqualTo(1)
     }
 
     @Test
@@ -177,9 +211,17 @@ class TrendsScreenTest {
             ),
         )
 
-        compose.onNodeWithText("Carga de treino").assertIsDisplayed()
+        compose.onNodeWithText("Sua evolução").assertIsDisplayed()
+        compose.onNodeWithText(
+            "Como seu treino evoluiu ao longo das semanas. É tendência, não prescrição.",
+        ).assertIsDisplayed()
 
         val list = compose.onNodeWithTag("trends-list")
+        list.performScrollToNode(hasText("Carga de treino"))
+        compose.onNodeWithText("Carga de treino").assertIsDisplayed()
+        compose.onNodeWithText("CARGA DE TREINO").assertDoesNotExist()
+        list.performScrollToNode(hasText("Em pontos de esforço"))
+        compose.onNodeWithText("Em pontos de esforço").assertIsDisplayed()
         list.performScrollToNode(hasText("Base", ignoreCase = true))
         compose.onNodeWithText("Base", ignoreCase = true).assertIsDisplayed()
         list.performScrollToNode(hasText("Aumento", ignoreCase = true))
@@ -192,6 +234,42 @@ class TrendsScreenTest {
         list.performScrollToNode(hasText("Como a carga acumulou"))
         compose.onNodeWithContentDescription("Gráfico de carga de base e fadiga recente dos últimos 42 dias")
             .assertExists()
+    }
+
+    @Test
+    fun `shows the load empty card without load but keeps activities`() {
+        setContent(
+            TrendsUiState(
+                isLoading = false,
+                profile = profile(),
+                snapshot = snapshot(hasData = false),
+                activityTrends = trends(),
+            ),
+        )
+
+        compose.onNodeWithText("Ainda não há corridas para mostrar").assertDoesNotExist()
+        compose.onNodeWithText("Sem carga para mostrar").assertDoesNotExist()
+
+        val list = compose.onNodeWithTag("trends-list")
+        list.performScrollToNode(hasText("Carga de treino"))
+        compose.onNodeWithText("Carga de treino").assertIsDisplayed()
+        list.performScrollToNode(hasTestTag("load-empty-card"))
+        compose.onNodeWithTag("load-empty-card").assertIsDisplayed()
+        compose.onNodeWithText("Sem dados de carga ainda").assertIsDisplayed()
+        compose.onNodeWithText(
+            "A carga aparece com corridas que tenham FC ou ritmo. " +
+                "Enquanto isso, suas atividades continuam abaixo.",
+        ).assertIsDisplayed()
+        compose.onNodeWithText("Como a carga acumulou").assertDoesNotExist()
+        compose.onNodeWithText("Sem alerta de carga").assertDoesNotExist()
+
+        list.performScrollToNode(hasText("Atividades"))
+        compose.onNodeWithText("Atividades").assertIsDisplayed()
+        list.performScrollToNode(hasText("Volume · 2 semanas"))
+        list.performScrollToNode(hasText("Distância por semana"))
+        compose.onNodeWithText("Distância por semana").assertIsDisplayed()
+        list.performScrollToNode(hasText("Hábito · Dias ativos"))
+        compose.onNodeWithText("Hábito · Dias ativos").assertIsDisplayed()
     }
 
     @Test
@@ -379,6 +457,17 @@ class TrendsScreenTest {
         }
 
         val list = compose.onNodeWithTag("trends-list")
+        list.performScrollToNode(hasText("Atividades"))
+        compose.onNodeWithText("Atividades").assertIsDisplayed()
+        list.performScrollToNode(hasText("Período"))
+        compose.onNodeWithText("Período").assertIsDisplayed()
+        compose.onNodeWithText("Período das atividades").assertDoesNotExist()
+        list.performScrollToNode(
+            hasText(
+                "Muda o período de volume, hábito e economia. " +
+                    "Carga e equilíbrio têm janelas próprias.",
+            ),
+        )
         list.performScrollToNode(hasText("Volume · 2 semanas"))
         compose.onNodeWithText("Volume · 2 semanas").assertIsDisplayed()
         list.performScrollToNode(hasText("Hábito · Dias ativos"))
@@ -397,6 +486,36 @@ class TrendsScreenTest {
         compose.onNodeWithText("Eixo de", substring = true).assertDoesNotExist()
         list.performScrollToNode(hasText("6:00 /km"))
         compose.onNodeWithText("6:00 /km").assertIsDisplayed()
+    }
+
+    @Test
+    fun `keeps the current week out of average and best`() {
+        val trends = trends().copy(
+            weeks = listOf(
+                WeeklyVolume(LocalDate.of(2026, 10, 12), 10.0, runs = 2, runsWithDistance = 2),
+                WeeklyVolume(LocalDate.of(2026, 10, 19), 6.0, runs = 2, runsWithDistance = 2),
+                WeeklyVolume(LocalDate.of(2026, 10, 26), 30.0, runs = 3, runsWithDistance = 3),
+            ),
+        )
+        setContent(
+            TrendsUiState(
+                isLoading = false,
+                profile = profile(),
+                snapshot = snapshot(hasData = true),
+                activityTrends = trends,
+            ),
+        )
+
+        val list = compose.onNodeWithTag("trends-list")
+        list.performScrollToNode(hasText("Distância por semana"))
+        compose.onNodeWithText("46,0").assertIsDisplayed()
+        compose.onNodeWithText("km no período").assertIsDisplayed()
+        list.performScrollToNode(hasText("semanas fechadas"))
+        compose.onNodeWithText("semanas fechadas").assertIsDisplayed()
+        compose.onNodeWithText("8,0 km").assertIsDisplayed()
+        list.performScrollToNode(hasText("10,0 km"))
+        compose.onNodeWithText("10,0 km").assertIsDisplayed()
+        compose.onAllNodesWithText("30,0 km").assertCountEquals(0)
     }
 
     @Test
@@ -507,6 +626,47 @@ class TrendsScreenTest {
     }
 
     @Test
+    fun `aligns a non monday heatmap window to calendar weeks`() {
+        val end = LocalDate.of(2026, 10, 31)
+        val start = end.minusDays(41)
+        val heatmap = (0 until 42).map { offset ->
+            val date = start.plusDays(offset.toLong())
+            val active = date.dayOfWeek == DayOfWeek.MONDAY
+            ConsistencyDay(
+                date = date,
+                kilometers = if (active) 5.0 else 0.0,
+                runs = if (active) 1 else 0,
+            )
+        }
+        val activeDays = heatmap.count { it.runs > 0 }
+        assertThat(start.dayOfWeek).isEqualTo(DayOfWeek.SUNDAY)
+        assertThat(activeDays).isEqualTo(6)
+        setContent(
+            TrendsUiState(
+                isLoading = false,
+                profile = profile(),
+                snapshot = snapshot(hasData = true),
+                activityTrends = trends().copy(
+                    consistency = ConsistencySummary(
+                        windowDays = 42,
+                        activeDays = activeDays,
+                        runs = activeDays,
+                        daysSinceLastRun = 0,
+                    ),
+                    heatmap = heatmap,
+                ),
+            ),
+        )
+
+        val list = compose.onNodeWithTag("trends-list")
+        list.performScrollToNode(hasText("Dias que você correu"))
+        compose.onNodeWithText("Dias que você correu").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Mapa de consistência de 42 dias: $activeDays dias ativos")
+            .assertExists()
+        compose.onNodeWithText("$activeDays dias ativos").assertIsDisplayed()
+    }
+
+    @Test
     fun `shows plan completion`() {
         val weeks = (0 until 8).map { index ->
             PlanCompletionWeek(
@@ -543,8 +703,43 @@ class TrendsScreenTest {
 
         val list = compose.onNodeWithTag("trends-list")
         list.performScrollToNode(hasText("3 de 5 sessões concluídas · 1 pulada"))
-        compose.onNodeWithText("Adesão ao plano").assertIsDisplayed()
+        compose.onNodeWithText("Sessões concluídas").assertIsDisplayed()
+        compose.onNodeWithText("Adesão ao plano").assertDoesNotExist()
         compose.onNodeWithText("3 de 5 sessões concluídas · 1 pulada").assertIsDisplayed()
+    }
+
+    @Test
+    fun `calls out a zero completion week without dropping it from the chart`() {
+        val weeks = (0 until 8).map { index ->
+            PlanCompletionWeek(
+                weekStart = LocalDate.of(2026, 9, 7).plusWeeks(index.toLong()),
+                planned = if (index == 7) 4 else 0,
+                done = 0,
+                skipped = 0,
+                verified = 0,
+                manual = 0,
+                legacy = 0,
+            )
+        }
+        setContent(
+            TrendsUiState(
+                isLoading = false,
+                profile = profile(),
+                snapshot = snapshot(hasData = true),
+                activityTrends = trends(),
+                planCompletion = PlanCompletion(weeks = weeks, windowWeeks = 8),
+            ),
+        )
+
+        val list = compose.onNodeWithTag("trends-list")
+        list.performScrollToNode(hasTestTag("plan-zero-weeks"))
+        compose.onNodeWithTag("plan-zero-weeks").assertIsDisplayed()
+        compose.onNodeWithText("0% em 26/10: 0 de 4 sessões concluídas").assertIsDisplayed()
+        compose.onNodeWithText("Sem dados no período.").assertDoesNotExist()
+        compose.onNodeWithContentDescription(
+            "Conclusão do plano nas últimas 8 semanas: 0 de 4 sessões concluídas, " +
+                "0 confirmadas por corrida, e 0 puladas",
+        ).assertExists()
     }
 
     @Test
@@ -561,6 +756,7 @@ class TrendsScreenTest {
         val list = compose.onNodeWithTag("trends-list")
         list.performScrollToNode(hasText("Revisão da semana"))
         compose.onNodeWithText("Revisão da semana").assertExists()
+        compose.onNodeWithText("REVISÃO DA SEMANA").assertDoesNotExist()
         list.performScrollToNode(hasText("Semana de 19/10 a 25/10"))
         compose.onNodeWithText("Semana de 19/10 a 25/10").assertIsDisplayed()
         list.performScrollToNode(hasText("Confiança média"))
@@ -700,6 +896,57 @@ class TrendsScreenTest {
     }
 
     @Test
+    fun `hides an empty weekly review without load when other content exists`() {
+        setContent(
+            TrendsUiState(
+                isLoading = false,
+                profile = profile(),
+                snapshot = snapshot(hasData = false),
+                weeklyReview = emptyReview(),
+                readinessHistory = listOf(
+                    ReadinessHistoryDay(
+                        date = LocalDate.of(2026, 10, 29),
+                        score = 48,
+                        level = ReadinessLevel.AMBER,
+                        confidence = DataConfidence.LOW,
+                        hasCheckIn = true,
+                    ),
+                ),
+            ),
+        )
+
+        val list = compose.onNodeWithTag("trends-list")
+        list.performScrollToNode(hasText("Sem dados de carga ainda"))
+        compose.onNodeWithText("Sem dados de carga ainda").assertIsDisplayed()
+        list.performScrollToNode(hasText("Prontidão · 14 dias"))
+        compose.onNodeWithText("Prontidão · 14 dias").assertIsDisplayed()
+        compose.onNodeWithText("Revisão da semana").assertDoesNotExist()
+        compose.onNodeWithText("Ainda não há dados desta semana.").assertDoesNotExist()
+    }
+
+    @Test
+    fun `shows a weekly review with content even without load`() {
+        setContent(
+            TrendsUiState(
+                isLoading = false,
+                profile = profile(),
+                snapshot = snapshot(hasData = false),
+                weeklyReview = review(),
+            ),
+        )
+
+        compose.onNodeWithText("Ainda não há corridas para mostrar").assertDoesNotExist()
+        val list = compose.onNodeWithTag("trends-list")
+        list.performScrollToNode(hasText("Revisão da semana"))
+        compose.onNodeWithText("Revisão da semana").assertIsDisplayed()
+        list.performScrollToNode(hasText("Semana de 19/10 a 25/10"))
+        compose.onNodeWithText("Semana de 19/10 a 25/10").assertIsDisplayed()
+        list.performScrollToNode(hasText("Sem dados de carga ainda"))
+        compose.onNodeWithText("Sem dados de carga ainda").assertIsDisplayed()
+        compose.onNodeWithText("Atividades").assertDoesNotExist()
+    }
+
+    @Test
     fun `shows a review without a plan but keeps the executed facts`() {
         setContent(
             TrendsUiState(
@@ -773,6 +1020,14 @@ class TrendsScreenTest {
         )
 
         val list = compose.onNodeWithTag("trends-list")
+        list.performScrollToNode(hasText("Suas melhores marcas · até hoje"))
+        compose.onNodeWithText("Suas melhores marcas · até hoje").assertIsDisplayed()
+        compose.onNodeWithText("Seus melhores trechos").assertDoesNotExist()
+        list.performScrollToNode(
+            hasText("Considera todo o histórico, não só o período escolhido. Não é uma meta."),
+        )
+        compose.onNodeWithText("Considera todo o histórico, não só o período escolhido. Não é uma meta.")
+            .assertIsDisplayed()
         list.performScrollToNode(hasText("Maior distância"))
         compose.onNodeWithText("Maior distância").assertIsDisplayed()
         compose.onNodeWithText("8,4 km").assertIsDisplayed()
@@ -912,7 +1167,7 @@ class TrendsScreenTest {
         val list = compose.onNodeWithTag("trends-list")
         list.performScrollToNode(hasText("Distância por semana"))
         compose.onNodeWithText("23,0").assertIsDisplayed()
-        compose.onNodeWithText("km medidos no total").assertIsDisplayed()
+        compose.onNodeWithText("km medidos no período").assertIsDisplayed()
         list.performScrollToNode(hasTestTag("volume-distance-coverage"))
         compose.onNodeWithTag("volume-distance-coverage").assertIsDisplayed()
         list.performScrollToNode(hasText("Hábito · Dias ativos"))
@@ -1135,6 +1390,8 @@ class TrendsScreenTest {
     private fun setContent(
         state: TrendsUiState,
         onPeriodSelected: (TrendsPeriod) -> Unit = {},
+        onCheckInClick: () -> Unit = {},
+        onImportClick: () -> Unit = {},
         onRetry: () -> Unit = {},
     ) {
         compose.setContent {
@@ -1142,6 +1399,8 @@ class TrendsScreenTest {
                 TrendsContent(
                     state = state,
                     onPeriodSelected = onPeriodSelected,
+                    onCheckInClick = onCheckInClick,
+                    onImportClick = onImportClick,
                     onRetry = onRetry,
                 )
             }

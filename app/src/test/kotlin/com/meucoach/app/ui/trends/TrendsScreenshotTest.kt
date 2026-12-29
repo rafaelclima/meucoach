@@ -1,16 +1,26 @@
 package com.meucoach.app.ui.trends
 
+import android.content.Context
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.test.core.app.ApplicationProvider
+import com.meucoach.app.firstrun.FirstRunTipStore
 import com.meucoach.app.screenshot.CHART_SETTLE_MILLIS
 import com.meucoach.app.screenshot.captureStableScreenshot
 import com.meucoach.core.designsystem.theme.McTheme
 import com.meucoach.core.domain.load.DailyLoad
 import com.meucoach.core.domain.load.LoadMetric
 import com.meucoach.core.domain.load.LoadSnapshot
+import com.meucoach.core.domain.trends.ActivityTrends
+import com.meucoach.core.domain.trends.ConsistencySummary
+import com.meucoach.core.domain.trends.WeeklyVolume
 import com.meucoach.core.model.AthleteProfile
 import com.meucoach.core.model.Sex
 import org.junit.Rule
@@ -36,6 +46,51 @@ class TrendsScreenshotTest {
     @Test
     fun trendsLight() {
         capture(darkTheme = false, file = "src/test/screenshots/trends-light.png")
+    }
+
+    @Test
+    fun trendsEmptyDark() {
+        captureEmpty(darkTheme = true, file = "src/test/screenshots/trends-empty-dark.png")
+    }
+
+    @Test
+    fun trendsEmptyLight() {
+        captureEmpty(darkTheme = false, file = "src/test/screenshots/trends-empty-light.png")
+    }
+
+    @Test
+    fun trendsNoLoadDark() {
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                TrendsContent(
+                    state = TrendsUiState(
+                        isLoading = false,
+                        profile = profile(),
+                        activityTrends = activityTrends(),
+                    ),
+                )
+            }
+        }
+        compose.onNodeWithTag("trends-list").performScrollToNode(hasTestTag("load-empty-card"))
+        settle()
+        compose.onRoot().captureStableScreenshot(
+            compose,
+            "src/test/screenshots/trends-no-load-dark.png",
+            initialSettleMillis = CHART_SETTLE_MILLIS,
+        )
+    }
+
+    @Test
+    fun emptyStateShowsTheHonestCopy() {
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                TrendsContent(state = emptyState())
+            }
+        }
+
+        compose.onNodeWithText("Ainda não há corridas para mostrar")
+            .performScrollTo()
+            .assertIsDisplayed()
     }
 
     @Test
@@ -81,6 +136,44 @@ class TrendsScreenshotTest {
         settle()
         compose.onRoot().captureStableScreenshot(compose, file)
     }
+
+    private fun captureEmpty(darkTheme: Boolean, file: String) {
+        FirstRunTipStore(ApplicationProvider.getApplicationContext<Context>()).reset()
+        compose.setContent {
+            McTheme(darkTheme = darkTheme) {
+                TrendsContent(state = emptyState())
+            }
+        }
+
+        settle()
+        compose.onRoot().captureStableScreenshot(compose, file)
+    }
+
+    private fun emptyState() = TrendsUiState(
+        isLoading = false,
+        profile = profile(),
+        snapshot = null,
+        activityTrends = null,
+    )
+
+    private fun activityTrends() = ActivityTrends(
+        weeks = listOf(
+            WeeklyVolume(LocalDate.of(2026, 10, 19), 10.0, runs = 2, runsWithDistance = 2),
+            WeeklyVolume(LocalDate.of(2026, 10, 26), 13.0, runs = 3, runsWithDistance = 3),
+        ),
+        consistency = ConsistencySummary(
+            windowDays = 28,
+            activeDays = 4,
+            runs = 5,
+            daysSinceLastRun = 1,
+        ),
+        paceHeartRate = emptyList(),
+        totalKilometers = 23.0,
+        runsWithDistance = 5,
+        outdoorAveragePace = null,
+        treadmillAveragePace = null,
+        averageHeartRate = null,
+    )
 
     /** Charts build synchronously; settle composition/clock, then the stable capture samples until the paint stops changing. */
     private fun settle() {

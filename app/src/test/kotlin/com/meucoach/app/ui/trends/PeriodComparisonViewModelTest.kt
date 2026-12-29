@@ -1,6 +1,7 @@
 package com.meucoach.app.ui.trends
 
 import android.content.Context
+import androidx.lifecycle.viewModelScope
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.meucoach.app.time.FakeTimeProvider
@@ -17,9 +18,12 @@ import com.meucoach.core.model.Sex
 import com.meucoach.core.model.Sport
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -50,6 +54,7 @@ class PeriodComparisonViewModelTest {
     private lateinit var profiles: ProfileRepository
     private lateinit var activities: ActivityRepository
     private lateinit var time: FakeTimeProvider
+    private val viewModels = mutableListOf<PeriodComparisonViewModel>()
 
     @Before
     fun setUp() {
@@ -66,6 +71,13 @@ class PeriodComparisonViewModelTest {
 
     @After
     fun tearDown() {
+        viewModels.forEach { it.viewModelScope.cancel() }
+        runBlocking {
+            viewModels.forEach {
+                it.viewModelScope.coroutineContext[Job]?.children?.toList()?.joinAll()
+            }
+        }
+        viewModels.clear()
         database.close()
         Dispatchers.resetMain()
     }
@@ -76,7 +88,7 @@ class PeriodComparisonViewModelTest {
         save("feb", Instant.parse("2026-02-03T10:00:00Z"), distanceM = 5_000.0, durationSec = 1_800)
         save("may", Instant.parse("2026-05-03T10:00:00Z"), distanceM = 8_000.0, durationSec = 2_700)
 
-        val state = viewModel().uiState.first { !it.isLoading }
+        val state = viewModel().awaitState { !it.isLoading }
 
         assertThat(state.profile).isNotNull
         assertThat(state.periodA).isEqualTo(YearMonth.of(2026, 2))
@@ -112,7 +124,7 @@ class PeriodComparisonViewModelTest {
         save("new", Instant.parse("2026-05-03T10:00:00Z"), distanceM = 8_000.0)
         val viewModel = viewModel()
 
-        val state = viewModel.uiState.first { !it.isLoading && it.trajectory.isNotEmpty() }
+        val state = viewModel.awaitState { !it.isLoading && it.trajectory.isNotEmpty() }
 
         assertThat(state.trajectory).hasSize(24)
         assertThat(YearMonth.from(state.trajectory.first().period.start)).isEqualTo(YearMonth.of(2024, 6))
@@ -131,17 +143,15 @@ class PeriodComparisonViewModelTest {
         val viewModel = viewModel()
         val collector = launch { viewModel.uiState.collect() }
         try {
-            val initial = withTimeout(TIMEOUT_MILLIS) {
-                viewModel.uiState.first { !it.isLoading && it.profile != null }
-            }
+            val initial = viewModel.awaitState { !it.isLoading && it.profile != null }
             assertThat(initial.periodA).isEqualTo(YearMonth.of(2026, 2))
             assertThat(initial.periodB).isEqualTo(YearMonth.of(2026, 5))
             assertThat(initial.comparison?.distanceKm?.a).isEqualTo(5.0)
             assertThat(initial.comparison?.distanceKm?.b).isEqualTo(8.0)
 
             viewModel.selectPeriodA(YearMonth.of(2026, 3))
-            val marchSelected = withTimeout(TIMEOUT_MILLIS) {
-                viewModel.uiState.first { it.periodA == YearMonth.of(2026, 3) && it.preset == null }
+            val marchSelected = viewModel.awaitState {
+                it.periodA == YearMonth.of(2026, 3) && it.preset == null
             }
             assertThat(marchSelected.periodB).isEqualTo(YearMonth.of(2026, 5))
             assertThat(marchSelected.comparison?.distanceKm?.a).isEqualTo(6.0)
@@ -154,9 +164,7 @@ class PeriodComparisonViewModelTest {
             )
 
             viewModel.selectPeriodB(YearMonth.of(2026, 4))
-            val aprilSelected = withTimeout(TIMEOUT_MILLIS) {
-                viewModel.uiState.first { it.periodB == YearMonth.of(2026, 4) }
-            }
+            val aprilSelected = viewModel.awaitState { it.periodB == YearMonth.of(2026, 4) }
             assertThat(aprilSelected.periodA).isEqualTo(YearMonth.of(2026, 3))
             assertThat(aprilSelected.comparison?.distanceKm?.a).isEqualTo(6.0)
             assertThat(aprilSelected.comparison?.distanceKm?.b).isNull()
@@ -165,8 +173,8 @@ class PeriodComparisonViewModelTest {
                 .isEqualTo(YearMonth.of(2026, 4))
 
             viewModel.selectPreset(PeriodComparisonPreset.MONTH_TO_MONTH)
-            val monthToMonth = withTimeout(TIMEOUT_MILLIS) {
-                viewModel.uiState.first { it.preset == PeriodComparisonPreset.MONTH_TO_MONTH }
+            val monthToMonth = viewModel.awaitState {
+                it.preset == PeriodComparisonPreset.MONTH_TO_MONTH
             }
             assertThat(monthToMonth.periodA).isEqualTo(YearMonth.of(2026, 4))
             assertThat(monthToMonth.periodB).isEqualTo(YearMonth.of(2026, 5))
@@ -179,14 +187,14 @@ class PeriodComparisonViewModelTest {
 
     @Test
     fun `returns honest empty states without a profile or running activities`(): Unit = runBlocking {
-        val withoutProfile = viewModel().uiState.first { !it.isLoading }
+        val withoutProfile = viewModel().awaitState { !it.isLoading }
         assertThat(withoutProfile.profile).isNull()
         assertThat(withoutProfile.availableMonths).isEmpty()
         assertThat(withoutProfile.comparison).isNull()
 
         profiles.saveProfile(profile())
         save("walk", Instant.parse("2026-02-03T10:00:00Z"), sport = Sport.WALKING)
-        val withoutRuns = viewModel().uiState.first { !it.isLoading && it.profile != null }
+        val withoutRuns = viewModel().awaitState { !it.isLoading && it.profile != null }
         assertThat(withoutRuns.availableMonths).isEmpty()
         assertThat(withoutRuns.comparison).isNull()
         assertThat(withoutRuns.trajectory).isEmpty()
@@ -198,10 +206,10 @@ class PeriodComparisonViewModelTest {
         save("feb", Instant.parse("2026-02-03T10:00:00Z"))
         save("may", Instant.parse("2026-05-03T10:00:00Z"))
         val viewModel = viewModel()
-        viewModel.uiState.first { !it.isLoading }
+        viewModel.awaitState { !it.isLoading }
 
         viewModel.selectPreset(PeriodComparisonPreset.MONTH_TO_MONTH)
-        val monthToMonth = viewModel.uiState.first {
+        val monthToMonth = viewModel.awaitState {
             it.preset == PeriodComparisonPreset.MONTH_TO_MONTH
         }
         assertThat(monthToMonth.periodA).isEqualTo(YearMonth.of(2026, 4))
@@ -209,7 +217,7 @@ class PeriodComparisonViewModelTest {
         assertThat(monthToMonth.comparison?.a?.volume?.runs).isZero()
 
         viewModel.selectPreset(PeriodComparisonPreset.SINCE_START)
-        val sinceStart = viewModel.uiState.first {
+        val sinceStart = viewModel.awaitState {
             it.preset == PeriodComparisonPreset.SINCE_START
         }
         assertThat(sinceStart.periodA).isEqualTo(YearMonth.of(2026, 2))
@@ -223,32 +231,32 @@ class PeriodComparisonViewModelTest {
         save("mar", Instant.parse("2026-03-03T10:00:00Z"))
         save("may", Instant.parse("2026-05-03T10:00:00Z"))
         val viewModel = viewModel()
-        viewModel.uiState.first { !it.isLoading }
+        viewModel.awaitState { !it.isLoading }
 
         viewModel.selectPeriodA(YearMonth.of(2026, 3))
-        val custom = viewModel.uiState.first { it.periodA == YearMonth.of(2026, 3) }
+        val custom = viewModel.awaitState { it.periodA == YearMonth.of(2026, 3) }
         assertThat(custom.periodB).isEqualTo(YearMonth.of(2026, 5))
         assertThat(custom.preset).isNull()
 
         // The month already in B is disabled for A: picking it changes nothing.
         viewModel.selectPeriodA(YearMonth.of(2026, 5))
-        val unchangedAfterOtherSlot = viewModel.uiState.first { it.periodB == YearMonth.of(2026, 5) }
+        val unchangedAfterOtherSlot = viewModel.awaitState { it.periodB == YearMonth.of(2026, 5) }
         assertThat(unchangedAfterOtherSlot.periodA).isEqualTo(YearMonth.of(2026, 3))
 
         // Choosing April for B makes March move to B and April becomes the newer side only
         // when it is not compared with May; with B currently May, April becomes the base.
         viewModel.selectPeriodB(YearMonth.of(2026, 4))
-        val gapMonth = viewModel.uiState.first { it.periodB == YearMonth.of(2026, 4) }
+        val gapMonth = viewModel.awaitState { it.periodB == YearMonth.of(2026, 4) }
         assertThat(gapMonth.periodA).isEqualTo(YearMonth.of(2026, 3))
         assertThat(gapMonth.comparison?.b?.volume?.runs).isZero()
 
         viewModel.selectPeriodA(YearMonth.of(2025, 1))
-        val unchanged = viewModel.uiState.first { it.periodB == YearMonth.of(2026, 4) }
+        val unchanged = viewModel.awaitState { it.periodB == YearMonth.of(2026, 4) }
         assertThat(unchanged.periodA).isEqualTo(YearMonth.of(2026, 3))
 
         // Choosing a newer month for A reassigns it to B, keeping A as the older base.
         viewModel.selectPeriodA(YearMonth.of(2026, 5))
-        val reordered = viewModel.uiState.first { it.periodB == YearMonth.of(2026, 5) }
+        val reordered = viewModel.awaitState { it.periodB == YearMonth.of(2026, 5) }
         assertThat(reordered.periodA).isEqualTo(YearMonth.of(2026, 4))
     }
 
@@ -256,11 +264,11 @@ class PeriodComparisonViewModelTest {
     fun `reacts to a new import and clamps a single available month to A and B`(): Unit = runBlocking {
         profiles.saveProfile(profile())
         val viewModel = viewModel()
-        val initial = viewModel.uiState.first { !it.isLoading && it.profile != null }
+        val initial = viewModel.awaitState { !it.isLoading && it.profile != null }
         assertThat(initial.comparison).isNull()
 
         save("may-1", Instant.parse("2026-05-03T10:00:00Z"))
-        val single = viewModel.uiState.first { it.comparison != null }
+        val single = viewModel.awaitState { it.comparison != null }
         assertThat(single.periodA).isEqualTo(YearMonth.of(2026, 5))
         assertThat(single.periodB).isEqualTo(YearMonth.of(2026, 5))
         assertThat(single.preset).isEqualTo(PeriodComparisonPreset.SINCE_START)
@@ -268,7 +276,7 @@ class PeriodComparisonViewModelTest {
         assertThat(single.comparison?.a?.volume?.runs).isEqualTo(1)
 
         save("may-2", Instant.parse("2026-05-10T10:00:00Z"))
-        val updated = viewModel.uiState.first { it.comparison?.a?.volume?.runs == 2 }
+        val updated = viewModel.awaitState { it.comparison?.a?.volume?.runs == 2 }
         assertThat(updated.comparison?.b?.volume?.runs).isEqualTo(2)
         assertThat(updated.comparison?.b?.volume?.activeDays).isEqualTo(2)
     }
@@ -282,19 +290,15 @@ class PeriodComparisonViewModelTest {
         val viewModel = viewModel()
         val collector = launch { viewModel.uiState.collect() }
         try {
-            val initial = withTimeout(TIMEOUT_MILLIS) {
-                viewModel.uiState.first { !it.isLoading && it.profile != null }
-            }
+            val initial = viewModel.awaitState { !it.isLoading && it.profile != null }
             assertThat(initial.periodA).isEqualTo(YearMonth.of(2026, 2))
             assertThat(initial.periodB).isEqualTo(YearMonth.of(2026, 5))
 
             viewModel.selectPeriodA(YearMonth.of(2026, 3))
             viewModel.selectPeriodB(YearMonth.of(2026, 4))
 
-            val selected = withTimeout(TIMEOUT_MILLIS) {
-                viewModel.uiState.first {
-                    it.periodA == YearMonth.of(2026, 3) && it.periodB == YearMonth.of(2026, 4)
-                }
+            val selected = viewModel.awaitState {
+                it.periodA == YearMonth.of(2026, 3) && it.periodB == YearMonth.of(2026, 4)
             }
             assertThat(selected.comparison?.distanceKm?.a).isEqualTo(6.0)
             assertThat(selected.comparison?.distanceKm?.b).isNull()
@@ -310,9 +314,7 @@ class PeriodComparisonViewModelTest {
         database.close()
         val collector = launch { viewModel.uiState.collect() }
         try {
-            val failed = withTimeout(TIMEOUT_MILLIS) {
-                viewModel.uiState.first { it.errorMessage != null }
-            }
+            val failed = viewModel.awaitState { it.errorMessage != null }
             assertThat(failed.isLoading).isFalse()
             assertThat(failed.profile).isNull()
             assertThat(failed.errorMessage)
@@ -320,9 +322,7 @@ class PeriodComparisonViewModelTest {
 
             viewModel.retry()
             delay(RETRY_SETTLE_MILLIS)
-            val afterRetry = withTimeout(TIMEOUT_MILLIS) {
-                viewModel.uiState.first { !it.isLoading && it.errorMessage != null }
-            }
+            val afterRetry = viewModel.awaitState { !it.isLoading && it.errorMessage != null }
             assertThat(afterRetry.isLoading).isFalse()
             assertThat(afterRetry.errorMessage).isNotNull()
         } finally {
@@ -330,7 +330,14 @@ class PeriodComparisonViewModelTest {
         }
     }
 
-    private fun viewModel() = PeriodComparisonViewModel(profiles, activities, time)
+    private fun viewModel(): PeriodComparisonViewModel =
+        PeriodComparisonViewModel(profiles, activities, time).also { viewModels += it }
+
+    private suspend fun PeriodComparisonViewModel.awaitState(
+        predicate: (PeriodComparisonUiState) -> Boolean,
+    ): PeriodComparisonUiState = withTimeout(TIMEOUT_MILLIS) {
+        uiState.first { predicate(it) }
+    }
 
     private fun save(
         sha: String,

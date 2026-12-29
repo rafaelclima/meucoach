@@ -332,6 +332,9 @@ private fun MainContent() {
                         composable(AppDestination.Trends.route) {
                             TrendsScreen(
                                 onCheckInClick = { navController.navigate(CHECK_IN_ROUTE) },
+                                onImportClick = {
+                                    navController.navigateToTab(AppDestination.Activities.route)
+                                },
                                 onComparePeriodsClick = { navController.navigate(PERIOD_COMPARISON_ROUTE) },
                             )
                         }

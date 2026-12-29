@@ -1,6 +1,7 @@
 package com.meucoach.app.ui.trends
 
 import com.meucoach.core.domain.load.AcwrStatus
+import com.meucoach.core.domain.prescription.PlanCompletion
 import com.meucoach.core.domain.trends.ActivityTrends
 import com.meucoach.core.domain.trends.PaceHeartRatePoint
 import com.meucoach.core.domain.trends.WeeklyVolume
@@ -46,9 +47,12 @@ internal data class WeeklyVolumeSummary(
     val totalCaption: String
         get() = when (totalState) {
             WeeklyVolumeTotalState.UNMEASURED -> "sem distância medida"
-            WeeklyVolumeTotalState.PARTIAL -> "km medidos no total"
-            WeeklyVolumeTotalState.MEASURED -> "km no total"
+            WeeklyVolumeTotalState.PARTIAL -> "km medidos no período"
+            WeeklyVolumeTotalState.MEASURED -> "km no período"
         }
+
+    val averageHint: String
+        get() = "semanas fechadas"
 
     val averageText: String
         get() = averageKilometers?.let { String.format(PT_BR, "%.1f km", it) } ?: "—"
@@ -71,6 +75,14 @@ internal enum class AcwrTone {
 }
 
 internal data class AcwrCopy(val title: String, val tone: AcwrTone)
+
+/**
+ * Weekly plan completion for the chart and the explicit zero-week callout.
+ * [chartValues] keeps `0.0` for a planned week with no completions and only
+ * uses `null` when no session was planned; [zeroWeeksText] is `null` when no
+ * week had planned sessions and zero completions.
+ */
+internal data class PlanCompletionPresentation(val chartValues: List<Double?>, val zeroWeeksText: String?)
 
 internal data class ConsistencyPresentation(
     val totalKilometersText: String,
@@ -143,8 +155,11 @@ internal data class EconomyGroup(val modality: ActivityModality, val points: Lis
 
 internal object TrendsPresentation {
     /**
-     * Total/média/melhor só existem quando todas as semanas com corridas têm
-     * distância medida; a cobertura parcial é exposta em estado e texto próprios.
+     * Total/cobertura cobrem todas as semanas do período; a última é a semana
+     * atual, parcial. Média e melhor usam só as semanas fechadas
+     * (`weeks.dropLast(1)`) e viram `null` quando não há semana fechada ou
+     * alguma fechada com corridas não tem distância medida. O total cai para
+     * `null` quando qualquer semana do período tem corrida sem distância (ADR 0101).
      */
     fun volumeSummary(weeks: List<WeeklyVolume>): WeeklyVolumeSummary {
         val totalRuns = weeks.sumOf { it.runs }
@@ -157,11 +172,18 @@ internal object TrendsPresentation {
         } else {
             weeks.sumOf { it.kilometers ?: 0.0 }
         }
-        val average = total?.let { it / weeks.size }
-        val best = if (hasUnmeasuredWeek) {
-            null
+        val closedWeeks = weeks.dropLast(1)
+        val closedHasUnmeasuredWeek = closedWeeks.any { it.runs > 0 && it.kilometers == null }
+        val closedComplete = closedWeeks.isNotEmpty() && !closedHasUnmeasuredWeek
+        val average = if (closedComplete) {
+            closedWeeks.sumOf { it.kilometers ?: 0.0 } / closedWeeks.size
         } else {
-            weeks.filter { it.kilometers != null }.maxByOrNull { it.kilometers ?: 0.0 }
+            null
+        }
+        val best = if (closedComplete) {
+            closedWeeks.filter { it.kilometers != null }.maxByOrNull { it.kilometers ?: 0.0 }
+        } else {
+            null
         }
         val maxKilometers = weeks.mapNotNull { it.kilometers }.maxOrNull() ?: 0.0
         val partialCoverage = runsWithDistance < totalRuns
@@ -267,7 +289,34 @@ internal object TrendsPresentation {
         maxLoad <= 30.0 -> 5.0
         else -> 10.0
     }
+
+    fun planCompletion(completion: PlanCompletion): PlanCompletionPresentation {
+        val chartValues = completion.weeks.map { it.completionRatio?.times(100) }
+        val zeroWeeks = completion.weeks.filter { it.planned > 0 && it.completionRatio == 0.0 }
+        val zeroWeeksText = when (zeroWeeks.size) {
+            0 -> null
+
+            1 -> {
+                val week = zeroWeeks.single()
+                "0% em ${week.weekStart.format(DAY_FORMAT)}: ${zeroWeekDetail(week.planned)}"
+            }
+
+            else -> {
+                val details = zeroWeeks.joinToString("; ") { week ->
+                    "${week.weekStart.format(DAY_FORMAT)} (${zeroWeekDetail(week.planned)})"
+                }
+                "0% em ${zeroWeeks.size} semanas: $details"
+            }
+        }
+        return PlanCompletionPresentation(
+            chartValues = chartValues,
+            zeroWeeksText = zeroWeeksText,
+        )
+    }
 }
+
+private fun zeroWeekDetail(planned: Int): String =
+    if (planned == 1) "0 de 1 sessão concluída" else "0 de $planned sessões concluídas"
 
 private fun economyChartFor(points: List<PaceHeartRatePoint>): EconomyChart {
     val averageEfficiency = points.map { it.efficiencyMetersPerBeat }.average()

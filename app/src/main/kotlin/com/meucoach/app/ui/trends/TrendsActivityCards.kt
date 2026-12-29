@@ -36,6 +36,8 @@ import com.meucoach.core.designsystem.theme.McTheme
 import com.meucoach.core.domain.trends.ActivityTrends
 import com.meucoach.core.domain.trends.ConsistencyDay
 import com.meucoach.core.domain.trends.PersonalRecords
+import java.time.DayOfWeek
+import java.time.temporal.TemporalAdjusters
 
 @Composable
 internal fun ConsistencyCard(trends: ActivityTrends) {
@@ -85,8 +87,8 @@ internal fun ConsistencyCard(trends: ActivityTrends) {
 @Composable
 private fun ConsistencyHeatmap(days: List<ConsistencyDay>) {
     val colors = McTheme.colors
-    val start = days.first().date
-    val columns = ((days.last().date.toEpochDay() - start.toEpochDay()) / 7).toInt() + 1
+    val anchor = days.first().date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+    val columns = ((days.last().date.toEpochDay() - anchor.toEpochDay()) / 7).toInt() + 1
     val maxKm = days.maxOf { it.kilometers }.coerceAtLeast(1.0)
     val activeDays = days.count { it.runs > 0 }
     Column {
@@ -123,7 +125,8 @@ private fun ConsistencyHeatmap(days: List<ConsistencyDay>) {
             val originX = (size.width - gridWidth) / 2f
             val originY = (size.height - gridHeight) / 2f
             days.forEach { day ->
-                val column = ((day.date.toEpochDay() - start.toEpochDay()) / 7).toInt()
+                val dayMonday = day.date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+                val column = ((dayMonday.toEpochDay() - anchor.toEpochDay()) / 7).toInt()
                 val row = day.date.dayOfWeek.value - 1
                 val fraction = (day.kilometers / maxKm).coerceIn(0.0, 1.0)
                 val color = if (day.runs == 0) {
@@ -166,13 +169,7 @@ internal fun PersonalRecordsCard(records: PersonalRecords) {
     val colors = McTheme.colors
     McCard {
         Text(
-            text = "Seus melhores trechos",
-            style = MaterialTheme.typography.titleMedium,
-            color = colors.textPrimary,
-        )
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(
-            text = "Suas melhores marcas até hoje, para acompanhar a evolução — não é uma meta.",
+            text = "Considera todo o histórico, não só o período escolhido. Não é uma meta.",
             style = McTextStyles.caption,
             color = colors.textSecondary,
         )

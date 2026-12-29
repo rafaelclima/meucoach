@@ -1,19 +1,28 @@
 package com.meucoach.app.ui.trends
 
+import android.content.Context
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.Density
+import androidx.test.core.app.ApplicationProvider
 import com.meucoach.core.designsystem.theme.McTheme
 import com.meucoach.core.domain.trends.ComparisonPeriod
 import com.meucoach.core.domain.trends.PeriodComparisonCalculator
@@ -275,6 +284,14 @@ class PeriodComparisonScreenTest {
         val list = compose.onNodeWithTag("compare-list")
         list.performScrollToNode(hasTestTag("compare-volume-card"))
         compose.onNodeWithText("Um só mês com corridas por enquanto.", substring = true).assertIsDisplayed()
+        list.performScrollToNode(hasTestTag("compare-evolution-card"))
+        compose.onNodeWithText("A e B · Fev").assertExists()
+        list.performScrollToNode(hasTestTag("compare-chart-metric-duration"))
+        compose.onNodeWithTag("compare-chart-metric-duration").performClick()
+        compose.onNodeWithContentDescription(
+            "Tempo por mês, em minutos. Fevereiro de 2026 (períodos A e B): 1h30.",
+            substring = true,
+        ).assertExists()
         list.performScrollToNode(hasTestTag("compare-intensity-card"))
         compose.onNodeWithText("Sem outro mês para comparar ritmo, FC e economia.").assertIsDisplayed()
     }
@@ -299,6 +316,71 @@ class PeriodComparisonScreenTest {
     }
 
     @Test
+    fun `opens the B month picker and reports the chosen month of B`() {
+        var pickedA: YearMonth? = null
+        var pickedB: YearMonth? = null
+        setContent(
+            readyState(),
+            onSelectPeriodA = { pickedA = it },
+            onSelectPeriodB = { pickedB = it },
+        )
+
+        compose.onNodeWithTag("compare-period-b").performClick()
+
+        compose.onNodeWithText("Escolher período B").assertIsDisplayed()
+        compose.onNodeWithText("Período A atual").assertExists()
+        compose.onNodeWithTag("compare-month-2026-02").assertIsNotEnabled()
+        compose.onNodeWithTag("compare-month-2026-03").performClick()
+
+        assertThat(pickedB).isEqualTo(YearMonth.of(2026, 3))
+        assertThat(pickedA).isNull()
+        compose.onNodeWithText("Escolher período B").assertDoesNotExist()
+    }
+
+    @Test
+    fun `disables the other slot month in the month picker and ignores taps`() {
+        var picked: YearMonth? = null
+        setContent(readyState(), onSelectPeriodA = { picked = it })
+
+        compose.onNodeWithTag("compare-period-a").performClick()
+        compose.onNodeWithText("Escolher período A").assertIsDisplayed()
+        compose.onNodeWithText("Período B atual").assertExists()
+
+        compose.onNodeWithTag("compare-month-2026-05")
+            .assertIsNotEnabled()
+            .performClick()
+
+        assertThat(picked).isNull()
+        compose.onNodeWithText("Escolher período A").assertIsDisplayed()
+    }
+
+    @Test
+    fun `dismisses the month picker and can open the other slot next`() {
+        var pickedB: YearMonth? = null
+        setContent(readyState(), onSelectPeriodB = { pickedB = it })
+
+        compose.onNodeWithTag("compare-period-a").performClick()
+        compose.onNodeWithText("Escolher período A").assertIsDisplayed()
+
+        val closeSheet = ApplicationProvider.getApplicationContext<Context>()
+            .getString(androidx.compose.ui.R.string.close_sheet)
+        compose.onNodeWithContentDescription(closeSheet)
+            .performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.waitForIdle()
+
+        compose.onNodeWithText("Escolher período A").assertDoesNotExist()
+        assertThat(pickedB).isNull()
+
+        compose.onNodeWithTag("compare-period-b").performClick()
+        compose.onNodeWithText("Escolher período B").assertIsDisplayed()
+        compose.onNodeWithTag("compare-month-2026-03").performClick()
+
+        assertThat(pickedB).isEqualTo(YearMonth.of(2026, 3))
+    }
+
+    @Test
     fun `preset chips report the selected preset and back returns`() {
         var preset: PeriodComparisonPreset? = null
         var back = false
@@ -318,6 +400,21 @@ class PeriodComparisonScreenTest {
 
         compose.onNodeWithTag("compare-back").performClick()
         assertThat(back).isTrue()
+    }
+
+    @Test
+    fun `disables month to month preset with at most two months`() {
+        var preset: PeriodComparisonPreset? = null
+        val twoMonths = readyState().copy(availableMonths = listOf(may, february))
+        setContent(twoMonths, onSelectPreset = { preset = it })
+
+        compose.onNodeWithTag("compare-preset-month")
+            .assertIsDisplayed()
+            .assertIsNotEnabled()
+            .performClick()
+
+        assertThat(preset).isNull()
+        compose.onNodeWithTag("compare-preset-start").assertIsEnabled()
     }
 
     @Test
@@ -373,6 +470,231 @@ class PeriodComparisonScreenTest {
     }
 
     @Test
+    fun `shows an incomplete distance hero and suppresses the delta`() {
+        val runs = listOf(
+            outdoor("feb-1", "2026-02-01T10:00:00Z", 5_000.0, 1_800, 360, 150),
+            outdoor("feb-2", "2026-02-03T10:00:00Z", 0.0, 1_800, 360, 150),
+            outdoor("may-1", "2026-05-03T10:00:00Z", 5_000.0, 1_700, 340, 150),
+            outdoor("may-2", "2026-05-05T10:00:00Z", 5_000.0, 1_700, 340, 150),
+            outdoor("may-3", "2026-05-07T10:00:00Z", 5_000.0, 1_700, 340, 150),
+        )
+        setContent(comparisonState(runs))
+
+        val list = compose.onNodeWithTag("compare-list")
+        list.performScrollToNode(hasTestTag("compare-hero"))
+        compose.onNodeWithTag("compare-hero-value").assertTextEquals("15,0 km")
+        compose.onNodeWithText(
+            "Fevereiro: 5,0 km · distância incompleta em um dos períodos; diferença não calculada.",
+        ).assertIsDisplayed()
+        compose.onAllNodesWithContentDescription("Maio contra Fevereiro", substring = true)
+            .assertCountEquals(0)
+
+        list.performScrollToNode(hasTestTag("compare-volume-card"))
+        compose.onAllNodesWithContentDescription(
+            "Distância registrada em Fev 1 de 2 e Mai 3 de 3 corridas; diferença não calculada.",
+            substring = true,
+        ).assertCountEquals(3)
+    }
+
+    @Test
+    fun `hides the raw delta when a partial month has a short weekly window`() {
+        val runs = listOf(
+            outdoor("apr-1", "2026-04-01T10:00:00Z", 5_000.0, 1_800, 360, 150),
+            outdoor("apr-2", "2026-04-03T10:00:00Z", 5_000.0, 1_800, 360, 150),
+            outdoor("may-1", "2026-05-03T10:00:00Z", 4_000.0, 1_500, 330, 150),
+        )
+        setContent(
+            comparisonState(
+                runs = runs,
+                periodA = YearMonth.of(2026, 4),
+                periodB = may,
+                todayDate = LocalDate.of(2026, 5, 5),
+            ),
+        )
+
+        val list = compose.onNodeWithTag("compare-list")
+        list.performScrollToNode(hasTestTag("compare-partial-note"))
+        compose.onNodeWithText(
+            "Maio está em andamento: entram só os dias até 05/05; " +
+                "por ser uma janela curta, a taxa por semana não é exibida.",
+        ).assertIsDisplayed()
+
+        list.performScrollToNode(hasTestTag("compare-hero"))
+        compose.onNodeWithText(
+            "Abril: 10,0 km · Maio até dia 5: 4,0 km · taxa por semana ainda não exibida.",
+        ).assertIsDisplayed()
+        compose.onAllNodesWithContentDescription("Maio contra Abril", substring = true)
+            .assertCountEquals(0)
+
+        list.performScrollToNode(hasTestTag("compare-volume-card"))
+        compose.onNodeWithContentDescription(
+            "Taxa por semana não exibida: janela observável curta em Maio.",
+            substring = true,
+        ).assertExists()
+    }
+
+    @Test
+    fun `shows a missing distance hero when period A has no distance`() {
+        val runs = listOf(
+            outdoor("feb-1", "2026-02-01T10:00:00Z", 0.0, 1_800, 360, 150),
+            outdoor("may-1", "2026-05-03T10:00:00Z", 5_000.0, 1_700, 340, 150),
+            outdoor("may-2", "2026-05-05T10:00:00Z", 5_000.0, 1_700, 340, 150),
+            outdoor("may-3", "2026-05-07T10:00:00Z", 5_000.0, 1_700, 340, 150),
+        )
+        setContent(comparisonState(runs))
+
+        val list = compose.onNodeWithTag("compare-list")
+        list.performScrollToNode(hasTestTag("compare-hero"))
+        compose.onNodeWithTag("compare-hero-value").assertTextEquals("15,0 km")
+        compose.onNodeWithText("Sem distância registrada em Fevereiro para comparar.").assertIsDisplayed()
+        compose.onAllNodesWithContentDescription("Maio contra Fevereiro", substring = true)
+            .assertCountEquals(0)
+
+        list.performScrollToNode(hasTestTag("compare-volume-card"))
+        compose.onAllNodesWithContentDescription(
+            "Distância registrada em Fev 0 de 1 e Mai 3 de 3 corridas; diferença não calculada.",
+            substring = true,
+        ).assertCountEquals(3)
+        compose.onAllNodesWithContentDescription("Fevereiro de 2026: sem dado.", substring = true)
+            .assertCountEquals(3)
+    }
+
+    @Test
+    fun `shows a missing distance hero when period B has no distance`() {
+        val runs = listOf(
+            outdoor("feb-1", "2026-02-01T10:00:00Z", 5_000.0, 1_800, 360, 150),
+            outdoor("feb-2", "2026-02-03T10:00:00Z", 5_000.0, 1_800, 360, 150),
+            outdoor("feb-3", "2026-02-05T10:00:00Z", 5_000.0, 1_800, 360, 150),
+            outdoor("may-1", "2026-05-03T10:00:00Z", 0.0, 1_500, 330, 150),
+        )
+        setContent(comparisonState(runs))
+
+        val list = compose.onNodeWithTag("compare-list")
+        list.performScrollToNode(hasTestTag("compare-hero"))
+        compose.onNodeWithTag("compare-hero-value").assertTextEquals("—")
+        compose.onNodeWithText("Sem distância registrada em Maio.").assertIsDisplayed()
+        compose.onAllNodesWithContentDescription("Maio contra Fevereiro", substring = true)
+            .assertCountEquals(0)
+
+        list.performScrollToNode(hasTestTag("compare-volume-card"))
+        compose.onAllNodesWithContentDescription(
+            "Distância registrada em Fev 3 de 3 e Mai 0 de 1 corridas; diferença não calculada.",
+            substring = true,
+        ).assertCountEquals(3)
+        compose.onAllNodesWithContentDescription("Maio de 2026: sem dado.", substring = true)
+            .assertCountEquals(3)
+    }
+
+    @Test
+    fun `shows a missing distance hero when neither period has distance`() {
+        val runs = listOf(
+            outdoor("feb-1", "2026-02-01T10:00:00Z", 0.0, 1_800, 360, 150),
+            outdoor("may-1", "2026-05-03T10:00:00Z", 0.0, 1_800, 330, 150),
+        )
+        setContent(comparisonState(runs))
+
+        val list = compose.onNodeWithTag("compare-list")
+        list.performScrollToNode(hasTestTag("compare-hero"))
+        compose.onNodeWithTag("compare-hero-value").assertTextEquals("—")
+        compose.onNodeWithText("Sem distância registrada nos dois períodos.").assertIsDisplayed()
+        compose.onAllNodesWithContentDescription("Maio contra Fevereiro", substring = true)
+            .assertCountEquals(0)
+
+        list.performScrollToNode(hasTestTag("compare-volume-card"))
+        compose.onAllNodesWithContentDescription(
+            "Distância registrada em Fev 0 de 1 e Mai 0 de 1 corridas; diferença não calculada.",
+            substring = true,
+        ).assertCountEquals(3)
+        compose.onAllNodesWithContentDescription(
+            "Fevereiro de 2026: sem dado. Maio de 2026: sem dado.",
+            substring = true,
+        ).assertCountEquals(3)
+    }
+
+    @Test
+    fun `shows the summary fallback when no metric is comparable`() {
+        val runs = listOf(
+            outdoor("feb-1", "2026-02-01T10:00:00Z", 0.0, 1_800, 360, 150),
+            outdoor("may-1", "2026-05-03T10:00:00Z", 0.0, 1_800, 330, 150),
+        )
+        setContent(comparisonState(runs))
+
+        val list = compose.onNodeWithTag("compare-list")
+        list.performScrollToNode(hasTestTag("compare-summary-card"))
+        compose.onNodeWithTag("compare-summary-card").assertIsDisplayed()
+        compose.onNodeWithText(
+            "Sem métricas comparáveis nos dois períodos. Os valores, a cobertura e os avisos " +
+                "estão nos cartões abaixo.",
+        ).assertIsDisplayed()
+    }
+
+    @Test
+    fun `shows an empty modality and notes runs with unknown modality`() {
+        val runs = listOf(
+            outdoor("feb-1", "2026-02-01T10:00:00Z", 5_000.0, 1_800, 360, 150),
+            outdoor("feb-2", "2026-02-03T10:00:00Z", 5_000.0, 1_800, 360, 150),
+            outdoor("may-1", "2026-05-03T10:00:00Z", 5_000.0, 1_700, 330, 150),
+            outdoor("may-2", "2026-05-05T10:00:00Z", 5_000.0, 1_700, 330, 150),
+            outdoor("may-3", "2026-05-07T10:00:00Z", 5_000.0, 1_700, 330, 150),
+            activity("may-unknown", "2026-05-08T10:00:00Z", 5_000.0, 1_700, 330, 149).copy(
+                modality = ActivityModality.UNKNOWN,
+                modalitySource = null,
+            ),
+        )
+        setContent(comparisonState(runs))
+
+        val list = compose.onNodeWithTag("compare-list")
+        list.performScrollToNode(hasTestTag("compare-modality-treadmill"))
+        compose.onNodeWithTag("compare-modality-treadmill").assertIsDisplayed()
+        compose.onNodeWithText("Sem corridas de esteira nesses meses.").assertIsDisplayed()
+
+        list.performScrollToNode(hasTestTag("compare-unknown-modality-note"))
+        compose.onNodeWithTag("compare-unknown-modality-note").assertIsDisplayed()
+        compose.onNodeWithText(
+            "Corridas sem modalidade declarada ficam fora de rua e esteira (Fev: 0 · Mai: 1).",
+        ).assertIsDisplayed()
+    }
+
+    @Test
+    fun `shows the short economy message without a chart below three runs per month`() {
+        val runs = listOf(
+            outdoor("feb-1", "2026-02-01T10:00:00Z", 5_000.0, 1_800, 360, 150),
+            outdoor("feb-2", "2026-02-03T10:00:00Z", 5_000.0, 1_800, 360, 150),
+            outdoor("may-1", "2026-05-03T10:00:00Z", 8_000.0, 2_700, 330, 150),
+            outdoor("may-2", "2026-05-05T10:00:00Z", 8_000.0, 2_700, 330, 150),
+        )
+        setContent(comparisonState(runs))
+
+        val list = compose.onNodeWithTag("compare-list")
+        list.performScrollToNode(hasTestTag("compare-economy-card"))
+        compose.onNodeWithTag("compare-economy-card").assertIsDisplayed()
+        compose.onNodeWithTag("compare-economy-empty").assertIsDisplayed()
+        compose.onNodeWithText(
+            "Sem meses com pelo menos 3 corridas com pace e FC para desenhar a economia.",
+        ).assertIsDisplayed()
+        compose.onNodeWithTag("compare-economy-chart").assertDoesNotExist()
+        compose.onNodeWithTag("compare-economy-axis-note").assertDoesNotExist()
+    }
+
+    @Test
+    fun `notes a selected month outside the 24 month trajectory window`() {
+        val outside = YearMonth.of(2024, 1)
+        setContent(readyState().copy(outsideTrajectoryMonth = outside))
+
+        val list = compose.onNodeWithTag("compare-list")
+        list.performScrollToNode(hasText("Janeiro ficou fora desta janela de até 24 meses.", substring = true))
+        compose.onNodeWithText(
+            "Janeiro ficou fora desta janela de até 24 meses.",
+            substring = true,
+        ).assertIsDisplayed()
+
+        list.performScrollToNode(hasText("Janeiro ficou fora da janela de até 24 meses deste gráfico."))
+        compose.onNodeWithText(
+            "Janeiro ficou fora da janela de até 24 meses deste gráfico.",
+        ).assertIsDisplayed()
+    }
+
+    @Test
     fun `stays readable and scrollable at 200 percent font scale`() {
         compose.setContent {
             val density = LocalDensity.current
@@ -422,6 +744,35 @@ class PeriodComparisonScreenTest {
     private val today = LocalDate.of(2026, 5, 25)
     private val february = YearMonth.of(2026, 2)
     private val may = YearMonth.of(2026, 5)
+
+    private fun comparisonState(
+        runs: List<ActivitySummary>,
+        periodA: YearMonth = february,
+        periodB: YearMonth = may,
+        todayDate: LocalDate = today,
+        trajectoryMonths: List<YearMonth> = listOf(periodA, periodB).distinct().sorted(),
+        availableMonths: List<YearMonth> = trajectoryMonths.reversed(),
+    ): PeriodComparisonUiState {
+        val calculator = PeriodComparisonCalculator()
+        return PeriodComparisonUiState(
+            isLoading = false,
+            profile = profile(),
+            availableMonths = availableMonths,
+            periodA = periodA,
+            periodB = periodB,
+            preset = PeriodComparisonPreset.SINCE_START,
+            comparison = calculator.compare(
+                activities = runs,
+                periodA = ComparisonPeriod.ofMonth(periodA),
+                periodB = ComparisonPeriod.ofMonth(periodB),
+                zoneId = zoneId,
+                today = todayDate,
+            ),
+            trajectory = trajectoryMonths.map { month ->
+                calculator.summarize(runs, ComparisonPeriod.ofMonth(month), zoneId, todayDate)
+            },
+        )
+    }
 
     private fun readyState(): PeriodComparisonUiState {
         val runs = listOf(

@@ -11,7 +11,6 @@ import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.assertj.core.api.Assertions.within
 import org.junit.Test
-import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -82,6 +81,7 @@ class ActivityTrendsCalculatorTest {
         val trends = calculator.calculate(activities, today, zone, consistencyDays = 28)
 
         assertThat(trends.consistency.runs).isZero()
+        assertThat(trends.consistency.daysSinceLastRun).isEqualTo(60)
         assertThat(trends.totalKilometers).isEqualTo(0.0)
         assertThat(trends.runsWithDistance).isZero()
         assertThat(trends.outdoorAveragePace).isNull()
@@ -260,24 +260,72 @@ class ActivityTrendsCalculatorTest {
     }
 
     @Test
-    fun `builds a monday-aligned consistency heatmap`() {
+    fun `builds an exact-window consistency heatmap ending today`() {
         val activities = listOf(
             activity(today.minusDays(1), km = 5.0, pace = 360, hr = 150),
             activity(today.minusDays(2), km = 3.0, pace = 360, hr = 150),
             activity(today.minusDays(2), km = 2.0, pace = 380, hr = 150),
         )
 
-        val heatmap = calculator
-            .calculate(activities, today, zone, weeks = 4, consistencyDays = 28)
-            .heatmap
+        val trends = calculator.calculate(activities, today, zone, weeks = 4, consistencyDays = 28)
+        val heatmap = trends.heatmap
 
-        assertThat(heatmap.first().date.dayOfWeek).isEqualTo(DayOfWeek.MONDAY)
+        assertThat(heatmap).hasSize(28)
+        assertThat(heatmap.first().date).isEqualTo(today.minusDays(27))
         assertThat(heatmap.last().date).isEqualTo(today)
-        assertThat(heatmap).hasSize(26)
+        assertThat(heatmap.count { it.runs > 0 }).isEqualTo(trends.consistency.activeDays)
+        assertThat(trends.consistency.activeDays).isEqualTo(2)
         val doubled = heatmap.first { it.date == today.minusDays(2) }
         assertThat(doubled.kilometers).isEqualTo(5.0)
         assertThat(doubled.runs).isEqualTo(2)
         assertThat(heatmap.first { it.date == today }.runs).isZero()
+    }
+
+    @Test
+    fun `heatmap covers the exact 42 and 182 day windows including the boundary day`() {
+        val activities = listOf(
+            activity(today.minusDays(41), km = 5.0, pace = 360, hr = 150),
+            activity(today.minusDays(42), km = 7.0, pace = 360, hr = 150),
+            activity(today.minusDays(181), km = 3.0, pace = 360, hr = 150),
+            activity(today.minusDays(182), km = 9.0, pace = 360, hr = 150),
+        )
+
+        val trends42 = calculator.calculate(activities, today, zone, weeks = 6, consistencyDays = 42)
+        assertThat(trends42.heatmap).hasSize(42)
+        assertThat(trends42.heatmap.first().date).isEqualTo(today.minusDays(41))
+        assertThat(trends42.heatmap.last().date).isEqualTo(today)
+        assertThat(trends42.heatmap.first().runs).isEqualTo(1)
+        assertThat(trends42.heatmap.first().kilometers).isEqualTo(5.0)
+        assertThat(trends42.heatmap.count { it.runs > 0 })
+            .isEqualTo(trends42.consistency.activeDays)
+        assertThat(trends42.consistency.activeDays).isEqualTo(1)
+        assertThat(trends42.consistency.runs).isEqualTo(1)
+
+        val trends182 = calculator.calculate(activities, today, zone, weeks = 26, consistencyDays = 182)
+        assertThat(trends182.heatmap).hasSize(182)
+        assertThat(trends182.heatmap.first().date).isEqualTo(today.minusDays(181))
+        assertThat(trends182.heatmap.last().date).isEqualTo(today)
+        assertThat(trends182.heatmap.first().runs).isEqualTo(1)
+        assertThat(trends182.heatmap.first().kilometers).isEqualTo(3.0)
+        assertThat(trends182.heatmap.count { it.runs > 0 })
+            .isEqualTo(trends182.consistency.activeDays)
+        assertThat(trends182.consistency.activeDays).isEqualTo(3)
+        assertThat(trends182.consistency.runs).isEqualTo(3)
+    }
+
+    @Test
+    fun `reports days since last run from full history outside the consistency window`() {
+        val activities = listOf(
+            activity(today.minusDays(60), km = 5.0, pace = 360, hr = 150),
+            activity(today.minusDays(1), km = 10.0, pace = 300, hr = 100, sport = Sport.WALKING),
+            activity(today.minusDays(2), km = 20.0, pace = 280, hr = 110, sport = Sport.OTHER),
+        )
+
+        val trends = calculator.calculate(activities, today, zone, consistencyDays = 28)
+
+        assertThat(trends.consistency.runs).isZero()
+        assertThat(trends.consistency.activeDays).isZero()
+        assertThat(trends.consistency.daysSinceLastRun).isEqualTo(60)
     }
 
     @Test
