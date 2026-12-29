@@ -227,6 +227,31 @@ class HealthScreenTest {
     }
 
     @Test
+    fun `partial exercise permission still offers the sync action`() {
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                HealthContent(
+                    state = MetricsImportUiState(isLoaded = true),
+                    onPick = {},
+                    healthState = HealthConnectUiState(
+                        isLoading = false,
+                        status = HealthConnectStatus.AVAILABLE,
+                        exerciseImportEnabled = true,
+                        exercisePermissionsGranted = false,
+                        exerciseReadGranted = true,
+                        historyGranted = false,
+                    ),
+                )
+            }
+        }
+
+        compose.onNodeWithTag("metrics-import-list")
+            .performScrollToNode(hasTestTag("exercise-sync"))
+        compose.onNodeWithTag("exercise-sync").assertIsDisplayed()
+        compose.onNodeWithText("Leitura parcial autorizada", substring = true).assertExists()
+    }
+
+    @Test
     fun `shows the health-connected tip at the top while due`() {
         FirstRunTipStore(ApplicationProvider.getApplicationContext()).reset()
         compose.setContent {

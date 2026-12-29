@@ -40,8 +40,10 @@ data class HealthSyncResult(
  * periodic worker. The first run reads 30 days; later runs start seven days
  * before the last success to catch late-arriving records, clamped to the same
  * 30-day window because this source never requests the history permission.
- * Successful runs persist the date; permission/error runs do not, so they
- * retry the same window.
+ * Complete runs persist the date. Partial runs (some required permission
+ * missing) save the granted subset and record an attempt for backoff, but do
+ * not advance the watermark, so granting the missing permission later
+ * backfills this window. Error runs persist neither and retry the same window.
  */
 class HealthSyncService(
     private val source: HealthDailySource,
@@ -135,18 +137,9 @@ class HealthSyncService(
                 suspectSleepDates = result.suspectSleepDates,
             )
         }
-        if (result.missingPermissions.isNotEmpty()) {
-            return HealthSyncResult(
-                importedDays = result.days.size,
-                missingPermissions = result.missingPermissions,
-                from = safeFrom,
-                to = today,
-                incremental = lastSynced != null,
-                suspectSleepNights = result.suspectSleepNights,
-                fragmentedSleepNights = result.fragmentedSleepNights,
-                suspectSleepDates = result.suspectSleepDates,
-            )
-        }
+        // Partial permissions fall through: the granted subset is saved below,
+        // but the watermark only advances on a complete run (see marking).
+        val partial = result.missingPermissions.isNotEmpty()
 
         val cancelled = epochStore != null && epochStore.current() != epoch
         if (cancelled) return cancelledByReset(safeFrom, today, lastSynced != null)
@@ -171,15 +164,17 @@ class HealthSyncService(
             }
             if (!saved) return cancelledByReset(safeFrom, today, lastSynced != null)
         }
-        // Recheck the epoch and mark the watermark inside the write mutex:
-        // a reset holding the same mutex cannot rotate the epoch between the
-        // check and the mark, so a stale run never resurrects its watermark.
+        // Recheck the epoch and mark inside the write mutex: a reset holding
+        // the same mutex cannot rotate the epoch between the check and the
+        // mark, so a stale run never resurrects its watermark. A partial run
+        // records only the attempt (retry backoff); the watermark stays put
+        // so a later grant backfills the same window.
         val marked = writeMutex?.let { guard ->
             guard.mutex.withLock {
                 if (epochStore != null && epochStore.current() != epoch) {
                     false
                 } else {
-                    syncStore.markSynced(now, today)
+                    if (partial) syncStore.markAttempt(now) else syncStore.markSynced(now, today)
                     true
                 }
             }
@@ -187,14 +182,14 @@ class HealthSyncService(
             if (epochStore != null && epochStore.current() != epoch) {
                 false
             } else {
-                syncStore.markSynced(now, today)
+                if (partial) syncStore.markAttempt(now) else syncStore.markSynced(now, today)
                 true
             }
         }
         if (!marked) return cancelledByReset(safeFrom, today, lastSynced != null)
         return HealthSyncResult(
             importedDays = result.days.size,
-            missingPermissions = emptySet(),
+            missingPermissions = result.missingPermissions,
             error = null,
             from = safeFrom,
             to = today,

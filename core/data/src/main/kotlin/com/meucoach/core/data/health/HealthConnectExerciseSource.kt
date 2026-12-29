@@ -2,6 +2,7 @@ package com.meucoach.core.data.health
 
 import android.content.Context
 import androidx.health.connect.client.HealthConnectClient
+import androidx.health.connect.client.aggregate.AggregateMetric
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.DistanceRecord
 import androidx.health.connect.client.records.ExerciseSessionRecord
@@ -16,11 +17,25 @@ import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.math.roundToInt
 
+internal enum class ExerciseAggregateGroup {
+    DISTANCE,
+    HEART_RATE,
+}
+
+/** Pure partial-permissions planner: the aggregate groups whose permission was granted. */
+internal fun grantedExerciseAggregateGroups(
+    granted: Set<String>,
+    distancePermission: String,
+    heartRatePermission: String,
+): Set<ExerciseAggregateGroup> = buildSet {
+    if (distancePermission in granted) add(ExerciseAggregateGroup.DISTANCE)
+    if (heartRatePermission in granted) add(ExerciseAggregateGroup.HEART_RATE)
+}
+
 /**
  * Exercise-session seam (ADR 0105), mirror of [HealthDailySource]. The
- * exercise permission set is intentionally separate from the daily one: the
- * daily flow is all-or-nothing for sleep/vitals and must not break when the
- * user grants only part of the exercise permissions (or vice versa).
+ * exercise permission set is intentionally separate from the daily one, so
+ * granting only part of it must not break the daily flow (or vice versa).
  */
 interface HealthExerciseSource {
     /** Read permissions needed to aggregate distance/heart rate per session. */
@@ -77,6 +92,12 @@ class HealthConnectExerciseSource(context: Context) : HealthExerciseSource {
             "Health Connect indisponível neste aparelho."
         }
         val client = HealthConnectClient.getOrCreate(appContext)
+        // Partial permissions: request only the aggregate groups granted.
+        val aggregateGroups = grantedExerciseAggregateGroups(
+            granted = grantedPermissions(),
+            distancePermission = HealthPermission.getReadPermission(DistanceRecord::class),
+            heartRatePermission = HealthPermission.getReadPermission(HeartRateRecord::class),
+        )
         val fromInstant = from.atStartOfDay(zoneId).toInstant()
         val toInstant = to.plusDays(1).atStartOfDay(zoneId).toInstant()
         val sessions = client.readAll(
@@ -87,24 +108,34 @@ class HealthConnectExerciseSource(context: Context) : HealthExerciseSource {
         )
         return sessions
             .sortedBy { it.startTime }
-            .map { session -> session.toCandidate(client) }
+            .map { session -> session.toCandidate(client, aggregateGroups) }
     }
 
-    private suspend fun ExerciseSessionRecord.toCandidate(client: HealthConnectClient): HealthExerciseCandidate {
+    private suspend fun ExerciseSessionRecord.toCandidate(
+        client: HealthConnectClient,
+        aggregateGroups: Set<ExerciseAggregateGroup>,
+    ): HealthExerciseCandidate {
         val range = TimeRangeFilter.between(startTime, endTime)
         val origin = setOf(metadata.dataOrigin)
-        val aggregate = tolerantRead {
-            client.aggregate(
-                AggregateRequest(
-                    metrics = setOf(
-                        DistanceRecord.DISTANCE_TOTAL,
-                        HeartRateRecord.BPM_AVG,
-                        HeartRateRecord.BPM_MAX,
+        val aggregateMetrics = buildSet<AggregateMetric<*>> {
+            if (ExerciseAggregateGroup.DISTANCE in aggregateGroups) add(DistanceRecord.DISTANCE_TOTAL)
+            if (ExerciseAggregateGroup.HEART_RATE in aggregateGroups) {
+                add(HeartRateRecord.BPM_AVG)
+                add(HeartRateRecord.BPM_MAX)
+            }
+        }
+        val aggregate = if (aggregateMetrics.isEmpty()) {
+            null
+        } else {
+            tolerantRead {
+                client.aggregate(
+                    AggregateRequest(
+                        metrics = aggregateMetrics,
+                        timeRangeFilter = range,
+                        dataOriginFilter = origin,
                     ),
-                    timeRangeFilter = range,
-                    dataOriginFilter = origin,
-                ),
-            )
+                )
+            }
         }
         // Calories feed the canonical activity (mapper), but they are
         // isolated in their own tolerant aggregate: a calories failure must

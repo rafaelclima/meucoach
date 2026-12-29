@@ -52,6 +52,19 @@ interface HealthDailySource {
     suspend fun read(from: LocalDate, to: LocalDate, zoneId: ZoneId): HealthConnectReadResult
 }
 
+internal enum class DailyMetricKind {
+    SLEEP,
+    RESTING_HEART_RATE,
+    HRV,
+    SPO2,
+}
+
+/** Pure partial-permissions planner: the kinds whose permission was granted. */
+internal fun grantedDailyKinds(
+    granted: Set<String>,
+    requiredByKind: Map<DailyMetricKind, String>,
+): Set<DailyMetricKind> = requiredByKind.filterValues { it in granted }.keys.toSet()
+
 /**
  * Android Health Connect adapter. The pure aggregation lives in core:domain;
  * this class only talks to the platform and maps records to canonical inputs.
@@ -59,12 +72,15 @@ interface HealthDailySource {
 class HealthConnectDailySource(context: Context) : HealthDailySource {
     private val appContext = context.applicationContext
 
-    override val requiredPermissions: Set<String> = setOf(
-        HealthPermission.getReadPermission(SleepSessionRecord::class),
-        HealthPermission.getReadPermission(RestingHeartRateRecord::class),
-        HealthPermission.getReadPermission(HeartRateVariabilityRmssdRecord::class),
-        HealthPermission.getReadPermission(OxygenSaturationRecord::class),
+    private val requiredByKind: Map<DailyMetricKind, String> = mapOf(
+        DailyMetricKind.SLEEP to HealthPermission.getReadPermission(SleepSessionRecord::class),
+        DailyMetricKind.RESTING_HEART_RATE to
+            HealthPermission.getReadPermission(RestingHeartRateRecord::class),
+        DailyMetricKind.HRV to HealthPermission.getReadPermission(HeartRateVariabilityRmssdRecord::class),
+        DailyMetricKind.SPO2 to HealthPermission.getReadPermission(OxygenSaturationRecord::class),
     )
+
+    override val requiredPermissions: Set<String> = requiredByKind.values.toSet()
 
     override suspend fun status(): HealthConnectStatus = when (HealthConnectClient.getSdkStatus(appContext)) {
         HealthConnectClient.SDK_AVAILABLE -> HealthConnectStatus.AVAILABLE
@@ -100,7 +116,11 @@ class HealthConnectDailySource(context: Context) : HealthDailySource {
                 emptySet()
             }
         val missing = requiredPermissions - granted
-        if (missing.isNotEmpty()) {
+        // Partial permissions: read only the granted kinds and report the rest
+        // as missing alongside the aggregated subset. Nothing granted means
+        // no metric read at all.
+        val grantedKinds = grantedDailyKinds(granted, requiredByKind)
+        if (grantedKinds.isEmpty()) {
             return HealthConnectReadResult(emptyList(), missing)
         }
 
@@ -108,35 +128,51 @@ class HealthConnectDailySource(context: Context) : HealthDailySource {
         val toInstant = to.plusDays(1).atStartOfDay(zoneId).toInstant()
         return try {
             val raw = HealthRawData(
-                sleepSessions = client.readAll(
-                    ReadRecordsRequest(
-                        recordType = SleepSessionRecord::class,
-                        timeRangeFilter = TimeRangeFilter.between(fromInstant, toInstant),
-                    ),
-                ).map { it.toHealthSleepSession() },
-                restingHeartRates = client.readAll(
-                    ReadRecordsRequest(
-                        recordType = RestingHeartRateRecord::class,
-                        timeRangeFilter = TimeRangeFilter.between(fromInstant, toInstant),
-                    ),
-                ).map { HealthSample(it.time, it.beatsPerMinute.toDouble()) },
-                hrvRmssd = client.readAll(
-                    ReadRecordsRequest(
-                        recordType = HeartRateVariabilityRmssdRecord::class,
-                        timeRangeFilter = TimeRangeFilter.between(fromInstant, toInstant),
-                    ),
-                ).map { HealthSample(it.time, it.heartRateVariabilityMillis) },
-                oxygenSaturation = client.readAll(
-                    ReadRecordsRequest(
-                        recordType = OxygenSaturationRecord::class,
-                        timeRangeFilter = TimeRangeFilter.between(fromInstant, toInstant),
-                    ),
-                ).map { HealthSample(it.time, it.percentage.value) },
+                sleepSessions = if (DailyMetricKind.SLEEP in grantedKinds) {
+                    client.readAll(
+                        ReadRecordsRequest(
+                            recordType = SleepSessionRecord::class,
+                            timeRangeFilter = TimeRangeFilter.between(fromInstant, toInstant),
+                        ),
+                    ).map { it.toHealthSleepSession() }
+                } else {
+                    emptyList()
+                },
+                restingHeartRates = if (DailyMetricKind.RESTING_HEART_RATE in grantedKinds) {
+                    client.readAll(
+                        ReadRecordsRequest(
+                            recordType = RestingHeartRateRecord::class,
+                            timeRangeFilter = TimeRangeFilter.between(fromInstant, toInstant),
+                        ),
+                    ).map { HealthSample(it.time, it.beatsPerMinute.toDouble()) }
+                } else {
+                    emptyList()
+                },
+                hrvRmssd = if (DailyMetricKind.HRV in grantedKinds) {
+                    client.readAll(
+                        ReadRecordsRequest(
+                            recordType = HeartRateVariabilityRmssdRecord::class,
+                            timeRangeFilter = TimeRangeFilter.between(fromInstant, toInstant),
+                        ),
+                    ).map { HealthSample(it.time, it.heartRateVariabilityMillis) }
+                } else {
+                    emptyList()
+                },
+                oxygenSaturation = if (DailyMetricKind.SPO2 in grantedKinds) {
+                    client.readAll(
+                        ReadRecordsRequest(
+                            recordType = OxygenSaturationRecord::class,
+                            timeRangeFilter = TimeRangeFilter.between(fromInstant, toInstant),
+                        ),
+                    ).map { HealthSample(it.time, it.percentage.value) }
+                } else {
+                    emptyList()
+                },
             )
             val aggregation = HealthMetricsAggregator.aggregateWithDiagnostics(raw, zoneId, from, to)
             HealthConnectReadResult(
                 days = aggregation.days,
-                missingPermissions = emptySet(),
+                missingPermissions = missing,
                 suspectSleepNights = aggregation.suspectSleepNights,
                 fragmentedSleepNights = aggregation.fragmentedSleepNights,
                 suspectSleepDates = aggregation.suspectSleepDates,
@@ -146,7 +182,7 @@ class HealthConnectDailySource(context: Context) : HealthDailySource {
         } catch (_: Exception) {
             HealthConnectReadResult(
                 days = emptyList(),
-                missingPermissions = emptySet(),
+                missingPermissions = missing,
                 error = "Não foi possível ler o Health Connect. " +
                     "Verifique as permissões e tente de novo.",
             )

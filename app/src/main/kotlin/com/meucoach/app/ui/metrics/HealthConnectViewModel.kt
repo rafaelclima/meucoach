@@ -1,5 +1,7 @@
 package com.meucoach.app.ui.metrics
 
+import androidx.health.connect.client.permission.HealthPermission
+import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.meucoach.app.firstrun.FirstActionType
@@ -8,6 +10,7 @@ import com.meucoach.app.firstrun.FirstRunTipIds
 import com.meucoach.app.firstrun.FirstRunTipStore
 import com.meucoach.app.health.HealthSyncCoordinator
 import com.meucoach.app.time.TimeProvider
+import com.meucoach.app.ui.common.healthPermissionLabels
 import com.meucoach.core.data.health.HealthConnectExerciseSyncService
 import com.meucoach.core.data.health.HealthConnectStatus
 import com.meucoach.core.data.health.HealthDailySource
@@ -50,6 +53,8 @@ data class HealthConnectUiState(
     val historyPermission: String = "",
     val exerciseImportEnabled: Boolean = false,
     val exercisePermissionsGranted: Boolean = false,
+    /** Partial permissions: READ_EXERCISE alone already allows a (subset) sync. */
+    val exerciseReadGranted: Boolean = false,
     val historyGranted: Boolean = false,
     val isSyncingExercises: Boolean = false,
     val exerciseMessage: String? = null,
@@ -77,6 +82,7 @@ class HealthConnectViewModel @Inject constructor(
         val missingPermissions: Set<String> = emptySet(),
         val exerciseImportEnabled: Boolean = false,
         val exercisePermissionsGranted: Boolean = false,
+        val exerciseReadGranted: Boolean = false,
         val historyGranted: Boolean = false,
         val isSyncingExercises: Boolean = false,
         val exerciseMessage: String? = null,
@@ -125,6 +131,7 @@ class HealthConnectViewModel @Inject constructor(
             historyPermission = exerciseSource.historyPermission,
             exerciseImportEnabled = access.exerciseImportEnabled,
             exercisePermissionsGranted = access.exercisePermissionsGranted,
+            exerciseReadGranted = access.exerciseReadGranted,
             historyGranted = access.historyGranted,
             isSyncingExercises = access.isSyncingExercises,
             exerciseMessage = access.exerciseMessage,
@@ -161,6 +168,8 @@ class HealthConnectViewModel @Inject constructor(
                 exerciseImportEnabled = syncStore.exerciseImportEnabled(),
                 exercisePermissionsGranted = status == HealthConnectStatus.AVAILABLE &&
                     exerciseSource.requiredPermissions.all { it in exerciseGranted },
+                exerciseReadGranted = status == HealthConnectStatus.AVAILABLE &&
+                    EXERCISE_READ_PERMISSION in exerciseGranted,
                 historyGranted = exerciseSource.historyPermission in exerciseGranted,
                 lastExerciseSyncedAt = syncStore.lastExerciseSyncedAt(),
                 loadError = null,
@@ -200,21 +209,7 @@ class HealthConnectViewModel @Inject constructor(
             try {
                 val result = coordinator.syncNow()
                 importedDays.value = result.importedDays
-                val message = when {
-                    result.error != null -> result.error
-
-                    result.missingPermissions.isNotEmpty() ->
-                        "Autorize a leitura de sono, FC de repouso, variabilidade cardíaca " +
-                            "(HRV) e oxigenação (SpO₂)."
-
-                    result.importedDays == 0 -> "Nenhum dado novo encontrado."
-
-                    result.incremental ->
-                        "${result.importedDays} dias atualizados do Health Connect."
-
-                    else -> "${result.importedDays} dias importados do Health Connect."
-                }
-                manualMessage.value = message + sleepDiagnostic(result)
+                manualMessage.value = dailySyncMessage(result) + sleepDiagnostic(result)
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (error: Exception) {
@@ -231,7 +226,7 @@ class HealthConnectViewModel @Inject constructor(
     fun setExerciseImportEnabled(enabled: Boolean) {
         syncStore.setExerciseImportEnabled(enabled)
         access.value = access.value.copy(exerciseImportEnabled = enabled, exerciseMessage = null)
-        if (enabled && access.value.exercisePermissionsGranted) {
+        if (enabled && (access.value.exercisePermissionsGranted || access.value.exerciseReadGranted)) {
             syncExercises()
         }
     }
@@ -239,7 +234,9 @@ class HealthConnectViewModel @Inject constructor(
     fun onExercisePermissionsResult() {
         viewModelScope.launch {
             loadAccessIntoState()
-            if (access.value.exerciseImportEnabled && access.value.exercisePermissionsGranted) {
+            if (access.value.exerciseImportEnabled &&
+                (access.value.exercisePermissionsGranted || access.value.exerciseReadGranted)
+            ) {
                 syncExercises()
             }
         }
@@ -265,19 +262,63 @@ class HealthConnectViewModel @Inject constructor(
         }
     }
 
-    private fun exerciseSyncMessage(result: HealthExerciseSyncResult): String {
+    /**
+     * Partial syncs (some days saved, some permissions still missing) report
+     * both facts: the gate never settles Ready on a partial result (see
+     * `HealthSyncCoordinator.settleGate`), but the saved days are real.
+     */
+    private fun dailySyncMessage(result: HealthSyncResult): String {
+        val missing = result.missingPermissions
+        val labels = healthPermissionLabels(missing).joinToString(", ")
         val error = result.error
         return when {
             error != null -> error
 
-            result.missingPermissions.isNotEmpty() ->
-                "Autorize a leitura de corridas (exercício, distância e FC) no Health Connect."
+            result.importedDays > 0 && missing.isNotEmpty() ->
+                "${dayCountLabel(result)} Faltando permissão de: $labels."
 
-            result.imported > 0 ->
-                "${result.imported} corridas importadas do Health Connect."
+            missing.isNotEmpty() -> "Autorize a leitura de: $labels."
+
+            result.importedDays == 0 -> "Nenhum dado novo encontrado."
+
+            else -> dayCountLabel(result)
+        }
+    }
+
+    private fun dayCountLabel(result: HealthSyncResult): String = when {
+        result.incremental && result.importedDays == 1 ->
+            "1 dia atualizado do Health Connect."
+
+        result.incremental -> "${result.importedDays} dias atualizados do Health Connect."
+
+        result.importedDays == 1 -> "1 dia importado do Health Connect."
+
+        else -> "${result.importedDays} dias importados do Health Connect."
+    }
+
+    private fun exerciseSyncMessage(result: HealthExerciseSyncResult): String {
+        val error = result.error
+        val missing = result.missingPermissions
+        val labels = healthPermissionLabels(missing).joinToString(", ")
+        return when {
+            error != null -> error
+
+            result.imported > 0 && missing.isNotEmpty() ->
+                "${runCountLabel(result.imported)} Faltando permissão de: $labels."
+
+            missing.isNotEmpty() ->
+                "Autorize a leitura de corridas no Health Connect. Faltando permissão de: $labels."
+
+            result.imported > 0 -> runCountLabel(result.imported)
 
             else -> "Nenhuma corrida nova encontrada no Health Connect."
         }
+    }
+
+    private fun runCountLabel(imported: Int): String = if (imported == 1) {
+        "1 corrida importada do Health Connect."
+    } else {
+        "$imported corridas importadas do Health Connect."
     }
 
     /**
@@ -306,6 +347,9 @@ class HealthConnectViewModel @Inject constructor(
         if (count == 1) "1 noite $singular" else "$count noites $plural"
 
     private companion object {
+        val EXERCISE_READ_PERMISSION: String =
+            HealthPermission.getReadPermission(ExerciseSessionRecord::class)
+
         const val STOP_TIMEOUT_MILLIS = 5_000L
         const val LOAD_ERROR_MESSAGE = "Não foi possível verificar o acesso ao Health Connect."
     }

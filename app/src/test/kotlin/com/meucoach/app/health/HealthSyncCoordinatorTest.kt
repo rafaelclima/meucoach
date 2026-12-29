@@ -322,6 +322,37 @@ class HealthSyncCoordinatorTest {
     }
 
     @Test
+    fun `gate settles failed on a partial sync without losing the imported days`(): Unit = runBlocking {
+        profiles.saveProfile(profile())
+        val source = FakeSource(
+            result = HealthConnectReadResult(
+                days = listOf(
+                    metrics(today.minusDays(2)),
+                    metrics(today.minusDays(1)),
+                    metrics(today),
+                ),
+                missingPermissions = setOf("spo2"),
+            ),
+        )
+        val coordinator = coordinator(source)
+
+        val result = coordinator.syncNow()
+
+        // The partial result itself is a success with days attached, but the
+        // gate never settles Ready while a permission is still missing.
+        assertThat(result.error).isNull()
+        assertThat(result.importedDays).isEqualTo(3)
+        assertThat(result.missingPermissions).containsExactly("spo2")
+        val failed = coordinator.gate.value as HealthSyncGate.Failed
+        assertThat(failed.message).isEqualTo("Permissão do Health Connect pendente.")
+        assertThat(coordinator.state.value.needsPermission).isTrue()
+        // The imported days stay saved and the watermark does not advance
+        // until every permission is granted.
+        assertThat(metrics.getAll()).hasSize(3)
+        assertThat(store.lastSyncedAt()).isNull()
+    }
+
+    @Test
     fun `gate settles failed on a read error`(): Unit = runBlocking {
         profiles.saveProfile(profile())
         val source = FakeSource(

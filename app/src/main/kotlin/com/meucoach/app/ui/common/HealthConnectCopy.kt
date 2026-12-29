@@ -42,12 +42,28 @@ private const val GENERIC_PERMISSION_LABEL = "Permissão do Health Connect"
  * The platform strings come from `HealthPermission.getReadPermission` in
  * `HealthConnectDailySource` (`READ_SLEEP`, `READ_RESTING_HEART_RATE`,
  * `READ_HEART_RATE_VARIABILITY`, `READ_OXYGEN_SATURATION`); matching on the
- * suffix keeps short test doubles (`sleep`, `hrv`) working too. Unknown
- * strings fall back to a generic label.
+ * suffix keeps short test doubles (`sleep`, `hrv`) working too. Exercise
+ * permissions (`READ_EXERCISE`, `READ_DISTANCE`, `READ_HEART_RATE`) resolve
+ * to their own labels. Unknown strings fall back to a generic label.
  */
 fun healthConnectPermissionLabel(permission: String): String = healthConnectPermissionKey(permission)?.let { key ->
-    HEALTH_PERMISSION_LABELS.first { it.first == key }.second
+    (HEALTH_PERMISSION_LABELS + HEALTH_EXERCISE_PERMISSION_LABELS).first { it.first == key }.second
 } ?: GENERIC_PERMISSION_LABEL
+
+/**
+ * Friendly pt-BR labels for a set of missing Health Connect permissions, in
+ * canonical order (daily checklist first, then exercise), deduplicated by
+ * metric. Unknown permissions collapse into one generic label at the end.
+ * Sync messages use this so a partial sync names only what is still missing.
+ */
+fun healthPermissionLabels(permissions: Set<String>): List<String> {
+    val keys = permissions.mapNotNull { healthConnectPermissionKey(it) }.toSet()
+    val labels = (HEALTH_PERMISSION_LABELS + HEALTH_EXERCISE_PERMISSION_LABELS)
+        .filter { (key, _) -> key in keys }
+        .map { (_, label) -> label }
+    val hasUnknown = permissions.any { healthConnectPermissionKey(it) == null }
+    return if (hasUnknown) labels + GENERIC_PERMISSION_LABEL else labels
+}
 
 /**
  * The four daily permission rows in fixed order, granted when no string for
@@ -84,14 +100,35 @@ private val HEALTH_PERMISSION_LABELS = listOf(
     "spo2" to "Oxigenação (SpO₂)",
 )
 
+private val HEALTH_EXERCISE_PERMISSION_LABELS = listOf(
+    "exercise" to "Exercício",
+    "distance" to "Distância",
+    "heart-rate" to "FC das corridas",
+)
+
 private fun healthConnectPermissionKey(permission: String): String? {
     val normalized = permission.uppercase(Locale.ROOT)
     return when {
         normalized.contains("SLEEP") -> "sleep"
+
         normalized.contains("RESTING") -> "resting-heart-rate"
+
         normalized.contains("VARIABILITY") || normalized == "HRV" -> "hrv"
+
         normalized.contains("OXYGEN") || normalized.contains("SPO2") -> "spo2"
-        normalized == "HR" || normalized.contains("HEART_RATE") -> "resting-heart-rate"
+
+        normalized.contains("EXERCISE") -> "exercise"
+
+        normalized.contains("DISTANCE") -> "distance"
+
+        // Exact "HR" stays the daily resting-heart-rate test double; any other
+        // heart-rate string is the exercise permission (READ_HEART_RATE never
+        // contains RESTING, which is matched first above).
+        normalized == "HR" -> "resting-heart-rate"
+
+        normalized.contains("HEART_RATE") || normalized.contains("HEART-RATE") ||
+            normalized.contains("HEART RATE") -> "heart-rate"
+
         else -> null
     }
 }

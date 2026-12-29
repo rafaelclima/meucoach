@@ -572,6 +572,14 @@ private fun ExerciseImportCard(
                             color = colors.textSecondary,
                         )
                     } else {
+                        if (state.exerciseReadGranted) {
+                            Text(
+                                text = "Leitura parcial autorizada: dá para sincronizar o " +
+                                    "que já foi concedido; faltam permissões para importar tudo.",
+                                style = McTextStyles.caption,
+                                color = colors.textSecondary,
+                            )
+                        }
                         McSecondaryButton(
                             text = "Permitir leitura de corridas",
                             onClick = onAuthorizeExercises,
@@ -606,7 +614,7 @@ private fun ExerciseImportCard(
                     }
                 }
                 ExerciseStep(number = 4, title = "Sincronizar corridas") {
-                    if (state.exercisePermissionsGranted) {
+                    if (state.exercisePermissionsGranted || state.exerciseReadGranted) {
                         McSecondaryButton(
                             text = "Sincronizar corridas agora",
                             onClick = onSyncExercises,

@@ -1,7 +1,10 @@
 package com.meucoach.core.data.health
 
 import android.content.Context
+import androidx.health.connect.client.permission.HealthPermission
+import androidx.health.connect.client.records.DistanceRecord
 import androidx.health.connect.client.records.ExerciseSessionRecord
+import androidx.health.connect.client.records.HeartRateRecord
 import androidx.health.connect.client.records.metadata.Metadata
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -87,6 +90,39 @@ class HealthConnectExerciseSyncServiceTest {
     }
 
     @Test
+    fun `without the exercise permission it does not read sessions`(): Unit = runBlocking {
+        profiles.saveProfile(profile())
+        val source = FakeExerciseSource(
+            candidates = listOf(candidate()),
+            granted = FakeExerciseSource.DEFAULT_GRANTED - FakeExerciseSource.EXERCISE_PERMISSION,
+        )
+
+        val result = service(source).sync()
+
+        assertThat(result.imported).isZero()
+        assertThat(result.missingPermissions).containsExactly(FakeExerciseSource.EXERCISE_PERMISSION)
+        assertThat(source.reads).isZero()
+        assertThat(activities.listActivitySummaries()).isEmpty()
+        assertThat(store.lastExerciseSyncDate()).isNull()
+    }
+
+    @Test
+    fun `missing heart-rate permission imports without advancing the watermark`(): Unit = runBlocking {
+        profiles.saveProfile(profile())
+        val source = FakeExerciseSource(
+            candidates = listOf(candidate()),
+            granted = FakeExerciseSource.DEFAULT_GRANTED - FakeExerciseSource.HEART_RATE_PERMISSION,
+        )
+
+        val result = service(source).sync()
+
+        assertThat(result.imported).isEqualTo(1)
+        assertThat(result.missingPermissions).containsExactly(FakeExerciseSource.HEART_RATE_PERMISSION)
+        assertThat(activities.listActivitySummaries()).hasSize(1)
+        assertThat(store.lastExerciseSyncDate()).isNull()
+    }
+
+    @Test
     fun `first sync without history reads thirty days and saves the session`(): Unit = runBlocking {
         profiles.saveProfile(profile())
         val source = FakeExerciseSource(candidates = listOf(candidate()))
@@ -108,7 +144,7 @@ class HealthConnectExerciseSyncServiceTest {
         val old = candidate(start = today.minusDays(100).atTime(10, 0).toInstant(ZoneOffset.UTC))
         val source = FakeExerciseSource(
             candidates = listOf(old),
-            granted = FakeExerciseSource.DEFAULT_GRANTED + "history",
+            granted = FakeExerciseSource.DEFAULT_GRANTED + FakeExerciseSource.HISTORY_PERMISSION,
         )
 
         val result = service(source).sync()
@@ -185,7 +221,7 @@ class HealthConnectExerciseSyncServiceTest {
             candidates = listOf(
                 candidate(start = today.minusDays(350).atTime(10, 0).toInstant(ZoneOffset.UTC)),
             ),
-            granted = FakeExerciseSource.DEFAULT_GRANTED + "history",
+            granted = FakeExerciseSource.DEFAULT_GRANTED + FakeExerciseSource.HISTORY_PERMISSION,
             onRead = { if (sourceRef?.reads == 2) epochStore.rotate() },
         )
         sourceRef = source
@@ -222,7 +258,7 @@ class HealthConnectExerciseSyncServiceTest {
         val firstChunkRun = candidate(start = today.minusDays(350).atTime(10, 0).toInstant(ZoneOffset.UTC))
         val source = FakeExerciseSource(
             candidates = listOf(firstChunkRun),
-            granted = FakeExerciseSource.DEFAULT_GRANTED + "history",
+            granted = FakeExerciseSource.DEFAULT_GRANTED + FakeExerciseSource.HISTORY_PERMISSION,
         ).apply {
             failOnReadCall = 2
             readFailure = IllegalStateException("boom")
@@ -303,8 +339,12 @@ class HealthConnectExerciseSyncServiceTest {
         var failOnReadCall: Int = -1
         var readFailure: Throwable = IllegalStateException("read failed")
 
-        override val requiredPermissions: Set<String> = setOf("exercise", "distance", "heart-rate")
-        override val historyPermission: String = "history"
+        override val requiredPermissions: Set<String> = setOf(
+            EXERCISE_PERMISSION,
+            DISTANCE_PERMISSION,
+            HEART_RATE_PERMISSION,
+        )
+        override val historyPermission: String = HISTORY_PERMISSION
 
         override suspend fun status(): HealthConnectStatus = HealthConnectStatus.AVAILABLE
 
@@ -322,7 +362,18 @@ class HealthConnectExerciseSyncServiceTest {
         }
 
         companion object {
-            val DEFAULT_GRANTED: Set<String> = setOf("exercise", "distance", "heart-rate")
+            val EXERCISE_PERMISSION: String =
+                HealthPermission.getReadPermission(ExerciseSessionRecord::class)
+            val DISTANCE_PERMISSION: String =
+                HealthPermission.getReadPermission(DistanceRecord::class)
+            val HEART_RATE_PERMISSION: String =
+                HealthPermission.getReadPermission(HeartRateRecord::class)
+            val HISTORY_PERMISSION: String = HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY
+            val DEFAULT_GRANTED: Set<String> = setOf(
+                EXERCISE_PERMISSION,
+                DISTANCE_PERMISSION,
+                HEART_RATE_PERMISSION,
+            )
         }
     }
 }

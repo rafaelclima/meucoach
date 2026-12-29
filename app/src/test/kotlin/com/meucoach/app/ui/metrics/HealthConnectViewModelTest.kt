@@ -304,6 +304,101 @@ class HealthConnectViewModelTest {
     }
 
     @Test
+    fun `partial daily sync saves the days and names only the missing permission`(): Unit = runBlocking {
+        val source = FakeSource(
+            result = HealthConnectReadResult(
+                days = listOf(
+                    metrics(LocalDate.now().minusDays(2)),
+                    metrics(LocalDate.now().minusDays(1)),
+                    metrics(LocalDate.now()),
+                ),
+                missingPermissions = setOf("spo2"),
+                suspectSleepNights = 1,
+            ),
+        )
+        val viewModel =
+            HealthConnectViewModel(
+                source,
+                coordinator(source),
+                syncStore,
+                FakeTimeProvider(),
+                firstRunMetrics,
+                exerciseSource = FakeExerciseSource(),
+                exerciseSyncService = exerciseSyncService(FakeExerciseSource()),
+            )
+        viewModel.uiState.first { !it.isLoading }
+
+        viewModel.sync()
+        withTimeout(5_000) { viewModel.uiState.first { !it.isSyncing && it.message != null } }
+
+        assertThat(viewModel.uiState.value.importedDays).isEqualTo(3)
+        assertThat(viewModel.uiState.value.message).isEqualTo(
+            "3 dias importados do Health Connect. Faltando permissão de: Oxigenação (SpO₂). " +
+                "1 noite ignorada por dados implausíveis de sono.",
+        )
+        assertThat(metrics.getAll()).hasSize(3)
+    }
+
+    @Test
+    fun `partial incremental daily sync uses the singular updated wording`(): Unit = runBlocking {
+        syncStore.markSynced(Instant.now(), LocalDate.now().minusDays(1))
+        val source = FakeSource(
+            result = HealthConnectReadResult(
+                days = listOf(metrics(LocalDate.now())),
+                missingPermissions = setOf("spo2"),
+            ),
+        )
+        val viewModel =
+            HealthConnectViewModel(
+                source,
+                coordinator(source),
+                syncStore,
+                FakeTimeProvider(),
+                firstRunMetrics,
+                exerciseSource = FakeExerciseSource(),
+                exerciseSyncService = exerciseSyncService(FakeExerciseSource()),
+            )
+        viewModel.uiState.first { !it.isLoading }
+
+        viewModel.sync()
+        withTimeout(5_000) { viewModel.uiState.first { !it.isSyncing && it.message != null } }
+
+        assertThat(viewModel.uiState.value.message).isEqualTo(
+            "1 dia atualizado do Health Connect. Faltando permissão de: Oxigenação (SpO₂).",
+        )
+        assertThat(metrics.getAll()).hasSize(1)
+    }
+
+    @Test
+    fun `daily sync with nothing imported and missing permissions only asks for authorization`(): Unit = runBlocking {
+        val source = FakeSource(
+            result = HealthConnectReadResult(
+                days = emptyList(),
+                missingPermissions = setOf("spo2", "sleep"),
+            ),
+        )
+        val viewModel =
+            HealthConnectViewModel(
+                source,
+                coordinator(source),
+                syncStore,
+                FakeTimeProvider(),
+                firstRunMetrics,
+                exerciseSource = FakeExerciseSource(),
+                exerciseSyncService = exerciseSyncService(FakeExerciseSource()),
+            )
+        viewModel.uiState.first { !it.isLoading }
+
+        viewModel.sync()
+        withTimeout(5_000) { viewModel.uiState.first { it.message != null } }
+
+        assertThat(viewModel.uiState.value.message).isEqualTo(
+            "Autorize a leitura de: Sono, Oxigenação (SpO₂).",
+        )
+        assertThat(metrics.getAll()).isEmpty()
+    }
+
+    @Test
     fun `reports an unavailable client`(): Unit = runBlocking {
         val source = FakeSource(status = HealthConnectStatus.UNAVAILABLE)
         val viewModel =
@@ -530,7 +625,7 @@ class HealthConnectViewModelTest {
         assertThat(syncStore.exerciseImportEnabled()).isTrue()
         assertThat(state.exerciseImportEnabled).isTrue()
         assertThat(state.exercisePermissionsGranted).isTrue()
-        assertThat(state.exerciseMessage).contains("1 corridas importadas")
+        assertThat(state.exerciseMessage).contains("1 corrida importada")
         assertThat(ActivityRepository(database, clock = fixedClock()).listActivitySummaries()).hasSize(1)
     }
 
@@ -555,6 +650,61 @@ class HealthConnectViewModelTest {
         assertThat(state.exerciseMessage).contains("Autorize a leitura de corridas")
     }
 
+    @Test
+    fun `partial exercise sync imports the runs and names the missing permission`(): Unit = runBlocking {
+        val exerciseSource = FakeExerciseSource(
+            granted = setOf("exercise", "distance"),
+            candidates = listOf(
+                exerciseCandidate(),
+                exerciseCandidate(id = "session-2", start = Instant.parse("2026-10-30T10:00:00Z")),
+            ),
+        )
+        val viewModel = HealthConnectViewModel(
+            FakeSource(),
+            coordinator(FakeSource()),
+            syncStore,
+            FakeTimeProvider(),
+            firstRunMetrics,
+            exerciseSource = exerciseSource,
+            exerciseSyncService = exerciseSyncService(exerciseSource),
+        )
+        viewModel.uiState.first { !it.isLoading }
+
+        viewModel.syncExercises()
+        val state = withTimeout(5_000) { viewModel.uiState.first { it.exerciseMessage != null } }
+
+        assertThat(state.exerciseMessage).isEqualTo(
+            "2 corridas importadas do Health Connect. Faltando permissão de: FC das corridas.",
+        )
+        assertThat(ActivityRepository(database, clock = fixedClock()).listActivitySummaries()).hasSize(2)
+    }
+
+    @Test
+    fun `partial exercise sync with one run uses the singular wording`(): Unit = runBlocking {
+        val exerciseSource = FakeExerciseSource(
+            granted = setOf("exercise", "distance"),
+            candidates = listOf(exerciseCandidate()),
+        )
+        val viewModel = HealthConnectViewModel(
+            FakeSource(),
+            coordinator(FakeSource()),
+            syncStore,
+            FakeTimeProvider(),
+            firstRunMetrics,
+            exerciseSource = exerciseSource,
+            exerciseSyncService = exerciseSyncService(exerciseSource),
+        )
+        viewModel.uiState.first { !it.isLoading }
+
+        viewModel.syncExercises()
+        val state = withTimeout(5_000) { viewModel.uiState.first { it.exerciseMessage != null } }
+
+        assertThat(state.exerciseMessage).isEqualTo(
+            "1 corrida importada do Health Connect. Faltando permissão de: FC das corridas.",
+        )
+        assertThat(ActivityRepository(database, clock = fixedClock()).listActivitySummaries()).hasSize(1)
+    }
+
     private fun fixedClock(): Clock = Clock.fixed(Instant.parse("2026-10-30T12:00:00Z"), ZoneOffset.UTC)
 
     private fun exerciseSyncService(exerciseSource: HealthExerciseSource) = HealthConnectExerciseSyncService(
@@ -565,20 +715,21 @@ class HealthConnectViewModelTest {
         clock = fixedClock(),
     )
 
-    private fun exerciseCandidate() = HealthExerciseCandidate(
-        session = ExerciseSessionRecord(
-            startTime = Instant.parse("2026-10-29T10:00:00Z"),
-            startZoneOffset = ZoneOffset.UTC,
-            endTime = Instant.parse("2026-10-29T10:30:00Z"),
-            endZoneOffset = ZoneOffset.UTC,
-            metadata = Metadata.manualEntryWithId("session-1"),
-            exerciseType = ExerciseSessionRecord.EXERCISE_TYPE_RUNNING,
-        ),
-        distanceM = 5_000.0,
-        averageHeartRate = 150,
-        maxHeartRate = 170,
-        calories = 320,
-    )
+    private fun exerciseCandidate(id: String = "session-1", start: Instant = Instant.parse("2026-10-29T10:00:00Z")) =
+        HealthExerciseCandidate(
+            session = ExerciseSessionRecord(
+                startTime = start,
+                startZoneOffset = ZoneOffset.UTC,
+                endTime = start.plusSeconds(30 * 60),
+                endZoneOffset = ZoneOffset.UTC,
+                metadata = Metadata.manualEntryWithId(id),
+                exerciseType = ExerciseSessionRecord.EXERCISE_TYPE_RUNNING,
+            ),
+            distanceM = 5_000.0,
+            averageHeartRate = 150,
+            maxHeartRate = 170,
+            calories = 320,
+        )
 
     private class FakeExerciseSource(
         var granted: Set<String> = DEFAULT_GRANTED,

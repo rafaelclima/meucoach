@@ -1,5 +1,7 @@
 package com.meucoach.core.data.health
 
+import androidx.health.connect.client.permission.HealthPermission
+import androidx.health.connect.client.records.ExerciseSessionRecord
 import com.meucoach.core.data.epoch.DataEpochStore
 import com.meucoach.core.data.epoch.DataWriteMutex
 import com.meucoach.core.data.repository.ActivityRepository
@@ -58,6 +60,8 @@ class HealthConnectExerciseSyncService(
             val from: LocalDate,
             val historyGranted: Boolean,
             val epoch: String?,
+            /** Distance/heart-rate permissions still missing; empty on a complete run. */
+            val missingPermissions: Set<String> = emptySet(),
         ) : Prepared
 
         data class Done(val result: HealthExerciseSyncResult) : Prepared
@@ -134,7 +138,10 @@ class HealthConnectExerciseSyncService(
         }
         val missing = source.requiredPermissions - granted
         val historyGranted = source.historyPermission in granted
-        if (missing.isNotEmpty()) {
+        // Without the exercise-session permission there is nothing to read.
+        // A missing distance/heart-rate permission is only partial: proceed
+        // and carry `missing` into the result, without advancing the watermark.
+        if (READ_EXERCISE_PERMISSION in missing) {
             return Prepared.Done(
                 HealthExerciseSyncResult(
                     missingPermissions = missing,
@@ -163,6 +170,7 @@ class HealthConnectExerciseSyncService(
             from = if (from.isAfter(today)) today else from,
             historyGranted = historyGranted,
             epoch = epoch,
+            missingPermissions = missing,
         )
     }
 
@@ -195,10 +203,17 @@ class HealthConnectExerciseSyncService(
         // Mark only after rechecking the epoch, inside the write mutex, so a
         // reset between the last chunk and this point cannot resurrect a
         // watermark for chunks the reset just wiped. Graceful failures keep
-        // the chunks completed before the failing one (same epoch).
-        val markedCurrent = completedThrough?.let { through ->
-            markExerciseSyncedIfEpochCurrent(now, through, ready.epoch)
-        } ?: (epochStore == null || epochStore.current() == ready.epoch)
+        // the chunks completed before the failing one (same epoch). A partial
+        // run (missing distance/heart-rate) never marks: only the epoch check
+        // below decides the cancelled-by-reset outcome, so a later grant
+        // re-reads the same window.
+        val markedCurrent = if (ready.missingPermissions.isNotEmpty()) {
+            epochStore == null || epochStore.current() == ready.epoch
+        } else {
+            completedThrough?.let { through ->
+                markExerciseSyncedIfEpochCurrent(now, through, ready.epoch)
+            } ?: (epochStore == null || epochStore.current() == ready.epoch)
+        }
         val epochChanged = !markedCurrent || (epochStore != null && epochStore.current() != ready.epoch)
         if (run is ChunkRun.Cancelled || epochChanged) {
             return HealthExerciseSyncResult(
@@ -219,6 +234,7 @@ class HealthConnectExerciseSyncService(
             skippedNoDistance = counters.skippedNoDistance,
             skippedInvalid = counters.skippedInvalid,
             skippedFuture = counters.skippedFuture,
+            missingPermissions = ready.missingPermissions,
             error = runError ?: if (counters.capReached) CAP_ERROR_MESSAGE else null,
             from = ready.from,
             to = ready.today,
@@ -364,6 +380,8 @@ class HealthConnectExerciseSyncService(
     }
 
     private companion object {
+        val READ_EXERCISE_PERMISSION: String =
+            HealthPermission.getReadPermission(ExerciseSessionRecord::class)
         const val INITIAL_WINDOW_DAYS = 30L
         const val HISTORY_WINDOW_DAYS = 365L
         const val INCREMENTAL_OVERLAP_DAYS = 7L

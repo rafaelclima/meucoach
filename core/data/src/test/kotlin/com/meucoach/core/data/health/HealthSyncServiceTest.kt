@@ -424,7 +424,7 @@ class HealthSyncServiceTest {
     }
 
     @Test
-    fun `missing permissions do not start an error backoff`(): Unit = runBlocking {
+    fun `missing permissions start the retry backoff without marking the date`(): Unit = runBlocking {
         profiles.saveProfile(profile())
         val now = Instant.parse("2026-10-30T12:00:00Z")
         val source = FakeSource(
@@ -437,8 +437,30 @@ class HealthSyncServiceTest {
         val result = service(source, Clock.fixed(now, ZoneOffset.UTC)).syncIfStale()
 
         assertThat(result?.missingPermissions).contains("sleep")
-        assertThat(store.lastAttemptAt()).isNull()
+        assertThat(store.lastAttemptAt()).isEqualTo(now)
         assertThat(store.lastSyncedAt()).isNull()
+        assertThat(store.lastSyncedDate()).isNull()
+    }
+
+    @Test
+    fun `partial permissions save the granted days without advancing the watermark`(): Unit = runBlocking {
+        profiles.saveProfile(profile())
+        val now = Instant.parse("2026-10-30T12:00:00Z")
+        val source = FakeSource(
+            result = HealthConnectReadResult(
+                days = listOf(metrics(today.minusDays(1)), metrics(today)),
+                missingPermissions = setOf("spo2"),
+            ),
+        )
+
+        val result = service(source, Clock.fixed(now, ZoneOffset.UTC)).sync()
+
+        assertThat(result.error).isNull()
+        assertThat(result.missingPermissions).containsExactly("spo2")
+        assertThat(result.importedDays).isEqualTo(2)
+        assertThat(metrics.getAll()).hasSize(2)
+        assertThat(store.lastSyncedDate()).isNull()
+        assertThat(store.lastAttemptAt()).isEqualTo(now)
     }
 
     @Test

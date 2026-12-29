@@ -80,6 +80,46 @@ class HealthConnectCopyTest {
     }
 
     @Test
+    fun `labels missing permissions in canonical order regardless of input order`() {
+        assertThat(healthPermissionLabels(setOf("spo2", "sleep")))
+            .containsExactly("Sono", "Oxigenação (SpO₂)")
+        assertThat(healthPermissionLabels(setOf("android.permission.health.READ_OXYGEN_SATURATION")))
+            .containsExactly("Oxigenação (SpO₂)")
+        assertThat(healthPermissionLabels(emptySet<String>())).isEmpty()
+    }
+
+    @Test
+    fun `deduplicates labels by metric`() {
+        assertThat(
+            healthPermissionLabels(
+                setOf("hr", "android.permission.health.READ_RESTING_HEART_RATE"),
+            ),
+        ).containsExactly("FC de repouso")
+    }
+
+    @Test
+    fun `labels exercise permissions separately from daily heart rate`() {
+        assertThat(healthPermissionLabels(setOf("heart-rate"))).containsExactly("FC das corridas")
+        assertThat(healthPermissionLabels(setOf("android.permission.health.READ_HEART_RATE")))
+            .containsExactly("FC das corridas")
+        assertThat(
+            healthPermissionLabels(
+                setOf(
+                    "android.permission.health.READ_EXERCISE",
+                    "android.permission.health.READ_DISTANCE",
+                    "android.permission.health.READ_HEART_RATE",
+                ),
+            ),
+        ).containsExactly("Exercício", "Distância", "FC das corridas")
+    }
+
+    @Test
+    fun `unknown permissions collapse into the generic label`() {
+        assertThat(healthPermissionLabels(setOf("something-else", "another-unknown")))
+            .containsExactly("Permissão do Health Connect")
+    }
+
+    @Test
     fun `only counts as connected when permissions were granted`() {
         assertThat(isHealthConnectConnected(HealthConnectStatus.AVAILABLE, true)).isTrue()
         assertThat(isHealthConnectConnected(HealthConnectStatus.AVAILABLE, false)).isFalse()
