@@ -1,8 +1,10 @@
 package com.meucoach.core.domain.briefing
 
 import com.meucoach.core.domain.prescription.PrescriptionTargets
+import com.meucoach.core.domain.prescription.WorkoutStepDescriptor
 import com.meucoach.core.domain.prescription.WorkoutStructure
 import com.meucoach.core.domain.prescription.WorkoutType
+import com.meucoach.core.domain.prescription.totalDurationSecOrNull
 import com.meucoach.core.model.DataConfidence
 import java.time.LocalDate
 
@@ -31,12 +33,18 @@ data class SessionBriefing(
     val ifHard: String,
     /**
      * Executable structure copied from the prescription (ADR 0047 §2.1, C4-19).
-     * Null when the day has no shape; when present, [steps] lists the same
-     * work in order and never promises more than [durationMin].
+     * Null when the day has no shape; when present, [steps] and
+     * [stepDescriptors] list the same work in order and never promise more
+     * than [durationMin].
      */
     val structure: WorkoutStructure? = null,
     /** Ordered steps derived from [structure]; empty when there is no shape. */
     val steps: List<String> = emptyList(),
+    /**
+     * Structured projection of the same steps, so the UI can group a
+     * repetition block without parsing text. Empty when there is no shape.
+     */
+    val stepDescriptors: List<WorkoutStepDescriptor> = emptyList(),
     /** Identifies the briefing template version; the text itself is not persisted. */
     val engineVersion: String = SessionBriefingEngine.ENGINE_VERSION,
 ) {
@@ -57,7 +65,19 @@ data class SessionBriefing(
         require((structure == null) == steps.isEmpty()) {
             "Briefing steps must come from the structure"
         }
+        require((structure == null) == stepDescriptors.isEmpty()) {
+            "Briefing step descriptors must come from the structure"
+        }
+        require(structure == null || stepDescriptors.map { it.detail } == steps) {
+            "Briefing step descriptors must mirror the briefing steps"
+        }
     }
 
     val isRest: Boolean get() = workoutType == WorkoutType.REST
+
+    /**
+     * Planned seconds of every step, counted once at the top level. Null
+     * when the day has no shape — absence is never reported as zero.
+     */
+    val totalStepsDurationSec: Long? get() = stepDescriptors.totalDurationSecOrNull()
 }

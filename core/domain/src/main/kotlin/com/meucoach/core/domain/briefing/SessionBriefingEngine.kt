@@ -35,6 +35,7 @@ class SessionBriefingEngine {
             ifHard = ifHard(prescription),
             structure = prescription.structure,
             steps = prescription.structure?.steps() ?: emptyList(),
+            stepDescriptors = prescription.structure?.stepDescriptors() ?: emptyList(),
         )
     }
 
