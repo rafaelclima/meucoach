@@ -189,18 +189,25 @@ object SessionComparisonCalculator {
      * not the evidence of a planned session: the result is a free run, with
      * actual values only and no invented target.
      */
-    fun compare(linkedPlan: ComparisonPlan?, activity: ActivitySummary, rpe: Int? = null): SessionComparison {
-        val actualPace = activity.averagePace ?: activity.calculatedPace
-        val actualDistanceM = if (activity.hasDistance) activity.distance.meters else null
+    fun compare(linkedPlan: ComparisonPlan?, activity: ActivitySummary, rpe: Int? = null): SessionComparison =
+        compare(linkedPlan, ExecutedWorkout.from(activity, rpe))
+
+    /**
+     * Same comparison over an already-reduced [ExecutedWorkout] (ADR 0110): the
+     * pure core both overloads share, so verdicts cannot diverge by entry point.
+     */
+    fun compare(linkedPlan: ComparisonPlan?, executed: ExecutedWorkout): SessionComparison {
+        val actualPace = executed.averagePace
+        val actualDistanceM = executed.distanceM
         if (linkedPlan == null) {
             return SessionComparison(
                 kind = SessionComparisonKind.FREE_RUN,
                 plan = null,
-                actualDurationSec = activity.durationSec,
+                actualDurationSec = executed.durationSec,
                 actualDistanceM = actualDistanceM,
                 actualAveragePace = actualPace,
-                actualAverageHeartRate = activity.averageHeartRate,
-                actualRpe = rpe,
+                actualAverageHeartRate = executed.averageHeartRate,
+                actualRpe = executed.rpe,
                 durationPercentOfPlan = null,
                 durationVerdict = null,
                 distancePercentOfPlan = null,
@@ -215,15 +222,18 @@ object SessionComparisonCalculator {
         }
 
         val durationPercent = linkedPlan.durationMin?.let { planned ->
-            percentOf(actual = activity.durationSec.toDouble(), planned = planned * 60.0)
+            percentOf(actual = executed.durationSec.toDouble(), planned = planned * 60.0)
                 .takeIf { it > 0 }
         }
         val plannedDistanceKm = linkedPlan.targets.distanceKm
-        val distancePercent = plannedDistanceKm
-            ?.takeIf { it > 0.0 && activity.hasDistance && activity.distance.meters > 0.0 }
-            ?.let { planned ->
-                percentOf(actual = activity.distance.kilometers, planned = planned).takeIf { it > 0 }
+        val distancePercent = plannedDistanceKm?.let { planned ->
+            val meters = actualDistanceM
+            if (planned > 0.0 && meters != null && meters > 0.0) {
+                percentOf(actual = meters / 1_000.0, planned = planned).takeIf { it > 0 }
+            } else {
+                null
             }
+        }
 
         val durationVerdict = durationPercent?.let { verdictFor(it, DURATION_TOLERANCE_PERCENT) }
         val distanceVerdict = distancePercent?.let { verdictFor(it, DISTANCE_TOLERANCE_PERCENT) }
@@ -234,26 +244,26 @@ object SessionComparisonCalculator {
         // verdicts carry the reading. Pace-led prescriptions keep judging
         // belt pace, which is exactly the speed regime they prescribed.
         val paceVerdict = if (
-            activity.modality == ActivityModality.TREADMILL &&
+            executed.modality == ActivityModality.TREADMILL &&
             linkedPlan.targets.primary == TargetKind.RPE
         ) {
             null
         } else {
             paceVerdict(actualPace, linkedPlan.targets)
         }
-        val heartRateVerdict = heartRateVerdict(activity.averageHeartRate, linkedPlan.targets)
-        val rpeVerdict = rpeVerdict(rpe, linkedPlan.targets.rpe)
+        val heartRateVerdict = heartRateVerdict(executed.averageHeartRate, linkedPlan.targets)
+        val rpeVerdict = rpeVerdict(executed.rpe, linkedPlan.targets.rpe)
 
         val signals = listOf(durationVerdict, distanceVerdict, paceVerdict, heartRateVerdict, rpeVerdict)
             .count { it != null }
         return SessionComparison(
             kind = SessionComparisonKind.LINKED,
             plan = linkedPlan,
-            actualDurationSec = activity.durationSec,
+            actualDurationSec = executed.durationSec,
             actualDistanceM = actualDistanceM,
             actualAveragePace = actualPace,
-            actualAverageHeartRate = activity.averageHeartRate,
-            actualRpe = rpe,
+            actualAverageHeartRate = executed.averageHeartRate,
+            actualRpe = executed.rpe,
             durationPercentOfPlan = durationPercent,
             durationVerdict = durationVerdict,
             distancePercentOfPlan = distancePercent,
