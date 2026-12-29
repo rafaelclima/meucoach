@@ -39,4 +39,21 @@ class DailyMetricsTest {
         assertThatThrownBy { DailyMetrics(date, spo2Avg = 101.0) }
             .isInstanceOf(IllegalArgumentException::class.java)
     }
+
+    @Test
+    fun `rejects non-finite values`() {
+        val date = LocalDate.of(2026, 10, 30)
+        assertThatThrownBy { DailyMetrics(date, restingHeartRate = Double.NaN) }
+            .isInstanceOf(IllegalArgumentException::class.java)
+        assertThatThrownBy { DailyMetrics(date, restingHeartRate = Double.POSITIVE_INFINITY) }
+            .isInstanceOf(IllegalArgumentException::class.java)
+        assertThatThrownBy { DailyMetrics(date, hrvRmssdMs = Double.NaN) }
+            .isInstanceOf(IllegalArgumentException::class.java)
+        assertThatThrownBy { DailyMetrics(date, hrvRmssdMs = Double.POSITIVE_INFINITY) }
+            .isInstanceOf(IllegalArgumentException::class.java)
+        assertThatThrownBy { DailyMetrics(date, spo2Avg = Double.NaN) }
+            .isInstanceOf(IllegalArgumentException::class.java)
+        assertThatThrownBy { DailyMetrics(date, spo2Avg = Double.POSITIVE_INFINITY) }
+            .isInstanceOf(IllegalArgumentException::class.java)
+    }
 }

@@ -27,14 +27,19 @@ import com.meucoach.core.model.AthleteProfile
 import com.meucoach.core.model.DailyMetrics
 import com.meucoach.core.model.DailyMetricsSource
 import com.meucoach.core.model.Sex
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
 import org.assertj.core.api.Assertions.assertThat
@@ -117,6 +122,24 @@ class HealthConnectViewModelTest {
         assertThat(state.status).isEqualTo(HealthConnectStatus.AVAILABLE)
         assertThat(state.hasPermissions).isFalse()
         assertThat(state.missingPermissions).containsExactly("sleep", "hr")
+    }
+
+    @Test
+    fun `lastSyncedAt comes from the coordinator state seeded by the store`(): Unit = runBlocking {
+        val syncedAt = Instant.parse("2026-10-30T08:00:00Z")
+        syncStore.markSynced(syncedAt, LocalDate.of(2026, 10, 30))
+        val source = FakeSource(granted = emptySet())
+        val state = HealthConnectViewModel(
+            source,
+            coordinator(source),
+            syncStore,
+            FakeTimeProvider(),
+            firstRunMetrics,
+            exerciseSource = FakeExerciseSource(),
+            exerciseSyncService = exerciseSyncService(FakeExerciseSource()),
+        ).uiState.first { !it.isLoading }
+
+        assertThat(state.lastSyncedAt).isEqualTo(syncedAt)
     }
 
     @Test
@@ -328,6 +351,106 @@ class HealthConnectViewModelTest {
         assertThat(viewModel.uiState.value.message).isEqualTo("Falha de leitura.")
     }
 
+    @Test
+    fun `a failing status check settles loading with a generic error`(): Unit = runBlocking {
+        val source = FakeSource()
+        source.statusFailure = IllegalStateException("boom-secret-payload")
+        val viewModel = HealthConnectViewModel(
+            source,
+            coordinator(source),
+            syncStore,
+            FakeTimeProvider(),
+            firstRunMetrics,
+            exerciseSource = FakeExerciseSource(),
+            exerciseSyncService = exerciseSyncService(FakeExerciseSource()),
+        )
+
+        val state = withTimeout(5_000) { viewModel.uiState.first { it.loadError != null } }
+
+        assertThat(state.isLoading).isFalse()
+        assertThat(state.loadError)
+            .isEqualTo("Não foi possível verificar o acesso ao Health Connect.")
+            .doesNotContain("boom-secret-payload")
+    }
+
+    @Test
+    fun `cancellation during sync propagates instead of becoming a message`(): Unit = runBlocking {
+        val source = FakeSource()
+        source.readFailure = CancellationException("cancelled-secret")
+        val viewModel = HealthConnectViewModel(
+            source,
+            coordinator(source),
+            syncStore,
+            FakeTimeProvider(),
+            firstRunMetrics,
+            exerciseSource = FakeExerciseSource(),
+            exerciseSyncService = exerciseSyncService(FakeExerciseSource()),
+        )
+        viewModel.uiState.first { !it.isLoading }
+
+        viewModel.sync()
+
+        val settled = withTimeout(5_000) { viewModel.uiState.first { !it.isSyncing } }
+        assertThat(settled.message).isNull()
+        assertThat(settled.isSyncing).isFalse()
+    }
+
+    @Test
+    fun `cancellation during exercise sync propagates and resets the syncing flag`(): Unit = runBlocking {
+        val exerciseSource = FakeExerciseSource()
+        exerciseSource.readFailure = CancellationException("cancelled-secret")
+        val viewModel = HealthConnectViewModel(
+            FakeSource(),
+            coordinator(FakeSource()),
+            syncStore,
+            FakeTimeProvider(),
+            firstRunMetrics,
+            exerciseSource = exerciseSource,
+            exerciseSyncService = exerciseSyncService(exerciseSource),
+        )
+        viewModel.uiState.first { !it.isLoading }
+
+        viewModel.syncExercises()
+
+        val settled = withTimeout(5_000) { viewModel.uiState.first { !it.isSyncingExercises } }
+        assertThat(settled.isSyncingExercises).isFalse()
+        assertThat(settled.exerciseMessage).isNull()
+    }
+
+    @Test
+    fun `concurrent refreshes are serialized so a stale result cannot overwrite a newer one`(): Unit =
+        runTest(StandardTestDispatcher()) {
+            val gate = CompletableDeferred<Unit>()
+            val source = FakeSource()
+            source.firstStatusGate = gate
+            val viewModel = HealthConnectViewModel(
+                source,
+                coordinator(source),
+                syncStore,
+                FakeTimeProvider(),
+                firstRunMetrics,
+                exerciseSource = FakeExerciseSource(),
+                exerciseSyncService = exerciseSyncService(FakeExerciseSource()),
+            )
+            val state = async { viewModel.uiState.first { !it.isLoading } }
+
+            testScheduler.runCurrent()
+            assertThat(source.statusCalls).isEqualTo(1)
+
+            viewModel.refresh()
+            testScheduler.runCurrent()
+            // The second refresh waits on the mutex; it has not read status yet.
+            assertThat(source.statusCalls).isEqualTo(1)
+
+            gate.complete(Unit)
+            testScheduler.advanceUntilIdle()
+
+            // First refresh settled UNAVAILABLE, then the queued refresh ran
+            // and its AVAILABLE result is the one that remains.
+            assertThat(state.await().status).isEqualTo(HealthConnectStatus.AVAILABLE)
+            assertThat(source.statusCalls).isEqualTo(2)
+        }
+
     private fun service(source: HealthDailySource) = HealthSyncService(
         source = source,
         metricsRepository = metrics,
@@ -359,13 +482,30 @@ class HealthConnectViewModelTest {
             missingPermissions = emptySet(),
         ),
     ) : HealthDailySource {
+        var statusFailure: Exception? = null
+        var readFailure: Exception? = null
+        var statusCalls: Int = 0
+        var firstStatusGate: CompletableDeferred<Unit>? = null
+
         override val requiredPermissions: Set<String> = setOf("sleep", "hr")
 
-        override suspend fun status(): HealthConnectStatus = status
+        override suspend fun status(): HealthConnectStatus {
+            statusFailure?.let { throw it }
+            val call = statusCalls++
+            val gate = firstStatusGate
+            if (gate != null && call == 0) {
+                gate.await()
+                return HealthConnectStatus.UNAVAILABLE
+            }
+            return status
+        }
 
         override suspend fun grantedPermissions(): Set<String> = granted
 
-        override suspend fun read(from: LocalDate, to: LocalDate, zoneId: ZoneId): HealthConnectReadResult = result
+        override suspend fun read(from: LocalDate, to: LocalDate, zoneId: ZoneId): HealthConnectReadResult {
+            readFailure?.let { throw it }
+            return result
+        }
     }
 
     // ADR 0105: exercise import state and sync through the Saúde view model.
@@ -444,6 +584,8 @@ class HealthConnectViewModelTest {
         var granted: Set<String> = DEFAULT_GRANTED,
         var candidates: List<HealthExerciseCandidate> = emptyList(),
     ) : HealthExerciseSource {
+        var readFailure: Exception? = null
+
         override val requiredPermissions: Set<String> = DEFAULT_GRANTED
         override val historyPermission: String = "history"
 
@@ -451,8 +593,10 @@ class HealthConnectViewModelTest {
 
         override suspend fun grantedPermissions(): Set<String> = granted
 
-        override suspend fun read(from: LocalDate, to: LocalDate, zoneId: ZoneId): List<HealthExerciseCandidate> =
-            candidates
+        override suspend fun read(from: LocalDate, to: LocalDate, zoneId: ZoneId): List<HealthExerciseCandidate> {
+            readFailure?.let { throw it }
+            return candidates
+        }
 
         companion object {
             val DEFAULT_GRANTED: Set<String> = setOf("exercise", "distance", "heart-rate")

@@ -80,6 +80,40 @@ class SleepNightValidatorTest {
     }
 
     @Test
+    fun `merges blocks on opposite sides of midnight into one summed night`() {
+        val night = validate(
+            session("2026-10-29T22:00:00Z", "2026-10-29T23:30:00Z"),
+            session("2026-10-30T00:30:00Z", "2026-10-30T06:00:00Z"),
+        )
+
+        assertThat(night.minutes).isEqualTo(420)
+        assertThat(night.fragmented).isFalse()
+        assertThat(night.suspect).isFalse()
+    }
+
+    @Test
+    fun `clips sessions to the night window before summing`() {
+        // 16:00-20:00 starts before the 18:00 window bound: only 18:00-20:00 counts,
+        // so the merged block is 120 + 330 minutes, never the raw 240 + 330.
+        val night = validate(
+            session("2026-10-29T16:00:00Z", "2026-10-29T20:00:00Z"),
+            session("2026-10-29T20:30:00Z", "2026-10-30T02:00:00Z"),
+        )
+
+        assertThat(night.minutes).isEqualTo(450)
+        assertThat(night.fragmented).isFalse()
+        assertThat(night.suspect).isFalse()
+    }
+
+    @Test
+    fun `clips the end of a session at the midday window bound`() {
+        val night = validate(session("2026-10-29T23:00:00Z", "2026-10-30T13:00:00Z"))
+
+        assertThat(night.minutes).isEqualTo(780)
+        assertThat(night.suspect).isFalse()
+    }
+
+    @Test
     fun `merges blocks separated by up to two hours`() {
         val night = validate(
             session("2026-10-29T23:00:00Z", "2026-10-30T03:00:00Z"),

@@ -82,6 +82,44 @@ class DailyMetricsCsvParserTest {
     }
 
     @Test
+    fun `parses a semicolon file with decimal comma`() {
+        val result = parser.parse(
+            """
+            data;sono_minutos;fc_repouso;hrv;spo2
+            28/10/2026;450;58,5;60,5;97,5
+            2026-10-29;420;57;55,5;96
+            """.trimIndent(),
+        )
+
+        assertThat(result.errors).isEmpty()
+        assertThat(result.metrics).hasSize(2)
+        val first = result.metrics.first()
+        assertThat(first.date).isEqualTo(LocalDate.of(2026, 10, 28))
+        assertThat(first.sleepDurationMin).isEqualTo(450)
+        assertThat(first.restingHeartRate).isEqualTo(58.5)
+        assertThat(first.hrvRmssdMs).isEqualTo(60.5)
+        assertThat(first.spo2Avg).isEqualTo(97.5)
+        assertThat(result.metrics.last().hrvRmssdMs).isEqualTo(55.5)
+    }
+
+    @Test
+    fun `rejects rows with a different cell count than the header`() {
+        val result = parser.parse(
+            """
+            date,sleep_minutes,resting_heart_rate
+            2026-10-28,450,58
+            2026-10-29,420,57,extra
+            2026-10-30,480
+            """.trimIndent(),
+        )
+
+        assertThat(result.metrics).hasSize(1)
+        assertThat(result.metrics.single().date).isEqualTo(LocalDate.of(2026, 10, 28))
+        assertThat(result.metrics.single().restingHeartRate).isEqualTo(58.0)
+        assertThat(result.errors.map { it.line }).containsExactly(3, 4)
+    }
+
+    @Test
     fun `rejects an empty file`() {
         assertThatThrownBy { parser.parse(" \n") }
             .isInstanceOf(IllegalArgumentException::class.java)

@@ -18,15 +18,19 @@ data class DailyMetricsCsvResult(
  * Parser for the app's daily metrics template:
  * `date,sleep_minutes,resting_heart_rate,hrv_rmssd,spo2`.
  *
- * Only `date` is mandatory. Missing values stay null; malformed rows are
- * reported and skipped without discarding the rest of the file.
+ * The delimiter (`;` or `,`) is detected from the header line; a `;` file
+ * (Excel pt-BR) uses a decimal comma. Only `date` is mandatory. Missing
+ * values stay null; malformed rows — including rows whose cell count differs
+ * from the header — are reported per line and skipped without discarding the
+ * rest of the file, never shifted into the wrong columns.
  */
 class DailyMetricsCsvParser {
     fun parse(text: String): DailyMetricsCsvResult {
         val lines = text.removePrefix("\uFEFF").lines()
         val headerLine = lines.indexOfFirst { it.isNotBlank() }
         require(headerLine >= 0) { "CSV vazio." }
-        val header = lines[headerLine].split(',').map { it.trim().lowercase() }
+        val delimiter = detectDelimiter(lines[headerLine])
+        val header = lines[headerLine].split(delimiter).map { it.trim().lowercase() }
         val dateIndex = header.indexOfFirst { it in DATE_ALIASES }
         require(dateIndex >= 0) { "Coluna de data obrigatória." }
 
@@ -45,7 +49,11 @@ class DailyMetricsCsvParser {
         lines.drop(headerLine + 1).forEachIndexed { offset, line ->
             if (line.isBlank()) return@forEachIndexed
             val lineNumber = headerLine + offset + 2
-            val cells = line.split(',').map { it.trim() }
+            val cells = line.split(delimiter).map { it.trim() }
+            if (cells.size != header.size) {
+                errors += CsvRowError(lineNumber, "Número de células diferente do cabeçalho.")
+                return@forEachIndexed
+            }
             val date = parseDate(cells.getOrNull(dateIndex))
             if (date == null) {
                 errors += CsvRowError(lineNumber, "Data inválida.")
@@ -55,9 +63,9 @@ class DailyMetricsCsvParser {
                 DailyMetrics(
                     date = date,
                     sleepDurationMin = parseOptionalInt(cells, indexes.sleep),
-                    restingHeartRate = parseOptionalDouble(cells, indexes.restingHeartRate),
-                    hrvRmssdMs = parseOptionalDouble(cells, indexes.hrv),
-                    spo2Avg = parseOptionalDouble(cells, indexes.spo2),
+                    restingHeartRate = parseOptionalDouble(cells, indexes.restingHeartRate, delimiter),
+                    hrvRmssdMs = parseOptionalDouble(cells, indexes.hrv, delimiter),
+                    spo2Avg = parseOptionalDouble(cells, indexes.spo2, delimiter),
                     source = DailyMetricsSource.CSV,
                 )
             }.getOrElse {
@@ -87,10 +95,15 @@ class DailyMetricsCsvParser {
         return value.toIntOrNull() ?: throw IllegalArgumentException("Número inteiro inválido: $value")
     }
 
-    private fun parseOptionalDouble(cells: List<String>, index: Int?): Double? {
+    private fun detectDelimiter(headerLine: String): Char =
+        if (headerLine.count { it == ';' } > headerLine.count { it == ',' }) ';' else ','
+
+    private fun parseOptionalDouble(cells: List<String>, index: Int?, delimiter: Char): Double? {
         val value = cells.getOrNull(index ?: return null)?.trim() ?: return null
         if (value.isEmpty()) return null
-        return value.replace(',', '.').toDoubleOrNull()
+        // Decimal comma only exists when ',' is not the delimiter (';' file).
+        val normalized = if (delimiter == ';') value.replace(',', '.') else value
+        return normalized.toDoubleOrNull()
             ?: throw IllegalArgumentException("Número inválido: $value")
     }
 

@@ -12,6 +12,7 @@ import com.meucoach.core.model.AthleteProfile
 import com.meucoach.core.model.DailyMetrics
 import com.meucoach.core.model.DailyMetricsSource
 import com.meucoach.core.model.Sex
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -240,7 +241,7 @@ class HealthSyncServiceTest {
     }
 
     @Test
-    fun `later sync starts one day before the last success`(): Unit = runBlocking {
+    fun `later sync starts seven days before the last success`(): Unit = runBlocking {
         profiles.saveProfile(profile())
         store.markSynced(Instant.parse("2026-10-30T12:00:00Z"), today)
         val source = FakeSource()
@@ -248,8 +249,52 @@ class HealthSyncServiceTest {
         val result = service(source).sync()
 
         assertThat(result.incremental).isTrue()
-        assertThat(source.lastFrom).isEqualTo(today.minusDays(1))
+        assertThat(source.lastFrom).isEqualTo(today.minusDays(7))
         assertThat(source.lastTo).isEqualTo(today)
+    }
+
+    @Test
+    fun `incremental sync ninety days out is clamped to the thirty day window`(): Unit = runBlocking {
+        profiles.saveProfile(profile())
+        store.markSynced(Instant.parse("2026-10-30T12:00:00Z"), today.minusDays(90))
+        val source = FakeSource()
+
+        val result = service(source).sync()
+
+        assertThat(result.incremental).isTrue()
+        assertThat(result.from).isEqualTo(today.minusDays(29))
+        assertThat(source.lastFrom).isEqualTo(today.minusDays(29))
+        assertThat(source.lastTo).isEqualTo(today)
+    }
+
+    @Test
+    fun `a record arriving three days late falls inside the overlap window`(): Unit = runBlocking {
+        profiles.saveProfile(profile())
+        store.markSynced(Instant.parse("2026-10-30T12:00:00Z"), today.minusDays(1))
+        val source = FakeSource()
+
+        val result = service(source).sync()
+
+        val lateRecordDate = today.minusDays(3)
+        assertThat(result.from).isEqualTo(today.minusDays(8))
+        assertThat(source.lastFrom).isEqualTo(today.minusDays(8))
+        assertThat(checkNotNull(source.lastFrom).isAfter(lateRecordDate)).isFalse()
+    }
+
+    @Test
+    fun `cancellation during the read propagates instead of becoming an error result`(): Unit = runBlocking {
+        profiles.saveProfile(profile())
+        val source = FakeSource().apply { readFailure = CancellationException("cancelled") }
+
+        var caught: CancellationException? = null
+        try {
+            service(source).sync()
+        } catch (cancellation: CancellationException) {
+            caught = cancellation
+        }
+
+        assertThat(caught?.message).isEqualTo("cancelled")
+        assertThat(store.lastSyncedDate()).isNull()
     }
 
     @Test
@@ -320,7 +365,7 @@ class HealthSyncServiceTest {
         val result = service(source, Clock.fixed(now, ZoneOffset.UTC)).syncIfStale()
 
         assertThat(result).isNotNull
-        assertThat(source.lastFrom).isEqualTo(today.minusDays(1))
+        assertThat(source.lastFrom).isEqualTo(today.minusDays(7))
         assertThat(source.reads).isEqualTo(1)
         assertThat(store.lastSyncedAt()).isEqualTo(now)
     }
@@ -488,6 +533,7 @@ class HealthSyncServiceTest {
         var lastFrom: LocalDate? = null
         var lastTo: LocalDate? = null
         var reads: Int = 0
+        var readFailure: Throwable? = null
 
         override val requiredPermissions: Set<String> = setOf("sleep", "hr")
 
@@ -500,6 +546,7 @@ class HealthSyncServiceTest {
             lastFrom = from
             lastTo = to
             onRead()
+            readFailure?.let { throw it }
             return result
         }
     }

@@ -27,10 +27,17 @@ class HealthSyncStore(context: Context, prefsName: String = PREFS_NAME) {
         ?.let(Instant::ofEpochMilli)
 
     fun markSynced(at: Instant, date: LocalDate) {
-        prefs.edit()
-            .putString(KEY_LAST_SYNC, date.toString())
-            .putLong(KEY_LAST_SYNC_AT, at.toEpochMilli())
-            .apply()
+        // commit() (not apply()) like DataEpochStore: the watermark must be
+        // durable before the caller reports the sync as done.
+        check(
+            prefs
+                .edit()
+                .putString(KEY_LAST_SYNC, date.toString())
+                .putLong(KEY_LAST_SYNC_AT, at.toEpochMilli())
+                .commit(),
+        ) {
+            "Não foi possível gravar a marca de sincronização do Health Connect."
+        }
     }
 
     fun markAttempt(at: Instant) {
@@ -43,10 +50,15 @@ class HealthSyncStore(context: Context, prefsName: String = PREFS_NAME) {
         ?.let { value -> runCatching { LocalDate.parse(value) }.getOrNull() }
 
     fun markExerciseSynced(at: Instant, date: LocalDate) {
-        prefs.edit()
-            .putString(KEY_LAST_EXERCISE_SYNC, date.toString())
-            .putLong(KEY_LAST_EXERCISE_SYNC_AT, at.toEpochMilli())
-            .apply()
+        check(
+            prefs
+                .edit()
+                .putString(KEY_LAST_EXERCISE_SYNC, date.toString())
+                .putLong(KEY_LAST_EXERCISE_SYNC_AT, at.toEpochMilli())
+                .commit(),
+        ) {
+            "Não foi possível gravar a marca de sincronização de exercícios do Health Connect."
+        }
     }
 
     fun lastExerciseSyncedAt(): Instant? = prefs
@@ -63,7 +75,9 @@ class HealthSyncStore(context: Context, prefsName: String = PREFS_NAME) {
 
     /** Forgets the watermark so the next sync reads the full initial window again. */
     fun reset() {
-        prefs.edit().clear().apply()
+        check(prefs.edit().clear().commit()) {
+            "Não foi possível limpar a marca de sincronização do Health Connect."
+        }
     }
 
     companion object {

@@ -37,9 +37,11 @@ data class HealthSyncResult(
 
 /**
  * Shared Health Connect sync used by the app resume, the profile screen and the
- * periodic worker. The first run reads 30 days; later runs start one day before
- * the last success to catch late-arriving records. Successful runs persist the
- * date; permission/error runs do not, so they retry the same window.
+ * periodic worker. The first run reads 30 days; later runs start seven days
+ * before the last success to catch late-arriving records, clamped to the same
+ * 30-day window because this source never requests the history permission.
+ * Successful runs persist the date; permission/error runs do not, so they
+ * retry the same window.
  */
 class HealthSyncService(
     private val source: HealthDailySource,
@@ -77,6 +79,9 @@ class HealthSyncService(
     }
 
     private suspend fun syncLocked(now: Instant = clock.instant()): HealthSyncResult {
+        // Capture the epoch before the first suspension: a reset during the
+        // profile load must invalidate everything this run writes.
+        val epoch = epochStore?.current()
         val profile = profileRepository.getProfile()
         val zone = profile
             ?.let { runCatching { ZoneId.of(it.timezone) }.getOrNull() }
@@ -94,7 +99,6 @@ class HealthSyncService(
                 skipped = true,
             )
         }
-        val epoch = epochStore?.current()
         if (source.status() != HealthConnectStatus.AVAILABLE) {
             return HealthSyncResult(
                 importedDays = 0,
@@ -107,7 +111,14 @@ class HealthSyncService(
         }
 
         val lastSynced = syncStore.lastSyncedDate()
-        val from = lastSynced?.minusDays(1) ?: today.minusDays(WINDOW_DAYS - 1L)
+        // The daily source never asks for READ_HEALTH_DATA_HISTORY, so older
+        // reads come back empty: clamp the incremental start to the 30-day
+        // window, keeping a 7-day overlap for late-arriving records.
+        val earliest = today.minusDays(WINDOW_DAYS - 1L)
+        val from = lastSynced
+            ?.minusDays(INCREMENTAL_OVERLAP_DAYS)
+            ?.let { overlap -> if (overlap.isBefore(earliest)) earliest else overlap }
+            ?: earliest
         val safeFrom = if (from.isAfter(today)) today else from
         val result = source.read(from = safeFrom, to = today, zoneId = zone)
         if (result.error != null) {
@@ -160,10 +171,27 @@ class HealthSyncService(
             }
             if (!saved) return cancelledByReset(safeFrom, today, lastSynced != null)
         }
-        if (epochStore != null && epochStore.current() != epoch) {
-            return cancelledByReset(safeFrom, today, lastSynced != null)
+        // Recheck the epoch and mark the watermark inside the write mutex:
+        // a reset holding the same mutex cannot rotate the epoch between the
+        // check and the mark, so a stale run never resurrects its watermark.
+        val marked = writeMutex?.let { guard ->
+            guard.mutex.withLock {
+                if (epochStore != null && epochStore.current() != epoch) {
+                    false
+                } else {
+                    syncStore.markSynced(now, today)
+                    true
+                }
+            }
+        } ?: run {
+            if (epochStore != null && epochStore.current() != epoch) {
+                false
+            } else {
+                syncStore.markSynced(now, today)
+                true
+            }
         }
-        syncStore.markSynced(now, today)
+        if (!marked) return cancelledByReset(safeFrom, today, lastSynced != null)
         return HealthSyncResult(
             importedDays = result.days.size,
             missingPermissions = emptySet(),
@@ -190,6 +218,7 @@ class HealthSyncService(
 
     companion object {
         const val WINDOW_DAYS = 30L
+        const val INCREMENTAL_OVERLAP_DAYS = 7L
         val STALE_AFTER: Duration = Duration.ofHours(6)
         val RETRY_BACKOFF: Duration = Duration.ofMinutes(15)
     }

@@ -20,6 +20,20 @@ interface DailyMetricsDao {
     @Query("SELECT * FROM daily_metrics ORDER BY date")
     suspend fun getAll(): List<DailyMetricsEntity>
 
+    /**
+     * Honest stored-days summary: only rows on or before [today] carrying at
+     * least one metric count. A date-only row (possible from CSV) and future
+     * rows never inflate the count or the latest date. An aggregate without
+     * GROUP BY always yields one row (count 0 / null date when empty).
+     */
+    @Query(
+        "SELECT COUNT(*) AS storedDays, MAX(date) AS latestDate FROM daily_metrics " +
+            "WHERE date <= :today AND (" +
+            "sleepDurationMin IS NOT NULL OR restingHeartRate IS NOT NULL OR " +
+            "hrvRmssdMs IS NOT NULL OR spo2Avg IS NOT NULL)",
+    )
+    fun observeSummary(today: String): Flow<DailyMetricsSummaryRow>
+
     @Upsert
     suspend fun upsert(metrics: DailyMetricsEntity)
 
@@ -29,3 +43,6 @@ interface DailyMetricsDao {
     @Query("DELETE FROM daily_metrics")
     suspend fun deleteAll(): Int
 }
+
+/** Aggregate projection for [DailyMetricsDao.observeSummary]; date stays ISO text. */
+data class DailyMetricsSummaryRow(val storedDays: Int, val latestDate: String?)

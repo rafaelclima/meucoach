@@ -11,6 +11,13 @@ import kotlinx.coroutines.flow.map
 import java.time.Clock
 import java.time.LocalDate
 
+/**
+ * Honest count of stored days: rows on or before the queried "today" that
+ * carry at least one metric. Date-only rows and future rows are excluded, so
+ * the UI never claims stored days it cannot chart.
+ */
+data class DailyMetricsSummary(val storedDays: Int, val latestDate: LocalDate?)
+
 class DailyMetricsRepository(private val database: MeuCoachDatabase, private val clock: Clock = Clock.systemUTC()) {
     private val dao = database.dailyMetricsDao()
 
@@ -19,6 +26,14 @@ class DailyMetricsRepository(private val database: MeuCoachDatabase, private val
     /** Rows on or after [from] (stored as ISO `yyyy-MM-dd` text), oldest first. */
     fun observeSince(from: LocalDate): Flow<List<DailyMetrics>> =
         dao.observeSince(from.toString()).map { rows -> rows.map { it.toModel() } }
+
+    /** Valid-days summary as of [today]; re-emits on any table change (Room invalidation). */
+    fun observeSummary(today: LocalDate): Flow<DailyMetricsSummary> = dao.observeSummary(today.toString()).map { row ->
+        DailyMetricsSummary(
+            storedDays = row.storedDays,
+            latestDate = row.latestDate?.let { LocalDate.parse(it) },
+        )
+    }
 
     suspend fun getAll(): List<DailyMetrics> = dao.getAll().map { it.toModel() }
 

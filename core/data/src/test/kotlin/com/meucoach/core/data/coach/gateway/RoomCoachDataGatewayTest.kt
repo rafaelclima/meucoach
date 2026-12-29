@@ -206,6 +206,14 @@ class RoomCoachDataGatewayTest {
 
     @Test
     fun `get_training_state computes readiness and load from pure calculators`(): Unit = runBlocking {
+        // Readiness floors (Saúde Fatia 2): >=3 RHR days in the last week and
+        // >=3 in the prior baseline window [today-37, today-7] (2026-11-16..12-16).
+        val metricsDao = database.dailyMetricsDao()
+        listOf("2026-12-14", "2026-12-15", "2026-12-16", "2026-12-19").forEach { date ->
+            metricsDao.upsert(
+                DailyMetricsEntity(date, null, 55.0, null, null, DailyMetricsSource.HEALTH_CONNECT, 1L, 1L),
+            )
+        }
         val result = gateway.getTrainingState(TrainingStateQuery(date = "2026-12-23"))
         val dto = result.data
 

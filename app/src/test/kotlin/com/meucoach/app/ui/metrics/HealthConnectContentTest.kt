@@ -1,7 +1,10 @@
 package com.meucoach.app.ui.metrics
 
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.meucoach.core.data.health.HealthConnectStatus
@@ -47,6 +50,7 @@ class HealthConnectContentTest {
             onAuthorize = { authorized = true },
         )
 
+        compose.onNodeWithText("Ainda não conectado").assertIsDisplayed()
         compose.onNodeWithText("Conectar Health Connect").performClick()
 
         assertThat(authorized).isTrue()
@@ -66,10 +70,26 @@ class HealthConnectContentTest {
             onSync = { synced = true },
         )
 
-        compose.onNodeWithText("Conectado · 12 dias").assertIsDisplayed()
+        compose.onNodeWithText("Conectado").assertIsDisplayed()
         compose.onNodeWithText("Atualizar agora").performClick()
 
         assertThat(synced).isTrue()
+    }
+
+    @Test
+    fun `syncing keeps the label and shows the loading spinner`() {
+        setContent(
+            HealthConnectUiState(
+                isLoading = false,
+                status = HealthConnectStatus.AVAILABLE,
+                missingPermissions = emptySet(),
+                isSyncing = true,
+            ),
+        )
+
+        compose.onNodeWithTag("health-connect-sync-loading").assertIsDisplayed()
+        compose.onNodeWithText("Sincronizando...").assertDoesNotExist()
+        compose.onNodeWithText("Atualizar agora").assertIsDisplayed()
     }
 
     @Test
@@ -88,32 +108,51 @@ class HealthConnectContentTest {
         assertThat(installed).isTrue()
     }
 
+    // The passive error and sync-message captions moved to the single
+    // feedback slot in HealthScreenTest (feedback único below the header).
+
     @Test
-    fun `shows an automatic error as a passive caption`() {
+    fun `checklist marks each daily permission granted or pending`() {
         setContent(
             HealthConnectUiState(
                 isLoading = false,
                 status = HealthConnectStatus.AVAILABLE,
-                missingPermissions = emptySet(),
-                lastError = "Falha de leitura.",
+                requiredPermissions = setOf(
+                    "android.permission.health.READ_SLEEP",
+                    "android.permission.health.READ_RESTING_HEART_RATE",
+                    "android.permission.health.READ_HEART_RATE_VARIABILITY",
+                    "android.permission.health.READ_OXYGEN_SATURATION",
+                ),
+                missingPermissions = setOf(
+                    "android.permission.health.READ_SLEEP",
+                    "android.permission.health.READ_OXYGEN_SATURATION",
+                ),
             ),
         )
 
-        compose.onNodeWithText("Falha de leitura.").assertIsDisplayed()
+        compose.onNodeWithTag("health-permission-sleep").assertIsDisplayed()
+        compose.onNodeWithTag("health-permission-resting-heart-rate").assertIsDisplayed()
+        compose.onNodeWithTag("health-permission-hrv").assertIsDisplayed()
+        compose.onNodeWithTag("health-permission-spo2").assertIsDisplayed()
+        compose.onNodeWithText("Sono").assertIsDisplayed()
+        compose.onNodeWithText("FC de repouso").assertIsDisplayed()
+        compose.onAllNodesWithText("Pendente").assertCountEquals(2)
+        compose.onAllNodesWithText("Concedida").assertCountEquals(2)
     }
 
     @Test
-    fun `shows a sync message`() {
+    fun `checklist shows a generic pending row for an unknown permission`() {
         setContent(
             HealthConnectUiState(
                 isLoading = false,
                 status = HealthConnectStatus.AVAILABLE,
-                missingPermissions = emptySet(),
-                message = "2 dias importados do Health Connect.",
+                requiredPermissions = setOf("com.example.UNKNOWN"),
+                missingPermissions = setOf("com.example.UNKNOWN"),
             ),
         )
 
-        compose.onNodeWithText("2 dias importados do Health Connect.").assertIsDisplayed()
+        compose.onNodeWithTag("health-permission-generic").assertIsDisplayed()
+        compose.onNodeWithText("Permissão do Health Connect").assertIsDisplayed()
     }
 
     @Test

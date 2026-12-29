@@ -54,10 +54,13 @@ class HealthMetricsScreenshotTest {
             McTheme(darkTheme = true) {
                 HealthContent(
                     state = state(),
+                    healthState = connectedHealth(),
                     onPick = {},
                 )
             }
         }
+        compose.onNodeWithTag("metrics-import-list")
+            .performScrollToNode(hasTestTag("health-card-sleep"))
         awaitChartsReady(
             "Sono nos últimos 30 dias",
             "FC de repouso nos últimos 30 dias",
@@ -72,6 +75,7 @@ class HealthMetricsScreenshotTest {
             McTheme(darkTheme = true) {
                 HealthContent(
                     state = state(),
+                    healthState = connectedHealth(),
                     onPick = {},
                 )
             }
@@ -134,6 +138,7 @@ class HealthMetricsScreenshotTest {
             McTheme(darkTheme = darkTheme) {
                 HealthContent(
                     state = state(),
+                    healthState = connectedHealth(),
                     onPick = {},
                 )
             }
@@ -197,6 +202,7 @@ class HealthMetricsScreenshotTest {
             )
         }
         return MetricsImportUiState(
+            isLoaded = true,
             storedDays = days.size,
             latestMetricDate = days.last().date,
             trends = DailyMetricsTrendsCalculator().calculate(

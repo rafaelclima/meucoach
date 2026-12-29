@@ -107,10 +107,9 @@ class HealthSyncCoordinator @Inject constructor(
                 }
                 val result = service.syncIfStale()
                 if (result == null) {
-                    // Fresh: the store holds the last success by construction.
-                    _gate.value = HealthSyncGate.Ready(store.lastSyncedAt() ?: Instant.now())
+                    settleGateForSkippedSync()
                 } else {
-                    settleGate(result.error, result.missingPermissions.isNotEmpty())
+                    settleGate(result)
                 }
                 _state.update {
                     it.copy(
@@ -124,6 +123,9 @@ class HealthSyncCoordinator @Inject constructor(
                     )
                 }
             } catch (cancellation: CancellationException) {
+                // Never leave the gate stuck on Syncing: a settled Failed keeps
+                // plan generation honest (generate with available data, say so).
+                _gate.value = HealthSyncGate.Failed(SYNC_INTERRUPTED_MESSAGE)
                 _state.update { it.copy(isSyncing = false) }
                 throw cancellation
             } catch (error: Exception) {
@@ -148,7 +150,7 @@ class HealthSyncCoordinator @Inject constructor(
         _state.update { it.copy(isSyncing = true, lastError = null) }
         return try {
             service.sync().also { result ->
-                settleGate(result.error, result.missingPermissions.isNotEmpty())
+                settleGate(result)
                 _state.update {
                     it.copy(
                         isSyncing = false,
@@ -163,6 +165,7 @@ class HealthSyncCoordinator @Inject constructor(
                 }
             }
         } catch (cancellation: CancellationException) {
+            _gate.value = HealthSyncGate.Failed(SYNC_INTERRUPTED_MESSAGE)
             _state.update { it.copy(isSyncing = false) }
             throw cancellation
         } catch (error: Exception) {
@@ -180,13 +183,53 @@ class HealthSyncCoordinator @Inject constructor(
         }
     }
 
-    private fun settleGate(error: String?, permissionMissing: Boolean) {
-        _gate.value = if (error != null) {
-            HealthSyncGate.Failed(error)
-        } else if (permissionMissing) {
-            HealthSyncGate.Failed("Permissão do Health Connect pendente.")
-        } else {
-            HealthSyncGate.Ready(store.lastSyncedAt() ?: Instant.now())
+    private fun settleGate(result: HealthSyncResult) {
+        val error = result.error
+        _gate.value = when {
+            error != null -> HealthSyncGate.Failed(error)
+
+            result.cancelledByReset -> HealthSyncGate.Failed(SYNC_CANCELLED_BY_RESET_MESSAGE)
+
+            result.skipped -> HealthSyncGate.Failed(SYNC_SKIPPED_MESSAGE)
+
+            result.missingPermissions.isNotEmpty() ->
+                HealthSyncGate.Failed("Permissão do Health Connect pendente.")
+
+            // A success result must carry a real mark in the store; never
+            // fabricate Ready(Instant.now()) for a sync with no success behind it.
+            else -> store.lastSyncedAt()?.let { HealthSyncGate.Ready(it) }
+                ?: HealthSyncGate.Failed(SYNC_NOT_UPDATED_MESSAGE)
         }
+    }
+
+    /**
+     * [HealthSyncService.syncIfStale] returns null both when the last success
+     * is fresh and when a recent failed attempt is still in backoff. With only
+     * the store's fields (no new API): a success with no later attempt means
+     * the null came from freshness (Ready at that success); an attempt after
+     * the last success — or an attempt with no success at all — means the
+     * caller must not claim fresh data (Failed, conservatively covering the
+     * still-fresh-but-failed-afterwards case too).
+     */
+    private fun settleGateForSkippedSync() {
+        val lastSyncedAt = store.lastSyncedAt()
+        val lastAttemptAt = store.lastAttemptAt()
+        _gate.value = when {
+            lastSyncedAt != null &&
+                (lastAttemptAt == null || !lastAttemptAt.isAfter(lastSyncedAt)) ->
+                HealthSyncGate.Ready(lastSyncedAt)
+
+            else -> HealthSyncGate.Failed(SYNC_NOT_UPDATED_MESSAGE)
+        }
+    }
+
+    private companion object {
+        const val SYNC_INTERRUPTED_MESSAGE = "A sincronização foi interrompida."
+        const val SYNC_CANCELLED_BY_RESET_MESSAGE =
+            "A sincronização foi cancelada pela redefinição dos dados."
+        const val SYNC_SKIPPED_MESSAGE =
+            "A sincronização foi ignorada: o perfil ainda não está disponível."
+        const val SYNC_NOT_UPDATED_MESSAGE =
+            "Não foi possível atualizar o Health Connect agora."
     }
 }

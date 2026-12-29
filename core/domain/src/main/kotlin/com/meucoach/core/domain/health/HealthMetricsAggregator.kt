@@ -12,11 +12,13 @@ data class HealthSleepSession(val start: Instant, val end: Instant) {
     }
 }
 
-data class HealthSample(val time: Instant, val value: Double) {
-    init {
-        require(value.isFinite() && value >= 0.0) { "Health sample must be finite and non-negative" }
-    }
-}
+/**
+ * Raw sample as read from the source. No plausibility check here: an
+ * implausible value (non-finite or outside the metric range) must reach
+ * [HealthMetricsAggregator], which discards that sample instead of failing
+ * the whole day or sync.
+ */
+data class HealthSample(val time: Instant, val value: Double)
 
 data class HealthRawData(
     val sleepSessions: List<HealthSleepSession> = emptyList(),
@@ -32,20 +34,32 @@ data class HealthAggregation(
     val fragmentedSleepNights: Int = 0,
     /** Dates whose stored sleep must be cleared, not kept from an older sync. */
     val suspectSleepDates: Set<LocalDate> = emptySet(),
+    /** In-range samples dropped as implausible (non-finite or outside the metric range). */
+    val discardedImplausibleSamples: Int = 0,
 ) {
     init {
         require(suspectSleepNights >= 0) { "Suspect nights must not be negative" }
         require(fragmentedSleepNights >= 0) { "Fragmented nights must not be negative" }
+        require(discardedImplausibleSamples >= 0) { "Discarded samples must not be negative" }
     }
 }
 
 /**
  * Merges Health Connect records into one row per local day.
  *
- * Sleep sessions are assigned to the local date they end and validated by
- * [SleepNightValidator]: an implausible night becomes `null` (absent), never a
- * short night, and is counted in [HealthAggregation.suspectSleepNights].
- * Metrics are averaged per day; days without data are not emitted.
+ * Sleep sessions are assigned to the wake date whose night window
+ * `[date-1 18:00, date 12:00]` local they overlap — a session crossing midnight
+ * is one night, not two calendar days — and validated by
+ * [SleepNightValidator], which clips each session to that window: an implausible
+ * night becomes `null` (absent), never a short night, and is counted in
+ * [HealthAggregation.suspectSleepNights]. A session overlapping no night window
+ * (e.g. a daytime nap in the 12:00–18:00 gap) is ignored entirely: it creates
+ * no day and never marks a night suspect.
+ * Metric samples are checked for plausibility one by one (finite and inside
+ * the [DailyMetrics] range for that metric): an implausible sample is
+ * discarded and counted, the remaining samples still average normally, and a
+ * metric with no valid sample stays `null`. Metrics are averaged per day;
+ * days without data are not emitted.
  */
 object HealthMetricsAggregator {
     fun aggregate(data: HealthRawData, zoneId: ZoneId, from: LocalDate, to: LocalDate): List<DailyMetrics> =
@@ -59,19 +73,25 @@ object HealthMetricsAggregator {
     ): HealthAggregation {
         require(!to.isBefore(from)) { "End date must not be before start date" }
         val sleep = sleepByDate(data.sleepSessions, zoneId, from, to)
-        val rhr = averagesByDate(data.restingHeartRates, zoneId, from, to)
-        val hrv = averagesByDate(data.hrvRmssd, zoneId, from, to)
-        val spo2 = averagesByDate(data.oxygenSaturation, zoneId, from, to)
+        val rhr = averagesByDate(data.restingHeartRates, zoneId, from, to) { value ->
+            value.isFinite() && value in 30.0..120.0
+        }
+        val hrv = averagesByDate(data.hrvRmssd, zoneId, from, to) { value ->
+            value.isFinite() && value > 0.0
+        }
+        val spo2 = averagesByDate(data.oxygenSaturation, zoneId, from, to) { value ->
+            value.isFinite() && value in 50.0..100.0
+        }
 
-        val days = (sleep.byDate.keys + rhr.keys + hrv.keys + spo2.keys)
+        val days = (sleep.byDate.keys + rhr.byDate.keys + hrv.byDate.keys + spo2.byDate.keys)
             .sorted()
             .map { date ->
                 DailyMetrics(
                     date = date,
                     sleepDurationMin = sleep.byDate[date],
-                    restingHeartRate = rhr[date],
-                    hrvRmssdMs = hrv[date],
-                    spo2Avg = spo2[date],
+                    restingHeartRate = rhr.byDate[date],
+                    hrvRmssdMs = hrv.byDate[date],
+                    spo2Avg = spo2.byDate[date],
                     source = DailyMetricsSource.HEALTH_CONNECT,
                 )
             }
@@ -80,6 +100,7 @@ object HealthMetricsAggregator {
             suspectSleepNights = sleep.suspectDates.size,
             fragmentedSleepNights = sleep.fragmentedNights,
             suspectSleepDates = sleep.suspectDates,
+            discardedImplausibleSamples = rhr.discardedSamples + hrv.discardedSamples + spo2.discardedSamples,
         )
     }
 
@@ -91,9 +112,27 @@ object HealthMetricsAggregator {
     ): SleepAggregation {
         val sessionsByDate = mutableMapOf<LocalDate, MutableList<HealthSleepSession>>()
         sessions.forEach { session ->
-            val date = session.end.atZone(zoneId).toLocalDate()
-            if (date.isBefore(from) || date.isAfter(to)) return@forEach
-            sessionsByDate.getOrPut(date) { mutableListOf() } += session
+            // Wake date of the night window with the largest overlap; a session
+            // overlapping no window (e.g. a daytime nap) is ignored, never suspect.
+            var date = session.start.atZone(zoneId).toLocalDate().minusDays(1)
+            val lastCandidate = session.end.atZone(zoneId).toLocalDate().plusDays(1)
+            var wakeDate: LocalDate? = null
+            var largestOverlapMillis = 0L
+            while (!date.isAfter(lastCandidate)) {
+                val windowStart = SleepNightValidator.nightWindowStart(date, zoneId)
+                val windowEnd = SleepNightValidator.nightWindowEnd(date, zoneId)
+                val overlapMillis = minOf(session.end, windowEnd).toEpochMilli() -
+                    maxOf(session.start, windowStart).toEpochMilli()
+                if (overlapMillis > largestOverlapMillis) {
+                    largestOverlapMillis = overlapMillis
+                    wakeDate = date
+                }
+                date = date.plusDays(1)
+            }
+            val assigned = wakeDate
+            if (assigned != null && !assigned.isBefore(from) && !assigned.isAfter(to)) {
+                sessionsByDate.getOrPut(assigned) { mutableListOf() } += session
+            }
         }
         val byDate = mutableMapOf<LocalDate, Int?>()
         val suspectDates = mutableSetOf<LocalDate>()
@@ -113,16 +152,33 @@ object HealthMetricsAggregator {
         val fragmentedNights: Int,
     )
 
+    private data class MetricAverages(val byDate: Map<LocalDate, Double>, val discardedSamples: Int)
+
     private fun averagesByDate(
         samples: List<HealthSample>,
         zoneId: ZoneId,
         from: LocalDate,
         to: LocalDate,
-    ): Map<LocalDate, Double> = samples
-        .mapNotNull { sample ->
+        plausible: (Double) -> Boolean,
+    ): MetricAverages {
+        var discarded = 0
+        val grouped = mutableMapOf<LocalDate, MutableList<Double>>()
+        samples.forEach { sample ->
             val date = sample.time.atZone(zoneId).toLocalDate()
-            if (date.isBefore(from) || date.isAfter(to)) null else date to sample.value
+            if (date.isBefore(from) || date.isAfter(to)) return@forEach
+            if (!plausible(sample.value)) {
+                discarded++
+                return@forEach
+            }
+            grouped.getOrPut(date) { mutableListOf() } += sample.value
         }
-        .groupBy({ it.first }, { it.second })
-        .mapValues { (_, values) -> values.average() }
+        val byDate = mutableMapOf<LocalDate, Double>()
+        grouped.forEach { (date, values) ->
+            val average = values.average()
+            // Finite samples can still overflow the sum (e.g. two huge HRVs);
+            // a non-finite average is absent data, never a stored value.
+            if (average.isFinite()) byDate[date] = average else discarded += values.size
+        }
+        return MetricAverages(byDate, discarded)
+    }
 }

@@ -321,10 +321,12 @@ Ambos são expressos em **pontos de carga** na mesma ordem de grandeza: 100 pont
 |---|---|---|
 | Check-in subjetivo (Hooper: sono, fadiga, dor, stress) | 35% | soma invertida, 4–20 → 0–100 |
 | Sono (duração + qualidade) | 25% | ≥ 7 h = 100 (sem penalidade acima de 9 h); 6 h ≈ 40; < 5 h = 0 |
-| HRV (ln rMSSD, média 7d vs baseline 60d) | 25% | z-score −2..+2 → 0..100; SWC = 0,5 × SD |
-| FC de repouso (7d vs 30d) | 15% | score = 50 − 10×Δ (Δ = média 7d − baseline 30d), limitado a 0–100: −5 bpm = melhor (100); +7 bpm = pior (0); a curva satura em +5 (0) e o override de 2 dias a +7 é âmbar (`R-READY-05`) |
+| HRV (ln rMSSD, média 7d vs baseline 60d prévia) | 25% | z-score −2..+2 → 0..100; SWC = 0,5 × SD |
+| FC de repouso (7d vs baseline 30d prévia) | 15% | score = 50 − 10×Δ (Δ = média 7d − baseline 30d), limitado a 0–100: −5 bpm = melhor (100); +7 bpm = pior (0); a curva satura em +5 (0) e o override de 2 dias a +7 é âmbar (`R-READY-05`) |
 
 Quando falta uma entrada, os pesos são **renormalizados** e a confiança cai. Nunca preencher ausência com valor neutro silencioso. O sono utilizado é o da **data de acordar**: sem sono de hoje (`null`), a entrada é ausente — nunca herda o sono de ontem — e os pesos renormalizam; duração fora de 180–840 min também é ausente (`R-DATA-02`), nunca noite curta.
+
+**Pisos e baselines prévias (auditoria Saúde, 29/12/2026):** as baselines são construídas **só com observações fora dos últimos 7 dias avaliados** — HRV em `[hoje−67, hoje−7]` (mínimo de 7 noites fora; ver §7.4) e FC de repouso em `[hoje−37, hoje−7]` (mínimo de 3 dias fora). A média de 7 dias exige ≥ 4 noites válidas (HRV) ou ≥ 3 dias (FC de repouso). Abaixo de qualquer piso a entrada é **ausente** (`null`) e os pesos renormalizam: uma semana nunca é a própria baseline (nada de z = 0 ou Δ = 0 por construção) e uma observação isolada nunca é tendência.
 
 **Dor/tolerância fora do score (ADR 0091, implementado na T-40):** o `soreness` do Hooper continua sendo só o componente subjetivo acima. A dor focal opcional do check-in (`painLevel0to10`, alteração da passada, piora no dia seguinte) **não entra** neste score, na renormalização nem na confiança (§7.3): é um sinal ortogonal de segurança (`R-START-02`, §9.2) lido pelos gates de prescrição/volume/Começo. `soreness=5` isolado, com a focal não respondida ou sem gatilho, permanece só no Hooper — pode seguir verde (75 com o resto ótimo) — e não dispara `R-START-02` sozinho.
 
@@ -365,9 +367,9 @@ A cobertura é a soma dos pesos das entradas presentes (§7.1, 0–100%): as qua
 ### 7.4 HRV — regras técnicas
 
 - Usar **ln rMSSD**, não RMSSD bruto.
-- Baseline móvel de 60 dias; comparar média de 7 dias.
-- z-score = (média de ln rMSSD em 7 dias − média de ln rMSSD em 60 dias) ÷ desvio-padrão de ln rMSSD na baseline. A média bruta fica só para exibição; misturar média aritmética bruta com desvio log desloca o score (BUG-04).
-- Só calcular se houver ≥ 4 noites válidas na semana.
+- Baseline móvel de 60 dias construída **só com noites fora dos últimos 7 dias** (`[hoje−67, hoje−7]`); comparar com a média de 7 dias. A baseline em ln rMSSD é só da prontidão — as tendências exibem médias em valores crus.
+- z-score = (média de ln rMSSD em 7 dias − média de ln rMSSD na baseline prévia) ÷ desvio-padrão de ln rMSSD na baseline. A média bruta fica só para exibição; misturar média aritmética bruta com desvio log desloca o score (BUG-04).
+- Só calcular se houver ≥ 4 noites válidas na semana **e** ≥ 7 noites na baseline prévia; abaixo de qualquer piso o componente HRV é **ausente** (`null`), nunca z = 0 por construção (a semana não é a própria baseline). Baseline sem dispersão (SD = 0 em ln) também é ausente.
 - SWC = 0,5 × desvio-padrão do baseline.
 - Tendência importa mais que valor absoluto.
 - Não comparar HRV entre pessoas.
@@ -709,7 +711,7 @@ o critério de longão real de 60/90 min da graduação.
 - Média < 6,5 h por 3 noites ⇒ não aumentar volume; < 6 h ⇒ sem qualidade.
 - Sono é tratado como **limitador de treino**, não como métrica de culpa.
 
-**Sono plausível (`R-DATA-02`, HALSON/WALSH/WATSON, MODERATE):** só a janela noturna local 18:00–12:00 conta para a noite; sessões com gap ≤ 120 min são unidas sem contar o intervalo; blocos separados usam só o maior (noite fragmentada, sem soma); fora de 180–840 min a noite é `SUSPECT` e vira `null` (ausente), nunca `SHORT_SLEEP`. O diagnóstico de sync conta noites suspeitas/fragmentadas ("1 noite ignorada por dados implausíveis de sono"), sem valor bruto. As leituras de prontidão e da revisão semanal aplicam a mesma faixa (fora de 180–840 min = ausente) e a migração v28→v29 limpa o `sleepDurationMin` legado implausível para `NULL`. O adaptador do Health Connect 1.1.0 mapeia `SleepSessionRecord` por `start..end` e ignora `stages` (campo opcional com `AWAKE`/`AWAKE_IN_BED`/`OUT_OF_BED`): sem evidência da semântica do provedor em uso, o app não subtrai estágios acordado; se o provedor gravar uma sessão ampla de tempo na cama, o tempo acordado pode ser contado como sono — limitação documentada no §15 e no ADR 0049 §13 (T-29/F-06), não uma regra de subtração.
+**Sono plausível (`R-DATA-02`, HALSON/WALSH/WATSON, MODERATE):** cada sessão é atribuída à **data de acordar** cuja janela noturna local `[D−1 18:00, D 12:00]` ela sobrepõe e é **clipada a essa janela** antes da união — tempo fora dela não conta, e blocos pré/pós-meia-noite da mesma noite são uma noite só, não dois dias de calendário; sessão sem sobreposição com nenhuma janela (ex.: cochilo diurno no intervalo 12:00–18:00) é ignorada sem marcar suspeita. Só o tempo dentro da janela conta para a noite; sessões com gap ≤ 120 min são unidas sem contar o intervalo; blocos separados usam só o maior (noite fragmentada, sem soma); fora de 180–840 min a noite é `SUSPECT` e vira `null` (ausente), nunca `SHORT_SLEEP`. O diagnóstico de sync conta noites suspeitas/fragmentadas ("1 noite ignorada por dados implausíveis de sono"), sem valor bruto. As leituras de prontidão e da revisão semanal aplicam a mesma faixa (fora de 180–840 min = ausente) e a migração v28→v29 limpa o `sleepDurationMin` legado implausível para `NULL`. O adaptador do Health Connect 1.1.0 mapeia `SleepSessionRecord` por `start..end` e ignora `stages` (campo opcional com `AWAKE`/`AWAKE_IN_BED`/`OUT_OF_BED`): sem evidência da semântica do provedor em uso, o app não subtrai estágios acordado; se o provedor gravar uma sessão ampla de tempo na cama, o tempo acordado pode ser contado como sono — limitação documentada no §15 e no ADR 0049 §13 (T-29/F-06), não uma regra de subtração.
 
 **Caso canônico (`G-DATA-02`, `fixtures/golden/sleep-nights/`):** 36 min → suspeita/`null`, prontidão 75 verde só com o subjetivo e qualidade mantida (`R-PER-03`); 6 h + cochilo 30 min → 360 min válidos (cochilo fora da janela), prontidão 60 âmbar e gate `LOW_READINESS`/`R-READY-03`; 5h30 → 330 min, `SHORT_SLEEP`, qualidade bloqueada (`R-READY-04`); fragmentada (4 h + gap 3 h) → maior bloco 240 min, `SHORT_SLEEP`, qualidade bloqueada.
 

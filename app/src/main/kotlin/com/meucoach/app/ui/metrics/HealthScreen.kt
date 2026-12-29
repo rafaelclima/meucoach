@@ -6,6 +6,7 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,7 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -51,13 +52,17 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.meucoach.app.R
 import com.meucoach.app.firstrun.FirstRunTipIds
 import com.meucoach.app.ui.common.healthConnectLastSyncLabel
+import com.meucoach.app.ui.common.healthConnectPermissionRows
 import com.meucoach.app.ui.common.healthConnectStatusLabel
 import com.meucoach.app.ui.common.isHealthConnectConnected
 import com.meucoach.app.ui.firstrun.FirstRunTipCard
 import com.meucoach.core.data.health.HealthConnectStatus
 import com.meucoach.core.designsystem.component.LocalBottomBarClearance
+import com.meucoach.core.designsystem.component.McCallout
+import com.meucoach.core.designsystem.component.McCalloutTone
 import com.meucoach.core.designsystem.component.McCard
 import com.meucoach.core.designsystem.component.McCardVariant
+import com.meucoach.core.designsystem.component.McErrorState
 import com.meucoach.core.designsystem.component.McPill
 import com.meucoach.core.designsystem.component.McPrimaryButton
 import com.meucoach.core.designsystem.component.McSecondaryButton
@@ -134,11 +139,34 @@ internal fun HealthContent(
 ) {
     val colors = McTheme.colors
     val bottomBarClearance = LocalBottomBarClearance.current
-    var showCsvFormat by remember { mutableStateOf(false) }
-    val showTodayHint = today != null &&
-        isHealthConnectConnected(healthState.status, healthState.hasPermissions) &&
-        state.storedDays > 0 &&
-        state.latestMetricDate?.isBefore(today) == true
+    val effectiveToday = today ?: state.today ?: state.trends.endDate
+    val connected = isHealthConnectConnected(healthState.status, healthState.hasPermissions)
+    val latestDate = state.latestMetricDate ?: state.trends.latestDate
+    val freshnessCaption = healthState.now?.let { now ->
+        healthConnectLastSyncLabel(healthState.lastSyncedAt, now, healthState.zone)
+    }
+    val showFreshnessCallout = connected &&
+        (healthState.isSyncing || latestDate?.isBefore(effectiveToday) == true)
+    val showFreshnessCaption = !showFreshnessCallout &&
+        latestDate == effectiveToday &&
+        freshnessCaption != null
+    val hasFeedback = healthState.loadError != null ||
+        healthState.message != null ||
+        healthState.lastError != null ||
+        healthState.exerciseMessage != null ||
+        state.message != null
+    val sourcesFirst = !connected || !state.trends.hasData
+    val sourcesCallbacks = HealthSourcesCallbacks(
+        onPick = onPick,
+        onAuthorize = onAuthorize,
+        onAuthorizeExercises = onAuthorizeExercises,
+        onAuthorizeHistory = onAuthorizeHistory,
+        onSyncExercises = onSyncExercises,
+        onExerciseEnabledChange = onExerciseEnabledChange,
+        onSync = onSync,
+        onInstall = onInstallHealthConnect,
+        onOpenHealthConnect = onOpenHealthConnect,
+    )
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -177,7 +205,7 @@ internal fun HealthContent(
                 ),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                item {
+                item(key = "health-header") {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
                             text = "Seus dados de saúde",
@@ -193,7 +221,7 @@ internal fun HealthContent(
                     }
                 }
                 if (healthState.showConnectedTip) {
-                    item {
+                    item(key = "health-connected-tip") {
                         FirstRunTipCard(
                             tipId = FirstRunTipIds.HEALTH_CONNECTED,
                             title = stringResource(R.string.tour_tip_health_connected_title),
@@ -201,132 +229,268 @@ internal fun HealthContent(
                         )
                     }
                 }
-                item {
-                    HealthMetricsOverview(
-                        trends = state.trends,
-                        windowDays = state.windowDays,
-                        onWindowSelected = onWindowSelected,
-                        showTodayHint = showTodayHint,
-                    )
-                }
-                item { McSectionHeader(title = "Fontes de dados") }
-                item {
-                    HealthConnectContent(
-                        state = healthState,
-                        storedDays = state.storedDays,
-                        onAuthorize = onAuthorize,
-                        onSync = onSync,
-                        onInstall = onInstallHealthConnect,
-                        onOpenHealthConnect = onOpenHealthConnect,
-                    )
-                }
-                item {
-                    ExerciseImportCard(
-                        state = healthState,
-                        onEnabledChange = onExerciseEnabledChange,
-                        onAuthorizeExercises = onAuthorizeExercises,
-                        onAuthorizeHistory = onAuthorizeHistory,
-                        onSyncExercises = onSyncExercises,
-                    )
-                }
-                item { WhyItMattersCard() }
-                item {
-                    McCard(variant = McCardVariant.INSET) {
-                        Text(
-                            text = "Sem Health Connect? Use um CSV",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = colors.textPrimary,
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = "Uma planilha com data, sono, FC de repouso, variabilidade " +
-                                "cardíaca e oxigenação. Só a data é obrigatória.",
-                            style = McTextStyles.caption,
-                            color = colors.textSecondary,
-                        )
-                        McTextButton(
-                            text = if (showCsvFormat) "Ocultar formato" else "Ver formato do CSV",
-                            onClick = { showCsvFormat = !showCsvFormat },
-                            trailingArrow = false,
-                            modifier = Modifier.testTag("csv-format-toggle"),
-                        )
-                        if (showCsvFormat) {
-                            Text(
-                                text = "date,sleep_minutes,resting_heart_rate,hrv_rmssd,spo2\n" +
-                                    "2026-10-30,450,58,60,97",
-                                style = McTextStyles.caption,
-                                color = colors.textSecondary,
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(
-                                text = "Datas ISO ou dd/mm/aaaa. Campos vazios continuam ausentes.",
-                                style = McTextStyles.caption,
-                                color = colors.textTertiary,
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(8.dp))
-                        McSecondaryButton(
-                            text = if (state.isImporting) "Lendo..." else "Escolher CSV",
-                            onClick = onPick,
-                            enabled = !state.isImporting,
-                            modifier = Modifier.fillMaxWidth(),
+                if (hasFeedback) {
+                    item(key = "health-feedback") {
+                        HealthFeedbackSlot(
+                            state = state,
+                            healthState = healthState,
+                            onSync = onSync,
+                            onAuthorize = onAuthorize,
+                            onSyncExercises = onSyncExercises,
                         )
                     }
                 }
-                state.message?.let { message ->
-                    item {
-                        McCard(variant = McCardVariant.INSET) {
-                            Text(
-                                text = message,
-                                style = MaterialTheme.typography.titleSmall,
-                                color = if (state.errors.isEmpty()) colors.success else colors.warning,
-                            )
-                            if (state.duplicateDates > 0) {
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Text(
-                                    text = "${state.duplicateDates} datas duplicadas; a última linha venceu.",
-                                    style = McTextStyles.caption,
-                                    color = colors.textSecondary,
-                                )
-                            }
-                        }
+                if (showFreshnessCallout) {
+                    item(key = "health-freshness") {
+                        HealthFreshnessCallout(
+                            syncing = healthState.isSyncing,
+                            onSync = onSync,
+                        )
                     }
-                }
-                item {
-                    McCard(variant = McCardVariant.INSET) {
+                } else if (showFreshnessCaption) {
+                    item(key = "health-freshness-caption") {
                         Text(
-                            text = "O que já está salvo",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = colors.textPrimary,
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = if (state.storedDays == 0) {
-                                "Nenhum dia ainda. Conecte o Health Connect ou importe um CSV."
-                            } else {
-                                "${state.storedDays} dias de sono e recuperação · última em " +
-                                    (state.latestMetricDate?.format(DATE_FORMAT) ?: "—")
-                            },
-                            style = McTextStyles.caption,
-                            color = colors.textSecondary,
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = "A confiança de cada métrica aparece na tela Hoje.",
+                            text = freshnessCaption,
                             style = McTextStyles.caption,
                             color = colors.textTertiary,
+                            modifier = Modifier.testTag("health-freshness-caption"),
                         )
                     }
                 }
-                if (state.errors.isNotEmpty()) {
-                    item {
-                        Text(
-                            text = "Linhas ignoradas",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = colors.warning,
-                        )
-                    }
-                    items(state.errors.take(10)) { error ->
+                if (sourcesFirst) {
+                    healthSourcesItems(
+                        state = state,
+                        healthState = healthState,
+                        callbacks = sourcesCallbacks,
+                    )
+                }
+                healthMetricsItems(
+                    trends = state.trends,
+                    windowDays = state.windowDays,
+                    onWindowSelected = onWindowSelected,
+                    isLoaded = state.isLoaded,
+                )
+                if (!sourcesFirst) {
+                    healthSourcesItems(
+                        state = state,
+                        healthState = healthState,
+                        callbacks = sourcesCallbacks,
+                    )
+                }
+                item(key = "health-saved") {
+                    Text(
+                        text = if (state.storedDays == 0) {
+                            "Nenhum dia salvo ainda."
+                        } else {
+                            "${state.storedDays} dias de sono e recuperação · última em " +
+                                (state.latestMetricDate?.format(DATE_FORMAT) ?: "—")
+                        },
+                        style = McTextStyles.caption,
+                        color = colors.textSecondary,
+                        modifier = Modifier.testTag("health-saved-line"),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * The single feedback slot below the header. Priority: the Health Connect
+ * load/sync error (retry re-authorizes when a permission is missing, syncs
+ * otherwise), the manual sync message, the last background error, the
+ * exercise sync message and finally the CSV import message. Inline copies
+ * inside the source cards were removed so each message shows exactly once.
+ */
+@Composable
+private fun HealthFeedbackSlot(
+    state: MetricsImportUiState,
+    healthState: HealthConnectUiState,
+    onSync: () -> Unit,
+    onAuthorize: () -> Unit,
+    onSyncExercises: () -> Unit,
+) {
+    val hcError = healthState.loadError
+    val hcMessage = healthState.message
+    val hcLastError = healthState.lastError
+    val exerciseMessage = healthState.exerciseMessage
+    val importMessage = state.message
+    val missingPermission = !healthState.hasPermissions
+    when {
+        hcError != null -> McErrorState(
+            message = hcError,
+            modifier = Modifier.testTag("health-feedback"),
+            actionLabel = if (missingPermission) "Autorizar" else "Tentar de novo",
+            onAction = if (missingPermission) onAuthorize else onSync,
+            actionModifier = Modifier.testTag("health-feedback-retry"),
+        )
+
+        hcMessage != null -> McCallout(
+            title = hcMessage,
+            tone = McCalloutTone.INFO,
+            modifier = Modifier.testTag("health-feedback"),
+        )
+
+        hcLastError != null -> McErrorState(
+            message = hcLastError,
+            modifier = Modifier.testTag("health-feedback"),
+            actionLabel = if (missingPermission) "Autorizar" else "Tentar de novo",
+            onAction = if (missingPermission) onAuthorize else onSync,
+            actionModifier = Modifier.testTag("health-feedback-retry"),
+        )
+
+        exerciseMessage != null -> McCallout(
+            title = exerciseMessage,
+            tone = McCalloutTone.INFO,
+            modifier = Modifier.testTag("health-feedback"),
+            action = {
+                McSecondaryButton(
+                    text = "Sincronizar corridas",
+                    onClick = onSyncExercises,
+                    modifier = Modifier.testTag("health-feedback-sync-exercises"),
+                )
+            },
+        )
+
+        importMessage != null -> McCallout(
+            title = importMessage,
+            body = if (state.duplicateDates > 0) {
+                "${state.duplicateDates} datas duplicadas; a última linha venceu."
+            } else {
+                null
+            },
+            tone = if (state.errors.isEmpty()) McCalloutTone.SUCCESS else McCalloutTone.WARNING,
+            modifier = Modifier.testTag("health-feedback"),
+        )
+    }
+}
+
+@Composable
+private fun HealthFreshnessCallout(syncing: Boolean, onSync: () -> Unit) {
+    McCallout(
+        title = if (syncing) "Sincronizando..." else "Os dados de hoje ainda não chegaram",
+        body = if (syncing) {
+            "Buscando os dados mais recentes no Health Connect."
+        } else {
+            "O app já atualiza sozinho ao abrir. Se o relógio ainda não sincronizou com o " +
+                "Health Connect, os dados aparecem na próxima atualização."
+        },
+        tone = if (syncing) McCalloutTone.INFO else McCalloutTone.WARNING,
+        modifier = Modifier.testTag("health-freshness"),
+        action = {
+            McSecondaryButton(
+                text = "Atualizar agora",
+                onClick = onSync,
+                enabled = !syncing,
+                loading = syncing,
+                modifier = Modifier.testTag("health-freshness-sync"),
+            )
+        },
+    )
+}
+
+private data class HealthSourcesCallbacks(
+    val onPick: () -> Unit,
+    val onAuthorize: () -> Unit,
+    val onAuthorizeExercises: () -> Unit,
+    val onAuthorizeHistory: () -> Unit,
+    val onSyncExercises: () -> Unit,
+    val onExerciseEnabledChange: (Boolean) -> Unit,
+    val onSync: () -> Unit,
+    val onInstall: () -> Unit,
+    val onOpenHealthConnect: () -> Unit,
+)
+
+private fun LazyListScope.healthSourcesItems(
+    state: MetricsImportUiState,
+    healthState: HealthConnectUiState,
+    callbacks: HealthSourcesCallbacks,
+) {
+    item(key = "health-sources-header") {
+        McSectionHeader(title = "Fontes de dados")
+    }
+    item(key = "health-connect") {
+        HealthConnectContent(
+            state = healthState,
+            storedDays = state.storedDays,
+            onAuthorize = callbacks.onAuthorize,
+            onSync = callbacks.onSync,
+            onInstall = callbacks.onInstall,
+            onOpenHealthConnect = callbacks.onOpenHealthConnect,
+        )
+    }
+    item(key = "health-exercises") {
+        ExerciseImportCard(
+            state = healthState,
+            onEnabledChange = callbacks.onExerciseEnabledChange,
+            onAuthorizeExercises = callbacks.onAuthorizeExercises,
+            onAuthorizeHistory = callbacks.onAuthorizeHistory,
+            onSyncExercises = callbacks.onSyncExercises,
+        )
+    }
+    item(key = "health-csv") {
+        CsvImportCard(state = state, onPick = callbacks.onPick)
+    }
+}
+
+@Composable
+private fun CsvImportCard(state: MetricsImportUiState, onPick: () -> Unit) {
+    val colors = McTheme.colors
+    var showCsvFormat by remember { mutableStateOf(false) }
+    var showCsvErrors by remember { mutableStateOf(false) }
+    McCard(variant = McCardVariant.INSET, modifier = Modifier.testTag("health-csv-card")) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = "Sem Health Connect? Use um CSV",
+                style = MaterialTheme.typography.titleMedium,
+                color = colors.textPrimary,
+            )
+            Text(
+                text = "Uma planilha com data, sono, FC de repouso, variabilidade " +
+                    "cardíaca e oxigenação. Só a data é obrigatória.",
+                style = McTextStyles.caption,
+                color = colors.textSecondary,
+            )
+            McTextButton(
+                text = if (showCsvFormat) "Ocultar formato" else "Ver formato do CSV",
+                onClick = { showCsvFormat = !showCsvFormat },
+                trailingArrow = false,
+                modifier = Modifier.testTag("csv-format-toggle"),
+            )
+            if (showCsvFormat) {
+                Text(
+                    text = "date,sleep_minutes,resting_heart_rate,hrv_rmssd,spo2\n" +
+                        "2026-10-30,450,58,60,97",
+                    style = McTextStyles.caption,
+                    color = colors.textSecondary,
+                )
+                Text(
+                    text = "Datas ISO ou dd/mm/aaaa. Campos vazios continuam ausentes.",
+                    style = McTextStyles.caption,
+                    color = colors.textTertiary,
+                )
+            }
+            McSecondaryButton(
+                text = "Escolher CSV",
+                onClick = onPick,
+                enabled = !state.isImporting,
+                loading = state.isImporting,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            if (state.errors.isNotEmpty()) {
+                McTextButton(
+                    text = if (showCsvErrors) {
+                        "Ocultar linhas ignoradas"
+                    } else {
+                        "Linhas ignoradas (${state.errors.size})"
+                    },
+                    onClick = { showCsvErrors = !showCsvErrors },
+                    trailingArrow = false,
+                    contentColor = colors.warning,
+                    modifier = Modifier.testTag("csv-errors-toggle"),
+                )
+                if (showCsvErrors) {
+                    state.errors.take(10).forEach { error ->
                         Text(
                             text = "Linha ${error.line}: ${error.message}",
                             style = McTextStyles.caption,
@@ -344,7 +508,8 @@ internal fun HealthContent(
  * Health Connect (Zepp, Samsung Health…). Separate permission set and toggle
  * from the daily sleep/vitals connection above: granting exercise never
  * changes the daily flow, and the >30-day history permission is its own
- * explicit step.
+ * explicit step. Rendered as numbered steps (toggle, authorize, optional
+ * history, sync), mirroring the step-badge idiom of the workout cards.
  */
 @Composable
 private fun ExerciseImportCard(
@@ -356,7 +521,7 @@ private fun ExerciseImportCard(
 ) {
     val colors = McTheme.colors
     McCard(variant = McCardVariant.INSET, modifier = Modifier.testTag("exercise-import-card")) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(
                 text = "Corridas do Health Connect",
                 style = MaterialTheme.typography.titleMedium,
@@ -376,70 +541,98 @@ private fun ExerciseImportCard(
                     color = colors.textSecondary,
                 )
             } else {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = "Importar corridas do Health Connect",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = colors.textPrimary,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Switch(
-                        checked = state.exerciseImportEnabled,
-                        onCheckedChange = onEnabledChange,
-                        colors = SwitchDefaults.colors(checkedTrackColor = colors.accent),
-                        modifier = Modifier
-                            .testTag("exercise-import-toggle")
-                            .semantics { contentDescription = "Importar corridas do Health Connect" },
-                    )
+                ExerciseStep(number = 1, title = "Importar corridas do Health Connect") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "Ler as corridas gravadas por outros apps.",
+                            style = McTextStyles.caption,
+                            color = colors.textSecondary,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Switch(
+                            checked = state.exerciseImportEnabled,
+                            onCheckedChange = onEnabledChange,
+                            colors = SwitchDefaults.colors(checkedTrackColor = colors.accent),
+                            modifier = Modifier
+                                .testTag("exercise-import-toggle")
+                                .semantics { contentDescription = "Importar corridas do Health Connect" },
+                        )
+                    }
                 }
-                if (state.exerciseImportEnabled) {
-                    when {
-                        !state.exercisePermissionsGranted -> McPrimaryButton(
+                ExerciseStep(number = 2, title = "Autorizar leitura de corridas") {
+                    if (state.exercisePermissionsGranted) {
+                        Text(
+                            text = "Leitura de corridas autorizada.",
+                            style = McTextStyles.caption,
+                            color = colors.textSecondary,
+                        )
+                    } else {
+                        McSecondaryButton(
                             text = "Permitir leitura de corridas",
                             onClick = onAuthorizeExercises,
+                            enabled = state.exerciseImportEnabled,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("exercise-authorize"),
                         )
-
-                        else -> {
-                            if (!state.historyGranted) {
-                                Text(
-                                    text = "Sem o histórico completo, a leitura alcança só os últimos 30 dias.",
-                                    style = McTextStyles.caption,
-                                    color = colors.textSecondary,
-                                )
-                                McSecondaryButton(
-                                    text = "Importar histórico completo",
-                                    onClick = onAuthorizeHistory,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("exercise-history-authorize"),
-                                )
-                            }
-                            McPrimaryButton(
-                                text = if (state.isSyncingExercises) {
-                                    "Sincronizando..."
-                                } else {
-                                    "Sincronizar corridas agora"
-                                },
-                                onClick = onSyncExercises,
-                                enabled = !state.isSyncingExercises,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("exercise-sync"),
-                            )
-                        }
                     }
-                    state.exerciseMessage?.let { message ->
+                }
+                ExerciseStep(number = 3, title = "Histórico completo (opcional)") {
+                    if (state.historyGranted) {
                         Text(
-                            text = message,
+                            text = "Histórico completo autorizado.",
                             style = McTextStyles.caption,
                             color = colors.textSecondary,
+                        )
+                    } else {
+                        Text(
+                            text = "Sem o histórico completo, a leitura alcança só os últimos 30 dias.",
+                            style = McTextStyles.caption,
+                            color = colors.textSecondary,
+                        )
+                        McSecondaryButton(
+                            text = "Importar histórico completo",
+                            onClick = onAuthorizeHistory,
+                            enabled = state.exerciseImportEnabled,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("exercise-history-authorize"),
+                        )
+                    }
+                }
+                ExerciseStep(number = 4, title = "Sincronizar corridas") {
+                    if (state.exercisePermissionsGranted) {
+                        McSecondaryButton(
+                            text = "Sincronizar corridas agora",
+                            onClick = onSyncExercises,
+                            enabled = state.exerciseImportEnabled && !state.isSyncingExercises,
+                            loading = state.isSyncingExercises,
+                            loadingTag = "exercise-sync-loading",
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("exercise-sync"),
+                        )
+                    } else {
+                        Text(
+                            text = "Autorize a leitura no passo 2 para sincronizar.",
+                            style = McTextStyles.caption,
+                            color = colors.textSecondary,
+                        )
+                    }
+                }
+                val now = state.now
+                if (now != null) {
+                    healthConnectLastSyncLabel(state.lastExerciseSyncedAt, now, state.zone)?.let { label ->
+                        Text(
+                            text = "Última sincronização: $label",
+                            style = McTextStyles.caption,
+                            color = colors.textTertiary,
+                            modifier = Modifier.testTag("exercise-last-sync"),
                         )
                     }
                 }
@@ -448,59 +641,36 @@ private fun ExerciseImportCard(
     }
 }
 
-/**
- * Explains the benefit before the mechanics. The example uses the same
- * guardrails the engine already applies, so the promise is auditable.
- */
 @Composable
-private fun WhyItMattersCard() {
+private fun ExerciseStep(number: Int, title: String, content: @Composable () -> Unit) {
     val colors = McTheme.colors
-    McCard {
-        Text(
-            text = "O que isso muda no treino",
-            style = MaterialTheme.typography.titleMedium,
-            color = colors.textPrimary,
-        )
-        Spacer(modifier = Modifier.height(12.dp))
-        BenefitRow(
-            title = "Prontidão mais precisa",
-            description = "Sono e FC de repouso mostram se o corpo está pronto para o treino de hoje.",
-        )
-        Spacer(modifier = Modifier.height(10.dp))
-        BenefitRow(
-            title = "Menos risco de exagerar",
-            description = "Variabilidade cardíaca e oxigenação ajudam a notar o cansaço antes da lesão.",
-        )
-        Spacer(modifier = Modifier.height(10.dp))
-        BenefitRow(
-            title = "Exemplo",
-            description = "Sono curto e FC de repouso acima da média? O treino forte de hoje vira leve.",
-        )
-    }
-}
-
-@Composable
-private fun BenefitRow(title: String, description: String) {
-    val colors = McTheme.colors
-    Row(verticalAlignment = Alignment.Top) {
+    Row(
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
         Box(
             modifier = Modifier
-                .padding(top = 6.dp)
-                .size(5.dp)
-                .background(colors.accent, CircleShape),
-        )
-        Spacer(modifier = Modifier.width(10.dp))
-        Column {
+                .size(28.dp)
+                .border(1.dp, colors.borderStrong, CircleShape)
+                .background(colors.surface, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = "$number",
+                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                color = colors.textPrimary,
+            )
+        }
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleSmall,
                 color = colors.textPrimary,
             )
-            Text(
-                text = description,
-                style = McTextStyles.caption,
-                color = colors.textSecondary,
-            )
+            content()
         }
     }
 }
@@ -531,7 +701,12 @@ internal fun HealthConnectContent(
             text = if (state.isLoading) {
                 "Verificando..."
             } else {
-                healthConnectStatusLabel(state.status, state.hasPermissions, storedDays)
+                healthConnectStatusLabel(
+                    status = state.status,
+                    hasPermissions = state.hasPermissions,
+                    storedDays = storedDays,
+                    compact = true,
+                )
             },
             containerColor = if (connected) colors.accentSoft else colors.surface,
             contentColor = if (connected) colors.accentText else colors.textSecondary,
@@ -544,26 +719,52 @@ internal fun HealthConnectContent(
             style = McTextStyles.caption,
             color = colors.textSecondary,
         )
-        Spacer(modifier = Modifier.height(10.dp))
-        Text(
-            text = "O APP LÊ",
-            style = McTextStyles.overline,
-            color = colors.textTertiary,
-        )
-        Spacer(modifier = Modifier.height(3.dp))
-        Text(
-            text = "Sono · FC de repouso · variabilidade cardíaca (HRV) · oxigenação (SpO₂).",
-            style = McTextStyles.caption,
-            color = colors.textSecondary,
-        )
-        Spacer(modifier = Modifier.height(6.dp))
-        Text(
-            text = "O MeuCoach só lê, nunca escreve. A primeira conexão traz 30 dias; depois, " +
-                "só o que ainda falta. Sincroniza sozinho ao abrir o app e uma vez por dia " +
-                "em segundo plano.",
-            style = McTextStyles.caption,
-            color = colors.textTertiary,
-        )
+        if (available) {
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(
+                text = "O MeuCoach só lê, nunca escreve.",
+                style = McTextStyles.caption,
+                color = colors.textSecondary,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                healthConnectPermissionRows(state.requiredPermissions, state.missingPermissions)
+                    .forEach { row ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("health-permission-${row.key}"),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .background(
+                                        color = if (row.granted) colors.accent else colors.surfaceInset,
+                                        shape = CircleShape,
+                                    )
+                                    .border(
+                                        width = 1.dp,
+                                        color = if (row.granted) colors.accent else colors.borderStrong,
+                                        shape = CircleShape,
+                                    ),
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = row.label,
+                                style = McTextStyles.caption,
+                                color = colors.textPrimary,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                text = if (row.granted) "Concedida" else "Pendente",
+                                style = McTextStyles.caption,
+                                color = if (row.granted) colors.textSecondary else colors.warning,
+                            )
+                        }
+                    }
+            }
+        }
         val now = state.now
         if (now != null) {
             healthConnectLastSyncLabel(state.lastSyncedAt, now, state.zone)?.let { label ->
@@ -571,23 +772,15 @@ internal fun HealthConnectContent(
                 Text(text = label, style = McTextStyles.caption, color = colors.textTertiary)
             }
         }
-        if (state.message == null) {
-            state.lastError?.let { error ->
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(text = error, style = McTextStyles.caption, color = colors.warning)
-            }
-        }
-        state.message?.let { message ->
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(text = message, style = McTextStyles.caption, color = colors.textSecondary)
-        }
         if (!state.isLoading) {
             Spacer(modifier = Modifier.height(12.dp))
             when {
                 available && state.hasPermissions -> McPrimaryButton(
-                    text = if (state.isSyncing) "Sincronizando..." else "Atualizar agora",
+                    text = "Atualizar agora",
                     onClick = onSync,
                     enabled = !state.isSyncing,
+                    loading = state.isSyncing,
+                    loadingTag = "health-connect-sync-loading",
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("health-connect-sync"),

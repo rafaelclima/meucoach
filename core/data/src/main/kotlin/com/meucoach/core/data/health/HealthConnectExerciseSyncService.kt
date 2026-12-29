@@ -106,6 +106,10 @@ class HealthConnectExerciseSyncService(
     }
 
     private suspend fun prepare(now: Instant): Prepared {
+        // Capture the epoch before the first suspension (profile/status/
+        // permissions below): a reset during any of them must invalidate
+        // every write and watermark this run may still attempt.
+        val epoch = epochStore?.current()
         val profile = profileRepository.getProfile()
         val zone = profile
             ?.let { runCatching { ZoneId.of(it.timezone) }.getOrNull() }
@@ -124,7 +128,10 @@ class HealthConnectExerciseSyncService(
                 ),
             )
         }
-        val granted = runCatching { source.grantedPermissions() }.getOrElse { emptySet() }
+        val granted = runCatching { source.grantedPermissions() }.getOrElse { error ->
+            if (error is CancellationException) throw error
+            emptySet()
+        }
         val missing = source.requiredPermissions - granted
         val historyGranted = source.historyPermission in granted
         if (missing.isNotEmpty()) {
@@ -138,14 +145,24 @@ class HealthConnectExerciseSyncService(
             )
         }
         val lastSynced = syncStore.lastExerciseSyncDate()
-        val windowDays = if (historyGranted) HISTORY_WINDOW_DAYS else INITIAL_WINDOW_DAYS
-        val from = lastSynced?.minusDays(1) ?: today.minusDays(windowDays - 1)
+        // Without the history permission Health Connect only serves ~30 days:
+        // clamp the incremental start to that window (7-day overlap for late
+        // records). With history, keep the full window.
+        val from = if (historyGranted) {
+            lastSynced?.minusDays(1) ?: today.minusDays(HISTORY_WINDOW_DAYS - 1)
+        } else {
+            val earliest = today.minusDays(INITIAL_WINDOW_DAYS - 1)
+            lastSynced
+                ?.minusDays(INCREMENTAL_OVERLAP_DAYS)
+                ?.let { overlap -> if (overlap.isBefore(earliest)) earliest else overlap }
+                ?: earliest
+        }
         return Prepared.Ready(
             zone = zone,
             today = today,
             from = if (from.isAfter(today)) today else from,
             historyGranted = historyGranted,
-            epoch = epochStore?.current(),
+            epoch = epoch,
         )
     }
 
@@ -175,8 +192,14 @@ class HealthConnectExerciseSyncService(
             is ChunkRun.Completed -> run.completedThrough
             is ChunkRun.Cancelled -> run.completedThrough
         }
-        completedThrough?.let { syncStore.markExerciseSynced(now, it) }
-        val epochChanged = epochStore != null && epochStore.current() != ready.epoch
+        // Mark only after rechecking the epoch, inside the write mutex, so a
+        // reset between the last chunk and this point cannot resurrect a
+        // watermark for chunks the reset just wiped. Graceful failures keep
+        // the chunks completed before the failing one (same epoch).
+        val markedCurrent = completedThrough?.let { through ->
+            markExerciseSyncedIfEpochCurrent(now, through, ready.epoch)
+        } ?: (epochStore == null || epochStore.current() == ready.epoch)
+        val epochChanged = !markedCurrent || (epochStore != null && epochStore.current() != ready.epoch)
         if (run is ChunkRun.Cancelled || epochChanged) {
             return HealthExerciseSyncResult(
                 from = ready.from,
@@ -201,6 +224,26 @@ class HealthConnectExerciseSyncService(
             to = ready.today,
             historyGranted = ready.historyGranted,
         )
+    }
+
+    /** False (and no mark) when a reset rotated the epoch before the watermark could be written. */
+    private suspend fun markExerciseSyncedIfEpochCurrent(now: Instant, through: LocalDate, epoch: String?): Boolean {
+        val guard = writeMutex
+        return if (guard != null) {
+            guard.mutex.withLock {
+                if (epochStore != null && epochStore.current() != epoch) {
+                    false
+                } else {
+                    syncStore.markExerciseSynced(now, through)
+                    true
+                }
+            }
+        } else if (epochStore != null && epochStore.current() != epoch) {
+            false
+        } else {
+            syncStore.markExerciseSynced(now, through)
+            true
+        }
     }
 
     private data class ChunkAdvance(val run: ChunkRun, val completedThrough: LocalDate?, val nextStart: LocalDate)
@@ -279,16 +322,22 @@ class HealthConnectExerciseSyncService(
         counters: Counters,
     ): ChunkOutcome {
         for (candidate in candidates.sortedBy { it.session.startTime }) {
-            if (counters.mapped >= MAX_SESSIONS_PER_SYNC) {
-                counters.capReached = true
-                break
-            }
-            counters.mapped++
             when (val mapping = HealthConnectExerciseMapper.map(candidate, now)) {
+                // Skipped and duplicate candidates never consume the cap: they
+                // write nothing new, so excluding them lets a sync walk past
+                // a long prefix of them instead of re-hitting the cap on the
+                // same prefix every retry and never reaching the new runs.
                 is HealthExerciseMapping.Skipped -> counters.skip(mapping.reason)
 
                 is HealthExerciseMapping.Mapped -> {
+                    if (counters.mapped >= MAX_SESSIONS_PER_SYNC) {
+                        counters.capReached = true
+                        break
+                    }
                     val outcome = saveMapped(mapping, epoch) ?: return ChunkOutcome.Cancelled
+                    if (outcome !is SaveActivityResult.Duplicate) {
+                        counters.mapped++
+                    }
                     counters.tally(outcome)
                 }
             }
@@ -317,6 +366,7 @@ class HealthConnectExerciseSyncService(
     private companion object {
         const val INITIAL_WINDOW_DAYS = 30L
         const val HISTORY_WINDOW_DAYS = 365L
+        const val INCREMENTAL_OVERLAP_DAYS = 7L
         const val CHUNK_DAYS = 30L
         const val MAX_SESSIONS_PER_SYNC = 1_000
         const val READ_ERROR_MESSAGE =

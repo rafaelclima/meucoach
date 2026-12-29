@@ -15,6 +15,7 @@ import com.meucoach.core.domain.health.HealthRawData
 import com.meucoach.core.domain.health.HealthSample
 import com.meucoach.core.domain.health.HealthSleepSession
 import com.meucoach.core.model.DailyMetrics
+import kotlinx.coroutines.CancellationException
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -75,7 +76,10 @@ class HealthConnectDailySource(context: Context) : HealthDailySource {
         if (status() != HealthConnectStatus.AVAILABLE) return emptySet()
         return runCatching {
             HealthConnectClient.getOrCreate(appContext).permissionController.getGrantedPermissions()
-        }.getOrElse { emptySet() }
+        }.getOrElse { error ->
+            if (error is CancellationException) throw error
+            emptySet()
+        }
     }
 
     override suspend fun read(from: LocalDate, to: LocalDate, zoneId: ZoneId): HealthConnectReadResult {
@@ -86,11 +90,15 @@ class HealthConnectDailySource(context: Context) : HealthDailySource {
                 error = "Health Connect indisponível neste aparelho.",
             )
         }
-        val client = runCatching { HealthConnectClient.getOrCreate(appContext) }.getOrElse {
+        val client = runCatching { HealthConnectClient.getOrCreate(appContext) }.getOrElse { error ->
+            if (error is CancellationException) throw error
             return HealthConnectReadResult(emptyList(), requiredPermissions, "Health Connect indisponível.")
         }
         val granted = runCatching { client.permissionController.getGrantedPermissions() }
-            .getOrElse { emptySet() }
+            .getOrElse { error ->
+                if (error is CancellationException) throw error
+                emptySet()
+            }
         val missing = requiredPermissions - granted
         if (missing.isNotEmpty()) {
             return HealthConnectReadResult(emptyList(), missing)
@@ -98,7 +106,7 @@ class HealthConnectDailySource(context: Context) : HealthDailySource {
 
         val fromInstant = from.atStartOfDay(zoneId).toInstant()
         val toInstant = to.plusDays(1).atStartOfDay(zoneId).toInstant()
-        return runCatching {
+        return try {
             val raw = HealthRawData(
                 sleepSessions = client.readAll(
                     ReadRecordsRequest(
@@ -133,7 +141,9 @@ class HealthConnectDailySource(context: Context) : HealthDailySource {
                 fragmentedSleepNights = aggregation.fragmentedSleepNights,
                 suspectSleepDates = aggregation.suspectSleepDates,
             )
-        }.getOrElse { error ->
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (_: Exception) {
             HealthConnectReadResult(
                 days = emptyList(),
                 missingPermissions = emptySet(),
@@ -160,7 +170,12 @@ class HealthConnectDailySource(context: Context) : HealthDailySource {
             records += response.records
             token = response.pageToken
             pages++
-        } while (token != null && pages < MAX_PAGES)
+        } while (!token.isNullOrEmpty() && pages < MAX_PAGES)
+        if (!token.isNullOrEmpty()) {
+            // Never hand a truncated read back as complete: the caller must
+            // surface an error and retry instead of persisting partial days.
+            error("Leitura do Health Connect truncada pela paginação.")
+        }
         return records
     }
 

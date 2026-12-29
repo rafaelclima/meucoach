@@ -11,6 +11,7 @@ import androidx.health.connect.client.records.TotalCaloriesBurnedRecord
 import androidx.health.connect.client.request.AggregateRequest
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
+import kotlinx.coroutines.CancellationException
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.math.roundToInt
@@ -61,12 +62,21 @@ class HealthConnectExerciseSource(context: Context) : HealthExerciseSource {
         if (status() != HealthConnectStatus.AVAILABLE) return emptySet()
         return runCatching {
             HealthConnectClient.getOrCreate(appContext).permissionController.getGrantedPermissions()
-        }.getOrElse { emptySet() }
+        }.getOrElse { error ->
+            if (error is CancellationException) throw error
+            emptySet()
+        }
     }
 
     override suspend fun read(from: LocalDate, to: LocalDate, zoneId: ZoneId): List<HealthExerciseCandidate> {
-        if (status() != HealthConnectStatus.AVAILABLE) return emptyList()
-        val client = runCatching { HealthConnectClient.getOrCreate(appContext) }.getOrNull() ?: return emptyList()
+        // A failed status/client must surface as an exception, never as an
+        // empty success: the sync service treats a chunk failure by keeping
+        // the previous watermark, while an empty list would advance past
+        // sessions that were never read.
+        check(status() == HealthConnectStatus.AVAILABLE) {
+            "Health Connect indisponível neste aparelho."
+        }
+        val client = HealthConnectClient.getOrCreate(appContext)
         val fromInstant = from.atStartOfDay(zoneId).toInstant()
         val toInstant = to.plusDays(1).atStartOfDay(zoneId).toInstant()
         val sessions = client.readAll(
@@ -83,29 +93,47 @@ class HealthConnectExerciseSource(context: Context) : HealthExerciseSource {
     private suspend fun ExerciseSessionRecord.toCandidate(client: HealthConnectClient): HealthExerciseCandidate {
         val range = TimeRangeFilter.between(startTime, endTime)
         val origin = setOf(metadata.dataOrigin)
-        val aggregate = runCatching {
+        val aggregate = tolerantRead {
             client.aggregate(
                 AggregateRequest(
                     metrics = setOf(
                         DistanceRecord.DISTANCE_TOTAL,
                         HeartRateRecord.BPM_AVG,
                         HeartRateRecord.BPM_MAX,
-                        TotalCaloriesBurnedRecord.ENERGY_TOTAL,
                     ),
                     timeRangeFilter = range,
                     dataOriginFilter = origin,
                 ),
             )
-        }.getOrNull()
-        val samples = runCatching {
-            client.readAll(
-                ReadRecordsRequest(
-                    recordType = HeartRateRecord::class,
+        }
+        // Calories feed the canonical activity (mapper), but they are
+        // isolated in their own tolerant aggregate: a calories failure must
+        // not take down distance/heart rate from the main aggregate.
+        val calories = tolerantRead {
+            client.aggregate(
+                AggregateRequest(
+                    metrics = setOf(TotalCaloriesBurnedRecord.ENERGY_TOTAL),
                     timeRangeFilter = range,
                     dataOriginFilter = origin,
                 ),
             )
-        }.getOrDefault(emptyList())
+        }?.get(TotalCaloriesBurnedRecord.ENERGY_TOTAL)?.inKilocalories?.roundToInt()
+        // Only sessions with at least one usable lap justify the extra paged
+        // HeartRate read; without laps the sample list stays empty (no IPC).
+        val heartRateRecords = if (laps.isNotEmpty()) {
+            tolerantRead {
+                client.readAll(
+                    ReadRecordsRequest(
+                        recordType = HeartRateRecord::class,
+                        timeRangeFilter = range,
+                        dataOriginFilter = origin,
+                    ),
+                )
+            } ?: emptyList()
+        } else {
+            emptyList()
+        }
+        val samples = heartRateRecords
             .flatMap { record -> record.samples }
             .filter { it.time >= startTime && it.time <= endTime }
             .map { HealthExerciseHrSample(it.time, it.beatsPerMinute.toInt()) }
@@ -114,10 +142,24 @@ class HealthConnectExerciseSource(context: Context) : HealthExerciseSource {
             distanceM = aggregate?.get(DistanceRecord.DISTANCE_TOTAL)?.inMeters,
             averageHeartRate = aggregate?.get(HeartRateRecord.BPM_AVG)?.toInt(),
             maxHeartRate = aggregate?.get(HeartRateRecord.BPM_MAX)?.toInt(),
-            calories = aggregate?.get(TotalCaloriesBurnedRecord.ENERGY_TOTAL)
-                ?.inKilocalories?.roundToInt(),
+            calories = calories,
             heartRateSamples = samples,
         )
+    }
+
+    /**
+     * Tolerant Health Connect read: generic failures degrade to null (the
+     * caller treats the metric as absent), but cancellation and pagination
+     * truncation always propagate — neither may pose as an empty success.
+     */
+    private suspend fun <T> tolerantRead(block: suspend () -> T): T? = try {
+        block()
+    } catch (cancellation: CancellationException) {
+        throw cancellation
+    } catch (truncated: ExercisePaginationTruncatedException) {
+        throw truncated
+    } catch (_: Exception) {
+        null
     }
 
     private suspend fun <T : Record> HealthConnectClient.readAll(request: ReadRecordsRequest<T>): List<T> {
@@ -139,6 +181,9 @@ class HealthConnectExerciseSource(context: Context) : HealthExerciseSource {
             token = response.pageToken
             pages++
         } while (!token.isNullOrEmpty() && pages < MAX_PAGES)
+        if (!token.isNullOrEmpty()) {
+            throw ExercisePaginationTruncatedException()
+        }
         return records
     }
 
@@ -146,3 +191,7 @@ class HealthConnectExerciseSource(context: Context) : HealthExerciseSource {
         const val MAX_PAGES = 100
     }
 }
+
+/** A page token was still pending at the page cap; the read is incomplete, not empty. */
+private class ExercisePaginationTruncatedException :
+    IllegalStateException("Leitura do Health Connect truncada pela paginação.")

@@ -565,20 +565,38 @@ Coach Livre.
 ```
 [ SAÚDE ]
 [ Seus dados de saúde ]
-[ Hero: "Como seu corpo chegou" · N dias com dados ]
-[ Sono | FC de repouso | HRV | SpO₂ · média de 7 dias ]
-[ "Os dados de hoje ainda não chegaram" · quando o dia atual falta ]
-[ Período 7 / 30 / 60 dias ]
-[ Gráficos por métrica: por dia + média móvel ]
-[ Fontes: Health Connect / CSV + última leitura ]
-[ "Abrir Health Connect" · diagnóstico ]
+[ feedback único · erro do HC / corridas / CSV, quando houver ]
+[ frescor: “Os dados de hoje ainda não chegaram” (WARNING, ação “Atualizar
+  agora”) / “Sincronizando...” (INFO) / só a caption de última leitura
+  quando o dado de hoje já chegou ]
+[ cabeçalho enxuto: “Como seu corpo chegou” · pill “N dias com dados” ]
+[ Período 7 / 30 / 60 dias ← McSegmentedControl, role RadioButton ]
+[ Sono ] [ FC de repouso ] [ HRV ] [ SpO₂ ] ← 4 cards sempre, nesta ordem;
+  sem pontos no período: cabeçalho + “Sem medição neste período” (sem
+  gráfico/tabela); delta zero vira caption “sem mudança”, senão pill
+  “vs. base ±x” quando houver baseline
+[ Fontes de dados: Health Connect (pill só “Conectado”/“Ainda não
+  conectado” + checklist Sono/FC de repouso/HRV/SpO₂ concedida-pendente) /
+  Corridas (passos ① ligar ② autorizar ③ histórico opcional ④ sincronizar,
+  rodapé de última sincronização) / CSV (erros como contagem expansível
+  dentro do card) ]
+[ linha única do que já está salvo ]
 ```
 
-A aba Saúde é destino principal, sem seta de voltar. O status do Health Connect
-e a última leitura ficam no card de fontes; o Perfil só tem um link compacto.
-A ausência de um dia continua sendo lacuna, nunca zero. O aviso de frescor é
-informativo e desaparece sozinho quando o dado do dia chega; “Abrir Health
-Connect” é secundário e não compete com “Atualizar agora”.
+Sem dados carregados o lugar dos gráficos é um `CircularProgressIndicator`
+de 24 dp em accent, centrado (não há `McSkeleton`); carregado e vazio, um
+`McCallout` INFO sem ação — nunca ação primária lima concorrendo com a
+seção. Quando desconectado ou sem dados, Fontes sobe antes dos gráficos.
+Uma primária por seção: só o card do Health Connect tem `McPrimaryButton`
+(“Atualizar agora”/“Conectar”, com `loading=` ao sincronizar); corridas e
+CSV usam `McSecondaryButton`. Mapa de cores por métrica, série e
+referência: Sono `lavender`, FC de repouso `coral`, HRV `cyan`, SpO₂
+`blue` (as referências de sono ficam em `success`). A aba Saúde continua
+destino principal, sem seta de voltar aqui; o status resumido e a última
+leitura no Perfil não mudam. A ausência de um dia continua sendo lacuna,
+nunca zero. O aviso de frescor é informativo e desaparece sozinho quando
+o dado do dia chega; “Abrir Health Connect” é secundário e não compete
+com “Atualizar agora”.
 
 ### Coach — Coach Livre chat-first (atrás de `COACH_LOCAL_ROUTING`)
 

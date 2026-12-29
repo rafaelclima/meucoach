@@ -81,6 +81,58 @@ class DailyMetricsRepositoryTest {
     }
 
     @Test
+    fun `summary counts only rows with a metric on or before today`(): Unit = runBlocking {
+        repository.saveAll(
+            listOf(
+                metrics(date = LocalDate.of(2026, 10, 28)),
+                metrics(date = LocalDate.of(2026, 10, 29), sleep = 500),
+                // Date-only row (possible from CSV): must not count nor move latest.
+                metrics(
+                    date = LocalDate.of(2026, 10, 30),
+                    sleep = null,
+                    restingHeartRate = null,
+                    hrv = null,
+                    spo2 = null,
+                ),
+                // Future row with metrics: excluded by the ≤ today bound.
+                metrics(date = LocalDate.of(2026, 10, 31)),
+            ),
+        )
+
+        val summary = repository.observeSummary(date).first()
+
+        assertThat(summary.storedDays).isEqualTo(2)
+        assertThat(summary.latestDate).isEqualTo(LocalDate.of(2026, 10, 29))
+    }
+
+    @Test
+    fun `summary latest date falls back past a newer date-only row`(): Unit = runBlocking {
+        repository.saveAll(
+            listOf(
+                metrics(date = LocalDate.of(2026, 10, 28)),
+                metrics(
+                    date = LocalDate.of(2026, 10, 30),
+                    sleep = null,
+                    restingHeartRate = null,
+                    hrv = null,
+                    spo2 = null,
+                ),
+            ),
+        )
+
+        val summary = repository.observeSummary(date).first()
+
+        assertThat(summary.storedDays).isEqualTo(1)
+        assertThat(summary.latestDate).isEqualTo(LocalDate.of(2026, 10, 28))
+    }
+
+    @Test
+    fun `summary of an empty table is zero and null`(): Unit = runBlocking {
+        assertThat(repository.observeSummary(date).first())
+            .isEqualTo(DailyMetricsSummary(storedDays = 0, latestDate = null))
+    }
+
+    @Test
     fun `updates a date and preserves createdAt`(): Unit = runBlocking {
         repository.saveAll(listOf(metrics(date = date)))
         clock.instant = Instant.parse("2026-10-31T12:00:00Z")

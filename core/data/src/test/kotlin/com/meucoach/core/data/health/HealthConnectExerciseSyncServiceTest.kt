@@ -12,6 +12,7 @@ import com.meucoach.core.data.repository.ActivityRepository
 import com.meucoach.core.data.repository.ProfileRepository
 import com.meucoach.core.model.AthleteProfile
 import com.meucoach.core.model.Sex
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.After
@@ -148,6 +149,114 @@ class HealthConnectExerciseSyncServiceTest {
         assertThat(store.lastExerciseSyncDate()).isNull()
     }
 
+    @Test
+    fun `incremental sync ninety days out without history is clamped to thirty days`(): Unit = runBlocking {
+        profiles.saveProfile(profile())
+        store.markExerciseSynced(clock.instant(), today.minusDays(90))
+        val source = FakeExerciseSource(candidates = listOf(candidate()))
+
+        val result = service(source).sync()
+
+        assertThat(result.historyGranted).isFalse()
+        assertThat(result.from).isEqualTo(today.minusDays(29))
+        assertThat(source.windows.first().first).isEqualTo(today.minusDays(29))
+        assertThat(result.imported).isEqualTo(1)
+        assertThat(store.lastExerciseSyncDate()).isEqualTo(today)
+    }
+
+    @Test
+    fun `a session arriving three days late falls inside the overlap window`(): Unit = runBlocking {
+        profiles.saveProfile(profile())
+        store.markExerciseSynced(clock.instant(), today.minusDays(1))
+        val late = candidate(start = today.minusDays(3).atTime(10, 0).toInstant(ZoneOffset.UTC))
+        val source = FakeExerciseSource(candidates = listOf(late))
+
+        val result = service(source).sync()
+
+        assertThat(result.from).isEqualTo(today.minusDays(8))
+        assertThat(result.imported).isEqualTo(1)
+    }
+
+    @Test
+    fun `epoch rotation after the first chunk does not rewrite the watermark`(): Unit = runBlocking {
+        profiles.saveProfile(profile())
+        var sourceRef: FakeExerciseSource? = null
+        val source = FakeExerciseSource(
+            candidates = listOf(
+                candidate(start = today.minusDays(350).atTime(10, 0).toInstant(ZoneOffset.UTC)),
+            ),
+            granted = FakeExerciseSource.DEFAULT_GRANTED + "history",
+            onRead = { if (sourceRef?.reads == 2) epochStore.rotate() },
+        )
+        sourceRef = source
+
+        val result = service(source, epochStore = epochStore).sync()
+
+        assertThat(result.cancelledByReset).isTrue()
+        assertThat(store.lastExerciseSyncDate()).isNull()
+    }
+
+    @Test
+    fun `cancellation during a chunk read propagates instead of completing the chunk`(): Unit = runBlocking {
+        profiles.saveProfile(profile())
+        val source = FakeExerciseSource(candidates = listOf(candidate())).apply {
+            failOnReadCall = 1
+            readFailure = CancellationException("cancelled")
+        }
+
+        var caught: CancellationException? = null
+        try {
+            service(source).sync()
+        } catch (cancellation: CancellationException) {
+            caught = cancellation
+        }
+
+        assertThat(caught?.message).isEqualTo("cancelled")
+        assertThat(store.lastExerciseSyncDate()).isNull()
+        assertThat(activities.listActivitySummaries()).isEmpty()
+    }
+
+    @Test
+    fun `a failed chunk keeps the watermark of the chunks completed before it`(): Unit = runBlocking {
+        profiles.saveProfile(profile())
+        val firstChunkRun = candidate(start = today.minusDays(350).atTime(10, 0).toInstant(ZoneOffset.UTC))
+        val source = FakeExerciseSource(
+            candidates = listOf(firstChunkRun),
+            granted = FakeExerciseSource.DEFAULT_GRANTED + "history",
+        ).apply {
+            failOnReadCall = 2
+            readFailure = IllegalStateException("boom")
+        }
+
+        val result = service(source).sync()
+
+        assertThat(result.error).contains("Não foi possível ler as corridas")
+        assertThat(result.imported).isEqualTo(1)
+        assertThat(activities.listActivitySummaries()).hasSize(1)
+        assertThat(store.lastExerciseSyncDate()).isEqualTo(today.minusDays(335))
+    }
+
+    @Test
+    fun `non-running sessions do not consume the per-sync cap`(): Unit = runBlocking {
+        profiles.saveProfile(profile())
+        val walkingStart = Instant.parse("2026-10-29T06:00:00Z")
+        val walkers = List(1_001) { index ->
+            candidate(
+                start = walkingStart.plusSeconds(index.toLong()),
+                type = ExerciseSessionRecord.EXERCISE_TYPE_WALKING,
+            )
+        }
+        val source = FakeExerciseSource(candidates = walkers + candidate())
+
+        val result = service(source).sync()
+
+        assertThat(result.skippedNonRunning).isEqualTo(1_001)
+        assertThat(result.imported).isEqualTo(1)
+        assertThat(result.error).isNull()
+        assertThat(activities.listActivitySummaries()).hasSize(1)
+        assertThat(store.lastExerciseSyncDate()).isEqualTo(today)
+    }
+
     private fun service(source: HealthExerciseSource, epochStore: DataEpochStore? = null) =
         HealthConnectExerciseSyncService(
             source = source,
@@ -166,14 +275,17 @@ class HealthConnectExerciseSyncServiceTest {
         timezone = "UTC",
     )
 
-    private fun candidate(start: Instant = Instant.parse("2026-10-29T10:00:00Z")) = HealthExerciseCandidate(
+    private fun candidate(
+        start: Instant = Instant.parse("2026-10-29T10:00:00Z"),
+        type: Int = ExerciseSessionRecord.EXERCISE_TYPE_RUNNING,
+    ) = HealthExerciseCandidate(
         session = ExerciseSessionRecord(
             startTime = start,
             startZoneOffset = ZoneOffset.UTC,
             endTime = start.plusSeconds(1_800),
             endZoneOffset = ZoneOffset.UTC,
             metadata = Metadata.manualEntryWithId("session-1"),
-            exerciseType = ExerciseSessionRecord.EXERCISE_TYPE_RUNNING,
+            exerciseType = type,
         ),
         distanceM = 5_000.0,
         averageHeartRate = 150,
@@ -188,6 +300,8 @@ class HealthConnectExerciseSyncServiceTest {
     ) : HealthExerciseSource {
         var reads: Int = 0
         var windows: MutableList<Pair<LocalDate, LocalDate>> = mutableListOf()
+        var failOnReadCall: Int = -1
+        var readFailure: Throwable = IllegalStateException("read failed")
 
         override val requiredPermissions: Set<String> = setOf("exercise", "distance", "heart-rate")
         override val historyPermission: String = "history"
@@ -199,6 +313,7 @@ class HealthConnectExerciseSyncServiceTest {
         override suspend fun read(from: LocalDate, to: LocalDate, zoneId: ZoneId): List<HealthExerciseCandidate> {
             reads++
             windows += from to to
+            if (reads == failOnReadCall) throw readFailure
             onRead()
             return candidates.filter { candidate ->
                 val day = candidate.session.startTime.atZone(zoneId).toLocalDate()

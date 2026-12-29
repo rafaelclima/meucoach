@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.meucoach.core.data.db.MeuCoachDatabase
+import com.meucoach.core.data.epoch.DataEpochStore
+import com.meucoach.core.data.epoch.DataWriteMutex
 import com.meucoach.core.data.health.HealthConnectReadResult
 import com.meucoach.core.data.health.HealthConnectStatus
 import com.meucoach.core.data.health.HealthDailySource
@@ -15,6 +17,7 @@ import com.meucoach.core.model.AthleteProfile
 import com.meucoach.core.model.DailyMetrics
 import com.meucoach.core.model.DailyMetricsSource
 import com.meucoach.core.model.Sex
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -52,6 +55,7 @@ class HealthSyncCoordinatorTest {
     private lateinit var metrics: DailyMetricsRepository
     private lateinit var profiles: ProfileRepository
     private lateinit var store: HealthSyncStore
+    private lateinit var epochStore: DataEpochStore
     private lateinit var scope: CoroutineScope
 
     @Before
@@ -66,6 +70,7 @@ class HealthSyncCoordinatorTest {
         metrics = DailyMetricsRepository(database)
         profiles = ProfileRepository(database)
         store = HealthSyncStore(context, prefsName = "health-coordinator-${System.nanoTime()}")
+        epochStore = DataEpochStore(context, prefsName = "health-coordinator-epoch-${System.nanoTime()}")
         scope = CoroutineScope(SupervisorJob() + dispatcher)
     }
 
@@ -212,7 +217,90 @@ class HealthSyncCoordinatorTest {
         val coordinator = coordinator(FakeSource())
 
         coordinator.syncOnResume()
-        withTimeout(5_000) { coordinator.gate.first { it is HealthSyncGate.Ready } }
+        val ready = withTimeout(5_000) {
+            coordinator.gate.first { it is HealthSyncGate.Ready } as HealthSyncGate.Ready
+        }
+
+        // The real stored mark, never a fabricated Instant.now().
+        assertThat(ready.at).isEqualTo(now.minus(Duration.ofHours(1)))
+    }
+
+    @Test
+    fun `gate settles failed without a profile instead of fabricating ready`(): Unit = runBlocking {
+        // No profile saved: the service skips the sync (skipped=true).
+        val coordinator = coordinator(FakeSource())
+
+        coordinator.syncOnResume()
+        val failed = withTimeout(5_000) {
+            coordinator.gate.first { it is HealthSyncGate.Failed } as HealthSyncGate.Failed
+        }
+
+        assertThat(failed.message).contains("perfil")
+        assertThat(coordinator.state.value.isSyncing).isFalse()
+    }
+
+    @Test
+    fun `gate settles failed when a reset cancels the sync mid-read`(): Unit = runBlocking {
+        profiles.saveProfile(profile())
+        val source = FakeSource(
+            result = HealthConnectReadResult(
+                days = listOf(metrics(today)),
+                missingPermissions = emptySet(),
+            ),
+        )
+        source.onRead = { epochStore.rotate() }
+        val service = HealthSyncService(
+            source = source,
+            metricsRepository = metrics,
+            profileRepository = profiles,
+            syncStore = store,
+            clock = clock,
+            epochStore = epochStore,
+            writeMutex = DataWriteMutex(),
+        )
+        val coordinator = coordinator(source, service)
+
+        coordinator.syncOnResume()
+        val failed = withTimeout(5_000) {
+            coordinator.gate.first { it is HealthSyncGate.Failed } as HealthSyncGate.Failed
+        }
+
+        assertThat(failed.message).contains("redefinição")
+        assertThat(metrics.getAll()).isEmpty()
+    }
+
+    @Test
+    fun `gate settles failed in backoff without any success`(): Unit = runBlocking {
+        profiles.saveProfile(profile())
+        store.markAttempt(now.minus(Duration.ofMinutes(1)))
+        val source = FakeSource()
+        val coordinator = coordinator(source)
+
+        coordinator.syncOnResume()
+        withTimeout(5_000) { coordinator.gate.first { it is HealthSyncGate.Failed } }
+
+        // syncIfStale returned null for backoff, not freshness: never Ready.
+        assertThat(source.reads).isZero()
+        assertThat(store.lastSyncedAt()).isNull()
+    }
+
+    @Test
+    fun `cancellation during resume sync settles the gate instead of leaving it syncing`(): Unit = runBlocking {
+        profiles.saveProfile(profile())
+        val source = FakeSource()
+        source.awaitBeforeRead = CompletableDeferred()
+        val coordinator = coordinator(source)
+
+        coordinator.syncOnResume()
+        withTimeout(5_000) { coordinator.gate.first { it is HealthSyncGate.Syncing } }
+
+        scope.cancel()
+
+        val failed = withTimeout(5_000) {
+            coordinator.gate.first { it is HealthSyncGate.Failed } as HealthSyncGate.Failed
+        }
+        assertThat(failed.message).isEqualTo("A sincronização foi interrompida.")
+        assertThat(coordinator.state.value.isSyncing).isFalse()
     }
 
     @Test
@@ -268,16 +356,19 @@ class HealthSyncCoordinatorTest {
         assertThat(coordinator.gate.value).isInstanceOf(HealthSyncGate.Ready::class.java)
     }
 
-    private fun coordinator(source: HealthDailySource): HealthSyncCoordinator {
-        val service = HealthSyncService(
+    private fun coordinator(source: HealthDailySource): HealthSyncCoordinator = coordinator(
+        source,
+        HealthSyncService(
             source = source,
             metricsRepository = metrics,
             profileRepository = profiles,
             syncStore = store,
             clock = clock,
-        )
-        return HealthSyncCoordinator(source, service, store, scope)
-    }
+        ),
+    )
+
+    private fun coordinator(source: HealthDailySource, service: HealthSyncService): HealthSyncCoordinator =
+        HealthSyncCoordinator(source, service, store, scope)
 
     private fun profile() = AthleteProfile(
         id = "athlete-1",
@@ -304,6 +395,8 @@ class HealthSyncCoordinatorTest {
         ),
     ) : HealthDailySource {
         var reads: Int = 0
+        var onRead: (() -> Unit)? = null
+        var awaitBeforeRead: CompletableDeferred<Unit>? = null
 
         override val requiredPermissions: Set<String> = setOf("sleep", "hr")
 
@@ -312,6 +405,8 @@ class HealthSyncCoordinatorTest {
         override suspend fun grantedPermissions(): Set<String> = granted
 
         override suspend fun read(from: LocalDate, to: LocalDate, zoneId: ZoneId): HealthConnectReadResult {
+            awaitBeforeRead?.await()
+            onRead?.invoke()
             reads++
             return result
         }

@@ -1,9 +1,11 @@
 package com.meucoach.app.ui.metrics
 
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -21,6 +23,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.time.Instant
+import java.time.ZoneOffset
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -32,7 +36,7 @@ class HealthScreenTest {
     @Test
     fun `shows the template and opens the picker`() {
         var picked = false
-        setContent(MetricsImportUiState(), onPick = { picked = true })
+        setContent(MetricsImportUiState(isLoaded = true), onPick = { picked = true })
 
         compose.onNodeWithText("Seus dados de saúde").assertIsDisplayed()
         compose.onNodeWithTag("metrics-import-list")
@@ -55,7 +59,7 @@ class HealthScreenTest {
     fun `top-level health screen has no back arrow`() {
         compose.setContent {
             McTheme(darkTheme = true) {
-                HealthContent(state = MetricsImportUiState(), onPick = {})
+                HealthContent(state = MetricsImportUiState(isLoaded = true), onPick = {})
             }
         }
 
@@ -78,11 +82,148 @@ class HealthScreenTest {
             .performScrollToNode(hasText("2 dias importados."))
         compose.onNodeWithText("2 dias importados.").assertIsDisplayed()
         compose.onNodeWithTag("metrics-import-list")
-            .performScrollToNode(hasText("Linhas ignoradas"))
-        compose.onNodeWithText("Linhas ignoradas").assertIsDisplayed()
+            .performScrollToNode(hasTestTag("csv-errors-toggle"))
+        compose.onNodeWithText("Linhas ignoradas (1)").assertIsDisplayed()
+        compose.onNodeWithText("Linha 3: Data inválida.").assertDoesNotExist()
+        compose.onNodeWithTag("csv-errors-toggle").performClick()
         compose.onNodeWithTag("metrics-import-list")
             .performScrollToNode(hasText("Linha 3: Data inválida."))
         compose.onNodeWithText("Linha 3: Data inválida.").assertIsDisplayed()
+    }
+
+    @Test
+    fun `shows the health load error once in the feedback slot and retries sync`() {
+        var synced = false
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                HealthContent(
+                    state = MetricsImportUiState(isLoaded = true),
+                    onPick = {},
+                    healthState = HealthConnectUiState(
+                        isLoading = false,
+                        status = HealthConnectStatus.AVAILABLE,
+                        missingPermissions = emptySet(),
+                        loadError = "Não foi possível verificar o acesso ao Health Connect.",
+                        lastError = "Não foi possível verificar o acesso ao Health Connect.",
+                    ),
+                    onSync = { synced = true },
+                )
+            }
+        }
+
+        compose.onAllNodesWithText(
+            "Não foi possível verificar o acesso ao Health Connect.",
+        ).assertCountEquals(1)
+        compose.onNodeWithTag("health-feedback-retry").performClick()
+
+        assertThat(synced).isTrue()
+    }
+
+    @Test
+    fun `feedback retry authorizes when a permission is missing`() {
+        var authorized = false
+        var synced = false
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                HealthContent(
+                    state = MetricsImportUiState(isLoaded = true),
+                    onPick = {},
+                    healthState = HealthConnectUiState(
+                        isLoading = false,
+                        status = HealthConnectStatus.AVAILABLE,
+                        requiredPermissions = setOf("android.permission.health.READ_SLEEP"),
+                        missingPermissions = setOf("android.permission.health.READ_SLEEP"),
+                        loadError = "Não foi possível verificar o acesso ao Health Connect.",
+                    ),
+                    onAuthorize = { authorized = true },
+                    onSync = { synced = true },
+                )
+            }
+        }
+
+        compose.onAllNodesWithText(
+            "Não foi possível verificar o acesso ao Health Connect.",
+        ).assertCountEquals(1)
+        compose.onNodeWithTag("health-feedback-retry").performClick()
+
+        assertThat(authorized).isTrue()
+        assertThat(synced).isFalse()
+    }
+
+    @Test
+    fun `shows the exercise message in the feedback slot with a sync action`() {
+        var syncedExercises = false
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                HealthContent(
+                    state = MetricsImportUiState(isLoaded = true),
+                    onPick = {},
+                    healthState = HealthConnectUiState(
+                        isLoading = false,
+                        status = HealthConnectStatus.AVAILABLE,
+                        exerciseMessage = "3 corridas importadas do Health Connect.",
+                    ),
+                    onSyncExercises = { syncedExercises = true },
+                )
+            }
+        }
+
+        compose.onAllNodesWithText("3 corridas importadas do Health Connect.").assertCountEquals(1)
+        compose.onNodeWithTag("health-feedback-sync-exercises").performClick()
+
+        assertThat(syncedExercises).isTrue()
+    }
+
+    @Test
+    fun `shows the last exercise sync in the runs card footer`() {
+        val now = Instant.parse("2026-11-04T18:00:00Z")
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                HealthContent(
+                    state = MetricsImportUiState(isLoaded = true),
+                    onPick = {},
+                    healthState = HealthConnectUiState(
+                        isLoading = false,
+                        status = HealthConnectStatus.AVAILABLE,
+                        exerciseImportEnabled = true,
+                        exercisePermissionsGranted = true,
+                        historyGranted = true,
+                        lastExerciseSyncedAt = now.minusSeconds(2 * 60 * 60),
+                        now = now,
+                        zone = ZoneOffset.UTC,
+                    ),
+                )
+            }
+        }
+
+        compose.onNodeWithTag("metrics-import-list")
+            .performScrollToNode(hasTestTag("exercise-last-sync"))
+        compose.onNodeWithText("Última sincronização: Atualizado há 2 h").assertIsDisplayed()
+    }
+
+    @Test
+    fun `exercise syncing uses loading instead of a syncing label`() {
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                HealthContent(
+                    state = MetricsImportUiState(isLoaded = true),
+                    onPick = {},
+                    healthState = HealthConnectUiState(
+                        isLoading = false,
+                        status = HealthConnectStatus.AVAILABLE,
+                        exerciseImportEnabled = true,
+                        exercisePermissionsGranted = true,
+                        historyGranted = true,
+                        isSyncingExercises = true,
+                    ),
+                )
+            }
+        }
+
+        compose.onNodeWithTag("metrics-import-list")
+            .performScrollToNode(hasTestTag("exercise-sync-loading"))
+        compose.onNodeWithTag("exercise-sync-loading").assertIsDisplayed()
+        compose.onNodeWithText("Sincronizando...").assertDoesNotExist()
     }
 
     @Test
@@ -91,7 +232,7 @@ class HealthScreenTest {
         compose.setContent {
             McTheme(darkTheme = true) {
                 HealthContent(
-                    state = MetricsImportUiState(),
+                    state = MetricsImportUiState(isLoaded = true),
                     onPick = {},
                     onBack = {},
                     healthState = HealthConnectUiState(showConnectedTip = true),
@@ -113,7 +254,7 @@ class HealthScreenTest {
         compose.setContent {
             McTheme(darkTheme = true) {
                 HealthContent(
-                    state = MetricsImportUiState(),
+                    state = MetricsImportUiState(isLoaded = true),
                     onPick = {},
                     healthState = HealthConnectUiState(
                         isLoading = false,
@@ -138,7 +279,7 @@ class HealthScreenTest {
         compose.setContent {
             McTheme(darkTheme = true) {
                 HealthContent(
-                    state = MetricsImportUiState(),
+                    state = MetricsImportUiState(isLoaded = true),
                     onPick = {},
                     healthState = HealthConnectUiState(
                         isLoading = false,
@@ -163,7 +304,7 @@ class HealthScreenTest {
         compose.setContent {
             McTheme(darkTheme = true) {
                 HealthContent(
-                    state = MetricsImportUiState(),
+                    state = MetricsImportUiState(isLoaded = true),
                     onPick = {},
                     healthState = HealthConnectUiState(
                         isLoading = false,
@@ -189,7 +330,7 @@ class HealthScreenTest {
         compose.setContent {
             McTheme(darkTheme = true) {
                 HealthContent(
-                    state = MetricsImportUiState(),
+                    state = MetricsImportUiState(isLoaded = true),
                     onPick = {},
                     healthState = HealthConnectUiState(
                         isLoading = false,
@@ -211,7 +352,7 @@ class HealthScreenTest {
     private fun setContent(state: MetricsImportUiState, onPick: () -> Unit = {}) {
         compose.setContent {
             McTheme(darkTheme = true) {
-                HealthContent(state = state, onPick = onPick, onBack = {})
+                HealthContent(state = state.copy(isLoaded = true), onPick = onPick, onBack = {})
             }
         }
     }

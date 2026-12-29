@@ -81,7 +81,8 @@ class TodayViewModelTest {
 
     @Test
     fun `shows objective signals and raises confidence`() {
-        val metrics = (0..9).map { daysAgo ->
+        // 17 days: the HRV baseline now needs >=7 nights before the last week.
+        val metrics = (0..16).map { daysAgo ->
             DailyMetrics(
                 date = today.minusDays(daysAgo.toLong()),
                 sleepDurationMin = if (daysAgo == 0) 450 else null,
@@ -163,7 +164,8 @@ class TodayViewModelTest {
 
     @Test
     fun `builds a readiness explanation with drivers and evidence`() {
-        val metrics = (0..9).map { daysAgo ->
+        // 17 days: the HRV baseline now needs >=7 nights before the last week.
+        val metrics = (0..16).map { daysAgo ->
             DailyMetrics(
                 date = today.minusDays(daysAgo.toLong()),
                 sleepDurationMin = if (daysAgo == 0) 450 else null,
@@ -238,21 +240,23 @@ class TodayViewModelTest {
 
     @Test
     fun `resting heart rate two bpm below baseline is positive by component band`() {
-        // Today's value is the only 7-day sample (56) and one baseline day 29
-        // days ago is 60: average7d=56, baseline30d=58, delta=-2 -> score 70
-        // (GREEN). Before the domain bands, delta > -3 rendered NEUTRAL.
-        val metrics = listOf(
+        // New floors: >=3 days in the last week and >=3 in the prior baseline
+        // window ([today-37, today-7]). average7d=56 (3 days), baseline=58
+        // (3 prior days), delta=-2 -> score 70 (GREEN). Before the domain
+        // bands, delta > -3 rendered NEUTRAL.
+        val metrics = (0..2).map { daysAgo ->
             DailyMetrics(
-                date = today,
+                date = today.minusDays(daysAgo.toLong()),
                 restingHeartRate = 56.0,
                 source = DailyMetricsSource.CSV,
-            ),
+            )
+        } + (27..29).map { daysAgo ->
             DailyMetrics(
-                date = today.minusDays(29),
-                restingHeartRate = 60.0,
+                date = today.minusDays(daysAgo.toLong()),
+                restingHeartRate = 58.0,
                 source = DailyMetricsSource.CSV,
-            ),
-        )
+            )
+        }
 
         val state = todayState(checkIn = null, metrics = metrics, today = today)
         val signal = state.readiness.signals.first { it.label == "FC de repouso" }
@@ -264,20 +268,22 @@ class TodayViewModelTest {
 
     @Test
     fun `resting heart rate seven bpm above baseline stays warning by component band`() {
-        // Same two-sample fixture shifted up: average7d=65, baseline30d=58,
-        // delta=+7 -> score 0 (RED). The WARNING tone is kept, now via the band.
-        val metrics = listOf(
+        // Same shape shifted up: average7d=65 (3 days), prior baseline=58
+        // (3 days), delta=+7 -> score 0 (RED). The WARNING tone is kept,
+        // now via the band.
+        val metrics = (0..2).map { daysAgo ->
             DailyMetrics(
-                date = today,
+                date = today.minusDays(daysAgo.toLong()),
                 restingHeartRate = 65.0,
                 source = DailyMetricsSource.CSV,
-            ),
+            )
+        } + (27..29).map { daysAgo ->
             DailyMetrics(
-                date = today.minusDays(29),
-                restingHeartRate = 51.0,
+                date = today.minusDays(daysAgo.toLong()),
+                restingHeartRate = 58.0,
                 source = DailyMetricsSource.CSV,
-            ),
-        )
+            )
+        }
 
         val state = todayState(checkIn = null, metrics = metrics, today = today)
         val signal = state.readiness.signals.first { it.label == "FC de repouso" }

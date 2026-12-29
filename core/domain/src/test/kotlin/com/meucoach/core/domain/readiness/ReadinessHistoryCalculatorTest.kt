@@ -49,7 +49,10 @@ class ReadinessHistoryCalculatorTest {
 
     @Test
     fun `objective metrics raise confidence`() {
-        val metrics = (0..9).map { daysAgo ->
+        // Thirty days of history: by the replayed today the HRV/RHR baselines are
+        // built only from days before the evaluated week (seven prior HRV nights),
+        // so every objective component is present alongside sleep and check-in.
+        val metrics = (0..29).map { daysAgo ->
             DailyMetrics(
                 date = today.minusDays(daysAgo.toLong()),
                 sleepDurationMin = if (daysAgo == 0) 450 else null,
