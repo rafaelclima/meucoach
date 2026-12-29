@@ -39,7 +39,7 @@ internal data class DetailDerived(
     val hasHeartRateSamples: Boolean,
     val sessionLinkCandidate: SessionLinkPreview?,
     val nextPlanStep: NextPlanStep?,
-    /** Adherence grade (ADR 0110); null when absent, unavailable or failed — never blocks the detail. */
+    /** Adherence grade (ADR 0111); null when absent, unavailable or failed — never blocks the detail. */
     val workoutFeedback: WorkoutFeedback? = null,
 )
 
@@ -71,7 +71,7 @@ internal class ActivityDetailDeriver(
             val insights = activity?.let { stored ->
                 insightsCalculator.calculateForActivity(stored.imported)
             }.orEmpty()
-            // ADR 0110: the grade is derived in reading from the insights above;
+            // ADR 0111: the grade is derived in reading from the insights above;
             // any failure degrades to null and never takes the detail down.
             val workoutFeedback = if (activity != null && gradeWorkout != null) {
                 runCatching { gradeWorkout.forActivity(activity.id, insights) }.getOrNull()

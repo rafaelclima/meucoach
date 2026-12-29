@@ -153,10 +153,10 @@ class TodayViewModel @Inject constructor(
     )
     private val completionMessage = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
 
-    /** Today's adherence grade (ADR 0110), loaded in reading when the day is done. */
+    /** Today's adherence grade (ADR 0111), loaded in reading when the day is done. */
     private val todayGrade = kotlinx.coroutines.flow.MutableStateFlow<WorkoutFeedback?>(null)
 
-    /** One-shot celebration grade armed after a completion in this session (ADR 0110). */
+    /** One-shot celebration grade armed after a completion in this session (ADR 0111). */
     private val celebrationFeedback = kotlinx.coroutines.flow.MutableStateFlow<WorkoutFeedback?>(null)
 
     /** Typed `combine` tops out at five flows; the grade pair rides as one. */
@@ -495,7 +495,7 @@ class TodayViewModel @Inject constructor(
         )
 
     init {
-        // ADR 0110: load today's grade in reading alongside the done card.
+        // ADR 0111: load today's grade in reading alongside the done card.
         // Collecting the shared uiState (not the cold day pipeline) avoids
         // running the day transforms twice; the key dedupes reloads and a
         // failure simply leaves the done line absent.
@@ -652,7 +652,7 @@ class TodayViewModel @Inject constructor(
                 is CompleteSessionResult.Rejected -> result.message
             }
             // The completion is already persisted above; the celebration is a
-            // read-only follow-up and never blocks or reverts it (ADR 0110).
+            // read-only follow-up and never blocks or reverts it (ADR 0111).
             if (result is CompleteSessionResult.Completed) {
                 armCelebration(date)
             }

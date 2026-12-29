@@ -23,7 +23,7 @@ import com.meucoach.core.designsystem.component.McTextButton
 import com.meucoach.core.designsystem.theme.McTheme
 
 /**
- * One-shot celebration after a completion recorded from Hoje (ADR 0110): the
+ * One-shot celebration after a completion recorded from Hoje (ADR 0111): the
  * elevated adherence card with the animated stars, then navigation to the run
  * or a neutral close. Shown only from the completion result in
  * [TodayViewModel]; reopening the day never resurrects it.

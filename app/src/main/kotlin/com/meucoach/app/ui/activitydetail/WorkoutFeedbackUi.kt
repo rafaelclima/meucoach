@@ -11,7 +11,7 @@ import com.meucoach.core.domain.prescription.WorkoutType
 import com.meucoach.core.model.DataConfidence
 
 /**
- * Presentation copy of the adherence grade (ADR 0110). Pure formatting of the
+ * Presentation copy of the adherence grade (ADR 0111). Pure formatting of the
  * domain [WorkoutFeedback] over the existing planned × executed
  * [SessionComparison]: numbers only come from that comparison (through
  * [comparisonRows]), absence becomes a confidence caption, never a negative

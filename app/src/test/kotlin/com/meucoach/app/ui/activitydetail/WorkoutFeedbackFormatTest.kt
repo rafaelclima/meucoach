@@ -44,7 +44,7 @@ class WorkoutFeedbackFormatTest {
 
     @Test
     fun `good run above the heart-rate band keeps four stars and one attention point`() {
-        // QUALITY avoids the easy/long above-target ceiling (3 stars, ADR 0110 §2.3).
+        // QUALITY avoids the easy/long above-target ceiling (3 stars, ADR 0111 §2.3).
         val plan = easyPlan().copy(type = WorkoutType.QUALITY)
         val executed = executed(durationSec = 1_800, distanceM = 5_100.0, heartRate = 168, rpe = 4)
         val comparison = SessionComparisonCalculator.compare(plan, executed)

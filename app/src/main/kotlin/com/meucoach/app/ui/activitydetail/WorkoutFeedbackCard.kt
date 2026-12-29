@@ -45,7 +45,7 @@ import com.meucoach.core.domain.prescription.WorkoutType
 import com.meucoach.core.model.DataConfidence
 
 /**
- * Adherence card (ADR 0110): fixed overline, the stars always beside their
+ * Adherence card (ADR 0111): fixed overline, the stars always beside their
  * band label, at most three factual positives and one point of attention.
  * The whole card is a single merged TalkBack node; the confidence badge stays
  * visual only because the merged description already carries its label.

@@ -245,7 +245,7 @@ class ActivityDetailScreenshotTest {
         compose.onRoot().captureRoboImage("src/test/screenshots/workout-feedback-narrow-200-dark.png")
     }
 
-    /** Perfect easy grade over the linked-comparison fake plan (ADR 0110). */
+    /** Perfect easy grade over the linked-comparison fake plan (ADR 0111). */
     private fun perfectFeedback(): WorkoutFeedback {
         val plan = ActivityDetailTestData.linkedComparison().plan
         val executed = ExecutedWorkout(

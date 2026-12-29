@@ -246,7 +246,7 @@ internal class CoachActivityGatewayData(
     }
 
     /**
-     * Adherence grade of the day's plan (ADR 0110, `R-FEEDBACK-02`) from facts
+     * Adherence grade of the day's plan (ADR 0111, `R-FEEDBACK-02`) from facts
      * already read here: the summary loaded above, the insights of the
      * analysis above and the day's planned session/prescription/execution.
      * Plan precedence mirrors `GetSessionComparison`: a persisted daily

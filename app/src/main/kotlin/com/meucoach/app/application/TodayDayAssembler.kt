@@ -456,7 +456,7 @@ internal class TodayDayAssembler(
         val weekPrescriptions = effectivePlan
             ?.let { prescriptionRepository.getLatestForWeek(it.weekStart) }
             .orEmpty()
-        // ADR 0110: the whole week in one batch (forWeek never reads samples);
+        // ADR 0111: the whole week in one batch (forWeek never reads samples);
         // any failure degrades to an empty map and the plan renders chip-free.
         val weekGrades = effectivePlan?.weekStart?.let { weekStart ->
             gradeWorkout?.let { grader ->

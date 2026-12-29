@@ -28,7 +28,7 @@ import com.meucoach.core.designsystem.theme.McTheme
 private const val MILLIS_PER_STAR = 80
 
 /**
- * Read-only star row (ADR 0110): [rating] filled stars in `accentText`, the rest
+ * Read-only star row (ADR 0111): [rating] filled stars in `accentText`, the rest
  * as outlined stars in `textTertiary`. A null [rating] draws nothing at all.
  * Stars are decorative (no touch, no own semantics): callers own the merged
  * TalkBack node, optionally via [contentDescription]. With [animateFill] the

@@ -348,7 +348,7 @@ internal fun PlanWeekCard(
                         today,
                         eventDates,
                     )
-                    // ADR 0110 Fatia 4: chip micro só no dia DONE da semana
+                    // ADR 0111 Fatia 4: chip micro só no dia DONE da semana
                     // expandida e com estrelas; colapsado/pendente/pulado nunca.
                     val weekGradeStars = if (expanded && session.status == SessionStatus.DONE) {
                         weekGrades[session.date]?.stars?.value

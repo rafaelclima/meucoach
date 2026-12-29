@@ -1,4 +1,4 @@
-# ADR 0110 — Nota de aderência ao treino do dia em estrelas, derivada em leitura
+# ADR 0111 — Nota de aderência ao treino do dia em estrelas, derivada em leitura
 
 **Status:** Aceito em 28/12/2026 pelo usuário 0 (decisões da feature aprovadas pelo
 arquiteto-chefe) — Fatias 0–1: este ADR, `R-FEEDBACK-02` e o cálculo puro em

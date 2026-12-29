@@ -122,7 +122,7 @@ internal fun NextWorkoutCard(
     weatherForecast: TodayWeatherUi.Forecast? = null,
     onWeatherHourlyClick: () -> Unit = {},
     onCorrectNoPlanManual: (Int, Int) -> Unit = { _, _ -> },
-    /** Adherence grade of today's done session (ADR 0110); the done line shows only with stars. */
+    /** Adherence grade of today's done session (ADR 0111); the done line shows only with stars. */
     workoutFeedback: WorkoutFeedback? = null,
 ) {
     val colors = McTheme.colors
@@ -305,7 +305,7 @@ internal fun NextWorkoutCard(
                 color = colors.textPrimary,
                 modifier = Modifier.testTag("today-execution-summary"),
             )
-            // ADR 0110: one summary line with the day's adherence grade; absent
+            // ADR 0111: one summary line with the day's adherence grade; absent
             // or ungraded (no stars) the line simply does not appear.
             workoutFeedback?.stars?.let { starValue ->
                 val feedbackUi = workoutFeedbackUi(

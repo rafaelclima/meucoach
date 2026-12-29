@@ -143,7 +143,7 @@ data class TodayPlanSectionUi(
     val weekPrescriptions: Map<LocalDate, com.meucoach.core.domain.prescription.DailyPrescription> =
         emptyMap(),
     /**
-     * Adherence grades of the visible week (ADR 0110), loaded in reading in
+     * Adherence grades of the visible week (ADR 0111), loaded in reading in
      * one batch; empty when absent or on failure — the plan then shows no chip.
      */
     val weekGrades: Map<LocalDate, WorkoutFeedback> = emptyMap(),
@@ -215,13 +215,13 @@ data class TodayUiState(
      */
     val habitualTrainingTimeLabel: String? = null,
     /**
-     * Adherence grade of today's completed session (ADR 0110), loaded in
+     * Adherence grade of today's completed session (ADR 0111), loaded in
      * reading by the ViewModel; null until loaded, when absent or on failure.
      */
     val workoutFeedback: WorkoutFeedback? = null,
     /**
      * One-shot celebration grade armed right after a completion recorded in
-     * this session (ADR 0110); consumed by the sheet dismissal, never shown
+     * this session (ADR 0111); consumed by the sheet dismissal, never shown
      * again on reopen.
      */
     val workoutFeedbackCelebration: WorkoutFeedback? = null,

@@ -15,7 +15,7 @@ import com.meucoach.core.model.Pace
 import com.meucoach.core.model.SessionExecution
 import kotlin.math.roundToInt
 
-/** Adherence stars of one planned session (ADR 0110), never a performance judgement. */
+/** Adherence stars of one planned session (ADR 0111), never a performance judgement. */
 @JvmInline
 value class WorkoutStars(val value: Int) {
     init {
@@ -52,7 +52,7 @@ enum class NotGradedReason {
 
 /**
  * Structured motives behind a grade or its absence. The domain stays free of
- * pt-BR copy: the UI maps each motive to its wording (ADR 0110).
+ * pt-BR copy: the UI maps each motive to its wording (ADR 0111).
  */
 enum class WorkoutFeedbackReason {
     VOLUME_WITHIN_PLAN,
@@ -99,7 +99,7 @@ data class WorkoutDimensionScore(
 /**
  * What was actually executed, reduced to what the comparison and the grade
  * measure. Built from an imported activity or a session execution; the
- * [qualityKind] is not carried by `ComparisonPlan` (ADR 0110 §2.3), so callers
+ * [qualityKind] is not carried by `ComparisonPlan` (ADR 0111 §2.3), so callers
  * that know the planned session pass it explicitly.
  */
 data class ExecutedWorkout(
@@ -158,7 +158,7 @@ data class ExecutedWorkout(
 }
 
 /**
- * Adherence grade of one session (ADR 0110, `R-FEEDBACK-02`).
+ * Adherence grade of one session (ADR 0111, `R-FEEDBACK-02`).
  *
  * Exactly one of [stars] and [notGradedReason] is set. [confidence] is derived
  * from the underlying comparison; missing signals renormalize the grade and
@@ -194,13 +194,13 @@ data class WorkoutFeedback(
 }
 
 /**
- * Deterministic adherence grade over the ADR 0033 comparison (ADR 0110).
+ * Deterministic adherence grade over the ADR 0033 comparison (ADR 0111).
  *
  * Volume is read from duration (distance only when no duration was prescribed),
  * target intensity from the primary target's verdict, perceived effort from the
  * RPE verdict when RPE does not lead, and pacing stability from the `R-ACT-01`
  * insight on continuous sessions. Unmeasured dimensions renormalize out; the
- * honesty ceilings of ADR 0110 §2.3 then cap the raw stars.
+ * honesty ceilings of ADR 0111 §2.3 then cap the raw stars.
  */
 object WorkoutFeedbackCalculator {
     const val WEIGHT_VOLUME = 2

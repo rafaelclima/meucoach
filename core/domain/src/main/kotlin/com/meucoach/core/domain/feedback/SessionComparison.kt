@@ -193,7 +193,7 @@ object SessionComparisonCalculator {
         compare(linkedPlan, ExecutedWorkout.from(activity, rpe))
 
     /**
-     * Same comparison over an already-reduced [ExecutedWorkout] (ADR 0110): the
+     * Same comparison over an already-reduced [ExecutedWorkout] (ADR 0111): the
      * pure core both overloads share, so verdicts cannot diverge by entry point.
      */
     fun compare(linkedPlan: ComparisonPlan?, executed: ExecutedWorkout): SessionComparison {

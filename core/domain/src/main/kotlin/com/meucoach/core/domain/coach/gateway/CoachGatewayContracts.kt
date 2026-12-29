@@ -709,7 +709,7 @@ data class ActivityAlternateDto(
 }
 
 /**
- * Adherence grade of one activity for `get_activity` (ADR 0110,
+ * Adherence grade of one activity for `get_activity` (ADR 0111,
  * `R-FEEDBACK-02`): deterministic stars of adherence to the day's plan, or
  * the honest reason there is none. Exactly one of [stars] and
  * [notGradedReason] is set. It is never recorded user satisfaction: the
@@ -761,7 +761,7 @@ data class ActivityDetailDto(
     val sampleWarning: String? = null,
     val previousActivity: ActivitySummaryDto? = null,
     val missingFacts: List<String> = emptyList(),
-    /** Adherence grade of the day's plan (ADR 0110); null when it could not be read. */
+    /** Adherence grade of the day's plan (ADR 0111); null when it could not be read. */
     val workoutGrade: WorkoutGradeDto? = null,
 )
 

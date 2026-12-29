@@ -26,7 +26,7 @@ import java.time.temporal.TemporalAdjusters
 import javax.inject.Inject
 
 /**
- * Read-only adherence grade of one workout (ADR 0110, `R-FEEDBACK-02`).
+ * Read-only adherence grade of one workout (ADR 0111, `R-FEEDBACK-02`).
  *
  * This use case only reads. It never writes a conclusion, an execution or a
  * plan, so a failure here must be handled by the caller and can never block
@@ -42,7 +42,7 @@ import javax.inject.Inject
  * The interval cap needs `qualityKind`, which `ComparisonPlan` does not
  * carry. It is read from the day's [PlannedSession] when the effective plan
  * (`prescription` or fallback session) is a `QUALITY` session, and stays
- * `null` otherwise; it is never inferred from title or type (ADR 0110 §2.3).
+ * `null` otherwise; it is never inferred from title or type (ADR 0111 §2.3).
  */
 class GradeWorkoutUseCase @Inject constructor(
     private val activities: ActivityRepository,

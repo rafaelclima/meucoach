@@ -207,7 +207,7 @@ data class ActivityDetailUiState(
     val sex: Sex? = null,
     /** Planned × executed reading (FR-010); null while loading or without an activity. */
     val comparison: SessionComparison? = null,
-    /** Adherence grade (ADR 0110); null while loading, without an activity or when grading failed. */
+    /** Adherence grade (ADR 0111); null while loading, without an activity or when grading failed. */
     val workoutFeedback: WorkoutFeedback? = null,
     /** Next planned session of the activity week shown in the reading when there is room (PRD-05). */
     val nextPlanStep: NextPlanStep? = null,
