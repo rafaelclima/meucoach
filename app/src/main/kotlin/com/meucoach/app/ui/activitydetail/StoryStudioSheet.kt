@@ -13,6 +13,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -42,6 +43,7 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.Favorite
 import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.LocalFireDepartment
@@ -90,11 +92,15 @@ import com.meucoach.app.story.StoryPalette
 import com.meucoach.app.story.render.StoryRunnerSprites
 import com.meucoach.app.story.toStoryPalette
 import com.meucoach.core.designsystem.R
+import com.meucoach.core.designsystem.component.McCallout
+import com.meucoach.core.designsystem.component.McCalloutTone
 import com.meucoach.core.designsystem.component.McCard
 import com.meucoach.core.designsystem.component.McCardVariant
+import com.meucoach.core.designsystem.component.McChoiceChip
 import com.meucoach.core.designsystem.component.McDivider
 import com.meucoach.core.designsystem.component.McPrimaryButton
 import com.meucoach.core.designsystem.component.McSecondaryButton
+import com.meucoach.core.designsystem.component.McSegmentedControl
 import com.meucoach.core.designsystem.theme.McPillShape
 import com.meucoach.core.designsystem.theme.McShapes
 import com.meucoach.core.designsystem.theme.McTextStyles
@@ -208,7 +214,7 @@ internal fun StoryStudioSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = colors.surfaceElevated,
+        containerColor = colors.backgroundSubtle,
         modifier = Modifier.testTag("story-studio-sheet"),
     ) {
         StoryStudioContent(
@@ -289,76 +295,94 @@ internal fun StoryStudioContent(
     } else {
         !artScroll.canScrollBackward
     }
-    Column(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .padding(start = 20.dp, end = 20.dp, bottom = 24.dp)
+            .background(colors.backgroundSubtle)
             .testTag("story-studio-content"),
     ) {
-        AnimatedVisibility(
-            visible = chromeVisible,
-            enter = expandVertically() + fadeIn(),
-            exit = shrinkVertically() + fadeOut(),
+        // Stable preview heights across the collapsible chrome: without this,
+        // collapsing the header grows the preview and reflows the scrolling
+        // controls mid-scroll (visible clipping band on device). The reserve
+        // keeps a usable controls viewport even on short screens (the frame
+        // segment stacks at 200%), instead of letting the preview starve it.
+        val fixedReserve = if (largeFont) 560.dp else 430.dp
+        val maxPreview = if (largeFont) 170.dp else 272.dp
+        val previewHeight = (maxHeight - fixedReserve).coerceIn(88.dp, maxPreview)
+        val videoHeight = (maxHeight - if (largeFont) 600.dp else 430.dp)
+            .coerceIn(88.dp, if (largeFont) 136.dp else 272.dp)
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
         ) {
-            Column {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.testTag("story-studio-header"),
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "STORY DA CORRIDA",
-                            style = McTextStyles.overline,
-                            color = colors.textTertiary,
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = if (tab == StoryStudioTab.VIDEO) {
-                                "Personalize seu vídeo"
-                            } else {
-                                "Personalize sua arte"
-                            },
-                            style = MaterialTheme.typography.headlineSmall,
-                            color = colors.textPrimary,
-                        )
-                        if (tab == StoryStudioTab.VIDEO && !largeFont) {
-                            Spacer(modifier = Modifier.height(4.dp))
+            AnimatedVisibility(
+                visible = chromeVisible,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut(),
+            ) {
+                Column {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.testTag("story-studio-header"),
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = state.recipe.summaryLine(),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = colors.textSecondary,
+                                text = "STORY DA CORRIDA",
+                                style = McTextStyles.overline,
+                                color = colors.textTertiary,
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = if (tab == StoryStudioTab.VIDEO) {
+                                    "Personalize seu vídeo"
+                                } else {
+                                    "Personalize sua arte"
+                                },
+                                style = MaterialTheme.typography.headlineSmall,
+                                color = colors.textPrimary,
+                            )
+                            if (tab == StoryStudioTab.VIDEO && !largeFont) {
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = state.recipe.summaryLine(),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = colors.textSecondary,
+                                )
+                            }
+                        }
+                        IconButton(
+                            onClick = onClose,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("story-studio-close"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Close,
+                                contentDescription = "Fechar estúdio",
+                                tint = colors.textSecondary,
                             )
                         }
                     }
-                    IconButton(
-                        onClick = onClose,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("story-studio-close"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Close,
-                            contentDescription = "Fechar estúdio",
-                            tint = colors.textSecondary,
-                        )
-                    }
+                    Spacer(modifier = Modifier.height(12.dp))
+                    McSegmentedControl(
+                        options = StoryStudioTab.entries,
+                        selected = tab,
+                        onSelect = { tab = it },
+                        label = { it.label },
+                        modifier = Modifier.testTag("story-tab-segment"),
+                        optionModifier = { option ->
+                            Modifier.testTag("story-tab-${option.name.lowercase(Locale.ROOT)}")
+                        },
+                        role = Role.Tab,
+                    )
+                    Spacer(modifier = Modifier.height(16.dp))
                 }
-                Spacer(modifier = Modifier.height(12.dp))
-                StudioTabSegment(selected = tab, onSelect = { tab = it })
-                Spacer(modifier = Modifier.height(16.dp))
             }
-        }
-        if (tab == StoryStudioTab.VIDEO) {
-            // Same model as the art tab (ADR 0060): the preview stays fixed
-            // on top and only the controls scroll below it.
-            BoxWithConstraints(modifier = Modifier.weight(1f)) {
-                // At 200% the chrome and the frame control grow; a smaller
-                // preview keeps the fixed card inside the available height so
-                // the segment is never clipped.
-                val videoHeight = (
-                    maxHeight * if (largeFont) 0.28f else 0.40f
-                    ).coerceIn(120.dp, if (largeFont) 200.dp else 300.dp)
-                Column(modifier = Modifier.fillMaxSize()) {
+            if (tab == StoryStudioTab.VIDEO) {
+                // Same model as the art tab (ADR 0060): the preview stays fixed
+                // on top and only the controls scroll below it.
+                Column(modifier = Modifier.fillMaxWidth().weight(1f)) {
                     StoryPreviewCard(
                         plan = state.plan,
                         recipe = state.recipe,
@@ -367,7 +391,7 @@ internal fun StoryStudioContent(
                         logoLoader = logoLoader,
                         imageHeight = videoHeight,
                     )
-                    Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(if (largeFont) 12.dp else 16.dp))
                     Column(
                         modifier = Modifier
                             .weight(1f)
@@ -391,17 +415,18 @@ internal fun StoryStudioContent(
                         )
                     }
                 }
+            } else {
+                ArtStudioContent(
+                    state = state,
+                    actions = artActions,
+                    modifier = Modifier.weight(1f),
+                    scrollState = artScroll,
+                    avatar = avatar,
+                    logoLoader = logoLoader,
+                    photoFilm = photoFilm,
+                    previewHeight = previewHeight,
+                )
             }
-        } else {
-            ArtStudioContent(
-                state = state,
-                actions = artActions,
-                modifier = Modifier.weight(1f),
-                scrollState = artScroll,
-                avatar = avatar,
-                logoLoader = logoLoader,
-                photoFilm = photoFilm,
-            )
         }
     }
 }
@@ -437,7 +462,8 @@ private fun StoryVideoContent(
     onGenerate: () -> Unit,
 ) {
     val colors = McTheme.colors
-    McCard(variant = McCardVariant.DEFAULT) {
+    val largeFont = LocalDensity.current.fontScale >= 1.5f
+    McCard(variant = McCardVariant.ELEVATED) {
         StudioCardHeader(
             overline = "ESTILO",
             title = "Como começar?",
@@ -476,7 +502,7 @@ private fun StoryVideoContent(
         EssentialsRow()
     }
     Spacer(modifier = Modifier.height(16.dp))
-    McCard(variant = McCardVariant.DEFAULT) {
+    McCard(variant = McCardVariant.ELEVATED) {
         StudioCardHeader(
             overline = "EXTRAS (${state.recipe.extras.size}/${StoryRecipe.MAX_EXTRAS})",
             title = "Destaques do vídeo",
@@ -520,7 +546,7 @@ private fun StoryVideoContent(
         )
     }
     Spacer(modifier = Modifier.height(16.dp))
-    McCard(variant = McCardVariant.DEFAULT) {
+    McCard(variant = McCardVariant.ELEVATED) {
         StudioCardHeader(
             overline = "VÍDEO",
             title = "Formato de saída",
@@ -536,11 +562,12 @@ private fun StoryVideoContent(
         ) {
             val distanceKm = state.distanceKm ?: state.plan?.distanceKm
             StoryDuration.entries.forEach { duration ->
-                StudioPill(
+                McChoiceChip(
                     text = durationLabel(duration),
                     selected = state.recipe.duration == duration,
                     onClick = { onDuration(duration) },
                     enabled = state.recipe.isDurationAllowed(duration, distanceKm),
+                    showCheck = true,
                     modifier = Modifier.testTag("story-duration-${duration.name.lowercase(Locale.ROOT)}"),
                 )
             }
@@ -562,21 +589,41 @@ private fun StoryVideoContent(
         Spacer(modifier = Modifier.height(16.dp))
         SectionLabel("MAPA")
         Spacer(modifier = Modifier.height(2.dp))
-        Row(
-            modifier = Modifier.selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            mapStyles.forEach { (style, label) ->
-                MapStyleCard(
-                    label = label,
-                    description = mapDescription(style),
-                    icon = mapIcon(style),
-                    selected = state.recipe.mapStyle == style,
-                    onClick = { onMapStyle(style) },
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("story-map-${style.name.lowercase(Locale.ROOT)}"),
-                )
+        if (largeFont) {
+            Column(
+                modifier = Modifier.selectableGroup(),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                mapStyles.forEach { (style, label) ->
+                    MapStyleCard(
+                        label = label,
+                        description = mapDescription(style),
+                        icon = mapIcon(style),
+                        selected = state.recipe.mapStyle == style,
+                        onClick = { onMapStyle(style) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("story-map-${style.name.lowercase(Locale.ROOT)}"),
+                    )
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier.selectableGroup(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                mapStyles.forEach { (style, label) ->
+                    MapStyleCard(
+                        label = label,
+                        description = mapDescription(style),
+                        icon = mapIcon(style),
+                        selected = state.recipe.mapStyle == style,
+                        onClick = { onMapStyle(style) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("story-map-${style.name.lowercase(Locale.ROOT)}"),
+                    )
+                }
             }
         }
         if (state.recipe.mapStyle == StoryMapStyle.TERRAIN) {
@@ -604,11 +651,12 @@ private fun StoryVideoContent(
             modifier = Modifier.selectableGroup(),
         ) {
             StoryCameraMode.entries.forEach { camera ->
-                StudioPill(
+                McChoiceChip(
                     text = cameraLabel(camera),
                     selected = state.recipe.camera == camera,
                     onClick = { onCamera(camera) },
                     enabled = camera != StoryCameraMode.CHASE || !lowRam,
+                    showCheck = true,
                     modifier = Modifier.testTag("story-camera-${camera.name.lowercase(Locale.ROOT)}"),
                 )
             }
@@ -626,7 +674,7 @@ private fun StoryVideoContent(
     }
     Spacer(modifier = Modifier.height(16.dp))
     McCard(
-        variant = McCardVariant.DEFAULT,
+        variant = McCardVariant.ELEVATED,
         modifier = Modifier.testTag("story-route-card"),
     ) {
         StudioCardHeader(
@@ -641,10 +689,11 @@ private fun StoryVideoContent(
             modifier = Modifier.selectableGroup(),
         ) {
             StoryRouteStroke.entries.forEach { stroke ->
-                StudioPill(
+                McChoiceChip(
                     text = routeStrokeLabel(stroke),
                     selected = state.recipe.routeStroke == stroke,
                     onClick = { onRouteStroke(stroke) },
+                    showCheck = true,
                     modifier = Modifier.testTag("story-route-stroke-${stroke.name.lowercase(Locale.ROOT)}"),
                 )
             }
@@ -658,31 +707,25 @@ private fun StoryVideoContent(
     }
     if (!introSeen) {
         Spacer(modifier = Modifier.height(16.dp))
-        McCard(variant = McCardVariant.INSET) {
-            Text(
-                text = "Antes de gerar",
-                style = MaterialTheme.typography.titleSmall,
-                color = colors.textPrimary,
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = "Na primeira vez, baixamos o mapa e, no estilo Terreno, o relevo. " +
-                    "Depois o app guarda uma cópia no aparelho. O mapa vem de um serviço público " +
-                    "(OpenFreeMap/OpenStreetMap): a região aproximada da rota é enviada em blocos " +
-                    "do mapa, sem coordenadas exatas.",
-                style = McTextStyles.caption,
-                color = colors.textSecondary,
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-            McSecondaryButton(
-                text = "Entendi",
-                onClick = onDismissIntro,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("story-intro-dismiss"),
-                minHeight = 48.dp,
-            )
-        }
+        McCallout(
+            title = "Antes de gerar",
+            body = "Na primeira vez, baixamos o mapa e, no estilo Terreno, o relevo. " +
+                "Depois o app guarda uma cópia no aparelho. O mapa vem de um serviço público " +
+                "(OpenFreeMap/OpenStreetMap): a região aproximada da rota é enviada em blocos " +
+                "do mapa, sem coordenadas exatas.",
+            tone = McCalloutTone.INFO,
+            icon = Icons.Outlined.Info,
+            action = {
+                McSecondaryButton(
+                    text = "Entendi",
+                    onClick = onDismissIntro,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("story-intro-dismiss"),
+                    minHeight = 48.dp,
+                )
+            },
+        )
     }
     Spacer(modifier = Modifier.height(16.dp))
     StudioSaveDefaultCard(
@@ -701,7 +744,6 @@ private fun StoryVideoContent(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("story-generate"),
-        minHeight = 56.dp,
     )
     if (state.plan == null) {
         Spacer(modifier = Modifier.height(6.dp))
@@ -710,52 +752,6 @@ private fun StoryVideoContent(
             style = McTextStyles.caption,
             color = colors.textSecondary,
         )
-    }
-}
-
-/** Two-option segment of the chrome: Vídeo | Arte PNG. */
-@Composable
-private fun StudioTabSegment(selected: StoryStudioTab, onSelect: (StoryStudioTab) -> Unit) {
-    val colors = McTheme.colors
-    Surface(
-        shape = McPillShape,
-        color = colors.surfaceInset,
-        border = BorderStroke(1.dp, colors.borderSubtle),
-        modifier = Modifier.testTag("story-tab-segment"),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(4.dp)
-                .selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            StoryStudioTab.entries.forEach { option ->
-                val isSelected = option == selected
-                Surface(
-                    shape = McPillShape,
-                    color = if (isSelected) colors.accent else colors.surfaceInset,
-                    contentColor = if (isSelected) colors.onAccent else colors.textSecondary,
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 48.dp)
-                        .clip(McPillShape)
-                        .clickable { onSelect(option) }
-                        .semantics {
-                            this.selected = isSelected
-                            this.role = Role.Tab
-                        }
-                        .testTag("story-tab-${option.name.lowercase(Locale.ROOT)}"),
-                ) {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 12.dp)) {
-                        Text(
-                            text = option.label,
-                            style = MaterialTheme.typography.labelLarge,
-                        )
-                    }
-                }
-            }
-        }
     }
 }
 
@@ -934,6 +930,7 @@ private fun StoryPreviewCard(
             }
         }
     }
+    val largeFont = LocalDensity.current.fontScale >= 1.5f
     McCard(variant = McCardVariant.ELEVATED) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f)) {
@@ -942,15 +939,17 @@ private fun StoryPreviewCard(
                     style = McTextStyles.overline,
                     color = colors.textTertiary,
                 )
-                Text(
-                    text = "Como vai ficar",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = colors.textPrimary,
-                )
+                if (!largeFont) {
+                    Text(
+                        text = "Como vai ficar",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = colors.textPrimary,
+                    )
+                }
             }
             Surface(
                 shape = McPillShape,
-                color = colors.surfaceInset,
+                color = colors.studioControlSurface(),
                 border = BorderStroke(1.dp, colors.borderSubtle),
             ) {
                 Text(
@@ -976,10 +975,16 @@ private fun StoryPreviewCard(
             )
         }
         Spacer(modifier = Modifier.height(12.dp))
-        FrameSegmentedControl(
+        McSegmentedControl(
+            options = StoryPreviewFrame.entries,
             selected = frame,
-            enabled = plan != null,
             onSelect = { frame = it },
+            label = { it.label },
+            enabled = { plan != null },
+            optionModifier = { option ->
+                Modifier.testTag("story-frame-${option.name.lowercase(Locale.ROOT)}")
+            },
+            role = Role.Tab,
         )
     }
 }
@@ -1001,7 +1006,7 @@ internal fun StoryPreviewSurface(
     // not shift the controls below; the panel still grows if 200% copy needs it.
     val panelModifier = Modifier
         .fillMaxWidth()
-        .heightIn(min = maxOf(imageHeight, 120.dp))
+        .heightIn(min = maxOf(imageHeight, 88.dp))
     when (state) {
         StoryPreviewState.Empty -> PreviewPlaceholder(
             text = "Prévia indisponível sem rota GPS.",
@@ -1012,7 +1017,8 @@ internal fun StoryPreviewSurface(
         StoryPreviewState.Loading -> Box(
             modifier = panelModifier
                 .clip(McShapes.medium)
-                .background(colors.surfaceInset)
+                .background(colors.surface)
+                .border(1.dp, colors.borderSubtle, McShapes.medium)
                 .testTag("story-preview-loading"),
             contentAlignment = Alignment.Center,
         ) {
@@ -1055,8 +1061,8 @@ internal fun StoryPreviewSurface(
 
         is StoryPreviewState.Ready -> Surface(
             shape = McShapes.medium,
-            border = BorderStroke(1.dp, colors.borderStrong),
-            color = colors.surfaceInset,
+            border = BorderStroke(1.dp, colors.borderSubtle),
+            color = colors.surface,
         ) {
             Image(
                 bitmap = state.bitmap.asImageBitmap(),
@@ -1079,7 +1085,8 @@ private fun PreviewPlaceholder(
     Box(
         modifier = modifier
             .clip(McShapes.medium)
-            .background(colors.surfaceInset)
+            .background(colors.surface)
+            .border(1.dp, colors.borderSubtle, McShapes.medium)
             .testTag(tag),
         contentAlignment = Alignment.Center,
     ) {
@@ -1095,65 +1102,6 @@ private fun PreviewPlaceholder(
                 textAlign = TextAlign.Center,
             )
             action?.invoke()
-        }
-    }
-}
-
-@Composable
-private fun FrameSegmentedControl(
-    selected: StoryPreviewFrame,
-    enabled: Boolean,
-    onSelect: (StoryPreviewFrame) -> Unit,
-) {
-    val colors = McTheme.colors
-    val largeFont = LocalDensity.current.fontScale >= 1.5f
-    Surface(
-        shape = McPillShape,
-        color = colors.surfaceInset,
-        border = BorderStroke(1.dp, colors.borderSubtle),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(4.dp)
-                .selectableGroup(),
-            horizontalArrangement = if (largeFont) {
-                Arrangement.SpaceEvenly
-            } else {
-                Arrangement.spacedBy(4.dp)
-            },
-        ) {
-            StoryPreviewFrame.entries.forEach { option ->
-                val isSelected = option == selected
-                Surface(
-                    shape = McPillShape,
-                    color = if (isSelected) colors.accent else colors.surfaceInset,
-                    contentColor = if (isSelected) colors.onAccent else colors.textSecondary,
-                    modifier = Modifier
-                        .then(if (largeFont) Modifier else Modifier.weight(1f))
-                        .heightIn(min = 48.dp)
-                        .clip(McPillShape)
-                        .clickable(enabled = enabled) { onSelect(option) }
-                        .semantics {
-                            this.selected = isSelected
-                            this.role = Role.Tab
-                        }
-                        .testTag("story-frame-${option.name.lowercase(Locale.ROOT)}"),
-                ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier.padding(
-                            horizontal = if (largeFont) 8.dp else 0.dp,
-                            vertical = 12.dp,
-                        ),
-                    ) {
-                        Text(
-                            text = option.label,
-                            style = MaterialTheme.typography.labelLarge,
-                        )
-                    }
-                }
-            }
         }
     }
 }
@@ -1180,7 +1128,7 @@ private fun EssentialsRow() {
     val colors = McTheme.colors
     Surface(
         shape = McShapes.medium,
-        color = colors.surfaceInset,
+        color = colors.studioControlSurface(),
         border = BorderStroke(1.dp, colors.borderSubtle),
     ) {
         Row(
@@ -1189,7 +1137,11 @@ private fun EssentialsRow() {
                 .padding(horizontal = 12.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Surface(shape = CircleShape, color = colors.accentSoft) {
+            Surface(
+                shape = CircleShape,
+                color = colors.accentSoft,
+                border = BorderStroke(1.dp, colors.accent.copy(alpha = 0.45f)),
+            ) {
                 Icon(
                     imageVector = Icons.Outlined.Check,
                     contentDescription = null,
@@ -1219,11 +1171,11 @@ private fun EssentialsRow() {
 private fun PresetCard(preset: StoryPreset, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val colors = McTheme.colors
     val border = if (selected) {
-        BorderStroke(1.5.dp, colors.accent)
+        BorderStroke(1.dp, colors.accent.copy(alpha = 0.45f))
     } else {
         BorderStroke(1.dp, colors.borderSubtle)
     }
-    val container = if (selected) colors.accentSoft else colors.surfaceInset
+    val container = if (selected) colors.accentSoft else colors.studioControlSurface()
     Surface(
         shape = McShapes.medium,
         color = container,
@@ -1242,13 +1194,21 @@ private fun PresetCard(preset: StoryPreset, selected: Boolean, onClick: () -> Un
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Surface(
                     shape = CircleShape,
-                    color = if (selected) colors.accent else colors.surfaceElevated,
-                    border = if (selected) null else BorderStroke(1.dp, colors.borderSubtle),
+                    color = if (selected) {
+                        colors.accent.copy(alpha = 0.16f)
+                    } else {
+                        colors.surfaceElevated
+                    },
+                    border = if (selected) {
+                        BorderStroke(1.dp, colors.accent.copy(alpha = 0.45f))
+                    } else {
+                        BorderStroke(1.dp, colors.borderSubtle)
+                    },
                 ) {
                     Icon(
                         imageVector = presetIcon(preset),
                         contentDescription = null,
-                        tint = if (selected) colors.onAccent else colors.textSecondary,
+                        tint = if (selected) colors.accentText else colors.textSecondary,
                         modifier = Modifier.padding(7.dp).size(16.dp),
                     )
                 }
@@ -1289,9 +1249,9 @@ private fun MapStyleCard(
     val colors = McTheme.colors
     Surface(
         shape = McShapes.medium,
-        color = if (selected) colors.accentSoft else colors.surfaceInset,
+        color = if (selected) colors.accentSoft else colors.studioControlSurface(),
         border = if (selected) {
-            BorderStroke(1.5.dp, colors.accent)
+            BorderStroke(1.dp, colors.accent.copy(alpha = 0.45f))
         } else {
             BorderStroke(1.dp, colors.borderSubtle)
         },
@@ -1310,13 +1270,21 @@ private fun MapStyleCard(
         ) {
             Surface(
                 shape = CircleShape,
-                color = if (selected) colors.accent else colors.surfaceElevated,
-                border = if (selected) null else BorderStroke(1.dp, colors.borderSubtle),
+                color = if (selected) {
+                    colors.accent.copy(alpha = 0.16f)
+                } else {
+                    colors.surfaceElevated
+                },
+                border = if (selected) {
+                    BorderStroke(1.dp, colors.accent.copy(alpha = 0.45f))
+                } else {
+                    BorderStroke(1.dp, colors.borderSubtle)
+                },
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = if (selected) colors.onAccent else colors.textSecondary,
+                    tint = if (selected) colors.accentText else colors.textSecondary,
                     modifier = Modifier.padding(7.dp).size(16.dp),
                 )
             }

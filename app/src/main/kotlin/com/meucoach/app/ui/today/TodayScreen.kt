@@ -235,33 +235,19 @@ fun TodayScreen(
                     )
                 }
             }
-            if (checklistState.shouldShow) {
-                item {
-                    FirstRunChecklistCard(
-                        state = checklistState,
-                        onCheckIn = onCheckInClick,
-                        onImport = onImportClick,
-                        onHealth = onHealthClick,
-                        onDismiss = onChecklistDismiss,
+            item {
+                TourAnchorBox(
+                    step = TourSpotlightStep.READINESS,
+                    anchors = tourAnchors,
+                    modifier = Modifier.testTag("tour-anchor-readiness"),
+                ) {
+                    ReadinessCard(
+                        state = state,
+                        onWhyClick = { openExplanation(ExplanationSource.READINESS) },
+                        onHealthClick = onHealthClick,
+                        onCheckInClick = onCheckInClick,
                     )
                 }
-            }
-            if (checklistState.showCheckInTip) {
-                item {
-                    FirstRunTipCard(
-                        tipId = FirstRunTipIds.CHECK_IN,
-                        title = stringResource(R.string.first_run_tip_checkin_title),
-                        body = stringResource(R.string.first_run_tip_checkin_body),
-                    )
-                }
-            }
-            if (state.isSyncingData) {
-                item {
-                    SyncingDataNotice()
-                }
-            }
-            if (state.dataIncomplete) {
-                item { DataIncompleteNotice() }
             }
             val todaySession = state.plan.plan?.sessions?.firstOrNull { it.date == today }
             val hasPlannedSessionToday = todaySession?.status == SessionStatus.PLANNED
@@ -319,11 +305,6 @@ fun TodayScreen(
                             onActivityClick = onActivityClick,
                             onCoachClick = onCoachClick,
                             onCorrectNoPlanManual = onCorrectNoPlanManual,
-                            readinessLevel = state.readiness.level,
-                            readinessScore = state.readiness.score,
-                            readinessConfidence = state.readiness.confidence,
-                            readinessHasData = state.readiness.hasData,
-                            onReadinessClick = { openExplanation(ExplanationSource.READINESS) },
                             weatherForecast = state.weather as? TodayWeatherUi.Forecast,
                             onWeatherHourlyClick = { weatherHourlyOpen = true },
                             heatOverrideAvailable = state.workout.treadmillHeatOverrideAvailable,
@@ -341,19 +322,33 @@ fun TodayScreen(
                     }
                 }
             }
-            item {
-                TourAnchorBox(
-                    step = TourSpotlightStep.READINESS,
-                    anchors = tourAnchors,
-                    modifier = Modifier.testTag("tour-anchor-readiness"),
-                ) {
-                    ReadinessCard(
-                        state = state,
-                        onWhyClick = { openExplanation(ExplanationSource.READINESS) },
-                        onHealthClick = onHealthClick,
-                        onCheckInClick = onCheckInClick,
+            if (checklistState.shouldShow) {
+                item {
+                    FirstRunChecklistCard(
+                        state = checklistState,
+                        onCheckIn = onCheckInClick,
+                        onImport = onImportClick,
+                        onHealth = onHealthClick,
+                        onDismiss = onChecklistDismiss,
                     )
                 }
+            }
+            if (checklistState.showCheckInTip) {
+                item {
+                    FirstRunTipCard(
+                        tipId = FirstRunTipIds.CHECK_IN,
+                        title = stringResource(R.string.first_run_tip_checkin_title),
+                        body = stringResource(R.string.first_run_tip_checkin_body),
+                    )
+                }
+            }
+            if (state.isSyncingData) {
+                item {
+                    SyncingDataNotice()
+                }
+            }
+            if (state.dataIncomplete) {
+                item { DataIncompleteNotice() }
             }
             state.plan.plan?.let { plan ->
                 item {

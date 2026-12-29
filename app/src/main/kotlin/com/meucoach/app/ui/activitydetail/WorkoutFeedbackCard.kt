@@ -1,5 +1,6 @@
 package com.meucoach.app.ui.activitydetail
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,14 +12,16 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.DirectionsRun
 import androidx.compose.material.icons.automirrored.outlined.DirectionsWalk
 import androidx.compose.material.icons.outlined.Bolt
+import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Route
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -36,19 +39,26 @@ import androidx.compose.ui.unit.dp
 import com.meucoach.core.designsystem.component.McCard
 import com.meucoach.core.designsystem.component.McCardVariant
 import com.meucoach.core.designsystem.component.McConfidenceBadge
-import com.meucoach.core.designsystem.component.McDivider
 import com.meucoach.core.designsystem.component.McPrimaryButton
 import com.meucoach.core.designsystem.component.McStarRating
+import com.meucoach.core.designsystem.theme.McShapes
 import com.meucoach.core.designsystem.theme.McTextStyles
 import com.meucoach.core.designsystem.theme.McTheme
 import com.meucoach.core.domain.prescription.WorkoutType
 import com.meucoach.core.model.DataConfidence
+
+private const val ATTENTION_BORDER_ALPHA = 0.35f
 
 /**
  * Adherence card (ADR 0111): fixed overline, the stars always beside their
  * band label, at most three factual positives and one point of attention.
  * The whole card is a single merged TalkBack node; the confidence badge stays
  * visual only because the merged description already carries its label.
+ *
+ * Layout reads as a result block: compact header (icon capsule + overline/type
+ * + confidence), hero with stars and band as title, matched metrics grouped in
+ * an inset surface with success checks, the single attention point in its own
+ * inset row with a warning icon, and the confidence note as quiet fine print.
  */
 @Composable
 internal fun WorkoutFeedbackCard(
@@ -69,108 +79,36 @@ internal fun WorkoutFeedbackCard(
                 contentDescription = feedback.accessibilityText()
             },
         ) {
-            Row(verticalAlignment = Alignment.Top) {
-                Icon(
-                    imageVector = feedback.workoutType.icon(),
-                    contentDescription = null,
-                    tint = colors.accentText,
-                    modifier = Modifier.size(20.dp),
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "ADERÊNCIA AO PLANO",
-                        style = McTextStyles.overline,
-                        color = colors.textTertiary,
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = feedback.workoutTypeLabel,
-                        style = McTextStyles.caption,
-                        color = colors.textSecondary,
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.height(12.dp))
-            Text(
-                text = feedback.headline,
-                style = MaterialTheme.typography.titleLarge,
-                color = colors.textPrimary,
-                modifier = Modifier.semantics { heading() },
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-            if (largeText) {
-                Column {
-                    McStarRating(
-                        rating = feedback.stars,
-                        animateFill = celebrating,
-                    )
-                    if (feedback.bandLabel.isNotBlank()) {
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = feedback.bandLabel,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colors.textSecondary,
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Row(horizontalArrangement = Arrangement.Start) {
-                        McConfidenceBadge(
-                            confidence = feedback.confidence,
-                            owner = "Leitura",
-                            modifier = Modifier.clearAndSetSemantics {},
-                        )
-                    }
-                }
-            } else {
-                // The badge gets its own line: stars + band + badge on one row
-                // squeezed the band label to one character per line.
-                Column {
-                    if (feedback.stars != null || feedback.bandLabel.isNotBlank()) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            McStarRating(
-                                rating = feedback.stars,
-                                animateFill = celebrating,
+            FeedbackHeader(feedback = feedback, largeText = largeText)
+            Spacer(modifier = Modifier.height(18.dp))
+            FeedbackHero(feedback = feedback, celebrating = celebrating)
+            val hasPositives = feedback.positives.isNotEmpty()
+            if (hasPositives) {
+                Spacer(modifier = Modifier.height(16.dp))
+                EvidenceSurface(borderColor = colors.borderSubtle) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        feedback.positives.forEach { positive ->
+                            EvidenceRow(
+                                text = positive,
+                                icon = Icons.Outlined.CheckCircle,
+                                iconTint = colors.success,
                             )
-                            if (feedback.bandLabel.isNotBlank()) {
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Text(
-                                    text = feedback.bandLabel,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = colors.textSecondary,
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
                         }
-                        Spacer(modifier = Modifier.height(8.dp))
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End,
-                    ) {
-                        McConfidenceBadge(
-                            confidence = feedback.confidence,
-                            owner = "Leitura",
-                            modifier = Modifier.clearAndSetSemantics {},
-                        )
                     }
                 }
             }
-            if (feedback.positives.isNotEmpty() || feedback.attention != null) {
-                Spacer(modifier = Modifier.height(14.dp))
-                McDivider()
-                Spacer(modifier = Modifier.height(12.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    feedback.positives.forEach { positive ->
-                        BulletRow(text = positive, dotColor = colors.success)
-                    }
-                    feedback.attention?.let { attention ->
-                        BulletRow(text = attention, dotColor = colors.warning)
-                    }
+            feedback.attention?.let { attention ->
+                Spacer(modifier = Modifier.height(if (hasPositives) 10.dp else 16.dp))
+                EvidenceSurface(borderColor = colors.warning.copy(alpha = ATTENTION_BORDER_ALPHA)) {
+                    EvidenceRow(
+                        text = attention,
+                        icon = Icons.Outlined.WarningAmber,
+                        iconTint = colors.warning,
+                    )
                 }
             }
             feedback.confidenceNote?.let { note ->
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(12.dp))
                 Text(
                     text = note,
                     style = McTextStyles.caption,
@@ -193,20 +131,139 @@ internal fun WorkoutFeedbackCard(
 }
 
 @Composable
-private fun BulletRow(text: String, dotColor: Color) {
+private fun FeedbackHeader(feedback: WorkoutFeedbackUi, largeText: Boolean) {
+    val colors = McTheme.colors
     Row(verticalAlignment = Alignment.Top) {
         Box(
             modifier = Modifier
-                .padding(top = 7.dp)
-                .size(6.dp)
-                .clip(CircleShape)
-                .background(dotColor),
+                .size(36.dp)
+                .clip(McShapes.small)
+                .background(colors.accentSoft),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = feedback.workoutType.icon(),
+                contentDescription = null,
+                tint = colors.accentText,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "ADERÊNCIA AO PLANO",
+                style = McTextStyles.overline,
+                color = colors.textTertiary,
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            if (largeText) {
+                Text(
+                    text = feedback.workoutTypeLabel,
+                    style = McTextStyles.caption,
+                    color = colors.textSecondary,
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                McConfidenceBadge(
+                    confidence = feedback.confidence,
+                    owner = "Leitura",
+                    modifier = Modifier.clearAndSetSemantics {},
+                )
+            } else {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = feedback.workoutTypeLabel,
+                        style = McTextStyles.caption,
+                        color = colors.textSecondary,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    McConfidenceBadge(
+                        confidence = feedback.confidence,
+                        owner = "Leitura",
+                        modifier = Modifier.clearAndSetSemantics {},
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FeedbackHero(feedback: WorkoutFeedbackUi, celebrating: Boolean) {
+    val colors = McTheme.colors
+    val hasBand = feedback.bandLabel.isNotBlank()
+    val title = if (hasBand) feedback.bandLabel else feedback.headline
+    val supporting = if (
+        hasBand &&
+        feedback.headline.isNotBlank() &&
+        feedback.headline != feedback.bandLabel
+    ) {
+        feedback.headline
+    } else {
+        null
+    }
+    Column {
+        if (feedback.stars != null) {
+            McStarRating(
+                rating = feedback.stars,
+                animateFill = celebrating,
+                starSize = 36.dp,
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+        }
+        if (title.isNotBlank()) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleLarge,
+                color = colors.textPrimary,
+                modifier = Modifier.semantics { heading() },
+            )
+        }
+        supporting?.let { line ->
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = line,
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.textSecondary,
+            )
+        }
+    }
+}
+
+@Composable
+private fun EvidenceSurface(borderColor: Color, content: @Composable () -> Unit) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = McShapes.medium,
+        color = McTheme.colors.surfaceInset,
+        contentColor = McTheme.colors.textPrimary,
+        border = BorderStroke(1.dp, borderColor),
+    ) {
+        Box(modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp)) {
+            content()
+        }
+    }
+}
+
+@Composable
+private fun EvidenceRow(text: String, icon: ImageVector, iconTint: Color) {
+    Row(verticalAlignment = Alignment.Top) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = iconTint,
+            modifier = Modifier
+                .padding(top = 1.dp)
+                .size(18.dp),
         )
         Spacer(modifier = Modifier.width(8.dp))
         Text(
             text = text,
             style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
             color = McTheme.colors.textPrimary,
+            modifier = Modifier.weight(1f),
         )
     }
 }

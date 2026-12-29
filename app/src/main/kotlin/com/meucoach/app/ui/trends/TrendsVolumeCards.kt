@@ -2,12 +2,12 @@ package com.meucoach.app.ui.trends
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.meucoach.core.designsystem.component.McBarChart
 import com.meucoach.core.designsystem.component.McCard
+import com.meucoach.core.designsystem.component.McChoiceChip
 import com.meucoach.core.designsystem.component.McDivider
 import com.meucoach.core.designsystem.component.McStat
 import com.meucoach.core.designsystem.theme.McTextStyles
@@ -24,6 +25,7 @@ import com.meucoach.core.designsystem.theme.McTheme
 import com.meucoach.core.domain.prescription.PlanCompletion
 import com.meucoach.core.domain.trends.WeeklyVolume
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun PeriodFilter(period: TrendsPeriod, onSelect: (TrendsPeriod) -> Unit) {
     val colors = McTheme.colors
@@ -34,25 +36,16 @@ internal fun PeriodFilter(period: TrendsPeriod, onSelect: (TrendsPeriod) -> Unit
             color = colors.textTertiary,
         )
         Spacer(modifier = Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(
+            modifier = Modifier.selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             TrendsPeriod.entries.forEach { option ->
-                FilterChip(
+                McChoiceChip(
+                    text = option.label,
                     selected = option == period,
                     onClick = { onSelect(option) },
-                    label = { Text(text = option.label) },
-                    shape = RoundedCornerShape(10.dp),
-                    colors = FilterChipDefaults.filterChipColors(
-                        containerColor = colors.surfaceInset,
-                        labelColor = colors.textSecondary,
-                        selectedContainerColor = colors.accentSoft,
-                        selectedLabelColor = colors.accentText,
-                    ),
-                    border = FilterChipDefaults.filterChipBorder(
-                        enabled = true,
-                        selected = option == period,
-                        borderColor = colors.borderSubtle,
-                        selectedBorderColor = colors.accent.copy(alpha = 0.5f),
-                    ),
                 )
             }
         }

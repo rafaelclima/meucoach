@@ -1,14 +1,12 @@
 package com.meucoach.app.ui.today
 
 import androidx.compose.ui.test.assertAny
-import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasTextExactly
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onChildren
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -116,7 +114,7 @@ class TodayGlossaryTest {
         compose.onNodeWithTag("prescription-adjusted").assertIsDisplayed()
         compose.onNodeWithText("Ajustado").assertIsDisplayed()
         list.performScrollToNode(hasText("PLANO DA SEMANA"))
-        compose.onAllNodesWithText("Ajustado", substring = false).assertCountEquals(1)
+        compose.onNodeWithTag("plan-adjusted").assertIsDisplayed()
         compose.onNodeWithText("Ajustado hoje").assertDoesNotExist()
     }
 

@@ -138,7 +138,7 @@ class TodayColorRolesTest {
     }
 
     @Test
-    fun `why label is exposed as text`() {
+    fun `why link is exposed as text`() {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
@@ -149,8 +149,8 @@ class TodayColorRolesTest {
         }
 
         val list = compose.onNodeWithTag("today-list")
-        list.performScrollToNode(hasText("POR QUÊ"))
-        compose.onNodeWithText("POR QUÊ").assertIsDisplayed()
+        list.performScrollToNode(hasText("Por que este treino?"))
+        compose.onNodeWithText("Por que este treino?").assertIsDisplayed()
         compose.onNodeWithTag("today-why-open").assertIsDisplayed()
     }
 

@@ -4,6 +4,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -55,7 +56,7 @@ class TodayWorkoutHeaderTest {
         }
 
         val list = compose.onNodeWithTag("today-list")
-        list.performScrollToNode(hasText("TREINO DE HOJE"))
+        list.performScrollToNode(hasTestTag("today-zone-chip"))
 
         val zone = compose.onNodeWithTag("today-zone-chip")
         zone.assertIsDisplayed()

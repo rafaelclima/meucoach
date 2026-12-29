@@ -5,6 +5,7 @@ import android.util.Log
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,6 +28,7 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -52,6 +54,7 @@ import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -65,8 +68,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.meucoach.app.story.ArtContrast
 import com.meucoach.app.story.family
+import com.meucoach.core.designsystem.component.McCallout
+import com.meucoach.core.designsystem.component.McCalloutTone
 import com.meucoach.core.designsystem.component.McCard
 import com.meucoach.core.designsystem.component.McCardVariant
+import com.meucoach.core.designsystem.component.McChoiceChip
 import com.meucoach.core.designsystem.component.McPrimaryButton
 import com.meucoach.core.designsystem.component.McSecondaryButton
 import com.meucoach.core.designsystem.component.McTextButton
@@ -141,18 +147,20 @@ internal fun ArtBackgroundSection(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier.selectableGroup(),
     ) {
-        StudioPill(
+        McChoiceChip(
             text = "Transparente",
             selected = !isPhoto,
-            enabled = controlsEnabled,
             onClick = { actions.onBackground(ArtBackgroundMode.TRANSPARENT) },
+            enabled = controlsEnabled,
+            showCheck = true,
             modifier = Modifier.testTag("art-background-transparent"),
         )
-        StudioPill(
+        McChoiceChip(
             text = "Foto",
             selected = isPhoto,
-            enabled = controlsEnabled,
             onClick = { actions.onBackground(ArtBackgroundMode.PHOTO) },
+            enabled = controlsEnabled,
+            showCheck = true,
             modifier = Modifier.testTag("art-background-photo"),
         )
     }
@@ -181,18 +189,20 @@ internal fun ArtBackgroundSection(
             verticalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.selectableGroup(),
         ) {
-            StudioPill(
+            McChoiceChip(
                 text = "Com scrim",
                 selected = scrimOn,
-                enabled = controlsEnabled,
                 onClick = { actions.onScrim(ArtScrimMode.ON) },
+                enabled = controlsEnabled,
+                showCheck = true,
                 modifier = Modifier.testTag("art-scrim-on"),
             )
-            StudioPill(
+            McChoiceChip(
                 text = "Sem scrim",
                 selected = !scrimOn,
-                enabled = controlsEnabled,
                 onClick = { actions.onScrim(ArtScrimMode.OFF) },
+                enabled = controlsEnabled,
+                showCheck = true,
                 modifier = Modifier.testTag("art-scrim-off"),
             )
         }
@@ -218,52 +228,54 @@ internal fun ArtBackgroundSection(
             verticalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.selectableGroup(),
         ) {
-            StudioPill(
+            McChoiceChip(
                 text = "Fundo escuro",
                 selected = darkPreview,
                 onClick = { onDarkPreviewChange(true) },
+                showCheck = true,
                 modifier = Modifier.testTag("art-checker-dark"),
             )
-            StudioPill(
+            McChoiceChip(
                 text = "Fundo claro",
                 selected = !darkPreview,
                 onClick = { onDarkPreviewChange(false) },
+                showCheck = true,
                 modifier = Modifier.testTag("art-checker-light"),
             )
         }
     }
     if (state.artMissingPhotoWarning) {
         Spacer(modifier = Modifier.height(8.dp))
-        Text(
-            text = ActivityDetailViewModel.PHOTO_MISSING_WARNING,
-            style = McTextStyles.caption,
-            color = colors.warning,
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("art-photo-missing"),
-        )
-        McTextButton(
-            text = "Entendi",
-            onClick = { actions.onDismissMissingPhoto() },
-            modifier = Modifier.testTag("art-photo-missing-dismiss"),
+        McCallout(
+            title = "Foto não encontrada",
+            body = ActivityDetailViewModel.PHOTO_MISSING_WARNING,
+            tone = McCalloutTone.WARNING,
+            icon = Icons.Outlined.WarningAmber,
+            modifier = Modifier.testTag("art-photo-missing"),
+            action = {
+                McTextButton(
+                    text = "Entendi",
+                    onClick = { actions.onDismissMissingPhoto() },
+                    modifier = Modifier.testTag("art-photo-missing-dismiss"),
+                )
+            },
         )
     }
     warning?.let { message ->
         Spacer(modifier = Modifier.height(8.dp))
-        Text(
-            text = message,
-            style = McTextStyles.caption,
-            color = colors.warning,
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("art-contrast-warning"),
+        McCallout(
+            title = "Atenção ao contraste",
+            body = message,
+            tone = McCalloutTone.WARNING,
+            icon = Icons.Outlined.WarningAmber,
+            modifier = Modifier.testTag("art-contrast-warning"),
         )
     }
 }
 
 @Composable
 internal fun ArtFormatCard(state: StoryStudioUiState, actions: ArtStudioActions, controlsEnabled: Boolean) {
-    McCard(variant = McCardVariant.DEFAULT) {
+    McCard(variant = McCardVariant.ELEVATED) {
         StudioCardHeader(
             overline = "FORMATO",
             title = "Formato do card",
@@ -276,11 +288,12 @@ internal fun ArtFormatCard(state: StoryStudioUiState, actions: ArtStudioActions,
             modifier = Modifier.selectableGroup(),
         ) {
             ArtFormat.entries.forEach { format ->
-                StudioPill(
+                McChoiceChip(
                     text = formatLabel(format),
                     selected = state.artRecipe.format == format,
-                    enabled = controlsEnabled,
                     onClick = { actions.onFormat(format) },
+                    enabled = controlsEnabled,
+                    showCheck = true,
                     modifier = Modifier.testTag("art-format-${format.name.lowercase(Locale.ROOT)}"),
                 )
             }
@@ -296,7 +309,7 @@ internal fun ArtExtrasCard(
     artOptions: List<StoryExtraOption>,
 ) {
     val colors = McTheme.colors
-    McCard(variant = McCardVariant.DEFAULT) {
+    McCard(variant = McCardVariant.ELEVATED) {
         StudioCardHeader(
             overline = "EXTRAS (${state.artRecipe.extras.size}/${ArtRecipe.MAX_EXTRAS})",
             title = "Destaques da arte",
@@ -349,7 +362,7 @@ internal fun ArtColorsCard(state: StoryStudioUiState, actions: ArtStudioActions,
     val colors = McTheme.colors
     McCard(
         modifier = Modifier.testTag("art-colors"),
-        variant = McCardVariant.DEFAULT,
+        variant = McCardVariant.ELEVATED,
     ) {
         StudioCardHeader(
             overline = "CORES",
@@ -381,11 +394,12 @@ internal fun ArtColorsCard(state: StoryStudioUiState, actions: ArtStudioActions,
             modifier = Modifier.selectableGroup(),
         ) {
             StoryRouteStroke.entries.forEach { stroke ->
-                StudioPill(
+                McChoiceChip(
                     text = routeStrokeLabel(stroke),
                     selected = state.artRecipe.routeStroke == stroke,
-                    enabled = controlsEnabled,
                     onClick = { actions.onRouteStroke(stroke) },
+                    enabled = controlsEnabled,
+                    showCheck = true,
                     modifier = Modifier.testTag(
                         "art-route-stroke-${stroke.name.lowercase(Locale.ROOT)}",
                     ),
@@ -404,7 +418,7 @@ internal fun ArtColorsCard(state: StoryStudioUiState, actions: ArtStudioActions,
 @Composable
 internal fun ArtFontCard(state: StoryStudioUiState, actions: ArtStudioActions, controlsEnabled: Boolean) {
     val colors = McTheme.colors
-    McCard(variant = McCardVariant.DEFAULT) {
+    McCard(variant = McCardVariant.ELEVATED) {
         StudioCardHeader(
             overline = "FONTE",
             title = "Família da arte",
@@ -417,11 +431,12 @@ internal fun ArtFontCard(state: StoryStudioUiState, actions: ArtStudioActions, c
             modifier = Modifier.selectableGroup(),
         ) {
             ArtFont.entries.forEach { font ->
-                StudioPill(
+                McChoiceChip(
                     text = fontLabel(font),
                     selected = state.artRecipe.font == font,
-                    enabled = controlsEnabled,
                     onClick = { actions.onFont(font) },
+                    enabled = controlsEnabled,
+                    showCheck = true,
                     modifier = Modifier.testTag("art-font-${font.name.lowercase(Locale.ROOT)}"),
                 )
             }
@@ -429,7 +444,7 @@ internal fun ArtFontCard(state: StoryStudioUiState, actions: ArtStudioActions, c
         Spacer(modifier = Modifier.height(16.dp))
         Surface(
             shape = McShapes.medium,
-            color = colors.surfaceInset,
+            color = colors.studioControlSurface(),
             border = BorderStroke(1.dp, colors.borderSubtle),
             modifier = Modifier
                 .fillMaxWidth()
@@ -532,7 +547,6 @@ internal fun ArtExportActions(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("art-share"),
-        minHeight = 56.dp,
         loading = sharingGeneric,
         loadingTag = "art-share-progress",
     )
@@ -573,20 +587,22 @@ internal fun ArtExportActions(
         )
     }
     state.artPhotoError?.let { message ->
-        Spacer(modifier = Modifier.height(6.dp))
-        Text(
-            text = message,
-            style = McTextStyles.caption,
-            color = colors.danger,
+        Spacer(modifier = Modifier.height(8.dp))
+        McCallout(
+            title = "Não foi possível usar a foto",
+            body = message,
+            tone = McCalloutTone.DANGER,
+            icon = Icons.Outlined.WarningAmber,
             modifier = Modifier
-                .fillMaxWidth()
                 .semantics { liveRegion = LiveRegionMode.Polite }
                 .testTag("art-photo-error"),
-        )
-        McTextButton(
-            text = "Tentar de novo",
-            onClick = { actions.onRetryPhoto() },
-            modifier = Modifier.testTag("art-photo-retry"),
+            action = {
+                McTextButton(
+                    text = "Tentar de novo",
+                    onClick = { actions.onRetryPhoto() },
+                    modifier = Modifier.testTag("art-photo-retry"),
+                )
+            },
         )
     }
     when (export) {
@@ -611,20 +627,22 @@ internal fun ArtExportActions(
         }
 
         is ArtExportUiState.Error -> {
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = export.message,
-                style = McTextStyles.caption,
-                color = colors.danger,
+            Spacer(modifier = Modifier.height(8.dp))
+            McCallout(
+                title = "Não foi possível gerar a arte",
+                body = export.message,
+                tone = McCalloutTone.DANGER,
+                icon = Icons.Outlined.WarningAmber,
                 modifier = Modifier
-                    .fillMaxWidth()
                     .semantics { liveRegion = LiveRegionMode.Polite }
                     .testTag("art-export-error"),
-            )
-            McTextButton(
-                text = "Tentar de novo",
-                onClick = { actions.onRetry() },
-                modifier = Modifier.testTag("art-export-retry"),
+                action = {
+                    McTextButton(
+                        text = "Tentar de novo",
+                        onClick = { actions.onRetry() },
+                        modifier = Modifier.testTag("art-export-retry"),
+                    )
+                },
             )
         }
 
@@ -713,7 +731,7 @@ internal fun SwatchRow(
     enabled: Boolean = true,
 ) {
     val colors = McTheme.colors
-    val surfaceArgb = colors.surface.toArgb()
+    val surfaceArgb = colors.surfaceElevated.toArgb()
     Text(
         text = title,
         style = McTextStyles.caption,
@@ -783,7 +801,7 @@ internal fun SwatchRow(
 internal fun ArtPositionCard(state: StoryStudioUiState, actions: ArtStudioActions, enabled: Boolean) {
     val layout = state.artRecipe.layout
     McCard(
-        variant = McCardVariant.DEFAULT,
+        variant = McCardVariant.ELEVATED,
         modifier = Modifier.testTag("art-position-card"),
     ) {
         StudioCardHeader(
@@ -801,11 +819,12 @@ internal fun ArtPositionCard(state: StoryStudioUiState, actions: ArtStudioAction
         ) {
             ArtTemplate.entries.forEach { template ->
                 val selected = layout.template == template
-                StudioPill(
+                McChoiceChip(
                     text = templateLabel(template),
                     selected = selected,
-                    enabled = enabled,
                     onClick = { actions.onTemplate(template) },
+                    enabled = enabled,
+                    showCheck = true,
                     modifier = Modifier.testTag("art-template-${template.name.lowercase(Locale.ROOT)}"),
                 )
             }
@@ -819,19 +838,21 @@ internal fun ArtPositionCard(state: StoryStudioUiState, actions: ArtStudioAction
         ) {
             ArtBlock.entries.forEach { block ->
                 val selected = !state.artMoveAllBlocks && state.artSelectedBlock == block
-                StudioPill(
+                McChoiceChip(
                     text = blockLabel(block),
                     selected = selected,
-                    enabled = enabled,
                     onClick = { actions.onBlock(block) },
+                    enabled = enabled,
+                    showCheck = true,
                     modifier = Modifier.testTag("art-block-${block.name.lowercase(Locale.ROOT)}"),
                 )
             }
-            StudioPill(
+            McChoiceChip(
                 text = "Tudo",
                 selected = state.artMoveAllBlocks,
-                enabled = enabled,
                 onClick = { actions.onSelectAllBlocks() },
+                enabled = enabled,
+                showCheck = true,
                 modifier = Modifier.testTag("art-block-all"),
             )
         }
@@ -900,7 +921,7 @@ private fun NudgeButton(
     val colors = McTheme.colors
     Surface(
         shape = McShapes.small,
-        color = colors.surfaceInset,
+        color = colors.studioControlSurface(),
         border = BorderStroke(1.dp, colors.borderSubtle),
         modifier = Modifier
             .size(48.dp)
@@ -914,7 +935,11 @@ private fun NudgeButton(
                 .testTag(tag)
                 .semantics { contentDescription = description },
         ) {
-            Icon(imageVector = icon, contentDescription = null, tint = colors.textPrimary)
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (enabled) colors.textPrimary else colors.textTertiary,
+            )
         }
     }
 }
@@ -924,7 +949,7 @@ internal fun ArtTextScaleCard(state: StoryStudioUiState, actions: ArtStudioActio
     val colors = McTheme.colors
     val scale = state.artRecipe.layout.textScalePercent
     McCard(
-        variant = McCardVariant.DEFAULT,
+        variant = McCardVariant.ELEVATED,
         modifier = Modifier.testTag("art-text-scale-card"),
     ) {
         StudioCardHeader(
@@ -1013,7 +1038,8 @@ internal fun ArtCropEditor(state: StoryStudioUiState, actions: ArtStudioActions,
                     .fillMaxWidth()
                     .height(320.dp)
                     .clip(McShapes.medium)
-                    .background(Color.Black)
+                    .background(colors.surface)
+                    .border(1.dp, colors.borderSubtle, McShapes.medium)
                     .testTag("art-crop-preview")
                     .then(
                         if (image != null && crop != null) {
@@ -1064,10 +1090,11 @@ internal fun ArtCropEditor(state: StoryStudioUiState, actions: ArtStudioActions,
         }
         Spacer(modifier = Modifier.height(12.dp))
         state.artPhotoQualityWarning?.let { message ->
-            Text(
-                text = message,
-                style = McTextStyles.caption,
-                color = colors.warning,
+            McCallout(
+                title = "Qualidade da foto",
+                body = message,
+                tone = McCalloutTone.WARNING,
+                icon = Icons.Outlined.WarningAmber,
                 modifier = Modifier.testTag("art-crop-quality"),
             )
             Spacer(modifier = Modifier.height(8.dp))
@@ -1181,53 +1208,101 @@ internal fun ArtCropEditor(state: StoryStudioUiState, actions: ArtStudioActions,
             )
         }
         Spacer(modifier = Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            McSecondaryButton(
-                text = "Centralizar",
-                onClick = { actions.onCenterCrop() },
-                enabled = !busy,
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("art-crop-center"),
-                minHeight = 48.dp,
-            )
-            McSecondaryButton(
-                text = "Enquadrar",
-                onClick = { actions.onFrameCrop() },
-                enabled = !busy,
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("art-crop-frame"),
-                minHeight = 48.dp,
-            )
+        val largeFont = LocalDensity.current.fontScale >= 1.5f
+        if (largeFont) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                McSecondaryButton(
+                    text = "Centralizar",
+                    onClick = { actions.onCenterCrop() },
+                    enabled = !busy,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("art-crop-center"),
+                    minHeight = 48.dp,
+                )
+                McSecondaryButton(
+                    text = "Enquadrar",
+                    onClick = { actions.onFrameCrop() },
+                    enabled = !busy,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("art-crop-frame"),
+                    minHeight = 48.dp,
+                )
+            }
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                McSecondaryButton(
+                    text = "Centralizar",
+                    onClick = { actions.onCenterCrop() },
+                    enabled = !busy,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("art-crop-center"),
+                    minHeight = 48.dp,
+                )
+                McSecondaryButton(
+                    text = "Enquadrar",
+                    onClick = { actions.onFrameCrop() },
+                    enabled = !busy,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("art-crop-frame"),
+                    minHeight = 48.dp,
+                )
+            }
         }
         Spacer(modifier = Modifier.height(16.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            McSecondaryButton(
-                text = "Cancelar",
-                onClick = { actions.onCancelCrop() },
-                enabled = !busy,
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("art-crop-cancel"),
-                minHeight = 48.dp,
-            )
-            McPrimaryButton(
-                text = if (busy) "Aplicando…" else "Aplicar",
-                onClick = { actions.onApplyCrop() },
-                enabled = !busy,
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("art-crop-apply"),
-                minHeight = 48.dp,
-            )
+        if (largeFont) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                McSecondaryButton(
+                    text = "Cancelar",
+                    onClick = { actions.onCancelCrop() },
+                    enabled = !busy,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("art-crop-cancel"),
+                    minHeight = 48.dp,
+                )
+                McPrimaryButton(
+                    text = if (busy) "Aplicando…" else "Aplicar",
+                    onClick = { actions.onApplyCrop() },
+                    enabled = !busy,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("art-crop-apply"),
+                    minHeight = 48.dp,
+                )
+            }
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                McSecondaryButton(
+                    text = "Cancelar",
+                    onClick = { actions.onCancelCrop() },
+                    enabled = !busy,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("art-crop-cancel"),
+                    minHeight = 48.dp,
+                )
+                McPrimaryButton(
+                    text = if (busy) "Aplicando…" else "Aplicar",
+                    onClick = { actions.onApplyCrop() },
+                    enabled = !busy,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("art-crop-apply"),
+                    minHeight = 48.dp,
+                )
+            }
         }
         state.artPhotoError?.let { message ->
             Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = message,
-                style = McTextStyles.caption,
-                color = colors.danger,
+            McCallout(
+                title = "Não foi possível usar a foto",
+                body = message,
+                tone = McCalloutTone.DANGER,
+                icon = Icons.Outlined.WarningAmber,
                 modifier = Modifier
                     .semantics { liveRegion = LiveRegionMode.Polite }
                     .testTag("art-crop-error"),

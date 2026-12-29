@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -178,7 +179,7 @@ class TodayWorkoutActionsTest {
         list.performScrollToNode(hasTestTag("today-why-open"))
         compose.onNodeWithTag("today-why-open").performClick()
 
-        compose.onNodeWithText("Por que este treino?").assertIsDisplayed()
+        compose.onNodeWithTag("explanation-title").assertTextEquals("Por que este treino?")
     }
 
     @Test
@@ -487,7 +488,7 @@ class TodayWorkoutActionsTest {
     }
 
     @Test
-    fun `previa do briefing mostra primeiro passo e linha de dificil depois do POR QUE`() {
+    fun `briefing fica em disclosure e como executar abre o sheet`() {
         val state = todayState(
             checkIn = checkIn(),
             profile = profile(),
@@ -506,21 +507,18 @@ class TodayWorkoutActionsTest {
         }
 
         val list = compose.onNodeWithTag("today-list")
-        list.performScrollToNode(hasTestTag("today-briefing-preview"))
-        compose.onNodeWithTag("today-briefing-preview").assertIsDisplayed()
-        compose.onNodeWithText("Primeiro passo: ${briefing.steps.first()}").assertIsDisplayed()
-        list.performScrollToNode(hasText("Se estiver difícil: ${briefing.ifHard}"))
-        compose.onNodeWithText("Se estiver difícil: ${briefing.ifHard}").assertIsDisplayed()
-        // Só o primeiro passo entra na prévia; o resto continua só no sheet.
+        // O card não repete primeiro passo/dia difícil: isso vive só no sheet.
+        compose.onNodeWithTag("today-briefing-preview").assertDoesNotExist()
+        compose.onNodeWithText("Primeiro passo:", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Se estiver difícil:", substring = true).assertDoesNotExist()
         briefing.steps.getOrNull(1)?.let { second ->
             compose.onNodeWithText(second, substring = true).assertDoesNotExist()
         }
-        // A prévia entra depois do bloco POR QUÊ na ordem de leitura.
-        val tree = compose.onNodeWithTag("today-list").printToString()
-        val why = tree.indexOf("today-why-open")
-        val preview = tree.indexOf("today-briefing-preview")
-        assertThat(why).isGreaterThanOrEqualTo(0)
-        assertThat(preview).isGreaterThan(why)
+
+        list.performScrollToNode(hasTestTag("today-briefing-cta"))
+        compose.onNodeWithTag("today-briefing-cta").assertIsDisplayed().performClick()
+        compose.onNodeWithTag("briefing-sheet").assertIsDisplayed()
+        compose.onNodeWithTag("briefing-how").assertExists()
     }
 
     @Test
@@ -554,6 +552,7 @@ class TodayWorkoutActionsTest {
         }
 
         compose.onNodeWithTag("today-briefing-preview").assertDoesNotExist()
+        compose.onNodeWithTag("today-briefing-cta").assertDoesNotExist()
         compose.onNodeWithText("Primeiro passo: ${briefing.steps.first()}").assertDoesNotExist()
     }
 
@@ -618,7 +617,7 @@ class TodayWorkoutActionsTest {
     }
 
     @Test
-    fun `qualidade so RPE mostra a unidade real da zona sem Facil inventado`() {
+    fun `qualidade so RPE mostra esforco uma vez sem duplicar zona`() {
         val base = todayState(
             checkIn = checkIn(),
             profile = profile(),
@@ -627,7 +626,14 @@ class TodayWorkoutActionsTest {
             today = today,
         )
         val state = base.copy(
-            workout = base.workout.copy(workout = base.workout.workout.copy(zone = "Forte · RPE 8", rpe = 8)),
+            workout = base.workout.copy(
+                workout = base.workout.workout.copy(
+                    zone = "Forte · RPE 8",
+                    rpe = 8,
+                    pace = "—",
+                    heartRate = "—",
+                ),
+            ),
         )
 
         compose.setContent {
@@ -637,17 +643,19 @@ class TodayWorkoutActionsTest {
         }
 
         val list = compose.onNodeWithTag("today-list")
-        list.performScrollToNode(hasText("INTENSIDADE"))
-        compose.onNodeWithText("INTENSIDADE", useUnmergedTree = true).assertIsDisplayed()
-        // Antes: value "Forte" + unit fixa "Fácil". Agora a unidade é o sufixo real
-        // (composta na mesma métrica; existência basta — visibilidade depende do scroll).
-        compose.onNodeWithText("RPE 8", useUnmergedTree = true).assertExists()
+        list.performScrollToNode(hasText("ESFORÇO"))
+        compose.onNodeWithText("ESFORÇO", useUnmergedTree = true).assertIsDisplayed()
+        // O RPE vive uma vez só: no chip (sem sufixo) + métrica ESFORÇO 8/10.
+        compose.onNodeWithTag("today-zone-chip").assertTextContains("Forte")
+        compose.onNodeWithText("RPE 8", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithText("INTENSIDADE", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithText("RITMO", useUnmergedTree = true).assertDoesNotExist()
         compose.onNodeWithText("Fácil").assertDoesNotExist()
     }
 
     @Test
     @Config(qualifiers = "w360dp-h640dp-xxhdpi")
-    fun `fonte grande empilha Iniciar antes de Trocar com unidade real da zona`() {
+    fun `fonte grande empilha Iniciar antes de Trocar sem duplicar esforco`() {
         val base = todayState(
             checkIn = checkIn(),
             profile = profile(),
@@ -656,7 +664,14 @@ class TodayWorkoutActionsTest {
             today = today,
         )
         val state = base.copy(
-            workout = base.workout.copy(workout = base.workout.workout.copy(zone = "Forte · RPE 8", rpe = 8)),
+            workout = base.workout.copy(
+                workout = base.workout.workout.copy(
+                    zone = "Forte · RPE 8",
+                    rpe = 8,
+                    pace = "—",
+                    heartRate = "—",
+                ),
+            ),
         )
 
         compose.setContent {
@@ -671,10 +686,11 @@ class TodayWorkoutActionsTest {
         }
 
         val list = compose.onNodeWithTag("today-list")
-        // A métrica empilhada também deriva a unidade do sufixo da zona.
         list.performScrollToNode(hasTestTag("today-workout-metrics"))
-        compose.onNodeWithText("RPE 8").assertIsDisplayed()
+        compose.onNodeWithText("ESFORÇO", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithText("/10", useUnmergedTree = true).assertExists()
         compose.onNodeWithText("Fácil").assertDoesNotExist()
+        compose.onNodeWithText("RITMO", useUnmergedTree = true).assertDoesNotExist()
 
         list.performScrollToNode(hasText("Iniciar"))
         compose.onNodeWithTag("today-start-cta").assertIsDisplayed()
@@ -710,7 +726,7 @@ class TodayWorkoutActionsTest {
         val list = compose.onNodeWithTag("today-list")
         list.performScrollToNode(hasTestTag("completion-notice"))
         compose.onNodeWithTag("completion-notice").assertIsDisplayed()
-        compose.onNodeWithTag("completion-message").assertIsDisplayed()
+        compose.onNodeWithText("Plano atualizado: nova versão do coach.").assertIsDisplayed()
         val button = compose.onNodeWithTag("today-consume-message")
         button.assertIsDisplayed()
         val heightDp = with(compose.density) {

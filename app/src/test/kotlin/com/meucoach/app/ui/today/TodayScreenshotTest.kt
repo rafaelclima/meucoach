@@ -57,8 +57,8 @@ import org.robolectric.annotation.GraphicsMode
 import java.time.LocalDate
 import java.time.LocalTime
 
-/** Greeting (0), next workout hero (1), readiness (2). */
-private const val WORKOUT_CARD_INDEX = 1
+/** Greeting (0), readiness (1), next workout hero (2). */
+private const val WORKOUT_CARD_INDEX = 2
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "w393dp-h852dp-xxhdpi")
@@ -143,6 +143,7 @@ class TodayScreenshotTest {
                 hasActivities = false,
                 healthConnected = false,
             ),
+            scrollTo = "PRIMEIROS PASSOS",
         )
     }
 
@@ -152,6 +153,7 @@ class TodayScreenshotTest {
             darkTheme = true,
             file = "src/test/screenshots/today-race-dark.png",
             raceEvent = raceEvent(),
+            scrollToTag = "race-day-card",
         )
     }
 
@@ -161,6 +163,7 @@ class TodayScreenshotTest {
             darkTheme = false,
             file = "src/test/screenshots/today-race-light.png",
             raceEvent = raceEvent(),
+            scrollToTag = "race-day-card",
         )
     }
 
@@ -171,6 +174,7 @@ class TodayScreenshotTest {
             darkTheme = true,
             file = "src/test/screenshots/today-race-narrow-dark.png",
             raceEvent = raceEvent(),
+            scrollToTag = "race-day-card",
         )
     }
 
@@ -418,6 +422,7 @@ class TodayScreenshotTest {
             darkTheme = true,
             file = "src/test/screenshots/today-weather-dark.png",
             weather = weatherForecast(),
+            scrollToTag = "today-weather-line",
         )
     }
 
@@ -427,6 +432,7 @@ class TodayScreenshotTest {
             darkTheme = false,
             file = "src/test/screenshots/today-weather-light.png",
             weather = weatherForecast(),
+            scrollToTag = "today-weather-line",
         )
     }
 
@@ -436,6 +442,7 @@ class TodayScreenshotTest {
             darkTheme = true,
             file = "src/test/screenshots/today-weather-stale-dark.png",
             weather = weatherForecast(stale = true),
+            scrollToTag = "today-weather-line",
         )
     }
 
@@ -447,6 +454,7 @@ class TodayScreenshotTest {
             file = "src/test/screenshots/today-weather-narrow-200-dark.png",
             weather = weatherForecast(stale = true),
             fontScale = 2f,
+            scrollToTag = "today-weather-line",
         )
     }
 

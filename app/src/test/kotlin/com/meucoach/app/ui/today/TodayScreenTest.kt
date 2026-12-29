@@ -4,6 +4,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -299,7 +300,7 @@ class TodayScreenTest {
 
     @Test
     @Config(qualifiers = "w393dp-h2000dp-xxhdpi")
-    fun `workout hero comes before the full readiness card`() {
+    fun `readiness card comes first and the workout follows immediately`() {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
@@ -309,20 +310,23 @@ class TodayScreenTest {
             }
         }
 
+        val greeting = compose.onNodeWithText("Boa tarde, Rafael").fetchSemanticsNode().boundsInRoot
+        val readiness = compose.onNodeWithTag("readiness-card").fetchSemanticsNode().boundsInRoot
         val workout = compose.onNodeWithTag("today-workout-card").fetchSemanticsNode().boundsInRoot
-        val readiness = compose.onNodeWithTag("readiness-why-link").fetchSemanticsNode().boundsInRoot
-        assertThat(readiness.top).isGreaterThanOrEqualTo(workout.bottom)
+        assertThat(readiness.top).isGreaterThanOrEqualTo(greeting.bottom)
+        assertThat(workout.top).isGreaterThanOrEqualTo(readiness.bottom)
 
-        // A linha-resumo mora dentro do hero, acima do título do treino.
-        val summary = compose.onNodeWithText("Prontidão Alta · 72 · confiança média")
-            .fetchSemanticsNode()
-            .boundsInRoot
-        assertThat(summary.top).isGreaterThanOrEqualTo(workout.top)
-        assertThat(summary.bottom).isLessThanOrEqualTo(workout.bottom)
+        // Regressão: nada de "Prontidão" dentro do card de treino (árvore unmerged inclusive).
+        compose.onAllNodes(
+            hasText("Prontidão", substring = true, ignoreCase = true) and
+                hasAnyAncestor(hasTestTag("today-workout-card")),
+            useUnmergedTree = true,
+        ).assertCountEquals(0)
+        compose.onNodeWithTag("today-readiness-summary").assertDoesNotExist()
     }
 
     @Test
-    fun `readiness summary in the hero opens the readiness explanation`() {
+    fun `readiness link opens the readiness explanation`() {
         val explanation = TodayExplanationUi(
             rationale = "Sua prontidão está alta (72/100): sono de 7h30.",
             confidence = DataConfidence.HIGH,
@@ -348,7 +352,8 @@ class TodayScreenTest {
             }
         }
 
-        compose.onNodeWithTag("today-readiness-summary").performClick()
+        compose.onNodeWithTag("today-list").performScrollToNode(hasTestTag("readiness-why-link"))
+        compose.onNodeWithTag("readiness-why-link").performClick()
 
         compose.onNodeWithTag("explanation-title").assertTextEquals("Por que esta prontidão?")
 
@@ -378,7 +383,7 @@ class TodayScreenTest {
     }
 
     @Test
-    fun `readiness summary without data says sem dados`() {
+    fun `readiness without data says sem dados in the top callout`() {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
@@ -390,7 +395,10 @@ class TodayScreenTest {
             }
         }
 
-        compose.onNodeWithText("Prontidão sem dados").assertIsDisplayed()
+        compose.onNodeWithTag("today-list").performScrollToNode(hasTestTag("readiness-no-data"))
+        compose.onNodeWithTag("readiness-no-data").assertIsDisplayed()
+        compose.onNodeWithText("Sem dados").assertIsDisplayed()
+        compose.onNodeWithText("Prontidão sem dados").assertDoesNotExist()
     }
 
     @Test
@@ -417,7 +425,8 @@ class TodayScreenTest {
     }
 
     @Test
-    fun `data incomplete notice is a discreet line and does not block the hero`() {
+    @Config(qualifiers = "w393dp-h2000dp-xxhdpi")
+    fun `data incomplete notice is a discreet line after the workout`() {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
@@ -430,7 +439,9 @@ class TodayScreenTest {
         compose.onNodeWithTag("today-data-incomplete").assertIsDisplayed()
         compose.onNodeWithText("Dados incompletos agora — seu plano pode ser provisório.")
             .assertIsDisplayed()
-        compose.onNodeWithTag("today-workout-card").assertIsDisplayed()
+        val workout = compose.onNodeWithTag("today-workout-card").fetchSemanticsNode().boundsInRoot
+        val notice = compose.onNodeWithTag("today-data-incomplete").fetchSemanticsNode().boundsInRoot
+        assertThat(notice.top).isGreaterThanOrEqualTo(workout.bottom)
     }
 
     @Test
@@ -582,6 +593,7 @@ class TodayScreenTest {
             }
         }
 
+        compose.onNodeWithTag("today-list").performScrollToNode(hasTestTag("today-done-note"))
         compose.onNodeWithTag("today-done-note").assertTextEquals(
             "Você já concluiu este treino sem vincular uma corrida. " +
                 "Treino manual entra como esforço percebido (fadiga estimada), sem distância, ritmo ou zonas.",

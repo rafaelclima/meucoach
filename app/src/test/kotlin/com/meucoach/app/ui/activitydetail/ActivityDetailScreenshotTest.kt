@@ -11,6 +11,7 @@ import androidx.compose.ui.unit.Density
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.meucoach.core.designsystem.theme.McTheme
 import com.meucoach.core.domain.feedback.ExecutedWorkout
+import com.meucoach.core.domain.feedback.SessionComparisonCalculator
 import com.meucoach.core.domain.feedback.WorkoutFeedback
 import com.meucoach.core.domain.feedback.WorkoutFeedbackCalculator
 import com.meucoach.core.domain.story.RouteData
@@ -243,6 +244,34 @@ class ActivityDetailScreenshotTest {
         compose.onNodeWithTag("activity-detail-list")
             .performScrollToNode(hasTestTag("workout-feedback-card"))
         compose.onRoot().captureRoboImage("src/test/screenshots/workout-feedback-narrow-200-dark.png")
+    }
+
+    @Test
+    fun workoutFeedbackAttentionDark() {
+        val plan = requireNotNull(ActivityDetailTestData.linkedComparison().plan)
+        val executed = ExecutedWorkout(
+            durationSec = 1_800,
+            distanceM = 5_000.0,
+            averagePace = Pace.fromSecondsPerKm(360),
+            averageHeartRate = 168,
+            rpe = null,
+            source = ExecutionSource.ACTIVITY,
+            modality = ActivityModality.UNKNOWN,
+        )
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                ActivityDetailContent(
+                    state = ActivityDetailTestData.state(
+                        comparison = SessionComparisonCalculator.compare(plan, executed),
+                    ).copy(workoutFeedback = WorkoutFeedbackCalculator.grade(plan, executed)),
+                    onBack = {},
+                )
+            }
+        }
+
+        compose.onNodeWithTag("activity-detail-list")
+            .performScrollToNode(hasTestTag("workout-feedback-card"))
+        compose.onRoot().captureRoboImage("src/test/screenshots/workout-feedback-attention-dark.png")
     }
 
     /** Perfect easy grade over the linked-comparison fake plan (ADR 0111). */

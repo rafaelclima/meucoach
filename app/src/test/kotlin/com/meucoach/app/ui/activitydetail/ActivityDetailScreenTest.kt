@@ -41,6 +41,12 @@ import com.meucoach.app.ui.common.formatDuration
 import com.meucoach.core.designsystem.theme.McTheme
 import com.meucoach.core.domain.calibration.CalibrationCandidate
 import com.meucoach.core.domain.calibration.CalibrationSessionLink
+import com.meucoach.core.domain.feedback.ExecutedWorkout
+import com.meucoach.core.domain.feedback.NotGradedReason
+import com.meucoach.core.domain.feedback.SessionComparisonCalculator
+import com.meucoach.core.domain.feedback.WorkoutFeedback
+import com.meucoach.core.domain.feedback.WorkoutFeedbackCalculator
+import com.meucoach.core.domain.feedback.WorkoutStars
 import com.meucoach.core.domain.prescription.QualityKind
 import com.meucoach.core.domain.prescription.WorkoutType
 import com.meucoach.core.domain.story.RouteData
@@ -59,6 +65,8 @@ import com.meucoach.core.model.ActivityLap
 import com.meucoach.core.model.ActivityModality
 import com.meucoach.core.model.ActivitySample
 import com.meucoach.core.model.ActivitySource
+import com.meucoach.core.model.DataConfidence
+import com.meucoach.core.model.ExecutionSource
 import com.meucoach.core.model.HeartRateZone
 import com.meucoach.core.model.ModalitySource
 import com.meucoach.core.model.Pace
@@ -2269,6 +2277,145 @@ class ActivityDetailScreenTest {
         val storyBounds = compose.onNodeWithTag("story-generate-share").fetchSemanticsNode().boundsInRoot
         assertThat(storyBounds.left).isGreaterThanOrEqualTo(listBounds.left - 0.5f)
         assertThat(storyBounds.right).isLessThanOrEqualTo(listBounds.right + 0.5f)
+    }
+
+    @Test
+    fun `workout feedback card exposes one merged description with stars band and positives`() {
+        val state = ActivityDetailTestData.state(
+            comparison = ActivityDetailTestData.linkedComparison(),
+        ).copy(workoutFeedback = perfectFeedback())
+        setContent {
+            ActivityDetailContent(state = state, onBack = {})
+        }
+
+        val list = compose.onNodeWithTag("activity-detail-list")
+        list.performScrollToNode(hasTestTag("workout-feedback-card"))
+        compose.onNodeWithTag("workout-feedback-card").assertIsDisplayed()
+        compose.onNodeWithText("ADERÊNCIA AO PLANO", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("Fácil", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("Dentro do planejado", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("Foto do plano, do começo ao fim.", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("Duração: 30 min de 30 min planejados.", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("Distância: 5,00 km de 5,50 km planejados.", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText(
+            "Ritmo: 6:00/km de 5:50–6:30/km planejados.",
+            useUnmergedTree = true,
+        ).assertExists()
+        val description = "Nota de aderência: 5 de 5 estrelas. Dentro do planejado. " +
+            "Foto do plano, do começo ao fim. Duração: 30 min de 30 min planejados. " +
+            "Distância: 5,00 km de 5,50 km planejados. " +
+            "Ritmo: 6:00/km de 5:50–6:30/km planejados. Leitura, confiança alta."
+        compose.onNodeWithContentDescription(description).assertExists()
+    }
+
+    @Test
+    fun `workout feedback card shows attention point and keeps badge out of semantics`() {
+        val state = ActivityDetailTestData.state(
+            comparison = ActivityDetailTestData.linkedComparisonWithNotes(),
+        ).copy(
+            workoutFeedback = WorkoutFeedback(
+                stars = WorkoutStars(4),
+                notGradedReason = null,
+                dimensions = emptyList(),
+                reasons = emptyList(),
+                confidence = DataConfidence.MEDIUM,
+            ),
+        )
+        setContent {
+            ActivityDetailContent(state = state, onBack = {})
+        }
+
+        val list = compose.onNodeWithTag("activity-detail-list")
+        list.performScrollToNode(hasTestTag("workout-feedback-card"))
+        compose.onNodeWithText("Quase tudo dentro do planejado", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("Quase tudo como o plano pediu.", useUnmergedTree = true).assertExists()
+        val attention = "FC média acima da faixa do plano: 168 bpm contra 140–155 bpm."
+        compose.onNodeWithText(attention, useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("Leitura · confiança média").assertDoesNotExist()
+        val description = "Nota de aderência: 4 de 5 estrelas. Quase tudo dentro do planejado. " +
+            "Quase tudo como o plano pediu. Ponto de atenção: $attention Leitura, confiança média."
+        compose.onNodeWithContentDescription(description).assertExists()
+    }
+
+    @Test
+    fun `manual evidence card renders without stars and keeps its headline`() {
+        val state = ActivityDetailTestData.state(
+            comparison = ActivityDetailTestData.linkedComparison(),
+        ).copy(
+            workoutFeedback = WorkoutFeedback(
+                stars = null,
+                notGradedReason = NotGradedReason.MANUAL_EVIDENCE_V1,
+                dimensions = emptyList(),
+                reasons = emptyList(),
+                confidence = DataConfidence.HIGH,
+            ),
+        )
+        setContent {
+            ActivityDetailContent(state = state, onBack = {})
+        }
+
+        val list = compose.onNodeWithTag("activity-detail-list")
+        list.performScrollToNode(hasTestTag("workout-feedback-card"))
+        compose.onNodeWithText("Registrado sem corrida vinculada.", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("Duração registrada: 30 min.", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("Esforço registrado: 5/10.", useUnmergedTree = true).assertExists()
+        val description = "Aderência ao plano: sem estrelas. Registrado sem corrida vinculada. " +
+            "Duração registrada: 30 min. Esforço registrado: 5/10. Leitura, confiança alta."
+        compose.onNodeWithContentDescription(description).assertExists()
+    }
+
+    @Test
+    fun `celebrating workout feedback card offers the open activity action`() {
+        var opened = 0
+        val ui = workoutFeedbackUi(
+            feedback = perfectFeedback(),
+            comparison = ActivityDetailTestData.linkedComparison(),
+        )
+        setContent {
+            WorkoutFeedbackCard(
+                feedback = ui,
+                celebrating = true,
+                onOpenActivity = { opened++ },
+            )
+        }
+
+        compose.onNodeWithTag("workout-feedback-card").assertIsDisplayed()
+        compose.onNodeWithTag("workout-feedback-open-activity").performClick()
+        assertThat(opened).isEqualTo(1)
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w360dp-h800dp-xxhdpi")
+    fun `large font workout feedback card fits without clipping`() {
+        val state = ActivityDetailTestData.state(
+            comparison = ActivityDetailTestData.linkedComparison(),
+        ).copy(workoutFeedback = perfectFeedback())
+        setContent(fontScale = 2f) {
+            ActivityDetailContent(state = state, onBack = {})
+        }
+
+        val list = compose.onNodeWithTag("activity-detail-list")
+        list.performScrollToNode(hasTestTag("workout-feedback-card"))
+        compose.onNodeWithTag("workout-feedback-card").assertIsDisplayed()
+        compose.onNodeWithText("Dentro do planejado", useUnmergedTree = true).assertExists()
+        val listBounds = list.fetchSemanticsNode().boundsInRoot
+        val cardBounds = compose.onNodeWithTag("workout-feedback-card").fetchSemanticsNode().boundsInRoot
+        assertThat(cardBounds.left).isGreaterThanOrEqualTo(listBounds.left - 0.5f)
+        assertThat(cardBounds.right).isLessThanOrEqualTo(listBounds.right + 0.5f)
+    }
+
+    private fun perfectFeedback(): WorkoutFeedback {
+        val plan = requireNotNull(ActivityDetailTestData.linkedComparison().plan)
+        val executed = ExecutedWorkout(
+            durationSec = 1_800,
+            distanceM = 5_100.0,
+            averagePace = Pace.fromSecondsPerKm(353),
+            averageHeartRate = 150,
+            rpe = 5,
+            source = ExecutionSource.ACTIVITY,
+            modality = ActivityModality.UNKNOWN,
+        )
+        return WorkoutFeedbackCalculator.grade(plan, executed)
     }
 
     private fun varyingSplitsState(): ActivityDetailUiState {

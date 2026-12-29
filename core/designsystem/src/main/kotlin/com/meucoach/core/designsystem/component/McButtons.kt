@@ -1,9 +1,12 @@
 package com.meucoach.core.designsystem.component
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -16,6 +19,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -30,7 +34,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.meucoach.core.designsystem.theme.McPillShape
+import com.meucoach.core.designsystem.theme.McActionShape
 import com.meucoach.core.designsystem.theme.McTheme
 
 /**
@@ -41,6 +45,9 @@ import com.meucoach.core.designsystem.theme.McTheme
 internal fun Modifier.mcFocusRing(focused: Boolean, color: Color, shape: Shape): Modifier =
     if (focused) border(width = 2.dp, color = color, shape = shape) else this
 
+private val MIN_TOUCH_TARGET = 48.dp
+private val BUTTON_MIN_HEIGHT = 52.dp
+
 @Composable
 fun McPrimaryButton(
     text: String,
@@ -48,7 +55,7 @@ fun McPrimaryButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     leadingIcon: ImageVector? = null,
-    minHeight: Dp = 56.dp,
+    minHeight: Dp = BUTTON_MIN_HEIGHT,
     horizontalPadding: Dp = 24.dp,
     loading: Boolean = false,
     loadingTag: String? = null,
@@ -56,14 +63,24 @@ fun McPrimaryButton(
     val colors = McTheme.colors
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
-    val focusRingColor = if (colors.isDark) colors.borderStrong else colors.accentText
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val reducedMotion = rememberReducedMotion()
+    val container by animateColorAsState(
+        targetValue = if (isPressed && enabled) colors.accentPressed else colors.accent,
+        animationSpec = tween(durationMillis = if (reducedMotion) 0 else MC_MOTION_FAST_MILLIS),
+        label = "McPrimaryButtonContainer",
+    )
+    val focusRingColor = colors.focusRingColor()
+    val resolvedMinHeight = maxOf(minHeight, MIN_TOUCH_TARGET)
     Button(
         onClick = onClick,
-        modifier = modifier.heightIn(min = minHeight).mcFocusRing(isFocused, focusRingColor, McPillShape),
+        modifier = modifier
+            .heightIn(min = resolvedMinHeight)
+            .mcFocusRing(isFocused, focusRingColor, McActionShape),
         enabled = enabled,
-        shape = McPillShape,
+        shape = McActionShape,
         colors = ButtonDefaults.buttonColors(
-            containerColor = colors.accent,
+            containerColor = container,
             contentColor = colors.onAccent,
             disabledContainerColor = colors.surfaceInset,
             disabledContentColor = colors.textTertiary,
@@ -76,7 +93,7 @@ fun McPrimaryButton(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ButtonProgressOrIcon(loading = loading, leadingIcon = leadingIcon, loadingTag = loadingTag)
-            Text(text = text)
+            Text(text = text, style = MaterialTheme.typography.labelLarge)
         }
     }
 }
@@ -88,7 +105,7 @@ fun McSecondaryButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     leadingIcon: ImageVector? = null,
-    minHeight: Dp = 56.dp,
+    minHeight: Dp = BUTTON_MIN_HEIGHT,
     horizontalPadding: Dp = 24.dp,
     loading: Boolean = false,
     loadingTag: String? = null,
@@ -96,15 +113,32 @@ fun McSecondaryButton(
     val colors = McTheme.colors
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
-    val focusRingColor = if (colors.isDark) colors.borderStrong else colors.accentText
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val reducedMotion = rememberReducedMotion()
+    val baseContainer = if (colors.isDark) colors.surfaceElevated else colors.surface
+    val pressedContainer = if (colors.isDark) colors.surface else colors.surfaceInset
+    val container by animateColorAsState(
+        targetValue = if (isPressed && enabled) pressedContainer else baseContainer,
+        animationSpec = tween(durationMillis = if (reducedMotion) 0 else MC_MOTION_FAST_MILLIS),
+        label = "McSecondaryButtonContainer",
+    )
+    val focusRingColor = colors.focusRingColor()
+    val resolvedMinHeight = maxOf(minHeight, MIN_TOUCH_TARGET)
     OutlinedButton(
         onClick = onClick,
-        modifier = modifier.heightIn(min = minHeight).mcFocusRing(isFocused, focusRingColor, McPillShape),
+        modifier = modifier
+            .heightIn(min = resolvedMinHeight)
+            .mcFocusRing(isFocused, focusRingColor, McActionShape),
         enabled = enabled,
-        shape = McPillShape,
-        border = BorderStroke(1.dp, colors.borderStrong),
+        shape = McActionShape,
+        border = BorderStroke(
+            1.dp,
+            if (enabled) colors.borderStrong else colors.borderSubtle,
+        ),
         colors = ButtonDefaults.outlinedButtonColors(
+            containerColor = container,
             contentColor = colors.textPrimary,
+            disabledContainerColor = colors.surfaceInset,
             disabledContentColor = colors.textTertiary,
         ),
         interactionSource = interactionSource,
@@ -115,7 +149,7 @@ fun McSecondaryButton(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ButtonProgressOrIcon(loading = loading, leadingIcon = leadingIcon, loadingTag = loadingTag)
-            Text(text = text)
+            Text(text = text, style = MaterialTheme.typography.labelLarge)
         }
     }
 }
@@ -154,15 +188,19 @@ fun McDangerButton(
     val colors = McTheme.colors
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
-    val focusRingColor = if (colors.isDark) colors.borderStrong else colors.accentText
+    val focusRingColor = colors.focusRingColor()
     OutlinedButton(
         onClick = onClick,
-        modifier = modifier.heightIn(min = 56.dp).mcFocusRing(isFocused, focusRingColor, McPillShape),
+        modifier = modifier
+            .heightIn(min = BUTTON_MIN_HEIGHT)
+            .mcFocusRing(isFocused, focusRingColor, McActionShape),
         enabled = enabled,
-        shape = McPillShape,
+        shape = McActionShape,
         border = BorderStroke(1.dp, if (enabled) colors.danger else colors.borderSubtle),
         colors = ButtonDefaults.outlinedButtonColors(
+            containerColor = Color.Transparent,
             contentColor = colors.danger,
+            disabledContainerColor = Color.Transparent,
             disabledContentColor = colors.textTertiary,
         ),
         interactionSource = interactionSource,
@@ -179,7 +217,7 @@ fun McDangerButton(
                     modifier = Modifier.size(18.dp),
                 )
             }
-            Text(text = text)
+            Text(text = text, style = MaterialTheme.typography.labelLarge)
         }
     }
 }
@@ -189,9 +227,9 @@ fun McDangerButton(
  *
  * Policy: navigation shows a trailing arrow and uses [McColors.textSecondary];
  * in-place actions hide the arrow and use [McColors.accentText] for affirmative
- * actions or [McColors.textSecondary] for neutral dismissals. Callers in the
- * Hoje tab must also enforce `heightIn(min = 48.dp)` and a consistent alignment
- * per card type (single footer End, multiple footer Start, paired SpaceBetween).
+ * actions or [McColors.textSecondary] for neutral dismissals. The component
+ * enforces a 48 dp minimum target; callers keep a consistent alignment per card
+ * type (single footer End, multiple footer Start, paired SpaceBetween).
  */
 @Composable
 fun McTextButton(
@@ -205,11 +243,14 @@ fun McTextButton(
     val colors = McTheme.colors
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
-    val focusRingColor = if (colors.isDark) colors.borderStrong else colors.accentText
+    val focusRingColor = colors.focusRingColor()
     TextButton(
         onClick = onClick,
-        modifier = modifier.mcFocusRing(isFocused, focusRingColor, McPillShape),
+        modifier = modifier
+            .heightIn(min = MIN_TOUCH_TARGET)
+            .mcFocusRing(isFocused, focusRingColor, McActionShape),
         enabled = enabled,
+        shape = McActionShape,
         colors = ButtonDefaults.textButtonColors(
             contentColor = contentColor,
             disabledContentColor = colors.textTertiary,
@@ -221,7 +262,7 @@ fun McTextButton(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(text = text)
+            Text(text = text, style = MaterialTheme.typography.labelLarge)
             if (trailingArrow) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Outlined.ArrowForward,

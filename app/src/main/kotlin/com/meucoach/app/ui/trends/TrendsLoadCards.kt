@@ -1,6 +1,7 @@
 package com.meucoach.app.ui.trends
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
@@ -36,6 +36,7 @@ import com.meucoach.core.designsystem.component.McDivider
 import com.meucoach.core.designsystem.component.McLineChart
 import com.meucoach.core.designsystem.component.McStat
 import com.meucoach.core.designsystem.component.McTextButton
+import com.meucoach.core.designsystem.theme.McShapes
 import com.meucoach.core.designsystem.theme.McTextStyles
 import com.meucoach.core.designsystem.theme.McTheme
 import com.meucoach.core.domain.load.LoadSnapshot
@@ -53,8 +54,9 @@ internal fun ComparePeriodsEntryCard(onClick: () -> Unit) {
             Box(
                 modifier = Modifier
                     .size(44.dp)
-                    .clip(CircleShape)
-                    .background(colors.accentSoft),
+                    .clip(McShapes.small)
+                    .background(colors.surfaceInset)
+                    .border(1.dp, colors.borderSubtle, McShapes.small),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -82,7 +84,7 @@ internal fun ComparePeriodsEntryCard(onClick: () -> Unit) {
             Icon(
                 imageVector = Icons.AutoMirrored.Outlined.ArrowForward,
                 contentDescription = null,
-                tint = colors.textSecondary,
+                tint = colors.textTertiary,
                 modifier = Modifier.size(20.dp),
             )
         }

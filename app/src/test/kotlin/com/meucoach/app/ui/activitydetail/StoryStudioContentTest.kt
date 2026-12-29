@@ -259,6 +259,20 @@ class StoryStudioContentTest {
     }
 
     @Test
+    @Config(qualifiers = "w360dp-h800dp-xxhdpi")
+    fun `tab segment keeps 48 dp targets and switches at 200 percent`() {
+        setContent(fontScale = 2f)
+
+        compose.onNodeWithTag("story-tab-video")
+            .assertHeightIsAtLeast(48.dp)
+            .assertIsSelected()
+        compose.onNodeWithTag("story-tab-art")
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+            .assertIsSelected()
+    }
+
+    @Test
     fun `close button names the studio close action`() {
         setContent()
 

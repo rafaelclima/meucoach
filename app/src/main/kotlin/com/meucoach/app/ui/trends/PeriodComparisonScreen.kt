@@ -6,8 +6,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -47,6 +45,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -54,7 +53,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.meucoach.core.designsystem.component.McCard
 import com.meucoach.core.designsystem.component.McEmptyState
 import com.meucoach.core.designsystem.component.McErrorState
+import com.meucoach.core.designsystem.component.McSegmentedControl
 import com.meucoach.core.designsystem.component.McTextButton
+import com.meucoach.core.designsystem.theme.McShapes
 import com.meucoach.core.designsystem.theme.McTextStyles
 import com.meucoach.core.designsystem.theme.McTheme
 import java.time.YearMonth
@@ -353,7 +354,6 @@ private fun CompareTopBar(onBack: () -> Unit) {
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PeriodSelectorCard(
     state: PeriodComparisonUiState,
@@ -368,6 +368,11 @@ private fun PeriodSelectorCard(
     val highlightB = periodHighlightB(colors)
     val comparison = state.comparison
     val largeText = LocalDensity.current.fontScale >= 1.5f
+    // A custom month pair leaves preset null: neither segment may look selected.
+    val presetOptions: List<PeriodComparisonPreset?> = listOf(
+        PeriodComparisonPreset.SINCE_START,
+        PeriodComparisonPreset.MONTH_TO_MONTH,
+    )
     McCard(modifier = Modifier.testTag("compare-periods-card")) {
         if (largeText) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -395,7 +400,7 @@ private fun PeriodSelectorCard(
         } else {
             Row(
                 modifier = Modifier.height(IntrinsicSize.Min),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 PeriodSlotCard(
                     slot = "A",
@@ -421,25 +426,33 @@ private fun PeriodSelectorCard(
                 )
             }
         }
-        Spacer(modifier = Modifier.height(10.dp))
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            ComparisonChoiceChip(
-                label = "1º mês × atual",
-                selected = state.preset == PeriodComparisonPreset.SINCE_START,
-                onClick = { onSelectPreset(PeriodComparisonPreset.SINCE_START) },
-                modifier = Modifier.testTag("compare-preset-start"),
-            )
-            ComparisonChoiceChip(
-                label = "Mês a mês",
-                selected = state.preset == PeriodComparisonPreset.MONTH_TO_MONTH,
-                enabled = state.availableMonths.size > 2,
-                onClick = { onSelectPreset(PeriodComparisonPreset.MONTH_TO_MONTH) },
-                modifier = Modifier.testTag("compare-preset-month"),
-            )
-        }
+        Spacer(modifier = Modifier.height(12.dp))
+        McSegmentedControl(
+            options = presetOptions,
+            selected = state.preset,
+            onSelect = { preset -> if (preset != null) onSelectPreset(preset) },
+            label = { preset ->
+                when (preset) {
+                    PeriodComparisonPreset.SINCE_START -> "1º mês × atual"
+                    PeriodComparisonPreset.MONTH_TO_MONTH -> "Mês a mês"
+                    null -> ""
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+            enabled = { preset ->
+                preset != PeriodComparisonPreset.MONTH_TO_MONTH || state.availableMonths.size > 2
+            },
+            optionModifier = { preset ->
+                Modifier.testTag(
+                    if (preset == PeriodComparisonPreset.MONTH_TO_MONTH) {
+                        "compare-preset-month"
+                    } else {
+                        "compare-preset-start"
+                    },
+                )
+            },
+            role = Role.RadioButton,
+        )
         if (state.availableMonths.size <= 1) {
             Spacer(modifier = Modifier.height(8.dp))
             Text(
@@ -457,7 +470,7 @@ private fun PartialNoteCard(note: String, modifier: Modifier = Modifier) {
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(McShapes.small)
             .background(colors.surfaceInset)
             .padding(10.dp)
             .testTag("compare-partial-note"),
@@ -489,24 +502,29 @@ private fun PeriodSlotCard(
     modifier: Modifier = Modifier,
 ) {
     val colors = McTheme.colors
-    val shape = RoundedCornerShape(20.dp)
     Surface(
         onClick = onClick,
         modifier = modifier.heightIn(min = 72.dp),
-        shape = shape,
+        shape = McShapes.medium,
         color = colors.surfaceInset,
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.55f)),
+        contentColor = colors.textPrimary,
+        border = BorderStroke(1.dp, colors.borderSubtle),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(12.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                PeriodDot(color = accent)
+                Box(
+                    modifier = Modifier
+                        .size(width = 14.dp, height = 3.dp)
+                        .clip(RoundedCornerShape(percent = 50))
+                        .background(accent),
+                )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
                     text = "PERÍODO $slot",
@@ -521,15 +539,15 @@ private fun PeriodSlotCard(
                     modifier = Modifier.size(16.dp),
                 )
             }
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(8.dp))
             Text(
                 text = PeriodComparisonFormat.monthName(month),
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleLarge,
                 color = colors.textPrimary,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            Spacer(modifier = Modifier.height(2.dp))
+            Spacer(modifier = Modifier.height(4.dp))
             val details = if (status.isBlank()) month.year.toString() else "${month.year} · $status"
             Text(
                 text = details,

@@ -3,8 +3,14 @@ package com.meucoach.app.ui.trends
 import android.content.Context
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -533,7 +539,10 @@ class TrendsScreenTest {
 
         val list = compose.onNodeWithTag("trends-list")
         list.performScrollToNode(hasText("12 sem"))
-        compose.onNodeWithText("12 sem").performClick()
+        compose.onNodeWithText("6 sem")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
+            .assertIsSelected()
+        compose.onNodeWithText("12 sem").assertIsNotSelected().performClick()
 
         assertThat(selected).isEqualTo(TrendsPeriod.WEEKS_12)
     }

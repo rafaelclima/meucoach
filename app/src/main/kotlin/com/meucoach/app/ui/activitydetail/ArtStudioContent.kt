@@ -12,9 +12,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -32,6 +32,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -64,6 +66,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
@@ -86,6 +89,8 @@ import com.meucoach.app.story.PhotoStoryFrameRenderer
 import com.meucoach.app.story.StoryArtRenderer
 import com.meucoach.app.story.family
 import com.meucoach.app.story.typeface
+import com.meucoach.core.designsystem.component.McCallout
+import com.meucoach.core.designsystem.component.McCalloutTone
 import com.meucoach.core.designsystem.component.McCard
 import com.meucoach.core.designsystem.component.McCardVariant
 import com.meucoach.core.designsystem.component.McSecondaryButton
@@ -316,6 +321,7 @@ internal fun ArtStudioContent(
     avatar: Bitmap? = null,
     logoLoader: StoryLogoLoader,
     photoFilm: StateFlow<PhotoFilmExportUiState> = IdlePhotoFilmState,
+    previewHeight: Dp = 200.dp,
 ) {
     if (state.artCropEditing) {
         ArtCropEditor(
@@ -381,149 +387,146 @@ internal fun ArtStudioContent(
         contract = ActivityResultContracts.PickVisualMedia(),
     ) { uri -> actions.onPickPhoto(uri) }
 
-    // Give the controls the larger share; on 200% or short screens the
-    // preview image shrinks first instead of squeezing the scroll area.
-    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        val artHeight = (maxHeight * 0.40f).coerceIn(120.dp, 300.dp)
-        Column(modifier = Modifier.fillMaxSize()) {
-            ArtPreviewCard(
-                state = state,
-                darkPreview = darkPreview,
-                artHeight = artHeight,
-                logoLoader = logoLoader,
-                photoCache = photoCache,
-            )
-            Spacer(modifier = Modifier.height(12.dp))
-            Box(
+    // The preview height is computed once from the sheet height by the caller,
+    // so collapsing the chrome never resizes the preview mid-scroll.
+    Column(modifier = modifier.fillMaxSize()) {
+        ArtPreviewCard(
+            state = state,
+            darkPreview = darkPreview,
+            artHeight = previewHeight,
+            logoLoader = logoLoader,
+            photoCache = photoCache,
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .onGloballyPositioned { coordinates ->
+                    val position = coordinates.positionInRoot()
+                    viewportBounds.value = Rect(
+                        left = position.x,
+                        top = position.y,
+                        right = position.x + coordinates.size.width,
+                        bottom = position.y + coordinates.size.height,
+                    )
+                },
+        ) {
+            Column(
                 modifier = Modifier
-                    .weight(1f)
-                    .onGloballyPositioned { coordinates ->
-                        val position = coordinates.positionInRoot()
-                        viewportBounds.value = Rect(
-                            left = position.x,
-                            top = position.y,
-                            right = position.x + coordinates.size.width,
-                            bottom = position.y + coordinates.size.height,
+                    .fillMaxSize()
+                    .verticalScroll(scrollState),
+            ) {
+                ArtSummaryHeader(state = state)
+                ArtBackgroundSection(
+                    state = state,
+                    actions = actions,
+                    controlsEnabled = controlsEnabled,
+                    isPhoto = isPhoto,
+                    scrimOn = scrimOn,
+                    darkPreview = darkPreview,
+                    onDarkPreviewChange = { darkPreview = it },
+                    warning = warning,
+                    photoCache = photoCache,
+                    viewport = viewportBounds,
+                    onPick = {
+                        pickerLauncher.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
                         )
                     },
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(scrollState),
-                ) {
-                    ArtSummaryHeader(state = state)
-                    ArtBackgroundSection(
-                        state = state,
-                        actions = actions,
-                        controlsEnabled = controlsEnabled,
-                        isPhoto = isPhoto,
-                        scrimOn = scrimOn,
-                        darkPreview = darkPreview,
-                        onDarkPreviewChange = { darkPreview = it },
-                        warning = warning,
-                        photoCache = photoCache,
-                        viewport = viewportBounds,
-                        onPick = {
-                            pickerLauncher.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                            )
-                        },
-                    )
-                    Spacer(modifier = Modifier.height(16.dp))
-                    ArtFormatCard(
-                        state = state,
-                        actions = actions,
-                        controlsEnabled = controlsEnabled,
-                    )
-                    Spacer(modifier = Modifier.height(16.dp))
-                    ArtPositionCard(
-                        state = state,
-                        actions = actions,
-                        enabled = controlsEnabled,
-                    )
-                    Spacer(modifier = Modifier.height(16.dp))
-                    ArtTextScaleCard(
-                        state = state,
-                        actions = actions,
-                        enabled = controlsEnabled,
-                    )
-                    Spacer(modifier = Modifier.height(16.dp))
-                    ArtExtrasCard(
-                        state = state,
-                        actions = actions,
-                        controlsEnabled = controlsEnabled,
-                        artOptions = artOptions,
-                    )
-                    Spacer(modifier = Modifier.height(16.dp))
-                    ArtColorsCard(
-                        state = state,
-                        actions = actions,
-                        controlsEnabled = controlsEnabled,
-                    )
-                    Spacer(modifier = Modifier.height(16.dp))
-                    ArtFontCard(
-                        state = state,
-                        actions = actions,
-                        controlsEnabled = controlsEnabled,
-                    )
-                    Spacer(modifier = Modifier.height(16.dp))
-                    StudioSaveDefaultCard(
-                        save = state.artSaveAsDefault,
-                        onSave = actions.onSaveAsDefault,
-                        onReset = actions.onReset,
-                        saveTag = "art-save-default",
-                        resetTag = "art-reset-recipe",
-                        caption = "Salva o estilo ao compartilhar ou salvar. A foto fica salva na atividade.",
-                    )
-                    Spacer(modifier = Modifier.height(16.dp))
-                    ArtExportShareEffects(
-                        export = export,
-                        photoFilm = photoFilm,
-                        actions = actions,
-                    )
-                    ArtExportActions(
-                        state = state,
-                        actions = actions,
-                        export = export,
-                        isPhoto = isPhoto,
-                        hasArtPlan = hasArtPlan,
-                        instagramAvailable = instagramAvailable,
-                        canExport = canExport,
-                        inFlight = inFlight,
-                        busy = busy,
-                    )
-                    Spacer(modifier = Modifier.height(16.dp))
-                    PhotoFilmCard(
-                        state = state,
-                        photoFilm = photoFilm,
-                        actions = actions,
-                        enabled = controlsEnabled,
-                        avatar = avatar,
-                        photoCache = photoCache,
-                        logoLoader = logoLoader,
-                        viewport = viewportBounds,
-                    )
-                    ArtFooterHints(
-                        hasArtPlan = hasArtPlan,
-                        hasRoute = hasRoute,
-                        isPhoto = isPhoto,
-                        photo = photo,
-                    )
-                    // Trailing space so the last CTA can scroll above the
-                    // snackbar, which overlays the bottom of the scroll area.
-                    // Without it the snackbar covers the retry CTAs once the
-                    // chrome collapses and the viewport grows (the retry
-                    // center lands inside the snackbar bounds).
-                    Spacer(modifier = Modifier.height(96.dp))
-                }
-                SnackbarHost(
-                    hostState = snackbar,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(16.dp),
                 )
+                Spacer(modifier = Modifier.height(16.dp))
+                ArtFormatCard(
+                    state = state,
+                    actions = actions,
+                    controlsEnabled = controlsEnabled,
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+                ArtPositionCard(
+                    state = state,
+                    actions = actions,
+                    enabled = controlsEnabled,
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+                ArtTextScaleCard(
+                    state = state,
+                    actions = actions,
+                    enabled = controlsEnabled,
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+                ArtExtrasCard(
+                    state = state,
+                    actions = actions,
+                    controlsEnabled = controlsEnabled,
+                    artOptions = artOptions,
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+                ArtColorsCard(
+                    state = state,
+                    actions = actions,
+                    controlsEnabled = controlsEnabled,
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+                ArtFontCard(
+                    state = state,
+                    actions = actions,
+                    controlsEnabled = controlsEnabled,
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+                StudioSaveDefaultCard(
+                    save = state.artSaveAsDefault,
+                    onSave = actions.onSaveAsDefault,
+                    onReset = actions.onReset,
+                    saveTag = "art-save-default",
+                    resetTag = "art-reset-recipe",
+                    caption = "Salva o estilo ao compartilhar ou salvar. A foto fica salva na atividade.",
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+                ArtExportShareEffects(
+                    export = export,
+                    photoFilm = photoFilm,
+                    actions = actions,
+                )
+                ArtExportActions(
+                    state = state,
+                    actions = actions,
+                    export = export,
+                    isPhoto = isPhoto,
+                    hasArtPlan = hasArtPlan,
+                    instagramAvailable = instagramAvailable,
+                    canExport = canExport,
+                    inFlight = inFlight,
+                    busy = busy,
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+                PhotoFilmCard(
+                    state = state,
+                    photoFilm = photoFilm,
+                    actions = actions,
+                    enabled = controlsEnabled,
+                    avatar = avatar,
+                    photoCache = photoCache,
+                    logoLoader = logoLoader,
+                    viewport = viewportBounds,
+                )
+                ArtFooterHints(
+                    hasArtPlan = hasArtPlan,
+                    hasRoute = hasRoute,
+                    isPhoto = isPhoto,
+                    photo = photo,
+                )
+                // Trailing space so the last CTA can scroll above the
+                // snackbar, which overlays the bottom of the scroll area.
+                // Without it the snackbar covers the retry CTAs once the
+                // chrome collapses and the viewport grows (the retry
+                // center lands inside the snackbar bounds).
+                Spacer(modifier = Modifier.height(96.dp))
             }
+            SnackbarHost(
+                hostState = snackbar,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(16.dp),
+            )
         }
     }
 
@@ -649,7 +652,7 @@ private fun ArtPreviewCard(
                 )
                 Surface(
                     shape = McPillShape,
-                    color = colors.surfaceInset,
+                    color = colors.studioControlSurface(),
                     border = BorderStroke(1.dp, colors.borderSubtle),
                 ) {
                     Text(
@@ -670,10 +673,18 @@ private fun ArtPreviewCard(
                 contentAlignment = Alignment.Center,
             ) {
                 val isPhotoPreview = recipe.background == ArtBackgroundMode.PHOTO
-                val checker = if (darkPreview) {
-                    ArtContrast.DARK_CHECKER to ArtContrast.DARK_CHECKER_WORST
+                // Preview-only transparency board: softened dark neutral derived
+                // from the contrast worst-case so white text/route stay legible
+                // without the near-black hole of the exported checker constants.
+                val checkerBase = if (darkPreview) {
+                    Color(ArtContrast.DARK_CHECKER_WORST)
                 } else {
-                    ArtContrast.LIGHT_CHECKER to ArtContrast.LIGHT_CHECKER_WORST
+                    Color(ArtContrast.LIGHT_CHECKER)
+                }
+                val checkerAlt = if (darkPreview) {
+                    lerp(checkerBase, Color.White, 0.08f)
+                } else {
+                    Color(ArtContrast.LIGHT_CHECKER_WORST)
                 }
                 val previewWidth = artHeight * format.width.toFloat() / format.height.toFloat()
                 Box(
@@ -681,7 +692,8 @@ private fun ArtPreviewCard(
                         .height(artHeight)
                         .width(previewWidth)
                         .clip(McShapes.medium)
-                        .background(if (isPhotoPreview) Color.Black else Color(checker.first))
+                        .background(if (isPhotoPreview) colors.surface else checkerBase)
+                        .border(1.dp, colors.borderSubtle, McShapes.medium)
                         .semantics { contentDescription = previewDescription },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -692,11 +704,13 @@ private fun ArtPreviewCard(
                             val rows = ceilOf(size.height / cell)
                             for (row in 0 until rows) {
                                 for (column in 0 until columns) {
-                                    drawRect(
-                                        color = Color(if ((row + column) % 2 == 0) checker.first else checker.second),
-                                        topLeft = Offset(column * cell, row * cell),
-                                        size = Size(cell, cell),
-                                    )
+                                    if ((row + column) % 2 != 0) {
+                                        drawRect(
+                                            color = checkerAlt,
+                                            topLeft = Offset(column * cell, row * cell),
+                                            size = Size(cell, cell),
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -815,7 +829,8 @@ internal fun ArtPhotoCard(
     val colors = McTheme.colors
     val photo = state.artRecipe.photo
     val busy = state.artPhotoBusy
-    McCard(variant = McCardVariant.DEFAULT) {
+    val largeFont = LocalDensity.current.fontScale >= 1.5f
+    McCard(variant = McCardVariant.ELEVATED) {
         StudioCardHeader(
             overline = "FOTO DE FUNDO",
             title = "Foto de fundo",
@@ -866,25 +881,48 @@ internal fun ArtPhotoCard(
                 viewport = viewport,
             )
             Spacer(modifier = Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                McSecondaryButton(
-                    text = "Trocar",
-                    onClick = onPick,
-                    enabled = enabled && !busy,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("art-photo-change"),
-                    minHeight = 48.dp,
-                )
-                McSecondaryButton(
-                    text = "Remover",
-                    onClick = { actions.onRequestRemove() },
-                    enabled = enabled && !busy,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("art-photo-remove"),
-                    minHeight = 48.dp,
-                )
+            if (largeFont) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    McSecondaryButton(
+                        text = "Trocar",
+                        onClick = onPick,
+                        enabled = enabled && !busy,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("art-photo-change"),
+                        minHeight = 48.dp,
+                    )
+                    McSecondaryButton(
+                        text = "Remover",
+                        onClick = { actions.onRequestRemove() },
+                        enabled = enabled && !busy,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("art-photo-remove"),
+                        minHeight = 48.dp,
+                    )
+                }
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    McSecondaryButton(
+                        text = "Trocar",
+                        onClick = onPick,
+                        enabled = enabled && !busy,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("art-photo-change"),
+                        minHeight = 48.dp,
+                    )
+                    McSecondaryButton(
+                        text = "Remover",
+                        onClick = { actions.onRequestRemove() },
+                        enabled = enabled && !busy,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("art-photo-remove"),
+                        minHeight = 48.dp,
+                    )
+                }
             }
             Spacer(modifier = Modifier.height(8.dp))
             McSecondaryButton(
@@ -899,13 +937,12 @@ internal fun ArtPhotoCard(
         }
         state.artPhotoQualityWarning?.let { message ->
             Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = message,
-                style = McTextStyles.caption,
-                color = colors.warning,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("art-photo-quality"),
+            McCallout(
+                title = "Qualidade da foto",
+                body = message,
+                tone = McCalloutTone.WARNING,
+                icon = Icons.Outlined.WarningAmber,
+                modifier = Modifier.testTag("art-photo-quality"),
             )
         }
     }
@@ -945,6 +982,7 @@ private fun PhotoThumbnail(
             .fillMaxWidth()
             .height(160.dp)
             .clip(McShapes.medium)
+            .border(1.dp, colors.borderSubtle, McShapes.medium)
             .then(gateModifier),
         contentAlignment = Alignment.Center,
     ) {
@@ -961,7 +999,7 @@ private fun PhotoThumbnail(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(colors.surfaceInset)
+                    .background(colors.studioControlSurface())
                     .testTag("art-photo-thumbnail-placeholder"),
                 contentAlignment = Alignment.Center,
             ) {
@@ -1166,7 +1204,8 @@ private fun FilmPreview(
                     .height(FILM_PREVIEW_HEIGHT_DP)
                     .aspectRatio(9f / 16f)
                     .clip(McShapes.medium)
-                    .background(Color.Black)
+                    .background(colors.surface)
+                    .border(1.dp, colors.borderSubtle, McShapes.medium)
                     .testTag("photo-film-preview"),
                 contentAlignment = Alignment.Center,
             ) {
@@ -1255,30 +1294,23 @@ internal fun FilmPreviewLoading(modifier: Modifier = Modifier) {
 
 @Composable
 internal fun FilmPreviewError(onRetry: () -> Unit, modifier: Modifier = Modifier) {
-    val colors = McTheme.colors
-    Column(
+    McCallout(
+        title = "Não foi possível preparar a prévia.",
+        tone = McCalloutTone.DANGER,
+        icon = Icons.Outlined.WarningAmber,
         modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Text(
-            text = "Não foi possível preparar a prévia.",
-            style = McTextStyles.caption,
-            color = colors.textSecondary,
-            textAlign = TextAlign.Center,
-            modifier = Modifier
-                .semantics { liveRegion = LiveRegionMode.Polite }
-                .testTag("photo-film-preview-error"),
-        )
-        McSecondaryButton(
-            text = "Tentar prévia de novo",
-            onClick = onRetry,
-            modifier = Modifier.testTag("photo-film-preview-retry"),
-            minHeight = 48.dp,
-        )
-    }
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .semantics { liveRegion = LiveRegionMode.Polite }
+            .testTag("photo-film-preview-error"),
+        action = {
+            McSecondaryButton(
+                text = "Tentar prévia de novo",
+                onClick = onRetry,
+                modifier = Modifier.testTag("photo-film-preview-retry"),
+                minHeight = 48.dp,
+            )
+        },
+    )
 }
 
 private fun formatPreviewMmSs(totalSec: Float): String = String.format(
@@ -1321,11 +1353,10 @@ private fun PhotoFilmCard(
     logoLoader: StoryLogoLoader,
     viewport: State<Rect?>,
 ) {
-    val colors = McTheme.colors
     val isPhoto = state.artRecipe.background == ArtBackgroundMode.PHOTO
     val photo = state.artRecipe.photo
     val hasFilmPlan = state.plan != null
-    McCard(variant = McCardVariant.DEFAULT) {
+    McCard(variant = McCardVariant.ELEVATED) {
         StudioCardHeader(
             overline = "VÍDEO 9:16",
             title = "Foto viva",
@@ -1333,36 +1364,34 @@ private fun PhotoFilmCard(
         )
         Spacer(modifier = Modifier.height(12.dp))
         when {
-            !hasFilmPlan -> Text(
-                text = "A foto viva precisa de rota GPS.",
-                style = McTextStyles.caption,
-                color = colors.textSecondary,
+            !hasFilmPlan -> McCallout(
+                title = "A foto viva precisa de rota GPS.",
+                tone = McCalloutTone.INFO,
+                icon = Icons.Outlined.Info,
                 modifier = Modifier.testTag("photo-film-no-gps"),
             )
 
-            !isPhoto || photo == null -> Text(
-                text = "Troque o fundo para Foto e escolha uma imagem.",
-                style = McTextStyles.caption,
-                color = colors.textSecondary,
+            !isPhoto || photo == null -> McCallout(
+                title = "Troque o fundo para Foto e escolha uma imagem.",
+                tone = McCalloutTone.INFO,
+                icon = Icons.Outlined.Info,
                 modifier = Modifier.testTag("photo-film-no-photo"),
             )
 
             else -> {
-                val filmPlan = state.plan
-                if (filmPlan != null) {
-                    PhotoFilmPreview(
-                        plan = filmPlan,
-                        recipe = state.artRecipe,
-                        photoRef = photo,
-                        avatar = avatar,
-                        enabled = enabled,
-                        photoFilm = photoFilm,
-                        logoLoader = logoLoader,
-                        photoCache = photoCache,
-                        viewport = viewport,
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                }
+                val filmPlan = checkNotNull(state.plan)
+                PhotoFilmPreview(
+                    plan = filmPlan,
+                    recipe = state.artRecipe,
+                    photoRef = photo,
+                    avatar = avatar,
+                    enabled = enabled,
+                    photoFilm = photoFilm,
+                    logoLoader = logoLoader,
+                    photoCache = photoCache,
+                    viewport = viewport,
+                )
+                Spacer(modifier = Modifier.height(12.dp))
                 // One lime primary per tab: the art "Compartilhar" keeps the
                 // primary CTA; the Foto viva actions are both secondary.
                 PhotoFilmActions(
@@ -1479,20 +1508,22 @@ private fun PhotoFilmActions(
         }
 
         is PhotoFilmExportUiState.Error -> {
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = currentFilm.message,
-                style = McTextStyles.caption,
-                color = colors.danger,
+            Spacer(modifier = Modifier.height(8.dp))
+            McCallout(
+                title = "Não foi possível gerar o vídeo",
+                body = currentFilm.message,
+                tone = McCalloutTone.DANGER,
+                icon = Icons.Outlined.WarningAmber,
                 modifier = Modifier
-                    .fillMaxWidth()
                     .semantics { liveRegion = LiveRegionMode.Polite }
                     .testTag("photo-film-error"),
-            )
-            McTextButton(
-                text = "Tentar de novo",
-                onClick = { actions.onFilmRetry() },
-                modifier = Modifier.testTag("photo-film-retry"),
+                action = {
+                    McTextButton(
+                        text = "Tentar de novo",
+                        onClick = { actions.onFilmRetry() },
+                        modifier = Modifier.testTag("photo-film-retry"),
+                    )
+                },
             )
         }
 

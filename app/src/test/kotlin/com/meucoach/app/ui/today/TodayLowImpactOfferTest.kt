@@ -1,7 +1,6 @@
 package com.meucoach.app.ui.today
 
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -69,19 +68,15 @@ class TodayLowImpactOfferTest {
         }
 
         val list = compose.onNodeWithTag("today-list")
-        list.performScrollToNode(hasTestTag("today-low-impact-accept"))
+        list.performScrollToNode(hasTestTag("today-low-impact-offer"))
 
         compose.onNodeWithTag("today-low-impact-offer").assertIsDisplayed()
-        compose.onNodeWithTag("today-low-impact-rationale")
-            .assertTextEquals(
-                "Mesma duração, outro jeito de fazer: caminhada em ritmo leve — " +
-                    "esteira inclinada se você preferir.",
-            )
-        compose.onNodeWithTag("today-low-impact-autonomy")
-            .assertTextEquals(
-                "Ela não conta como corrida no volume de corrida. " +
-                    "Correr como prescrito continua valendo.",
-            )
+        compose.onNodeWithText("Opção de menor impacto").assertIsDisplayed()
+        compose.onNodeWithText(
+            "Mesma duração, ritmo leve ou esteira inclinada. " +
+                "Não conta no volume de corrida — correr como prescrito continua valendo.",
+        ).assertIsDisplayed()
+        list.performScrollToNode(hasTestTag("today-low-impact-accept"))
         compose.onNodeWithText("Caminhar hoje").assertIsDisplayed()
         compose.onNodeWithText("Correr como prescrito").assertDoesNotExist()
 

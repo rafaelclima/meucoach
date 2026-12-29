@@ -1,30 +1,22 @@
 package com.meucoach.app.ui.today
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -47,7 +39,8 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.meucoach.app.ui.activitydetail.workoutFeedbackUi
-import com.meucoach.app.ui.common.readinessLabel
+import com.meucoach.core.designsystem.component.McCallout
+import com.meucoach.core.designsystem.component.McCalloutTone
 import com.meucoach.core.designsystem.component.McCard
 import com.meucoach.core.designsystem.component.McCompactPill
 import com.meucoach.core.designsystem.component.McConfidenceBadge
@@ -64,24 +57,7 @@ import com.meucoach.core.domain.feedback.WorkoutFeedback
 import com.meucoach.core.domain.prescription.PrescriptionAdjustment
 import com.meucoach.core.domain.prescription.SessionStatus
 import com.meucoach.core.model.CompletionEvidence
-import com.meucoach.core.model.DataConfidence
-import com.meucoach.core.model.ReadinessLevel
 import java.util.Locale
-
-internal fun readinessSummaryText(
-    level: ReadinessLevel,
-    score: Int,
-    confidence: DataConfidence,
-    hasData: Boolean,
-): String {
-    if (!hasData) return "Prontidão sem dados"
-    val confidenceLabel = when (confidence) {
-        DataConfidence.HIGH -> "confiança alta"
-        DataConfidence.MEDIUM -> "confiança média"
-        DataConfidence.LOW -> "confiança baixa"
-    }
-    return "Prontidão ${readinessLabel(level)} · $score · $confidenceLabel"
-}
 
 @Composable
 internal fun NextWorkoutCard(
@@ -114,11 +90,6 @@ internal fun NextWorkoutCard(
     onAcceptLowImpact: () -> Unit = {},
     onDeclineLowImpact: () -> Unit = {},
     onUndoLowImpact: () -> Unit = {},
-    readinessLevel: ReadinessLevel = ReadinessLevel.AMBER,
-    readinessScore: Int = 0,
-    readinessConfidence: DataConfidence = DataConfidence.LOW,
-    readinessHasData: Boolean = false,
-    onReadinessClick: () -> Unit = {},
     weatherForecast: TodayWeatherUi.Forecast? = null,
     onWeatherHourlyClick: () -> Unit = {},
     onCorrectNoPlanManual: (Int, Int) -> Unit = { _, _ -> },
@@ -160,6 +131,7 @@ internal fun NextWorkoutCard(
     }
     var correctNoPlanOpen by remember { mutableStateOf(false) }
     val zone = workout.zone.takeUnless { it.isBlank() || it == "—" }
+    val zoneChip = zone?.let { zoneChipText(it, workout.rpe) }
     McCard(modifier = Modifier.testTag("today-workout-card")) {
         Text(
             text = "TREINO DE HOJE",
@@ -167,34 +139,6 @@ internal fun NextWorkoutCard(
             color = colors.textTertiary,
             modifier = Modifier.semantics { heading() },
         )
-        Spacer(modifier = Modifier.height(6.dp))
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(8.dp))
-                .clickable(role = Role.Button, onClick = onReadinessClick)
-                .testTag("today-readiness-summary")
-                .padding(vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = readinessSummaryText(
-                    level = readinessLevel,
-                    score = readinessScore,
-                    confidence = readinessConfidence,
-                    hasData = readinessHasData,
-                ),
-                style = McTextStyles.caption,
-                color = colors.textSecondary,
-                modifier = Modifier.weight(1f),
-            )
-            Icon(
-                imageVector = Icons.Outlined.ChevronRight,
-                contentDescription = null,
-                tint = colors.textTertiary,
-                modifier = Modifier.size(18.dp),
-            )
-        }
         recovery?.let { info ->
             Spacer(modifier = Modifier.height(8.dp))
             Text(
@@ -272,7 +216,6 @@ internal fun NextWorkoutCard(
         }
         // UX-HOJE-14: o treino real é o primeiro texto grande do card; o planejado
         // vira contexto secundário ("No lugar de …") abaixo do título e do badge.
-        // A mesma linha não se repete na prévia do POR QUÊ (ver rationalePreview).
         if (adjusted) {
             prescription?.plannedTitle?.let { planned ->
                 Spacer(modifier = Modifier.height(6.dp))
@@ -284,8 +227,8 @@ internal fun NextWorkoutCard(
                 )
             }
         }
-        Spacer(modifier = Modifier.height(16.dp))
-        zone?.let {
+        Spacer(modifier = Modifier.height(14.dp))
+        zoneChip?.let {
             val zoneColor = workoutZoneColor(it, colors)
             McCompactPill(
                 text = it,
@@ -341,314 +284,142 @@ internal fun NextWorkoutCard(
                 Spacer(modifier = Modifier.height(8.dp))
             }
         }
-        val (intensityValue, intensityUnit) = intensityValueAndUnit(workout.zone)
-        if (stackAtLargeFont) {
-            Column(
-                modifier = Modifier.testTag("today-workout-metrics"),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                WorkoutMetric(label = "DURAÇÃO", value = workout.duration, unit = "min")
-                WorkoutMetric(label = "DISTÂNCIA", value = workout.distance, unit = "km")
-                if (workout.rpe != null) {
-                    WorkoutMetric(label = "ESFORÇO", value = workout.rpe.toString(), unit = "/10")
-                    WorkoutMetric(
-                        label = "INTENSIDADE",
-                        value = intensityValue,
-                        unit = intensityUnit,
-                    )
-                } else {
-                    WorkoutMetric(label = "RITMO", value = workout.pace, unit = "/km")
-                    WorkoutMetric(label = "FC-ALVO", value = workout.heartRate, unit = "bpm")
-                }
-            }
-        } else {
-            Row(
-                modifier = Modifier.testTag("today-workout-metrics"),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                WorkoutMetric(
-                    label = "DURAÇÃO",
-                    value = workout.duration,
-                    unit = "min",
-                    modifier = Modifier.weight(1f),
-                )
-                WorkoutMetric(
-                    label = "DISTÂNCIA",
-                    value = workout.distance,
-                    unit = "km",
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            Spacer(modifier = Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (workout.rpe != null) {
-                    WorkoutMetric(
-                        label = "ESFORÇO",
-                        value = workout.rpe.toString(),
-                        unit = "/10",
-                        modifier = Modifier.weight(1f),
-                    )
-                    WorkoutMetric(
-                        label = "INTENSIDADE",
-                        value = intensityValue,
-                        unit = intensityUnit,
-                        modifier = Modifier.weight(1f),
-                    )
-                } else {
-                    WorkoutMetric(
-                        label = "RITMO",
-                        value = workout.pace,
-                        unit = "/km",
-                        modifier = Modifier.weight(1f),
-                    )
-                    WorkoutMetric(
-                        label = "FC-ALVO",
-                        value = workout.heartRate,
-                        unit = "bpm",
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            }
-        }
-        // UX-HOJE-05 (D1 A+B): uma primária (Iniciar), Trocar secundária,
-        // Como executar terciária e Já corri com confirmação. CTA acima da rationale.
+        WorkoutMetrics(workout = workout, stackAtLargeFont = stackAtLargeFont)
         if (!done && !closed) {
             Spacer(modifier = Modifier.height(16.dp))
-            if (stackAtLargeFont) {
-                Column(
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("today-workout-actions"),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                McPrimaryButton(
+                    text = "Iniciar",
+                    onClick = onStartClick,
+                    enabled = workout.canTrain && canComplete && hasPlannedSession,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .testTag("today-workout-actions"),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    McPrimaryButton(
-                        text = "Iniciar",
-                        onClick = onStartClick,
-                        enabled = workout.canTrain && canComplete && hasPlannedSession,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("today-start-cta"),
-                        leadingIcon = Icons.Outlined.PlayArrow,
-                    )
-                    McSecondaryButton(
-                        text = "Trocar",
-                        onClick = onSwapClick,
-                        enabled = workout.canTrain,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("today-swap-cta"),
-                    )
-                }
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    if (briefing != null) {
-                        McTextButton(
-                            text = "Como executar",
-                            onClick = onBriefingClick,
-                            trailingArrow = true,
-                            contentColor = colors.textSecondary,
-                            modifier = Modifier.heightIn(min = 48.dp).testTag("today-briefing-cta"),
-                        )
-                    }
-                    McTextButton(
-                        text = "Já corri",
-                        onClick = onCompleteClick,
-                        trailingArrow = false,
-                        contentColor = colors.textSecondary,
-                        enabled = workout.canTrain && canComplete,
-                        modifier = Modifier.heightIn(min = 48.dp).testTag("complete-today"),
-                    )
-                }
-            } else {
-                Row(
-                    modifier = Modifier.testTag("today-workout-actions"),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    McSecondaryButton(
-                        text = "Trocar",
-                        onClick = onSwapClick,
-                        enabled = workout.canTrain,
-                        modifier = Modifier.weight(1f),
-                    )
-                    McPrimaryButton(
-                        text = "Iniciar",
-                        onClick = onStartClick,
-                        enabled = workout.canTrain && canComplete && hasPlannedSession,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("today-start-cta"),
-                        leadingIcon = Icons.Outlined.PlayArrow,
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (briefing != null) {
-                        McTextButton(
-                            text = "Como executar",
-                            onClick = onBriefingClick,
-                            trailingArrow = true,
-                            contentColor = colors.textSecondary,
-                            modifier = Modifier.heightIn(min = 48.dp).testTag("today-briefing-cta"),
-                        )
-                    } else {
-                        Spacer(modifier = Modifier.weight(1f))
-                    }
-                    McTextButton(
-                        text = "Já corri",
-                        onClick = onCompleteClick,
-                        trailingArrow = false,
-                        contentColor = colors.textSecondary,
-                        enabled = workout.canTrain && canComplete,
-                        modifier = Modifier.heightIn(min = 48.dp).testTag("complete-today"),
-                    )
-                }
-            }
-            // A6: ponte terciária para conversar sobre o treino; apenas
-            // preenche o rascunho no Coach — nunca envia nem decide nada.
-            McTextButton(
-                text = "Conversar sobre este treino",
-                onClick = onCoachClick,
-                trailingArrow = true,
-                contentColor = colors.textSecondary,
-                modifier = Modifier
-                    .align(Alignment.Start)
-                    .heightIn(min = 48.dp)
-                    .testTag("today-coach-link"),
-            )
-        }
-        Spacer(modifier = Modifier.height(16.dp))
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 48.dp)
-                .height(IntrinsicSize.Min)
-                .clip(RoundedCornerShape(12.dp))
-                .clickable(role = Role.Button, onClick = onWhyClick)
-                .testTag("today-why-open"),
-            verticalAlignment = Alignment.Top,
-        ) {
-            Box(
-                modifier = Modifier
-                    .width(3.dp)
-                    .fillMaxHeight()
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(colors.accent)
-                    .testTag("today-why-bar"),
-            )
-            Spacer(modifier = Modifier.width(10.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                // UX-HOJE-13: o rótulo nunca usa lima decorativa (textSecondary); a barra lima
-                // ao lado é identidade preservada (§0.4) e a altura fixa é da UX-HOJE-20.
-                Text(text = "POR QUÊ", style = McTextStyles.overline, color = colors.textSecondary)
-                Spacer(modifier = Modifier.height(3.dp))
-                Text(
-                    text = rationalePreview(workout.rationale, prescription, adjusted),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.textSecondary,
-                    modifier = Modifier.testTag("today-why-preview"),
+                        .testTag("today-start-cta"),
+                    leadingIcon = Icons.Outlined.PlayArrow,
                 )
-            }
-        }
-        // Onda 4c (A5): prévia curta do briefing após o POR QUÊ — só o primeiro
-        // passo e a orientação de dia difícil; alvos e hidratação ficam no sheet.
-        if (!done && !closed) {
-            briefing?.let { current ->
-                val firstStep = current.steps.firstOrNull()
-                val ifHard = current.ifHard.takeIf { it.isNotBlank() }
-                if (firstStep != null || ifHard != null) {
-                    Spacer(modifier = Modifier.height(10.dp))
+                if (stackAtLargeFont) {
                     Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("today-briefing-preview"),
+                        modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        firstStep?.let { step ->
-                            Text(
-                                text = "Primeiro passo: $step",
-                                style = McTextStyles.caption,
-                                color = colors.textSecondary,
-                            )
-                        }
-                        ifHard?.let { hard ->
-                            Text(
-                                text = "Se estiver difícil: $hard",
-                                style = McTextStyles.caption,
-                                color = colors.textSecondary,
-                            )
-                        }
+                        McSecondaryButton(
+                            text = "Trocar",
+                            onClick = onSwapClick,
+                            enabled = workout.canTrain,
+                            minHeight = 48.dp,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("today-swap-cta"),
+                        )
+                        McTextButton(
+                            text = "Já corri",
+                            onClick = onCompleteClick,
+                            trailingArrow = false,
+                            contentColor = colors.textSecondary,
+                            enabled = workout.canTrain && canComplete,
+                            modifier = Modifier.heightIn(min = 48.dp).testTag("complete-today"),
+                        )
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        McSecondaryButton(
+                            text = "Trocar",
+                            onClick = onSwapClick,
+                            enabled = workout.canTrain,
+                            minHeight = 48.dp,
+                            horizontalPadding = 16.dp,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("today-swap-cta"),
+                        )
+                        McTextButton(
+                            text = "Já corri",
+                            onClick = onCompleteClick,
+                            trailingArrow = false,
+                            contentColor = colors.textSecondary,
+                            enabled = workout.canTrain && canComplete,
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("complete-today"),
+                        )
                     }
                 }
             }
         }
+        Spacer(modifier = Modifier.height(8.dp))
+        DisclosureLinks(
+            done = done,
+            closed = closed,
+            hasBriefing = briefing != null,
+            stackAtLargeFont = stackAtLargeFont,
+            onWhyClick = onWhyClick,
+            onBriefingClick = onBriefingClick,
+        )
         if (!done && !closed && canComplete) {
             if (lowImpactOfferDate != null) {
-                Spacer(modifier = Modifier.height(14.dp))
-                McDivider()
                 Spacer(modifier = Modifier.height(12.dp))
-                Text(
-                    text = "OPÇÃO DE MENOR IMPACTO",
-                    style = McTextStyles.overline,
-                    color = colors.textTertiary,
+                McCallout(
+                    title = "Opção de menor impacto",
+                    body = "Mesma duração, ritmo leve ou esteira inclinada. " +
+                        "Não conta no volume de corrida — correr como prescrito continua valendo.",
+                    tone = McCalloutTone.INFO,
                     modifier = Modifier.testTag("today-low-impact-offer"),
+                    action = {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            McSecondaryButton(
+                                text = "Caminhar hoje",
+                                onClick = onAcceptLowImpact,
+                                minHeight = 48.dp,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .testTag("today-low-impact-accept"),
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End,
+                            ) {
+                                McTextButton(
+                                    text = "Manter corrida",
+                                    onClick = onDeclineLowImpact,
+                                    trailingArrow = false,
+                                    contentColor = colors.textSecondary,
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("today-low-impact-decline"),
+                                )
+                            }
+                        }
+                    },
                 )
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = "Mesma duração, outro jeito de fazer: caminhada em ritmo leve — " +
-                        "esteira inclinada se você preferir.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.textSecondary,
-                    modifier = Modifier.testTag("today-low-impact-rationale"),
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "Ela não conta como corrida no volume de corrida. " +
-                        "Correr como prescrito continua valendo.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.textSecondary,
-                    modifier = Modifier.testTag("today-low-impact-autonomy"),
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-                McSecondaryButton(
-                    text = "Caminhar hoje",
-                    onClick = onAcceptLowImpact,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("today-low-impact-accept"),
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                ) {
-                    McTextButton(
-                        text = "Manter corrida",
-                        onClick = onDeclineLowImpact,
-                        trailingArrow = false,
-                        contentColor = colors.textSecondary,
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .testTag("today-low-impact-decline"),
-                    )
-                }
             } else if (lowImpactAccepted) {
                 Spacer(modifier = Modifier.height(12.dp))
-                McDivider()
-                Spacer(modifier = Modifier.height(10.dp))
-                Text(
-                    text = "Caminhada de baixo impacto hoje — mesma duração, fora do volume de corrida.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.textSecondary,
+                McCallout(
+                    title = "Caminhada de baixo impacto hoje",
+                    body = "Mesma duração, fora do volume de corrida.",
+                    tone = McCalloutTone.INFO,
                     modifier = Modifier.testTag("today-low-impact-active"),
-                )
-                McTextButton(
-                    text = "Voltar ao prescrito",
-                    onClick = onUndoLowImpact,
-                    trailingArrow = false,
-                    contentColor = colors.textSecondary,
-                    modifier = Modifier.heightIn(min = 48.dp).testTag("today-low-impact-undo"),
+                    action = {
+                        McTextButton(
+                            text = "Voltar ao prescrito",
+                            onClick = onUndoLowImpact,
+                            trailingArrow = false,
+                            contentColor = colors.textSecondary,
+                            modifier = Modifier.heightIn(min = 48.dp).testTag("today-low-impact-undo"),
+                        )
+                    },
                 )
             }
         }
@@ -656,41 +427,42 @@ internal fun NextWorkoutCard(
             Spacer(modifier = Modifier.height(12.dp))
             McDivider()
             Spacer(modifier = Modifier.height(10.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth().testTag("today-weather-line"),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+            if (stackAtLargeFont) {
                 Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .semantics(mergeDescendants = true) {
-                            contentDescription = forecast.accessibilityLabel
-                        },
+                    modifier = Modifier.fillMaxWidth().testTag("today-weather-line"),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Text(
-                        text = forecast.headline,
-                        style = MaterialTheme.typography.titleSmall,
-                        color = colors.textPrimary,
-                        modifier = Modifier.testTag("today-weather-headline"),
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = forecast.sourceLine,
-                        style = McTextStyles.caption,
-                        color = colors.textSecondary,
-                        modifier = Modifier.testTag("today-weather-source"),
-                    )
+                    WeatherForecastSummary(forecast = forecast)
+                    if (forecast.hours.isNotEmpty()) {
+                        McTextButton(
+                            text = "Ver hora a hora",
+                            onClick = onWeatherHourlyClick,
+                            trailingArrow = true,
+                            contentColor = colors.textSecondary,
+                            modifier = Modifier
+                                .align(Alignment.Start)
+                                .heightIn(min = 48.dp)
+                                .testTag("today-weather-hourly-open"),
+                        )
+                    }
                 }
-                if (forecast.hours.isNotEmpty()) {
-                    McTextButton(
-                        text = "Ver hora a hora",
-                        onClick = onWeatherHourlyClick,
-                        trailingArrow = true,
-                        contentColor = colors.textSecondary,
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .testTag("today-weather-hourly-open"),
-                    )
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth().testTag("today-weather-line"),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    WeatherForecastSummary(forecast = forecast, modifier = Modifier.weight(1f))
+                    if (forecast.hours.isNotEmpty()) {
+                        McTextButton(
+                            text = "Ver hora a hora",
+                            onClick = onWeatherHourlyClick,
+                            trailingArrow = true,
+                            contentColor = colors.textSecondary,
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("today-weather-hourly-open"),
+                        )
+                    }
                 }
             }
         }
@@ -701,6 +473,21 @@ internal fun NextWorkoutCard(
                 checked = heatOverridden,
                 forecastHourLabel = heatForecastHourLabel,
                 onCheckedChange = onTreadmillOverride,
+            )
+        }
+        if (!done && !closed) {
+            Spacer(modifier = Modifier.height(4.dp))
+            // A6: ponte terciária para conversar sobre o treino; apenas
+            // preenche o rascunho no Coach — nunca envia nem decide nada.
+            McTextButton(
+                text = "Conversar sobre este treino",
+                onClick = onCoachClick,
+                trailingArrow = !stackAtLargeFont,
+                contentColor = colors.textSecondary,
+                modifier = Modifier
+                    .align(Alignment.Start)
+                    .heightIn(min = 48.dp)
+                    .testTag("today-coach-link"),
             )
         }
         if (done) {
@@ -735,35 +522,14 @@ internal fun NextWorkoutCard(
         }
         completionMessage?.let { message ->
             Spacer(modifier = Modifier.height(12.dp))
-            Surface(
+            McCallout(
+                title = message,
+                tone = McCalloutTone.INFO,
+                icon = Icons.Outlined.Info,
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .semantics { liveRegion = LiveRegionMode.Polite }
-                    .testTag("completion-notice"),
-                shape = RoundedCornerShape(16.dp),
-                color = colors.surfaceInset,
-                border = BorderStroke(1.dp, colors.borderSubtle),
-            ) {
-                Column(
-                    modifier = Modifier.padding(start = 14.dp, end = 8.dp, top = 12.dp, bottom = 4.dp),
-                ) {
-                    Row(verticalAlignment = Alignment.Top) {
-                        Icon(
-                            imageVector = Icons.Outlined.Info,
-                            contentDescription = null,
-                            tint = colors.textSecondary,
-                            modifier = Modifier.padding(top = 2.dp).size(18.dp),
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = message,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colors.textSecondary,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("completion-message"),
-                        )
-                    }
+                    .testTag("completion-notice")
+                    .semantics { liveRegion = LiveRegionMode.Polite },
+                action = {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.End,
@@ -779,8 +545,8 @@ internal fun NextWorkoutCard(
                                 .testTag("today-consume-message"),
                         )
                     }
-                }
-            }
+                },
+            )
         }
     }
     if (correctNoPlanOpen && noPlanDone) {
@@ -793,6 +559,131 @@ internal fun NextWorkoutCard(
                 correctNoPlanOpen = false
             },
         )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DisclosureLinks(
+    done: Boolean,
+    closed: Boolean,
+    hasBriefing: Boolean,
+    stackAtLargeFont: Boolean,
+    onWhyClick: () -> Unit,
+    onBriefingClick: () -> Unit,
+) {
+    val colors = McTheme.colors
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.Center,
+    ) {
+        McTextButton(
+            text = "Por que este treino?",
+            onClick = onWhyClick,
+            trailingArrow = !stackAtLargeFont,
+            contentColor = colors.textSecondary,
+            modifier = Modifier.heightIn(min = 48.dp).testTag("today-why-open"),
+        )
+        if (!done && !closed && hasBriefing) {
+            McTextButton(
+                text = "Como executar",
+                onClick = onBriefingClick,
+                trailingArrow = !stackAtLargeFont,
+                contentColor = colors.textSecondary,
+                modifier = Modifier.heightIn(min = 48.dp).testTag("today-briefing-cta"),
+            )
+        }
+    }
+}
+
+@Composable
+private fun WeatherForecastSummary(forecast: TodayWeatherUi.Forecast, modifier: Modifier = Modifier) {
+    val colors = McTheme.colors
+    Column(
+        modifier = modifier.semantics(mergeDescendants = true) {
+            contentDescription = forecast.accessibilityLabel
+        },
+    ) {
+        Text(
+            text = forecast.headline,
+            style = MaterialTheme.typography.titleSmall,
+            color = colors.textPrimary,
+            modifier = Modifier.testTag("today-weather-headline"),
+        )
+        Spacer(modifier = Modifier.height(2.dp))
+        Text(
+            text = forecast.sourceLine,
+            style = McTextStyles.caption,
+            color = colors.textSecondary,
+            modifier = Modifier.testTag("today-weather-source"),
+        )
+    }
+}
+
+@Composable
+private fun WorkoutMetrics(workout: WorkoutUi, stackAtLargeFont: Boolean) {
+    val hasPace = workout.pace.isNotBlank() && workout.pace != "—"
+    val hasHeartRate = workout.heartRate.isNotBlank() && workout.heartRate != "—"
+    val showEffort = workout.rpe != null && !hasPace && !hasHeartRate
+    if (stackAtLargeFont) {
+        Column(
+            modifier = Modifier.fillMaxWidth().testTag("today-workout-metrics"),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            WorkoutMetric(label = "DURAÇÃO", value = workout.duration, unit = "min")
+            WorkoutMetric(label = "DISTÂNCIA", value = workout.distance, unit = "km")
+            if (showEffort) {
+                WorkoutMetric(label = "ESFORÇO", value = workout.rpe.toString(), unit = "/10")
+            } else {
+                WorkoutMetric(label = "RITMO", value = workout.pace, unit = "/km")
+                WorkoutMetric(label = "FC-ALVO", value = workout.heartRate, unit = "bpm")
+            }
+        }
+    } else {
+        Column(
+            modifier = Modifier.fillMaxWidth().testTag("today-workout-metrics"),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                WorkoutMetric(
+                    label = "DURAÇÃO",
+                    value = workout.duration,
+                    unit = "min",
+                    modifier = Modifier.weight(1f),
+                )
+                WorkoutMetric(
+                    label = "DISTÂNCIA",
+                    value = workout.distance,
+                    unit = "km",
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (showEffort) {
+                    WorkoutMetric(
+                        label = "ESFORÇO",
+                        value = workout.rpe.toString(),
+                        unit = "/10",
+                        modifier = Modifier.weight(1f),
+                    )
+                    Spacer(modifier = Modifier.weight(1f))
+                } else {
+                    WorkoutMetric(
+                        label = "RITMO",
+                        value = workout.pace,
+                        unit = "/km",
+                        modifier = Modifier.weight(1f),
+                    )
+                    WorkoutMetric(
+                        label = "FC-ALVO",
+                        value = workout.heartRate,
+                        unit = "bpm",
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -856,29 +747,6 @@ internal fun treadmillHeatHelperCopy(checked: Boolean, forecastHourLabel: String
         .orEmpty()
     "Calor previsto$timing: o ajuste de calor será aplicado ao treino de hoje. " +
         "Ative se for correr na esteira."
-}
-
-/**
- * UX-HOJE-14: a prévia do POR QUÊ omite a primeira frase ("Planejado: …") quando o
- * card já mostra o contexto ("No lugar de …") abaixo do título. Só apresentação: o
- * dado não muda — a rationale integral e o planComparison continuam no sheet.
- */
-internal fun rationalePreview(
-    rationale: String,
-    prescription: com.meucoach.core.domain.prescription.DailyPrescription?,
-    adjusted: Boolean,
-): String {
-    if (!adjusted) return rationale
-    val plannedTitle = prescription?.plannedTitle
-    if (plannedTitle.isNullOrBlank()) return rationale
-    val duration = prescription?.plannedDurationMin?.let { "$it min" } ?: "— min"
-    val sentence = "Planejado: $plannedTitle ($duration)."
-    val stripped = when {
-        rationale.startsWith("$sentence ") -> rationale.removePrefix("$sentence ")
-        rationale == sentence -> ""
-        else -> return rationale
-    }
-    return stripped.ifBlank { rationale }
 }
 
 /**
@@ -949,26 +817,28 @@ private fun workoutZoneDescription(zone: String): String {
 }
 
 /**
- * Splits the zone descriptor for the INTENSIDADE metric: "Forte · RPE 8" reads
- * as value "Forte" with unit "RPE 8"; a zone without suffix ("Forte", "—")
- * yields an empty unit instead of an invented one.
+ * The zone chip carries the session essence; when it repeats the RPE suffix
+ * already shown as the ESFORÇO metric, the suffix is dropped so the effort is
+ * never announced twice (zone chip + RPE metric duplication).
  */
-internal fun intensityValueAndUnit(zone: String): Pair<String, String> {
+internal fun zoneChipText(zone: String, rpe: Int?): String {
     val trimmed = zone.trim()
-    val value = trimmed.substringBefore("·").trim()
-    val unit = trimmed.substringAfter("·", missingDelimiterValue = "").trim()
-    return value to unit
+    if (rpe == null) return trimmed
+    val suffix = "RPE $rpe"
+    if (!trimmed.endsWith(suffix)) return trimmed
+    return trimmed.removeSuffix(suffix).trimEnd('·', ' ', '-').trim().ifBlank { trimmed }
 }
 
 @Composable
 private fun WorkoutMetric(label: String, value: String, unit: String, modifier: Modifier = Modifier) {
     val colors = McTheme.colors
+    val showUnit = unit.isNotBlank() && value != "—"
     Column(modifier = modifier.semantics(mergeDescendants = true) {}) {
         Text(text = label, style = McTextStyles.overline, color = colors.textTertiary)
         Spacer(modifier = Modifier.height(3.dp))
         Row(verticalAlignment = Alignment.Bottom) {
             Text(text = value, style = McTextStyles.metricSmall, color = colors.textPrimary)
-            if (unit.isNotBlank()) {
+            if (showUnit) {
                 Spacer(modifier = Modifier.width(3.dp))
                 Text(
                     text = unit,

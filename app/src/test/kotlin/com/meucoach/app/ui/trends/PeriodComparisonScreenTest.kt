@@ -3,12 +3,18 @@ package com.meucoach.app.ui.trends
 import android.content.Context
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
@@ -422,7 +428,7 @@ class PeriodComparisonScreenTest {
     }
 
     @Test
-    fun `preset chips report the selected preset and back returns`() {
+    fun `presets are a radio segmented control and report the selected preset`() {
         var preset: PeriodComparisonPreset? = null
         var back = false
         setContent(
@@ -433,6 +439,14 @@ class PeriodComparisonScreenTest {
 
         compose.onNodeWithText("1º mês × atual").assertIsDisplayed()
         compose.onNodeWithText("Desde o início").assertDoesNotExist()
+        compose.onNodeWithTag("compare-preset-start")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
+            .assertIsSelected()
+            .assertIsEnabled()
+        compose.onNodeWithTag("compare-preset-month")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
+            .assertIsNotSelected()
+            .assertIsEnabled()
         compose.onNodeWithTag("compare-preset-month").performClick()
         assertThat(preset).isEqualTo(PeriodComparisonPreset.MONTH_TO_MONTH)
 
@@ -444,6 +458,14 @@ class PeriodComparisonScreenTest {
     }
 
     @Test
+    fun `keeps both presets unselected when a custom month pair has no preset`() {
+        setContent(readyState().copy(preset = null))
+
+        compose.onNodeWithTag("compare-preset-start").assertIsNotSelected()
+        compose.onNodeWithTag("compare-preset-month").assertIsNotSelected()
+    }
+
+    @Test
     fun `disables month to month preset with at most two months`() {
         var preset: PeriodComparisonPreset? = null
         val twoMonths = readyState().copy(availableMonths = listOf(may, february))
@@ -452,10 +474,11 @@ class PeriodComparisonScreenTest {
         compose.onNodeWithTag("compare-preset-month")
             .assertIsDisplayed()
             .assertIsNotEnabled()
+            .assertIsNotSelected()
             .performClick()
 
         assertThat(preset).isNull()
-        compose.onNodeWithTag("compare-preset-start").assertIsEnabled()
+        compose.onNodeWithTag("compare-preset-start").assertIsEnabled().assertIsSelected()
     }
 
     @Test

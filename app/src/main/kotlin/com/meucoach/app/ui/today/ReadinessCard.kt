@@ -3,7 +3,6 @@ package com.meucoach.app.ui.today
 // Card de prontidão da tela Hoje, extraído do TodayScreen.kt (W9-2).
 // Mesmo pacote e mesma API interna; nenhuma mudança de comportamento.
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,13 +11,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Assignment
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -31,6 +26,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.meucoach.app.ui.common.readinessLabel
+import com.meucoach.core.designsystem.component.McCallout
+import com.meucoach.core.designsystem.component.McCalloutTone
 import com.meucoach.core.designsystem.component.McCard
 import com.meucoach.core.designsystem.component.McCardVariant
 import com.meucoach.core.designsystem.component.McCompactPill
@@ -54,7 +51,10 @@ internal fun ReadinessCard(
     val largeText = LocalDensity.current.fontScale >= 1.5f
     val pendingCheckIn = !state.readiness.hasCheckedIn
     val hasCheckInCallout = !state.readiness.hasData || pendingCheckIn
-    McCard(variant = McCardVariant.ELEVATED) {
+    McCard(
+        variant = McCardVariant.ELEVATED,
+        modifier = Modifier.testTag("readiness-card"),
+    ) {
         if (largeText) {
             Column(modifier = Modifier.testTag("readiness-large-text")) {
                 Text(
@@ -91,6 +91,17 @@ internal fun ReadinessCard(
         }
         Spacer(modifier = Modifier.height(10.dp))
         if (state.readiness.hasData) {
+            if (pendingCheckIn) {
+                ReadinessCheckInCallout(
+                    title = "Falta o check-in de hoje",
+                    body = "Responda 4 perguntas para ajustar o treino.",
+                    actionLabel = "Fazer check-in",
+                    onAction = onCheckInClick,
+                    containerTag = "readiness-checkin-pending",
+                    actionTag = "readiness-checkin-action",
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+            }
             if (largeText) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
@@ -100,8 +111,9 @@ internal fun ReadinessCard(
                         score = state.readiness.score,
                         level = state.readiness.level,
                         levelLabel = readinessLabel(state.readiness.level),
-                        size = 132.dp,
-                        strokeWidth = 9.dp,
+                        modifier = Modifier.testTag("readiness-gauge"),
+                        size = 200.dp,
+                        strokeWidth = 10.dp,
                     )
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         state.readiness.signals.forEach { signal ->
@@ -118,6 +130,7 @@ internal fun ReadinessCard(
                         score = state.readiness.score,
                         level = state.readiness.level,
                         levelLabel = readinessLabel(state.readiness.level),
+                        modifier = Modifier.testTag("readiness-gauge"),
                         size = 132.dp,
                         strokeWidth = 9.dp,
                     )
@@ -131,17 +144,6 @@ internal fun ReadinessCard(
                         }
                     }
                 }
-            }
-            if (pendingCheckIn) {
-                Spacer(modifier = Modifier.height(12.dp))
-                ReadinessCheckInCallout(
-                    title = "Falta o check-in de hoje",
-                    body = "Responda 4 perguntas para ajustar o treino.",
-                    actionLabel = "Fazer check-in",
-                    onAction = onCheckInClick,
-                    containerTag = "readiness-checkin-pending",
-                    actionTag = "readiness-checkin-action",
-                )
             }
         } else {
             ReadinessCheckInCallout(
@@ -163,14 +165,14 @@ internal fun ReadinessCard(
         McTextButton(
             text = "Por que esta prontidão?",
             onClick = onWhyClick,
-            trailingArrow = true,
+            trailingArrow = !largeText,
             contentColor = colors.textSecondary,
             modifier = Modifier.align(Alignment.Start).heightIn(min = 48.dp).testTag("readiness-why-link"),
         )
         McTextButton(
             text = "Ver recuperação",
             onClick = onHealthClick,
-            trailingArrow = true,
+            trailingArrow = !largeText,
             contentColor = colors.textSecondary,
             modifier = Modifier
                 .align(Alignment.Start)
@@ -203,38 +205,13 @@ private fun ReadinessCheckInCallout(
     actionTag: String,
     modifier: Modifier = Modifier,
 ) {
-    val colors = McTheme.colors
-    Surface(
-        modifier = modifier.fillMaxWidth().testTag(containerTag),
-        shape = MaterialTheme.shapes.medium,
-        color = colors.accentSoft,
-        border = BorderStroke(1.dp, colors.accent.copy(alpha = 0.35f)),
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(
-                verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Outlined.Assignment,
-                    contentDescription = null,
-                    tint = colors.textPrimary,
-                    modifier = Modifier.padding(top = 1.dp).size(20.dp),
-                )
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = colors.textPrimary,
-                    modifier = Modifier.semantics { heading() },
-                )
-            }
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = body,
-                style = McTextStyles.caption,
-                color = colors.textSecondary,
-            )
-            Spacer(modifier = Modifier.height(10.dp))
+    McCallout(
+        title = title,
+        body = body,
+        tone = McCalloutTone.ACCENT,
+        icon = Icons.AutoMirrored.Outlined.Assignment,
+        modifier = modifier.testTag(containerTag),
+        action = {
             McSecondaryButton(
                 text = actionLabel,
                 onClick = onAction,
@@ -244,8 +221,8 @@ private fun ReadinessCheckInCallout(
                     .heightIn(min = 48.dp)
                     .testTag(actionTag),
             )
-        }
-    }
+        },
+    )
 }
 
 // Valor do sinal em figuras tabulares, no regime do PlanDurationTextStyle.

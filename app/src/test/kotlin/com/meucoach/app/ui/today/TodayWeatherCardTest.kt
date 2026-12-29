@@ -35,6 +35,8 @@ class TodayWeatherCardTest {
         setState(forecast())
 
         compose.onNodeWithText("Ter, 27 de outubro · Natal").assertIsDisplayed()
+        compose.onNodeWithTag("today-list")
+            .performScrollToNode(hasTestTag("today-weather-line"))
         compose.onNodeWithText("Previsão 18h · 31 °C · sensação 35 °C", useUnmergedTree = true).assertIsDisplayed()
         compose.onNodeWithText("Open-Meteo · coleta 15:20", useUnmergedTree = true).assertIsDisplayed()
     }
@@ -43,6 +45,8 @@ class TodayWeatherCardTest {
     fun `stale forecast says it may be outdated`() {
         setState(forecast(stale = true))
 
+        compose.onNodeWithTag("today-list")
+            .performScrollToNode(hasTestTag("today-weather-line"))
         compose.onNodeWithText(
             "Open-Meteo · coleta 09:10 · pode estar desatualizada",
             useUnmergedTree = true,
@@ -210,6 +214,8 @@ class TodayWeatherCardTest {
     fun `hourly button opens the day sheet without numbers invented`() {
         setState(forecast())
 
+        compose.onNodeWithTag("today-list")
+            .performScrollToNode(hasTestTag("today-weather-line"))
         compose.onNodeWithTag("today-weather-hourly-open").assertIsDisplayed().performClick()
 
         compose.onNodeWithTag("today-weather-hourly-sheet").assertIsDisplayed()

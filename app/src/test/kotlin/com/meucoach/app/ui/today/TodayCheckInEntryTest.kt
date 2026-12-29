@@ -39,9 +39,9 @@ import org.robolectric.annotation.GraphicsMode
 import java.time.LocalDate
 
 /**
- * Check-in diário com hierarquia coerente com a prontidão: pendente aparece
- * como atalho no card de prontidão e logo após o treino; concluído continua
- * secundário, depois da carga semanal e antes da última corrida.
+ * Check-in diário com hierarquia coerente com a prontidão: o card de prontidão
+ * abre a tela e o pendente aparece no topo dele; concluído continua secundário,
+ * depois da carga semanal e antes da última corrida.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -90,6 +90,11 @@ class TodayCheckInEntryTest {
 
         compose.onNodeWithTag("readiness-checkin-action", useUnmergedTree = true).performClick()
         assertThat(checkedIn).isTrue()
+
+        // O callout de pendência fica no topo do card, antes do gauge/sinais.
+        val callout = compose.onNodeWithTag("readiness-checkin-pending").fetchSemanticsNode().boundsInRoot
+        val gauge = compose.onNodeWithTag("readiness-gauge").fetchSemanticsNode().boundsInRoot
+        assertThat(callout.bottom).isLessThanOrEqualTo(gauge.top)
     }
 
     @Test
@@ -264,7 +269,7 @@ class TodayCheckInEntryTest {
 
     @Test
     @Config(qualifiers = "w393dp-h2000dp-xxhdpi")
-    fun `pending check-in callout comes after the workout and before the weekly plan`() {
+    fun `pending check-in callout lives in readiness before the workout and weekly plan`() {
         val state = demoTodayUiState(today).copy(
             readiness = demoTodayUiState(today).readiness.copy(
                 hasCheckedIn = false,
@@ -279,12 +284,15 @@ class TodayCheckInEntryTest {
             }
         }
 
-        val workout = compose.onNodeWithTag("today-workout-card").fetchSemanticsNode().boundsInRoot
+        val readiness = compose.onNodeWithTag("readiness-card").fetchSemanticsNode().boundsInRoot
         val checkIn = compose.onNodeWithTag("readiness-checkin-pending").fetchSemanticsNode().boundsInRoot
+        val workout = compose.onNodeWithTag("today-workout-card").fetchSemanticsNode().boundsInRoot
         val plan = compose.onNodeWithTag("plan-week-range").fetchSemanticsNode().boundsInRoot
 
-        assertThat(checkIn.top).isGreaterThanOrEqualTo(workout.bottom)
-        assertThat(checkIn.bottom).isLessThanOrEqualTo(plan.top)
+        assertThat(checkIn.top).isGreaterThanOrEqualTo(readiness.top)
+        assertThat(checkIn.bottom).isLessThanOrEqualTo(readiness.bottom)
+        assertThat(workout.top).isGreaterThanOrEqualTo(readiness.bottom)
+        assertThat(workout.bottom).isLessThanOrEqualTo(plan.top)
         // Sem card standalone duplicado: o pendente vive só no callout da prontidão.
         compose.onNodeWithTag("checkin-card-pending").assertDoesNotExist()
     }

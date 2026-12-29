@@ -1,10 +1,16 @@
 package com.meucoach.app.ui.today
 
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.unit.dp
 import com.meucoach.core.designsystem.theme.McTheme
+import com.meucoach.core.model.DataConfidence
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.Rule
 import org.junit.Test
@@ -15,11 +21,9 @@ import org.robolectric.annotation.GraphicsMode
 import java.time.LocalDate
 
 /**
- * UX-HOJE-20: a barra do POR QUÊ acompanha a altura do bloco.
- *
- * A barra lima é identidade (§0.4), mas a altura fixa (42 dp) parecia
- * cortada com rationale de 2 e 4 linhas. Ela preenche a altura intrínseca
- * do bloco ([today-why-open]) em qualquer tamanho de rationale.
+ * O bloco inline POR QUÊ (com rationale sempre visível e barra de altura
+ * variável) virou uma linha compacta "Por que este treino?" de 48 dp que abre
+ * o sheet de explicação — menos ruído no card, detalhe sob demanda.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -31,37 +35,7 @@ class TodayWhyBarTest {
     private val today = LocalDate.of(2026, 11, 4)
 
     @Test
-    fun `bar spans a short rationale block`() {
-        compose.setContent {
-            McTheme(darkTheme = true) {
-                TodayScreen(
-                    onMissingProfile = {},
-                    state = demoTodayUiState(today).copy(
-                        workout = demoTodayUiState(today).workout.copy(
-                            workout = demoTodayUiState(today).workout.workout.copy(rationale = "Base leve."),
-                        ),
-                    ),
-                )
-            }
-        }
-
-        val list = compose.onNodeWithTag("today-list")
-        list.performScrollToNode(hasText("POR QUÊ"))
-
-        val density = compose.density
-        val rowHeight = with(density) {
-            compose.onNodeWithTag("today-why-open", useUnmergedTree = true)
-                .fetchSemanticsNode().size.height.toDp()
-        }
-        val barHeight = with(density) {
-            compose.onNodeWithTag("today-why-bar", useUnmergedTree = true)
-                .fetchSemanticsNode().size.height.toDp()
-        }
-        assertThat(barHeight).isEqualTo(rowHeight)
-    }
-
-    @Test
-    fun `bar spans a long rationale block`() {
+    fun `why entry is a compact 48dp link without inline rationale`() {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
@@ -72,18 +46,52 @@ class TodayWhyBarTest {
         }
 
         val list = compose.onNodeWithTag("today-list")
-        list.performScrollToNode(hasText("POR QUÊ"))
+        list.performScrollToNode(hasTestTag("today-why-open"))
+
+        compose.onNodeWithTag("today-why-open").assertIsDisplayed()
+        compose.onNodeWithText("Por que este treino?").assertIsDisplayed()
+        compose.onNodeWithText("POR QUÊ").assertDoesNotExist()
+        compose.onNodeWithTag("today-why-bar", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithTag("today-why-preview", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithText("Base aeróbica", substring = true).assertDoesNotExist()
 
         val density = compose.density
-        val rowHeight = with(density) {
+        val heightDp = with(density) {
             compose.onNodeWithTag("today-why-open", useUnmergedTree = true)
                 .fetchSemanticsNode().size.height.toDp()
         }
-        val barHeight = with(density) {
-            compose.onNodeWithTag("today-why-bar", useUnmergedTree = true)
-                .fetchSemanticsNode().size.height.toDp()
+        assertThat(heightDp).isGreaterThanOrEqualTo(48.dp)
+    }
+
+    @Test
+    fun `long rationale stays hidden until the explanation sheet opens`() {
+        val demo = demoTodayUiState(today)
+        val state = demo.copy(
+            workout = demo.workout.copy(
+                explanation = TodayExplanationUi(
+                    rationale = demo.workout.workout.rationale,
+                    confidence = DataConfidence.MEDIUM,
+                    usedData = listOf("Check-in de hoje"),
+                    missingData = emptyList(),
+                    rules = emptyList(),
+                    evidence = emptyList(),
+                ),
+            ),
+        )
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                TodayScreen(
+                    onMissingProfile = {},
+                    state = state,
+                )
+            }
         }
-        assertThat(barHeight).isEqualTo(rowHeight)
-        assertThat(barHeight.value).isGreaterThan(42f)
+
+        val list = compose.onNodeWithTag("today-list")
+        list.performScrollToNode(hasText("Por que este treino?"))
+        compose.onNodeWithText("Base aeróbica", substring = true).assertDoesNotExist()
+        compose.onNodeWithTag("today-why-open").performClick()
+        compose.onNodeWithTag("explanation-title").assertIsDisplayed()
+        compose.onNodeWithText("Base aeróbica", substring = true).assertIsDisplayed()
     }
 }

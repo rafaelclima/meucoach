@@ -20,7 +20,6 @@ import androidx.compose.material.icons.automirrored.outlined.DirectionsRun
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Favorite
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.LocalFireDepartment
@@ -34,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import com.meucoach.core.designsystem.component.McCard
 import com.meucoach.core.designsystem.component.McCardVariant
 import com.meucoach.core.designsystem.component.McTextButton
+import com.meucoach.core.designsystem.theme.McColors
 import com.meucoach.core.designsystem.theme.McPillShape
 import com.meucoach.core.designsystem.theme.McShapes
 import com.meucoach.core.designsystem.theme.McTextStyles
@@ -53,7 +54,15 @@ import com.meucoach.core.domain.story.StoryExtra
 import com.meucoach.core.domain.story.StoryRouteStroke
 import java.util.Locale
 
-/** Cards and chips shared by the video and the art tab of the Story Studio. */
+// Cards and chips shared by the video and the art tab of the Story Studio.
+
+/**
+ * Nested control surface: one calm step below an elevated card. In dark the
+ * card lifts to `surfaceElevated` and controls settle on `surface` instead of
+ * collapsing to the near-black `surfaceInset`; in light the inset token keeps
+ * the subtle gray control fill.
+ */
+internal fun McColors.studioControlSurface(): Color = if (isDark) surface else surfaceInset
 
 @Composable
 internal fun StudioCardHeader(
@@ -97,8 +106,8 @@ internal fun ExtrasCounter(selected: Int, max: Int) {
     val complete = selected >= max
     Surface(
         shape = McPillShape,
-        color = if (complete) colors.accentSoft else colors.surfaceInset,
-        border = BorderStroke(1.dp, if (complete) colors.accent.copy(alpha = 0.4f) else colors.borderSubtle),
+        color = if (complete) colors.accentSoft else colors.studioControlSurface(),
+        border = BorderStroke(1.dp, if (complete) colors.accent.copy(alpha = 0.45f) else colors.borderSubtle),
     ) {
         Text(
             text = "$selected/$max",
@@ -106,61 +115,6 @@ internal fun ExtrasCounter(selected: Int, max: Int) {
             color = if (complete) colors.textPrimary else colors.textSecondary,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
         )
-    }
-}
-
-@Composable
-internal fun StudioPill(
-    text: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-) {
-    val colors = McTheme.colors
-    val container = when {
-        !enabled -> colors.surfaceInset.copy(alpha = 0.6f)
-        selected -> colors.accent
-        else -> colors.surfaceInset
-    }
-    val content = when {
-        !enabled -> colors.textTertiary
-        selected -> colors.onAccent
-        else -> colors.textPrimary
-    }
-    val border = when {
-        selected -> null
-        else -> BorderStroke(1.dp, colors.borderSubtle)
-    }
-    Surface(
-        shape = McPillShape,
-        color = container,
-        contentColor = content,
-        border = border,
-        modifier = modifier
-            .heightIn(min = 48.dp)
-            .clip(McPillShape)
-            .clickable(enabled = enabled, onClick = onClick)
-            .semantics {
-                this.selected = selected
-                this.role = Role.RadioButton
-            },
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center,
-        ) {
-            if (selected) {
-                Icon(
-                    imageVector = Icons.Outlined.Check,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-            }
-            Text(text = text, style = MaterialTheme.typography.labelLarge)
-        }
     }
 }
 
@@ -188,13 +142,13 @@ internal fun ExtraTile(
 ) {
     val colors = McTheme.colors
     val border = when {
-        selected -> BorderStroke(1.5.dp, colors.accent)
+        selected -> BorderStroke(1.dp, colors.accent.copy(alpha = 0.45f))
         else -> BorderStroke(1.dp, colors.borderSubtle)
     }
     val container = when {
         selected -> colors.accentSoft
-        !enabled -> colors.surfaceInset.copy(alpha = 0.6f)
-        else -> colors.surfaceInset
+        !enabled -> colors.studioControlSurface().copy(alpha = 0.6f)
+        else -> colors.studioControlSurface()
     }
     val status = when {
         !option.isAvailable -> "${option.extra.uiLabel()} · ${option.reason}"
@@ -224,8 +178,16 @@ internal fun ExtraTile(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Surface(
                     shape = CircleShape,
-                    color = if (selected) colors.accent else colors.surfaceElevated,
-                    border = if (selected) null else BorderStroke(1.dp, colors.borderSubtle),
+                    color = if (selected) {
+                        colors.accent.copy(alpha = 0.16f)
+                    } else {
+                        colors.surfaceElevated
+                    },
+                    border = if (selected) {
+                        BorderStroke(1.dp, colors.accent.copy(alpha = 0.45f))
+                    } else {
+                        BorderStroke(1.dp, colors.borderSubtle)
+                    },
                 ) {
                     Icon(
                         imageVector = extraIcon(option.extra),
@@ -233,7 +195,7 @@ internal fun ExtraTile(
                         tint = if (!enabled && !selected) {
                             colors.textTertiary
                         } else if (selected) {
-                            colors.onAccent
+                            colors.accentText
                         } else {
                             colors.textSecondary
                         },
@@ -275,7 +237,7 @@ internal fun StudioSaveDefaultCard(
     caption: String,
 ) {
     val colors = McTheme.colors
-    McCard(variant = McCardVariant.INSET) {
+    McCard(variant = McCardVariant.ELEVATED) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()

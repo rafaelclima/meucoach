@@ -2025,6 +2025,33 @@ class ArtStudioContentTest {
         compose.onNodeWithTag("art-photo-retry").performScrollTo().assertIsDisplayed()
     }
 
+    @Test
+    fun `the contrast warning is shown as a warning callout`() {
+        setContent(artRecipe = ArtRecipe(textColor = ArtColor.BLACK, routeColor = ArtColor.BLACK))
+
+        compose.onNodeWithTag("story-tab-art").performClick()
+
+        compose.onNodeWithTag("art-contrast-warning").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Atenção ao contraste").assertExists()
+        compose.onNodeWithText("pouco contraste", substring = true).assertExists()
+    }
+
+    @Test
+    fun `the missing photo warning is a callout that can be dismissed`() {
+        var dismissed = false
+        setContent(
+            artMissingPhotoWarning = true,
+            onDismissMissingPhoto = { dismissed = true },
+        )
+
+        compose.onNodeWithTag("story-tab-art").performClick()
+        compose.onNodeWithTag("art-photo-missing").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText(ActivityDetailViewModel.PHOTO_MISSING_WARNING).assertExists()
+        compose.onNodeWithTag("art-photo-missing-dismiss").performScrollTo().performClick()
+
+        assertThat(dismissed).isTrue()
+    }
+
     private fun extraOptions(unavailable: Set<StoryExtra> = emptySet()): List<StoryExtraOption> =
         StoryExtra.entries.map { extra ->
             if (extra in unavailable) {
