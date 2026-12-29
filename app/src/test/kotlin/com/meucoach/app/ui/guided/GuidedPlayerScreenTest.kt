@@ -10,8 +10,13 @@ import androidx.compose.ui.test.performClick
 import com.meucoach.core.data.guided.GuidedPhase
 import com.meucoach.core.data.guided.GuidedSessionState
 import com.meucoach.core.designsystem.theme.McTheme
+import com.meucoach.core.domain.feedback.WorkoutFeedback
+import com.meucoach.core.domain.feedback.WorkoutStars
 import com.meucoach.core.domain.prescription.WorkoutStep
 import com.meucoach.core.model.ActivityModality
+import com.meucoach.core.model.DataConfidence
+import com.meucoach.core.model.ExecutionSource
+import com.meucoach.core.model.SessionExecution
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.Rule
 import org.junit.Test
@@ -19,6 +24,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.time.Instant
 import java.time.LocalDate
 
 /**
@@ -174,6 +180,74 @@ class GuidedPlayerScreenTest {
         compose.onNodeWithTag("guided-idle")
             .assertTextEquals("Nenhuma sessão guiada em andamento.")
     }
+
+    @Test
+    fun `finished with a celebration grade shows the sheet and dismiss calls back`() {
+        var dismissed = false
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                GuidedPlayerScreen(
+                    state = finishedState(celebration = celebrationFeedback()),
+                    onPause = {},
+                    onResume = {},
+                    onFinishRequest = {},
+                    onCancel = {},
+                    onDismissCelebration = { dismissed = true },
+                )
+            }
+        }
+
+        compose.onNodeWithTag("guided-finished").assertExists()
+        compose.onNodeWithTag("workout-feedback-sheet").assertExists()
+        assertThat(dismissed).isFalse()
+
+        compose.onNodeWithTag("workout-feedback-sheet-close").performClick()
+        assertThat(dismissed).isTrue()
+    }
+
+    @Test
+    fun `finished without a celebration grade shows no sheet`() {
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                GuidedPlayerScreen(
+                    state = finishedState(celebration = null),
+                    onPause = {},
+                    onResume = {},
+                    onFinishRequest = {},
+                    onCancel = {},
+                )
+            }
+        }
+
+        compose.onNodeWithTag("guided-finished")
+            .assertTextEquals("Sessão concluída.")
+        compose.onNodeWithTag("workout-feedback-sheet").assertDoesNotExist()
+    }
+
+    private fun finishedState(celebration: WorkoutFeedback?): GuidedUiState.Finished = GuidedUiState.Finished(
+        execution = SessionExecution(
+            id = "execution-1",
+            plannedSessionId = "2026-11-02-2026-11-02",
+            activityId = null,
+            startedAt = Instant.parse("2026-11-02T12:00:00Z"),
+            endedAt = Instant.parse("2026-11-02T12:40:00Z"),
+            durationSec = 2_400,
+            distanceM = null,
+            rpe = 4,
+            source = ExecutionSource.GUIDED,
+            createdAt = Instant.parse("2026-11-02T12:40:00Z"),
+            modality = ActivityModality.OUTDOOR,
+        ),
+        celebration = celebration,
+    )
+
+    private fun celebrationFeedback() = WorkoutFeedback(
+        stars = WorkoutStars(5),
+        notGradedReason = null,
+        dimensions = emptyList(),
+        reasons = emptyList(),
+        confidence = DataConfidence.HIGH,
+    )
 
     private fun activeState(phase: GuidedPhase): GuidedUiState.Active {
         val steps = listOf(

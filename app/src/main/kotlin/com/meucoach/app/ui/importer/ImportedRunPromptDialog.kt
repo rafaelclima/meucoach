@@ -8,11 +8,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.meucoach.app.ui.activitydetail.workoutFeedbackUi
+import com.meucoach.app.ui.today.WorkoutFeedbackSheet
 import com.meucoach.core.designsystem.component.McPrimaryButton
 import com.meucoach.core.designsystem.component.McTextButton
 import com.meucoach.core.designsystem.theme.McTextStyles
@@ -28,6 +31,7 @@ fun ImportedRunPromptHost(viewModel: ImportedRunPromptViewModel = hiltViewModel(
         onRepairRecord = viewModel::repairRecord,
         onKeepAsFreeRun = viewModel::keepAsFreeRun,
         onConsumeMessage = viewModel::consumeMessage,
+        onConsumeCelebration = viewModel::consumeWorkoutFeedbackCelebration,
         onSelectModality = viewModel::selectModality,
     )
 }
@@ -39,10 +43,27 @@ internal fun ImportedRunPromptDialog(
     onRepairRecord: () -> Unit,
     onKeepAsFreeRun: () -> Unit,
     onConsumeMessage: () -> Unit,
+    onConsumeCelebration: () -> Unit = {},
     onSelectModality: (com.meucoach.core.model.ActivityModality) -> Unit = {},
 ) {
     val prompt = state.prompt
     if (prompt == null) {
+        // After a successful link the celebration sheet replaces the success
+        // InfoDialog (ADR 0111); the root host has no "open the run"
+        // callback, so the sheet carries no open-activity button. Dismiss
+        // clears the one-shot event and closes the flow as before.
+        state.workoutFeedbackCelebration?.let { celebration ->
+            val celebrationUi = remember(celebration) {
+                workoutFeedbackUi(feedback = celebration)
+            }
+            if (celebrationUi.showStarsCard) {
+                WorkoutFeedbackSheet(
+                    feedback = celebrationUi,
+                    onDismiss = onConsumeCelebration,
+                )
+                return
+            }
+        }
         state.message?.let { message ->
             InfoDialog(message = message, onDismiss = onConsumeMessage)
         }

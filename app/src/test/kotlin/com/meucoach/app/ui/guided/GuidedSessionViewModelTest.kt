@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.meucoach.app.application.CompleteSession
+import com.meucoach.app.application.GradeWorkoutUseCase
 import com.meucoach.app.time.FakeTimeProvider
 import com.meucoach.app.time.TimeProvider
 import com.meucoach.core.data.db.MeuCoachDatabase
@@ -14,11 +15,15 @@ import com.meucoach.core.data.guided.GuidedPhase
 import com.meucoach.core.data.guided.GuidedSessionState
 import com.meucoach.core.data.guided.GuidedSessionStore
 import com.meucoach.core.data.repository.ActivityRepository
+import com.meucoach.core.data.repository.DailyPrescriptionRepository
 import com.meucoach.core.data.repository.RaceEventRepository
 import com.meucoach.core.data.repository.SessionExecutionRepository
 import com.meucoach.core.data.repository.TrainingPlanRepository
+import com.meucoach.core.domain.feedback.WorkoutStars
 import com.meucoach.core.domain.prescription.PlannedSession
+import com.meucoach.core.domain.prescription.PrescriptionTargets
 import com.meucoach.core.domain.prescription.SessionStatus
+import com.meucoach.core.domain.prescription.TargetKind
 import com.meucoach.core.domain.prescription.WeeklyPlan
 import com.meucoach.core.domain.prescription.WorkoutStep
 import com.meucoach.core.domain.prescription.WorkoutType
@@ -107,6 +112,7 @@ class GuidedSessionViewModelTest {
     private lateinit var plans: TrainingPlanRepository
     private lateinit var activities: ActivityRepository
     private lateinit var executions: SessionExecutionRepository
+    private lateinit var prescriptions: DailyPrescriptionRepository
     private lateinit var raceEvents: RaceEventRepository
     private var nextActivityId = 0
     private val viewModels = mutableListOf<GuidedSessionViewModel>()
@@ -130,6 +136,7 @@ class GuidedSessionViewModelTest {
             idGenerator = { "activity-${++nextActivityId}" },
         )
         executions = SessionExecutionRepository(database)
+        prescriptions = DailyPrescriptionRepository(database, clock)
         raceEvents = RaceEventRepository(database, clock)
         runBlocking { plans.saveWeek(weeklyPlan()) }
     }
@@ -257,6 +264,81 @@ class GuidedSessionViewModelTest {
         val session = plans.getWeek(WEEK_START)?.sessions?.single()
         assertThat(session?.status).isEqualTo(SessionStatus.DONE)
         assertThat(session?.completionEvidence).isEqualTo(CompletionEvidence.GUIDED)
+    }
+
+    @Test
+    fun `finish arms the celebration with the guided grade and keeps the execution`(): Unit = runBlocking {
+        // An RPE-only prescription at the finished duration/RPE grades the
+        // guided execution with stars (ADR 0111 amendment: guided is timed
+        // by the app, so volume and effort are measured dimensions).
+        val gradedPlan = weeklyPlan()
+        plans.saveWeek(
+            gradedPlan.copy(
+                sessions = gradedPlan.sessions.map { session ->
+                    session.copy(
+                        targets = PrescriptionTargets(rpe = 4, primary = TargetKind.RPE),
+                    )
+                },
+            ),
+        )
+        val store = FakeGuidedSessionStore()
+        val time = timeProvider()
+        val grader = GradeWorkoutUseCase(activities, executions, prescriptions, plans)
+        val viewModel = createViewModel(store, time, gradeWorkout = grader)
+        viewModel.start(SESSION_ID, TODAY, twoSteps(), ActivityModality.TREADMILL, totalDurationMin = 20)
+        awaitActive(viewModel)
+
+        time.setNow(T0.plusSeconds(2_400))
+        viewModel.finish(rpe = 4)
+        val finished = withTimeout(10_000) {
+            viewModel.uiState.first { it is GuidedUiState.Finished }
+        } as GuidedUiState.Finished
+
+        assertThat(finished.celebration?.stars).isEqualTo(WorkoutStars(5))
+        assertThat(finished.celebration?.notGradedReason).isNull()
+        assertThat(finished.execution.source).isEqualTo(ExecutionSource.GUIDED)
+        assertThat(store.stored).isNull()
+        assertThat(database.sessionExecutionDao().getAll()).hasSize(1)
+    }
+
+    @Test
+    fun `finish with a failing grader keeps the plain finished state`(): Unit = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val brokenDb = Room
+            .inMemoryDatabaseBuilder(context, MeuCoachDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        val brokenClock = Clock.fixed(T0, ZoneOffset.UTC)
+        val brokenGrader = GradeWorkoutUseCase(
+            ActivityRepository(
+                database = brokenDb,
+                clock = brokenClock,
+                zoneId = ZoneId.of("America/Sao_Paulo"),
+                idGenerator = { "broken-activity" },
+            ),
+            SessionExecutionRepository(brokenDb),
+            DailyPrescriptionRepository(brokenDb, brokenClock),
+            TrainingPlanRepository(brokenDb, brokenClock),
+        )
+        brokenDb.close()
+
+        val store = FakeGuidedSessionStore()
+        val time = timeProvider()
+        val viewModel = createViewModel(store, time, gradeWorkout = brokenGrader)
+        viewModel.start(SESSION_ID, TODAY, twoSteps(), ActivityModality.TREADMILL, totalDurationMin = 20)
+        awaitActive(viewModel)
+
+        time.setNow(T0.plusSeconds(120))
+        viewModel.finish(rpe = 6)
+        val finished = withTimeout(10_000) {
+            viewModel.uiState.first { it is GuidedUiState.Finished }
+        } as GuidedUiState.Finished
+
+        // The celebration never blocks or reverts the persisted completion:
+        // no grade armed, so the route exits exactly as before.
+        assertThat(finished.celebration).isNull()
+        assertThat(finished.execution.source).isEqualTo(ExecutionSource.GUIDED)
+        assertThat(database.sessionExecutionDao().getAll()).hasSize(1)
     }
 
     @Test
@@ -500,6 +582,7 @@ class GuidedSessionViewModelTest {
         time: TimeProvider,
         cueVibrator: GuidedCueVibrator = FakeCueVibrator(),
         foregroundController: GuidedForegroundController = FakeForegroundController(),
+        gradeWorkout: GradeWorkoutUseCase? = null,
     ): GuidedSessionViewModel {
         val viewModel = GuidedSessionViewModel(
             store = store,
@@ -507,6 +590,7 @@ class GuidedSessionViewModelTest {
             timeProvider = time,
             cueVibrator = cueVibrator,
             foregroundController = foregroundController,
+            gradeWorkout = gradeWorkout,
         )
         viewModels += viewModel
         return viewModel

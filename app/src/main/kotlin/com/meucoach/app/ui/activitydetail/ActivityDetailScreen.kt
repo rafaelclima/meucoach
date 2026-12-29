@@ -90,6 +90,7 @@ import com.meucoach.app.ui.common.paceLabel
 import com.meucoach.app.ui.common.sourcesLabel
 import com.meucoach.app.ui.common.sportLabel
 import com.meucoach.app.ui.firstrun.FirstRunTipCard
+import com.meucoach.app.ui.today.WorkoutFeedbackSheet
 import com.meucoach.core.data.repository.StoredActivity
 import com.meucoach.core.designsystem.component.McCard
 import com.meucoach.core.designsystem.component.McCardVariant
@@ -254,6 +255,7 @@ fun ActivityDetailScreen(
         onConfirmLink = viewModel::confirmSessionLink,
         onUndoLink = viewModel::undoSessionLink,
         onClearLinkError = viewModel::clearSessionLinkError,
+        onConsumeCelebration = viewModel::consumeWorkoutFeedbackCelebration,
         onSaveFeedback = viewModel::saveFeedback,
         onResetFeedbackSave = viewModel::resetFeedbackSave,
         modifier = modifier,
@@ -367,6 +369,7 @@ internal fun ActivityDetailContent(
     onConfirmLink: () -> Unit = {},
     onUndoLink: () -> Unit = {},
     onClearLinkError: () -> Unit = {},
+    onConsumeCelebration: () -> Unit = {},
     onSaveFeedback: (Int?, String?) -> Unit = { _, _ -> },
     onResetFeedbackSave: () -> Unit = {},
 ) {
@@ -665,6 +668,25 @@ internal fun ActivityDetailContent(
                     }
                 }
             }
+        }
+    }
+
+    // One-shot link celebration (ADR 0111): the sheet over the detail
+    // assumes the link feedback; dismissing clears only the event, the
+    // feedback card below stays. Already on the run, so no open action.
+    state.workoutFeedbackCelebration?.let { celebration ->
+        val celebrationUi = remember(celebration, activityId, comparison, activity?.imported?.modality) {
+            workoutFeedbackUi(
+                feedback = celebration,
+                comparison = comparison,
+                isTreadmill = activity?.imported?.modality == ActivityModality.TREADMILL,
+            )
+        }
+        if (celebrationUi.showStarsCard) {
+            WorkoutFeedbackSheet(
+                feedback = celebrationUi,
+                onDismiss = onConsumeCelebration,
+            )
         }
     }
 

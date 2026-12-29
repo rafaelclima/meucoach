@@ -42,7 +42,9 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.meucoach.app.ui.activitydetail.workoutFeedbackUi
 import com.meucoach.app.ui.today.RpeChips
+import com.meucoach.app.ui.today.WorkoutFeedbackSheet
 import com.meucoach.core.data.guided.GuidedPhase
 import com.meucoach.core.designsystem.component.McPrimaryButton
 import com.meucoach.core.designsystem.component.McSecondaryButton
@@ -152,7 +154,11 @@ fun GuidedRoute(
         }
     }
     LaunchedEffect(state, cancelRequested) {
-        val finished = state is GuidedUiState.Finished
+        // A Finished carrying a celebration grade holds the exit until the
+        // sheet is dismissed (one-shot, ADR 0111); without a grade the pop
+        // happens exactly as before.
+        val finishedState = state as? GuidedUiState.Finished
+        val finished = finishedState != null && finishedState.celebration == null
         // Cancel pops only once the ViewModel publishes Idle, which happens
         // after the store is cleared — never race the exit against the write.
         val cancelled = cancelRequested && state is GuidedUiState.Idle
@@ -167,6 +173,12 @@ fun GuidedRoute(
         onPause = viewModel::pause,
         onResume = viewModel::resume,
         onFinishRequest = viewModel::finish,
+        onDismissCelebration = {
+            if (!popped) {
+                popped = true
+                onFinished()
+            }
+        },
         onCancel = {
             viewModel.cancel()
             cancelRequested = true
@@ -189,6 +201,7 @@ fun GuidedPlayerScreen(
     onResume: () -> Unit,
     onFinishRequest: (Int) -> Unit,
     onCancel: () -> Unit,
+    onDismissCelebration: () -> Unit = {},
     cuesEnabled: Boolean = false,
     onCuesEnabledChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
@@ -228,6 +241,27 @@ fun GuidedPlayerScreen(
                     color = colors.textSecondary,
                     modifier = Modifier.testTag("guided-finished"),
                 )
+            }
+            // One-shot celebration (ADR 0111): the grade arrives armed in
+            // the Finished state; dismissing the sheet is the exit the
+            // host performs (GuidedRoute), so a recomposition never re-arms
+            // it and a guided execution has no run to open.
+            state.celebration?.let { celebration ->
+                val celebrationUi = remember(celebration, state.execution.modality) {
+                    workoutFeedbackUi(
+                        feedback = celebration,
+                        isTreadmill = state.execution.modality == ActivityModality.TREADMILL,
+                    )
+                }
+                if (celebrationUi.showStarsCard) {
+                    WorkoutFeedbackSheet(
+                        feedback = celebrationUi,
+                        onDismiss = onDismissCelebration,
+                    )
+                } else {
+                    // A grade with no card to show must never hold the exit.
+                    LaunchedEffect(celebration) { onDismissCelebration() }
+                }
             }
         }
 

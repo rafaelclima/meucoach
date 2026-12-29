@@ -209,6 +209,12 @@ data class ActivityDetailUiState(
     val comparison: SessionComparison? = null,
     /** Adherence grade (ADR 0111); null while loading, without an activity or when grading failed. */
     val workoutFeedback: WorkoutFeedback? = null,
+    /**
+     * One-shot celebration grade armed by a successful session link (ADR
+     * 0111); the sheet shows over the detail and dismiss clears only this
+     * event — [workoutFeedback] (the card) stays.
+     */
+    val workoutFeedbackCelebration: WorkoutFeedback? = null,
     /** Next planned session of the activity week shown in the reading when there is room (PRD-05). */
     val nextPlanStep: NextPlanStep? = null,
     /** Downsampled chart series precomputed off Main; null without usable speed/heart rate. */

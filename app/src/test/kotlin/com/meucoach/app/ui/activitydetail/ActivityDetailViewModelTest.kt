@@ -11,6 +11,7 @@ import androidx.work.Data
 import androidx.work.WorkInfo
 import androidx.work.workDataOf
 import com.meucoach.app.application.GetSessionComparison
+import com.meucoach.app.application.GradeWorkoutUseCase
 import com.meucoach.app.application.LinkImportedActivityToSession
 import com.meucoach.app.story.ArtPhotoRecord
 import com.meucoach.app.story.ArtPngExport
@@ -913,6 +914,7 @@ class ActivityDetailViewModelTest {
         photoLoader: com.meucoach.app.story.ArtPhotoLoader? = null,
         firstRunTips: com.meucoach.app.firstrun.FirstRunTipStore? = null,
         timeProvider: com.meucoach.app.time.TimeProvider = FakeTimeProvider(),
+        gradeWorkout: GradeWorkoutUseCase? = null,
     ): ActivityDetailViewModel {
         val context = ApplicationProvider.getApplicationContext<Context>()
         // One store per test so photo state never leaks between cases; the files
@@ -950,6 +952,7 @@ class ActivityDetailViewModelTest {
                 filmCoordinator = filmCoordinator,
             ),
             firstRunTips = firstRunTips,
+            gradeWorkout = gradeWorkout,
         )
     }
 
@@ -2297,6 +2300,77 @@ class ActivityDetailViewModelTest {
             assertThat(restoredSession.status).isEqualTo(SessionStatus.PLANNED)
             assertThat(restoredSession.activityId).isNull()
         }
+    }
+
+    @Test
+    fun `linking arms the celebration once and consumes the link notice`(): Unit = runBlocking {
+        repository.saveImportedActivity(importedActivity(), "sha")
+        saveEasyPlan(activityId = null)
+        val grader = GradeWorkoutUseCase(repository, executions, prescriptions, plans)
+        val viewModel = viewModel("activity-1", timeProvider = detailTimeProvider(), gradeWorkout = grader)
+        val before = viewModel.uiState.first { !it.isLoading }
+        assertThat(before.sessionLinkCandidate).isNotNull()
+        // A merely loaded (free-run) grade never celebrates on its own.
+        assertThat(before.workoutFeedbackCelebration).isNull()
+
+        viewModel.confirmSessionLink()
+        val linked = viewModel.uiState.first {
+            it.sessionLinkReceipt != null && it.workoutFeedbackCelebration != null
+        }
+
+        assertThat(linked.workoutFeedback).isNotNull()
+        assertThat(linked.workoutFeedbackCelebration).isEqualTo(linked.workoutFeedback)
+        // The sheet assumes the link feedback; the receipt (undo) stays.
+        assertThat(linked.sessionLinkFeedback).isNull()
+        assertThat(linked.sessionLinkReceipt?.sessionTitle).isEqualTo("Fácil 40 min")
+
+        viewModel.consumeWorkoutFeedbackCelebration()
+        val dismissed = viewModel.uiState.first {
+            it.workoutFeedbackCelebration == null && it.sessionLinkReceipt != null
+        }
+
+        // Dismiss clears only the event — the feedback card remains.
+        assertThat(dismissed.workoutFeedback).isEqualTo(linked.workoutFeedback)
+        assertThat(dismissed.sessionLinkReceipt).isNotNull()
+    }
+
+    @Test
+    fun `linking keeps the link notice when grading fails`(): Unit = runBlocking {
+        repository.saveImportedActivity(importedActivity(), "sha")
+        saveEasyPlan(activityId = null)
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val brokenDb = Room
+            .inMemoryDatabaseBuilder(context, MeuCoachDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        val brokenClock = Clock.fixed(Instant.parse("2026-10-30T12:00:00Z"), ZoneOffset.UTC)
+        val brokenGrader = GradeWorkoutUseCase(
+            ActivityRepository(
+                database = brokenDb,
+                clock = brokenClock,
+                zoneId = ZoneOffset.UTC,
+                idGenerator = { "broken-activity" },
+            ),
+            SessionExecutionRepository(brokenDb),
+            DailyPrescriptionRepository(brokenDb, brokenClock),
+            TrainingPlanRepository(brokenDb, brokenClock),
+        )
+        brokenDb.close()
+        val viewModel = viewModel(
+            "activity-1",
+            timeProvider = detailTimeProvider(),
+            gradeWorkout = brokenGrader,
+        )
+        viewModel.uiState.first { !it.isLoading && it.sessionLinkCandidate != null }
+
+        viewModel.confirmSessionLink()
+        val linked = viewModel.uiState.first { it.sessionLinkReceipt != null }
+
+        assertThat(linked.workoutFeedbackCelebration).isNull()
+        assertThat(linked.workoutFeedback).isNull()
+        assertThat(linked.sessionLinkFeedback)
+            .isEqualTo("Corrida vinculada ao treino “Fácil 40 min”.")
+        assertThat(linked.comparison?.kind).isEqualTo(SessionComparisonKind.LINKED)
     }
 
     @Test
