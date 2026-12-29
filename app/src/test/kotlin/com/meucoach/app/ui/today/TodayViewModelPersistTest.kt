@@ -8,6 +8,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.meucoach.app.application.CompleteSession
 import com.meucoach.app.application.GetTodayDecision
 import com.meucoach.app.application.GetTodayPrescription
+import com.meucoach.app.application.GradeWorkoutUseCase
 import com.meucoach.app.application.ReplaceManualCompletion
 import com.meucoach.app.application.ReplanContextBuilder
 import com.meucoach.app.application.StartToRunCoordinator
@@ -42,6 +43,7 @@ import com.meucoach.core.data.weather.WeatherApi
 import com.meucoach.core.data.weather.WeatherFetchResult
 import com.meucoach.core.data.weather.WeatherRepository
 import com.meucoach.core.data.weather.WeatherRequest
+import com.meucoach.core.domain.feedback.WorkoutStars
 import com.meucoach.core.domain.prescription.HeatSource
 import com.meucoach.core.model.ActivityModality
 import com.meucoach.core.model.ActivitySource
@@ -719,6 +721,125 @@ class TodayViewModelPersistTest {
     }
 
     @Test
+    fun `week grades carry the done monday grade into the plan state`(): Unit = runBlocking {
+        val today = LocalDate.now()
+        val weekStart = today.with(
+            java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY),
+        )
+        val doneDate = weekStart
+        profiles.saveProfile(profile(today))
+        checkIns.save(
+            DailyCheckIn(today, sleepQuality = 4, fatigue = 2, soreness = 1, stress = 2),
+        )
+        plans.saveWeek(
+            com.meucoach.core.domain.prescription.WeeklyPlan(
+                weekStart = weekStart,
+                sessions = listOf(
+                    com.meucoach.core.domain.prescription.PlannedSession(
+                        date = doneDate,
+                        type = com.meucoach.core.domain.prescription.WorkoutType.EASY,
+                        title = "Fácil 40 min",
+                        durationMin = 40,
+                        rationale = "Base.",
+                        ruleIds = listOf("R-ZONE-01"),
+                        evidenceIds = listOf("EV-SEILER-2010"),
+                        targets = com.meucoach.core.domain.prescription.PrescriptionTargets(
+                            pace = com.meucoach.core.domain.prescription.PaceTarget(
+                                fast = Pace.fromSecondsPerKm(360),
+                                slow = Pace.fromSecondsPerKm(390),
+                            ),
+                            heartRate = com.meucoach.core.domain.prescription.HeartRateTarget(140, 155),
+                            zone = "Z2",
+                            distanceKm = 6.5,
+                            rpe = 4,
+                            primary = com.meucoach.core.domain.prescription.TargetKind.HEART_RATE,
+                        ),
+                    ),
+                ),
+                weeklyMinutes = 40,
+                longRunMinutes = null,
+                qualityCount = 0,
+                rationale = "Sem progressão.",
+                confidence = com.meucoach.core.model.DataConfidence.MEDIUM,
+                ruleIds = listOf("R-ZONE-01"),
+                evidenceIds = listOf("EV-SEILER-2010"),
+            ),
+        )
+        val activityId = (
+            activities.saveImportedActivity(
+                ImportedActivity(
+                    source = ActivitySource.FIT,
+                    sport = Sport.RUNNING,
+                    startTime = doneDate.atTime(7, 0).atZone(ZoneId.of("America/Sao_Paulo")).toInstant(),
+                    durationSec = 2_400,
+                    distanceM = 6_400.0,
+                    averageHeartRate = 148,
+                    maxHeartRate = 170,
+                    averagePace = Pace.fromSecondsPerKm(375),
+                ),
+            ) as SaveActivityResult.Saved
+            ).id
+        val summary = checkNotNull(activities.getActivitySummary(activityId))
+        val executions = SessionExecutionRepository(database)
+        executions.recordActivityExecution(
+            plannedSessionId = com.meucoach.core.data.db.entity.plannedSessionId(weekStart, doneDate),
+            activityId = activityId,
+            startedAt = summary.startTime,
+            durationSec = summary.durationSec,
+            distanceM = 6_400.0,
+            rpe = 4,
+        )
+
+        val viewModel = createViewModel(
+            gradeWorkout = GradeWorkoutUseCase(activities, executions, prescriptions, plans),
+        )
+        val state = withTimeout(10_000) {
+            viewModel.uiState.first { it.plan.weekGrades.containsKey(doneDate) }
+        }
+
+        assertThat(state.plan.weekGrades.getValue(doneDate).stars)
+            .isEqualTo(WorkoutStars(5))
+    }
+
+    @Test
+    fun `broken week grader degrades to empty grades without breaking the day`(): Unit = runBlocking {
+        val today = LocalDate.now()
+        val weekStart = today.with(
+            java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY),
+        )
+        profiles.saveProfile(profile(today))
+        checkIns.save(
+            DailyCheckIn(today, sleepQuality = 4, fatigue = 2, soreness = 1, stress = 2),
+        )
+        plans.saveWeek(weekWith(today, weekStart))
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val brokenDb = Room
+            .inMemoryDatabaseBuilder(context, MeuCoachDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        val brokenClock = Clock.fixed(Instant.parse("2026-10-30T12:00:00Z"), ZoneOffset.UTC)
+        val brokenGrader = GradeWorkoutUseCase(
+            ActivityRepository(
+                database = brokenDb,
+                clock = brokenClock,
+                zoneId = ZoneId.of("America/Sao_Paulo"),
+                idGenerator = { "broken-activity" },
+            ),
+            SessionExecutionRepository(brokenDb),
+            DailyPrescriptionRepository(brokenDb, brokenClock),
+            TrainingPlanRepository(brokenDb, brokenClock),
+        )
+        brokenDb.close()
+
+        val viewModel = createViewModel(gradeWorkout = brokenGrader)
+        val state = withTimeout(10_000) {
+            viewModel.uiState.first { it.plan.plan != null && it.errorMessage == null }
+        }
+
+        assertThat(state.plan.weekGrades).isEmpty()
+    }
+
+    @Test
     fun `summarizes a manual completion without inventing run data`(): Unit = runBlocking {
         val today = LocalDate.now()
         val weekStart = today.with(
@@ -1118,6 +1239,7 @@ class TodayViewModelPersistTest {
         timeProvider: TimeProvider = FakeTimeProvider(),
         coordinator: HealthSyncCoordinator = syncCoordinator(),
         settleGate: Boolean = true,
+        gradeWorkout: GradeWorkoutUseCase? = null,
     ): TodayViewModel {
         if (settleGate) {
             coordinator.syncOnResume()
@@ -1169,6 +1291,7 @@ class TodayViewModelPersistTest {
                 ApplicationProvider.getApplicationContext(),
                 prefsName = "persist-lowimpact-${System.nanoTime()}",
             ),
+            gradeWorkout = gradeWorkout,
         ).also { viewModels += it }
     }
 

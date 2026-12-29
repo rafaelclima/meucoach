@@ -17,6 +17,7 @@ import com.meucoach.core.data.db.entity.SessionExecutionEntity
 import com.meucoach.core.data.db.entity.WeatherSnapshotEntity
 import com.meucoach.core.data.db.entity.WeeklyPlanRevisionEntity
 import com.meucoach.core.data.prescription.PlanJson
+import com.meucoach.core.data.repository.ActivityRepository
 import com.meucoach.core.data.repository.DailyPrescriptionRepository
 import com.meucoach.core.data.repository.NewRaceEvent
 import com.meucoach.core.data.repository.ProfileRepository
@@ -46,6 +47,8 @@ import com.meucoach.core.domain.coach.gateway.TrainingStateQuery
 import com.meucoach.core.domain.coach.gateway.WeatherQuery
 import com.meucoach.core.domain.prescription.BlockKind
 import com.meucoach.core.domain.prescription.DailyPrescription
+import com.meucoach.core.domain.prescription.HeartRateTarget
+import com.meucoach.core.domain.prescription.PaceTarget
 import com.meucoach.core.domain.prescription.PlannedSession
 import com.meucoach.core.domain.prescription.PrescriptionAdjustment
 import com.meucoach.core.domain.prescription.PrescriptionTargets
@@ -529,6 +532,51 @@ class RoomCoachDataGatewayTest {
         val unknown = gateway.getActivity(ActivityQuery("act-inexistente"))
         assertThat(unknown.data).isNull()
         assertThat(unknown.meta.available).isFalse()
+    }
+
+    @Test
+    fun `get_activity linked to the fulfilled plan carries the adherence grade`(): Unit = runBlocking {
+        seedGradedActivity()
+
+        val grade = gateway.getActivity(ActivityQuery("act-grade")).data?.workoutGrade
+
+        assertThat(grade).isNotNull
+        assertThat(grade?.stars).isEqualTo(5)
+        assertThat(grade?.notGradedReason).isNull()
+        assertThat(grade?.ruleId).isEqualTo("R-FEEDBACK-02")
+        assertThat(grade?.confidence).isEqualTo("HIGH")
+        assertThat(grade?.reasons).containsExactly(
+            "VOLUME_WITHIN_PLAN",
+            "TARGET_INTENSITY_WITHIN",
+            "PERCEIVED_EFFORT_WITHIN",
+        )
+    }
+
+    @Test
+    fun `get_activity free run carries no grade with the honest reason`(): Unit = runBlocking {
+        val grade = gateway.getActivity(ActivityQuery("act-walk")).data?.workoutGrade
+
+        assertThat(grade).isNotNull
+        assertThat(grade?.stars).isNull()
+        assertThat(grade?.notGradedReason).isEqualTo("FREE_RUN_NO_TARGET")
+        assertThat(grade?.ruleId).isEqualTo("R-FEEDBACK-02")
+        assertThat(grade?.reasons).containsExactly("NOT_GRADED_FREE_RUN")
+    }
+
+    @Test
+    fun `get_activity grade never reads the recorded user RPE or note`(): Unit = runBlocking {
+        seedGradedActivity()
+        val activities = ActivityRepository(database, clock = clock)
+
+        assertThat(activities.updateUserFeedback("act-grade", rpe = 9, note = "nota secreta xyz")).isTrue()
+        val first = gateway.getActivity(ActivityQuery("act-grade")).data
+        assertThat(first?.workoutGrade?.stars).isEqualTo(5)
+        assertThat(first.toString()).doesNotContain("nota secreta xyz", "userRpe", "userNote")
+
+        assertThat(activities.updateUserFeedback("act-grade", rpe = 2, note = "outra nota abc")).isTrue()
+        val second = gateway.getActivity(ActivityQuery("act-grade")).data
+        assertThat(second?.workoutGrade).isEqualTo(first?.workoutGrade)
+        assertThat(second.toString()).doesNotContain("outra nota abc")
     }
 
     @Test
@@ -1328,6 +1376,89 @@ class RoomCoachDataGatewayTest {
                 evidenceIdsJson = "[]",
                 confidence = DataConfidence.MEDIUM,
                 createdAt = Instant.parse("2026-12-22T12:00:00Z").toEpochMilli(),
+            ),
+        )
+    }
+
+    // Linked easy day fully inside every target (pace 375 in 360–390,
+    // HR 148 in 140–155, 40 min/6.4 km vs 40 min/6.5 km, execution RPE 4 =
+    // target 4) so the deterministic grade is five stars.
+    private suspend fun seedGradedActivity() {
+        val gradeDate = LocalDate.of(2026, 10, 19)
+        val gradeTargets = PrescriptionTargets(
+            pace = PaceTarget(fast = Pace.fromSecondsPerKm(360), slow = Pace.fromSecondsPerKm(390)),
+            heartRate = HeartRateTarget(140, 155),
+            zone = "Z2",
+            distanceKm = 6.5,
+            rpe = 4,
+            primary = TargetKind.HEART_RATE,
+        )
+        database.activityDao().insert(
+            activity(
+                id = "act-grade",
+                sport = Sport.RUNNING,
+                subSport = "street",
+                start = Instant.parse("2026-10-19T15:00:00Z"),
+                durationSec = 2400,
+                distanceM = 6400.0,
+                avgPace = 375.0,
+                avgHr = 148,
+                modality = ActivityModality.OUTDOOR,
+            ),
+        )
+        TrainingPlanRepository(database, clock).saveWeek(
+            weekPlan(
+                gradeDate,
+                PlannedSession(
+                    date = gradeDate,
+                    type = WorkoutType.EASY,
+                    title = "Rodagem leve",
+                    durationMin = 40,
+                    rationale = "Base.",
+                    ruleIds = listOf("R-PLAN-01"),
+                    evidenceIds = listOf("EV-ACSM-2018"),
+                    targets = gradeTargets,
+                    status = SessionStatus.DONE,
+                    completionEvidence = CompletionEvidence.ACTIVITY,
+                    executionId = "exec-grade",
+                    activityId = "act-grade",
+                ),
+            ),
+        )
+        DailyPrescriptionRepository(database, clock).append(
+            DailyPrescription(
+                date = gradeDate,
+                plannedSessionId = "2026-10-19-2026-10-19",
+                plannedType = WorkoutType.EASY,
+                plannedTitle = "Rodagem leve",
+                plannedDurationMin = 40,
+                prescribedType = WorkoutType.EASY,
+                title = "Rodagem leve",
+                prescribedDurationMin = 40,
+                targets = gradeTargets,
+                adjustment = PrescriptionAdjustment.KEEP,
+                rationale = "Dia mantido.",
+                ruleIds = listOf("R-PRESC-01"),
+                evidenceIds = listOf("EV-ACSM-2018"),
+                confidence = DataConfidence.HIGH,
+                engineVersion = "daily-prescription-v14",
+                inputsHash = "hash-grade",
+            ),
+        )
+        database.sessionExecutionDao().insert(
+            SessionExecutionEntity(
+                id = "exec-grade",
+                plannedSessionId = "2026-10-19-2026-10-19",
+                activityId = "act-grade",
+                startedAt = Instant.parse("2026-10-19T15:00:00Z").toEpochMilli(),
+                endedAt = Instant.parse("2026-10-19T15:40:00Z").toEpochMilli(),
+                pausesJson = "[]",
+                durationSec = 2400,
+                distanceM = 6400.0,
+                rpe = 4,
+                source = ExecutionSource.ACTIVITY,
+                createdAt = Instant.parse("2026-10-19T16:00:00Z").toEpochMilli(),
+                modality = ActivityModality.OUTDOOR,
             ),
         )
     }

@@ -1,6 +1,7 @@
 package com.meucoach.app.ui.activitydetail
 
 import com.meucoach.app.application.GetSessionComparison
+import com.meucoach.app.application.GradeWorkoutUseCase
 import com.meucoach.app.application.LinkActivityToSessionRequest
 import com.meucoach.app.application.LinkImportedActivityToSession
 import com.meucoach.app.application.SessionLinkPreview
@@ -14,6 +15,7 @@ import com.meucoach.core.domain.calibration.CalibrationCandidateDetector
 import com.meucoach.core.domain.calibration.CalibrationSessionLink
 import com.meucoach.core.domain.feedback.SessionComparison
 import com.meucoach.core.domain.feedback.SessionComparisonKind
+import com.meucoach.core.domain.feedback.WorkoutFeedback
 import com.meucoach.core.domain.insights.ActivityInsight
 import com.meucoach.core.domain.insights.ActivityInsightsCalculator
 import com.meucoach.core.domain.prescription.WorkoutType
@@ -39,6 +41,8 @@ internal data class DetailDerived(
     val hasHeartRateSamples: Boolean,
     val sessionLinkCandidate: SessionLinkPreview?,
     val nextPlanStep: NextPlanStep?,
+    /** Adherence grade (ADR 0111); null when absent, unavailable or failed — never blocks the detail. */
+    val workoutFeedback: WorkoutFeedback? = null,
 )
 
 /**
@@ -52,6 +56,7 @@ internal class ActivityDetailDeriver(
     private val sessionLinks: LinkImportedActivityToSession,
     private val timeProvider: TimeProvider,
     private val calculateStudioPlan: suspend (StoredActivity?, StoryRecipe, Int?) -> StoryStudioPlan,
+    private val gradeWorkout: GradeWorkoutUseCase? = null,
 ) {
     private val insightsCalculator = ActivityInsightsCalculator()
     private val storySessions = StorySessionResolver(plans)
@@ -62,6 +67,16 @@ internal class ActivityDetailDeriver(
                 val studioPlan = async { calculateStudioPlan(activity, recipe, lthr) }
                 val comparison = async { comparisonFor(activity) }
                 val insights = async { insightsFor(activity) }
+                val workoutFeedback = async {
+                    val activityId = activity?.id
+                    if (activityId != null && gradeWorkout != null) {
+                        // ADR 0111: derived in reading from the insights above;
+                        // any failure degrades to null and never blocks the detail.
+                        runCatching { gradeWorkout.forActivity(activityId, insights.await()) }.getOrNull()
+                    } else {
+                        null
+                    }
+                }
                 val hrZones = async { hrZonesFor(activity, lthr) }
                 val chart = async { chartFor(activity) }
                 val route = async { routeFor(activity) }
@@ -80,6 +95,7 @@ internal class ActivityDetailDeriver(
                     hasHeartRateSamples = hasHeartRate.await(),
                     sessionLinkCandidate = linkCandidate.await(),
                     nextPlanStep = nextStep.await(),
+                    workoutFeedback = workoutFeedback.await(),
                 )
             }
         }

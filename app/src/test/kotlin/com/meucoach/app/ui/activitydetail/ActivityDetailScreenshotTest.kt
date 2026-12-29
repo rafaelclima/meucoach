@@ -10,10 +10,16 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.Density
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.meucoach.core.designsystem.theme.McTheme
+import com.meucoach.core.domain.feedback.ExecutedWorkout
+import com.meucoach.core.domain.feedback.WorkoutFeedback
+import com.meucoach.core.domain.feedback.WorkoutFeedbackCalculator
 import com.meucoach.core.domain.story.RouteData
 import com.meucoach.core.domain.story.RouteKmMark
 import com.meucoach.core.domain.story.RoutePoint
+import com.meucoach.core.model.ActivityModality
 import com.meucoach.core.model.ActivitySource
+import com.meucoach.core.model.ExecutionSource
+import com.meucoach.core.model.Pace
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -177,6 +183,81 @@ class ActivityDetailScreenshotTest {
         compose.onNodeWithTag("activity-detail-list")
             .performScrollToNode(hasTestTag("activity-feedback-card"))
         compose.onRoot().captureRoboImage("src/test/screenshots/activity-detail-feedback-narrow-200-dark.png")
+    }
+
+    @Test
+    fun workoutFeedbackDark() {
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                ActivityDetailContent(
+                    state = ActivityDetailTestData.state(
+                        comparison = ActivityDetailTestData.linkedComparison(),
+                    ).copy(workoutFeedback = perfectFeedback()),
+                    onBack = {},
+                )
+            }
+        }
+
+        compose.onNodeWithTag("activity-detail-list")
+            .performScrollToNode(hasTestTag("workout-feedback-card"))
+        compose.onRoot().captureRoboImage("src/test/screenshots/workout-feedback-dark.png")
+    }
+
+    @Test
+    fun workoutFeedbackLight() {
+        compose.setContent {
+            McTheme(darkTheme = false) {
+                ActivityDetailContent(
+                    state = ActivityDetailTestData.state(
+                        comparison = ActivityDetailTestData.linkedComparison(),
+                    ).copy(workoutFeedback = perfectFeedback()),
+                    onBack = {},
+                )
+            }
+        }
+
+        compose.onNodeWithTag("activity-detail-list")
+            .performScrollToNode(hasTestTag("workout-feedback-card"))
+        compose.onRoot().captureRoboImage("src/test/screenshots/workout-feedback-light.png")
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w360dp-h800dp-xxhdpi")
+    fun workoutFeedbackNarrow200Dark() {
+        compose.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density.density, fontScale = 2f),
+            ) {
+                McTheme(darkTheme = true) {
+                    ActivityDetailContent(
+                        state = ActivityDetailTestData.state(
+                            comparison = ActivityDetailTestData.linkedComparison(),
+                        ).copy(workoutFeedback = perfectFeedback()),
+                        onBack = {},
+                    )
+                }
+            }
+        }
+
+        compose.onNodeWithTag("activity-detail-list")
+            .performScrollToNode(hasTestTag("workout-feedback-card"))
+        compose.onRoot().captureRoboImage("src/test/screenshots/workout-feedback-narrow-200-dark.png")
+    }
+
+    /** Perfect easy grade over the linked-comparison fake plan (ADR 0111). */
+    private fun perfectFeedback(): WorkoutFeedback {
+        val plan = ActivityDetailTestData.linkedComparison().plan
+        val executed = ExecutedWorkout(
+            durationSec = 1_800,
+            distanceM = 5_100.0,
+            averagePace = Pace.fromSecondsPerKm(353),
+            averageHeartRate = 150,
+            rpe = 5,
+            source = ExecutionSource.ACTIVITY,
+            modality = ActivityModality.UNKNOWN,
+        )
+        return WorkoutFeedbackCalculator.grade(plan, executed)
     }
 
     @Test

@@ -384,6 +384,16 @@ internal fun ActivityDetailContent(
     val insights = state.insights
     val laps = activity?.imported?.laps
     val nextPlanStep = state.nextPlanStep
+    val workoutFeedback = state.workoutFeedback
+    val feedbackUi = remember(activityId, workoutFeedback, comparison, activity?.imported?.modality) {
+        workoutFeedback?.let { feedback ->
+            workoutFeedbackUi(
+                feedback = feedback,
+                comparison = comparison,
+                isTreadmill = activity?.imported?.modality == ActivityModality.TREADMILL,
+            )
+        }
+    }
     val readingLines = remember(activityId, comparison, insights, laps, nextPlanStep) {
         if (activityId == null) {
             emptyList()
@@ -487,6 +497,9 @@ internal fun ActivityDetailContent(
                     }
                     item { HeroCard(activity) }
                     item { MetricsCard(activity) }
+                    feedbackUi?.takeIf { it.showStarsCard }?.let { feedback ->
+                        item { WorkoutFeedbackCard(feedback = feedback) }
+                    }
                     item {
                         ActivityFeedbackCard(
                             activity = activity,

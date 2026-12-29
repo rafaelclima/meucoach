@@ -37,7 +37,9 @@ object CoachLivreTools {
         ),
         CoachLivreToolSpec(
             "get_activity",
-            "Detalhe de uma atividade: voltas, splits, metades, insights. Sem coordenadas.",
+            "Detalhe: workoutGrade, nota de aderência ao plano do dia (1–5 estrelas) " +
+                "calculada pelo motor determinístico; não é desempenho nem satisfação do usuário; " +
+                "stars nulo = sem nota (motivo em notGradedReason).",
             listOf("activityId"),
             listOf("activityId"),
         ),

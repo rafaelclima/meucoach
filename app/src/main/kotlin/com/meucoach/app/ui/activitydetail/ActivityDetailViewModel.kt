@@ -9,6 +9,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.work.WorkInfo
 import com.meucoach.app.application.GetSessionComparison
+import com.meucoach.app.application.GradeWorkoutUseCase
 import com.meucoach.app.application.LinkImportedActivityToSession
 import com.meucoach.app.firstrun.FirstRunTipIds
 import com.meucoach.app.firstrun.FirstRunTipStore
@@ -49,6 +50,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
+@Suppress("LongParameterList")
 @HiltViewModel
 class ActivityDetailViewModel @Inject internal constructor(
     savedStateHandle: SavedStateHandle,
@@ -60,6 +62,7 @@ class ActivityDetailViewModel @Inject internal constructor(
     private val sessionLinks: LinkImportedActivityToSession,
     private val studio: StoryStudioController,
     private val firstRunTips: FirstRunTipStore? = null,
+    gradeWorkout: GradeWorkoutUseCase? = null,
 ) : ViewModel() {
     internal val activityId: String = checkNotNull(savedStateHandle[ARG_ACTIVITY_ID]) {
         "Activity detail requires an activityId"
@@ -79,6 +82,7 @@ class ActivityDetailViewModel @Inject internal constructor(
         sessionLinks = sessionLinks,
         timeProvider = timeProvider,
         calculateStudioPlan = studio::calculatePlan,
+        gradeWorkout = gradeWorkout,
     )
 
     private val linkFeedback = ActivityDetailLinkFeedbackController(
@@ -172,6 +176,7 @@ class ActivityDetailViewModel @Inject internal constructor(
         hrZones = derived.hrZones,
         calibrationCandidate = derived.calibrationCandidate,
         comparison = derived.comparison,
+        workoutFeedback = derived.workoutFeedback,
         chartData = derived.chartData,
         routeData = derived.routeData,
         hasHeartRateSamples = derived.hasHeartRateSamples,

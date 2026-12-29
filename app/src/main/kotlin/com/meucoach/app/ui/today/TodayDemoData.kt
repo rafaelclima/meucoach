@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import com.meucoach.app.application.ActivitySuggestionUi
 import com.meucoach.app.application.RaceConfirmationOfferUi
 import com.meucoach.app.application.RecentActivityUi
+import com.meucoach.core.domain.feedback.WorkoutFeedback
 import com.meucoach.core.domain.load.LoadDataState
 import com.meucoach.core.domain.load.LoadMetric
 import com.meucoach.core.model.DataConfidence
@@ -141,6 +142,11 @@ data class TodayPlanSectionUi(
      */
     val weekPrescriptions: Map<LocalDate, com.meucoach.core.domain.prescription.DailyPrescription> =
         emptyMap(),
+    /**
+     * Adherence grades of the visible week (ADR 0111), loaded in reading in
+     * one batch; empty when absent or on failure — the plan then shows no chip.
+     */
+    val weekGrades: Map<LocalDate, WorkoutFeedback> = emptyMap(),
     /** Declared availability backing the "Dias desta semana" sheet (A4b). */
     val availabilityMinutes: Map<java.time.DayOfWeek, Int> = emptyMap(),
     /** Read-only race cycle projection (ADR 0072); null while loading or without a profile. */
@@ -208,6 +214,17 @@ data class TodayUiState(
      * when the profile does not inform it — never invented.
      */
     val habitualTrainingTimeLabel: String? = null,
+    /**
+     * Adherence grade of today's completed session (ADR 0111), loaded in
+     * reading by the ViewModel; null until loaded, when absent or on failure.
+     */
+    val workoutFeedback: WorkoutFeedback? = null,
+    /**
+     * One-shot celebration grade armed right after a completion recorded in
+     * this session (ADR 0111); consumed by the sheet dismissal, never shown
+     * again on reopen.
+     */
+    val workoutFeedbackCelebration: WorkoutFeedback? = null,
 ) {
     /** The race event resolved for today, when the daily decision is competition. */
     val raceEvent: com.meucoach.core.model.RaceEvent?

@@ -46,6 +46,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.meucoach.app.R
 import com.meucoach.app.firstrun.FirstRunTipIds
+import com.meucoach.app.ui.activitydetail.workoutFeedbackUi
 import com.meucoach.app.ui.firstrun.FirstRunTipCard
 import com.meucoach.app.ui.replan.ReplanChangesSheet
 import com.meucoach.app.ui.replan.ReplanMessageCard
@@ -105,6 +106,7 @@ fun TodayScreen(
     onNoShowRace: () -> Unit = {},
     onUndoAutoRaceCompletion: (String) -> Unit = {},
     onConsumeCompletionMessage: () -> Unit = {},
+    onConsumeWorkoutFeedbackCelebration: () -> Unit = {},
     onTreadmillHeatOverride: (Boolean) -> Unit = {},
     onAcceptLowImpactWalk: () -> Unit = {},
     onDeclineLowImpactWalk: () -> Unit = {},
@@ -334,6 +336,7 @@ fun TodayScreen(
                             onAcceptLowImpact = onAcceptLowImpactWalk,
                             onDeclineLowImpact = onDeclineLowImpactWalk,
                             onUndoLowImpact = onUndoLowImpactWalk,
+                            workoutFeedback = state.workoutFeedback,
                         )
                     }
                 }
@@ -364,6 +367,7 @@ fun TodayScreen(
                             today = today,
                             prescription = state.workout.prescription,
                             prescriptions = state.plan.weekPrescriptions,
+                            weekGrades = state.plan.weekGrades,
                             replan = replan,
                             raceEvent = raceEvent,
                             eventDates = state.plan.eventDates,
@@ -622,6 +626,28 @@ fun TodayScreen(
                 )
             } else {
                 weatherHourlyOpen = false
+            }
+        }
+        state.workoutFeedbackCelebration?.let { celebrationGrade ->
+            val celebrationUi = remember(celebrationGrade, today) {
+                workoutFeedbackUi(
+                    feedback = celebrationGrade,
+                    workoutType = state.workout.prescription?.prescribedType
+                        ?: state.plan.plan?.sessions?.firstOrNull { it.date == today }?.type,
+                )
+            }
+            if (celebrationUi.showStarsCard) {
+                val celebrationActivityId = state.workout.todayExecution?.activityId
+                WorkoutFeedbackSheet(
+                    feedback = celebrationUi,
+                    onDismiss = onConsumeWorkoutFeedbackCelebration,
+                    onOpenActivity = celebrationActivityId?.let { activityId ->
+                        {
+                            onConsumeWorkoutFeedbackCelebration()
+                            onActivityClick(activityId)
+                        }
+                    },
+                )
             }
         }
         SnackbarHost(

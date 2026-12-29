@@ -173,6 +173,10 @@ object ExplanationCatalog {
             "R-FEEDBACK-01",
             "Planejado × executado descreve a diferença, sem julgar",
         ),
+        "R-FEEDBACK-02" to RuleExplanation(
+            "R-FEEDBACK-02",
+            "Aderência ao plano do dia resumida em estrelas",
+        ),
         "R-REVIEW-01" to RuleExplanation(
             "R-REVIEW-01",
             "A semana é um retrato do que aconteceu; o que falta de dado aparece como falta",

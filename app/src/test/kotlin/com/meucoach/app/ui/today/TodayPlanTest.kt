@@ -26,6 +26,9 @@ import com.meucoach.app.application.ActivitySuggestionUi
 import com.meucoach.app.application.todayState
 import com.meucoach.app.firstrun.FirstRunTipStore
 import com.meucoach.core.designsystem.theme.McTheme
+import com.meucoach.core.domain.feedback.WorkoutFeedback
+import com.meucoach.core.domain.feedback.WorkoutFeedbackReason
+import com.meucoach.core.domain.feedback.WorkoutStars
 import com.meucoach.core.domain.load.LoadDataState
 import com.meucoach.core.domain.load.LoadMetric
 import com.meucoach.core.domain.prescription.DailyPrescription
@@ -358,6 +361,98 @@ class TodayPlanTest {
         list.performScrollToNode(hasText("Mudar de dia"))
         compose.onNodeWithContentDescription("Mudar de dia, Qui").assertIsDisplayed()
         compose.onNodeWithTag("plan-move-$thursday").assertIsDisplayed()
+    }
+
+    @Test
+    fun `expanded done day shows the adherence stars chip and planned days never do`() {
+        val monday = LocalDate.of(2026, 11, 2)
+        val tuesday = monday.plusDays(1)
+        val wednesday = monday.plusDays(2)
+        val friday = monday.plusDays(4)
+        val feedback = WorkoutFeedback(
+            stars = WorkoutStars(4),
+            notGradedReason = null,
+            dimensions = emptyList(),
+            reasons = listOf(WorkoutFeedbackReason.VOLUME_WITHIN_PLAN),
+            confidence = DataConfidence.HIGH,
+        )
+        val plan = WeeklyPlan(
+            weekStart = monday,
+            sessions = listOf(
+                PlannedSession(
+                    date = tuesday,
+                    type = WorkoutType.EASY,
+                    title = "Fácil e conversável",
+                    durationMin = 40,
+                    rationale = "Base.",
+                    ruleIds = listOf("R-ZONE-01"),
+                    evidenceIds = listOf("EV-SEILER-2010"),
+                    status = SessionStatus.DONE,
+                    completionEvidence = com.meucoach.core.model.CompletionEvidence.ACTIVITY,
+                    activityId = "activity-1",
+                ),
+                PlannedSession(
+                    date = wednesday,
+                    type = WorkoutType.EASY,
+                    title = "Rodagem leve",
+                    durationMin = 40,
+                    rationale = "Base.",
+                    ruleIds = listOf("R-ZONE-01"),
+                    evidenceIds = listOf("EV-SEILER-2010"),
+                ),
+                PlannedSession(
+                    date = friday,
+                    type = WorkoutType.LONG,
+                    title = "Longão",
+                    durationMin = 60,
+                    rationale = "Longo.",
+                    ruleIds = listOf("R-PLAN-03"),
+                    evidenceIds = listOf("EV-PFITZINGER-2008"),
+                ),
+            ),
+            weeklyMinutes = 140,
+            longRunMinutes = 60,
+            qualityCount = 0,
+            rationale = "Sem progressão até existir histórico.",
+            confidence = DataConfidence.MEDIUM,
+            ruleIds = listOf("R-ZONE-01"),
+            evidenceIds = listOf("EV-SEILER-2010"),
+        )
+        val demo = demoTodayUiState(wednesday)
+        val state = demo.copy(
+            plan = demo.plan.copy(
+                plan = plan,
+                weekGrades = mapOf(tuesday to feedback, friday to feedback),
+            ),
+        )
+
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                TodayScreen(
+                    onMissingProfile = {},
+                    state = state,
+                )
+            }
+        }
+
+        // Colapsado: a terça DONE é linha compacta e nunca ganha o chip.
+        compose.onNodeWithTag("plan-session-rating-$tuesday", useUnmergedTree = true)
+            .assertDoesNotExist()
+        val list = compose.onNodeWithTag("today-list")
+        list.performScrollToNode(hasText("Ver semana"))
+        compose.onNodeWithTag("plan-week-toggle").performClick()
+        list.performScrollToNode(hasText("Fácil e conversável"))
+
+        // Expandido: o chip aparece na terça DONE e o nó mesclado do dia
+        // carrega a nota; a sexta PLANNED nunca ganha chip, mesmo com grade.
+        compose.onNodeWithTag("plan-session-rating-$tuesday", useUnmergedTree = true)
+            .assertExists()
+        compose.onNodeWithTag("plan-session-rating-$friday", useUnmergedTree = true)
+            .assertDoesNotExist()
+        compose.onNodeWithContentDescription(
+            "Ter, Fácil e conversável, 40 min, Feito · verificado, " +
+                "Nota de aderência: 4 de 5 estrelas",
+        ).assertExists()
     }
 
     @Test

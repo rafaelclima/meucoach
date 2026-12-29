@@ -7,6 +7,7 @@ import com.meucoach.app.application.SessionLinkReceipt
 import com.meucoach.core.data.repository.StoredActivity
 import com.meucoach.core.domain.calibration.CalibrationCandidate
 import com.meucoach.core.domain.feedback.SessionComparison
+import com.meucoach.core.domain.feedback.WorkoutFeedback
 import com.meucoach.core.domain.insights.ActivityInsight
 import com.meucoach.core.domain.story.ArtBlock
 import com.meucoach.core.domain.story.ArtPhotoCrop
@@ -206,6 +207,8 @@ data class ActivityDetailUiState(
     val sex: Sex? = null,
     /** Planned × executed reading (FR-010); null while loading or without an activity. */
     val comparison: SessionComparison? = null,
+    /** Adherence grade (ADR 0111); null while loading, without an activity or when grading failed. */
+    val workoutFeedback: WorkoutFeedback? = null,
     /** Next planned session of the activity week shown in the reading when there is room (PRD-05). */
     val nextPlanStep: NextPlanStep? = null,
     /** Downsampled chart series precomputed off Main; null without usable speed/heart rate. */

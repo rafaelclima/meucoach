@@ -46,6 +46,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.meucoach.app.ui.activitydetail.workoutFeedbackUi
 import com.meucoach.app.ui.common.readinessLabel
 import com.meucoach.core.designsystem.component.McCard
 import com.meucoach.core.designsystem.component.McCompactPill
@@ -53,11 +54,13 @@ import com.meucoach.core.designsystem.component.McConfidenceBadge
 import com.meucoach.core.designsystem.component.McDivider
 import com.meucoach.core.designsystem.component.McPrimaryButton
 import com.meucoach.core.designsystem.component.McSecondaryButton
+import com.meucoach.core.designsystem.component.McStarRating
 import com.meucoach.core.designsystem.component.McStatusLabel
 import com.meucoach.core.designsystem.component.McTextButton
 import com.meucoach.core.designsystem.theme.McColors
 import com.meucoach.core.designsystem.theme.McTextStyles
 import com.meucoach.core.designsystem.theme.McTheme
+import com.meucoach.core.domain.feedback.WorkoutFeedback
 import com.meucoach.core.domain.prescription.PrescriptionAdjustment
 import com.meucoach.core.domain.prescription.SessionStatus
 import com.meucoach.core.model.CompletionEvidence
@@ -119,6 +122,8 @@ internal fun NextWorkoutCard(
     weatherForecast: TodayWeatherUi.Forecast? = null,
     onWeatherHourlyClick: () -> Unit = {},
     onCorrectNoPlanManual: (Int, Int) -> Unit = { _, _ -> },
+    /** Adherence grade of today's done session (ADR 0111); the done line shows only with stars. */
+    workoutFeedback: WorkoutFeedback? = null,
 ) {
     val colors = McTheme.colors
     val stackAtLargeFont = LocalDensity.current.fontScale >= 1.5f
@@ -300,6 +305,34 @@ internal fun NextWorkoutCard(
                 color = colors.textPrimary,
                 modifier = Modifier.testTag("today-execution-summary"),
             )
+            // ADR 0111: one summary line with the day's adherence grade; absent
+            // or ungraded (no stars) the line simply does not appear.
+            workoutFeedback?.stars?.let { starValue ->
+                val feedbackUi = workoutFeedbackUi(
+                    feedback = workoutFeedback,
+                    workoutType = session?.type ?: prescription?.prescribedType,
+                )
+                if (feedbackUi.showStarsCard) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .testTag("today-done-rating")
+                            .semantics(mergeDescendants = true) {
+                                contentDescription =
+                                    "Nota de aderência: ${starValue.value} de 5 estrelas. ${feedbackUi.bandLabel}."
+                            },
+                    ) {
+                        McStarRating(rating = starValue.value, starSize = 18.dp)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = feedbackUi.bandLabel,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.textSecondary,
+                        )
+                    }
+                }
+            }
             // Sem sessão planejada (NO_PLAN órfão) não há "planejado" a mostrar:
             // o resumo FEITO e a nota manual bastam; as métricas abaixo são a sugestão.
             if (session != null) {
