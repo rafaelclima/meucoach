@@ -533,6 +533,26 @@ class ActivityRepository(
         )
     }
 
+    /**
+     * Decodes the sample blobs of several activities with one batch query.
+     * Missing, incompatible or corrupt blobs are skipped without throwing;
+     * only ids with at least one decoded sample appear in the map. Laps and
+     * alternates are not loaded.
+     */
+    suspend fun openSamples(activityIds: Collection<String>): Map<String, List<ActivitySample>> {
+        val ids = activityIds.filter { it.isNotBlank() }.distinct()
+        if (ids.isEmpty()) return emptyMap()
+        val blobs = database.sampleBlobDao().getForActivities(ids)
+        return withContext(Dispatchers.Default) {
+            buildMap {
+                blobs.forEach { blob ->
+                    val samples = decodeSamples(blob).samples
+                    if (samples.isNotEmpty()) put(blob.activityId, samples)
+                }
+            }
+        }
+    }
+
     private suspend fun readActivitySnapshot(id: String): ActivitySnapshot? = database.withTransaction {
         val entity = database.activityDao().findById(id) ?: return@withTransaction null
         val laps = database.lapDao().getForActivity(id).map { it.toModel() }

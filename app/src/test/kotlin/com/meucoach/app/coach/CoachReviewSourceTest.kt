@@ -3,7 +3,6 @@ package com.meucoach.app.coach
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
-import com.meucoach.app.application.TrainingSignalSource
 import com.meucoach.app.application.WeeklyReviewAssembler
 import com.meucoach.app.time.FakeTimeProvider
 import com.meucoach.core.data.db.MeuCoachDatabase
@@ -82,18 +81,12 @@ class CoachReviewSourceTest {
             zoneId = zone,
             idGenerator = { "activity-${System.nanoTime()}" },
         )
-        val signals = TrainingSignalSource(checkIns, metrics, activities, executions)
         source = RoomCoachReviewSource(
             profiles = profiles,
             activities = activities,
             plans = plans,
             raceEvents = raceEvents,
-            assembler = WeeklyReviewAssembler(
-                planRepository = plans,
-                prescriptionRepository = prescriptions,
-                signalSource = signals,
-                raceEventRepository = raceEvents,
-            ),
+            assembler = WeeklyReviewAssembler(prescriptions),
             coachSignals = RoomCoachSignalsSource(checkIns, metrics, activities, executions),
             time = FakeTimeProvider(Instant.parse("2026-11-18T12:00:00Z"), ZoneOffset.UTC),
         )

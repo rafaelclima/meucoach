@@ -14,6 +14,9 @@ interface SampleBlobDao {
     @Query("SELECT * FROM sample_blobs WHERE activityId = :activityId")
     suspend fun getForActivity(activityId: String): SampleBlobEntity?
 
+    @Query("SELECT * FROM sample_blobs WHERE activityId IN (:activityIds)")
+    suspend fun getForActivities(activityIds: List<String>): List<SampleBlobEntity>
+
     @Query("SELECT sampleCount FROM sample_blobs WHERE activityId = :activityId")
     suspend fun getSampleCount(activityId: String): Int?
 

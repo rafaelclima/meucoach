@@ -79,8 +79,8 @@ class TrendsFullScreenshotTest {
                         activityTrends = trends(),
                         intensity = intensity(),
                         planCompletion = completion(),
+                        readinessHistory = readiness(),
                     ),
-                    readinessHistory = readiness(),
                 )
             }
         }

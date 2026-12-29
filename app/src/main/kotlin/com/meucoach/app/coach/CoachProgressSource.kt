@@ -112,14 +112,16 @@ class RoomCoachProgressSource @Inject constructor(
             weeks = starts.size + 1,
             excludedDates = excluded,
         )
-        val weeks = starts.map { weekStart ->
+        val weeks = starts.mapIndexed { index, weekStart ->
             assembler.assemble(
                 weekStart = weekStart,
                 today = today,
-                summaries = summaries,
                 zone = zone,
+                persisted = persisted,
+                plan = weeklyPlans.getOrNull(index),
                 completionWeek = completion.weeks.firstOrNull { it.weekStart == weekStart },
                 intensity = null,
+                excludedDates = excluded,
             )
         }
         val sessions = intensitySessions(summaries, today, zone)

@@ -26,6 +26,7 @@ import com.meucoach.core.domain.replan.ReplanSuggestion
 import com.meucoach.core.model.Experience
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
@@ -124,7 +125,40 @@ class TrainingPlanRepository(private val database: MeuCoachDatabase, private val
         plan.toRecord(dao.getSessions(weekStart.toString()))
     }
 
-    suspend fun getWeeks(weekStarts: List<LocalDate>): List<WeeklyPlan> = weekStarts.mapNotNull { getWeek(it) }
+    /**
+     * Reads several weeks in one transaction with two batch queries; the
+     * result keeps the requested order and omits weeks that are not stored.
+     */
+    suspend fun getWeeks(weekStarts: List<LocalDate>): List<WeeklyPlan> {
+        if (weekStarts.isEmpty()) return emptyList()
+        val keys = weekStarts.map { it.toString() }
+        return database.withTransaction {
+            val plansByWeek = dao.getPlans(keys).associateBy { it.weekStart }
+            val sessionsByWeek = dao.getSessionsForWeeks(keys).groupBy { it.weekStart }
+            weekStarts.mapNotNull { weekStart ->
+                plansByWeek[weekStart.toString()]?.toModel(sessionsByWeek[weekStart.toString()].orEmpty())
+            }
+        }
+    }
+
+    /**
+     * Observes the stored weeks in the requested order, omitting missing ones.
+     * Re-emits after every change to the stored plans or sessions of those weeks.
+     */
+    fun observeWeeks(weekStarts: List<LocalDate>): Flow<List<WeeklyPlan>> {
+        if (weekStarts.isEmpty()) return flowOf(emptyList())
+        val keys = weekStarts.map { it.toString() }
+        return combine(
+            dao.observePlans(keys),
+            dao.observeSessionsForWeeks(keys),
+        ) { plans, sessions ->
+            val plansByWeek = plans.associateBy { it.weekStart }
+            val sessionsByWeek = sessions.groupBy { it.weekStart }
+            weekStarts.mapNotNull { weekStart ->
+                plansByWeek[weekStart.toString()]?.toModel(sessionsByWeek[weekStart.toString()].orEmpty())
+            }
+        }
+    }
 
     /** Latest append-only revision of the week, used to explain "o que mudou". */
     suspend fun getLatestRevision(weekStart: LocalDate): PlanRevisionRecord? {

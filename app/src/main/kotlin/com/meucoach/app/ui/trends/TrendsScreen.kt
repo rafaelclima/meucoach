@@ -60,6 +60,7 @@ import com.meucoach.core.designsystem.component.McChartSeries
 import com.meucoach.core.designsystem.component.McConfidenceBadge
 import com.meucoach.core.designsystem.component.McDivider
 import com.meucoach.core.designsystem.component.McEmptyState
+import com.meucoach.core.designsystem.component.McErrorState
 import com.meucoach.core.designsystem.component.McLineChart
 import com.meucoach.core.designsystem.component.McPill
 import com.meucoach.core.designsystem.component.McSectionHeader
@@ -90,17 +91,15 @@ fun TrendsScreen(
     onCheckInClick: () -> Unit = {},
     onComparePeriodsClick: () -> Unit = {},
     viewModel: TrendsViewModel = hiltViewModel(),
-    historyViewModel: ReadinessHistoryViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val history by historyViewModel.uiState.collectAsStateWithLifecycle()
     TrendsContent(
         state = state,
         modifier = modifier,
-        readinessHistory = history.days,
         onPeriodSelected = viewModel::selectPeriod,
         onCheckInClick = onCheckInClick,
         onComparePeriodsClick = onComparePeriodsClick,
+        onRetry = viewModel::retry,
     )
 }
 
@@ -108,12 +107,15 @@ fun TrendsScreen(
 internal fun TrendsContent(
     state: TrendsUiState,
     modifier: Modifier = Modifier,
-    readinessHistory: List<ReadinessHistoryDay> = emptyList(),
     onPeriodSelected: (TrendsPeriod) -> Unit = {},
     onCheckInClick: () -> Unit = {},
     onComparePeriodsClick: () -> Unit = {},
+    onRetry: () -> Unit = {},
 ) {
     val colors = McTheme.colors
+    val errorMessage = state.errorMessage
+    val snapshot = state.snapshot
+    val profile = state.profile
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -129,51 +131,86 @@ internal fun TrendsContent(
                 strokeWidth = 2.dp,
             )
 
-            state.profile == null -> McEmptyState(
+            errorMessage != null && profile == null -> McErrorState(
+                message = errorMessage,
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(horizontal = 20.dp)
+                    .testTag("trends-error-card"),
+                actionLabel = "Tentar de novo",
+                onAction = onRetry,
+                actionModifier = Modifier.testTag("trends-error-retry"),
+            )
+
+            errorMessage != null && (snapshot == null || !snapshot.hasData) -> Column(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(horizontal = 20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                McErrorState(
+                    message = errorMessage,
+                    modifier = Modifier.testTag("trends-error-card"),
+                    actionLabel = "Tentar de novo",
+                    onAction = onRetry,
+                    actionModifier = Modifier.testTag("trends-error-retry"),
+                )
+                EmptyTrendsContent(onCheckInClick = onCheckInClick)
+            }
+
+            profile == null -> McEmptyState(
                 icon = Icons.AutoMirrored.Outlined.ShowChart,
                 title = "Perfil não configurado",
                 description = "Complete o onboarding para calcular carga e tendências.",
                 modifier = Modifier.align(Alignment.Center),
             )
 
-            state.snapshot == null || !state.snapshot.hasData -> Column(
+            snapshot == null || !snapshot.hasData -> Column(
                 modifier = Modifier
                     .align(Alignment.Center)
                     .padding(horizontal = 20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                McEmptyState(
-                    icon = Icons.AutoMirrored.Outlined.ShowChart,
-                    title = "Sem carga para mostrar",
-                    description = "Sem relógio, o que conta: tempo por semana, sessões concluídas, " +
-                        "maior tempo contínuo, esforço e como você se sentiu. Ritmo e FC aparecem " +
-                        "quando você tiver uma fonte.",
-                )
-                FirstRunTipCard(
-                    tipId = "trends-empty",
-                    title = "A evolução aparece com o tempo",
-                    body = "Depois de 2 semanas de corridas, carga e tendências ficam mais claras. " +
-                        "Enquanto isso, o check-in de hoje já ajusta seu treino.",
-                    actionLabel = "Fazer check-in",
-                    onAction = onCheckInClick,
-                )
+                EmptyTrendsContent(onCheckInClick = onCheckInClick)
             }
 
             else -> LoadDetails(
-                snapshot = state.snapshot,
-                readinessHistory = readinessHistory,
+                snapshot = snapshot,
+                readinessHistory = state.readinessHistory,
                 activityTrends = state.activityTrends,
                 intensity = state.intensity,
                 planCompletion = state.planCompletion,
                 weeklyReview = state.weeklyReview,
                 currentWeekPlan = state.currentWeekPlan,
                 period = state.period,
+                errorMessage = errorMessage,
                 onPeriodSelected = onPeriodSelected,
-                lthr = state.profile.lactateThresholdHeartRate,
+                lthr = profile.lactateThresholdHeartRate,
                 onComparePeriodsClick = onComparePeriodsClick,
+                onRetry = onRetry,
             )
         }
     }
+}
+
+@Composable
+private fun EmptyTrendsContent(onCheckInClick: () -> Unit) {
+    McEmptyState(
+        icon = Icons.AutoMirrored.Outlined.ShowChart,
+        title = "Sem carga para mostrar",
+        description = "Sem relógio, o que conta: tempo por semana, sessões concluídas, " +
+            "maior tempo contínuo, esforço e como você se sentiu. Ritmo e FC aparecem " +
+            "quando você tiver uma fonte.",
+    )
+    FirstRunTipCard(
+        tipId = "trends-empty",
+        title = "A evolução aparece com o tempo",
+        body = "Depois de 2 semanas de corridas, carga e tendências ficam mais claras. " +
+            "Enquanto isso, o check-in de hoje já ajusta seu treino.",
+        actionLabel = "Fazer check-in",
+        onAction = onCheckInClick,
+    )
 }
 
 @Composable
@@ -186,9 +223,11 @@ private fun LoadDetails(
     weeklyReview: WeeklyReview?,
     currentWeekPlan: com.meucoach.core.domain.prescription.WeeklyPlan?,
     period: TrendsPeriod,
+    errorMessage: String?,
     onPeriodSelected: (TrendsPeriod) -> Unit,
     lthr: Int?,
     onComparePeriodsClick: () -> Unit,
+    onRetry: () -> Unit,
 ) {
     val colors = McTheme.colors
     val bottomBarClearance = LocalBottomBarClearance.current
@@ -206,6 +245,17 @@ private fun LoadDetails(
         ),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+        if (errorMessage != null) {
+            item {
+                McErrorState(
+                    message = errorMessage,
+                    modifier = Modifier.testTag("trends-error-card"),
+                    actionLabel = "Tentar de novo",
+                    onAction = onRetry,
+                    actionModifier = Modifier.testTag("trends-error-retry"),
+                )
+            }
+        }
         item {
             Column {
                 Text(text = "TENDÊNCIAS", style = McTextStyles.overline, color = colors.textTertiary)

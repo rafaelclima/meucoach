@@ -4,7 +4,9 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.meucoach.app.application.TrainingSignalSource
+import com.meucoach.app.application.WeeklyReviewAssembler
 import com.meucoach.app.time.FakeTimeProvider
+import com.meucoach.app.time.TimeProvider
 import com.meucoach.core.data.db.MeuCoachDatabase
 import com.meucoach.core.data.repository.ActivityRepository
 import com.meucoach.core.data.repository.CheckInRepository
@@ -29,6 +31,7 @@ import com.meucoach.core.domain.review.WeeklyReviewStatus
 import com.meucoach.core.model.ActivitySample
 import com.meucoach.core.model.ActivitySource
 import com.meucoach.core.model.AthleteProfile
+import com.meucoach.core.model.DailyCheckIn
 import com.meucoach.core.model.DailyMetrics
 import com.meucoach.core.model.DataConfidence
 import com.meucoach.core.model.ImportedActivity
@@ -38,11 +41,14 @@ import com.meucoach.core.model.Sex
 import com.meucoach.core.model.Sport
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeout
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.After
 import org.junit.Before
@@ -113,15 +119,7 @@ class TrendsViewModelTest {
         profiles.saveProfile(profile())
         activities.saveImportedActivity(activity(), "sha")
 
-        val state = TrendsViewModel(
-            profiles,
-            activities,
-            plans,
-            raceEvents,
-            prescriptions,
-            signals,
-            FakeTimeProvider(),
-        ).uiState.first {
+        val state = viewModel().uiState.first {
             !it.isLoading
         }
 
@@ -134,15 +132,7 @@ class TrendsViewModelTest {
 
     @Test
     fun `returns no snapshot without a profile`(): Unit = runBlocking {
-        val state = TrendsViewModel(
-            profiles,
-            activities,
-            plans,
-            raceEvents,
-            prescriptions,
-            signals,
-            FakeTimeProvider(),
-        ).uiState.first {
+        val state = viewModel().uiState.first {
             !it.isLoading
         }
 
@@ -154,15 +144,7 @@ class TrendsViewModelTest {
     fun `reports missing load without activities`(): Unit = runBlocking {
         profiles.saveProfile(profile())
 
-        val state = TrendsViewModel(
-            profiles,
-            activities,
-            plans,
-            raceEvents,
-            prescriptions,
-            signals,
-            FakeTimeProvider(),
-        ).uiState.first {
+        val state = viewModel().uiState.first {
             !it.isLoading
         }
 
@@ -184,15 +166,7 @@ class TrendsViewModelTest {
             "sha",
         )
 
-        val state = TrendsViewModel(
-            profiles,
-            activities,
-            plans,
-            raceEvents,
-            prescriptions,
-            signals,
-            FakeTimeProvider(),
-        ).uiState.first {
+        val state = viewModel().uiState.first {
             !it.isLoading
         }
 
@@ -215,15 +189,7 @@ class TrendsViewModelTest {
             "sha",
         )
 
-        val state = TrendsViewModel(
-            profiles,
-            activities,
-            plans,
-            raceEvents,
-            prescriptions,
-            signals,
-            FakeTimeProvider(),
-        ).uiState.first {
+        val state = viewModel().uiState.first {
             !it.isLoading
         }
 
@@ -257,15 +223,7 @@ class TrendsViewModelTest {
             ),
         )
 
-        val state = TrendsViewModel(
-            profiles,
-            activities,
-            plans,
-            raceEvents,
-            prescriptions,
-            signals,
-            FakeTimeProvider(),
-        ).uiState.first {
+        val state = viewModel().uiState.first {
             !it.isLoading
         }
 
@@ -302,16 +260,7 @@ class TrendsViewModelTest {
         )
         raceEvents.create(NewRaceEvent(RaceDistance.TEN_K, eventDate))
 
-        val state = TrendsViewModel(
-            profiles,
-            activities,
-            plans,
-            raceEvents,
-            prescriptions,
-            signals,
-            FakeTimeProvider(),
-        )
-            .uiState.first { !it.isLoading }
+        val state = viewModel().uiState.first { !it.isLoading }
 
         assertThat(state.planCompletion?.planned).isEqualTo(1)
         assertThat(state.planCompletion?.done).isEqualTo(1)
@@ -321,17 +270,11 @@ class TrendsViewModelTest {
     @Test
     fun `reloads activity trends with the selected period`(): Unit = runBlocking {
         profiles.saveProfile(profile())
-        val viewModel =
-            TrendsViewModel(
-                profiles,
-                activities,
-                plans,
-                raceEvents,
-                prescriptions,
-                signals,
-                FakeTimeProvider(),
-            )
-        val initial = viewModel.uiState.first { !it.isLoading }
+        val viewModel = viewModel()
+        val collector = launch { viewModel.uiState.collect() }
+        val initial = withTimeout(TIMEOUT_MILLIS) {
+            viewModel.uiState.first { !it.isLoading }
+        }
 
         assertThat(initial.period).isEqualTo(TrendsPeriod.WEEKS_6)
         assertThat(initial.activityTrends?.weeks).hasSize(6)
@@ -339,12 +282,325 @@ class TrendsViewModelTest {
         assertThat(initial.activityTrends?.consistency?.windowDays).isEqualTo(42)
 
         viewModel.selectPeriod(TrendsPeriod.WEEKS_26)
-        val updated = viewModel.uiState.first {
-            it.period == TrendsPeriod.WEEKS_26 && it.activityTrends?.weeks?.size == 26
+        val updated = withTimeout(TIMEOUT_MILLIS) {
+            viewModel.uiState.first {
+                it.period == TrendsPeriod.WEEKS_26 && it.activityTrends?.weeks?.size == 26
+            }
         }
 
         assertThat(updated.activityTrends?.weeks).hasSize(26)
         assertThat(updated.activityTrends?.consistency?.windowDays).isEqualTo(182)
+        assertThat(updated.snapshot).isSameAs(initial.snapshot)
+        assertThat(updated.intensity).isSameAs(initial.intensity)
+        assertThat(updated.planCompletion).isSameAs(initial.planCompletion)
+        assertThat(updated.weeklyReview).isSameAs(initial.weeklyReview)
+        assertThat(updated.currentWeekPlan).isSameAs(initial.currentWeekPlan)
+        collector.cancel()
+    }
+
+    @Test
+    fun `reacts to new activity, profile and check-in without recreating the view model`(): Unit = runBlocking {
+        val time = fixedTime()
+        val initialProfile = profile()
+        profiles.saveProfile(initialProfile)
+        val viewModel = viewModel(time)
+        val collector = launch { viewModel.uiState.collect() }
+        try {
+            val initial = withTimeout(TIMEOUT_MILLIS) {
+                viewModel.uiState.first { !it.isLoading && it.profile != null }
+            }
+            assertThat(initial.snapshot?.hasData).isFalse()
+
+            val runStart = time.today.value.minusDays(1).atTime(7, 0).atZone(zone).toInstant()
+            activities.saveImportedActivity(
+                activity().copy(
+                    startTime = runStart,
+                    samples = listOf(
+                        ActivitySample(offsetSec = 0, heartRate = 140),
+                        ActivitySample(offsetSec = 600, heartRate = 140),
+                    ),
+                ),
+                "reactive-run",
+            )
+            val afterRun = withTimeout(TIMEOUT_MILLIS) {
+                viewModel.uiState.first { it.snapshot?.hasData == true }
+            }
+            assertThat(afterRun.snapshot?.ctl).isGreaterThan(0.0)
+            assertThat(afterRun.activityTrends?.totalKilometers).isEqualTo(5.0)
+            assertThat(afterRun.intensity).isNull()
+
+            profiles.saveProfile(initialProfile.copy(lactateThresholdHeartRate = 160))
+            val afterProfile = withTimeout(TIMEOUT_MILLIS) {
+                viewModel.uiState.first { it.profile?.lactateThresholdHeartRate == 160 }
+            }
+            assertThat(afterProfile.intensity?.easySec).isEqualTo(600)
+
+            val reviewDate = time.today.value
+                .with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+                .minusWeeks(1)
+                .plusDays(2)
+            checkIns.save(
+                DailyCheckIn(
+                    date = reviewDate,
+                    sleepQuality = 3,
+                    fatigue = 3,
+                    soreness = 2,
+                    stress = 2,
+                    illnessOrInjury = true,
+                ),
+            )
+            val afterCheckIn = withTimeout(TIMEOUT_MILLIS) {
+                viewModel.uiState.first { state ->
+                    state.weeklyReview?.observations?.any {
+                        it.kind == WeeklyReviewObservationKind.ILLNESS_SIGNAL
+                    } == true
+                }
+            }
+            assertThat(afterCheckIn.weeklyReview?.observations?.map { it.kind })
+                .contains(WeeklyReviewObservationKind.ILLNESS_SIGNAL)
+        } finally {
+            collector.cancel()
+        }
+    }
+
+    @Test
+    fun `plan change refreshes completion without recomputing the heavy base`(): Unit = runBlocking {
+        profiles.saveProfile(profile().copy(lactateThresholdHeartRate = 160))
+        val time = fixedTime()
+        val today = time.today.value
+        activities.saveImportedActivity(
+            activity().copy(
+                startTime = today.atTime(7, 0).atZone(zone).toInstant(),
+                samples = listOf(
+                    ActivitySample(offsetSec = 0, heartRate = 140),
+                    ActivitySample(offsetSec = 600, heartRate = 140),
+                ),
+            ),
+            "base-run",
+        )
+        val viewModel = viewModel(time)
+        val collector = launch { viewModel.uiState.collect() }
+        try {
+            val initial = withTimeout(TIMEOUT_MILLIS) {
+                viewModel.uiState.first { !it.isLoading && it.activityTrends != null }
+            }
+            val weekStart = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+            plans.saveWeek(
+                WeeklyPlan(
+                    weekStart = weekStart,
+                    sessions = listOf(session(weekStart.plusDays(1), SessionStatus.DONE)),
+                    weeklyMinutes = 30,
+                    longRunMinutes = null,
+                    qualityCount = 0,
+                    rationale = "Plano.",
+                    confidence = DataConfidence.MEDIUM,
+                    ruleIds = listOf("R-ZONE-01"),
+                    evidenceIds = listOf("EV-SEILER-2010"),
+                ),
+            )
+            val updated = withTimeout(TIMEOUT_MILLIS) {
+                viewModel.uiState.first { it.planCompletion?.planned == 1 }
+            }
+            assertThat(updated.snapshot).isSameAs(initial.snapshot)
+            assertThat(updated.intensity).isSameAs(initial.intensity)
+        } finally {
+            collector.cancel()
+        }
+    }
+
+    @Test
+    fun `keeps intensity null without a threshold even with sampled runs`(): Unit = runBlocking {
+        profiles.saveProfile(profile())
+        val samples = listOf(
+            ActivitySample(offsetSec = 0, heartRate = 140),
+            ActivitySample(offsetSec = 600, heartRate = 140),
+        )
+        activities.saveImportedActivity(activity().copy(samples = samples), "run-sampled")
+        activities.saveImportedActivity(
+            activity().copy(sport = Sport.TREADMILL, samples = samples),
+            "treadmill-sampled",
+        )
+
+        val state = withTimeout(TIMEOUT_MILLIS) {
+            viewModel().uiState.first { !it.isLoading }
+        }
+
+        assertThat(state.profile).isNotNull
+        assertThat(state.activityTrends).isNotNull
+        assertThat(state.intensity).isNull()
+    }
+
+    @Test
+    fun `keeps the selected period without a profile`(): Unit = runBlocking {
+        val viewModel = viewModel()
+        viewModel.selectPeriod(TrendsPeriod.WEEKS_26)
+
+        val state = withTimeout(TIMEOUT_MILLIS) {
+            viewModel.uiState.first { !it.isLoading }
+        }
+
+        assertThat(state.profile).isNull()
+        assertThat(state.snapshot).isNull()
+        assertThat(state.activityTrends).isNull()
+        assertThat(state.intensity).isNull()
+        assertThat(state.planCompletion).isNull()
+        assertThat(state.weeklyReview).isNull()
+        assertThat(state.currentWeekPlan).isNull()
+        assertThat(state.readinessHistory).isEmpty()
+        assertThat(state.period).isEqualTo(TrendsPeriod.WEEKS_26)
+    }
+
+    @Test
+    fun `exposes check-in history in readiness`(): Unit = runBlocking {
+        profiles.saveProfile(profile())
+        val time = fixedTime()
+        val today = time.today.value
+        checkIns.save(DailyCheckIn(today, sleepQuality = 4, fatigue = 2, soreness = 1, stress = 2))
+
+        val state = withTimeout(TIMEOUT_MILLIS) {
+            viewModel(time).uiState.first { !it.isLoading && it.readinessHistory.isNotEmpty() }
+        }
+
+        assertThat(state.readinessHistory).hasSize(1)
+        val day = state.readinessHistory.single()
+        assertThat(day.date).isEqualTo(today)
+        assertThat(day.hasCheckIn).isTrue()
+    }
+
+    @Test
+    fun `starts with an empty readiness history`(): Unit = runBlocking {
+        profiles.saveProfile(profile())
+
+        val state = withTimeout(TIMEOUT_MILLIS) {
+            viewModel(fixedTime()).uiState.first { !it.isLoading }
+        }
+
+        assertThat(state.readinessHistory).isEmpty()
+    }
+
+    @Test
+    fun `ignores readiness metrics older than the history window`(): Unit = runBlocking {
+        profiles.saveProfile(profile())
+        val time = fixedTime()
+        val today = time.today.value
+        metrics.saveAll(
+            listOf(
+                DailyMetrics(
+                    date = today.minusDays(14),
+                    sleepDurationMin = 420,
+                    restingHeartRate = 55.0,
+                    hrvRmssdMs = 60.0,
+                ),
+                DailyMetrics(
+                    date = today.minusDays(80),
+                    sleepDurationMin = 420,
+                    restingHeartRate = 55.0,
+                    hrvRmssdMs = 60.0,
+                ),
+            ),
+        )
+
+        val state = withTimeout(TIMEOUT_MILLIS) {
+            viewModel(time).uiState.first { !it.isLoading }
+        }
+
+        assertThat(state.readinessHistory).isEmpty()
+    }
+
+    @Test
+    fun `updates readiness history when the current check-in changes`(): Unit = runBlocking {
+        profiles.saveProfile(profile())
+        val time = fixedTime()
+        val today = time.today.value
+        val viewModel = viewModel(time)
+        val collector = launch { viewModel.uiState.collect() }
+        try {
+            val initial = withTimeout(TIMEOUT_MILLIS) {
+                viewModel.uiState.first { !it.isLoading }
+            }
+            assertThat(initial.readinessHistory).isEmpty()
+
+            checkIns.save(DailyCheckIn(today, sleepQuality = 1, fatigue = 5, soreness = 5, stress = 5))
+            val low = withTimeout(TIMEOUT_MILLIS) {
+                viewModel.uiState.first { state ->
+                    state.readinessHistory.any { it.date == today && it.hasCheckIn }
+                }
+            }
+            val lowScore = low.readinessHistory.single { it.date == today }.score
+            assertThat(lowScore).isZero()
+
+            checkIns.save(DailyCheckIn(today, sleepQuality = 5, fatigue = 1, soreness = 1, stress = 1))
+            val recovered = withTimeout(TIMEOUT_MILLIS) {
+                viewModel.uiState.first { state ->
+                    val day = state.readinessHistory.firstOrNull { it.date == today }
+                    day != null && day.score > lowScore
+                }
+            }
+            assertThat(recovered.readinessHistory.single { it.date == today }.score).isEqualTo(100)
+        } finally {
+            collector.cancel()
+        }
+    }
+
+    @Test
+    fun `shows a non-technical error when the trends pipeline fails`(): Unit = runBlocking {
+        val viewModel = viewModel()
+        database.close()
+        val collector = launch { viewModel.uiState.collect() }
+        try {
+            val failed = withTimeout(TIMEOUT_MILLIS) {
+                viewModel.uiState.first { it.errorMessage != null }
+            }
+            assertThat(failed.isLoading).isFalse()
+            assertThat(failed.profile).isNull()
+            assertThat(failed.errorMessage)
+                .isEqualTo("Não foi possível carregar suas tendências. Tente de novo.")
+
+            viewModel.retry()
+            val afterRetry = withTimeout(TIMEOUT_MILLIS) {
+                viewModel.uiState.first { !it.isLoading && it.errorMessage != null }
+            }
+            assertThat(afterRetry.isLoading).isFalse()
+            assertThat(afterRetry.errorMessage).isNotNull()
+        } finally {
+            collector.cancel()
+        }
+    }
+
+    @Test
+    fun `retry recovers after a transient failure keeping the last good state`(): Unit = runBlocking {
+        profiles.saveProfile(profile())
+        val time = FlakyNowTimeProvider(fixedTime())
+        val today = time.today.value
+        val viewModel = viewModel(time)
+        val collector = launch { viewModel.uiState.collect() }
+        try {
+            val initial = withTimeout(TIMEOUT_MILLIS) {
+                viewModel.uiState.first { !it.isLoading && it.profile != null }
+            }
+            assertThat(initial.errorMessage).isNull()
+
+            time.failNow = true
+            checkIns.save(DailyCheckIn(today, sleepQuality = 4, fatigue = 2, soreness = 1, stress = 2))
+            val failed = withTimeout(TIMEOUT_MILLIS) {
+                viewModel.uiState.first { it.errorMessage != null }
+            }
+            assertThat(failed.isLoading).isFalse()
+            assertThat(failed.profile).isNotNull()
+            assertThat(failed.snapshot).isSameAs(initial.snapshot)
+            assertThat(failed.errorMessage)
+                .isEqualTo("Não foi possível carregar suas tendências. Tente de novo.")
+
+            time.failNow = false
+            viewModel.retry()
+            val recovered = withTimeout(TIMEOUT_MILLIS) {
+                viewModel.uiState.first { it.errorMessage == null && it.profile != null }
+            }
+            assertThat(recovered.isLoading).isFalse()
+            assertThat(recovered.readinessHistory.any { it.date == today && it.hasCheckIn }).isTrue()
+        } finally {
+            collector.cancel()
+        }
     }
 
     @Test
@@ -381,16 +637,7 @@ class TrendsViewModelTest {
             },
         )
 
-        val state = TrendsViewModel(
-            profiles,
-            activities,
-            plans,
-            raceEvents,
-            prescriptions,
-            signals,
-            fixedTime(),
-        )
-            .uiState.first { !it.isLoading }
+        val state = viewModel(fixedTime()).uiState.first { !it.isLoading }
 
         val review = state.weeklyReview
         assertThat(review).isNotNull
@@ -417,16 +664,7 @@ class TrendsViewModelTest {
         val today = LocalDate.of(2026, 10, 30)
         val monday = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
 
-        val state = TrendsViewModel(
-            profiles,
-            activities,
-            plans,
-            raceEvents,
-            prescriptions,
-            signals,
-            fixedTime(),
-        )
-            .uiState.first { !it.isLoading }
+        val state = viewModel(fixedTime()).uiState.first { !it.isLoading }
 
         assertThat(state.weeklyReview?.weekStart).isEqualTo(monday.minusWeeks(1))
         assertThat(state.weeklyReview?.status).isEqualTo(WeeklyReviewStatus.EMPTY_NO_DATA)
@@ -445,16 +683,7 @@ class TrendsViewModelTest {
             "sha",
         )
 
-        val state = TrendsViewModel(
-            profiles,
-            activities,
-            plans,
-            raceEvents,
-            prescriptions,
-            signals,
-            fixedTime(),
-        )
-            .uiState.first { !it.isLoading }
+        val state = viewModel(fixedTime()).uiState.first { !it.isLoading }
 
         val review = state.weeklyReview
         assertThat(review?.status).isEqualTo(WeeklyReviewStatus.EMPTY_NO_PLAN)
@@ -465,6 +694,16 @@ class TrendsViewModelTest {
     }
 
     private fun fixedTime() = FakeTimeProvider(Instant.parse("2026-10-30T12:00:00Z"), zone)
+
+    private fun viewModel(time: TimeProvider = FakeTimeProvider()) = TrendsViewModel(
+        profileRepository = profiles,
+        activityRepository = activities,
+        planRepository = plans,
+        raceEventRepository = raceEvents,
+        signalSource = signals,
+        timeProvider = time,
+        weeklyReviewAssembler = WeeklyReviewAssembler(prescriptions),
+    )
 
     @Test
     fun `reports a kept quality from the stored day decision`(): Unit = runBlocking {
@@ -496,15 +735,7 @@ class TrendsViewModelTest {
         )
         prescriptions.append(keepPrescription(qualityDate))
 
-        val state = TrendsViewModel(
-            profiles,
-            activities,
-            plans,
-            raceEvents,
-            prescriptions,
-            signals,
-            fixedTime(),
-        ).uiState.first { !it.isLoading }
+        val state = viewModel(fixedTime()).uiState.first { !it.isLoading }
 
         val quality = state.weeklyReview?.quality
         assertThat(quality?.planned).isEqualTo(1)
@@ -533,15 +764,7 @@ class TrendsViewModelTest {
         )
         prescriptions.append(downgradePrescription(qualityDate))
 
-        val state = TrendsViewModel(
-            profiles,
-            activities,
-            plans,
-            raceEvents,
-            prescriptions,
-            signals,
-            fixedTime(),
-        ).uiState.first { !it.isLoading }
+        val state = viewModel(fixedTime()).uiState.first { !it.isLoading }
 
         val quality = state.weeklyReview?.quality
         assertThat(quality?.planned).isEqualTo(1)
@@ -585,15 +808,7 @@ class TrendsViewModelTest {
             ),
         )
 
-        val state = TrendsViewModel(
-            profiles,
-            activities,
-            plans,
-            raceEvents,
-            prescriptions,
-            signals,
-            fixedTime(),
-        ).uiState.first { !it.isLoading }
+        val state = viewModel(fixedTime()).uiState.first { !it.isLoading }
 
         assertThat(state.weeklyReview?.volume?.executedMin).isEqualTo(68)
         assertThat(state.weeklyReview?.volume?.extraMin).isEqualTo(28)
@@ -706,4 +921,23 @@ class TrendsViewModelTest {
         averageHeartRate = 150,
         averagePace = Pace.fromSecondsPerKm(360),
     )
+
+    private companion object {
+        const val TIMEOUT_MILLIS = 5_000L
+    }
+}
+
+private class FlakyNowTimeProvider(private val delegate: FakeTimeProvider) : TimeProvider {
+    @Volatile
+    var failNow: Boolean = false
+
+    override val today get() = delegate.today
+    override val zoneId get() = delegate.zoneId
+
+    override fun now(): Instant {
+        if (failNow) throw IllegalStateException("Simulated clock failure")
+        return delegate.now()
+    }
+
+    override fun refresh() = delegate.refresh()
 }

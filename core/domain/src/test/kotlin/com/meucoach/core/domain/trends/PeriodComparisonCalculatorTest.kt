@@ -437,6 +437,80 @@ class PeriodComparisonCalculatorTest {
         assertThat(december.elapsedDays).isEqualTo(31)
     }
 
+    @Test
+    fun `summarizeMonths matches individual monthly summaries`() {
+        val runs = listOf(
+            activity("jan", "2026-01-15T10:00:00Z", distanceM = 4_000.0, durationSec = 1_500),
+            outdoor("feb-out", "2026-02-03T10:00:00Z", paceSec = 360, heartRate = 150),
+            treadmill("mar-tread", "2026-03-10T10:00:00Z", paceSec = 330, heartRate = 148),
+            activity("may-1", "2026-05-02T10:00:00Z", distanceM = 6_000.0, durationSec = 2_100),
+            activity("may-future", "2026-05-26T10:00:00Z", distanceM = 9_000.0, durationSec = 3_600),
+            // 2026-03-01T01:30Z is still 2026-02-28 22:30 in São Paulo.
+            activity("feb-boundary", "2026-03-01T01:30:00Z", distanceM = 3_000.0, durationSec = 1_200),
+        )
+        val months = listOf(
+            YearMonth.of(2026, 2),
+            YearMonth.of(2026, 3),
+            YearMonth.of(2026, 4),
+            YearMonth.of(2026, 5),
+        )
+
+        val summaries = calculator.summarizeMonths(runs, months, zone, today)
+
+        assertThat(summaries.keys).containsExactlyInAnyOrderElementsOf(months)
+        months.forEach { month ->
+            assertThat(summaries[month]).isEqualTo(
+                calculator.summarize(runs, ComparisonPeriod.ofMonth(month), zone, today),
+            )
+        }
+        assertThat(summaries.getValue(YearMonth.of(2026, 2)).volume.runs).isEqualTo(2)
+        assertThat(summaries.getValue(YearMonth.of(2026, 3)).treadmill.runs).isEqualTo(1)
+        assertThat(summaries.getValue(YearMonth.of(2026, 4)).volume.runs).isZero()
+        assertThat(summaries.getValue(YearMonth.of(2026, 5)).isPartial).isTrue()
+        assertThat(summaries.getValue(YearMonth.of(2026, 5)).volume.runs).isEqualTo(1)
+
+        val withoutEarlierRun = runs.filterNot { it.id == "jan" }
+        assertThat(
+            calculator.summarizeMonths(withoutEarlierRun, listOf(YearMonth.of(2026, 2)), zone, today)
+                .getValue(YearMonth.of(2026, 2)),
+        ).isEqualTo(
+            calculator.summarize(
+                withoutEarlierRun,
+                ComparisonPeriod.ofMonth(YearMonth.of(2026, 2)),
+                zone,
+                today,
+            ),
+        )
+    }
+
+    @Test
+    fun `summarizeMonths handles empty months and empty activities`() {
+        val runs = listOf(activity("feb", "2026-02-03T10:00:00Z"))
+        assertThat(calculator.summarizeMonths(runs, emptyList(), zone, today)).isEmpty()
+
+        val months = listOf(YearMonth.of(2026, 2), YearMonth.of(2026, 5))
+        val empty = calculator.summarizeMonths(emptyList(), months, zone, today)
+        months.forEach { month ->
+            assertThat(empty[month]).isEqualTo(
+                calculator.summarize(emptyList(), ComparisonPeriod.ofMonth(month), zone, today),
+            )
+        }
+        val februaryEmpty = empty.getValue(YearMonth.of(2026, 2))
+        assertThat(februaryEmpty.volume.runs).isZero()
+        assertThat(februaryEmpty.volume.distanceKm).isNull()
+        assertThat(februaryEmpty.startedOn).isNull()
+        assertThat(februaryEmpty.exposureDays).isEqualTo(28)
+        assertThat(empty.getValue(YearMonth.of(2026, 5)).isPartial).isTrue()
+
+        assertThat(
+            calculator.summarizeMonths(runs, listOf(YearMonth.of(2026, 2), YearMonth.of(2026, 2)), zone, today),
+        ).containsOnlyKeys(YearMonth.of(2026, 2))
+
+        assertThatThrownBy {
+            calculator.summarizeMonths(runs, listOf(YearMonth.of(2026, 6)), zone, today)
+        }.isInstanceOf(IllegalArgumentException::class.java)
+    }
+
     private fun outdoor(id: String, start: String, paceSec: Int, heartRate: Int?) = activity(
         id = id,
         start = start,

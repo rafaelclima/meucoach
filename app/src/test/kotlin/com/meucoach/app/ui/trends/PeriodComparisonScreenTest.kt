@@ -39,6 +39,8 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
 
+private const val COMPARE_ERROR = "Não foi possível comparar seus períodos. Tente de novo."
+
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -55,6 +57,49 @@ class PeriodComparisonScreenTest {
         compose.onNodeWithTag("compare-back").performClick()
 
         assertThat(back).isTrue()
+    }
+
+    @Test
+    fun `shows an error card and retries when the comparison fails without a previous state`() {
+        var retried = 0
+        setContent(
+            PeriodComparisonUiState(isLoading = false, errorMessage = COMPARE_ERROR),
+            onRetry = { retried++ },
+        )
+
+        compose.onNodeWithTag("compare-error-card").assertIsDisplayed()
+        compose.onNodeWithText(COMPARE_ERROR).assertIsDisplayed()
+        compose.onNodeWithText("Perfil não configurado").assertDoesNotExist()
+        compose.onNodeWithText("Ainda não há corridas para comparar").assertDoesNotExist()
+        compose.onNodeWithTag("compare-error-retry").performClick()
+
+        assertThat(retried).isEqualTo(1)
+    }
+
+    @Test
+    fun `keeps the comparison content and shows the error card when a refresh fails`() {
+        var retried = 0
+        setContent(
+            readyState().copy(errorMessage = COMPARE_ERROR),
+            onRetry = { retried++ },
+        )
+
+        compose.onNodeWithTag("compare-list").assertIsDisplayed()
+        compose.onNodeWithTag("compare-error-card").assertIsDisplayed()
+        compose.onNodeWithText(COMPARE_ERROR).assertIsDisplayed()
+        compose.onNodeWithTag("compare-error-retry").performClick()
+
+        assertThat(retried).isEqualTo(1)
+        val list = compose.onNodeWithTag("compare-list")
+        list.performScrollToNode(hasTestTag("compare-hero"))
+        compose.onNodeWithTag("compare-hero-value").assertIsDisplayed()
+    }
+
+    @Test
+    fun `does not show the error card without a failure`() {
+        setContent(readyState())
+
+        compose.onNodeWithTag("compare-error-card").assertDoesNotExist()
     }
 
     @Test
@@ -305,6 +350,7 @@ class PeriodComparisonScreenTest {
         onSelectPreset: (PeriodComparisonPreset) -> Unit = {},
         onSelectPeriodA: (YearMonth) -> Unit = {},
         onSelectPeriodB: (YearMonth) -> Unit = {},
+        onRetry: () -> Unit = {},
     ) {
         compose.setContent {
             McTheme(darkTheme = true) {
@@ -314,6 +360,7 @@ class PeriodComparisonScreenTest {
                     onSelectPreset = onSelectPreset,
                     onSelectPeriodA = onSelectPeriodA,
                     onSelectPeriodB = onSelectPeriodB,
+                    onRetry = onRetry,
                 )
             }
         }

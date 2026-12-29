@@ -109,10 +109,12 @@ class RoomCoachReviewSource @Inject constructor(
         return assembler.assemble(
             weekStart = weekStart,
             today = today,
-            summaries = summaries,
             zone = zone,
+            persisted = persisted,
+            plan = closedPlan,
             completionWeek = completionWeek,
             intensity = intensity,
+            excludedDates = excluded,
         )
     }
 

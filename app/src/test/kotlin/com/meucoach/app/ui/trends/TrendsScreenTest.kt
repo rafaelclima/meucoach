@@ -58,6 +58,8 @@ import org.robolectric.annotation.GraphicsMode
 import java.time.LocalDate
 import com.meucoach.core.domain.review.WeeklyVolume as ReviewVolume
 
+private const val TRENDS_ERROR = "Não foi possível carregar suas tendências. Tente de novo."
+
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -70,6 +72,79 @@ class TrendsScreenTest {
         setContent(TrendsUiState())
 
         compose.onNodeWithTag("trends-loading").assertIsDisplayed()
+    }
+
+    @Test
+    fun `shows an error card and retries when trends fail without a previous state`() {
+        var retried = 0
+        setContent(
+            state = TrendsUiState(
+                isLoading = false,
+                errorMessage = TRENDS_ERROR,
+            ),
+            onRetry = { retried++ },
+        )
+
+        compose.onNodeWithTag("trends-error-card").assertIsDisplayed()
+        compose.onNodeWithText(TRENDS_ERROR).assertIsDisplayed()
+        compose.onNodeWithText("Perfil não configurado").assertDoesNotExist()
+        compose.onNodeWithText("Sem carga para mostrar").assertDoesNotExist()
+        compose.onNodeWithTag("trends-error-retry").performClick()
+
+        assertThat(retried).isEqualTo(1)
+    }
+
+    @Test
+    fun `keeps trends content and shows the error card when a refresh fails`() {
+        var retried = 0
+        setContent(
+            state = TrendsUiState(
+                isLoading = false,
+                profile = profile(),
+                snapshot = snapshot(hasData = true),
+                errorMessage = TRENDS_ERROR,
+            ),
+            onRetry = { retried++ },
+        )
+
+        compose.onNodeWithTag("trends-error-card").assertIsDisplayed()
+        compose.onNodeWithText(TRENDS_ERROR).assertIsDisplayed()
+        compose.onNodeWithTag("trends-error-retry").performClick()
+
+        assertThat(retried).isEqualTo(1)
+        val list = compose.onNodeWithTag("trends-list")
+        list.performScrollToNode(hasText("Carga de treino"))
+        compose.onNodeWithText("Carga de treino").assertIsDisplayed()
+    }
+
+    @Test
+    fun `keeps the empty state and shows the error card when a refresh fails before load data`() {
+        setContent(
+            TrendsUiState(
+                isLoading = false,
+                profile = profile(),
+                snapshot = snapshot(hasData = false),
+                errorMessage = TRENDS_ERROR,
+            ),
+        )
+
+        compose.onNodeWithTag("trends-error-card").assertExists()
+        compose.onNodeWithText(TRENDS_ERROR).assertExists()
+        compose.onNodeWithText("Sem carga para mostrar").assertExists()
+        compose.onNodeWithText("Perfil não configurado").assertDoesNotExist()
+    }
+
+    @Test
+    fun `does not show the error card without a failure`() {
+        setContent(
+            TrendsUiState(
+                isLoading = false,
+                profile = profile(),
+                snapshot = snapshot(hasData = true),
+            ),
+        )
+
+        compose.onNodeWithTag("trends-error-card").assertDoesNotExist()
     }
 
     @Test
@@ -266,14 +341,14 @@ class TrendsScreenTest {
                         isLoading = false,
                         profile = profile(),
                         snapshot = snapshot(hasData = true),
-                    ),
-                    readinessHistory = listOf(
-                        ReadinessHistoryDay(
-                            date = LocalDate.of(2026, 10, 29),
-                            score = 48,
-                            level = ReadinessLevel.AMBER,
-                            confidence = DataConfidence.LOW,
-                            hasCheckIn = true,
+                        readinessHistory = listOf(
+                            ReadinessHistoryDay(
+                                date = LocalDate.of(2026, 10, 29),
+                                score = 48,
+                                level = ReadinessLevel.AMBER,
+                                confidence = DataConfidence.LOW,
+                                hasCheckIn = true,
+                            ),
                         ),
                     ),
                 )
@@ -1057,10 +1132,18 @@ class TrendsScreenTest {
             .assertExists()
     }
 
-    private fun setContent(state: TrendsUiState, onPeriodSelected: (TrendsPeriod) -> Unit = {}) {
+    private fun setContent(
+        state: TrendsUiState,
+        onPeriodSelected: (TrendsPeriod) -> Unit = {},
+        onRetry: () -> Unit = {},
+    ) {
         compose.setContent {
             McTheme(darkTheme = true) {
-                TrendsContent(state = state, onPeriodSelected = onPeriodSelected)
+                TrendsContent(
+                    state = state,
+                    onPeriodSelected = onPeriodSelected,
+                    onRetry = onRetry,
+                )
             }
         }
     }

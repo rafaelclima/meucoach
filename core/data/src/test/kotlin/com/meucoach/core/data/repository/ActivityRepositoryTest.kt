@@ -757,6 +757,42 @@ class ActivityRepositoryTest {
     }
 
     @Test
+    fun `openSamples decodes several activities and skips missing or broken blobs`() {
+        runBlocking {
+            val start = Instant.parse("2023-11-14T10:00:00Z")
+            val first = importedActivity(start = start, sampleCount = 2)
+            val second = importedActivity(start = start.plusSeconds(30), sampleCount = 4)
+            val corrupt = importedActivity(start = start.plusSeconds(60))
+            val unsupported = importedActivity(start = start.plusSeconds(90))
+            val noSamples = importedActivity(start = start.plusSeconds(120), sampleCount = 0)
+            repository.saveImportedActivity(first, "batch-sha-1")
+            repository.saveImportedActivity(second, "batch-sha-2")
+            repository.saveImportedActivity(corrupt, "batch-sha-3")
+            repository.saveImportedActivity(unsupported, "batch-sha-4")
+            repository.saveImportedActivity(noSamples, "batch-sha-5")
+
+            val corruptBlob = database.sampleBlobDao().getForActivity("activity-3")!!
+            database.sampleBlobDao().upsert(corruptBlob.copy(bytes = byteArrayOf(1, 2, 3)))
+            val futureBlob = database.sampleBlobDao().getForActivity("activity-4")!!
+            database.sampleBlobDao().upsert(futureBlob.copy(version = 2, encoding = "future-codec"))
+            assertThat(database.sampleBlobDao().getForActivity("activity-5")).isNull()
+
+            val samples = repository.openSamples(
+                listOf("activity-1", "activity-2", "activity-3", "activity-4", "activity-5", "missing"),
+            )
+
+            assertThat(samples.keys).containsExactlyInAnyOrder("activity-1", "activity-2")
+            assertThat(samples["activity-1"]).isEqualTo(first.samples)
+            assertThat(samples["activity-2"]).isEqualTo(second.samples)
+            assertThat(samples.containsKey("activity-3")).isFalse()
+            assertThat(samples.containsKey("activity-4")).isFalse()
+            assertThat(samples.containsKey("activity-5")).isFalse()
+            assertThat(samples.containsKey("missing")).isFalse()
+            assertThat(repository.openSamples(emptyList())).isEmpty()
+        }
+    }
+
+    @Test
     fun `soft delete hides the activity and permanent delete removes children`() {
         runBlocking {
             val saved = repository.saveImportedActivity(importedActivity()) as SaveActivityResult.Saved

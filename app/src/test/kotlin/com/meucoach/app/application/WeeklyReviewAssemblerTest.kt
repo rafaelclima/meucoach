@@ -21,15 +21,22 @@ import com.meucoach.core.domain.prescription.SessionClosureReason
 import com.meucoach.core.domain.prescription.SessionStatus
 import com.meucoach.core.domain.prescription.WeeklyPlan
 import com.meucoach.core.domain.prescription.WorkoutType
+import com.meucoach.core.domain.review.WeeklyReviewObservationKind
 import com.meucoach.core.domain.review.WeeklyReviewStatus
 import com.meucoach.core.domain.trends.IntensityDistribution
 import com.meucoach.core.domain.trends.WeeklyIntensity
 import com.meucoach.core.model.ActivityModality
 import com.meucoach.core.model.ActivitySource
+import com.meucoach.core.model.ActivitySummary
+import com.meucoach.core.model.DailyCheckIn
+import com.meucoach.core.model.DailyMetrics
 import com.meucoach.core.model.DataConfidence
+import com.meucoach.core.model.Distance
+import com.meucoach.core.model.ExecutionSource
 import com.meucoach.core.model.ImportedActivity
 import com.meucoach.core.model.Pace
 import com.meucoach.core.model.RaceDistance
+import com.meucoach.core.model.SessionExecution
 import com.meucoach.core.model.Sport
 import kotlinx.coroutines.runBlocking
 import org.assertj.core.api.Assertions.assertThat
@@ -54,6 +61,8 @@ class WeeklyReviewAssemblerTest {
     private lateinit var database: MeuCoachDatabase
     private lateinit var plans: TrainingPlanRepository
     private lateinit var activities: ActivityRepository
+    private lateinit var checkIns: CheckInRepository
+    private lateinit var metrics: DailyMetricsRepository
     private lateinit var executions: SessionExecutionRepository
     private lateinit var raceEvents: RaceEventRepository
     private lateinit var assembler: WeeklyReviewAssembler
@@ -76,16 +85,11 @@ class WeeklyReviewAssemblerTest {
             zoneId = ZoneOffset.UTC,
             idGenerator = { "act-${++activityCounter}" },
         )
+        checkIns = CheckInRepository(database, clock)
+        metrics = DailyMetricsRepository(database, clock)
         executions = SessionExecutionRepository(database, clock)
         raceEvents = RaceEventRepository(database, clock)
-        val checkIns = CheckInRepository(database, clock)
-        val metrics = DailyMetricsRepository(database, clock)
-        assembler = WeeklyReviewAssembler(
-            planRepository = plans,
-            prescriptionRepository = DailyPrescriptionRepository(database, clock),
-            signalSource = TrainingSignalSource(checkIns, metrics, activities, executions),
-            raceEventRepository = raceEvents,
-        )
+        assembler = WeeklyReviewAssembler(DailyPrescriptionRepository(database, clock))
     }
 
     @After
@@ -143,8 +147,9 @@ class WeeklyReviewAssemblerTest {
         val review = assembler.assemble(
             weekStart = monday,
             today = monday.plusDays(6),
-            summaries = activities.listActivitySummaries(),
             zone = ZoneOffset.UTC,
+            persisted = persistedFromDatabase(),
+            plan = checkNotNull(plans.getWeek(monday)),
             completionWeek = PlanCompletionWeek(
                 weekStart = monday,
                 planned = 3,
@@ -155,17 +160,18 @@ class WeeklyReviewAssemblerTest {
                 skipped = 0,
             ),
             intensity = null,
+            excludedDates = emptySet(),
         )
 
         assertThat(review.volume?.executedMin).isEqualTo(40)
         assertThat(review.volume?.extraMin).isNull()
         assertThat(review.volume?.lowImpactMin).isEqualTo(75)
+        assertThat(review.volume?.plannedMin).isEqualTo(120)
         assertThat(review.intensitySessions).isZero()
     }
 
     @Test
     fun `reports measured intensity sessions from the weekly aggregate`(): Unit = runBlocking {
-        plans.saveWeek(plan())
         val intensity = IntensityDistribution(
             windowDays = 28,
             easySec = 1_800,
@@ -187,10 +193,12 @@ class WeeklyReviewAssemblerTest {
         val review = assembler.assemble(
             weekStart = monday,
             today = monday.plusDays(6),
-            summaries = emptyList(),
             zone = ZoneOffset.UTC,
+            persisted = emptyPersisted(),
+            plan = plan(),
             completionWeek = completionWeek(planned = 3),
             intensity = intensity,
+            excludedDates = emptySet(),
         )
 
         assertThat(review.intensitySessions).isEqualTo(1)
@@ -210,24 +218,26 @@ class WeeklyReviewAssemblerTest {
             session(monday.plusDays(2)).copy(durationMin = 40),
             session(raceDay).copy(durationMin = 50),
         )
-        plans.saveWeek(weekPlan)
         val saved = raceEvents.create(NewRaceEvent(RaceDistance.FIVE_K, raceDay))
         assertThat(saved).isInstanceOf(RaceEventOutcome.Saved::class.java)
+        val excludedDates = raceEvents.getDatesBetween(monday, monday.plusDays(6))
         val completion = PlanCompletionCalculator().calculate(
             plans = listOf(weekPlan),
             today = monday.plusDays(6),
             weeks = 1,
-            excludedDates = setOf(raceDay),
+            excludedDates = excludedDates,
         ).weeks.single()
         assertThat(completion.planned).isEqualTo(2)
 
         val review = assembler.assemble(
             weekStart = monday,
             today = monday.plusDays(6),
-            summaries = emptyList(),
             zone = ZoneOffset.UTC,
+            persisted = emptyPersisted(),
+            plan = weekPlan,
             completionWeek = completion,
             intensity = null,
+            excludedDates = excludedDates,
         )
 
         assertThat(review.volume?.plannedMin).isEqualTo(70)
@@ -247,7 +257,6 @@ class WeeklyReviewAssemblerTest {
             ),
             session(monday.plusDays(2)).copy(durationMin = 50),
         )
-        plans.saveWeek(weekPlan)
         val completion = PlanCompletionCalculator().calculate(
             plans = listOf(weekPlan),
             today = tuesday,
@@ -258,10 +267,12 @@ class WeeklyReviewAssemblerTest {
         val review = assembler.assemble(
             weekStart = monday,
             today = tuesday,
-            summaries = emptyList(),
             zone = ZoneOffset.UTC,
+            persisted = emptyPersisted(),
+            plan = weekPlan,
             completionWeek = completion,
             intensity = null,
+            excludedDates = emptySet(),
         )
 
         assertThat(review.volume?.plannedMin).isEqualTo(30)
@@ -271,28 +282,153 @@ class WeeklyReviewAssemblerTest {
     fun `a plan with no eligible session has no plan in the review`(): Unit = runBlocking {
         val raceDay = monday.plusDays(2)
         val weekPlan = planOf(session(raceDay).copy(durationMin = 50))
-        plans.saveWeek(weekPlan)
         raceEvents.create(NewRaceEvent(RaceDistance.FIVE_K, raceDay))
+        val excludedDates = raceEvents.getDatesBetween(monday, monday.plusDays(6))
         val completion = PlanCompletionCalculator().calculate(
             plans = listOf(weekPlan),
             today = monday.plusDays(6),
             weeks = 1,
-            excludedDates = setOf(raceDay),
+            excludedDates = excludedDates,
         ).weeks.single()
         assertThat(completion.planned).isZero()
 
         val review = assembler.assemble(
             weekStart = monday,
             today = monday.plusDays(6),
-            summaries = emptyList(),
             zone = ZoneOffset.UTC,
+            persisted = emptyPersisted(),
+            plan = weekPlan,
             completionWeek = completion,
             intensity = null,
+            excludedDates = excludedDates,
         )
 
         assertThat(review.status).isEqualTo(WeeklyReviewStatus.EMPTY_NO_DATA)
         assertThat(review.adherence).isNull()
         assertThat(review.volume?.plannedMin).isNull()
+    }
+
+    @Test
+    fun `uses only passed persisted and plan instead of database rows`(): Unit = runBlocking {
+        plans.saveWeek(planOf(session(monday).copy(durationMin = 90)))
+        activities.saveImportedActivity(
+            ImportedActivity(
+                source = ActivitySource.FIT,
+                sport = Sport.RUNNING,
+                startTime = Instant.parse("2026-11-02T10:00:00Z"),
+                durationSec = 30 * 60,
+                distanceM = 5_000.0,
+                averagePace = Pace.fromSecondsPerKm(360),
+            ),
+        )
+        executions.recordManualExecution(
+            plannedSessionId = plannedSessionId(monday, monday),
+            durationMin = 60,
+            rpe = 3,
+            modality = ActivityModality.TREADMILL,
+            lowImpact = true,
+        )
+        checkIns.save(
+            DailyCheckIn(
+                date = monday.plusDays(1),
+                sleepQuality = 2,
+                fatigue = 5,
+                soreness = 5,
+                stress = 5,
+                illnessOrInjury = true,
+            ),
+        )
+        metrics.saveAll(listOf(DailyMetrics(date = monday.plusDays(6), sleepDurationMin = 420)))
+
+        val review = assembler.assemble(
+            weekStart = monday,
+            today = monday.plusDays(6),
+            zone = ZoneOffset.UTC,
+            persisted = emptyPersisted(),
+            plan = planOf(session(monday).copy(durationMin = 30)),
+            completionWeek = completionWeek(planned = 1),
+            intensity = null,
+            excludedDates = emptySet(),
+        )
+
+        assertThat(review.volume?.plannedMin).isEqualTo(30)
+        assertThat(review.volume?.executedMin).isNull()
+        assertThat(review.volume?.extraMin).isNull()
+        assertThat(review.volume?.lowImpactMin).isNull()
+        assertThat(review.readiness).isNull()
+        assertThat(review.sleep).isNull()
+        assertThat(review.observations.map { it.kind })
+            .doesNotContain(WeeklyReviewObservationKind.ILLNESS_SIGNAL)
+    }
+
+    @Test
+    fun `builds review from passed persisted signals`(): Unit = runBlocking {
+        val persisted = PersistedTrainingSignals(
+            checkIns = listOf(
+                DailyCheckIn(
+                    date = monday.plusDays(1),
+                    sleepQuality = 4,
+                    fatigue = 2,
+                    soreness = 2,
+                    stress = 2,
+                    illnessOrInjury = true,
+                ),
+            ),
+            metrics = listOf(
+                DailyMetrics(
+                    date = monday.plusDays(6),
+                    sleepDurationMin = 420,
+                ),
+            ),
+            activities = listOf(
+                ActivitySummary(
+                    id = "persisted-activity",
+                    source = ActivitySource.FIT,
+                    sport = Sport.RUNNING,
+                    startTime = Instant.parse("2026-11-02T10:00:00Z"),
+                    durationSec = 30 * 60,
+                    distance = Distance.ofKilometers(5.0),
+                    averagePace = Pace.fromSecondsPerKm(360),
+                ),
+            ),
+            lastImportedAt = null,
+            executions = listOf(
+                SessionExecution(
+                    id = "persisted-execution",
+                    plannedSessionId = plannedSessionId(monday, monday),
+                    activityId = null,
+                    startedAt = Instant.parse("2026-11-02T10:00:00Z"),
+                    endedAt = null,
+                    durationSec = 20 * 60,
+                    rpe = 3,
+                    source = ExecutionSource.MANUAL,
+                    createdAt = Instant.parse("2026-11-02T10:30:00Z"),
+                    modality = ActivityModality.TREADMILL,
+                    lowImpact = true,
+                ),
+            ),
+        )
+
+        val review = assembler.assemble(
+            weekStart = monday,
+            today = monday.plusDays(6),
+            zone = ZoneOffset.UTC,
+            persisted = persisted,
+            plan = planOf(session(monday)),
+            completionWeek = completionWeek(planned = 1),
+            intensity = null,
+            excludedDates = emptySet(),
+        )
+
+        assertThat(review.volume?.plannedMin).isEqualTo(40)
+        assertThat(review.volume?.executedMin).isEqualTo(30)
+        assertThat(review.volume?.extraMin).isEqualTo(30)
+        assertThat(review.volume?.lowImpactMin).isEqualTo(20)
+        assertThat(review.readiness?.measuredDays).isEqualTo(2)
+        assertThat(review.sleep?.measuredNights).isEqualTo(1)
+        assertThat(review.sleep?.averageMinutes).isEqualTo(420)
+        assertThat(review.observations.map { it.kind })
+            .contains(WeeklyReviewObservationKind.ILLNESS_SIGNAL)
     }
 
     private fun completionWeek(planned: Int) = PlanCompletionWeek(
@@ -303,6 +439,22 @@ class WeeklyReviewAssemblerTest {
         manual = 0,
         legacy = 0,
         skipped = 0,
+    )
+
+    private fun emptyPersisted() = PersistedTrainingSignals(
+        checkIns = emptyList(),
+        metrics = emptyList(),
+        activities = emptyList(),
+        lastImportedAt = null,
+        executions = emptyList(),
+    )
+
+    private suspend fun persistedFromDatabase() = PersistedTrainingSignals(
+        checkIns = checkIns.getAll(),
+        metrics = metrics.getAll(),
+        activities = activities.listActivitySummaries(),
+        lastImportedAt = activities.lastImportedAt(),
+        executions = executions.listAll(),
     )
 
     private fun plan() = WeeklyPlan(

@@ -2,20 +2,17 @@ package com.meucoach.app.application
 
 import com.meucoach.core.data.db.entity.plannedSessionId
 import com.meucoach.core.data.repository.DailyPrescriptionRepository
-import com.meucoach.core.data.repository.RaceEventRepository
-import com.meucoach.core.data.repository.TrainingPlanRepository
 import com.meucoach.core.domain.prescription.PlanCompletionWeek
 import com.meucoach.core.domain.prescription.PlanSessionEligibility
 import com.meucoach.core.domain.prescription.WeeklyPlan
 import com.meucoach.core.domain.prescription.WorkoutType
+import com.meucoach.core.domain.readiness.ReadinessHistoryCalculator
 import com.meucoach.core.domain.review.QualityWeekSummary
 import com.meucoach.core.domain.review.WeeklyReview
 import com.meucoach.core.domain.review.WeeklyReviewCalculator
 import com.meucoach.core.domain.trends.IntensityDistribution
-import com.meucoach.core.model.ActivitySummary
 import com.meucoach.core.model.ExecutionSource
 import com.meucoach.core.model.Sport
-import kotlinx.coroutines.flow.first
 import java.time.LocalDate
 import java.time.ZoneId
 import javax.inject.Inject
@@ -27,30 +24,32 @@ import kotlin.math.roundToInt
  * week. It only aggregates persisted facts: the calculator owns the rules and
  * this class never recalculates a target or consults an AI.
  */
-class WeeklyReviewAssembler @Inject constructor(
-    private val planRepository: TrainingPlanRepository,
-    private val prescriptionRepository: DailyPrescriptionRepository,
-    private val signalSource: TrainingSignalSource,
-    private val raceEventRepository: RaceEventRepository,
-) {
+class WeeklyReviewAssembler @Inject constructor(private val prescriptionRepository: DailyPrescriptionRepository) {
     private val weeklyReviewCalculator = WeeklyReviewCalculator()
 
     suspend fun assemble(
         weekStart: LocalDate,
         today: LocalDate,
-        summaries: List<ActivitySummary>,
         zone: ZoneId,
+        persisted: PersistedTrainingSignals,
+        plan: WeeklyPlan?,
         completionWeek: PlanCompletionWeek?,
         intensity: IntensityDistribution?,
+        excludedDates: Set<LocalDate>,
     ): WeeklyReview {
         val weekEnd = weekStart.plusDays(6)
-        val plan = planRepository.getWeek(weekStart)
-        val checkIns = signalSource.allCheckIns()
-        val metrics = signalSource.allMetrics()
-        val readiness = signalSource.readinessHistory(today, REVIEW_HEALTH_WINDOW_DAYS)
+        val summaries = persisted.activities
+        val checkIns = persisted.checkIns
+        val metrics = persisted.metrics
+        val readiness = ReadinessHistoryCalculator().calculate(
+            checkIns = checkIns,
+            metrics = metrics,
+            today = today,
+            days = REVIEW_HEALTH_WINDOW_DAYS,
+        )
         // Accepted low-impact walks (ADR 0092) leave the run volume and are
         // reported separately below, with the same linkage as the projection.
-        val executions = signalSource.observeSignals().first().executions
+        val executions = persisted.executions
         val lowImpactActivityIds = executions
             .filter { it.lowImpact }
             .mapNotNull { it.activityId }
@@ -88,7 +87,6 @@ class WeeklyReviewAssembler @Inject constructor(
             .filter { it.id !in linkedIds }
             .sumOf { it.durationSec }
             .let { seconds -> if (seconds <= 0) null else (seconds / 60.0).roundToInt().takeIf { it > 0 } }
-        val excludedDates = raceEventRepository.getDatesBetween(weekStart, weekEnd)
         val eligibleSessions = plan
             ?.let { PlanSessionEligibility.eligible(it, today, excludedDates) }
             .orEmpty()

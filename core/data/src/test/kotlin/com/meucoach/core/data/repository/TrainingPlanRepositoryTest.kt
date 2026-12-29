@@ -29,8 +29,12 @@ import com.meucoach.core.model.Experience
 import com.meucoach.core.model.Pace
 import com.meucoach.core.model.Sex
 import com.meucoach.core.model.WeeklyAvailability
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.assertj.core.api.Assertions.assertThat
 import org.json.JSONArray
 import org.json.JSONObject
@@ -341,6 +345,70 @@ class TrainingPlanRepositoryTest {
 
         assertThat(weeks.map { it.weekStart })
             .containsExactly(monday.minusWeeks(1), monday)
+    }
+
+    @Test
+    fun `getWeeks keeps requested order and full content around an empty week`(): Unit = runBlocking {
+        val earlier = monday.minusWeeks(2)
+        val earlierPlan = plan(earlier).copy(rationale = "Duas semanas atrás.")
+        val currentPlan = plan(monday).copy(rationale = "Semana atual.")
+        repository.saveWeek(earlierPlan)
+        repository.saveWeek(currentPlan)
+
+        val weeks = repository.getWeeks(
+            listOf(earlier, monday.minusWeeks(1), monday),
+        )
+
+        assertThat(weeks.map { it.weekStart }).containsExactly(earlier, monday)
+        assertThat(weeks[0]).isEqualTo(earlierPlan)
+        assertThat(weeks[1]).isEqualTo(currentPlan)
+        assertThat(repository.getWeeks(emptyList())).isEmpty()
+    }
+
+    @Test
+    fun `observeWeeks emits stored weeks and re-emits after plan and session changes`(): Unit = runBlocking {
+        val previous = monday.minusWeeks(1)
+        val initialPrevious = plan(previous).copy(rationale = "Semana anterior.")
+        repository.saveWeek(initialPrevious)
+        repository.saveWeek(plan(monday))
+
+        val initial = CompletableDeferred<List<WeeklyPlan>>()
+        val planUpdated = CompletableDeferred<List<WeeklyPlan>>()
+        val sessionUpdated = CompletableDeferred<List<WeeklyPlan>>()
+        val collector = launch {
+            repository.observeWeeks(listOf(previous, monday.minusWeeks(2), monday)).collect { weeks ->
+                if (!initial.isCompleted) initial.complete(weeks)
+                if (!planUpdated.isCompleted && weeks.any { it.rationale == "Plano atualizado." }) {
+                    planUpdated.complete(weeks)
+                }
+                if (!sessionUpdated.isCompleted &&
+                    weeks.any { week -> week.sessions.any { it.title == "Longão novo" } }
+                ) {
+                    sessionUpdated.complete(weeks)
+                }
+            }
+        }
+        try {
+            val first = withTimeout(5_000) { initial.await() }
+            assertThat(first.map { it.weekStart }).containsExactly(previous, monday)
+            assertThat(first.first()).isEqualTo(initialPrevious)
+
+            repository.saveWeek(plan(previous).copy(rationale = "Plano atualizado."))
+            val afterPlan = withTimeout(5_000) { planUpdated.await() }
+            assertThat(afterPlan.map { it.weekStart }).containsExactly(previous, monday)
+            assertThat(afterPlan.first().rationale).isEqualTo("Plano atualizado.")
+
+            val updatedSessions = afterPlan.first().sessions.map { session ->
+                if (session.type == WorkoutType.LONG) session.copy(title = "Longão novo") else session
+            }
+            assertThat(repository.updateSessions(previous, updatedSessions)).isTrue()
+            val afterSession = withTimeout(5_000) { sessionUpdated.await() }
+            assertThat(afterSession.first().sessions.map { it.title }).contains("Longão novo")
+        } finally {
+            collector.cancelAndJoin()
+        }
+
+        assertThat(repository.observeWeeks(emptyList()).first()).isEmpty()
     }
 
     @Test

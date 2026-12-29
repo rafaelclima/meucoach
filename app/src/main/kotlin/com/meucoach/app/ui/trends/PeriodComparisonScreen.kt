@@ -53,6 +53,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.meucoach.core.designsystem.component.McCard
 import com.meucoach.core.designsystem.component.McEmptyState
+import com.meucoach.core.designsystem.component.McErrorState
 import com.meucoach.core.designsystem.component.McTextButton
 import com.meucoach.core.designsystem.theme.McTextStyles
 import com.meucoach.core.designsystem.theme.McTheme
@@ -71,6 +72,7 @@ fun PeriodComparisonScreen(
         onSelectPreset = viewModel::selectPreset,
         onSelectPeriodA = viewModel::selectPeriodA,
         onSelectPeriodB = viewModel::selectPeriodB,
+        onRetry = viewModel::retry,
         modifier = modifier,
     )
 }
@@ -88,6 +90,7 @@ internal fun PeriodComparisonContent(
     onSelectPreset: (PeriodComparisonPreset) -> Unit = {},
     onSelectPeriodA: (YearMonth) -> Unit = {},
     onSelectPeriodB: (YearMonth) -> Unit = {},
+    onRetry: () -> Unit = {},
 ) {
     val colors = McTheme.colors
     var pickerSlot by rememberSaveable { mutableStateOf<String?>(null) }
@@ -97,6 +100,7 @@ internal fun PeriodComparisonContent(
     val comparison = state.comparison
     val monthA = state.periodA
     val monthB = state.periodB
+    val errorMessage = state.errorMessage
 
     Box(
         modifier = modifier
@@ -116,6 +120,21 @@ internal fun PeriodComparisonContent(
                             .testTag("compare-loading"),
                         color = colors.accent,
                         strokeWidth = 2.dp,
+                    )
+                }
+
+                errorMessage != null && (comparison == null || monthA == null || monthB == null) -> Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 20.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    McErrorState(
+                        message = errorMessage,
+                        modifier = Modifier.testTag("compare-error-card"),
+                        actionLabel = "Tentar de novo",
+                        onAction = onRetry,
+                        actionModifier = Modifier.testTag("compare-error-retry"),
                     )
                 }
 
@@ -154,6 +173,17 @@ internal fun PeriodComparisonContent(
                     contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 32.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
+                    if (errorMessage != null) {
+                        item {
+                            McErrorState(
+                                message = errorMessage,
+                                modifier = Modifier.testTag("compare-error-card"),
+                                actionLabel = "Tentar de novo",
+                                onAction = onRetry,
+                                actionModifier = Modifier.testTag("compare-error-retry"),
+                            )
+                        }
+                    }
                     item {
                         Column {
                             Text(

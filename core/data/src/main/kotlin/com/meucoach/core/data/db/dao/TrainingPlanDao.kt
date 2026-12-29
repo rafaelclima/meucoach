@@ -18,11 +18,20 @@ interface TrainingPlanDao {
     @Query("SELECT * FROM weekly_plans WHERE weekStart = :weekStart")
     fun observePlan(weekStart: String): Flow<WeeklyPlanEntity?>
 
+    @Query("SELECT * FROM weekly_plans WHERE weekStart IN (:weekStarts)")
+    suspend fun getPlans(weekStarts: List<String>): List<WeeklyPlanEntity>
+
+    @Query("SELECT * FROM weekly_plans WHERE weekStart IN (:weekStarts)")
+    fun observePlans(weekStarts: List<String>): Flow<List<WeeklyPlanEntity>>
+
     @Query("SELECT * FROM planned_sessions WHERE id = :id")
     suspend fun getSession(id: String): PlannedSessionEntity?
 
     @Query("SELECT * FROM planned_sessions WHERE weekStart = :weekStart ORDER BY date")
     suspend fun getSessions(weekStart: String): List<PlannedSessionEntity>
+
+    @Query("SELECT * FROM planned_sessions WHERE weekStart IN (:weekStarts) ORDER BY weekStart, date")
+    suspend fun getSessionsForWeeks(weekStarts: List<String>): List<PlannedSessionEntity>
 
     @Query("SELECT * FROM planned_sessions WHERE activityId = :activityId LIMIT 1")
     suspend fun getSessionByActivityId(activityId: String): PlannedSessionEntity?
@@ -38,6 +47,9 @@ interface TrainingPlanDao {
 
     @Query("SELECT * FROM planned_sessions WHERE weekStart = :weekStart ORDER BY date")
     fun observeSessions(weekStart: String): Flow<List<PlannedSessionEntity>>
+
+    @Query("SELECT * FROM planned_sessions WHERE weekStart IN (:weekStarts) ORDER BY weekStart, date")
+    fun observeSessionsForWeeks(weekStarts: List<String>): Flow<List<PlannedSessionEntity>>
 
     @Query("SELECT weekStart FROM weekly_plans WHERE weekStart < :weekStart ORDER BY weekStart DESC")
     suspend fun getPlanWeeksBefore(weekStart: String): List<String>
