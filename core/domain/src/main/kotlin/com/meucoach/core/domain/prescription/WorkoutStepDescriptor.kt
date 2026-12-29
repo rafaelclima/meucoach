@@ -21,9 +21,11 @@ enum class WorkoutStepKind {
  * every cycle including the recovery after the last one (mirroring
  * [WorkoutBlock.plannedSeconds]), and [children] holds one work/recovery
  * cycle as flat leaves. [verbalTarget] is the short intensity phrase of a
- * WORK/RACE_PACE block target, or null when the block carries no target —
- * it never holds a pace number in V1. This is a pure projection of the
- * structure: nothing here is persisted.
+ * WORK/RACE_PACE block target, or null when the block carries no target.
+ * [distanceMeters] is the prescribed meters of one repetition (ADR 0113);
+ * [paceLabel] is the display-ready pace text resolved by the briefing from
+ * the day's targets, or null without calibration. This is a pure projection
+ * of the structure: nothing here is persisted.
  */
 data class WorkoutStepDescriptor(
     val kind: WorkoutStepKind,
@@ -34,6 +36,10 @@ data class WorkoutStepDescriptor(
     val children: List<WorkoutStepDescriptor> = emptyList(),
     val verbalTarget: String? = null,
     val note: String? = null,
+    /** Prescribed meters of one repetition; null for duration blocks (ADR 0113). */
+    val distanceMeters: Int? = null,
+    /** Display-ready pace text resolved by the briefing; null when absent (ADR 0113). */
+    val paceLabel: String? = null,
 ) {
     init {
         require(title.isNotBlank()) { "Step title must not be blank" }

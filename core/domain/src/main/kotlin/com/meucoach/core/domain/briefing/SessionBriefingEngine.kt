@@ -1,9 +1,12 @@
 package com.meucoach.core.domain.briefing
 
 import com.meucoach.core.domain.prescription.DailyPrescription
+import com.meucoach.core.domain.prescription.PaceTarget
 import com.meucoach.core.domain.prescription.PrescriptionTargets
 import com.meucoach.core.domain.prescription.SessionStatus
 import com.meucoach.core.domain.prescription.TargetKind
+import com.meucoach.core.domain.prescription.WorkoutStepDescriptor
+import com.meucoach.core.domain.prescription.WorkoutStepKind
 import com.meucoach.core.domain.prescription.WorkoutType
 
 /**
@@ -35,8 +38,48 @@ class SessionBriefingEngine {
             ifHard = ifHard(prescription),
             structure = prescription.structure,
             steps = prescription.structure?.steps() ?: emptyList(),
-            stepDescriptors = prescription.structure?.stepDescriptors() ?: emptyList(),
+            stepDescriptors = descriptorsWithPace(prescription),
         )
+    }
+
+    /**
+     * Attaches the day's per-block pace labels (ADR 0113) to the structure
+     * descriptors: warm-up/cool-down take the easy-zone paces and each block
+     * (or its work child) takes its aligned target pace. Details are copied
+     * unchanged, so the steps parity invariant still holds.
+     */
+    private fun descriptorsWithPace(prescription: DailyPrescription): List<WorkoutStepDescriptor> {
+        val structure = prescription.structure ?: return emptyList()
+        val targets = prescription.targets
+        var blockIndex = -1
+        return structure.stepDescriptors().map { descriptor ->
+            when (descriptor.kind) {
+                WorkoutStepKind.WARMUP ->
+                    descriptor.copy(paceLabel = targets.warmupPace?.let(::paceLabelOf))
+
+                WorkoutStepKind.COOLDOWN ->
+                    descriptor.copy(paceLabel = targets.cooldownPace?.let(::paceLabelOf))
+
+                WorkoutStepKind.EASY_REMAINING -> descriptor
+
+                else -> {
+                    blockIndex++
+                    val paceLabel = targets.blockPaces.getOrNull(blockIndex)?.let(::paceLabelOf)
+                    descriptor.copy(
+                        paceLabel = paceLabel,
+                        children = descriptor.children.mapIndexed { childIndex, child ->
+                            if (childIndex == 0) child.copy(paceLabel = paceLabel) else child
+                        },
+                    )
+                }
+            }
+        }
+    }
+
+    private fun paceLabelOf(pace: PaceTarget): String = if (pace.fast == pace.slow) {
+        "${pace.fast.format()}/km"
+    } else {
+        "${pace.fast.format()}–${pace.slow.format()}/km"
     }
 
     private fun howToRun(prescription: DailyPrescription): String = when (prescription.prescribedType) {

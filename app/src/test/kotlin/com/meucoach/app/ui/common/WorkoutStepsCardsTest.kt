@@ -14,6 +14,7 @@ import androidx.compose.ui.unit.Density
 import com.meucoach.core.designsystem.theme.McTheme
 import com.meucoach.core.domain.prescription.BlockKind
 import com.meucoach.core.domain.prescription.WorkoutBlock
+import com.meucoach.core.domain.prescription.WorkoutStepKind
 import com.meucoach.core.domain.prescription.WorkoutStructure
 import org.junit.Rule
 import org.junit.Test
@@ -86,6 +87,46 @@ class WorkoutStepsCardsTest {
         ).assertExists()
         compose.onNodeWithContentDescription("Etapa 3 de 3: Desaquecimento.", substring = true)
             .assertExists()
+    }
+
+    private fun peakSteps() = WorkoutStructure(
+        warmupMin = 10,
+        blocks = listOf(
+            WorkoutBlock(
+                kind = BlockKind.RACE_PACE,
+                repetitions = 5,
+                workDistanceM = 1_000,
+                workEstSec = 330,
+                recoverySec = 120,
+                target = "GOAL_5K",
+            ),
+        ),
+        cooldownMin = 5,
+        totalMin = 53,
+    ).stepDescriptors().map { descriptor ->
+        when (descriptor.kind) {
+            WorkoutStepKind.WARMUP -> descriptor.copy(paceLabel = "7:30–8:24/km")
+
+            else -> descriptor.copy(
+                children = descriptor.children.mapIndexed { childIndex, child ->
+                    if (childIndex == 0) child.copy(paceLabel = "5:30/km") else child
+                },
+            )
+        }
+    }
+
+    @Test
+    fun `peak steps show distance and pace metadata`() {
+        compose.setContent {
+            McTheme(darkTheme = false) {
+                WorkoutStepsCards(peakSteps())
+            }
+        }
+
+        compose.onNodeWithText("1 km · ritmo 5:30/km", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("ritmo 7:30–8:24/km", useUnmergedTree = true).assertExists()
+        compose.onNodeWithContentDescription("Etapa 2 de 3", substring = true).assertExists()
+        compose.onNodeWithContentDescription("ritmo 5:30/km", substring = true).assertExists()
     }
 
     @Test

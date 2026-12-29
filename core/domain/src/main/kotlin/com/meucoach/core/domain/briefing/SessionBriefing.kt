@@ -2,6 +2,7 @@ package com.meucoach.core.domain.briefing
 
 import com.meucoach.core.domain.prescription.PrescriptionTargets
 import com.meucoach.core.domain.prescription.WorkoutStepDescriptor
+import com.meucoach.core.domain.prescription.WorkoutStepKind
 import com.meucoach.core.domain.prescription.WorkoutStructure
 import com.meucoach.core.domain.prescription.WorkoutType
 import com.meucoach.core.domain.prescription.totalDurationSecOrNull
@@ -80,4 +81,23 @@ data class SessionBriefing(
      * when the day has no shape — absence is never reported as zero.
      */
     val totalStepsDurationSec: Long? get() = stepDescriptors.totalDurationSecOrNull()
+
+    /**
+     * Total prescribed meters of every work block (ADR 0113). Null when the
+     * day has no work block or any work block is prescribed by duration —
+     * a partial distance is never presented as the session total.
+     */
+    val totalDistanceMeters: Int?
+        get() {
+            val workSteps = stepDescriptors.filter { descriptor ->
+                descriptor.kind == WorkoutStepKind.WORK || descriptor.kind == WorkoutStepKind.RACE_PACE
+            }
+            if (workSteps.isEmpty()) return null
+            var total = 0
+            for (step in workSteps) {
+                val perRepetition = step.distanceMeters ?: return null
+                total += if (step.repetitions != null) perRepetition * step.repetitions else perRepetition
+            }
+            return total
+        }
 }

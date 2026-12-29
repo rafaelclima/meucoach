@@ -3,11 +3,14 @@ package com.meucoach.app.ui.today
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.Density
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.meucoach.core.designsystem.theme.McTheme
 import com.meucoach.core.domain.briefing.SessionBriefing
@@ -69,23 +72,57 @@ class SessionBriefingScreenshotTest {
         )
     }
 
+    @Test
+    fun briefingPeakDark() {
+        capture(
+            darkTheme = true,
+            file = "src/test/screenshots/today-briefing-peak-dark.png",
+            briefing = peakBriefing(),
+            scrollToSteps = true,
+        )
+    }
+
+    @Test
+    fun briefingPeakLight() {
+        capture(
+            darkTheme = false,
+            file = "src/test/screenshots/today-briefing-peak-light.png",
+            briefing = peakBriefing(),
+            scrollToSteps = true,
+        )
+    }
+
+    @Test
+    fun briefingPeakNarrow200Dark() {
+        capture(
+            darkTheme = true,
+            file = "src/test/screenshots/today-briefing-peak-narrow-200-dark.png",
+            briefing = peakBriefing(),
+            scrollToSteps = true,
+            fontScale = 2f,
+        )
+    }
+
     private fun capture(
         darkTheme: Boolean,
         file: String,
         briefing: SessionBriefing = briefing(),
         scrollToSteps: Boolean = false,
+        fontScale: Float = 1f,
     ) {
         compose.setContent {
-            McTheme(darkTheme = darkTheme) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(McTheme.colors.surface),
-                ) {
-                    SessionBriefingContent(
-                        state = SessionBriefingSheetState.Ready(briefing),
-                        onClose = {},
-                    )
+            CompositionLocalProvider(LocalDensity provides Density(density = 1f, fontScale = fontScale)) {
+                McTheme(darkTheme = darkTheme) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(McTheme.colors.surface),
+                    ) {
+                        SessionBriefingContent(
+                            state = SessionBriefingSheetState.Ready(briefing),
+                            onClose = {},
+                        )
+                    }
                 }
             }
         }
@@ -134,6 +171,51 @@ class SessionBriefingScreenshotTest {
             evidenceIds = listOf("EV-DANIELS-2014"),
             confidence = DataConfidence.MEDIUM,
             engineVersion = "daily-prescription-v2",
+            inputsHash = "inputs-hash",
+            structure = structure,
+        )
+        return SessionBriefingEngine().brief(prescription, SessionStatus.PLANNED)!!
+    }
+
+    private fun peakBriefing(): SessionBriefing {
+        val today = LocalDate.of(2026, 11, 10)
+        val structure = WorkoutStructure(
+            warmupMin = 10,
+            blocks = listOf(
+                WorkoutBlock(
+                    kind = com.meucoach.core.domain.prescription.BlockKind.RACE_PACE,
+                    repetitions = 5,
+                    workDistanceM = 1_000,
+                    workEstSec = 330,
+                    recoverySec = 120,
+                    target = "GOAL_5K",
+                ),
+            ),
+            cooldownMin = 5,
+            totalMin = 53,
+        )
+        val prescription = DailyPrescription(
+            date = today,
+            plannedSessionId = "plan-$today",
+            plannedType = WorkoutType.QUALITY,
+            plannedTitle = "Pace de prova 5K",
+            plannedDurationMin = 53,
+            prescribedType = WorkoutType.QUALITY,
+            title = "Pace de prova 5K",
+            prescribedDurationMin = 53,
+            targets = PrescriptionTargets(
+                pace = PaceTarget(Pace.fromSecondsPerKm(330), Pace.fromSecondsPerKm(330)),
+                primary = TargetKind.PACE,
+                blockPaces = listOf(PaceTarget(Pace.fromSecondsPerKm(330), Pace.fromSecondsPerKm(330))),
+                warmupPace = PaceTarget(Pace.fromSecondsPerKm(450), Pace.fromSecondsPerKm(504)),
+                cooldownPace = PaceTarget(Pace.fromSecondsPerKm(450), Pace.fromSecondsPerKm(504)),
+            ),
+            adjustment = PrescriptionAdjustment.KEEP,
+            rationale = "Plano mantido: Pace de prova 5K.",
+            ruleIds = listOf("R-PER-04"),
+            evidenceIds = listOf("EV-DANIELS-2014"),
+            confidence = DataConfidence.MEDIUM,
+            engineVersion = "daily-prescription-v15",
             inputsHash = "inputs-hash",
             structure = structure,
         )

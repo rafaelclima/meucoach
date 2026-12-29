@@ -13,6 +13,8 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import com.meucoach.core.designsystem.theme.McTheme
 import com.meucoach.core.domain.prescription.BlockKind
 import com.meucoach.core.domain.prescription.WorkoutBlock
+import com.meucoach.core.domain.prescription.WorkoutStepDescriptor
+import com.meucoach.core.domain.prescription.WorkoutStepKind
 import com.meucoach.core.domain.prescription.WorkoutStructure
 import org.junit.Rule
 import org.junit.Test
@@ -38,7 +40,25 @@ class WorkoutStepsCardsScreenshotTest {
         capture(darkTheme = false, file = "src/test/screenshots/workout-steps-light.png")
     }
 
-    private fun capture(darkTheme: Boolean, file: String) {
+    @Test
+    fun stepsPeakDark() {
+        capture(
+            darkTheme = true,
+            file = "src/test/screenshots/workout-steps-peak-dark.png",
+            steps = peakSteps(),
+        )
+    }
+
+    @Test
+    fun stepsPeakLight() {
+        capture(
+            darkTheme = false,
+            file = "src/test/screenshots/workout-steps-peak-light.png",
+            steps = peakSteps(),
+        )
+    }
+
+    private fun capture(darkTheme: Boolean, file: String, steps: List<WorkoutStepDescriptor> = intervalSteps()) {
         compose.setContent {
             McTheme(darkTheme = darkTheme) {
                 Box(
@@ -47,13 +67,39 @@ class WorkoutStepsCardsScreenshotTest {
                         .background(McTheme.colors.surface),
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
-                        WorkoutStepsCards(intervalSteps())
+                        WorkoutStepsCards(steps)
                     }
                 }
             }
         }
 
         compose.onRoot().captureRoboImage(file)
+    }
+
+    private fun peakSteps() = WorkoutStructure(
+        warmupMin = 10,
+        blocks = listOf(
+            WorkoutBlock(
+                kind = BlockKind.RACE_PACE,
+                repetitions = 5,
+                workDistanceM = 1_000,
+                workEstSec = 330,
+                recoverySec = 120,
+                target = "GOAL_5K",
+            ),
+        ),
+        cooldownMin = 5,
+        totalMin = 53,
+    ).stepDescriptors().map { descriptor ->
+        when (descriptor.kind) {
+            WorkoutStepKind.WARMUP -> descriptor.copy(paceLabel = "7:30–8:24/km")
+
+            else -> descriptor.copy(
+                children = descriptor.children.mapIndexed { childIndex, child ->
+                    if (childIndex == 0) child.copy(paceLabel = "5:30/km") else child
+                },
+            )
+        }
     }
 
     private fun intervalSteps() = WorkoutStructure(

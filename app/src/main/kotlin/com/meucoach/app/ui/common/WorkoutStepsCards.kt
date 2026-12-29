@@ -104,6 +104,14 @@ private fun WorkoutStepCard(step: WorkoutStepDescriptor, number: Int, total: Int
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.textSecondary,
                     )
+                    metadadoLabel(step)?.let { metadado ->
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = metadado,
+                            style = McTextStyles.caption,
+                            color = colors.textSecondary,
+                        )
+                    }
                 } else {
                     RepetitionCycle(step = step, number = number)
                 }
@@ -150,12 +158,20 @@ private fun RepetitionCycle(step: WorkoutStepDescriptor, number: Int) {
                         style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                         color = colors.textSecondary,
                     )
-                    Text(
-                        text = child.detail,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.textPrimary,
-                        modifier = Modifier.weight(1f),
-                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = child.detail,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.textPrimary,
+                        )
+                        metadadoLabel(child)?.let { metadado ->
+                            Text(
+                                text = metadado,
+                                style = McTextStyles.caption,
+                                color = colors.textSecondary,
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -216,15 +232,35 @@ private fun stepAccessibilityText(step: WorkoutStepDescriptor, number: Int, tota
     append("Etapa $number de $total: ${step.title}.")
     if (step.repetitions == null) {
         append(" ${step.detail}")
+        metadadoLabel(step)?.let { metadado -> append(" $metadado.") }
         append(" Duração: ${stepDurationLabel(step.durationSec)}.")
     } else {
         step.children.forEachIndexed { childIndex, child ->
             append(" ${childMarker(number, childIndex)}: ${child.detail}")
+            metadadoLabel(child)?.let { metadado -> append(" $metadado.") }
         }
         append(" ${repeatCycleText(step, number)}")
         append(" Duração total: ${stepDurationLabel(step.durationSec)}.")
     }
     step.note?.let { note -> append(" Nota: $note") }
+}
+
+/** Distance/pace line of a step, or null when neither was resolved (ADR 0113). */
+private fun metadadoLabel(step: WorkoutStepDescriptor): String? {
+    val parts = listOfNotNull(
+        step.distanceMeters?.let(::formatStepDistance),
+        step.paceLabel?.let { pace -> "ritmo $pace" },
+    )
+    return parts.takeIf { it.isNotEmpty() }?.joinToString(" · ")
+}
+
+/** Same short shape the briefing sentences already use ("800 m", "1,5 km"). */
+internal fun formatStepDistance(meters: Int): String {
+    if (meters < 1_000) return "$meters m"
+    val kmText = String.format(java.util.Locale.US, "%.3f", meters / 1_000.0)
+        .trimEnd('0')
+        .trimEnd('.')
+    return "${kmText.replace('.', ',')} km"
 }
 
 /** Same short shape the briefing sentences already use ("10 min", "20 s"). */

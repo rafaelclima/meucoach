@@ -357,6 +357,7 @@ data class WorkoutStructure(
                 durationSec = block.plannedSeconds.toInt(),
                 verbalTarget = verbalTargetOf(block),
                 note = block.note,
+                distanceMeters = block.workDistanceM,
             )
         }
         val isWalkRecovery = block.recoveryKind == BlockKind.WALK
@@ -368,6 +369,7 @@ data class WorkoutStructure(
                     detail = describeWorkOnce(block),
                     durationSec = work,
                     verbalTarget = verbalTargetOf(block),
+                    distanceMeters = block.workDistanceM,
                 ),
             )
             block.recoverySec?.let { recovery ->
@@ -389,6 +391,7 @@ data class WorkoutStructure(
             repetitions = repetitions,
             children = children,
             note = block.note,
+            distanceMeters = block.workDistanceM,
         )
     }
 

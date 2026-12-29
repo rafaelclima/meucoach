@@ -28,6 +28,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.meucoach.app.ui.common.WorkoutStepsCards
+import com.meucoach.app.ui.common.formatStepDistance
 import com.meucoach.core.designsystem.component.McConfidenceBadge
 import com.meucoach.core.designsystem.component.McDivider
 import com.meucoach.core.designsystem.component.McEmptyState
@@ -285,8 +286,11 @@ private fun BriefingSteps(briefing: SessionBriefing) {
     val colors = McTheme.colors
     briefing.durationMin?.let { totalMin ->
         val stages = briefing.stepDescriptors.size
+        val distance = briefing.totalDistanceMeters?.let { totalMeters ->
+            " · ${formatStepDistance(totalMeters)}"
+        } ?: ""
         Text(
-            text = "$totalMin min no total · $stages ${if (stages == 1) "etapa" else "etapas"}",
+            text = "$totalMin min no total · $stages ${if (stages == 1) "etapa" else "etapas"}$distance",
             style = McTextStyles.caption.copy(fontFeatureSettings = "tnum"),
             color = colors.textTertiary,
             modifier = Modifier.testTag("briefing-steps-summary"),

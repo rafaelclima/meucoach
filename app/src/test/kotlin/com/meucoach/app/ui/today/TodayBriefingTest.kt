@@ -488,6 +488,64 @@ class TodayBriefingTest {
     }
 
     @Test
+    fun `peak briefing summary names the total distance`() {
+        val structure = com.meucoach.core.domain.prescription.WorkoutStructure(
+            warmupMin = 10,
+            blocks = listOf(
+                com.meucoach.core.domain.prescription.WorkoutBlock(
+                    kind = com.meucoach.core.domain.prescription.BlockKind.RACE_PACE,
+                    repetitions = 5,
+                    workDistanceM = 1_000,
+                    workEstSec = 330,
+                    recoverySec = 120,
+                    target = "GOAL_5K",
+                ),
+            ),
+            cooldownMin = 5,
+            totalMin = 53,
+        )
+        val prescription = DailyPrescription(
+            date = today,
+            plannedSessionId = "plan-$today",
+            plannedType = WorkoutType.QUALITY,
+            plannedTitle = "Pace de prova 5K",
+            plannedDurationMin = 53,
+            prescribedType = WorkoutType.QUALITY,
+            title = "Pace de prova 5K",
+            prescribedDurationMin = 53,
+            targets = PrescriptionTargets(
+                pace = PaceTarget(Pace.fromSecondsPerKm(330), Pace.fromSecondsPerKm(330)),
+                primary = TargetKind.PACE,
+                blockPaces = listOf(PaceTarget(Pace.fromSecondsPerKm(330), Pace.fromSecondsPerKm(330))),
+                warmupPace = PaceTarget(Pace.fromSecondsPerKm(450), Pace.fromSecondsPerKm(504)),
+                cooldownPace = PaceTarget(Pace.fromSecondsPerKm(450), Pace.fromSecondsPerKm(504)),
+            ),
+            adjustment = PrescriptionAdjustment.KEEP,
+            rationale = "Plano mantido: Pace de prova 5K.",
+            ruleIds = listOf("R-PER-04"),
+            evidenceIds = listOf("EV-DANIELS-2014"),
+            confidence = DataConfidence.MEDIUM,
+            engineVersion = "daily-prescription-v15",
+            inputsHash = "inputs-hash",
+            structure = structure,
+        )
+        val briefing = SessionBriefingEngine().brief(prescription, SessionStatus.PLANNED)!!
+
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                SessionBriefingContent(
+                    state = SessionBriefingSheetState.Ready(briefing),
+                    onClose = {},
+                )
+            }
+        }
+
+        compose.onNodeWithTag("briefing-steps-summary")
+            .assertTextEquals("53 min no total · 3 etapas · 5 km")
+        compose.onNodeWithText("1 km · ritmo 5:30/km", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
     fun `easy day without structure hides the step by step`() {
         compose.setContent {
             McTheme(darkTheme = true) {
