@@ -256,6 +256,153 @@ data class WorkoutStructure(
         }
     }
 
+    /**
+     * The same steps as [steps] as structured descriptors, so the briefing
+     * can render a repetition block as one group with a single
+     * work/recovery cycle instead of a flat sentence. Top-level durations
+     * mirror [timedSteps]: a group covers every repetition including the
+     * recovery after the last one, and spare minutes become the final
+     * [WorkoutStepKind.EASY_REMAINING] leaf.
+     */
+    fun stepDescriptors(): List<WorkoutStepDescriptor> = buildList {
+        if (warmupMin > 0) {
+            add(
+                WorkoutStepDescriptor(
+                    kind = WorkoutStepKind.WARMUP,
+                    title = "Aquecimento",
+                    detail = "Aqueça $warmupMin min em ritmo leve.",
+                    durationSec = warmupMin * SECONDS_PER_MINUTE.toInt(),
+                ),
+            )
+        }
+        blocks.forEach { block -> add(stepDescriptorFor(block)) }
+        if (cooldownMin > 0) {
+            add(
+                WorkoutStepDescriptor(
+                    kind = WorkoutStepKind.COOLDOWN,
+                    title = "Desaquecimento",
+                    detail = "Termine com $cooldownMin min em ritmo leve.",
+                    durationSec = cooldownMin * SECONDS_PER_MINUTE.toInt(),
+                ),
+            )
+        }
+        val remaining = totalMin - plannedMinutes
+        if (remaining >= 1) {
+            val verb = if (isStartToRun || lowImpact) "Caminhe" else "Complete"
+            add(
+                WorkoutStepDescriptor(
+                    kind = WorkoutStepKind.EASY_REMAINING,
+                    title = "Ritmo leve",
+                    detail = "$verb os $remaining min restantes em ritmo leve.",
+                    durationSec = remaining * SECONDS_PER_MINUTE.toInt(),
+                ),
+            )
+        }
+    }
+
+    private fun stepDescriptorFor(block: WorkoutBlock): WorkoutStepDescriptor {
+        val work = requireNotNull(block.workSec) { "Block work duration must be positive" }
+        val repetitions = block.repetitions
+        if (repetitions == null || repetitions == 1) {
+            return WorkoutStepDescriptor(
+                kind = stepKindOf(block.kind),
+                title = blockTitle(block, isGroup = false),
+                detail = describeBlock(block),
+                durationSec = block.plannedSeconds.toInt(),
+                verbalTarget = verbalTargetOf(block),
+                note = block.note,
+            )
+        }
+        val isWalkRecovery = block.recoveryKind == BlockKind.WALK
+        val children = buildList {
+            add(
+                WorkoutStepDescriptor(
+                    kind = stepKindOf(block.kind),
+                    title = workChildTitle(block.kind),
+                    detail = describeWorkOnce(block),
+                    durationSec = work,
+                    verbalTarget = verbalTargetOf(block),
+                ),
+            )
+            block.recoverySec?.let { recovery ->
+                add(
+                    WorkoutStepDescriptor(
+                        kind = if (isWalkRecovery) WorkoutStepKind.WALK else WorkoutStepKind.RECOVERY,
+                        title = if (isWalkRecovery) "Caminhada de recuperação" else "Recuperação",
+                        detail = describeRecoveryOnce(recovery, isWalkRecovery),
+                        durationSec = recovery,
+                    ),
+                )
+            }
+        }
+        return WorkoutStepDescriptor(
+            kind = stepKindOf(block.kind),
+            title = blockTitle(block, isGroup = true),
+            detail = describeBlock(block),
+            durationSec = block.plannedSeconds.toInt(),
+            repetitions = repetitions,
+            children = children,
+            note = block.note,
+        )
+    }
+
+    private fun stepKindOf(kind: BlockKind): WorkoutStepKind = when (kind) {
+        BlockKind.WORK -> WorkoutStepKind.WORK
+        BlockKind.RECOVERY -> WorkoutStepKind.RECOVERY
+        BlockKind.STRIDES -> WorkoutStepKind.STRIDES
+        BlockKind.RACE_PACE -> WorkoutStepKind.RACE_PACE
+        BlockKind.WALK -> WorkoutStepKind.WALK
+    }
+
+    private fun blockTitle(block: WorkoutBlock, isGroup: Boolean): String {
+        if (isGroup) return "Repetir ${block.repetitions} vezes"
+        return when (block.kind) {
+            BlockKind.WORK -> "Corrida contínua"
+            BlockKind.RECOVERY -> "Corrida leve"
+            BlockKind.STRIDES -> "Strides"
+            BlockKind.RACE_PACE -> "Pace de prova"
+            BlockKind.WALK -> "Caminhada"
+        }
+    }
+
+    private fun workChildTitle(kind: BlockKind): String = when (kind) {
+        BlockKind.WORK -> "Corrida"
+        BlockKind.RECOVERY -> "Corrida leve"
+        BlockKind.STRIDES -> "Strides"
+        BlockKind.RACE_PACE -> "Pace de prova"
+        BlockKind.WALK -> "Caminhada"
+    }
+
+    private fun verbalTargetOf(block: WorkoutBlock): String? =
+        if (block.kind == BlockKind.WORK || block.kind == BlockKind.RACE_PACE) {
+            block.target?.let(::targetPhrase)
+        } else {
+            null
+        }
+
+    private fun describeWorkOnce(block: WorkoutBlock): String {
+        val work = requireNotNull(block.workSec) { "Block work duration must be positive" }
+        return when (block.kind) {
+            BlockKind.STRIDES -> "${durationLabel(work)} rápidos e soltos, sem tensão."
+
+            BlockKind.RACE_PACE ->
+                "Corra ${durationLabel(work)} no ${block.target?.let(::targetPhrase) ?: "pace de prova"}."
+
+            BlockKind.WORK ->
+                "Corra ${durationLabel(work)}${block.target?.let { " em ${targetPhrase(it)}" } ?: ""}."
+
+            BlockKind.RECOVERY -> "Corra ${durationLabel(work)} em ritmo leve."
+
+            BlockKind.WALK -> "Caminhe ${durationLabel(work)} em ritmo leve."
+        }
+    }
+
+    private fun describeRecoveryOnce(recoverySec: Int, isWalk: Boolean): String = if (isWalk) {
+        "Caminhe ${durationLabel(recoverySec)} em ritmo leve."
+    } else {
+        "Corra ${durationLabel(recoverySec)} em ritmo leve."
+    }
+
     private fun describeBlock(block: WorkoutBlock): String {
         val work = requireNotNull(block.workSec) { "Block work duration must be positive" }
         val repetitions = block.repetitions
