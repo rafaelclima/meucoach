@@ -27,6 +27,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.meucoach.app.ui.common.WorkoutStepsCards
 import com.meucoach.core.designsystem.component.McConfidenceBadge
 import com.meucoach.core.designsystem.component.McDivider
 import com.meucoach.core.designsystem.component.McEmptyState
@@ -178,9 +179,9 @@ private fun ReadyContent(briefing: SessionBriefing, onClose: () -> Unit) {
         }
     }
 
-    if (briefing.steps.isNotEmpty()) {
+    if (briefing.stepDescriptors.isNotEmpty()) {
         BriefingSection(title = "PASSO A PASSO", tag = "briefing-steps") {
-            BriefingSteps(briefing.steps)
+            BriefingSteps(briefing)
         }
     }
 
@@ -280,19 +281,23 @@ private fun primaryNote(targets: PrescriptionTargets): String = when (targets.pr
 }
 
 @Composable
-private fun BriefingSteps(steps: List<String>) {
+private fun BriefingSteps(briefing: SessionBriefing) {
     val colors = McTheme.colors
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        steps.forEachIndexed { index, step ->
-            Text(
-                text = "${index + 1}. $step",
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.textSecondary,
-                modifier = Modifier.testTag("briefing-step-$index"),
-            )
-        }
+    briefing.durationMin?.let { totalMin ->
+        val stages = briefing.stepDescriptors.size
+        Text(
+            text = "$totalMin min no total · $stages ${if (stages == 1) "etapa" else "etapas"}",
+            style = McTextStyles.caption.copy(fontFeatureSettings = "tnum"),
+            color = colors.textTertiary,
+            modifier = Modifier.testTag("briefing-steps-summary"),
+        )
+        Spacer(modifier = Modifier.height(8.dp))
     }
-    Spacer(modifier = Modifier.height(2.dp))
+    WorkoutStepsCards(
+        steps = briefing.stepDescriptors,
+        testTagPrefix = "briefing-step",
+    )
+    Spacer(modifier = Modifier.height(8.dp))
     Text(
         text = "Passos copiados da prescrição de hoje, sem tempo extra.",
         style = McTextStyles.caption,

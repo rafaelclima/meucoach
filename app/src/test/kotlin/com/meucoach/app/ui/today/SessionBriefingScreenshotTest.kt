@@ -5,7 +5,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performScrollTo
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.meucoach.core.designsystem.theme.McTheme
 import com.meucoach.core.domain.briefing.SessionBriefing
@@ -17,6 +19,8 @@ import com.meucoach.core.domain.prescription.PrescriptionAdjustment
 import com.meucoach.core.domain.prescription.PrescriptionTargets
 import com.meucoach.core.domain.prescription.SessionStatus
 import com.meucoach.core.domain.prescription.TargetKind
+import com.meucoach.core.domain.prescription.WorkoutBlock
+import com.meucoach.core.domain.prescription.WorkoutStructure
 import com.meucoach.core.domain.prescription.WorkoutType
 import com.meucoach.core.model.DataConfidence
 import com.meucoach.core.model.Pace
@@ -45,7 +49,32 @@ class SessionBriefingScreenshotTest {
         capture(darkTheme = false, file = "src/test/screenshots/today-briefing-light.png")
     }
 
-    private fun capture(darkTheme: Boolean, file: String) {
+    @Test
+    fun briefingStepsDark() {
+        capture(
+            darkTheme = true,
+            file = "src/test/screenshots/today-briefing-steps-dark.png",
+            briefing = structuredBriefing(),
+            scrollToSteps = true,
+        )
+    }
+
+    @Test
+    fun briefingStepsLight() {
+        capture(
+            darkTheme = false,
+            file = "src/test/screenshots/today-briefing-steps-light.png",
+            briefing = structuredBriefing(),
+            scrollToSteps = true,
+        )
+    }
+
+    private fun capture(
+        darkTheme: Boolean,
+        file: String,
+        briefing: SessionBriefing = briefing(),
+        scrollToSteps: Boolean = false,
+    ) {
         compose.setContent {
             McTheme(darkTheme = darkTheme) {
                 Box(
@@ -54,14 +83,61 @@ class SessionBriefingScreenshotTest {
                         .background(McTheme.colors.surface),
                 ) {
                     SessionBriefingContent(
-                        state = SessionBriefingSheetState.Ready(briefing()),
+                        state = SessionBriefingSheetState.Ready(briefing),
                         onClose = {},
                     )
                 }
             }
         }
+        if (scrollToSteps) {
+            compose.onNodeWithTag("briefing-steps").performScrollTo()
+        }
 
         compose.onRoot().captureRoboImage(file)
+    }
+
+    private fun structuredBriefing(): SessionBriefing {
+        val today = LocalDate.of(2026, 11, 10)
+        val structure = WorkoutStructure(
+            warmupMin = 10,
+            blocks = listOf(
+                WorkoutBlock(
+                    kind = com.meucoach.core.domain.prescription.BlockKind.WORK,
+                    repetitions = 5,
+                    workSec = 180,
+                    recoverySec = 120,
+                    target = "I",
+                    note = "3 min fortes, 2 min leves",
+                ),
+            ),
+            cooldownMin = 5,
+            totalMin = 40,
+        )
+        val prescription = DailyPrescription(
+            date = today,
+            plannedSessionId = "plan-$today",
+            plannedType = WorkoutType.QUALITY,
+            plannedTitle = "Intervalos",
+            plannedDurationMin = 40,
+            prescribedType = WorkoutType.QUALITY,
+            title = "Intervalos",
+            prescribedDurationMin = 40,
+            targets = PrescriptionTargets(
+                pace = PaceTarget(Pace.of(5, 20), Pace.of(5, 40)),
+                heartRate = HeartRateTarget(minBpm = 165, maxBpm = 178),
+                zone = "Z3–Z4",
+                primary = TargetKind.PACE,
+            ),
+            adjustment = PrescriptionAdjustment.KEEP,
+            rationale = "Plano mantido: Intervalos, 40 min.",
+            ruleIds = listOf("R-PRESC-01"),
+            evidenceIds = listOf("EV-DANIELS-2014"),
+            confidence = DataConfidence.MEDIUM,
+            engineVersion = "daily-prescription-v2",
+            inputsHash = "inputs-hash",
+            structure = structure,
+        )
+        return SessionBriefingEngine().brief(prescription, SessionStatus.PLANNED)!!
     }
 
     private fun briefing(): SessionBriefing {

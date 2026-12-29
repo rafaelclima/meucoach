@@ -11,6 +11,7 @@ import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -475,8 +476,15 @@ class TodayBriefingTest {
 
         compose.onNodeWithTag("briefing-steps").assertIsDisplayed()
         compose.onNodeWithTag("briefing-step-0").assertIsDisplayed()
-        compose.onNodeWithText("Aqueça 10 min", substring = true).assertIsDisplayed()
-        compose.onNodeWithText("sem tempo extra", substring = true).assertIsDisplayed()
+        compose.onNodeWithTag("briefing-step-1").assertIsDisplayed()
+        compose.onNodeWithTag("briefing-steps-summary").assertTextEquals("40 min no total · 3 etapas")
+        compose.onNodeWithText("Aqueça 10 min", substring = true, useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithText("Repetir 5 vezes", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithContentDescription(
+            "Etapa 2 de 3: Repetir 5 vezes.",
+            substring = true,
+        ).assertExists()
+        compose.onNodeWithText("sem tempo extra", substring = true).performScrollTo().assertIsDisplayed()
     }
 
     @Test
