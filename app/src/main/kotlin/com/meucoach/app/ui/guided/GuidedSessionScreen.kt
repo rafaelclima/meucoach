@@ -77,7 +77,8 @@ internal fun guidedStartArgsToJson(args: GuidedStartArgs): String {
         stepsJson.put(
             JSONObject()
                 .put("label", step.label)
-                .put("durationSec", step.durationSec),
+                .put("durationSec", step.durationSec)
+                .put("estimated", step.estimated),
         )
     }
     return JSONObject()
@@ -94,7 +95,11 @@ internal fun guidedStartArgsFromJson(raw: String): GuidedStartArgs? = runCatchin
     val stepsJson = json.getJSONArray("steps")
     val steps = (0 until stepsJson.length()).map { index ->
         val step = stepsJson.getJSONObject(index)
-        WorkoutStep(label = step.getString("label"), durationSec = step.getInt("durationSec"))
+        WorkoutStep(
+            label = step.getString("label"),
+            durationSec = step.getInt("durationSec"),
+            estimated = step.optBoolean("estimated", false),
+        )
     }
     GuidedStartArgs(
         plannedSessionId = json.getString("plannedSessionId"),
@@ -263,6 +268,14 @@ fun GuidedPlayerScreen(
                     color = colors.textPrimary,
                     modifier = Modifier.testTag("guided-step-label"),
                 )
+                if (currentStep?.estimated == true) {
+                    Text(
+                        text = "Tempo estimado — guie-se pela distância do relógio ou da esteira.",
+                        style = McTextStyles.caption,
+                        color = colors.textTertiary,
+                        modifier = Modifier.testTag("guided-step-estimated"),
+                    )
+                }
                 Text(
                     text = formatGuidedTime(state.netElapsedSec),
                     style = McTextStyles.metricHero,

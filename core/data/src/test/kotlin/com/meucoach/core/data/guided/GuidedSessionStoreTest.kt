@@ -76,6 +76,24 @@ class GuidedSessionStoreTest {
     }
 
     @Test
+    fun `round-trips the estimated flag of a distance step`(): Unit = runBlocking {
+        val state = sampleState(phase = GuidedPhase.RUNNING, pauses = emptyList()).copy(
+            steps = listOf(
+                WorkoutStep(
+                    label = "Faça 5 × 1 km (tempo estimado).",
+                    durationSec = 1_800,
+                    estimated = true,
+                ),
+            ),
+        )
+        store.save(state)
+
+        val loaded = store.load()
+        assertThat(loaded).isEqualTo(state)
+        assertThat(loaded?.steps?.single()?.estimated).isTrue()
+    }
+
+    @Test
     fun `save overwrites the single in-progress session`(): Unit = runBlocking {
         store.save(sampleState(phase = GuidedPhase.RUNNING, pauses = emptyList()))
         val replacement = sampleState(

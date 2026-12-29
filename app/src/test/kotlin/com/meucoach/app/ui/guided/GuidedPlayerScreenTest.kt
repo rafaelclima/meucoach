@@ -175,29 +175,94 @@ class GuidedPlayerScreenTest {
             .assertTextEquals("Nenhuma sessão guiada em andamento.")
     }
 
-    private fun activeState(phase: GuidedPhase): GuidedUiState.Active {
-        val steps = listOf(
+    @Test
+    fun `estimated distance step shows the estimated time note`() {
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                GuidedPlayerScreen(
+                    state = activeState(
+                        GuidedPhase.RUNNING,
+                        steps = listOf(
+                            WorkoutStep(
+                                label = "Faça 5 × 1 km no ritmo atual de 5 km (tempo estimado).",
+                                durationSec = 1_800,
+                                estimated = true,
+                            ),
+                        ),
+                    ),
+                    onPause = {},
+                    onResume = {},
+                    onFinishRequest = {},
+                    onCancel = {},
+                )
+            }
+        }
+
+        compose.onNodeWithTag("guided-step-estimated").assertIsDisplayed()
+        compose.onNodeWithText("Tempo estimado", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun `duration step shows no estimated note`() {
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                GuidedPlayerScreen(
+                    state = activeState(GuidedPhase.RUNNING),
+                    onPause = {},
+                    onResume = {},
+                    onFinishRequest = {},
+                    onCancel = {},
+                )
+            }
+        }
+
+        compose.onNodeWithTag("guided-step-estimated").assertDoesNotExist()
+    }
+
+    @Test
+    fun `start args round trip keeps the estimated flag`() {
+        val args = GuidedStartArgs(
+            plannedSessionId = "plan-2026-11-02",
+            date = LocalDate.of(2026, 11, 2),
+            steps = listOf(
+                WorkoutStep(label = "Faça 5 × 1 km (tempo estimado).", durationSec = 1_800, estimated = true),
+                WorkoutStep(label = "Corra 10 min.", durationSec = 600),
+            ),
+            modality = ActivityModality.OUTDOOR,
+            totalDurationMin = 45,
+        )
+
+        assertThat(guidedStartArgsFromJson(guidedStartArgsToJson(args))).isEqualTo(args)
+
+        val legacy = """{"plannedSessionId":"plan-2026-11-02","date":"2026-11-02",""" +
+            """"modality":"OUTDOOR","totalDurationMin":45,""" +
+            """"steps":[{"label":"Corra 10 min.","durationSec":600}]}"""
+        assertThat(guidedStartArgsFromJson(legacy)?.steps?.single()?.estimated).isFalse()
+    }
+
+    private fun activeState(
+        phase: GuidedPhase,
+        steps: List<WorkoutStep> = listOf(
             WorkoutStep(label = "Aqueça 10 min em ritmo leve.", durationSec = 600),
             WorkoutStep(label = "Corra 10 min.", durationSec = 600),
-        )
-        return GuidedUiState.Active(
-            snapshot = GuidedSessionState(
-                plannedSessionId = "2026-11-02-2026-11-02",
-                date = LocalDate.of(2026, 11, 2),
-                startedAtEpochMs = 0,
-                pauses = emptyList(),
-                phase = phase,
-                modality = ActivityModality.UNKNOWN,
-                updatedAtEpochMs = 0,
-                steps = steps,
-                totalDurationMin = 20,
-            ),
-            steps = steps,
-            currentStepIndex = 0,
-            netElapsedSec = 120,
-            stepElapsedSec = 120,
-            stepRemainingSec = 480,
+        ),
+    ): GuidedUiState.Active = GuidedUiState.Active(
+        snapshot = GuidedSessionState(
+            plannedSessionId = "2026-11-02-2026-11-02",
+            date = LocalDate.of(2026, 11, 2),
+            startedAtEpochMs = 0,
+            pauses = emptyList(),
             phase = phase,
-        )
-    }
+            modality = ActivityModality.UNKNOWN,
+            updatedAtEpochMs = 0,
+            steps = steps,
+            totalDurationMin = 20,
+        ),
+        steps = steps,
+        currentStepIndex = 0,
+        netElapsedSec = 120,
+        stepElapsedSec = 120,
+        stepRemainingSec = 480,
+        phase = phase,
+    )
 }

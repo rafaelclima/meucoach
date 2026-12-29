@@ -267,6 +267,7 @@ data class WorkoutStructure(
      * so the guided player can turn blocks by accumulated time. Each block
      * occupies its conservative [WorkoutBlock.plannedSeconds]; the spare
      * minutes up to [totalMin] become a final easy step, exactly like [steps].
+     * Distance blocks carry the estimated-time suffix and flag (ADR 0113).
      */
     fun timedSteps(): List<WorkoutStep> = buildList {
         if (warmupMin > 0) {
@@ -278,7 +279,13 @@ data class WorkoutStructure(
             )
         }
         blocks.forEach { block ->
-            add(WorkoutStep(label = describeBlock(block), durationSec = block.plannedSeconds.toInt()))
+            add(
+                WorkoutStep(
+                    label = timedLabel(block),
+                    durationSec = block.plannedSeconds.toInt(),
+                    estimated = block.workDistanceM != null,
+                ),
+            )
         }
         if (cooldownMin > 0) {
             add(
@@ -450,6 +457,16 @@ data class WorkoutStructure(
         "Caminhe ${durationLabel(recoverySec)} em ritmo leve."
     } else {
         "Corra ${durationLabel(recoverySec)} em ritmo leve."
+    }
+
+    /** Guided-player label: distance blocks declare their estimated time (ADR 0113). */
+    private fun timedLabel(block: WorkoutBlock): String {
+        val label = describeBlock(block)
+        return if (block.workDistanceM != null) {
+            label.removeSuffix(".") + " (tempo estimado)."
+        } else {
+            label
+        }
     }
 
     private fun describeBlock(block: WorkoutBlock): String {

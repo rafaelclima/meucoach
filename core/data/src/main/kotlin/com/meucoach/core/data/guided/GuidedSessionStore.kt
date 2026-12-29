@@ -122,7 +122,8 @@ class DataStoreGuidedSessionStore(
             steps.put(
                 JSONObject()
                     .put(FIELD_STEP_LABEL, step.label)
-                    .put(FIELD_STEP_DURATION_SEC, step.durationSec),
+                    .put(FIELD_STEP_DURATION_SEC, step.durationSec)
+                    .put(FIELD_STEP_ESTIMATED, step.estimated),
             )
         }
         return JSONObject()
@@ -157,6 +158,8 @@ class DataStoreGuidedSessionStore(
             WorkoutStep(
                 label = item.getString(FIELD_STEP_LABEL),
                 durationSec = item.getInt(FIELD_STEP_DURATION_SEC),
+                // Payloads saved before ADR 0113 have no field: default false.
+                estimated = item.optBoolean(FIELD_STEP_ESTIMATED, false),
             )
         }
         return GuidedSessionState(
@@ -194,6 +197,7 @@ class DataStoreGuidedSessionStore(
         private const val FIELD_STEPS = "steps"
         private const val FIELD_STEP_LABEL = "label"
         private const val FIELD_STEP_DURATION_SEC = "durationSec"
+        private const val FIELD_STEP_ESTIMATED = "estimated"
         private const val FIELD_TOTAL_DURATION_MIN = "totalDurationMin"
         private const val FIELD_CUES_ENABLED = "cuesEnabled"
 

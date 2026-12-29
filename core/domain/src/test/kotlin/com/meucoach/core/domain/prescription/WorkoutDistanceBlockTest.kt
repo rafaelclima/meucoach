@@ -137,6 +137,25 @@ class WorkoutDistanceBlockTest {
     }
 
     @Test
+    fun `distance timed steps are marked estimated with the label suffix`() {
+        val timed = peakStructure().timedSteps()
+
+        assertThat(timed.map { it.estimated }).containsExactly(false, true, false)
+        assertThat(timed[1].durationSec).isEqualTo(1_800)
+        assertThat(timed[1].label).isEqualTo(
+            "Faça 5 × 1 km no ritmo atual de 5 km, com 2 min de recuperação após cada um (tempo estimado).",
+        )
+
+        val duration = WorkoutStructure(
+            warmupMin = 10,
+            blocks = listOf(WorkoutBlock(kind = BlockKind.WORK, workSec = 600, target = "I")),
+            cooldownMin = 5,
+            totalMin = 30,
+        )
+        assertThat(duration.timedSteps().all { !it.estimated }).isTrue()
+    }
+
+    @Test
     fun `fitted distance structure loses repetitions before meters`() {
         val fitted = peakStructure().fittedTo(30)
 
