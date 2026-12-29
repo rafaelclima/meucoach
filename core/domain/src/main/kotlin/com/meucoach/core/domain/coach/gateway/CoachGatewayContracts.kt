@@ -709,6 +709,33 @@ data class ActivityAlternateDto(
 }
 
 /**
+ * Adherence grade of one activity for `get_activity` (ADR 0110,
+ * `R-FEEDBACK-02`): deterministic stars of adherence to the day's plan, or
+ * the honest reason there is none. Exactly one of [stars] and
+ * [notGradedReason] is set. It is never recorded user satisfaction: the
+ * user's own RPE/note never enter this DTO (ADR 0107 §2.4).
+ */
+data class WorkoutGradeDto(
+    val stars: Int?,
+    val notGradedReason: String?,
+    val confidence: String,
+    val reasons: List<String>,
+    val ruleId: String,
+) {
+    init {
+        require((stars == null) != (notGradedReason == null)) {
+            "Exactly one of stars and not-graded reason must be set"
+        }
+        require(stars == null || stars in 1..5) { "Workout grade stars must be between 1 and 5" }
+        require(notGradedReason == null || notGradedReason.isNotBlank()) {
+            "Not-graded reason must not be blank"
+        }
+        require(confidence.isNotBlank()) { "Workout grade confidence must not be blank" }
+        require(ruleId.isNotBlank()) { "Workout grade rule id must not be blank" }
+    }
+}
+
+/**
  * Detail of one activity for `get_activity`: laps, kilometre splits, halves
  * comparison and insights from the existing pure calculators, with no
  * coordinates anywhere. [missingFacts] names only activity facts the source
@@ -734,6 +761,8 @@ data class ActivityDetailDto(
     val sampleWarning: String? = null,
     val previousActivity: ActivitySummaryDto? = null,
     val missingFacts: List<String> = emptyList(),
+    /** Adherence grade of the day's plan (ADR 0110); null when it could not be read. */
+    val workoutGrade: WorkoutGradeDto? = null,
 )
 
 /**

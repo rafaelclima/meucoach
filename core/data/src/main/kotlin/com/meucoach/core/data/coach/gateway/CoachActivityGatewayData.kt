@@ -3,7 +3,11 @@ package com.meucoach.core.data.coach.gateway
 import com.meucoach.core.data.coach.CoachMemoryRepository
 import com.meucoach.core.data.db.MeuCoachDatabase
 import com.meucoach.core.data.repository.ActivityRepository
+import com.meucoach.core.data.repository.DailyPrescriptionRepository
 import com.meucoach.core.data.repository.ProfileRepository
+import com.meucoach.core.data.repository.SessionExecutionRepository
+import com.meucoach.core.data.repository.StoredActivity
+import com.meucoach.core.data.repository.TrainingPlanRepository
 import com.meucoach.core.domain.coach.ChatTurn
 import com.meucoach.core.domain.coach.CoachMissingFact
 import com.meucoach.core.domain.coach.CoachRunAnalysisCalculator
@@ -24,11 +28,23 @@ import com.meucoach.core.domain.coach.gateway.GatewayPagination
 import com.meucoach.core.domain.coach.gateway.GatewayResult
 import com.meucoach.core.domain.coach.gateway.SearchActivitiesQuery
 import com.meucoach.core.domain.coach.gateway.SeriesBucket
+import com.meucoach.core.domain.coach.gateway.WorkoutGradeDto
+import com.meucoach.core.domain.feedback.ComparisonPlan
+import com.meucoach.core.domain.feedback.ExecutedWorkout
+import com.meucoach.core.domain.feedback.WorkoutFeedbackCalculator
+import com.meucoach.core.domain.insights.ActivityInsight
+import com.meucoach.core.domain.prescription.PlannedSession
 import com.meucoach.core.domain.prescription.StartToRunState
+import com.meucoach.core.domain.prescription.WorkoutType
+import com.meucoach.core.model.ActivitySummary
+import com.meucoach.core.model.ExecutionSource
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import java.time.Clock
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.temporal.TemporalAdjusters
 
 /**
  * CL-02b read side of [RoomCoachDataGateway]: activities, series, chat
@@ -50,6 +66,9 @@ internal class CoachActivityGatewayData(
     private val profiles = ProfileRepository(database, clock)
     private val activities = ActivityRepository(database, clock = clock)
     private val memory = CoachMemoryRepository(database, clock)
+    private val executions = SessionExecutionRepository(database, clock)
+    private val prescriptions = DailyPrescriptionRepository(database, clock)
+    private val plans = TrainingPlanRepository(database, clock)
 
     suspend fun searchActivities(query: SearchActivitiesQuery): GatewayResult<List<ActivitySummaryDto>> {
         val zone = profileZone().second
@@ -120,6 +139,11 @@ internal class CoachActivityGatewayData(
             modalitySource = imported.modalitySource?.name,
             inclinePercent = imported.inclinePercent,
         )
+        val workoutGrade = workoutGrade(
+            stored = stored,
+            summary = summaries.firstOrNull { it.id == stored.id },
+            insights = analysis?.insights.orEmpty(),
+        )
         val dto = ActivityDetailDto(
             summary = summary,
             subSport = imported.subSport,
@@ -143,6 +167,7 @@ internal class CoachActivityGatewayData(
             missingFacts = analysis?.missing.orEmpty()
                 .filter { it in ACTIVITY_MISSING_FACTS }
                 .map { it.name },
+            workoutGrade = workoutGrade,
         )
         return GatewayResult(dto, GatewayMeta(count = 1))
     }
@@ -218,6 +243,64 @@ internal class CoachActivityGatewayData(
             importJobsByStatus = jobsByStatus,
         )
         return GatewayResult(dto, GatewayMeta(count = 1))
+    }
+
+    /**
+     * Adherence grade of the day's plan (ADR 0110, `R-FEEDBACK-02`) from facts
+     * already read here: the summary loaded above, the insights of the
+     * analysis above and the day's planned session/prescription/execution.
+     * Plan precedence mirrors `GetSessionComparison`: a persisted daily
+     * prescription is the authority (a REST prescription yields no plan and
+     * never falls back), the week session is only the fallback for a linked
+     * day without prescription, and an unlinked run has no plan at all.
+     *
+     * Privacy (ADR 0107 §2.4): the executed RPE is ONLY the execution's own
+     * (`execution?.rpe`). The activity's recorded `userRpe`/`userNote` never
+     * enter the grade or any DTO field, not even as a fallback.
+     * [PlannedSession.qualityKind] is read from the planned session loaded
+     * for the plan resolution when the effective plan is a quality session;
+     * it is never inferred from title or type. Any read failure degrades to
+     * an absent grade (`null`), never to a fabricated one.
+     */
+    @Suppress("SwallowedException") // Any read failure degrades to an absent grade.
+    private suspend fun workoutGrade(
+        stored: StoredActivity,
+        summary: ActivitySummary?,
+        insights: List<ActivityInsight>,
+    ): WorkoutGradeDto? {
+        val activitySummary = summary ?: return null
+        return try {
+            val date = stored.localDate
+            val planned = plans.getWeek(date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)))
+                ?.sessions?.firstOrNull { it.date == date }
+            val execution = executions.getForActivity(stored.id)
+                ?.takeIf { it.source == ExecutionSource.ACTIVITY }
+            val linked = execution != null || planned?.activityId == stored.id
+            val prescription = if (linked) prescriptions.getLatest(date) else null
+            val plan = when {
+                !linked -> null
+                prescription != null -> ComparisonPlan.from(prescription)
+                else -> planned?.let { ComparisonPlan.from(it) }
+            }
+            val qualityKind = planned?.qualityKind?.takeIf { plan?.type == WorkoutType.QUALITY }
+            val executed = ExecutedWorkout.from(
+                activity = activitySummary,
+                rpe = execution?.rpe,
+                qualityKind = qualityKind,
+            )
+            val feedback = WorkoutFeedbackCalculator.grade(plan, executed, insights)
+            WorkoutGradeDto(
+                stars = feedback.stars?.value,
+                notGradedReason = feedback.notGradedReason?.name,
+                confidence = feedback.confidence.name,
+                reasons = feedback.reasons.map { it.name },
+                ruleId = feedback.ruleId,
+            )
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            null
+        }
     }
 
     private suspend fun profileZone(): Pair<com.meucoach.core.model.AthleteProfile?, ZoneId> {

@@ -90,6 +90,23 @@ class CoachLivreContractTest {
     }
 
     @Test
+    fun `get_activity description names workoutGrade as deterministic adherence stars`() {
+        val description = CoachLivreTools.byName("get_activity")?.description
+        assertThat(description).contains(
+            "workoutGrade",
+            "nota de aderência ao plano do dia",
+            "1–5 estrelas",
+            "calculada pelo motor determinístico",
+            "não é desempenho nem satisfação do usuário",
+            "stars nulo = sem nota (motivo em notGradedReason)",
+        )
+        // The same description feeds the local planner schema and the cloud
+        // function-calling schema, so both surfaces name the field.
+        assertThat(CoachLivreTools.plannerSchemaJson()).contains("workoutGrade")
+        assertThat(CoachLivreTools.cloudToolsJson()).contains("workoutGrade")
+    }
+
+    @Test
     fun `planner schema is valid json with every tool and field`() {
         val schema = JSONObject(CoachLivreTools.plannerSchemaJson())
         // Regression (on-device LLGuidance failure): the item's `required`
@@ -176,6 +193,6 @@ class CoachLivreContractTest {
     }
 
     private companion object {
-        const val EXPECTED_FINGERPRINT = "9122b301e89618411d2fdd0f1cc27a624271ea3bb6348aa17441dc59c2e86b2e"
+        const val EXPECTED_FINGERPRINT = "956cfce9778bcd156e4c2e363ec30a54124d922386235e5c0bc651b86df96abd"
     }
 }

@@ -108,6 +108,7 @@ class CoachGatewayCompletenessTest {
             "com.meucoach.core.domain.coach.gateway.CalculateDto",
             "com.meucoach.core.domain.coach.gateway.ActivitySummaryDto",
             "com.meucoach.core.domain.coach.gateway.ActivityDetailDto",
+            "com.meucoach.core.domain.coach.gateway.WorkoutGradeDto",
             "com.meucoach.core.domain.coach.gateway.ActivityLapDto",
             "com.meucoach.core.domain.coach.gateway.ActivitySplitDto",
             "com.meucoach.core.domain.coach.gateway.ActivityHalvesDto",
