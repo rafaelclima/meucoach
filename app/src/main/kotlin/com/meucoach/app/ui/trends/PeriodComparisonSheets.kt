@@ -166,34 +166,55 @@ internal fun ComparisonHelpSheet(onDismiss: () -> Unit, modifier: Modifier = Mod
             Spacer(modifier = Modifier.height(18.dp))
             HelpItem(
                 title = "Períodos",
-                description = "Você compara dois meses do calendário. Um mês em andamento entra só até " +
-                    "hoje; os volumes por semana normalizam pelos dias decorridos.",
+                description = "A é a base e B é comparado a A. O preset 1º mês × atual usa o primeiro " +
+                    "mês com corridas × o mês atual (não é um acumulado desde o início); Mês a mês " +
+                    "usa o mês anterior × o atual.",
+            )
+            HelpItem(
+                title = "Mês em andamento",
+                description = "Um mês em andamento entra só até hoje. Totais de janelas diferentes não " +
+                    "têm delta; a taxa por semana considera só os dias observados e pode ficar oculta " +
+                    "em janela curta. A janela observável começa na primeira corrida registrada do mês.",
             )
             HelpItem(
                 title = "Volume",
                 description = "Distância, tempo, corridas e dias ativos vêm das corridas importadas de " +
-                    "rua e esteira. Caminhadas e outras atividades ficam fora.",
+                    "rua e esteira. Caminhadas e outras atividades ficam fora; corridas sem modalidade " +
+                    "declarada ficam fora de rua e esteira.",
+            )
+            HelpItem(
+                title = "Cobertura",
+                description = "A cobertura de distância, FC, ritmo e economia só é sinalizada quando " +
+                    "está incompleta em um dos períodos.",
             )
             HelpItem(
                 title = "FC média",
                 description = "Média simples das corridas que registraram FC, sem ponderar pela duração. " +
-                    "Calor, sono, duração e terreno mudam a FC; por isso o número não é uma nota de condicionamento.",
+                    "Calor, sono, duração e terreno mudam a FC; por isso o número não é uma nota de " +
+                    "condicionamento.",
             )
             HelpItem(
                 title = "Ritmo e economia",
                 description = "Ritmo é a média simples das corridas com pace, sem ponderar pela duração. " +
-                    "Metros por batimento usa pace e FC médios — um proxy de economia, não uma medida direta. " +
-                    "Rua e esteira ficam separadas.",
+                    "Metros por batimento usa pace e FC médios por corrida — um proxy de economia, não " +
+                    "uma medida direta; compare condições parecidas. Rua e esteira ficam separadas.",
             )
             HelpItem(
                 title = "Amostra pequena",
-                description = "Com menos de 3 corridas comparáveis em um dos períodos, a diferença de " +
-                    "FC, ritmo ou economia não é exibida.",
+                description = "Com menos de 3 corridas comparáveis por período, a diferença de FC, " +
+                    "ritmo ou economia não é exibida.",
+            )
+            HelpItem(
+                title = "Gráficos",
+                description = "Cada gráfico mostra uma métrica por vez, com eixo e unidade declarados; " +
+                    "meses sem dado ficam vazios ou sem ponto. A escala de FC ou economia pode começar " +
+                    "acima de zero para destacar diferenças pequenas.",
             )
             HelpItem(
                 title = "Sem julgamento",
                 description = "As diferenças são fatos descritivos. O app não transforma isso em nota, " +
-                    "meta ou prescrição de treino.",
+                    "meta ou prescrição de treino; dado ausente em um dos períodos significa diferença " +
+                    "não calculada.",
             )
         }
     }

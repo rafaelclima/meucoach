@@ -100,7 +100,6 @@ internal fun EvolutionChartCard(
         Spacer(modifier = Modifier.height(4.dp))
         Text(
             text = buildString {
-                append("Uma métrica por vez. ")
                 append(
                     if (selectedMetric == ComparisonChartMetric.HEART_RATE) {
                         "Pontos de meses com menos de 3 corridas com FC são omitidos."
@@ -272,14 +271,7 @@ internal fun EconomyTrendCard(
             style = MaterialTheme.typography.titleMedium,
             color = colors.textPrimary,
         )
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(
-            text = "Pace e FC médios por corrida, separados entre rua e esteira. " +
-                "É um proxy: compare condições parecidas.",
-            style = McTextStyles.caption,
-            color = colors.textSecondary,
-        )
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(10.dp))
         if (series.isEmpty()) {
             Text(
                 text = if (trajectory.hasEconomyData()) {

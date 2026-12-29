@@ -5,15 +5,18 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -22,6 +25,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.meucoach.core.designsystem.theme.McTheme
 import com.meucoach.core.domain.trends.ComparisonPeriod
@@ -141,6 +145,9 @@ class PeriodComparisonScreenTest {
         compose.onNodeWithText("Maio").assertIsDisplayed()
         compose.onNodeWithText("2026 · começou em 3 fev · 26 dias registrados").assertIsDisplayed()
         compose.onNodeWithText("2026 · em andamento · até 25 mai").assertIsDisplayed()
+        compose.onNodeWithText(
+            "A é a base e B é comparado a A. Toque em um período para escolher outro mês.",
+        ).assertDoesNotExist()
 
         val list = compose.onNodeWithTag("compare-list")
         list.performScrollToNode(hasTestTag("compare-hero"))
@@ -151,9 +158,38 @@ class PeriodComparisonScreenTest {
         compose.onNodeWithText("diferença de +5,0 km/semana", substring = true).assertExists()
         list.performScrollToNode(hasTestTag("compare-summary-card"))
         compose.onNodeWithTag("compare-summary-card").assertIsDisplayed()
-        compose.onNodeWithText("Volume por semana:", substring = true).assertExists()
-        compose.onNodeWithText("FC média: 151 bpm em Fevereiro → 153 bpm em Maio", substring = true)
-            .assertExists()
+        compose.onNodeWithText("O que mudou").assertIsDisplayed()
+        compose.onAllNodesWithTag("compare-summary-row").assertCountEquals(4)
+        compose.onNodeWithText("Volume por semana").assertExists()
+        compose.onNodeWithText("FC média").assertExists()
+        compose.onNodeWithText("Ritmo · Rua").assertExists()
+        compose.onNodeWithText("Economia · Rua").assertExists()
+        compose.onNodeWithText("Fev 5,1 km → Mai 10,1 km (até dia 25)").assertExists()
+        compose.onNodeWithText("Fev 151 bpm → Mai 153 bpm").assertExists()
+        compose.onNodeWithText("Fev 6:00 /km → Mai 5:30 /km").assertExists()
+        compose.onNodeWithText("Fev 1,10 m/batimento → Mai 1,21 m/batimento").assertExists()
+        compose.onNodeWithText("+5,0 km/semana").assertExists()
+        compose.onNodeWithText("+2 bpm").assertExists()
+        compose.onNodeWithText("−30 s/km").assertExists()
+        compose.onNodeWithText("+0,11 m/b").assertExists()
+        compose.onNodeWithContentDescription("FC média: Maio contra Fevereiro: +2 bpm.").assertExists()
+        compose.onNode(
+            hasText("Com FC:", substring = true) and hasAnyAncestor(hasTestTag("compare-summary-card")),
+        ).assertDoesNotExist()
+        compose.onNodeWithText("Ritmo · Esteira").assertDoesNotExist()
+        compose.onNodeWithText("Economia · Esteira").assertDoesNotExist()
+
+        list.performScrollToNode(hasTestTag("compare-partial-note"))
+        compose.onNodeWithTag("compare-partial-note").assertIsDisplayed()
+        compose.onNodeWithText(
+            "Fevereiro começou em 03/02 (primeira corrida registrada); " +
+                "as taxas por semana consideram só os dias desde então. " +
+                "Maio está em andamento: entram só os dias até 25/05; " +
+                "os volumes por semana normalizam pelos dias decorridos.",
+        ).assertIsDisplayed()
+        compose.onNode(
+            hasTestTag("compare-partial-note") and hasAnyAncestor(hasTestTag("compare-periods-card")),
+        ).assertDoesNotExist()
 
         list.performScrollToNode(hasTestTag("compare-evolution-card"))
         compose.onNodeWithTag("compare-evolution-card").assertIsDisplayed()
@@ -191,12 +227,16 @@ class PeriodComparisonScreenTest {
             "Corridas. Fevereiro de 2026: 4. Maio de 2026: 5. Diferença: +1 corrida.",
             substring = true,
         ).assertExists()
+        compose.onNodeWithText("Variação de", substring = true).assertDoesNotExist()
 
         list.performScrollToNode(hasTestTag("compare-intensity-card"))
         compose.onNodeWithContentDescription(
             "FC média. Fevereiro de 2026: 151 bpm. Maio de 2026: 153 bpm. Diferença: +2 bpm.",
             substring = true,
         ).assertExists()
+        compose.onNode(
+            hasText("Cobertura de", substring = true) and hasAnyAncestor(hasTestTag("compare-intensity-card")),
+        ).assertDoesNotExist()
         list.performScrollToNode(hasTestTag("compare-modality-treadmill"))
         compose.onNodeWithTag("compare-modality-outdoor").assertExists()
         compose.onNodeWithTag("compare-modality-treadmill").assertIsDisplayed()
@@ -280,6 +320,7 @@ class PeriodComparisonScreenTest {
             ),
         )
 
+        compose.onNodeWithText("Só há um mês de corridas registrado; compare quando houver outro.").assertExists()
         compose.onNodeWithTag("compare-summary-card").assertDoesNotExist()
         val list = compose.onNodeWithTag("compare-list")
         list.performScrollToNode(hasTestTag("compare-volume-card"))
@@ -467,6 +508,24 @@ class PeriodComparisonScreenTest {
         compose.onNodeWithText("Como ler a comparação").assertIsDisplayed()
         compose.onNodeWithText("Sem nota, meta ou julgamento.", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Amostra pequena", substring = true).assertExists()
+        compose.onNodeWithText("A é a base e B é comparado a A", substring = true).assertExists()
+        compose.onNodeWithText("primeiro mês com corridas × o mês atual", substring = true).assertExists()
+        compose.onNodeWithText("não é um acumulado desde o início", substring = true).assertExists()
+        compose.onNodeWithText("Mês a mês usa o mês anterior × o atual", substring = true).assertExists()
+        compose.onNodeWithText("Totais de janelas diferentes não têm delta", substring = true).assertExists()
+        compose.onNodeWithText("pode ficar oculta em janela curta", substring = true).assertExists()
+        compose.onNodeWithText("só é sinalizada quando está incompleta", substring = true).assertExists()
+        compose.onNodeWithText("menos de 3 corridas comparáveis por período", substring = true).assertExists()
+        compose.onNodeWithText(
+            "corridas sem modalidade declarada ficam fora de rua e esteira",
+            substring = true,
+        ).assertExists()
+        compose.onNodeWithText(
+            "dado ausente em um dos períodos significa diferença não calculada",
+            substring = true,
+        ).assertExists()
+        compose.onNodeWithText("Cada gráfico mostra uma métrica por vez", substring = true).assertExists()
+        compose.onNodeWithText("compare condições parecidas", substring = true).assertExists()
     }
 
     @Test
@@ -629,6 +688,78 @@ class PeriodComparisonScreenTest {
     }
 
     @Test
+    fun `shows structured summary rows with coverage notes only when a metric is incomplete`() {
+        val april = YearMonth.of(2026, 4)
+        val runs = listOf(
+            outdoor("feb-1", "2026-02-03T10:00:00Z", 5_000.0, 1_800, 360, 150),
+            outdoor("feb-2", "2026-02-05T10:00:00Z", 5_000.0, 1_800, 360, 152),
+            outdoor("feb-3", "2026-02-07T10:00:00Z", 5_000.0, 1_800, 360, 148),
+            activity("feb-no-hr", "2026-02-09T10:00:00Z"),
+            outdoor("apr-1", "2026-04-03T10:00:00Z", 5_000.0, 1_800, 330, 150),
+            outdoor("apr-2", "2026-04-05T10:00:00Z", 5_000.0, 1_800, 330, 150),
+            outdoor("apr-3", "2026-04-07T10:00:00Z", 5_000.0, 1_800, 330, 150),
+        )
+        setContent(comparisonState(runs = runs, periodA = february, periodB = april))
+
+        val list = compose.onNodeWithTag("compare-list")
+        list.performScrollToNode(hasTestTag("compare-summary-card"))
+        compose.onNodeWithTag("compare-summary-card").assertIsDisplayed()
+        compose.onAllNodesWithTag("compare-summary-row").assertCountEquals(4)
+        compose.onNodeWithText("Fev 150 bpm → Abr 150 bpm").assertExists()
+        compose.onNodeWithText("Com FC: Fev 3/4 · Abr 3/3").assertExists()
+        compose.onNodeWithText("Com ritmo: Fev 3/4 · Abr 3/3").assertExists()
+        compose.onNodeWithText("Com pace e FC: Fev 3/4 · Abr 3/3").assertExists()
+    }
+
+    @Test
+    fun `moves the partial note outside the selector and after the summary`() {
+        setContent(readyState())
+
+        compose.onNodeWithTag("compare-periods-card").assertIsDisplayed()
+        compose.onNodeWithText(
+            "A é a base e B é comparado a A. Toque em um período para escolher outro mês.",
+        ).assertDoesNotExist()
+
+        val list = compose.onNodeWithTag("compare-list")
+        list.performScrollToNode(hasTestTag("compare-summary-card"))
+        compose.onNodeWithTag("compare-summary-card").assertIsDisplayed()
+        list.performScrollToNode(hasTestTag("compare-partial-note"))
+        compose.onNodeWithTag("compare-partial-note").assertIsDisplayed()
+        compose.onNodeWithText(
+            "Fevereiro começou em 03/02 (primeira corrida registrada); " +
+                "as taxas por semana consideram só os dias desde então. " +
+                "Maio está em andamento: entram só os dias até 25/05; " +
+                "os volumes por semana normalizam pelos dias decorridos.",
+        ).assertIsDisplayed()
+        compose.onNode(
+            hasTestTag("compare-partial-note") and hasAnyAncestor(hasTestTag("compare-periods-card")),
+        ).assertDoesNotExist()
+    }
+
+    @Test
+    fun `keeps compact period slots and presets functional`() {
+        var preset: PeriodComparisonPreset? = null
+        setContent(readyState(), onSelectPreset = { preset = it })
+
+        compose.onNodeWithTag("compare-periods-card").assertIsDisplayed()
+        compose.onNodeWithTag("compare-period-a").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        compose.onNodeWithTag("compare-period-b").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        compose.onNodeWithText("Fevereiro").assertIsDisplayed()
+        compose.onNodeWithText("Maio").assertIsDisplayed()
+        compose.onNodeWithText("1º mês × atual").assertIsDisplayed()
+        compose.onNodeWithText("Mês a mês").assertIsDisplayed()
+        compose.onNodeWithText(
+            "A é a base e B é comparado a A. Toque em um período para escolher outro mês.",
+        ).assertDoesNotExist()
+        compose.onNodeWithText("Só há um mês de corridas registrado", substring = true).assertDoesNotExist()
+
+        compose.onNodeWithTag("compare-preset-month").performClick()
+        assertThat(preset).isEqualTo(PeriodComparisonPreset.MONTH_TO_MONTH)
+        compose.onNodeWithTag("compare-preset-start").performClick()
+        assertThat(preset).isEqualTo(PeriodComparisonPreset.SINCE_START)
+    }
+
+    @Test
     fun `shows an empty modality and notes runs with unknown modality`() {
         val runs = listOf(
             outdoor("feb-1", "2026-02-01T10:00:00Z", 5_000.0, 1_800, 360, 150),
@@ -710,6 +841,8 @@ class PeriodComparisonScreenTest {
         val list = compose.onNodeWithTag("compare-list")
         list.performScrollToNode(hasTestTag("compare-hero"))
         compose.onNodeWithTag("compare-hero-value").assertIsDisplayed()
+        list.performScrollToNode(hasTestTag("compare-summary-card"))
+        compose.onNodeWithTag("compare-summary-card").assertIsDisplayed()
         list.performScrollToNode(hasTestTag("compare-volume-card"))
         compose.onNodeWithTag("compare-volume-card").assertIsDisplayed()
         list.performScrollToNode(hasText("RITMO, FC E ECONOMIA"))

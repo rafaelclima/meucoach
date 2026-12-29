@@ -34,14 +34,20 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.meucoach.core.designsystem.component.McCard
 import com.meucoach.core.designsystem.component.McCompactPill
 import com.meucoach.core.designsystem.component.McDivider
 import com.meucoach.core.designsystem.theme.McCardShape
+import com.meucoach.core.designsystem.theme.McColors
 import com.meucoach.core.designsystem.theme.McTextStyles
 import com.meucoach.core.designsystem.theme.McTheme
 import com.meucoach.core.domain.trends.ModalitySummary
@@ -225,7 +231,7 @@ internal fun DeltaPill(
     )
 }
 
-/** Deterministic one-glance summary; only comparable metrics are phrased. */
+/** Deterministic one-glance summary; only comparable metrics render as structured rows. */
 @Composable
 internal fun ComparisonSummaryCard(
     comparison: PeriodComparison,
@@ -234,7 +240,8 @@ internal fun ComparisonSummaryCard(
     modifier: Modifier = Modifier,
 ) {
     val colors = McTheme.colors
-    val lines = PeriodComparisonFormat.summaryLines(comparison, monthA, monthB)
+    val rows = PeriodComparisonFormat.summaryRows(comparison, monthA, monthB)
+    val includeYear = PeriodComparisonFormat.includeYear(monthA, monthB)
     McCard(modifier = modifier.testTag("compare-summary-card")) {
         Text(
             text = "RESUMO",
@@ -248,7 +255,7 @@ internal fun ComparisonSummaryCard(
             color = colors.textPrimary,
         )
         Spacer(modifier = Modifier.height(8.dp))
-        if (lines.isEmpty()) {
+        if (rows.isEmpty()) {
             Text(
                 text = "Sem métricas comparáveis nos dois períodos. Os valores, a cobertura e os avisos " +
                     "estão nos cartões abaixo.",
@@ -256,22 +263,181 @@ internal fun ComparisonSummaryCard(
                 color = colors.textSecondary,
             )
         } else {
-            lines.forEachIndexed { index, line ->
-                if (index > 0) Spacer(modifier = Modifier.height(8.dp))
-                Row(verticalAlignment = Alignment.Top) {
-                    Box(modifier = Modifier.padding(top = 7.dp)) {
-                        PeriodDot(color = colors.accentText)
-                    }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = line,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.textPrimary,
-                        modifier = Modifier.weight(1f),
-                    )
+            rows.forEachIndexed { index, row ->
+                if (index > 0) {
+                    McDivider(modifier = Modifier.padding(vertical = 2.dp))
+                }
+                SummaryMetricRow(
+                    row = row,
+                    monthA = monthA,
+                    monthB = monthB,
+                    includeYear = includeYear,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SummaryMetricRow(
+    row: SummaryRowUi,
+    monthA: YearMonth,
+    monthB: YearMonth,
+    includeYear: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val colors = McTheme.colors
+    val highlightA = periodHighlightA(colors)
+    val highlightB = periodHighlightB(colors)
+    val largeText = LocalDensity.current.fontScale >= 1.5f
+    val valueStyle = MaterialTheme.typography.titleSmall.copy(
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 13.sp,
+        lineHeight = 18.sp,
+        fontFeatureSettings = "tnum",
+    )
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("compare-summary-row")
+            .padding(vertical = 6.dp),
+    ) {
+        if (largeText) {
+            Text(
+                text = row.label,
+                style = MaterialTheme.typography.titleSmall,
+                color = colors.textPrimary,
+            )
+            row.delta?.let { delta ->
+                Spacer(modifier = Modifier.height(6.dp))
+                SummaryDeltaPill(delta, row.label, monthA, monthB, includeYear)
+            }
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = row.label,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = colors.textPrimary,
+                    modifier = Modifier.weight(1f),
+                )
+                row.delta?.let { delta ->
+                    SummaryDeltaPill(delta, row.label, monthA, monthB, includeYear)
                 }
             }
         }
+        Spacer(modifier = Modifier.height(4.dp))
+        if (largeText) {
+            SummaryValueLine(
+                month = monthA,
+                value = row.aValue,
+                suffix = null,
+                dotColor = highlightA,
+                valueColor = colors.textSecondary,
+                valueStyle = valueStyle,
+                includeYear = includeYear,
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            SummaryValueLine(
+                month = monthB,
+                value = row.bValue,
+                suffix = row.bSuffix,
+                dotColor = highlightB,
+                valueColor = colors.textPrimary,
+                valueStyle = valueStyle,
+                includeYear = includeYear,
+            )
+        } else {
+            Text(
+                text = summaryValueText(row, monthA, monthB, includeYear, colors),
+                style = valueStyle,
+            )
+        }
+        if (row.note != null) {
+            Spacer(modifier = Modifier.height(3.dp))
+            Text(
+                text = row.note,
+                style = McTextStyles.caption,
+                color = colors.textTertiary,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SummaryDeltaPill(
+    delta: FormattedDelta,
+    label: String,
+    monthA: YearMonth,
+    monthB: YearMonth,
+    includeYear: Boolean,
+) {
+    DeltaPill(
+        text = delta.text,
+        direction = delta.direction,
+        description = "$label: ${PeriodComparisonFormat.monthName(monthB, includeYear)} contra " +
+            "${PeriodComparisonFormat.monthName(monthA, includeYear)}: ${delta.text}.",
+    )
+}
+
+private fun summaryValueText(
+    row: SummaryRowUi,
+    monthA: YearMonth,
+    monthB: YearMonth,
+    includeYear: Boolean,
+    colors: McColors,
+): AnnotatedString = buildAnnotatedString {
+    withStyle(SpanStyle(color = colors.textSecondary)) {
+        append(PeriodComparisonFormat.shortMonth(monthA, includeYear))
+        append(" ")
+        append(row.aValue)
+    }
+    withStyle(SpanStyle(color = colors.textTertiary)) {
+        append(" → ")
+    }
+    withStyle(SpanStyle(color = colors.textPrimary)) {
+        append(PeriodComparisonFormat.shortMonth(monthB, includeYear))
+        append(" ")
+        append(row.bValue)
+    }
+    row.bSuffix?.let { suffix ->
+        withStyle(SpanStyle(color = colors.textTertiary, fontSize = 12.sp)) {
+            append(" (")
+            append(suffix)
+            append(")")
+        }
+    }
+}
+
+@Composable
+private fun SummaryValueLine(
+    month: YearMonth,
+    value: String,
+    suffix: String?,
+    dotColor: Color,
+    valueColor: Color,
+    valueStyle: TextStyle,
+    includeYear: Boolean,
+) {
+    val colors = McTheme.colors
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        PeriodDot(color = dotColor)
+        Spacer(modifier = Modifier.width(5.dp))
+        Text(
+            text = buildAnnotatedString {
+                append(PeriodComparisonFormat.shortMonth(month, includeYear))
+                append(" ")
+                append(value)
+                if (suffix != null) {
+                    withStyle(SpanStyle(color = colors.textTertiary, fontSize = 12.sp)) {
+                        append(" (")
+                        append(suffix)
+                        append(")")
+                    }
+                }
+            },
+            style = valueStyle,
+            color = valueColor,
+        )
     }
 }
 
@@ -384,7 +550,7 @@ private fun ValueColumn(
     value: String,
     dotColor: Color,
     valueColor: Color,
-    valueStyle: androidx.compose.ui.text.TextStyle,
+    valueStyle: TextStyle,
     alignEnd: Boolean,
     includeYear: Boolean,
     modifier: Modifier = Modifier,
@@ -421,7 +587,7 @@ private fun ValueLine(
     value: String,
     dotColor: Color,
     valueColor: Color,
-    valueStyle: androidx.compose.ui.text.TextStyle,
+    valueStyle: TextStyle,
     includeYear: Boolean,
 ) {
     val colors = McTheme.colors
@@ -467,12 +633,6 @@ internal fun VolumeComparisonCard(
             style = MaterialTheme.typography.titleMedium,
             color = colors.textPrimary,
         )
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(
-            text = "Corridas importadas de rua e esteira; caminhadas e outras atividades ficam fora.",
-            style = McTextStyles.caption,
-            color = colors.textSecondary,
-        )
         Spacer(modifier = Modifier.height(8.dp))
         if (monthA == monthB) {
             val distanceText = comparison.a.volume.distanceKm?.let {
@@ -514,13 +674,6 @@ internal fun IntensityComparisonCard(
             text = "Como foi o esforço",
             style = MaterialTheme.typography.titleMedium,
             color = colors.textPrimary,
-        )
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(
-            text = "FC média das corridas com FC; médias simples por corrida, sem ponderar pela duração. " +
-                "Ritmo e economia separados por modalidade. Calor, sono e duração mudam a FC.",
-            style = McTextStyles.caption,
-            color = colors.textSecondary,
         )
         Spacer(modifier = Modifier.height(8.dp))
         if (monthA == monthB) {

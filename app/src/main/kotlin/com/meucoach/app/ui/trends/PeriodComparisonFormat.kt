@@ -60,9 +60,6 @@ internal object PeriodComparisonFormat {
     fun summaryRows(comparison: PeriodComparison, monthA: YearMonth, monthB: YearMonth): List<SummaryRowUi> =
         PeriodComparisonNotes.summaryRows(comparison, monthA, monthB)
 
-    fun summaryLines(comparison: PeriodComparison, monthA: YearMonth, monthB: YearMonth): List<String> =
-        PeriodComparisonNotes.summaryLines(comparison, monthA, monthB)
-
     fun unknownModalityNote(comparison: PeriodComparison, monthA: YearMonth, monthB: YearMonth): String? =
         PeriodComparisonNotes.unknownModalityNote(comparison, monthA, monthB)
 

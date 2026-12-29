@@ -231,6 +231,12 @@ internal fun PeriodComparisonContent(
                             )
                         }
                     }
+                    val partialNote = PeriodComparisonFormat.partialNote(comparison, monthA, monthB)
+                    if (partialNote != null) {
+                        item {
+                            PartialNoteCard(note = partialNote)
+                        }
+                    }
                     item {
                         EvolutionChartCard(
                             trajectory = state.trajectory,
@@ -364,7 +370,7 @@ private fun PeriodSelectorCard(
     val largeText = LocalDensity.current.fontScale >= 1.5f
     McCard(modifier = Modifier.testTag("compare-periods-card")) {
         if (largeText) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 PeriodSlotCard(
                     slot = "A",
                     month = monthA,
@@ -415,7 +421,7 @@ private fun PeriodSelectorCard(
                 )
             }
         }
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(10.dp))
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -434,44 +440,42 @@ private fun PeriodSelectorCard(
                 modifier = Modifier.testTag("compare-preset-month"),
             )
         }
-        Spacer(modifier = Modifier.height(8.dp))
-        Text(
-            text = if (state.availableMonths.size <= 1) {
-                "Só há um mês de corridas registrado; compare quando houver outro."
-            } else {
-                "A é a base e B é comparado a A. Toque em um período para escolher outro mês."
-            },
-            style = McTextStyles.caption,
-            color = colors.textTertiary,
-        )
-        comparison?.let { current ->
-            PeriodComparisonFormat.partialNote(current, monthA, monthB)?.let { note ->
-                Spacer(modifier = Modifier.height(10.dp))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(colors.surfaceInset)
-                        .padding(10.dp)
-                        .testTag("compare-partial-note"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Info,
-                        contentDescription = null,
-                        tint = colors.textSecondary,
-                        modifier = Modifier
-                            .padding(top = 1.dp)
-                            .size(15.dp),
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = note,
-                        style = McTextStyles.caption,
-                        color = colors.textSecondary,
-                    )
-                }
-            }
+        if (state.availableMonths.size <= 1) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = "Só há um mês de corridas registrado; compare quando houver outro.",
+                style = McTextStyles.caption,
+                color = colors.textTertiary,
+            )
         }
+    }
+}
+
+@Composable
+private fun PartialNoteCard(note: String, modifier: Modifier = Modifier) {
+    val colors = McTheme.colors
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(colors.surfaceInset)
+            .padding(10.dp)
+            .testTag("compare-partial-note"),
+    ) {
+        Icon(
+            imageVector = Icons.Outlined.Info,
+            contentDescription = null,
+            tint = colors.textSecondary,
+            modifier = Modifier
+                .padding(top = 1.dp)
+                .size(15.dp),
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = note,
+            style = McTextStyles.caption,
+            color = colors.textSecondary,
+        )
     }
 }
 
@@ -488,7 +492,7 @@ private fun PeriodSlotCard(
     val shape = RoundedCornerShape(20.dp)
     Surface(
         onClick = onClick,
-        modifier = modifier.heightIn(min = 92.dp),
+        modifier = modifier.heightIn(min = 72.dp),
         shape = shape,
         color = colors.surfaceInset,
         border = BorderStroke(1.dp, accent.copy(alpha = 0.55f)),
@@ -496,7 +500,7 @@ private fun PeriodSlotCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
+                .padding(horizontal = 12.dp, vertical = 10.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -514,10 +518,10 @@ private fun PeriodSlotCard(
                     imageVector = Icons.Outlined.ExpandMore,
                     contentDescription = null,
                     tint = colors.textTertiary,
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(16.dp),
                 )
             }
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = PeriodComparisonFormat.monthName(month),
                 style = MaterialTheme.typography.titleMedium,
@@ -525,7 +529,7 @@ private fun PeriodSlotCard(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            Spacer(modifier = Modifier.height(3.dp))
+            Spacer(modifier = Modifier.height(2.dp))
             val details = if (status.isBlank()) month.year.toString() else "${month.year} · $status"
             Text(
                 text = details,

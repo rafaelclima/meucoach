@@ -24,7 +24,7 @@ internal data class SummaryRowUi(
 )
 
 /**
- * Dates, status, coverage notes and deterministic summary text for the period
+ * Dates, status, coverage notes and deterministic summary rows for the period
  * comparison. Every sentence is descriptive: gaps stay explicit and no verdict
  * or prescription is produced.
  */
@@ -113,41 +113,6 @@ internal object PeriodComparisonNotes {
                 paceSummaryRow(comparison, modality, monthA, monthB)?.let(::add)
                 efficiencySummaryRow(comparison, modality, monthA, monthB)?.let(::add)
             }
-        }
-    }
-
-    /**
-     * Short deterministic summary with only comparable metrics. Volume uses the
-     * weekly rate (complete distance coverage required); FC, pace and economy
-     * follow the domain sample floor. No verdict words are produced.
-     */
-    fun summaryLines(comparison: PeriodComparison, monthA: YearMonth, monthB: YearMonth): List<String> {
-        if (monthA == monthB) return emptyList()
-        val a = comparison.a
-        val b = comparison.b
-        val withYear = includeYear(monthA, monthB)
-        val weeklyVolume = weeklyVolumePair(a, b)
-        return buildList {
-            if (weeklyVolume != null) {
-                val suffix = if (b.isPartial) " (até dia ${b.coveredUntil.dayOfMonth})" else ""
-                add(
-                    "Volume por semana: ${PeriodComparisonNumberFormat.formatKm(weeklyVolume.first)} em " +
-                        "${monthName(monthA, withYear)} → " +
-                        "${PeriodComparisonNumberFormat.formatKm(weeklyVolume.second)} em " +
-                        "${monthName(monthB, withYear)}$suffix.",
-                )
-            }
-            if (comparison.heartRateComparable) {
-                add(
-                    "FC média: ${a.heartRate.averageBpm} bpm em ${monthName(monthA, withYear)} → " +
-                        "${b.heartRate.averageBpm} bpm em ${monthName(monthB, withYear)} " +
-                        "(${a.heartRate.runs} de ${a.volume.runs} e ${b.heartRate.runs} de ${b.volume.runs} com FC).",
-                )
-            }
-            listOf(ComparisonModality.OUTDOOR, ComparisonModality.TREADMILL)
-                .mapNotNull { modality -> modalityPhrase(comparison, modality) }
-                .takeIf { it.isNotEmpty() }
-                ?.let { phrases -> add(phrases.joinToString(" ")) }
         }
     }
 
@@ -373,38 +338,6 @@ internal object PeriodComparisonNotes {
     private fun PeriodComparison.efficiencyDelta(modality: ComparisonModality): MetricDelta = when (modality) {
         ComparisonModality.OUTDOOR -> outdoorEfficiency
         ComparisonModality.TREADMILL -> treadmillEfficiency
-    }
-
-    private fun modalityPhrase(comparison: PeriodComparison, modality: ComparisonModality): String? {
-        val a = comparison.a.modality(modality)
-        val b = comparison.b.modality(modality)
-        val paceComparable = when (modality) {
-            ComparisonModality.OUTDOOR -> comparison.outdoorPaceComparable
-            ComparisonModality.TREADMILL -> comparison.treadmillPaceComparable
-        }
-        val efficiencyComparable = when (modality) {
-            ComparisonModality.OUTDOOR -> comparison.outdoorEfficiencyComparable
-            ComparisonModality.TREADMILL -> comparison.treadmillEfficiencyComparable
-        }
-        if (!paceComparable && !efficiencyComparable) return null
-        val parts = buildList {
-            if (paceComparable) {
-                add(
-                    "ritmo ${PeriodComparisonNumberFormat.formatPace(a.averagePace)} → " +
-                        PeriodComparisonNumberFormat.formatPace(b.averagePace),
-                )
-            }
-            if (efficiencyComparable) {
-                add(
-                    "economia ${PeriodComparisonNumberFormat.formatEfficiency(a.efficiencyMetersPerBeat)} → " +
-                        PeriodComparisonNumberFormat.formatEfficiency(b.efficiencyMetersPerBeat),
-                )
-            }
-        }
-        val coverageRuns = if (efficiencyComparable) a.efficiencyRuns to b.efficiencyRuns else a.paceRuns to b.paceRuns
-        val noun = if (efficiencyComparable) "com pace e FC" else "com ritmo"
-        return "${modality.title}: ${parts.joinToString(" e ")} " +
-            "(${coverageRuns.first} de ${a.runs} e ${coverageRuns.second} de ${b.runs} corridas $noun)."
     }
 
     private fun partialSentence(prefix: String, summary: PeriodSummary): String {
