@@ -49,9 +49,9 @@ object ArtContrast {
      * extremes. The checkerboard toggle no longer changes the verdict: the art
      * is composed over an unknown photo, so both extremes must pass.
      */
-    fun warning(text: ArtColor, route: ArtColor): String? {
+    fun warning(text: ArtColor, route: ArtColor, bareRoute: Boolean = false): String? {
         val textMessage = textWarning(text)
-        val routeMessage = routeWarning(route)
+        val routeMessage = routeWarning(route, bareRoute)
         return when {
             textMessage != null && routeMessage != null ->
                 "Texto e traçado com pouco contraste — confira sobre a foto."
@@ -63,12 +63,12 @@ object ArtContrast {
     /**
      * Photo-mode verdict (ADR 0061 §2.5): the text sits on the 58% scrim, so it
      * is compared to the scrim composited over black and over white. The route
-     * keeps the casing check. The copy suggests moving the block or changing
-     * the color.
+     * keeps the casing check unless [bareRoute] is true (POSTER draws it bare).
+     * The copy suggests moving the block or changing the color.
      */
-    fun photoWarning(text: ArtColor, route: ArtColor): String? {
+    fun photoWarning(text: ArtColor, route: ArtColor, bareRoute: Boolean = false): String? {
         val textMessage = photoTextWarning(text)
-        val routeMessage = routeWarning(route)
+        val routeMessage = routeWarning(route, bareRoute)
         return when {
             textMessage != null && routeMessage != null ->
                 "Texto e traçado com pouco contraste — troque a cor do texto ou mova o bloco."
@@ -95,10 +95,14 @@ object ArtContrast {
         null
     }
 
-    /** The route sits on the casing, never on the checker; check both photo shells. */
-    fun routeWarning(route: ArtColor): String? = if (minOf(
-            ratio(route.argb, CASING_ON_BLACK),
-            ratio(route.argb, CASING_ON_WHITE),
+    /**
+     * The route sits on the casing, never on the checker; check both photo
+     * shells. A bare route (POSTER) has no casing, so it is compared directly
+     * with the two checkerboard extremes instead.
+     */
+    fun routeWarning(route: ArtColor, bareRoute: Boolean = false): String? = if (minOf(
+            ratio(route.argb, if (bareRoute) DARK_CHECKER_WORST else CASING_ON_BLACK),
+            ratio(route.argb, if (bareRoute) LIGHT_CHECKER_WORST else CASING_ON_WHITE),
         ) < ROUTE_THRESHOLD
     ) {
         "Traçado com pouco contraste — confira sobre a foto."

@@ -74,4 +74,51 @@ class ArtLayoutSpecTest {
         assertThat(ArtLayoutSpec.STACK_ICON_MAX_SIZE).isEqualTo(240)
         assertThat(ArtLayoutSpec.STACK_ICON_RATIO).isEqualTo(0.72f)
     }
+
+    @Test
+    fun `poster geometry and typography match the documented values`() {
+        assertThat(ArtLayoutSpec.POSTER_FORMAT_SCALE_9_16).isEqualTo(1.00f)
+        assertThat(ArtLayoutSpec.POSTER_FORMAT_SCALE_4_5).isEqualTo(0.88f)
+        assertThat(ArtLayoutSpec.POSTER_FORMAT_SCALE_SQUARE).isEqualTo(0.64f)
+        assertThat(ArtLayoutSpec.POSTER_SIDE_MARGIN).isEqualTo(24)
+        assertThat(ArtLayoutSpec.POSTER_LABEL_SIZE).isEqualTo(46)
+        assertThat(ArtLayoutSpec.POSTER_LABEL_WEIGHT).isEqualTo(600)
+        assertThat(ArtLayoutSpec.POSTER_LABEL_TRACKING_EM).isEqualTo(0.10f)
+        assertThat(ArtLayoutSpec.POSTER_DISTANCE_SIZE).isEqualTo(240)
+        assertThat(ArtLayoutSpec.POSTER_DISTANCE_WEIGHT).isEqualTo(900)
+        assertThat(ArtLayoutSpec.POSTER_DISTANCE_TRACKING_EM).isEqualTo(-0.01f)
+        assertThat(ArtLayoutSpec.POSTER_DISTANCE_LABEL_GAP).isEqualTo(77)
+        assertThat(ArtLayoutSpec.POSTER_DISTANCE_BLOCK_GAP).isEqualTo(110)
+        assertThat(ArtLayoutSpec.POSTER_UNIT_SIZE).isEqualTo(88)
+        assertThat(ArtLayoutSpec.POSTER_UNIT_WEIGHT).isEqualTo(700)
+        assertThat(ArtLayoutSpec.POSTER_UNIT_GAP).isEqualTo(28)
+        assertThat(ArtLayoutSpec.POSTER_VALUE_SIZE).isEqualTo(92)
+        assertThat(ArtLayoutSpec.POSTER_VALUE_WEIGHT).isEqualTo(700)
+        assertThat(ArtLayoutSpec.POSTER_COLUMN_LABEL_GAP).isEqualTo(61)
+        assertThat(ArtLayoutSpec.POSTER_COLUMN_GAP).isEqualTo(48)
+        assertThat(ArtLayoutSpec.POSTER_EXTRAS_SIZE).isEqualTo(30)
+        assertThat(ArtLayoutSpec.POSTER_EXTRAS_WEIGHT).isEqualTo(500)
+        assertThat(ArtLayoutSpec.POSTER_EXTRAS_GAP).isEqualTo(44)
+        assertThat(ArtLayoutSpec.POSTER_ROUTE_GAP).isEqualTo(24)
+        assertThat(ArtLayoutSpec.POSTER_ROUTE_MAX_SIDE).isEqualTo(400)
+        assertThat(ArtLayoutSpec.POSTER_ROUTE_LINE_WIDTH).isEqualTo(12)
+        assertThat(ArtLayoutSpec.POSTER_ICON_RATIO).isEqualTo(0.68f)
+        assertThat(ArtLayoutSpec.POSTER_ICON_MAX_SIZE).isEqualTo(220)
+        assertThat(ArtLayoutSpec.POSTER_BRAND_HEIGHT).isEqualTo(90)
+        assertThat(ArtLayoutSpec.POSTER_BRAND_WORDMARK_SIZE).isEqualTo(72)
+        assertThat(ArtLayoutSpec.POSTER_BRAND_WORDMARK_WEIGHT).isEqualTo(800)
+        assertThat(ArtLayoutSpec.POSTER_DEVICE_GAP).isEqualTo(32)
+        assertThat(ArtLayoutSpec.POSTER_DEVICE_ICON_SIZE).isEqualTo(28)
+        assertThat(ArtLayoutSpec.POSTER_DEVICE_ICON_GAP).isEqualTo(20)
+        assertThat(ArtLayoutSpec.POSTER_DEVICE_TEXT_SIZE).isEqualTo(30)
+        assertThat(ArtLayoutSpec.POSTER_DEVICE_TEXT_WEIGHT).isEqualTo(500)
+        assertThat(ArtLayoutSpec.POSTER_LABEL_ALPHA).isEqualTo(255)
+    }
+
+    @Test
+    fun `poster format factors match the documented route side caps`() {
+        assertThat(ArtLayoutSpec.POSTER_ROUTE_MAX_SIDE * ArtLayoutSpec.POSTER_FORMAT_SCALE_9_16).isEqualTo(400f)
+        assertThat(ArtLayoutSpec.POSTER_ROUTE_MAX_SIDE * ArtLayoutSpec.POSTER_FORMAT_SCALE_4_5).isEqualTo(352f)
+        assertThat(ArtLayoutSpec.POSTER_ROUTE_MAX_SIDE * ArtLayoutSpec.POSTER_FORMAT_SCALE_SQUARE).isEqualTo(256f)
+    }
 }

@@ -1,13 +1,18 @@
 package com.meucoach.app.story
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Typeface
 import androidx.test.core.app.ApplicationProvider
+import com.meucoach.core.domain.story.ArtBackgroundMode
 import com.meucoach.core.domain.story.ArtColor
 import com.meucoach.core.domain.story.ArtFont
 import com.meucoach.core.domain.story.ArtFormat
+import com.meucoach.core.domain.story.ArtLayout
 import com.meucoach.core.domain.story.ArtRecipe
+import com.meucoach.core.domain.story.ArtScrimMode
+import com.meucoach.core.domain.story.ArtTemplate
 import com.meucoach.core.domain.story.RouteData
 import com.meucoach.core.domain.story.RoutePoint
 import com.meucoach.core.domain.story.StoryExtra
@@ -20,6 +25,7 @@ import com.meucoach.core.model.ImportedActivity
 import com.meucoach.core.model.Pace
 import com.meucoach.core.model.Sport
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.within
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -28,6 +34,7 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.ByteArrayOutputStream
 import java.time.Instant
 import java.time.LocalDate
+import kotlin.math.roundToInt
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -272,6 +279,147 @@ class StoryArtRendererTest {
 
         assertThat(pixels.count { it == ArtColor.LIME.argb }).isGreaterThan(0)
         assertThat(pixels.count { it == ArtColor.WHITE.argb }).isGreaterThan(0)
+    }
+
+    @Test
+    fun `poster route is bare without casing markers or neon glow`() {
+        val plan = fiveKStoryPlan()
+        val recipe = posterRecipe()
+        val typeface = recipe.font.typeface(context)
+        val renderer = posterRenderer(recipe)
+        val bitmap = checkNotNull(renderer.render(plan, plan.localDate, 1080, 1920))
+        val pixels = bitmapPixels(bitmap)
+        val lime = ArtColor.LIME.argb
+        val coral = ArtColor.CORAL.argb
+
+        assertThat(pixels.count { it == coral }).isZero()
+        assertThat(pixels.count { it == lime }).isGreaterThan(50)
+        assertThat(pixels.count { isDarkOpaque(it) }).isZero()
+
+        val text = checkNotNull(ArtLayoutTextFactory.fromPlan(plan, plan.localDate, recipe))
+        val layout = ArtLayoutEngine(typeface).layout(
+            format = recipe.format,
+            background = recipe.background,
+            layout = recipe.layout,
+            text = text,
+            canvasHeight = 1920f,
+            logoAspectRatio = StoryBranding.logo(context)?.let { it.width.toFloat() / it.height },
+            scrim = recipe.scrim,
+        )
+        val start = plan.route.points.first()
+        val startX = (layout.route.path.left + start.x * layout.route.path.width).roundToInt()
+        val startY = (layout.route.path.top + start.y * layout.route.path.height).roundToInt()
+        assertThat(bitmap.getPixel(startX, startY)).isEqualTo(lime)
+
+        val neon = checkNotNull(
+            posterRenderer(recipe.copy(routeStroke = StoryRouteStroke.NEON))
+                .render(plan, plan.localDate, 1080, 1920),
+        )
+        val dashed = checkNotNull(
+            posterRenderer(recipe.copy(routeStroke = StoryRouteStroke.DASHED))
+                .render(plan, plan.localDate, 1080, 1920),
+        )
+        assertThat(neon.sameAs(bitmap)).isTrue()
+        assertThat(dashed.sameAs(bitmap)).isFalse()
+        bitmap.recycle()
+        neon.recycle()
+        dashed.recycle()
+    }
+
+    @Test
+    fun `poster draws opaque labels device and larger footer logo`() {
+        val plan = fiveKStoryPlan().copy(deviceName = "Garmin Forerunner 165")
+        val recipe = posterRecipe()
+        val typeface = recipe.font.typeface(context)
+        val logo = StoryBranding.logo(context)
+        val bitmap = checkNotNull(posterRenderer(recipe).render(plan, plan.localDate, 1080, 1920))
+        val pixels = bitmapPixels(bitmap)
+        val white = ArtColor.WHITE.argb
+
+        val text = checkNotNull(ArtLayoutTextFactory.fromPlan(plan, plan.localDate, recipe))
+        val layout = ArtLayoutEngine(typeface).layout(
+            format = recipe.format,
+            background = recipe.background,
+            layout = recipe.layout,
+            text = text,
+            canvasHeight = 1920f,
+            logoAspectRatio = logo?.let { it.width.toFloat() / it.height },
+            scrim = recipe.scrim,
+        )
+        val labelPixels = countExactPixels(bitmap, layout.distance.label.bounds, white)
+        val device = checkNotNull(layout.brand.device)
+        val iconPixels = countExactPixels(bitmap, device.iconBounds, white)
+        val deviceTextPixels = countExactPixels(bitmap, device.text.bounds, white)
+        val logoBounds = checkNotNull(layout.brand.logoBounds)
+        val logoPixels = countExactPixels(bitmap, logoBounds, white)
+
+        assertThat(labelPixels).isGreaterThan(20)
+        assertThat(iconPixels).isGreaterThan(5)
+        assertThat(deviceTextPixels).isGreaterThan(20)
+        assertThat(logoBounds.height).isCloseTo(90f, within(0.01f))
+        assertThat(logoPixels).isGreaterThan(200)
+        assertThat(bitmap.getPixel(0, 0) ushr 24).isZero()
+        assertThat(bitmap.getPixel(1_079, 1_919) ushr 24).isZero()
+        assertThat(pixels.count { it ushr 24 == 0 }).isGreaterThan(pixels.size / 2)
+        bitmap.recycle()
+    }
+
+    @Test
+    fun `poster no gps fallback draws a bare sport icon`() {
+        val plan = fiveKStoryPlan().copy(route = RouteData(emptyList()), deviceName = null)
+        val recipe = posterRecipe()
+        val bitmap = checkNotNull(posterRenderer(recipe).render(plan, plan.localDate, 1080, 1920))
+        val pixels = bitmapPixels(bitmap)
+
+        assertThat(pixels.count { it == ArtColor.LIME.argb }).isGreaterThan(50)
+        assertThat(pixels.count { isDarkOpaque(it) }).isZero()
+        assertThat(bitmap.getPixel(0, 0) ushr 24).isZero()
+        bitmap.recycle()
+    }
+
+    private fun posterRecipe(): ArtRecipe = ArtRecipe(
+        format = ArtFormat.PORTRAIT_9_16,
+        font = ArtFont.GEIST,
+        textColor = ArtColor.WHITE,
+        routeColor = ArtColor.LIME,
+        background = ArtBackgroundMode.TRANSPARENT,
+        scrim = ArtScrimMode.OFF,
+        layout = ArtLayout(template = ArtTemplate.POSTER),
+    )
+
+    private fun posterRenderer(recipe: ArtRecipe): StoryArtRenderer = StoryArtRenderer(
+        recipe = recipe,
+        typeface = recipe.font.typeface(context),
+        logoBitmap = StoryBranding.logo(context),
+    )
+
+    private fun bitmapPixels(bitmap: Bitmap): IntArray {
+        val pixels = IntArray(bitmap.width * bitmap.height)
+        bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+        return pixels
+    }
+
+    private fun isDarkOpaque(pixel: Int): Boolean {
+        val alpha = pixel ushr 24
+        if (alpha == 0) return false
+        val red = (pixel shr 16) and 0xFF
+        val green = (pixel shr 8) and 0xFF
+        val blue = pixel and 0xFF
+        return red < 80 && green < 80 && blue < 80
+    }
+
+    private fun countExactPixels(bitmap: Bitmap, bounds: ArtRect, color: Int): Int {
+        val left = bounds.left.toInt().coerceIn(0, bitmap.width)
+        val right = bounds.right.toInt().coerceIn(0, bitmap.width)
+        val top = bounds.top.toInt().coerceIn(0, bitmap.height)
+        val bottom = bounds.bottom.toInt().coerceIn(0, bitmap.height)
+        var count = 0
+        for (y in top until bottom) {
+            for (x in left until right) {
+                if (bitmap.getPixel(x, y) == color) count++
+            }
+        }
+        return count
     }
 
     private fun plan(): StoryPlan {

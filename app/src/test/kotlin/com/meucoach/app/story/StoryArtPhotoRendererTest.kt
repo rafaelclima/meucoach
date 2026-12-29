@@ -4,9 +4,13 @@ import android.content.Context
 import android.graphics.BitmapFactory
 import androidx.test.core.app.ApplicationProvider
 import com.meucoach.core.domain.story.ArtBackgroundMode
+import com.meucoach.core.domain.story.ArtColor
 import com.meucoach.core.domain.story.ArtFont
 import com.meucoach.core.domain.story.ArtFormat
+import com.meucoach.core.domain.story.ArtLayout
 import com.meucoach.core.domain.story.ArtRecipe
+import com.meucoach.core.domain.story.ArtScrimMode
+import com.meucoach.core.domain.story.ArtTemplate
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -14,6 +18,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.ByteArrayOutputStream
+import kotlin.math.roundToInt
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -115,6 +120,58 @@ class StoryArtPhotoRendererTest {
 
         assertThat(written).isFalse()
         photo.recycle()
+    }
+
+    @Test
+    fun `poster photo without scrim fills the card and writes a jpg`() {
+        val plan = fiveKStoryPlan().copy(deviceName = "Garmin Forerunner 165")
+        val recipe = ArtRecipe(
+            format = ArtFormat.PORTRAIT_9_16,
+            background = ArtBackgroundMode.PHOTO,
+            scrim = ArtScrimMode.OFF,
+            font = ArtFont.GEIST,
+            textColor = ArtColor.WHITE,
+            routeColor = ArtColor.CORAL,
+            layout = ArtLayout(template = ArtTemplate.POSTER),
+        )
+        val white = SyntheticArtPhoto.solid(1080, 1920, 0xFFFFFFFF.toInt())
+        val typeface = recipe.font.typeface(context)
+        val logo = StoryBranding.logo(context)
+        val renderer = StoryArtRenderer(recipe, typeface, logo)
+        val bitmap = checkNotNull(renderer.render(plan, plan.localDate, 1080, 1920, white))
+
+        listOf(10 to 10, 1_070 to 10, 10 to 1_910, 1_070 to 1_910).forEach { (x, y) ->
+            assertThat(bitmap.getPixel(x, y)).isEqualTo(white.getPixel(x, y))
+        }
+        val text = checkNotNull(ArtLayoutTextFactory.fromPlan(plan, plan.localDate, recipe))
+        val layout = ArtLayoutEngine(typeface).layout(
+            format = recipe.format,
+            background = recipe.background,
+            layout = recipe.layout,
+            text = text,
+            canvasHeight = 1920f,
+            logoAspectRatio = logo?.let { it.width.toFloat() / it.height },
+            scrim = recipe.scrim,
+        )
+        val probeX = (layout.brand.bounds.left - 20f).roundToInt().coerceIn(0, 1_079)
+        val probeY = (layout.brand.bounds.top - 20f).roundToInt().coerceIn(0, 1_919)
+        assertThat(bitmap.getPixel(probeX, probeY)).isEqualTo(white.getPixel(probeX, probeY))
+
+        val pixels = IntArray(bitmap.width * bitmap.height)
+        bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+        assertThat(pixels.count { it != 0xFFFFFFFF.toInt() }).isGreaterThan(1_000)
+
+        val output = ByteArrayOutputStream()
+        assertThat(renderer.writeJpg(plan, plan.localDate, white, output)).isTrue()
+        val decoded = checkNotNull(BitmapFactory.decodeByteArray(output.toByteArray(), 0, output.size()))
+        assertThat(decoded.width).isEqualTo(1080)
+        assertThat(decoded.height).isEqualTo(1920)
+        assertThat(decoded.hasAlpha()).isFalse()
+        assertThat((decoded.getPixel(10, 10) shr 16) and 0xFF).isGreaterThan(240)
+
+        bitmap.recycle()
+        decoded.recycle()
+        white.recycle()
     }
 
     private fun renderer(recipe: ArtRecipe): StoryArtRenderer = StoryArtRenderer(

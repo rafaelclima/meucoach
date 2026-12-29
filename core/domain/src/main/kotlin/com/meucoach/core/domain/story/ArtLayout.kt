@@ -167,4 +167,59 @@ object ArtLayoutSpec {
     /** Largest sport-icon fallback when the activity has no usable route. */
     const val STACK_ICON_MAX_SIZE = 240
     const val STACK_ICON_RATIO = 0.72f
+
+    /**
+     * Poster template (9:16 primary). Design values at 100% text scale; the
+     * engine multiplies format-dependent values by the format factor and text
+     * values by the text scale. The footer brand/device keep only the format
+     * factor (ADR 0061: brand does not follow text scale).
+     */
+    const val POSTER_FORMAT_SCALE_9_16 = 1.00f
+    const val POSTER_FORMAT_SCALE_4_5 = 0.88f
+    const val POSTER_FORMAT_SCALE_SQUARE = 0.64f
+
+    /** Extra side margin inside the template safe area (content is safe ± 24). */
+    const val POSTER_SIDE_MARGIN = 24
+
+    /** Labels (DISTÂNCIA/RITMO MÉDIO/TEMPO TOTAL) and value typography. */
+    const val POSTER_LABEL_SIZE = 46
+    const val POSTER_LABEL_WEIGHT = 600
+    const val POSTER_LABEL_TRACKING_EM = 0.10f
+    const val POSTER_DISTANCE_SIZE = 240
+    const val POSTER_DISTANCE_WEIGHT = 900
+    const val POSTER_DISTANCE_TRACKING_EM = -0.01f
+    const val POSTER_DISTANCE_LABEL_GAP = 77
+    const val POSTER_DISTANCE_BLOCK_GAP = 110
+    const val POSTER_UNIT_SIZE = 88
+    const val POSTER_UNIT_WEIGHT = 700
+    const val POSTER_UNIT_GAP = 28
+    const val POSTER_VALUE_SIZE = 92
+    const val POSTER_VALUE_WEIGHT = 700
+    const val POSTER_COLUMN_LABEL_GAP = 61
+    const val POSTER_COLUMN_GAP = 48
+
+    /** Optional extras line and its breathing room before the route. */
+    const val POSTER_EXTRAS_SIZE = 30
+    const val POSTER_EXTRAS_WEIGHT = 500
+    const val POSTER_EXTRAS_GAP = 44
+    const val POSTER_ROUTE_GAP = 24
+
+    /** Route square cap, bare stroke width and no-GPS icon fallback. */
+    const val POSTER_ROUTE_MAX_SIDE = 400
+    const val POSTER_ROUTE_LINE_WIDTH = 12
+    const val POSTER_ICON_RATIO = 0.68f
+    const val POSTER_ICON_MAX_SIZE = 220
+
+    /** Footer logo, fallback wordmark and device line (format-scaled only). */
+    const val POSTER_BRAND_HEIGHT = 90
+    const val POSTER_BRAND_WORDMARK_SIZE = 72
+    const val POSTER_BRAND_WORDMARK_WEIGHT = 800
+    const val POSTER_DEVICE_GAP = 32
+    const val POSTER_DEVICE_ICON_SIZE = 28
+    const val POSTER_DEVICE_ICON_GAP = 20
+    const val POSTER_DEVICE_TEXT_SIZE = 30
+    const val POSTER_DEVICE_TEXT_WEIGHT = 500
+
+    /** Poster labels and extras use opaque text instead of the legacy 178 alpha. */
+    const val POSTER_LABEL_ALPHA = 255
 }

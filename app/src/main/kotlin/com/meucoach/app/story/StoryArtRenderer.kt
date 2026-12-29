@@ -12,6 +12,7 @@ import com.meucoach.core.domain.story.ArtBackgroundMode
 import com.meucoach.core.domain.story.ArtColor
 import com.meucoach.core.domain.story.ArtLayoutSpec
 import com.meucoach.core.domain.story.ArtRecipe
+import com.meucoach.core.domain.story.ArtTemplate
 import com.meucoach.core.domain.story.ResolvedMetric
 import com.meucoach.core.domain.story.StoryEssential
 import com.meucoach.core.domain.story.StoryExtra
@@ -111,21 +112,24 @@ class StoryArtRenderer(
             photoBitmap?.let { canvas.drawArtPhoto(it, width, height) }
             layout.scrims.forEach { canvas.drawArtScrim(it, scale) }
         }
+        val poster = recipe.layout.template == ArtTemplate.POSTER
         canvas.drawArtBrand(layout.brand, logoBitmap, recipe.textColor.argb, scale, typeface)
-        canvas.drawArtText(layout.distance.label, withAlpha(recipe.textColor.argb, LABEL_ALPHA), scale, typeface)
+        layout.brand.device?.let {
+            canvas.drawArtDevice(it, recipe.textColor.argb, scale, typeface)
+        }
+        val secondary = withAlpha(recipe.textColor.argb, layout.labelAlpha)
+        canvas.drawArtText(layout.distance.label, secondary, scale, typeface)
         canvas.drawArtText(layout.distance.number, recipe.textColor.argb, scale, typeface)
         layout.distance.unit?.let { canvas.drawArtText(it, recipe.textColor.argb, scale, typeface) }
-        canvas.drawArtText(layout.paceTime.paceLabel, withAlpha(recipe.textColor.argb, LABEL_ALPHA), scale, typeface)
+        canvas.drawArtText(layout.paceTime.paceLabel, secondary, scale, typeface)
         canvas.drawArtText(layout.paceTime.paceValue, recipe.textColor.argb, scale, typeface)
-        canvas.drawArtText(layout.paceTime.timeLabel, withAlpha(recipe.textColor.argb, LABEL_ALPHA), scale, typeface)
+        canvas.drawArtText(layout.paceTime.timeLabel, secondary, scale, typeface)
         canvas.drawArtText(layout.paceTime.timeValue, recipe.textColor.argb, scale, typeface)
-        layout.extras?.let {
-            canvas.drawArtText(it.line, withAlpha(recipe.textColor.argb, LABEL_ALPHA), scale, typeface)
-        }
+        layout.extras?.let { canvas.drawArtText(it.line, secondary, scale, typeface) }
         if (spec.plan.route.points.size >= 2) {
             drawRoute(canvas, spec.plan, layout.route, recipe.routeColor.argb, scale)
         } else {
-            drawSportIcon(canvas, layout.route, recipe.routeColor.argb, scale)
+            drawSportIcon(canvas, layout.route, recipe.routeColor.argb, scale, poster)
         }
     }
 
@@ -142,6 +146,7 @@ class StoryArtRenderer(
             timeLabel = time.label,
             timeValue = time.value,
             extras = values.takeIf { it.isNotEmpty() }?.joinToString(" · "),
+            deviceName = deviceNameOrNull(spec.plan.deviceName),
         )
     }
 
@@ -161,34 +166,46 @@ class StoryArtRenderer(
         }
 
         val stroke = recipe.routeStroke
-        val widths = storyStrokeWidths(stroke, StoryRouteSurface.ART)
-        if (stroke == StoryRouteStroke.NEON) {
+        val poster = recipe.layout.template == ArtTemplate.POSTER
+        val surface = if (poster) StoryRouteSurface.POSTER else StoryRouteSurface.ART
+        val widths = storyStrokeWidths(stroke, surface)
+        if (!poster) {
+            if (stroke == StoryRouteStroke.NEON) {
+                canvas.drawPath(
+                    path,
+                    routePaint(withAlpha(routeColor, NEON_GLOW_ALPHA), NEON_GLOW_WIDTH * scale),
+                )
+            }
             canvas.drawPath(
                 path,
-                routePaint(withAlpha(routeColor, NEON_GLOW_ALPHA), NEON_GLOW_WIDTH * scale),
+                routePaint(withAlpha(ROUTE_CASING, ROUTE_CASING_ALPHA), widths.casing * scale)
+                    .applyRouteStroke(stroke, scale),
             )
+        }
+        val lineWidth = if (poster) {
+            maxOf(widths.line, ArtLayoutSpec.POSTER_ROUTE_LINE_WIDTH.toFloat())
+        } else {
+            widths.line
         }
         canvas.drawPath(
             path,
-            routePaint(withAlpha(ROUTE_CASING, ROUTE_CASING_ALPHA), widths.casing * scale)
-                .applyRouteStroke(stroke, scale),
+            routePaint(routeColor, lineWidth * scale).applyRouteStroke(stroke, scale),
         )
-        canvas.drawPath(
-            path,
-            routePaint(routeColor, widths.line * scale).applyRouteStroke(stroke, scale),
-        )
-        drawMarker(canvas, path, atStart = true, color = recipe.textColor.argb, scale = scale)
-        drawMarker(canvas, path, atStart = false, color = ArtColor.CORAL.argb, scale = scale)
+        if (!poster) {
+            drawMarker(canvas, path, atStart = true, color = recipe.textColor.argb, scale = scale)
+            drawMarker(canvas, path, atStart = false, color = ArtColor.CORAL.argb, scale = scale)
+        }
     }
 
     /** No-GPS fallback (ADR 0075 §2.2): sport icon centered in the route slot. */
-    private fun drawSportIcon(canvas: Canvas, route: ArtRouteLayout, color: Int, scale: Float) {
+    private fun drawSportIcon(canvas: Canvas, route: ArtRouteLayout, color: Int, scale: Float, bare: Boolean) {
         val side = route.square.width
         if (side <= 0f) return
-        val size = minOf(
-            side * ArtLayoutSpec.STACK_ICON_RATIO,
-            ArtLayoutSpec.STACK_ICON_MAX_SIZE.toFloat(),
-        )
+        val size = if (bare) {
+            minOf(side * ArtLayoutSpec.POSTER_ICON_RATIO, ArtLayoutSpec.POSTER_ICON_MAX_SIZE.toFloat())
+        } else {
+            minOf(side * ArtLayoutSpec.STACK_ICON_RATIO, ArtLayoutSpec.STACK_ICON_MAX_SIZE.toFloat())
+        }
         val left = (route.square.centerX - size / 2f) * scale
         val top = (route.square.centerY - size / 2f) * scale
         val iconScale = size * scale / SPORT_ICON_VIEWPORT
@@ -207,7 +224,7 @@ class StoryArtRenderer(
         canvas.save()
         canvas.translate(left, top)
         canvas.scale(iconScale, iconScale)
-        canvas.drawPath(path, casing)
+        if (!bare) canvas.drawPath(path, casing)
         canvas.drawPath(path, paint)
         canvas.restore()
     }
@@ -241,7 +258,6 @@ class StoryArtRenderer(
         /** Halo of the neon stroke: wider than the shell so it stays visible around it. */
         private const val NEON_GLOW_ALPHA = 70
         private const val NEON_GLOW_WIDTH = 44f
-        private const val LABEL_ALPHA = 178
         private const val JPG_QUALITY = 92
 
         /** Material Symbols `directions_run` (Apache 2.0), drawn in the route slot without GPS. */

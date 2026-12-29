@@ -16,6 +16,7 @@ import com.meucoach.core.domain.story.ArtColor
 import com.meucoach.core.domain.story.ArtFormat
 import com.meucoach.core.domain.story.ArtLayoutSpec
 import com.meucoach.core.domain.story.ArtRecipe
+import com.meucoach.core.domain.story.ArtTemplate
 import com.meucoach.core.domain.story.PhotoStoryTimeline
 import com.meucoach.core.domain.story.StoryElapsedCalculator
 import com.meucoach.core.domain.story.StoryPlan
@@ -139,7 +140,9 @@ class PhotoStoryFrameRenderer(
         val textColor = recipe.textColor.argb
         return PreparedFrame(
             scale = scale,
-            brand = prepareBrand(layout, scale, textColor),
+            brand = prepareBrand(layout, scale, textColor).copy(
+                device = prepareDevice(layout.brand.device, scale, textColor),
+            ),
             texts = prepareTexts(layout, scale, textColor),
             scrims = PreparedScrims(
                 rects = layout.scrims.map { it.toRectF(scale) },
@@ -153,14 +156,15 @@ class PhotoStoryFrameRenderer(
     }
 
     private fun prepareTexts(layout: ArtCardLayout, scale: Float, textColor: Int): List<PreparedText> = buildList {
-        add(preparedText(layout.distance.label, withAlpha(textColor, LABEL_ALPHA), scale))
+        val secondary = withAlpha(textColor, layout.labelAlpha)
+        add(preparedText(layout.distance.label, secondary, scale))
         add(preparedText(layout.distance.number, textColor, scale))
         layout.distance.unit?.let { add(preparedText(it, textColor, scale)) }
-        add(preparedText(layout.paceTime.paceLabel, withAlpha(textColor, LABEL_ALPHA), scale))
+        add(preparedText(layout.paceTime.paceLabel, secondary, scale))
         add(preparedText(layout.paceTime.paceValue, textColor, scale))
-        add(preparedText(layout.paceTime.timeLabel, withAlpha(textColor, LABEL_ALPHA), scale))
+        add(preparedText(layout.paceTime.timeLabel, secondary, scale))
         add(preparedText(layout.paceTime.timeValue, textColor, scale))
-        layout.extras?.let { add(preparedText(it.line, withAlpha(textColor, LABEL_ALPHA), scale)) }
+        layout.extras?.let { add(preparedText(it.line, secondary, scale)) }
     }
 
     private fun prepareBrand(layout: ArtCardLayout, scale: Float, textColor: Int): PreparedBrand {
@@ -178,6 +182,18 @@ class PhotoStoryFrameRenderer(
             text = layout.brand.text?.let { preparedText(it, textColor, scale) },
             logoBounds = null,
             logoPaint = null,
+        )
+    }
+
+    private fun prepareDevice(device: ArtDeviceLayout?, scale: Float, textColor: Int): PreparedDevice? {
+        if (device == null) return null
+        return PreparedDevice(
+            text = preparedText(device.text, textColor, scale),
+            iconBounds = device.iconBounds.toRectF(scale),
+            iconPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = textColor
+                style = Paint.Style.FILL
+            },
         )
     }
 
@@ -210,11 +226,18 @@ class PhotoStoryFrameRenderer(
     private fun prepareRoutePaints(textColor: Int, scale: Float): PreparedRoutePaints {
         val routeColor = recipe.routeColor.argb
         val stroke = recipe.routeStroke
-        val widths = storyStrokeWidths(stroke, StoryRouteSurface.ART)
-        val neonPaint = if (stroke == StoryRouteStroke.NEON) {
+        val bare = recipe.layout.template == ArtTemplate.POSTER
+        val surface = if (bare) StoryRouteSurface.POSTER else StoryRouteSurface.ART
+        val widths = storyStrokeWidths(stroke, surface)
+        val neonPaint = if (!bare && stroke == StoryRouteStroke.NEON) {
             routePaint(withAlpha(routeColor, NEON_GLOW_ALPHA), NEON_GLOW_WIDTH * scale)
         } else {
             null
+        }
+        val lineWidth = if (bare) {
+            maxOf(widths.line, ArtLayoutSpec.POSTER_ROUTE_LINE_WIDTH.toFloat())
+        } else {
+            widths.line
         }
         return PreparedRoutePaints(
             color = routeColor,
@@ -223,10 +246,11 @@ class PhotoStoryFrameRenderer(
                 withAlpha(StoryArtRenderer.ROUTE_CASING, StoryArtRenderer.ROUTE_CASING_ALPHA),
                 widths.casing * scale,
             ).applyRouteStroke(stroke, scale),
-            line = routePaint(routeColor, widths.line * scale).applyRouteStroke(stroke, scale),
+            line = routePaint(routeColor, lineWidth * scale).applyRouteStroke(stroke, scale),
             dotRadius = DOT_RADIUS * scale,
             dotStart = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = textColor },
             dotEnd = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ArtColor.CORAL.argb },
+            bare = bare,
         )
     }
 
@@ -245,7 +269,14 @@ class PhotoStoryFrameRenderer(
     )
 
     private fun preparedText(layout: ArtTextLayout, color: Int, scale: Float): PreparedText {
-        val paint = storyTextPaint(color, layout.size * scale, typeface, layout.bold).apply {
+        val paint = artTextPaint(
+            color = color,
+            size = layout.size * scale,
+            typeface = typeface,
+            bold = layout.bold,
+            weight = layout.weight,
+            letterSpacingEm = layout.letterSpacingEm,
+        ).apply {
             textAlign = when (layout.align) {
                 ArtTextAlign.LEFT -> Paint.Align.LEFT
                 ArtTextAlign.CENTER -> Paint.Align.CENTER
@@ -279,6 +310,10 @@ class PhotoStoryFrameRenderer(
         } else {
             brand.text?.drawOn(canvas)
         }
+        brand.device?.let { device ->
+            canvas.drawWatchIcon(device.iconBounds, device.iconPaint)
+            device.text.drawOn(canvas)
+        }
         prepared.texts.forEach { it.drawOn(canvas) }
         drawRoute(canvas, prepared.scale, prepared.geometry, prepared.routePaints, progress)
         if (progress < 1f) {
@@ -300,22 +335,24 @@ class PhotoStoryFrameRenderer(
             geometry.traveledPath.reset()
             geometry.measure.getSegment(0f, length * progress, geometry.traveledPath, true)
             paints.neon?.let { canvas.drawPath(geometry.traveledPath, it) }
-            canvas.drawPath(geometry.traveledPath, paints.casing)
+            if (!paints.bare) canvas.drawPath(geometry.traveledPath, paints.casing)
             canvas.drawPath(geometry.traveledPath, paints.line)
         }
-        canvas.drawCircle(
-            geometry.startPoint[0],
-            geometry.startPoint[1],
-            paints.dotRadius,
-            paints.dotStart,
-        )
-        if (progress >= 1f) {
+        if (!paints.bare) {
             canvas.drawCircle(
-                geometry.endPoint[0],
-                geometry.endPoint[1],
+                geometry.startPoint[0],
+                geometry.startPoint[1],
                 paints.dotRadius,
-                paints.dotEnd,
+                paints.dotStart,
             )
+            if (progress >= 1f) {
+                canvas.drawCircle(
+                    geometry.endPoint[0],
+                    geometry.endPoint[1],
+                    paints.dotRadius,
+                    paints.dotEnd,
+                )
+            }
         }
         canvas.drawAvatarPin(
             avatarBitmap,
@@ -379,7 +416,14 @@ class PhotoStoryFrameRenderer(
         fun drawOn(canvas: Canvas) = canvas.drawText(text, x, baseline, paint)
     }
 
-    private data class PreparedBrand(val text: PreparedText?, val logoBounds: RectF?, val logoPaint: Paint?)
+    private data class PreparedBrand(
+        val text: PreparedText?,
+        val logoBounds: RectF?,
+        val logoPaint: Paint?,
+        val device: PreparedDevice? = null,
+    )
+
+    private data class PreparedDevice(val text: PreparedText, val iconBounds: RectF, val iconPaint: Paint)
 
     private data class PreparedScrims(val rects: List<RectF>, val paint: Paint, val radius: Float)
 
@@ -400,6 +444,7 @@ class PhotoStoryFrameRenderer(
         val dotRadius: Float,
         val dotStart: Paint,
         val dotEnd: Paint,
+        val bare: Boolean,
     )
 
     private data class PreparedHud(
@@ -423,7 +468,6 @@ class PhotoStoryFrameRenderer(
     )
 
     companion object {
-        private const val LABEL_ALPHA = 178
         private const val NEON_GLOW_ALPHA = 70
         private const val NEON_GLOW_WIDTH = 44f
         private const val DOT_RADIUS = 13f

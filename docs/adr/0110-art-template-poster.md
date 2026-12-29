@@ -1,7 +1,8 @@
 # ADR 0110 — Modelo Pôster (`ArtTemplate.POSTER`) na Arte
 
-**Status:** **Aceito para implementação em 28/12/2026 pelo usuário 0** — decisões de
-produto congeladas; implementação pendente.
+**Status:** **Aceito e implementado em 28/12/2026 pelo usuário 0** — decisões de
+produto congeladas; implementação concluída (D1–D6); validação visual/em aparelho
+pendente.
 **Data:** 2026-12-28
 **Responsável:** usuário 0 (decisões de produto) e implementação
 **Escopo:** novo modelo aditivo de arte/story `ArtTemplate.POSTER` ("Pôster"): preset de
@@ -77,40 +78,53 @@ rota, fonte, traçado e scrim livremente; a UI não trava o preset.
 
 Unidades em **design px** de canvas 1080 de largura; **9:16 é o formato primário**
 (1080×1920). Fatores de composição do modelo: **1,00 / 0,88 / 0,64** para 9:16 / 4:5 /
-1:1 (aplicados aos componentes dimensionais do modelo, como rota e logo; os tamanhos
-tipográficos abaixo são os valores-base e o auto-fit garante a largura útil nos três
-formatos).
+1:1; na implementação (`ArtLayoutEngine.posterTemplate`) eles multiplicam todos os
+valores do modelo no formato (tipografia, gaps, rota e rodapé). A escala de texto
+80–130% multiplica adicionalmente só textos e gaps internos das métricas/extras; não
+escala logo, dispositivo, rota nem ícone.
 
 - **Safe area:** a mesma dos ADRs 0060/0061 — 9:16 Foto: topo 250, base 340, laterais
   88; demais formatos: topo 88, base 150, laterais 88.
-- **Margem lateral de conteúdo:** 88 + 24 = **112**; largura útil **856**
-  (1080 − 2×112).
-- **Rótulo DISTÂNCIA:** 46 px, caixa alta, peso 600, tracking **+0,10 em**, na cor do
-  texto **cheia** (sem o alpha 178 dos modelos legados), centralizado.
-- **Número da distância:** 240 px, peso 900, tracking **−0,01 em**, **auto-fit** na
-  largura útil (reservando unidade + gap); unidade `km` 88 px peso 700 na mesma
-  baseline, gap 28 px; grupo número+unidade centralizado. Distância ausente segue a
-  regra do domínio (`—`, nunca `0`).
+- **Margem lateral de conteúdo:** `POSTER_SIDE_MARGIN` 24 dentro da safe area → 88 + 24
+  = **112**; largura útil **856** (1080 − 2×112).
+- **Rótulo DISTÂNCIA:** `POSTER_LABEL_SIZE` 46 px, caixa alta, `POSTER_LABEL_WEIGHT`
+  600, `POSTER_LABEL_TRACKING_EM` **+0,10 em**, na cor do texto **cheia**
+  (`POSTER_LABEL_ALPHA = 255`; sem o alpha 178 dos modelos legados), centralizado.
+- **Número da distância:** `POSTER_DISTANCE_SIZE` 240 px, `POSTER_DISTANCE_WEIGHT` 900,
+  `POSTER_DISTANCE_TRACKING_EM` **−0,01 em**, **auto-fit** na largura útil (reservando
+  unidade + gap); unidade `km` `POSTER_UNIT_SIZE` 88 px peso `POSTER_UNIT_WEIGHT` 700
+  na mesma baseline, `POSTER_UNIT_GAP` 28 px; grupo número+unidade centralizado.
+  Distância ausente segue a regra do domínio (`—`, nunca `0`).
 - **Linha tempo/pace:** dois rótulos do domínio — `TEMPO TOTAL` e `RITMO MÉDIO` —
   com os mesmos 46 px / peso 600 / tracking +0,10 em / cor cheia, cada um centralizado
-  sobre o seu valor; valores 92 px, peso 700, tabulares (`tnum`), em duas colunas:
-  **TEMPO à esquerda** e **RITMO à direita**, largura máxima **404** por coluna e gap
+  sobre o seu valor; valores `POSTER_VALUE_SIZE` 92 px, peso `POSTER_VALUE_WEIGHT` 700,
+  tabulares (`tnum`), em duas colunas: **TEMPO à esquerda** e **RITMO à direita**,
+  largura máxima **404** por coluna (metade de 856 − gap 48) e `POSTER_COLUMN_GAP`
   mínimo **48**, com auto-fit. Nenhum rótulo novo em inglês é criado.
-- **Extras opcionais:** linha centralizada, 30 px, peso 500; até 2 extras (regra do
-  `ArtRecipe`), omitida quando vazia/indisponível.
-- **Rota:** área quadrada com teto **400 px** no 9:16 (**352** em 4:5, **256** em 1:1),
-  `ROUTE_INSET` 24, centralizada na faixa livre entre o bloco de métricas/extras e o
-  rodapé.
+- **Extras opcionais:** linha centralizada, `POSTER_EXTRAS_SIZE` 30 px, peso
+  `POSTER_EXTRAS_WEIGHT` 500; até 2 extras (regra do `ArtRecipe`), omitida quando
+  vazia/indisponível.
+- **Rota:** área quadrada com teto `POSTER_ROUTE_MAX_SIDE` **400 px** no 9:16
+  (**352** em 4:5, **256** em 1:1, pelo fator do formato), `ROUTE_INSET` 24,
+  centralizada na faixa livre entre o bloco de métricas/extras e o rodapé.
 - **Rodapé (âncora em `safe.bottom`):** logo MeuCoach (`logo_mc`, bitmap tingido pela
-  cor do texto; largura pelo aspecto **3,834** — 533×139) com altura **90 px** no 9:16
-  multiplicada pelo fator do formato (90 / 79,2 / 57,6); abaixo, linha de dispositivo
-  **30 px peso 500** com ícone de relógio genérico **Material Symbols `watch`**
-  (Apache 2.0) de **28 px** e gap **20 px**. Sem `deviceName` válido, a linha some e
-  fica só o logo. Logo + linha formam o bloco móvel **`BRAND`**: o offset da marca
-  move os dois juntos; a marca continua não removível (ADRs 0061/0075).
+  cor do texto; largura pelo aspecto **3,834** — 533×139) com altura
+  `POSTER_BRAND_HEIGHT` **90 px** no 9:16 multiplicada pelo fator do formato
+  (90 / 79,2 / 57,6). Sem bitmap de logo disponível, o fallback é o wordmark
+  **`MEUCOACH`** centralizado, `POSTER_BRAND_WORDMARK_SIZE` 72 px × fator e
+  `POSTER_BRAND_WORDMARK_WEIGHT` 800, dentro do mesmo slot de 90 px. Abaixo (gap
+  vertical `POSTER_DEVICE_GAP` 32 px × fator), linha de dispositivo
+  `POSTER_DEVICE_TEXT_SIZE` **30 px** peso `POSTER_DEVICE_TEXT_WEIGHT` **500** com
+  ícone de relógio genérico **Material Symbols `watch`** (Apache 2.0) de
+  `POSTER_DEVICE_ICON_SIZE` **28 px** × fator e gap `POSTER_DEVICE_ICON_GAP`
+  **20 px** × fator. Sem `deviceName` válido, a linha some e fica só o logo (slot até
+  `safe.bottom`). Logo + linha formam o bloco móvel **`BRAND`** (`ArtBrandLayout.device`
+  / `ArtDeviceLayout`): o offset da marca move os dois juntos; a marca continua não
+  removível (ADRs 0061/0075).
 - **Escala de texto 80–130%** (passos de 5%) multiplica os textos e gaps internos dos
-  blocos de métricas/extras. **Logo, linha de dispositivo, rota e ícone não escalam**
-  (mantém ADR 0061; o dispositivo é explicitamente excluído da escala).
+  blocos de métricas/extras (em conjunto com o fator do formato). **Logo, linha de
+  dispositivo, rota e ícone não escalam com a escala de texto** (mantém ADR 0061; o
+  dispositivo é explicitamente excluído da escala e segue apenas o fator do formato).
 - **Responsividade:** o layout precisa caber sem sobreposição nem clipping nos 3
   formatos (9:16/4:5/1:1) × 80/100/130%, nos dois fundos (transparente e foto), com e
   sem extras, com e sem rota e com e sem dispositivo. Offsets seguem a regra de clamp
@@ -118,15 +132,18 @@ formatos).
 
 ### 2.4 Tipografia e renderização compartilhada
 
-- `ArtTextLayout` hoje só carrega `bold: Boolean`; passa a carregar **peso** (ex.:
-  500/600/700/900) e **tracking** (em; 0 por default) — ou equivalente que preserve o
-  contrato legado. Medição (`ArtLayoutEngine`) e desenho (`drawArtText` e
-  `PhotoStoryFrameRenderer.preparedText`) precisam aplicar **a mesma configuração**
-  (tamanho, peso, tracking, alinhamento, `tnum`), para prévia, export estático e foto
-  viva não divergirem.
-- `storyTextPaint` é compartilhado com vídeo e pôster automático; a extensão para
-  peso/tracking **não pode mudar o comportamento default** desses caminhos (chamadas
-  existentes com `bold`/sem tracking seguem idênticas).
+- `ArtTextLayout` ganhou `weight: Int?` (null preserva o caminho legado de
+  `bold`/`typeface`) e `letterSpacingEm: Float`; `ArtCardLayout` ganhou
+  `labelAlpha` (178 nos modelos legados, `POSTER_LABEL_ALPHA = 255` no Pôster) e
+  `ArtLayoutText`/`ArtBrandLayout` carregam `deviceName`/`device` (`ArtDeviceLayout`).
+  Medição (`ArtLayoutEngine`) e desenho (`drawArtText` e
+  `PhotoStoryFrameRenderer.preparedText`) usam o mesmo `artTextPaint` — peso/tracking,
+  alinhamento e `tnum` — para prévia, export estático e foto viva não divergirem.
+- `artTextPaint` é específico da arte: com `weight == null` delega ao
+  `storyTextPaint` existente; com peso explícito monta o `Typeface` no peso pedido
+  (`Typeface.create(typeface, weight, false)`) e aplica `letterSpacing`. O
+  `storyTextPaint` compartilhado com vídeo e pôster automático **não foi alterado**
+  (comportamento default intacto).
 - No Pôster os rótulos são desenhados com a cor do texto **cheia**; a constante
   `LABEL_ALPHA = 178` de `StoryArtRenderer`/`PhotoStoryFrameRenderer` **não se aplica**
   ao `POSTER` (os modelos legados mantêm o alpha atual).
@@ -136,27 +153,34 @@ formatos).
 
 ### 2.5 Rota bare, ícone sem casca e contraste
 
-- No `POSTER`, o traçado é **bare**, derivado do template: **sem casca escura e sem
-  marcadores** de início/fim, linha na cor `routeColor` com largura derivada do traço
-  escolhido (**~12–14 px**; `FINE` mantém a espessura fina da tabela do domínio),
-  `Cap = ROUND`, `Join = ROUND` e o `PathEffect` do traçado escolhido quando houver.
-  O `routeStroke` continua o da receita (não é sobrescrito pelo preset).
+- No `POSTER`, o traçado é **bare**, derivado do template: **sem casca escura, sem
+  glow neon e sem marcadores** de início/fim, linha na cor `routeColor` com largura
+  mínima `POSTER_ROUTE_LINE_WIDTH` **12 px** (resolvida em `StoryRouteSurface.POSTER`,
+  com piso de 12 px para qualquer traço), `Cap = ROUND`, `Join = ROUND` e o
+  `PathEffect` do traçado escolhido quando houver. O `routeStroke` continua o da
+  receita (não é sobrescrito pelo preset).
 - Sem GPS (`route.points.size < 2`), o fallback é o ícone de corrida
   `directions_run` (Material Symbols, Apache 2.0) na cor do traçado, centralizado na
-  área da rota, **sem casing** (o fallback dos modelos legados mantém o casing).
-- `ArtContrast` ganha a verificação de **rota sem casca**: para o Pôster, a cor da
-  rota é comparada diretamente com os extremos claro/escuro (preto/branco), e não com
-  o composto da casca 70%. O texto segue o fundo efetivo: `scrim=OFF` compara com os
-  extremos claro/escuro; `scrim=ON` mantém a comparação sobre o scrim composto
-  (ADR 0061/0075). O aviso é **consultivo** (nunca bloqueia export/share); os modelos
-  legados mantêm a checagem por casca.
+  área da rota, com tamanho `POSTER_ICON_RATIO` 0,68 do lado da rota limitado a
+  `POSTER_ICON_MAX_SIZE` 220 px, **sem casing** (o fallback dos modelos legados mantém
+  o casing).
+- `ArtContrast.warning`, `photoWarning` e `routeWarning` ganharam
+  `bareRoute: Boolean = false` (default legado). No Pôster (`bareRoute = true`), a cor
+  da rota é comparada diretamente com os extremos claro/escuro já usados no
+  transparente (`DARK_CHECKER_WORST`/`LIGHT_CHECKER_WORST`), e não com o composto da
+  casca 70%. O texto segue o fundo efetivo: `scrim=OFF` compara com os extremos
+  claro/escuro; `scrim=ON` mantém a comparação sobre o scrim composto (ADR 0061/0075).
+  O aviso é **consultivo** (nunca bloqueia export/share; limiares 4,5:1 texto e 3:1
+  rota); os modelos legados mantêm a checagem por casca.
 
 ### 2.6 Dispositivo (`deviceName`) e privacidade
 
 - `StoryPlan.deviceName` é derivado de `ImportedActivity.deviceName` (já persistido em
-  `activities`), com `trim()`; `null`/em branco → `null`. Propagação em
-  `StoryPlanCalculator.calculate`, `calculateWithoutRoute` e no caminho de invariantes
-  usado pela foto viva. Não há campo novo em `ArtRecipe`/`ArtLayout` nem migração.
+  `activities`), com `trim()`; `null`/em branco → `null` (`deviceNameOrNull` também
+  normaliza na borda do renderer/factory). Propagação em
+  `StoryPlanCalculator.calculate`, `calculateWithoutRoute`, `StoryPlanInvariants` e
+  `ArtLayoutTextFactory`, incluindo o caminho de invariantes usado pela foto viva. Não
+  há campo novo em `ArtRecipe`/`ArtLayout` nem migração.
 - O renderer usa o valor apenas para desenhar a linha de dispositivo no Pôster; nunca
   inventa nome, não usa logo/marca de terceiros e não usa o `deviceName` em prompt,
   Coach Livre, nuvem ou export JSON (a redação/denylist existentes continuam válidas:
@@ -167,17 +191,21 @@ formatos).
 
 - A UI continua listando `ArtTemplate.entries`; o 5º chip recebe o rótulo **"Pôster"**
   (`templateLabel`, test tag `art-template-poster`), 48 dp/200%/TalkBack e descrição
-  da prévia atualizada. Selecionar o chip aplica o preset do §2.2 de forma editável;
-  os demais modelos não mudam de comportamento nem de preset.
+  da prévia atualizada. `ArtPhotoController.selectTemplate` aplica o preset do §2.2
+  atomicamente (`GEIST`/`WHITE`/`CORAL`/`scrim OFF`) quando `template == POSTER` e os
+  demais modelos só trocam `layout.template` (sem reverter estilo). `ArtStudioContent`
+  passa `bareRoute = template == POSTER` ao `ArtContrast`.
 - `ArtRecipeCodec` **permanece v5**; `"POSTER"` já faz round-trip por nome e um valor
   desconhecido continua caindo em `TOP`. Não há alteração em `ArtRecipeStore`,
   `ArtPhotoCodec`, `ArtExportKey`/cache ou schema Room.
-- `PhotoStoryFrameRenderer` (foto viva) deve manter **paridade com a arte estática**
-  quando a receita for `POSTER`: mesma tipografia (peso/tracking), rótulos sem alpha
-  178, rodapé/dispositivo e rota bare/ícone sem casca; no caminho legado nada muda.
-  `ArtLayoutTextFactory`/`ArtLayoutText` e o layout precisam carregar o `deviceName`
-  (e o layout do rodapé) para que prévia, clamp, export e foto viva compartilhem a
-  mesma fonte de coordenadas.
+- `PhotoStoryFrameRenderer` (foto viva, sempre 9:16) mantém **paridade com a arte
+  estática** quando a receita for `POSTER`: `ArtLayoutTextFactory` leva `deviceName`,
+  o frame prepara/dispara `ArtDeviceLayout` (watch + nome), usa `artTextPaint` para
+  peso/tracking, aplica `layout.labelAlpha` (255 no Pôster) e desenha rota bare (sem
+  casca/glow/marcadores). Pin do corredor e HUD `KM · tempo` continuam **como antes**;
+  no caminho legado nada muda. `ArtLayoutTextFactory`/`ArtLayoutText` e o layout
+  carregam o `deviceName` e o layout do rodapé para que prévia, clamp, export e foto
+  viva compartilhem a mesma fonte de coordenadas.
 
 ---
 
@@ -216,69 +244,123 @@ formatos).
 ### Ruins / riscos
 
 - **Tipografia:** peso/tracking novos atravessam `ArtTextLayout`, medição, desenho e
-  `PhotoStoryFrameRenderer`; `storyTextPaint` é compartilhado e não pode regredir
-  vídeo/pôster. Testar as 6 fontes (pesos disponíveis, `tnum`, acentos).
+  `PhotoStoryFrameRenderer`; `storyTextPaint` compartilhado permaneceu intacto
+  (`artTextPaint` isolou o Pôster). Coberto nas 6 fontes (pesos disponíveis, `tnum`,
+  acentos) nos testes de tipografia/layout/renderer.
 - **Densidade:** 1:1 com 64% dos componentes, 80–130% e colunas de até 404 exige
-  auto-fit e testes de não sobreposição/clipping; pode ser o caso mais apertado.
+  auto-fit e testes de não sobreposição/clipping; é o caso mais apertado.
 - **Sem casca:** rota coral e rótulos brancos podem sumir sobre foto clara/colorida;
-  o aviso é consultivo por decisão. A validação visual no aparelho é necessária.
-- **Logo/rodapé:** largura depende do aspecto 3,834 do `logo_mc`; fallback de wordmark
-  e ausência de bitmap precisam ser cobertos. A linha de dispositivo depende do
-  `deviceName` real (arquivos GPX/FIT/TCX podem não trazê-lo).
+  o aviso é consultivo por decisão. A validação visual no aparelho continua necessária.
+- **Logo/rodapé:** largura depende do aspecto 3,834 do `logo_mc`; o fallback de
+  wordmark `MEUCOACH` (72 px/800) e a ausência de bitmap são cobertos. A linha de
+  dispositivo depende do `deviceName` real (arquivos GPX/FIT/TCX podem não trazê-lo).
 - **Privacidade:** o nome do dispositivo aparece na imagem compartilhada (escolha
   explícita do usuário); export JSON/Coach/nuvem continuam sem ele.
-- **Goldens:** novos casos Pôster (3 formatos × 80/100/130%, transparente/foto, com/sem
-  dispositivo, sem GPS, extras) e regressão de vídeo/pôster/foto viva.
+- **Goldens:** 3 goldens novos (`art-photo-9x16-poster`, `art-photo-9x16-poster-nodevice`,
+  `art-png-4x5-poster`) e 1 regravado (`art-studio-tab-stack-dark` pelo pill “Pôster”);
+  demais goldens de arte/foto viva byte-idênticos no recorte verificado.
 
 ---
 
 ## 5. Implementação e critérios de aceite
 
-Fatias sugeridas (todas **pendentes** nesta decisão docs-only):
+**Status:** D1–D6 concluídas em 28/12/2026; validação visual/em aparelho pendente.
 
-1. **D1 — Domínio:** `ArtTemplate.POSTER` na ordem definida; `StoryPlan.deviceName`
-   opcional propagado/trimado em `calculate`, `calculateWithoutRoute` e invariantes;
-   codec v5 round-trip/desconhecido→TOP; sem schema.
-2. **D2 — Layout/tipografia:** constantes do Pôster em `ArtLayoutSpec`; `ArtTextLayout`
-   com peso/tracking; `ArtLayoutEngine` mede e posiciona os blocos do Pôster (safe area,
-   margem 112, auto-fit, colunas, extras, rota 400/352/256, rodapé logo+dispositivo,
-   bloco BRAND móvel); sem sobreposição nos 3 formatos × 80/100/130%.
-3. **D3 — Renderer/contraste:** `StoryArtRenderer` desenha Pôster (rótulos sem alpha
-   178, rota bare sem casca/marcadores, ícone sem casca, rodapé/logo/dispositivo);
-   `ArtContrast` com rota sem casca contra extremos; `storyTextPaint` default intacto.
-4. **D4 — Foto viva:** `PhotoStoryFrameRenderer` com paridade (tipografia, rodapé/
-   dispositivo, rota bare) no Pôster; caminho legado intacto.
-5. **D5 — UI:** chip/rótulo "Pôster", preset editável ao selecionar
-   (WHITE/CORAL/GEIST/scrim OFF, preservando fundo/foto, formato, extras, escala,
-   offsets e traçado), acessibilidade e prévia.
-6. **D6 — Testes/goldens/docs:** goldens Pôster e regressões; atualizar `TESTING.md` e
-   `PROGRESS.md` **somente após a implementação** (contagens de `@Test`/goldens não
-   são inventadas nesta fatia documental).
+1. **D1 — Domínio (concluída):** `ArtTemplate.POSTER` na ordem definida (default
+   `TOP`); `StoryPlan.deviceName`/`StoryPlanInvariants.deviceName` opcionais
+   propagados/trimados em `calculate`, `calculateWithoutRoute` e invariantes
+   (`deviceNameOrNull`); codec v5 round-trip/desconhecido→`TOP`; sem schema.
+2. **D2 — Layout/tipografia (concluída):** constantes `POSTER_*` em `ArtLayoutSpec`
+   (fatores 1,00/0,88/0,64, margem lateral 24, tipografia 46/600/+0,10 em e
+   240/900/−0,01 em, unidade 88/700/gap 28, valor 92/700, gap de coluna 48, extras
+   30/500, rota 400/12, ícone 0,68/máx. 220, logo 90, wordmark 72/800, device 28/gap
+   20/30/500 + gap logo–device 32, `POSTER_LABEL_ALPHA=255`); `ArtTextLayout` com
+   `weight: Int?`/`letterSpacingEm`; `ArtCardLayout.labelAlpha`;
+   `ArtBrandLayout.device`/`ArtDeviceLayout`; `ArtLayoutText.deviceName`;
+   `PosterArtLayout.kt`/`ArtLayoutEngine.posterTemplate` (layout do Pôster extraído
+   para `PosterArtLayout.kt` para passar no detekt; `PreparedFrame` sem parâmetro
+   `device` extra, pixels/comportamento idênticos) mede/posiciona os blocos (safe area, margem 112,
+   auto-fit, colunas, extras, rota 400/352/256, rodapé logo/wordmark + dispositivo,
+   bloco `BRAND` móvel) sem sobreposição nos 3 formatos × 80/100/130%.
+3. **D3 — Renderer/contraste (concluída):** `StoryArtRenderer`/`StoryArtDraw` desenham
+   o Pôster (rótulos com `labelAlpha` 255, rota bare sem casca/glow/marcadores de
+   12 px, ícone sem casca, rodapé/logo/dispositivo com `watch`); `artTextPaint` novo
+   preserva o default de `storyTextPaint`; `ArtContrast.warning`/`photoWarning`/
+   `routeWarning(..., bareRoute)` comparam a rota bare com os extremos
+   `DARK_CHECKER_WORST`/`LIGHT_CHECKER_WORST`.
+4. **D4 — Foto viva (concluída):** `PhotoStoryFrameRenderer` acompanha device, peso/
+   tracking, `labelAlpha` e rota bare no Pôster, mantendo pin do corredor e HUD
+   `KM · tempo` como antes; caminho legado intacto.
+5. **D5 — UI (concluída):** chip/rótulo "Pôster" (tag `art-template-poster`), preset
+   editável aplicado atomicamente em `ArtPhotoController.selectTemplate`
+   (`GEIST`/`WHITE`/`CORAL`/`scrim OFF`, preservando fundo/foto, formato, extras,
+   escala, offsets e traçado), `bareRoute` no aviso de contraste, acessibilidade e
+   prévia; os demais modelos só trocam o template.
+6. **D6 — Testes/goldens/docs (concluída):** testes de domínio/layout/renderer/
+   contraste/foto viva/UI; goldens Pôster e regressões; `TESTING.md` e `PROGRESS.md`
+   atualizados após a implementação.
 
-**Critérios de aceite a verificar na implementação:**
+**Verificação executada em 28/12/2026 (pelo lead, após refatoração final):**
 
-- `assembleDebug`, `check`, `spotlessCheck`, `koverVerify`, lint/detekt verdes.
+- `:core:domain:test` focado (`ArtLayoutTest`, `ArtLayoutSpecTest`, `ArtRecipeTest`,
+  `StoryPlanCalculatorTest`) verde.
+- `:app:testDebugUnitTest` focado em 9 classes de story (131 testes) verde;
+  `ArtStudioContentTest` + `ActivityDetailViewModelArtPhotoTest` verdes.
+- `verifyRoborazziDebug` de `ArtPngScreenshotTest` + `StoryStudioScreenshotTest` +
+  `PhotoStoryScreenshotTest` verde (40 testes): **3 goldens novos**
+  (`art-photo-9x16-poster.png`, `art-photo-9x16-poster-nodevice.png`,
+  `art-png-4x5-poster.png`) e **1 regravado** (`art-studio-tab-stack-dark.png`, único
+  diff = novo pill “Pôster” ao lado de Empilhado); demais goldens de arte/foto viva
+  byte-idênticos.
+- Refatoração final para passar no detekt: layout do Pôster extraído para
+  `PosterArtLayout.kt` e `PreparedFrame` sem parâmetro `device` extra; comportamento e
+  pixels idênticos (focados/Roborazzi acima verdes após a refatoração).
+- `:app:assembleDebug` verde; `:core:domain:check` verde (Kover/detekt/FIT **90,91%
+  590/649**).
+- `:app:detekt` sem achados nos arquivos da fatia; a tarefa ainda falha por 3 achados
+  de código concorrente/pré-existente fora da fatia (`PeriodComparisonFormat.kt`
+  `LongParameterList`, `TrendsPresentation.kt` `CyclomaticComplexMethod`,
+  `WeeklyReviewAssembler.kt` `LongParameterList`), não tocados.
+- `spotlessCheck` verde nos arquivos da fatia (inclusive `PosterArtLayout.kt`); a
+  verificação global `spotlessKotlinCheck` ainda acusa apenas `TrendsViewModelTest.kt`
+  (WIP concorrente não tocado).
+- Total real do working tree pelo `tools/check_docs.py` (`count_tests`) =
+  **5.670 `@Test`** (inclui mudanças concorrentes no working tree fora desta fatia).
+- **Não executados nesta rodada:** `check` completo, `verifyRoborazziDebug` completo
+  (todos os goldens do app), `koverVerify` do app e validação visual/em aparelho com o
+  usuário 0 — pendências (concorrência/memória/WIP externo).
+
+**Critérios de aceite (cobertos no escopo focado; itens completos pendentes):**
+
 - Domínio: ordem/default do enum; round-trip `"POSTER"` no codec v5; valor desconhecido
   cai em `TOP`; `deviceName` com trim, `null`/blank → omitido; receitas v1–v5 intactas.
 - Layout: sem sobreposição/clipping em 9:16/4:5/1:1 × 80/100/130%, transparente e
   foto, com/sem extras, com/sem rota e com/sem dispositivo; offsets/clamp preservados;
-  logo/dispositivo/rota/ícone não escalam; `BRAND` move logo+linha juntos.
+  logo/dispositivo/rota/ícone não escalam com a escala de texto; `BRAND` move
+  logo+linha juntos; rota encolhe na faixa livre quando extras+dispositivo apertam
+  (1:1/130%).
 - Renderer: rótulo DISTÂNCIA/TEMPO TOTAL/RITMO MÉDIO em 46 px/600/tracking +0,10 em
   sem alpha 178; número 240 px/900/−0,01 em auto-fit + unidade 88 px/700 baseline
-  comum/gap 28; valores 92 px/700 tabulares em 2 colunas (máx. 404, gap mín. 48);
-  rota bare sem casca/marcadores e ícone sem casca; fallback sem GPS exporta; PNG/JPG
-  corretos.
-- Rodapé: logo `logo_mc` 90×fator px, aspecto 3,834, tingido pela cor do texto; linha
-  de dispositivo 30 px/500 com `watch` 28 px e gap 20; sem dispositivo, só logo;
-  presença na prévia, no PNG/JPG e na foto viva.
-- Contraste: rota sem casca comparada aos extremos claro/escuro; texto por modo de
-  scrim; aviso consultivo nunca bloqueia.
+  comum/gap 28; valores 92 px/700 tabulares em 2 colunas (máx. 404, gap mín. 48, caso
+  longo ex. `11:45:02` limitado à coluna); rota bare sem casca/glow/marcadores e
+  ícone sem casca; fallback sem GPS exporta; PNG/JPG corretos; tela transparente e
+  foto sem scrim.
+- Rodapé: logo `logo_mc` 90×fator px, aspecto 3,834, tingido pela cor do texto;
+  fallback wordmark `MEUCOACH` 72×fator/800; linha de dispositivo 30×fator/500 com
+  `watch` 28×fator e gap 20×fator; sem dispositivo, só logo; presença na prévia, no
+  PNG/JPG e na foto viva; `StoryPlan` sem dispositivo omite a linha; nunca inventa.
+- Contraste: rota sem casca comparada aos extremos claro/escuro (checkerboard);
+  texto por modo de scrim; aviso consultivo nunca bloqueia; modelos legados mantêm
+  casca 70%.
 - UI: 5 modelos com "Pôster"; aplica o preset uma vez e permite editar depois;
-  sem foto continua transparente; 48 dp/200%/TalkBack; test tag do chip.
+  sem foto continua transparente; 48 dp/200%/TalkBack; test tag do chip; prévia
+  descreve o layout Pôster.
 - Regressões: Topo/Centro/Base/Empilhado, vídeo, capa, pôster automático 4:5 e foto
   viva sem mudança visual; sem dados reais no diff; `watch` com atribuição Apache 2.0
   junto das licenças existentes.
-- Validação no aparelho com o usuário 0 (visual em foto real, transparente e 9:16).
+- Pendentes desta rodada: `check` completo, `verifyRoborazziDebug` completo (todos os
+  goldens do app), `koverVerify` do app e validação no aparelho com o usuário 0
+  (visual em foto real, transparente e 9:16).
 
 ---
 
@@ -301,23 +383,39 @@ Fatias sugeridas (todas **pendentes** nesta decisão docs-only):
 
 ---
 
-## 7. Divergências observadas no repositório na redação (28/12/2026)
+## 7. Desvios, notas de implementação e divergências (28/12/2026)
 
-- **Implementação parcial já presente no working tree:** `ArtTemplate.POSTER` já foi
-  adicionado em `ArtLayout.kt` e `StoryPlan.deviceName` + propagação/trim já existem em
-  `StoryPlan.kt`/`StoryPlanCalculator.kt` com testes. Ainda **não** existem o branch do
-  Pôster em `ArtLayoutEngine`, `StoryArtRenderer`/`ArtDraw`, `PhotoStoryFrameRenderer`,
-  as constantes do Pôster em `ArtLayoutSpec`, `templateLabel`/preset na UI nem a
-  checagem de rota bare em `ArtContrast` (os `when` exaustivos de template precisam ser
-  atualizados na implementação).
-- **Rótulos da referência:** a captura mostra "TEMPO" e "PACE"; o repositório já define
-  no domínio `TEMPO TOTAL` e `RITMO MÉDIO` (`StoryMetrics.kt`), usados também nos
-  modelos legados. Este ADR mantém os rótulos do domínio; não cria os textos em inglês.
-- **`PhotoStoryFrameRenderer`:** hoje fixa o formato em `PORTRAIT_9_16`, usa
-  `LABEL_ALPHA = 178` e `preparedText` só com `bold`; a paridade do Pôster exige levar
-  peso/tracking e o rodapé/dispositivo ao caminho da foto viva, sem alterar o legado.
+- **Rótulos da referência (desvio mantido):** a captura mostra "TEMPO" e "PACE"; o
+  produto mantém os rótulos do domínio em pt-BR `TEMPO TOTAL` e `RITMO MÉDIO`
+  (`StoryMetrics.kt`), usados também pelos modelos legados; nenhum texto em inglês foi
+  criado.
+- **Aproximação de cor:** a referência usa um vermelho rubi; o preset usa `CORAL`
+  (`#FF6B5E`, token `data/coral`) dentro da paleta fechada de 8 swatches (ADR 0058),
+  sem token novo. O usuário pode trocar a cor da rota depois.
+- **Fallback do logo:** sem bitmap de `logo_mc`, o Pôster desenha o wordmark
+  `MEUCOACH` centralizado em 72 px × fator / peso 800 dentro do mesmo slot de 90 px ×
+  fator (não há imagem nova nem marca de terceiros); com bitmap, usa o logo tingido
+  pela cor do texto.
+- **Foto viva:** o Pôster tem paridade de tipografia (peso/tracking), `labelAlpha`
+  255, rodapé/dispositivo e rota bare no `PhotoStoryFrameRenderer`; o pin do corredor
+  e o HUD `KM · tempo` durante a animação seguem exatamente como antes.
+- **Dimensão:** os fatores de formato (1,00/0,88/0,64) multiplicam tipografia, gaps,
+  rota e rodapé; a escala de texto 80–130% multiplica apenas textos/gaps das métricas
+  e extras. `POSTER_ROUTE_LINE_WIDTH=12` é piso da linha bare; neon não desenha glow
+  no Pôster e `FINE` não fica abaixo de 12 px.
+- **Contraste bare:** a verificação da rota sem casca usa os extremos claro/escuro do
+  checkerboard (`DARK_CHECKER_WORST`/`LIGHT_CHECKER_WORST`), não preto/branco puros;
+  continua consultiva e default `bareRoute=false` preserva os modelos legados.
+- **Ícone `watch`:** path Material Symbols (Apache 2.0) adicionado em
+  `StoryArtDraw.kt`; `directions_run` e `watch` são desenhados como path, sem recurso
+  novo nem dependência.
 - **`DECISIONS.md`:** o índice não tinha linhas para os ADRs 0100–0109 na árvore
-  atual; esta revisão adiciona apenas a linha do ADR 0110, sem inventar histórico.
-- **`watch`:** ainda não existe path/asset do ícone `watch` no repositório; a
-  implementação deve adicioná-lo com o mesmo cuidado de licença Apache 2.0 já usado
-  para `directions_run`.
+  atual; esta revisão mantém apenas a linha do ADR 0110, sem inventar histórico.
+- **Verificação limitada:** os focados de domínio/app, `ArtStudioContentTest` +
+  `ActivityDetailViewModelArtPhotoTest`, o recorte Roborazzi de arte/foto viva,
+  `:app:assembleDebug` e `:core:domain:check` foram verdes; `:app:detekt` e
+  `spotlessCheck` ficam limpos nos arquivos da fatia (achados residuais são de WIP
+  concorrente/pré-existente fora da fatia: `PeriodComparisonFormat.kt`,
+  `TrendsPresentation.kt`, `WeeklyReviewAssembler.kt` e `TrendsViewModelTest.kt`, não
+  tocados); `check` completo, `verifyRoborazziDebug` completo, `koverVerify` do app e a
+  validação visual/em aparelho seguem pendentes (não declarados verdes).

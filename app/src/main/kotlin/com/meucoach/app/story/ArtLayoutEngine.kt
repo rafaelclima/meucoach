@@ -1,6 +1,7 @@
 package com.meucoach.app.story
 
 import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.Typeface
 import com.meucoach.core.domain.story.ArtBackgroundMode
 import com.meucoach.core.domain.story.ArtBlock
@@ -67,10 +68,15 @@ data class ArtTextLayout(
     val align: ArtTextAlign,
     val bold: Boolean,
     val bounds: ArtRect,
+    /** Explicit weight for styled runs; null preserves the legacy bold/typeface path. */
+    val weight: Int? = null,
+    /** Tracking in em applied both to measurement and drawing; legacy uses 0. */
+    val letterSpacingEm: Float = 0f,
 ) {
     init {
         require(text.isNotEmpty()) { "Art text must not be empty." }
         require(size > 0f) { "Art text size must be positive." }
+        require(letterSpacingEm.isFinite()) { "Art text tracking must be finite." }
     }
 
     fun shifted(dx: Float, dy: Float): ArtTextLayout = copy(
@@ -80,8 +86,22 @@ data class ArtTextLayout(
     )
 }
 
+/** Optional device line inside the brand block: watch icon plus the device name. */
+data class ArtDeviceLayout(val bounds: ArtRect, val iconBounds: ArtRect, val text: ArtTextLayout) {
+    fun shifted(dx: Float, dy: Float): ArtDeviceLayout = copy(
+        bounds = bounds.shifted(dx, dy),
+        iconBounds = iconBounds.shifted(dx, dy),
+        text = text.shifted(dx, dy),
+    )
+}
+
 /** Brand slot: one logo or the textual wordmark, never scaled by the text scale. */
-data class ArtBrandLayout(val bounds: ArtRect, val text: ArtTextLayout?, val logoBounds: ArtRect?)
+data class ArtBrandLayout(
+    val bounds: ArtRect,
+    val text: ArtTextLayout?,
+    val logoBounds: ArtRect?,
+    val device: ArtDeviceLayout? = null,
+)
 
 /** Distance label + number + optional unit. */
 data class ArtDistanceLayout(
@@ -137,7 +157,13 @@ data class ArtCardLayout(
     val extras: ArtExtrasLayout?,
     val route: ArtRouteLayout,
     val scrims: List<ArtRect>,
-)
+    /** Alpha of labels and extras; legacy templates keep 178, POSTER uses 255. */
+    val labelAlpha: Int = LEGACY_LABEL_ALPHA,
+) {
+    companion object {
+        const val LEGACY_LABEL_ALPHA = 178
+    }
+}
 
 /** All text the layout needs, already formatted by the renderer. */
 data class ArtLayoutText(
@@ -148,6 +174,18 @@ data class ArtLayoutText(
     val timeLabel: String,
     val timeValue: String,
     val extras: String? = null,
+    /** Device name for the POSTER footer line; null/blank omits the line. */
+    val deviceName: String? = null,
+)
+
+/** Blocks placed by a template before offsets and clamping (shared with [PosterArtLayout]). */
+internal data class PlacedBlocks(
+    val distance: ArtDistanceLayout,
+    val paceTime: ArtPaceTimeLayout,
+    val extras: ArtExtrasLayout?,
+    val route: ArtRouteLayout,
+    /** Only [ArtTemplate.STACK] and [ArtTemplate.POSTER] compute the brand themselves. */
+    val brand: ArtBrandLayout? = null,
 )
 
 /**
@@ -189,7 +227,7 @@ class ArtLayoutEngine(private val typeface: Typeface) {
         val safe = safeArea(format, background, canvasHeight)
         val free = freeClamp(canvasHeight)
         val brandTop = brandTop(format, background)
-        val baseBrand = if (layout.template == ArtTemplate.STACK) {
+        val baseBrand = if (layout.template == ArtTemplate.STACK || layout.template == ArtTemplate.POSTER) {
             null
         } else {
             brand(brandTop, logoAspectRatio)
@@ -200,6 +238,7 @@ class ArtLayoutEngine(private val typeface: Typeface) {
             ArtTemplate.CENTER -> centerTemplate(format, text, paceWidth, safe, textScale)
             ArtTemplate.BOTTOM -> bottomTemplate(format, text, paceWidth, safe, textScale, checkNotNull(baseBrand))
             ArtTemplate.STACK -> stackTemplate(text, safe, textScale, logoAspectRatio)
+            ArtTemplate.POSTER -> PosterArtLayout.layout(format, text, safe, textScale, logoAspectRatio, typeface)
         }
         val baseBrandLayout = placed.brand ?: checkNotNull(baseBrand)
         val brand = baseBrandLayout.shiftedBy(layout.brandOffset, width, canvasHeight, free)
@@ -218,6 +257,11 @@ class ArtLayoutEngine(private val typeface: Typeface) {
             extras = extras,
             route = route,
             scrims = scrims,
+            labelAlpha = if (layout.template == ArtTemplate.POSTER) {
+                ArtLayoutSpec.POSTER_LABEL_ALPHA
+            } else {
+                ArtCardLayout.LEGACY_LABEL_ALPHA
+            },
         )
     }
 
@@ -744,6 +788,10 @@ class ArtLayoutEngine(private val typeface: Typeface) {
         val descent: Float,
         val size: Float,
         val bold: Boolean,
+        val weight: Int? = null,
+        val letterSpacingEm: Float = 0f,
+        val inkTop: Float = ascent,
+        val inkBottom: Float = descent,
     ) {
         fun layout(x: Float, baseline: Float, align: ArtTextAlign): ArtTextLayout {
             val left = when (align) {
@@ -759,18 +807,11 @@ class ArtLayoutEngine(private val typeface: Typeface) {
                 align = align,
                 bold = bold,
                 bounds = ArtRect(left, baseline + ascent, left + width, baseline + descent),
+                weight = weight,
+                letterSpacingEm = letterSpacingEm,
             )
         }
     }
-
-    private data class PlacedBlocks(
-        val distance: ArtDistanceLayout,
-        val paceTime: ArtPaceTimeLayout,
-        val extras: ArtExtrasLayout?,
-        val route: ArtRouteLayout,
-        /** Only [ArtTemplate.STACK] computes its brand after the route. */
-        val brand: ArtBrandLayout? = null,
-    )
 
     private data class GroupMetrics(
         val height: Float,
@@ -800,6 +841,7 @@ class ArtLayoutEngine(private val typeface: Typeface) {
             bounds = bounds.shifted(dx, dy),
             text = text?.shifted(dx, dy),
             logoBounds = logoBounds?.shifted(dx, dy),
+            device = device?.shifted(dx, dy),
         )
     }
 

@@ -502,4 +502,363 @@ class ArtLayoutEngineTest {
         assertThat(effective.dx).isCloseTo(0.02f, org.assertj.core.api.Assertions.within(0.001f))
         assertThat(effective.dy).isCloseTo(-0.02f, org.assertj.core.api.Assertions.within(0.001f))
     }
+
+    @Test
+    fun `poster template fits every format and scale without overlap`() {
+        val text = posterText()
+        ArtFormat.entries.forEach { format ->
+            listOf(ArtBackgroundMode.TRANSPARENT, ArtBackgroundMode.PHOTO).forEach { background ->
+                listOf(80, 100, 130).forEach { scale ->
+                    val layout = engine.layout(
+                        format = format,
+                        background = background,
+                        layout = ArtLayout(template = ArtTemplate.POSTER, textScalePercent = scale),
+                        text = text,
+                        canvasHeight = format.height.toFloat(),
+                        logoAspectRatio = LOGO_ASPECT,
+                        scrim = ArtScrimMode.OFF,
+                    )
+                    val description = "$format $background $scale"
+                    assertInside(layout.distance.bounds, layout.safeArea)
+                    assertInside(layout.paceTime.bounds, layout.safeArea)
+                    val extras = checkNotNull(layout.extras)
+                    assertInside(extras.bounds, layout.safeArea)
+                    assertInside(layout.route.square, layout.safeArea)
+                    assertInside(layout.route.path, layout.safeArea)
+                    assertInside(layout.brand.bounds, layout.safeArea)
+                    assertNoOverlap(layout)
+                    assertThat(layout.route.square.width)
+                        .describedAs(description)
+                        .isGreaterThan(0f)
+                    assertThat(layout.route.square.width)
+                        .describedAs(description)
+                        .isCloseTo(layout.route.square.height, within(0.001f))
+                    assertThat(layout.route.square.centerX)
+                        .describedAs(description)
+                        .isCloseTo(540f, within(0.01f))
+                    assertThat(layout.route.square.width)
+                        .describedAs(description)
+                        .isLessThanOrEqualTo(
+                            ArtLayoutSpec.POSTER_ROUTE_MAX_SIDE * posterScaleFor(format) + 0.001f,
+                        )
+                    assertThat(layout.route.square.top)
+                        .describedAs(description)
+                        .isGreaterThanOrEqualTo(extras.bounds.bottom)
+                    assertThat(layout.route.square.bottom)
+                        .describedAs(description)
+                        .isLessThanOrEqualTo(layout.brand.bounds.top)
+                    assertThat(layout.scrims).describedAs(description).isEmpty()
+                    assertThat(layout.labelAlpha).isEqualTo(255)
+                    val device = checkNotNull(layout.brand.device)
+                    assertInside(device.bounds, layout.brand.bounds)
+                    assertInside(device.bounds, layout.safeArea)
+                    assertThat(layout.brand.bounds.bottom)
+                        .describedAs(description)
+                        .isCloseTo(layout.safeArea.bottom, within(0.01f))
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `poster centers the distance group and aligns time and pace columns`() {
+        val layout = engine.layout(
+            format = ArtFormat.PORTRAIT_9_16,
+            background = ArtBackgroundMode.PHOTO,
+            layout = ArtLayout(template = ArtTemplate.POSTER),
+            text = posterText(timeValue = "1:45:02", paceValue = "4:51/km"),
+            canvasHeight = 1920f,
+            logoAspectRatio = LOGO_ASPECT,
+            scrim = ArtScrimMode.OFF,
+        )
+        val distance = layout.distance
+        assertThat(distance.label.bounds.centerX).isCloseTo(540f, within(0.01f))
+        assertThat(distance.bounds.centerX).isCloseTo(540f, within(0.01f))
+        assertThat(distance.label.size).isCloseTo(46f, within(0.01f))
+        assertThat(distance.label.weight).isEqualTo(600)
+        assertThat(distance.label.letterSpacingEm).isCloseTo(0.10f, within(0.0001f))
+        assertThat(distance.number.size).isCloseTo(240f, within(0.01f))
+        assertThat(distance.number.weight).isEqualTo(900)
+        assertThat(distance.number.letterSpacingEm).isCloseTo(-0.01f, within(0.0001f))
+        val unit = checkNotNull(distance.unit)
+        assertThat(unit.size).isCloseTo(88f, within(0.01f))
+        assertThat(unit.weight).isEqualTo(700)
+        assertThat(unit.baseline).isCloseTo(distance.number.baseline, within(0.01f))
+        assertThat(unit.bounds.left - distance.number.bounds.right).isCloseTo(28f, within(0.01f))
+        assertThat(distance.label.baseline).isLessThan(distance.number.baseline)
+
+        val paceTime = layout.paceTime
+        assertThat(paceTime.timeValue.bounds.left).isCloseTo(112f, within(0.01f))
+        assertThat(paceTime.timeValue.align).isEqualTo(ArtTextAlign.LEFT)
+        assertThat(paceTime.paceValue.bounds.right).isCloseTo(968f, within(0.01f))
+        assertThat(paceTime.paceValue.align).isEqualTo(ArtTextAlign.RIGHT)
+        assertThat(paceTime.timeValue.bounds.centerX).isLessThan(paceTime.paceValue.bounds.centerX)
+        assertThat(paceTime.timeLabel.bounds.centerX)
+            .isCloseTo(paceTime.timeValue.bounds.centerX, within(0.01f))
+        assertThat(paceTime.paceLabel.bounds.centerX)
+            .isCloseTo(paceTime.paceValue.bounds.centerX, within(0.01f))
+        assertThat(paceTime.timeLabel.size).isCloseTo(46f, within(0.01f))
+        assertThat(paceTime.paceLabel.size).isCloseTo(46f, within(0.01f))
+        assertThat(paceTime.timeLabel.weight).isEqualTo(600)
+        assertThat(paceTime.timeLabel.letterSpacingEm).isCloseTo(0.10f, within(0.0001f))
+        assertThat(paceTime.timeLabel.baseline)
+            .isCloseTo(paceTime.paceLabel.baseline, within(0.01f))
+        assertThat(paceTime.timeValue.baseline)
+            .isCloseTo(paceTime.paceValue.baseline, within(0.01f))
+        assertThat(paceTime.timeValue.size).isCloseTo(92f, within(0.01f))
+        assertThat(paceTime.timeValue.weight).isEqualTo(700)
+        assertThat(paceTime.timeValue.bounds.top).isGreaterThan(paceTime.timeLabel.bounds.bottom)
+        assertThat(paceTime.timeValue.bounds.top).isGreaterThan(distance.bounds.bottom)
+
+        val long = engine.layout(
+            format = ArtFormat.PORTRAIT_9_16,
+            background = ArtBackgroundMode.PHOTO,
+            layout = ArtLayout(template = ArtTemplate.POSTER),
+            text = posterText(timeValue = "11:45:02", paceValue = "4:51/km"),
+            canvasHeight = 1920f,
+            logoAspectRatio = LOGO_ASPECT,
+            scrim = ArtScrimMode.OFF,
+        )
+        assertThat(long.paceTime.timeValue.size).isLessThanOrEqualTo(92f)
+        assertThat(long.paceTime.timeValue.bounds.width)
+            .isLessThanOrEqualTo((856f - ArtLayoutSpec.POSTER_COLUMN_GAP) / 2f + 0.01f)
+        assertThat(long.paceTime.timeValue.bounds.left).isCloseTo(112f, within(0.01f))
+    }
+
+    @Test
+    fun `poster footer anchors the brand and device to the safe bottom`() {
+        val withDevice = posterLayout(posterText(deviceName = "Garmin Forerunner 165"))
+        val brand = withDevice.brand
+        val logo = checkNotNull(brand.logoBounds)
+        val device = checkNotNull(brand.device)
+        assertThat(logo.height).isCloseTo(90f, within(0.01f))
+        assertThat(logo.width).isCloseTo(90f * LOGO_ASPECT, within(0.01f))
+        assertThat(logo.centerX).isCloseTo(540f, within(0.01f))
+        assertThat(brand.bounds).isEqualTo(logo.union(device.bounds))
+        assertThat(brand.bounds.bottom).isCloseTo(withDevice.safeArea.bottom, within(0.01f))
+        assertThat(logo.bottom + 32f).isCloseTo(device.bounds.top, within(0.01f))
+        assertThat(device.text.size).isCloseTo(30f, within(0.01f))
+        assertThat(device.text.weight).isEqualTo(500)
+        assertThat(device.iconBounds.width).isCloseTo(28f, within(0.01f))
+        assertThat(device.iconBounds.height).isCloseTo(28f, within(0.01f))
+        assertThat(device.text.bounds.left - device.iconBounds.right).isCloseTo(20f, within(0.01f))
+        assertThat(device.bounds.centerX).isCloseTo(540f, within(0.01f))
+
+        val blank = posterLayout(posterText(deviceName = "   "))
+        assertThat(blank.brand.device).isNull()
+        assertThat(blank.brand.bounds).isEqualTo(blank.brand.logoBounds)
+        assertThat(checkNotNull(blank.brand.logoBounds).bottom)
+            .isCloseTo(blank.safeArea.bottom, within(0.01f))
+
+        val noDevice = posterLayout(posterText(deviceName = null))
+        assertThat(noDevice.brand.device).isNull()
+
+        listOf(80, 130).forEach { scale ->
+            val scaled = engine.layout(
+                format = ArtFormat.PORTRAIT_9_16,
+                background = ArtBackgroundMode.PHOTO,
+                layout = ArtLayout(template = ArtTemplate.POSTER, textScalePercent = scale),
+                text = posterText(),
+                canvasHeight = 1920f,
+                logoAspectRatio = LOGO_ASPECT,
+                scrim = ArtScrimMode.OFF,
+            )
+            assertThat(scaled.brand.bounds).isEqualTo(withDevice.brand.bounds)
+            assertThat(checkNotNull(scaled.brand.device).text.size).isCloseTo(30f, within(0.01f))
+        }
+    }
+
+    @Test
+    fun `poster fallback brand uses a centered wordmark sized for the footer`() {
+        val layout = engine.layout(
+            format = ArtFormat.PORTRAIT_9_16,
+            background = ArtBackgroundMode.PHOTO,
+            layout = ArtLayout(template = ArtTemplate.POSTER),
+            text = posterText(),
+            canvasHeight = 1920f,
+            logoAspectRatio = null,
+            scrim = ArtScrimMode.OFF,
+        )
+        assertThat(layout.brand.logoBounds).isNull()
+        val wordmark = checkNotNull(layout.brand.text)
+        assertThat(wordmark.text).isEqualTo("MEUCOACH")
+        assertThat(wordmark.bounds.centerX).isCloseTo(540f, within(0.01f))
+        assertThat(wordmark.bounds.height).isLessThanOrEqualTo(90f + 0.01f)
+        assertThat(layout.brand.bounds.bottom).isCloseTo(layout.safeArea.bottom, within(0.01f))
+
+        val noDevice = engine.layout(
+            format = ArtFormat.PORTRAIT_9_16,
+            background = ArtBackgroundMode.TRANSPARENT,
+            layout = ArtLayout(template = ArtTemplate.POSTER),
+            text = posterText(deviceName = null),
+            canvasHeight = 1920f,
+            logoAspectRatio = null,
+            scrim = ArtScrimMode.OFF,
+        )
+        assertThat(noDevice.brand.bounds.height).isCloseTo(90f, within(0.01f))
+        assertThat(noDevice.brand.bounds.bottom).isCloseTo(noDevice.safeArea.bottom, within(0.01f))
+    }
+
+    @Test
+    fun `poster route uses the format cap and stays in the free band`() {
+        ArtFormat.entries.forEach { format ->
+            val layout = posterLayout(
+                format = format,
+                background = ArtBackgroundMode.TRANSPARENT,
+                text = posterText(deviceName = null, timeValue = "11:45:02", paceValue = "4:51/km"),
+            )
+            val cap = ArtLayoutSpec.POSTER_ROUTE_MAX_SIDE * posterScaleFor(format)
+            assertThat(layout.route.square.width).isCloseTo(cap, within(0.01f))
+            assertThat(layout.route.square.centerX).isCloseTo(540f, within(0.01f))
+            assertThat(layout.route.square.top).isGreaterThanOrEqualTo(layout.paceTime.bounds.bottom)
+            assertThat(layout.route.square.bottom).isLessThanOrEqualTo(layout.brand.bounds.top)
+            assertThat(layout.route.path).isEqualTo(layout.route.square.inset(24f))
+        }
+    }
+
+    @Test
+    fun `poster shrinks the route when extras and device squeeze the band at 130 percent`() {
+        val layout = engine.layout(
+            format = ArtFormat.SQUARE,
+            background = ArtBackgroundMode.PHOTO,
+            layout = ArtLayout(template = ArtTemplate.POSTER, textScalePercent = 130),
+            text = posterText(),
+            canvasHeight = ArtFormat.SQUARE.height.toFloat(),
+            logoAspectRatio = LOGO_ASPECT,
+            scrim = ArtScrimMode.OFF,
+        )
+        val extras = checkNotNull(layout.extras)
+        assertThat(layout.route.square.width)
+            .isLessThan(ArtLayoutSpec.POSTER_ROUTE_MAX_SIDE * ArtLayoutSpec.POSTER_FORMAT_SCALE_SQUARE)
+        assertThat(layout.route.square.width).isGreaterThan(0f)
+        assertThat(layout.route.square.top)
+            .isGreaterThanOrEqualTo(extras.bounds.bottom + 24f * 0.64f * 1.3f - 0.01f)
+        assertThat(layout.route.square.bottom).isLessThanOrEqualTo(layout.brand.bounds.top)
+    }
+
+    @Test
+    fun `poster respects the scrim toggle in photo mode`() {
+        val off = engine.layout(
+            format = ArtFormat.PORTRAIT_9_16,
+            background = ArtBackgroundMode.PHOTO,
+            layout = ArtLayout(template = ArtTemplate.POSTER),
+            text = posterText(),
+            canvasHeight = 1920f,
+            logoAspectRatio = LOGO_ASPECT,
+            scrim = ArtScrimMode.OFF,
+        )
+        val on = engine.layout(
+            format = ArtFormat.PORTRAIT_9_16,
+            background = ArtBackgroundMode.PHOTO,
+            layout = ArtLayout(template = ArtTemplate.POSTER),
+            text = posterText(),
+            canvasHeight = 1920f,
+            logoAspectRatio = LOGO_ASPECT,
+            scrim = ArtScrimMode.ON,
+        )
+        assertThat(off.scrims).isEmpty()
+        assertThat(on.scrims).hasSize(4)
+        assertThat(on.scrims[0]).isEqualTo(on.brand.bounds.expanded(ArtScrim.PADDING))
+        assertThat(on.brand.bounds).isEqualTo(off.brand.bounds)
+        assertThat(on.distance.bounds).isEqualTo(off.distance.bounds)
+        assertThat(layout(format = ArtFormat.PORTRAIT_9_16).labelAlpha)
+            .isEqualTo(ArtCardLayout.LEGACY_LABEL_ALPHA)
+    }
+
+    @Test
+    fun `poster offsets move brand with device and clamp to the free region`() {
+        val base = posterLayout(posterText())
+        val baseDevice = checkNotNull(base.brand.device)
+        val baseLogo = checkNotNull(base.brand.logoBounds)
+        val moved = engine.layout(
+            format = ArtFormat.PORTRAIT_9_16,
+            background = ArtBackgroundMode.PHOTO,
+            layout = ArtLayout(template = ArtTemplate.POSTER, brandOffset = ArtOffset(0.02f, -0.02f)),
+            text = posterText(),
+            canvasHeight = 1920f,
+            logoAspectRatio = LOGO_ASPECT,
+            scrim = ArtScrimMode.OFF,
+        )
+        val dx = 0.02f * 1080f
+        val dy = -0.02f * 1920f
+        assertThat(moved.brand.bounds.left - base.brand.bounds.left).isCloseTo(dx, within(0.01f))
+        assertThat(moved.brand.bounds.top - base.brand.bounds.top).isCloseTo(dy, within(0.01f))
+        assertThat(moved.brand.device?.bounds).isEqualTo(baseDevice.bounds.shifted(dx, dy))
+        assertThat(moved.brand.logoBounds).isEqualTo(baseLogo.shifted(dx, dy))
+        assertThat(moved.distance.bounds).isEqualTo(base.distance.bounds)
+        assertThat(moved.paceTime.bounds).isEqualTo(base.paceTime.bounds)
+        assertThat(moved.route.square).isEqualTo(base.route.square)
+
+        val distanceMoved = engine.layout(
+            format = ArtFormat.PORTRAIT_9_16,
+            background = ArtBackgroundMode.PHOTO,
+            layout = ArtLayout(template = ArtTemplate.POSTER, distanceOffset = ArtOffset(0.02f, 0.02f)),
+            text = posterText(),
+            canvasHeight = 1920f,
+            logoAspectRatio = LOGO_ASPECT,
+            scrim = ArtScrimMode.OFF,
+        )
+        assertThat(distanceMoved.distance.bounds.left - base.distance.bounds.left)
+            .isCloseTo(0.02f * 1080f, within(0.01f))
+        assertThat(distanceMoved.distance.bounds.top - base.distance.bounds.top)
+            .isCloseTo(0.02f * 1920f, within(0.01f))
+        assertThat(distanceMoved.paceTime.bounds).isEqualTo(base.paceTime.bounds)
+        assertThat(distanceMoved.brand.bounds).isEqualTo(base.brand.bounds)
+
+        val clamped = engine.layout(
+            format = ArtFormat.PORTRAIT_9_16,
+            background = ArtBackgroundMode.PHOTO,
+            layout = ArtLayout(
+                template = ArtTemplate.POSTER,
+                distanceOffset = ArtOffset(1f, 1f),
+                routeOffset = ArtOffset(1f, 1f),
+                brandOffset = ArtOffset(-1f, -1f),
+            ),
+            text = posterText(),
+            canvasHeight = 1920f,
+            logoAspectRatio = LOGO_ASPECT,
+            scrim = ArtScrimMode.OFF,
+        )
+        val free = ArtRect(32f, 32f, 1048f, 1920f - 32f)
+        assertInside(clamped.distance.bounds, free)
+        assertInside(clamped.route.square, free)
+        assertInside(clamped.brand.bounds, free)
+        assertThat(clamped.route.square.width).isCloseTo(base.route.square.width, within(0.001f))
+    }
+
+    private fun posterText(
+        deviceName: String? = "Garmin Forerunner 165",
+        timeValue: String = "11:45:02",
+        paceValue: String = "4:51/km",
+    ): ArtLayoutText = ArtLayoutText(
+        distanceLabel = "DISTÂNCIA",
+        distanceValue = "21,6 km",
+        paceLabel = "RITMO MÉDIO",
+        paceValue = paceValue,
+        timeLabel = "TEMPO TOTAL",
+        timeValue = timeValue,
+        extras = "24 out 2026 · 150 bpm",
+        deviceName = deviceName,
+    )
+
+    private fun posterLayout(
+        text: ArtLayoutText,
+        format: ArtFormat = ArtFormat.PORTRAIT_9_16,
+        background: ArtBackgroundMode = ArtBackgroundMode.PHOTO,
+        textScalePercent: Int = 100,
+    ): ArtCardLayout = engine.layout(
+        format = format,
+        background = background,
+        layout = ArtLayout(template = ArtTemplate.POSTER, textScalePercent = textScalePercent),
+        text = text,
+        canvasHeight = format.height.toFloat(),
+        logoAspectRatio = LOGO_ASPECT,
+        scrim = ArtScrimMode.OFF,
+    )
+
+    private fun posterScaleFor(format: ArtFormat): Float = when (format) {
+        ArtFormat.PORTRAIT_9_16 -> ArtLayoutSpec.POSTER_FORMAT_SCALE_9_16
+        ArtFormat.PORTRAIT_4_5 -> ArtLayoutSpec.POSTER_FORMAT_SCALE_4_5
+        ArtFormat.SQUARE -> ArtLayoutSpec.POSTER_FORMAT_SCALE_SQUARE
+    }
 }

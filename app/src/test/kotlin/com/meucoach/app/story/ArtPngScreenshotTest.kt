@@ -198,6 +198,43 @@ class ArtPngScreenshotTest {
         )
     }
 
+    @Test
+    fun artPhoto9x16Poster() {
+        capturePhoto(
+            recipe = posterRecipe(ArtFormat.PORTRAIT_9_16),
+            name = "art-photo-9x16-poster.png",
+            plan = fiveKPlan().copy(deviceName = "Garmin Forerunner 165"),
+        )
+    }
+
+    @Test
+    fun artPhoto9x16PosterNoDevice() {
+        capturePhoto(
+            recipe = posterRecipe(ArtFormat.PORTRAIT_9_16),
+            name = "art-photo-9x16-poster-nodevice.png",
+            plan = fiveKPlan().copy(deviceName = null),
+        )
+    }
+
+    @Test
+    fun artPng4x5Poster() {
+        capture(
+            recipe = posterRecipe(ArtFormat.PORTRAIT_4_5).copy(background = ArtBackgroundMode.TRANSPARENT),
+            name = "art-png-4x5-poster.png",
+            plan = fiveKPlan().copy(deviceName = "Garmin Forerunner 165"),
+        )
+    }
+
+    private fun posterRecipe(format: ArtFormat): ArtRecipe = ArtRecipe(
+        format = format,
+        font = ArtFont.GEIST,
+        textColor = ArtColor.WHITE,
+        routeColor = ArtColor.CORAL,
+        background = ArtBackgroundMode.PHOTO,
+        scrim = ArtScrimMode.OFF,
+        layout = ArtLayout(template = ArtTemplate.POSTER),
+    )
+
     /** The card floats over the dark checkerboard, the same preview the Studio shows. */
     private fun capture(recipe: ArtRecipe, name: String, plan: StoryPlan = fiveKPlan()) {
         val context = ApplicationProvider.getApplicationContext<Context>()
@@ -226,9 +263,8 @@ class ArtPngScreenshotTest {
     }
 
     /** Photo mode is opaque: the composed image fills the card, no checkerboard. */
-    private fun capturePhoto(recipe: ArtRecipe, name: String) {
+    private fun capturePhoto(recipe: ArtRecipe, name: String, plan: StoryPlan = fiveKPlan()) {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val plan = fiveKPlan()
         val photo = SyntheticArtPhoto.landscape(recipe.format.width, recipe.format.height)
         val bitmap = checkNotNull(
             StoryArtRenderer(recipe, recipe.font.typeface(context), StoryBranding.logo(context))

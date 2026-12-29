@@ -6,7 +6,12 @@ import android.graphics.Typeface
 import androidx.test.core.app.ApplicationProvider
 import com.meucoach.core.domain.story.ArtBackgroundMode
 import com.meucoach.core.domain.story.ArtColor
+import com.meucoach.core.domain.story.ArtFont
+import com.meucoach.core.domain.story.ArtFormat
+import com.meucoach.core.domain.story.ArtLayout
 import com.meucoach.core.domain.story.ArtRecipe
+import com.meucoach.core.domain.story.ArtScrimMode
+import com.meucoach.core.domain.story.ArtTemplate
 import com.meucoach.core.domain.story.PhotoStoryTimeline
 import com.meucoach.core.domain.story.RouteData
 import com.meucoach.core.domain.story.StoryRouteStroke
@@ -16,6 +21,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import kotlin.math.roundToInt
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -208,6 +214,121 @@ class PhotoStoryFrameRendererTest {
         } finally {
             target.recycle()
         }
+    }
+
+    @Test
+    fun `poster frame draws a bare route device and full alpha labels`() {
+        val recipe = ArtRecipe(
+            format = ArtFormat.PORTRAIT_9_16,
+            background = ArtBackgroundMode.PHOTO,
+            scrim = ArtScrimMode.OFF,
+            font = ArtFont.GEIST,
+            textColor = ArtColor.WHITE,
+            routeColor = ArtColor.LIME,
+            layout = ArtLayout(template = ArtTemplate.POSTER),
+        )
+        val plan = fiveKStoryPlan().copy(deviceName = "Garmin Forerunner 165")
+        val photo = SyntheticArtPhoto.landscape(1080, 1920)
+        val typeface = recipe.font.typeface(context)
+        val logo = StoryBranding.logo(context)
+        val renderer = PhotoStoryFrameRenderer(recipe, typeface, logo)
+        val total = PhotoStoryTimeline.totalSecFor(plan.distanceKm)
+        val mid = checkNotNull(renderer.render(plan, plan.localDate, photo, timeSec = total / 2f))
+        val final = checkNotNull(renderer.render(plan, plan.localDate, photo, timeSec = total))
+        val pixels = IntArray(final.width * final.height)
+        final.getPixels(pixels, 0, final.width, 0, 0, final.width, final.height)
+
+        assertThat(final.getPixel(10, 10)).isEqualTo(photo.getPixel(10, 10))
+        assertThat(pixels.count { it == ArtColor.CORAL.argb }).isZero()
+        assertThat(pixels.count { it == ArtColor.LIME.argb }).isGreaterThan(50)
+        assertThat(mid.sameAs(final)).isFalse()
+
+        val text = checkNotNull(ArtLayoutTextFactory.fromPlan(plan, plan.localDate, recipe))
+        val layout = ArtLayoutEngine(typeface).layout(
+            format = ArtFormat.PORTRAIT_9_16,
+            background = ArtBackgroundMode.PHOTO,
+            layout = recipe.layout,
+            text = text,
+            canvasHeight = 1920f,
+            logoAspectRatio = logo?.let { it.width.toFloat() / it.height },
+            scrim = recipe.scrim,
+        )
+        val white = ArtColor.WHITE.argb
+        val device = checkNotNull(layout.brand.device)
+        val start = plan.route.points.first()
+        val startX = (layout.route.path.left + start.x * layout.route.path.width).roundToInt()
+        val startY = (layout.route.path.top + start.y * layout.route.path.height).roundToInt()
+        assertThat(final.getPixel(startX, startY)).isEqualTo(ArtColor.LIME.argb)
+        assertThat(countExactPixels(final, layout.distance.label.bounds, white)).isGreaterThan(20)
+        assertThat(countExactPixels(final, device.iconBounds, white)).isGreaterThan(5)
+        assertThat(countExactPixels(final, device.text.bounds, white)).isGreaterThan(10)
+
+        val legacyRecipe = recipe.copy(layout = ArtLayout())
+        val legacy = checkNotNull(
+            PhotoStoryFrameRenderer(legacyRecipe, typeface, logo).render(plan, plan.localDate, photo, timeSec = total),
+        )
+        val legacyLayout = ArtLayoutEngine(typeface).layout(
+            format = ArtFormat.PORTRAIT_9_16,
+            background = ArtBackgroundMode.PHOTO,
+            layout = legacyRecipe.layout,
+            text = text,
+            canvasHeight = 1920f,
+            logoAspectRatio = logo?.let { it.width.toFloat() / it.height },
+            scrim = legacyRecipe.scrim,
+        )
+        val legacyStartX = (legacyLayout.route.path.left + start.x * legacyLayout.route.path.width).roundToInt()
+        val legacyStartY = (legacyLayout.route.path.top + start.y * legacyLayout.route.path.height).roundToInt()
+        assertThat(legacy.getPixel(legacyStartX, legacyStartY)).isEqualTo(white)
+
+        val noDevicePlan = plan.copy(deviceName = null)
+        val noDevice = checkNotNull(renderer.render(noDevicePlan, noDevicePlan.localDate, photo, timeSec = total))
+        assertThat(noDevice.sameAs(final)).isFalse()
+
+        mid.recycle()
+        final.recycle()
+        legacy.recycle()
+        noDevice.recycle()
+        photo.recycle()
+    }
+
+    @Test
+    fun `poster renderInto matches render`() {
+        val recipe = ArtRecipe(
+            format = ArtFormat.PORTRAIT_9_16,
+            background = ArtBackgroundMode.PHOTO,
+            scrim = ArtScrimMode.OFF,
+            font = ArtFont.GEIST,
+            textColor = ArtColor.WHITE,
+            routeColor = ArtColor.LIME,
+            layout = ArtLayout(template = ArtTemplate.POSTER),
+        )
+        val plan = fiveKStoryPlan().copy(deviceName = "Garmin Forerunner 165")
+        val photo = SyntheticArtPhoto.landscape(1080, 1920)
+        val renderer = PhotoStoryFrameRenderer(recipe, recipe.font.typeface(context), StoryBranding.logo(context))
+        val rendered = checkNotNull(renderer.render(plan, plan.localDate, photo, timeSec = 2.5f, 540, 960))
+        val target = Bitmap.createBitmap(540, 960, Bitmap.Config.ARGB_8888)
+        try {
+            assertThat(renderer.renderInto(Canvas(target), plan, plan.localDate, photo, 2.5f)).isTrue()
+            assertThat(target.sameAs(rendered)).isTrue()
+        } finally {
+            rendered.recycle()
+            target.recycle()
+            photo.recycle()
+        }
+    }
+
+    private fun countExactPixels(bitmap: Bitmap, bounds: ArtRect, color: Int): Int {
+        val left = bounds.left.toInt().coerceIn(0, bitmap.width)
+        val right = bounds.right.toInt().coerceIn(0, bitmap.width)
+        val top = bounds.top.toInt().coerceIn(0, bitmap.height)
+        val bottom = bounds.bottom.toInt().coerceIn(0, bitmap.height)
+        var count = 0
+        for (y in top until bottom) {
+            for (x in left until right) {
+                if (bitmap.getPixel(x, y) == color) count++
+            }
+        }
+        return count
     }
 
     private fun limePixels(bitmap: Bitmap): Int {

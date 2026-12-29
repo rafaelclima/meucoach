@@ -28,6 +28,7 @@ internal object ArtLayoutTextFactory {
             timeLabel = time.label,
             timeValue = time.value,
             extras = values.takeIf { it.isNotEmpty() }?.joinToString(" · "),
+            deviceName = deviceNameOrNull(plan.deviceName),
         )
     }
 
@@ -36,3 +37,6 @@ internal object ArtLayoutTextFactory {
         return if (extra == StoryExtra.DATE) ArtDateFormatter.format(localDate) else resolved.value
     }
 }
+
+/** Normalizes the optional device name so blank values never reach the poster footer. */
+internal fun deviceNameOrNull(name: String?): String? = name?.trim()?.takeIf { it.isNotEmpty() }

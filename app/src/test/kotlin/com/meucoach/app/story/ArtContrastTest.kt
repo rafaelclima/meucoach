@@ -79,4 +79,20 @@ class ArtContrastTest {
             .isEqualTo("Texto com pouco contraste — troque a cor do texto ou mova o bloco.")
         assertThat(ArtContrast.photoWarning(ArtColor.WHITE, ArtColor.LIME)).isNull()
     }
+
+    @Test
+    fun `bare route compares directly against the checkerboard extremes`() {
+        // White passes on the dark casing shell by default, but a bare route
+        // loses contrast on the light checkerboard.
+        assertThat(ArtContrast.routeWarning(ArtColor.WHITE)).isNull()
+        assertThat(ArtContrast.routeWarning(ArtColor.WHITE, bareRoute = true))
+            .isEqualTo("Traçado com pouco contraste — confira sobre a foto.")
+        assertThat(ArtContrast.photoWarning(ArtColor.WHITE, ArtColor.WHITE)).isNull()
+        assertThat(ArtContrast.photoWarning(ArtColor.WHITE, ArtColor.WHITE, bareRoute = true))
+            .isEqualTo("Traçado com pouco contraste — confira sobre a foto.")
+        assertThat(ArtContrast.warning(ArtColor.WHITE, ArtColor.WHITE))
+            .isEqualTo("Texto com pouco contraste — confira sobre a foto.")
+        assertThat(ArtContrast.warning(ArtColor.WHITE, ArtColor.WHITE, bareRoute = true))
+            .isEqualTo("Texto e traçado com pouco contraste — confira sobre a foto.")
+    }
 }
