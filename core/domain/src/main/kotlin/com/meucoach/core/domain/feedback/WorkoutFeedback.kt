@@ -245,10 +245,14 @@ object WorkoutFeedbackCalculator {
         }
         val dimensions = dimResults.map { it.score }
         val measuredCount = dimensions.count { it.status == DimensionStatus.MEASURED }
+        // GUIDED is eligible since the 29/12/2026 amendment to ADR 0111: the app
+        // timed the net duration (pauses recorded) and RPE is mandatory, so volume
+        // and effort are measured; unmeasured prescribed targets still cap the grade.
+        // Only declared MANUAL evidence ("did it without a record") stays ungraded.
         val notGraded = when {
             plan == null -> NotGradedReason.FREE_RUN_NO_TARGET
             !executed.completed -> NotGradedReason.NOT_A_COMPLETED_SESSION
-            executed.source != ExecutionSource.ACTIVITY -> NotGradedReason.MANUAL_EVIDENCE_V1
+            executed.source == ExecutionSource.MANUAL -> NotGradedReason.MANUAL_EVIDENCE_V1
             measuredCount < MIN_MEASURED_DIMENSIONS -> NotGradedReason.INSUFFICIENT_DIMENSIONS
             else -> null
         }

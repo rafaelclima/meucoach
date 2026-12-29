@@ -32,7 +32,8 @@ Decisões já aprovadas para esta feature:
 - é **derivada em leitura**, sem persistir nada (Room continua v36);
 - **nunca** alimenta carga, plano, prescrição ou qualquer número do motor;
 - sem culpa, sem streak e sem comparação entre semanas;
-- treino livre e evidência declarada (manual/guiada) **não recebem nota** na v1.
+- treino livre e evidência manual declarada **não recebem nota** na v1
+  (execução guiada elegível desde a emenda §2.5).
 
 ## 2. Decisão
 
@@ -111,8 +112,24 @@ Clarificações e limites honestos:
 |---|---|
 | `FREE_RUN_NO_TARGET` | sem plano vinculado (treino livre não inventa alvo, ADR 0033) |
 | `NOT_A_COMPLETED_SESSION` | execução não concluída (marcador explícito no `ExecutedWorkout`; os registros existentes são sempre concluídos) |
-| `MANUAL_EVIDENCE_V1` | fonte manual ou guiada — evidência declarada não recebe estrelas na v1; feedback textual é fatia de UI posterior |
+| `MANUAL_EVIDENCE_V1` | fonte manual declarada — minutos declarados não recebem estrelas na v1 (guiada elegível, §2.5); feedback textual é fatia de UI posterior |
 | `INSUFFICIENT_DIMENSIONS` | menos de 2 dimensões medidas |
+
+### 2.5 Emenda (29/12/2026): execução guiada elegível
+
+Decisão do arquiteto-chefe na fatia "celebração nos caminhos guiado/importação":
+a execução `GUIDED` passa a receber a nota, porque o próprio app cronometrou a
+duração líquida (pausas registradas) e o RPE é obrigatório — há leitura medida
+de volume (duração) e de esforço (RPE), ainda que pace/FC de sessão importada
+não existam; alvo prescrito não medido (ex.: FC) continua aplicando os tetos
+de honestidade de §2.3. A evidência `MANUAL` ("fiz sem registro", minutos
+declarados + RPE) continua `NOT_RATED` com `MANUAL_EVIDENCE_V1` na v1: os
+minutos são declarados, não medidos. Nenhuma persistência nova (Room v36) e
+`engineVersion` mantida em `workout-feedback-v1`: pesos, bandas, tetos,
+dimensões e a confiança derivada da comparação não mudaram — só a elegibilidade
+por fonte. Como a nota é derivada em leitura e nunca persistida, não há
+snapshot antigo a invalidar; se um dia a nota for congelada, o bump de versão
+acompanha essa fatia.
 
 ## 3. Alternativas rejeitadas
 
@@ -150,7 +167,9 @@ Clarificações e limites honestos:
   perda de pontos; excedeu o prescrito → ≤2★; volume <50% → ≤3★; intensidade
   acima em fácil → teto de 3★; esteira com primário RPE → pace ignorado e 5★
   possível; volume por distância quando não há duração prescrita; treino livre,
-  manual, guiado, não concluído e <2 dimensões → sem nota com o motivo correto;
+  manual, não concluído e <2 dimensões → sem nota com o motivo correto; guiado
+  com duração/RPE dentro do plano → nota (emenda §2.5; teto de 4★ quando alvo
+  prescrito não medido, 5★ sob prescrição só-RPE perfeita);
   ausência de insight de ritmo nunca derruba as estrelas de um treino perfeito;
   determinismo; equivalência do novo overload de comparação com o atual; e
   propriedades com seed fixa (faixa 1..5 ou sem nota, teto de excesso, remover um
