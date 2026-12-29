@@ -33,7 +33,7 @@ import java.util.Locale
 import kotlin.math.ceil
 import kotlin.math.floor
 
-private val PT_BR = Locale.forLanguageTag("pt-BR")
+private val COMPARISON_PT_BR = Locale.forLanguageTag("pt-BR")
 
 /**
  * Monthly trajectory with the two chosen months highlighted. One metric per
@@ -315,7 +315,7 @@ internal fun EconomyTrendCard(
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
                     text = String.format(
-                        PT_BR,
+                        COMPARISON_PT_BR,
                         "Escala ampliada (%.2f a %.2f m/batimento) para destacar diferenças pequenas; " +
                             "não é uma nota de condicionamento.",
                         axisMin,

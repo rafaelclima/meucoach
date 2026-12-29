@@ -50,7 +50,7 @@ import com.meucoach.core.domain.trends.PeriodSummary
 import java.time.YearMonth
 import java.util.Locale
 
-private val PT_BR = Locale.forLanguageTag("pt-BR")
+private val COMPARISON_PT_BR = Locale.forLanguageTag("pt-BR")
 
 /**
  * Hero of the comparison: the current distance value with a neutral delta.
@@ -89,7 +89,7 @@ internal fun ComparisonHeroCard(
                 "${PeriodComparisonFormat.monthName(monthB, includeYear)} até dia " +
                 "${comparison.b.coveredUntil.dayOfMonth}: " +
                 "${PeriodComparisonFormat.formatKm(bKm)} · diferença de " +
-                "${PeriodComparisonFormat.signedKm(weeklyAbsolute)} por semana."
+                "${PeriodComparisonFormat.signedKmPerWeek(weeklyAbsolute)}."
 
         aKm != null && bKm != null && isPartial ->
             "${PeriodComparisonFormat.monthName(monthA, includeYear)}: " +
@@ -112,6 +112,22 @@ internal fun ComparisonHeroCard(
 
         else -> "Sem distância registrada nos dois períodos."
     }
+    val header = if (comparison.b.isPartial) "DISTÂNCIA ATÉ HOJE" else "DISTÂNCIA NO PERÍODO"
+    // A partial window never gets a raw-total percent: only the weekly rate compares.
+    val rawPercent = distance.percent
+    val heroDelta = when {
+        samePeriod || aKm == null || bKm == null || !completeCoverage -> null
+
+        isPartial && weeklyReliable ->
+            weekly.percent?.let(PeriodComparisonNumberFormat::percentPerWeekDelta)
+                ?: weeklyAbsolute?.let(PeriodComparisonNumberFormat::kmPerWeekDelta)
+
+        isPartial -> null
+
+        rawPercent != null -> PeriodComparisonNumberFormat.percentDelta(rawPercent)
+
+        else -> distance.absolute?.let(PeriodComparisonNumberFormat::kmDelta)
+    }
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -133,35 +149,27 @@ internal fun ComparisonHeroCard(
             .testTag("compare-hero"),
     ) {
         Column {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            if (largeText) {
                 Text(
-                    text = if (comparison.b.isPartial) "DISTÂNCIA ATÉ HOJE" else "DISTÂNCIA NO PERÍODO",
+                    text = header,
                     style = McTextStyles.overline,
                     color = colors.textTertiary,
-                    modifier = Modifier.weight(1f),
                 )
-                // A partial window never gets a raw-total percent: only the weekly rate compares.
-                val rawPercent = distance.percent
-                val deltaText = when {
-                    samePeriod || aKm == null || bKm == null || !completeCoverage -> null
-
-                    isPartial && weeklyReliable ->
-                        weekly.percent?.let(PeriodComparisonFormat::signedPercent)
-                            ?: weeklyAbsolute?.let(PeriodComparisonFormat::signedKm)
-
-                    isPartial -> null
-
-                    rawPercent != null -> PeriodComparisonFormat.signedPercent(rawPercent)
-
-                    else -> distance.absolute?.let(PeriodComparisonFormat::signedKm)
+                if (heroDelta != null) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    HeroDeltaPill(heroDelta, monthA, monthB, includeYear)
                 }
-                if (deltaText != null) {
-                    DeltaPill(
-                        text = deltaText,
-                        direction = deltaText.directionFromText(),
-                        description = "${PeriodComparisonFormat.monthName(monthB, includeYear)} contra " +
-                            "${PeriodComparisonFormat.monthName(monthA, includeYear)}: $deltaText.",
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = header,
+                        style = McTextStyles.overline,
+                        color = colors.textTertiary,
+                        modifier = Modifier.weight(1f),
                     )
+                    if (heroDelta != null) {
+                        HeroDeltaPill(heroDelta, monthA, monthB, includeYear)
+                    }
                 }
             }
             Spacer(modifier = Modifier.height(6.dp))
@@ -180,6 +188,16 @@ internal fun ComparisonHeroCard(
             )
         }
     }
+}
+
+@Composable
+private fun HeroDeltaPill(delta: FormattedDelta, monthA: YearMonth, monthB: YearMonth, includeYear: Boolean) {
+    DeltaPill(
+        text = delta.text,
+        direction = delta.direction,
+        description = "${PeriodComparisonFormat.monthName(monthB, includeYear)} contra " +
+            "${PeriodComparisonFormat.monthName(monthA, includeYear)}: ${delta.text}.",
+    )
 }
 
 @Composable
@@ -382,7 +400,7 @@ private fun ValueColumn(
         ) {
             PeriodDot(color = dotColor)
             Text(
-                text = PeriodComparisonFormat.shortMonth(month, includeYear).uppercase(PT_BR),
+                text = PeriodComparisonFormat.shortMonth(month, includeYear).uppercase(COMPARISON_PT_BR),
                 style = McTextStyles.overline,
                 color = colors.textTertiary,
             )
@@ -529,7 +547,7 @@ internal fun IntensityComparisonCard(
             ) {
                 Spacer(modifier = Modifier.height(12.dp))
                 Text(
-                    text = modality.title.uppercase(PT_BR),
+                    text = modality.title.uppercase(COMPARISON_PT_BR),
                     style = McTextStyles.overline,
                     color = colors.textTertiary,
                 )
@@ -581,12 +599,6 @@ private fun MetricRowUi.deltaDescription(monthA: YearMonth, monthB: YearMonth): 
     val includeYear = PeriodComparisonFormat.includeYear(monthA, monthB)
     return "$label: ${PeriodComparisonFormat.monthName(monthB, includeYear)} contra " +
         "${PeriodComparisonFormat.monthName(monthA, includeYear)}: $delta."
-}
-
-private fun String.directionFromText(): TrendDirection = when {
-    startsWith("+") -> TrendDirection.UP
-    startsWith("−") -> TrendDirection.DOWN
-    else -> TrendDirection.FLAT
 }
 
 private fun PeriodSummary.modality(modality: ComparisonModality): ModalitySummary = when (modality) {

@@ -137,7 +137,9 @@ class PeriodComparisonScreenTest {
         list.performScrollToNode(hasTestTag("compare-hero"))
         compose.onNodeWithTag("compare-hero-value").assertIsDisplayed()
         compose.onNodeWithText("36,0 km").assertIsDisplayed()
-        compose.onNodeWithText("diferença de +5,0 km por semana", substring = true).assertExists()
+        compose.onNodeWithContentDescription("Maio contra Fevereiro: +97% por semana.").assertExists()
+        compose.onNodeWithText("+97% por semana").assertExists()
+        compose.onNodeWithText("diferença de +5,0 km/semana", substring = true).assertExists()
         list.performScrollToNode(hasTestTag("compare-summary-card"))
         compose.onNodeWithTag("compare-summary-card").assertIsDisplayed()
         compose.onNodeWithText("Volume por semana:", substring = true).assertExists()
@@ -165,6 +167,15 @@ class PeriodComparisonScreenTest {
         list.performScrollToNode(hasTestTag("compare-volume-card"))
         compose.onNodeWithContentDescription(
             "Distância total. Fevereiro de 2026: 19,0 km. Maio de 2026: 36,0 km.",
+            substring = true,
+        ).assertExists()
+        compose.onNodeWithContentDescription(
+            "Distância total. Fevereiro de 2026: 19,0 km. Maio de 2026: 36,0 km. " +
+                "Diferença não exibida. Totais de janelas diferentes; a variação está na taxa por semana.",
+            substring = true,
+        ).assertExists()
+        compose.onNodeWithContentDescription(
+            "Totais de janelas diferentes; diferença não calculada.",
             substring = true,
         ).assertExists()
         compose.onNodeWithContentDescription(
@@ -297,6 +308,8 @@ class PeriodComparisonScreenTest {
             onSelectPreset = { preset = it },
         )
 
+        compose.onNodeWithText("1º mês × atual").assertIsDisplayed()
+        compose.onNodeWithText("Desde o início").assertDoesNotExist()
         compose.onNodeWithTag("compare-preset-month").performClick()
         assertThat(preset).isEqualTo(PeriodComparisonPreset.MONTH_TO_MONTH)
 
@@ -305,6 +318,45 @@ class PeriodComparisonScreenTest {
 
         compose.onNodeWithTag("compare-back").performClick()
         assertThat(back).isTrue()
+    }
+
+    @Test
+    fun `keeps the hero pill as a plain percent when B is a closed month`() {
+        val runs = listOf(
+            outdoor("feb-1", "2026-02-03T10:00:00Z", 5_000.0, 1_800, 360, 150),
+            outdoor("feb-2", "2026-02-05T10:00:00Z", 5_000.0, 1_800, 360, 150),
+            outdoor("apr-1", "2026-04-03T10:00:00Z", 8_000.0, 2_700, 330, 150),
+            outdoor("apr-2", "2026-04-05T10:00:00Z", 8_000.0, 2_700, 330, 150),
+            outdoor("apr-3", "2026-04-07T10:00:00Z", 8_000.0, 2_700, 330, 150),
+        )
+        val april = YearMonth.of(2026, 4)
+        val calculator = PeriodComparisonCalculator()
+        val comparison = calculator.compare(
+            runs,
+            ComparisonPeriod.ofMonth(february),
+            ComparisonPeriod.ofMonth(april),
+            zoneId,
+            today,
+        )
+        val summary = calculator.summarize(runs, ComparisonPeriod.ofMonth(april), zoneId, today)
+        setContent(
+            PeriodComparisonUiState(
+                isLoading = false,
+                profile = profile(),
+                availableMonths = listOf(april, YearMonth.of(2026, 3), february),
+                periodA = february,
+                periodB = april,
+                preset = PeriodComparisonPreset.SINCE_START,
+                comparison = comparison,
+                trajectory = listOf(summary),
+                runsByMonth = mapOf(february to 2, april to 3),
+            ),
+        )
+
+        val list = compose.onNodeWithTag("compare-list")
+        list.performScrollToNode(hasTestTag("compare-hero"))
+        compose.onNodeWithContentDescription("Abril contra Fevereiro: +140%.").assertExists()
+        compose.onNodeWithContentDescription("Abril contra Fevereiro: +140% por semana.").assertDoesNotExist()
     }
 
     @Test

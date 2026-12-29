@@ -62,21 +62,23 @@ class PeriodComparisonFormatTest {
         val distance = rows[0]
         assertThat(distance.aValue).isEqualTo("10,0 km")
         assertThat(distance.bValue).isEqualTo("24,0 km")
-        assertThat(distance.delta).isEqualTo("+14,0 km")
-        assertThat(distance.direction).isEqualTo(TrendDirection.UP)
+        assertThat(distance.delta).isNull()
+        assertThat(distance.direction).isEqualTo(TrendDirection.FLAT)
         assertThat(distance.footnote)
             .isEqualTo("Totais de janelas diferentes; a variação está na taxa por semana.")
         assertThat(distance.description).contains(
             "Distância total. Fevereiro de 2026: 10,0 km. Maio de 2026: 24,0 km. " +
-                "Diferença: +14,0 km. Totais de janelas diferentes; a variação está na taxa por semana.",
+                "Diferença não exibida. Totais de janelas diferentes; a variação está na taxa por semana.",
         )
 
         val duration = rows[1]
         assertThat(duration.aValue).isEqualTo("1h")
         assertThat(duration.bValue).isEqualTo("2h15")
-        assertThat(duration.delta).isEqualTo("+1h15")
+        assertThat(duration.delta).isNull()
+        assertThat(duration.direction).isEqualTo(TrendDirection.FLAT)
         assertThat(duration.footnote)
-            .isEqualTo("Totais de janelas diferentes; a variação está na taxa por semana.")
+            .isEqualTo("Totais de janelas diferentes; diferença não calculada.")
+        assertThat(duration.footnote).doesNotContain("taxa por semana")
 
         val runs = rows[2]
         assertThat(runs.aValue).isEqualTo("2")
@@ -87,7 +89,9 @@ class PeriodComparisonFormatTest {
         assertThat(rows[3].delta).isEqualTo("+1 dia")
         assertThat(rows[4].aValue).isEqualTo("2,7 km")
         assertThat(rows[4].bValue).isEqualTo("6,7 km")
-        assertThat(rows[4].delta).isEqualTo("+4,0 km")
+        assertThat(rows[4].delta).isEqualTo("+4,0 km/semana")
+        assertThat(rows[4].direction).isEqualTo(TrendDirection.UP)
+        assertThat(rows[4].description).contains("Diferença: +4,0 km/semana.")
         assertThat(rows[5].aValue).isEqualTo("5,0 km")
         assertThat(rows[5].bValue).isEqualTo("8,0 km")
         assertThat(rows[5].delta).isEqualTo("+3,0 km")
@@ -238,6 +242,33 @@ class PeriodComparisonFormatTest {
     }
 
     @Test
+    fun `formats weekly signed units and derives direction from the rounded value`() {
+        assertThat(PeriodComparisonFormat.signedKmPerWeek(4.5)).isEqualTo("+4,5 km/semana")
+        assertThat(PeriodComparisonFormat.signedKmPerWeek(-4.5)).isEqualTo("−4,5 km/semana")
+        assertThat(PeriodComparisonFormat.signedKmPerWeek(0.01)).isEqualTo("0,0 km/semana")
+        assertThat(PeriodComparisonFormat.signedPercentPerWeek(62.4)).isEqualTo("+62% por semana")
+        assertThat(PeriodComparisonFormat.signedPercentPerWeek(-0.2)).isEqualTo("0% por semana")
+
+        assertThat(PeriodComparisonNumberFormat.kmDelta(4.5).direction).isEqualTo(TrendDirection.UP)
+        assertThat(PeriodComparisonNumberFormat.kmDelta(-4.5).direction).isEqualTo(TrendDirection.DOWN)
+        assertThat(PeriodComparisonNumberFormat.kmDelta(0.04).direction).isEqualTo(TrendDirection.FLAT)
+        assertThat(PeriodComparisonNumberFormat.kmDelta(-0.04).direction).isEqualTo(TrendDirection.FLAT)
+        assertThat(PeriodComparisonNumberFormat.kmDelta(-0.04).text).isEqualTo("0,0 km")
+        assertThat(PeriodComparisonNumberFormat.kmDelta(-0.0).direction).isEqualTo(TrendDirection.FLAT)
+        assertThat(PeriodComparisonNumberFormat.percentDelta(-0.2).direction).isEqualTo(TrendDirection.FLAT)
+        assertThat(PeriodComparisonNumberFormat.percentPerWeekDelta(62.4).direction)
+            .isEqualTo(TrendDirection.UP)
+        assertThat(PeriodComparisonNumberFormat.percentPerWeekDelta(-62.4).direction)
+            .isEqualTo(TrendDirection.DOWN)
+        assertThat(PeriodComparisonNumberFormat.kmPerWeekDelta(-4.5).direction)
+            .isEqualTo(TrendDirection.DOWN)
+        assertThat(PeriodComparisonNumberFormat.directionOf(-0.04, decimals = 1))
+            .isEqualTo(TrendDirection.FLAT)
+        assertThat(PeriodComparisonNumberFormat.directionOf(0.05, decimals = 1))
+            .isEqualTo(TrendDirection.UP)
+    }
+
+    @Test
     fun `builds chart values and accessible descriptions for every chart metric`() {
         val trajectory = listOf(february, YearMonth.of(2026, 3), YearMonth.of(2026, 4), may)
             .map { month ->
@@ -329,12 +360,21 @@ class PeriodComparisonFormatTest {
 
     @Test
     fun `keeps the arrow flat when the displayed delta rounds to zero`() {
+        val march = YearMonth.of(2026, 3)
+        val april = YearMonth.of(2026, 4)
         val runs = listOf(
-            activity("feb", "2026-02-03T10:00:00Z", distanceM = 10_000.0),
-            activity("may", "2026-05-03T10:00:00Z", distanceM = 10_010.0),
+            activity("mar", "2026-03-03T10:00:00Z", distanceM = 10_000.0),
+            activity("apr", "2026-04-03T10:00:00Z", distanceM = 10_010.0),
+        )
+        val comparison = calculator.compare(
+            activities = runs,
+            periodA = ComparisonPeriod.ofMonth(march),
+            periodB = ComparisonPeriod.ofMonth(april),
+            zoneId = zone,
+            today = today,
         )
 
-        val rows = PeriodComparisonFormat.volumeRows(comparison(runs), february, may)
+        val rows = PeriodComparisonFormat.volumeRows(comparison, march, april)
 
         assertThat(rows[0].delta).isEqualTo("0,0 km")
         assertThat(rows[0].direction).isEqualTo(TrendDirection.FLAT)
@@ -377,6 +417,8 @@ class PeriodComparisonFormatTest {
 
         val rows = PeriodComparisonFormat.volumeRows(comparison, january2025, january2026)
         assertThat(rows[0].description).contains("Janeiro de 2025: 18,0 km. Janeiro de 2026: 23,0 km.")
+        assertThat(rows[0].delta).isEqualTo("+5,0 km")
+        assertThat(rows[0].direction).isEqualTo(TrendDirection.UP)
         assertThat(rows[0].footnote).isEqualTo("Variação de +28% sobre Janeiro de 2025.")
 
         val lines = PeriodComparisonFormat.summaryLines(comparison, january2025, january2026)

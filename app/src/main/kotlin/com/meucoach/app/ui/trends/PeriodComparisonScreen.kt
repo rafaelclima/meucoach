@@ -421,7 +421,7 @@ private fun PeriodSelectorCard(
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             ComparisonChoiceChip(
-                label = "Desde o início",
+                label = "1º mês × atual",
                 selected = state.preset == PeriodComparisonPreset.SINCE_START,
                 onClick = { onSelectPreset(PeriodComparisonPreset.SINCE_START) },
                 modifier = Modifier.testTag("compare-preset-start"),
