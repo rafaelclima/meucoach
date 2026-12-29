@@ -166,15 +166,10 @@ internal object TrendsPresentation {
         val runsWithDistance = weeks.sumOf { it.runsWithDistance }
         // A week with runs but no measured distance makes the aggregate unknown:
         // summing it as zero would silently under-report the period (ADR 0101).
-        val hasUnmeasuredWeek = weeks.any { it.runs > 0 && it.kilometers == null }
-        val total = if (weeks.isEmpty() || hasUnmeasuredWeek) {
-            null
-        } else {
-            weeks.sumOf { it.kilometers ?: 0.0 }
-        }
+        val hasUnmeasuredWeek = weeksWithUnmeasuredDistance(weeks)
+        val total = totalKilometers(weeks, hasUnmeasuredWeek)
         val closedWeeks = weeks.dropLast(1)
-        val closedHasUnmeasuredWeek = closedWeeks.any { it.runs > 0 && it.kilometers == null }
-        val closedComplete = closedWeeks.isNotEmpty() && !closedHasUnmeasuredWeek
+        val closedComplete = closedWeeks.isNotEmpty() && !weeksWithUnmeasuredDistance(closedWeeks)
         val average = if (closedComplete) {
             closedWeeks.sumOf { it.kilometers ?: 0.0 } / closedWeeks.size
         } else {
@@ -187,11 +182,6 @@ internal object TrendsPresentation {
         }
         val maxKilometers = weeks.mapNotNull { it.kilometers }.maxOrNull() ?: 0.0
         val partialCoverage = runsWithDistance < totalRuns
-        val totalState = when {
-            total == null && totalRuns > 0 -> WeeklyVolumeTotalState.UNMEASURED
-            partialCoverage -> WeeklyVolumeTotalState.PARTIAL
-            else -> WeeklyVolumeTotalState.MEASURED
-        }
         return WeeklyVolumeSummary(
             totalRuns = totalRuns,
             runsWithDistance = runsWithDistance,
@@ -200,20 +190,36 @@ internal object TrendsPresentation {
             bestWeek = best,
             hasUnmeasuredWeek = hasUnmeasuredWeek,
             partialCoverage = partialCoverage,
-            totalState = totalState,
+            totalState = totalStateOf(total, totalRuns, partialCoverage),
             maxKilometers = maxKilometers,
-            yStep = when {
-                maxKilometers <= 6.0 -> 1.0
-                maxKilometers <= 12.0 -> 2.0
-                maxKilometers <= 25.0 -> 5.0
-                else -> 10.0
-            },
-            labelSpacing = when {
-                weeks.size > 12 -> 4
-                weeks.size > 6 -> 2
-                else -> 1
-            },
+            yStep = yStepFor(maxKilometers),
+            labelSpacing = labelSpacingFor(weeks.size),
         )
+    }
+
+    private fun weeksWithUnmeasuredDistance(weeks: List<WeeklyVolume>): Boolean =
+        weeks.any { it.runs > 0 && it.kilometers == null }
+
+    private fun totalKilometers(weeks: List<WeeklyVolume>, hasUnmeasuredWeek: Boolean): Double? =
+        if (weeks.isEmpty() || hasUnmeasuredWeek) null else weeks.sumOf { it.kilometers ?: 0.0 }
+
+    private fun totalStateOf(total: Double?, totalRuns: Int, partialCoverage: Boolean): WeeklyVolumeTotalState = when {
+        total == null && totalRuns > 0 -> WeeklyVolumeTotalState.UNMEASURED
+        partialCoverage -> WeeklyVolumeTotalState.PARTIAL
+        else -> WeeklyVolumeTotalState.MEASURED
+    }
+
+    private fun yStepFor(maxKilometers: Double): Double = when {
+        maxKilometers <= 6.0 -> 1.0
+        maxKilometers <= 12.0 -> 2.0
+        maxKilometers <= 25.0 -> 5.0
+        else -> 10.0
+    }
+
+    private fun labelSpacingFor(weekCount: Int): Int = when {
+        weekCount > 12 -> 4
+        weekCount > 6 -> 2
+        else -> 1
     }
 
     fun economyGroups(points: List<PaceHeartRatePoint>): List<EconomyGroup> =
