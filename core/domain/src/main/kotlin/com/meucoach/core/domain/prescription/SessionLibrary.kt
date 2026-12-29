@@ -548,11 +548,10 @@ object SessionLibrary {
     private data class PeakShape(val repetitions: Int, val workSec: Int, val recoverySec: Int)
 
     /**
-     * Time-based shape for the distance-specific peak. [WorkoutBlock] carries
-     * seconds, not meters, and the session ceiling is 45 min; C4-17 converts
-     * the current prediction to the real pace and available duration. The
-     * product examples (5×1 km, 3×2 km, 2×3 km, 2×5 km) are the intent, not a
-     * promise that does not fit the day.
+     * Time-based fallback shape for the distance-specific peak, used when
+     * there is no current prediction to estimate from. With a prediction,
+     * `withRacePace` converts the block to the real distance (5×1 km,
+     * 3×2 km, 2×3 km, 2×5 km) with its planning estimate (ADR 0113).
      */
     private fun peakShape(distance: RaceDistance): PeakShape = when (distance.ruleClass) {
         RaceDistanceClass.FIVE_K -> PeakShape(repetitions = 5, workSec = 240, recoverySec = 120)

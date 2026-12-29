@@ -46,6 +46,10 @@ class RacePaceIntegrationTest {
         val pace = RacePaceResolver.pointPace(prediction)
         assertThat(quality.structure!!.blocks.single { it.kind == BlockKind.RACE_PACE }.target)
             .isEqualTo("${pace.format()}/km")
+        val peakBlock = quality.structure!!.blocks.single { it.kind == BlockKind.RACE_PACE }
+        assertThat(peakBlock.workDistanceM).isEqualTo(1_000)
+        assertThat(peakBlock.workSec).isNull()
+        assertThat(peakBlock.workEstSec).isEqualTo(pace.secondsPerKm)
         assertThat(quality.rationale).contains("ambiciosa", "previsão atual", "nunca a meta")
         val goalPaceSec = goalSec / 5
         val goalPaceLabel = "%d:%02d/km".format(goalPaceSec / 60, goalPaceSec % 60)
@@ -77,8 +81,67 @@ class RacePaceIntegrationTest {
         assertThat(quality.targets.rpe).isEqualTo(RacePaceResolver.RACE_PACE_RPE)
         assertThat(quality.structure!!.blocks.single { it.kind == BlockKind.RACE_PACE }.target)
             .isEqualTo("RPE ${RacePaceResolver.RACE_PACE_RPE}")
+        val peakBlock = quality.structure!!.blocks.single { it.kind == BlockKind.RACE_PACE }
+        assertThat(peakBlock.workDistanceM).isNull()
+        assertThat(peakBlock.workSec).isNotNull
         assertThat(quality.rationale).contains("Sem previsão recente", "sem inventar ritmo")
     }
+
+    @Test
+    fun `withRacePace converts the peak block to distance when a prediction exists`() {
+        val template = SessionLibrary.qualityTemplates(MesoPhase.PEAK, Experience.INTERMEDIATE, RaceDistance.FIVE_K)
+            .single { it.qualityKind == QualityKind.RACE_PACE }
+
+        val converted = template.withRacePace(racePacePlan(paceSecPerKm = 330))
+
+        val block = converted.structure!!.blocks.single { it.kind == BlockKind.RACE_PACE }
+        assertThat(block.workDistanceM).isEqualTo(1_000)
+        assertThat(block.workSec).isNull()
+        assertThat(block.workEstSec).isEqualTo(330)
+        assertThat(block.target).isEqualTo("5:30/km")
+        assertThat(converted.structure!!.totalMin).isEqualTo(53)
+        assertThat(converted.structure!!.steps()).contains(
+            "Faça 5 × 1 km no 5:30/km, com 2 min de recuperação após cada um.",
+        )
+    }
+
+    @Test
+    fun `withRacePace keeps the time based block without a prediction`() {
+        val template = SessionLibrary.qualityTemplates(MesoPhase.PEAK, Experience.INTERMEDIATE, RaceDistance.FIVE_K)
+            .single { it.qualityKind == QualityKind.RACE_PACE }
+
+        val kept = template.withRacePace(racePacePlan(paceSecPerKm = null))
+
+        val block = kept.structure!!.blocks.single { it.kind == BlockKind.RACE_PACE }
+        assertThat(block.workDistanceM).isNull()
+        assertThat(block.workSec).isEqualTo(240)
+        assertThat(block.target).isEqualTo("RPE 8")
+        assertThat(kept.structure!!.totalMin).isEqualTo(45)
+    }
+
+    @Test
+    fun `withRacePace leaves non race pace templates untouched`() {
+        val template = SessionLibrary.qualityTemplates(MesoPhase.BUILD, Experience.INTERMEDIATE)
+            .single { it.qualityKind == QualityKind.INTERVALS }
+
+        val untouched = template.withRacePace(racePacePlan(paceSecPerKm = 330))
+
+        assertThat(untouched.structure).isEqualTo(template.structure)
+    }
+
+    private fun racePacePlan(paceSecPerKm: Int?) = RacePacePlan(
+        distance = RaceDistance.FIVE_K,
+        paceTarget = paceSecPerKm?.let {
+            PaceTarget(Pace.fromSecondsPerKm(it), Pace.fromSecondsPerKm(it))
+        },
+        blockTarget = if (paceSecPerKm != null) "5:30/km" else "RPE 8",
+        rpe = if (paceSecPerKm != null) null else 8,
+        goalGap = null,
+        prediction = null,
+        note = "Nota do plano de teste.",
+        ruleIds = listOf("R-PER-04"),
+        evidenceIds = listOf("EV-DANIELS-2014"),
+    )
 
     private fun prediction(profile: AthleteProfile) =
         (RaceTimePredictor.predict(profile, RaceDistance.FIVE_K, monday) as RacePredictionResult.Available)

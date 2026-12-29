@@ -15,6 +15,7 @@ import com.meucoach.core.model.DataConfidence
 import com.meucoach.core.model.Experience
 import com.meucoach.core.model.Pace
 import com.meucoach.core.model.PaceZone
+import com.meucoach.core.model.RaceDistance
 import com.meucoach.core.model.RaceDistanceClass
 import com.meucoach.core.model.ReadinessLevel
 import com.meucoach.core.model.SessionDayRules
@@ -119,20 +120,52 @@ internal fun RacePlan.stridesWindowDays(): IntRange = when (distance.ruleClass) 
 /**
  * Resolves the catalog's `GOAL_*` marker into the current prediction
  * (FR-411). The template stays static and testable; only a `RACE_PACE`
- * template is rewritten, and only its `RACE_PACE` block changes.
+ * template is rewritten, and only its `RACE_PACE` block changes. With a
+ * predicted pace the block also converts from the catalog's time-based shape
+ * to the real distance with its planning estimate (ADR 0113); without a
+ * prediction it keeps the time-based shape and the RPE label.
  */
 internal fun SessionTemplate.withRacePace(plan: RacePacePlan?): SessionTemplate {
     if (plan == null || qualityKind != QualityKind.RACE_PACE) return this
     val source = structure ?: return this
+    val convertedBlocks = source.blocks.map { block ->
+        if (block.kind != BlockKind.RACE_PACE) {
+            block
+        } else if (plan.paceTarget == null) {
+            block.copy(target = plan.blockTarget)
+        } else {
+            val distanceM = peakDistanceM(plan.distance)
+            block.copy(
+                target = plan.blockTarget,
+                workSec = null,
+                workDistanceM = distanceM,
+                workEstSec = estimatedSecFor(distanceM, plan.paceTarget),
+            )
+        }
+    }
+    // One copy only: the intermediate shape may exceed the template total
+    // (45 min) for a slower prediction, and the init invariant would reject
+    // it before the total could be raised.
+    val plannedSec = (source.warmupMin + source.cooldownMin) * 60L +
+        convertedBlocks.sumOf { it.plannedSeconds }
+    val totalMin = maxOf(source.totalMin, ((plannedSec + 59) / 60).toInt())
     return copy(
-        structure = source.copy(
-            blocks = source.blocks.map { block ->
-                if (block.kind == BlockKind.RACE_PACE) block.copy(target = plan.blockTarget) else block
-            },
-        ),
+        structure = source.copy(blocks = convertedBlocks, totalMin = totalMin),
         ruleIds = (ruleIds + plan.ruleIds).distinct(),
         evidenceIds = (evidenceIds + plan.evidenceIds).distinct(),
     )
+}
+
+private fun peakDistanceM(distance: RaceDistance): Int = when (distance.ruleClass) {
+    RaceDistanceClass.FIVE_K -> 1_000
+    RaceDistanceClass.TEN_K -> 2_000
+    RaceDistanceClass.HALF_MARATHON -> 3_000
+    RaceDistanceClass.MARATHON -> 5_000
+}
+
+private fun estimatedSecFor(distanceM: Int, paceTarget: PaceTarget): Int {
+    val averageSecPerKm = (paceTarget.fast.secondsPerKm + paceTarget.slow.secondsPerKm) / 2.0
+    return (distanceM * averageSecPerKm / 1_000.0).roundToInt().coerceAtLeast(1)
 }
 
 /**
