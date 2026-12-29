@@ -39,6 +39,7 @@ import com.meucoach.core.data.repository.RaceEventRepository
 import com.meucoach.core.data.repository.SessionExecutionRepository
 import com.meucoach.core.data.repository.TrainingPlanRepository
 import com.meucoach.core.domain.feedback.ComparisonVerdict
+import com.meucoach.core.domain.feedback.NotGradedReason
 import com.meucoach.core.domain.feedback.SessionComparisonKind
 import com.meucoach.core.domain.insights.ActivityInsightRules
 import com.meucoach.core.domain.prescription.PaceTarget
@@ -2332,6 +2333,32 @@ class ActivityDetailViewModelTest {
         // Dismiss clears only the event — the feedback card remains.
         assertThat(dismissed.workoutFeedback).isEqualTo(linked.workoutFeedback)
         assertThat(dismissed.sessionLinkReceipt).isNotNull()
+    }
+
+    @Test
+    fun `linking keeps the link notice instead of celebrating when the grade has no stars`(): Unit = runBlocking {
+        repository.saveImportedActivity(
+            importedActivity().copy(
+                averageHeartRate = null,
+                maxHeartRate = null,
+                laps = emptyList(),
+                samples = emptyList(),
+            ),
+            "sha",
+        )
+        saveEasyPlan(activityId = null)
+        val grader = GradeWorkoutUseCase(repository, executions, prescriptions, plans)
+        val viewModel = viewModel("activity-1", timeProvider = detailTimeProvider(), gradeWorkout = grader)
+        viewModel.uiState.first { !it.isLoading && it.sessionLinkCandidate != null }
+
+        viewModel.confirmSessionLink()
+        val linked = viewModel.uiState.first { it.sessionLinkReceipt != null }
+
+        assertThat(linked.workoutFeedback?.notGradedReason)
+            .isEqualTo(NotGradedReason.INSUFFICIENT_DIMENSIONS)
+        assertThat(linked.workoutFeedbackCelebration).isNull()
+        assertThat(linked.sessionLinkFeedback)
+            .isEqualTo("Corrida vinculada ao treino “Fácil 40 min”.")
     }
 
     @Test

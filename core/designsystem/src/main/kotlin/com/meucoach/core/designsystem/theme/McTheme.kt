@@ -49,9 +49,11 @@ fun McTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable () 
             errorContainer = mcColors.coralSoft,
             onErrorContainer = mcColors.coral,
             scrim = Color.Black.copy(alpha = 0.64f),
-            inverseSurface = mcColors.textPrimary,
-            inverseOnSurface = mcColors.background,
-            inversePrimary = mcColors.accentPressed,
+            // M3 Snackbar uses inverse*; map it onto the brand surfaces so the
+            // dark-first app never shows a white panel on a dark screen.
+            inverseSurface = mcColors.surfaceElevated,
+            inverseOnSurface = mcColors.textPrimary,
+            inversePrimary = mcColors.accentText,
             surfaceTint = mcColors.accent,
         )
     } else {
@@ -81,9 +83,9 @@ fun McTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable () 
             errorContainer = mcColors.coralSoft,
             onErrorContainer = mcColors.coral,
             scrim = Color.Black.copy(alpha = 0.48f),
-            inverseSurface = mcColors.textPrimary,
-            inverseOnSurface = mcColors.background,
-            inversePrimary = mcColors.accentPressed,
+            inverseSurface = mcColors.surfaceElevated,
+            inverseOnSurface = mcColors.textPrimary,
+            inversePrimary = mcColors.accentText,
             surfaceTint = mcColors.accent,
         )
     }

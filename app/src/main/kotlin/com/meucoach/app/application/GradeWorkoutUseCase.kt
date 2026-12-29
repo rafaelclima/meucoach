@@ -4,12 +4,14 @@ import com.meucoach.core.data.db.entity.plannedSessionId
 import com.meucoach.core.data.repository.ActivityRepository
 import com.meucoach.core.data.repository.DailyPrescriptionRepository
 import com.meucoach.core.data.repository.SessionExecutionRepository
+import com.meucoach.core.data.repository.StoredActivity
 import com.meucoach.core.data.repository.TrainingPlanRepository
 import com.meucoach.core.domain.feedback.ComparisonPlan
 import com.meucoach.core.domain.feedback.ExecutedWorkout
 import com.meucoach.core.domain.feedback.WorkoutFeedback
 import com.meucoach.core.domain.feedback.WorkoutFeedbackCalculator
 import com.meucoach.core.domain.insights.ActivityInsight
+import com.meucoach.core.domain.insights.ActivityInsightsCalculator
 import com.meucoach.core.domain.prescription.DailyPrescription
 import com.meucoach.core.domain.prescription.PlannedSession
 import com.meucoach.core.domain.prescription.QualityKind
@@ -30,8 +32,10 @@ import javax.inject.Inject
  *
  * This use case only reads. It never writes a conclusion, an execution or a
  * plan, so a failure here must be handled by the caller and can never block
- * completing a session. Insights are never computed here: callers pass the
- * ones they already have (empty by default).
+ * completing a session. Callers that already have the run's insights may pass
+ * them to avoid recomputation; otherwise an activity-linked grade loads the
+ * stored run's own RPE fallback (ADR 0107) and `R-ACT-01` insight so Today,
+ * detail, import and weekly cards derive the same stars from the same evidence.
  *
  * The comparison plan follows [GetSessionComparison]'s precedence: the
  * persisted daily prescription is the authority, a week session is only the
@@ -50,6 +54,8 @@ class GradeWorkoutUseCase @Inject constructor(
     private val prescriptions: DailyPrescriptionRepository,
     private val plans: TrainingPlanRepository,
 ) {
+    private val insightsCalculator = ActivityInsightsCalculator()
+
     /**
      * Grades one imported activity. A missing or trashed activity returns
      * `null`; any other activity returns a grade, including a free run with
@@ -74,7 +80,7 @@ class GradeWorkoutUseCase @Inject constructor(
             planned = planned,
             prescription = prescription,
             userRpeFallback = stored.userRpe,
-            insights = insights,
+            insights = resolvedInsights(insights, stored),
         )
     }
 
@@ -83,8 +89,9 @@ class GradeWorkoutUseCase @Inject constructor(
      * guided executions are returned with the domain's not-graded verdict.
      * Without a resolved execution there is nothing to grade and the result
      * is `null`; a free activity on the day does not create an execution.
-     * This path reads summaries and executions only, never activity samples,
-     * so the RPE it uses is the execution's own (see [forWeek]).
+     * An activity-linked execution loads the stored run for its RPE fallback
+     * and pacing insight, matching [forActivity]; guided and manual paths
+     * never read activity samples.
      */
     suspend fun forSession(date: LocalDate, insights: List<ActivityInsight> = emptyList()): WorkoutFeedback? {
         val planned = planSession(date)
@@ -92,24 +99,28 @@ class GradeWorkoutUseCase @Inject constructor(
         if (execution == null) {
             // Legacy DONE sessions can carry the activity link without an
             // execution row; that link resolves the session like an execution.
-            val legacySummary = planned?.activityId?.let { activities.getActivitySummary(it) }
-                ?: return null
+            val activityId = planned?.activityId ?: return null
+            val legacySummary = activities.getActivitySummary(activityId) ?: return null
+            val stored = activities.openActivity(activityId)
             return gradeActivity(
                 summary = legacySummary,
                 execution = null,
                 planned = planned,
                 prescription = prescriptions.getLatest(date),
-                userRpeFallback = null,
-                insights = insights,
+                userRpeFallback = stored?.userRpe,
+                insights = resolvedInsights(insights, stored),
             )
         }
-        val summary = execution.activityId?.let { activities.getActivitySummary(it) }
+        val activityId = execution.activityId?.takeIf { execution.source == ExecutionSource.ACTIVITY }
+        val summary = activityId?.let { activities.getActivitySummary(it) }
+        val stored = activityId?.let { activities.openActivity(it) }
         return gradeExecution(
             execution = execution,
             planned = planned,
             prescription = prescriptions.getLatest(date),
             summary = summary,
-            insights = insights,
+            userRpeFallback = stored?.userRpe,
+            insights = if (activityId != null) resolvedInsights(insights, stored) else insights,
         )
     }
 
@@ -117,8 +128,9 @@ class GradeWorkoutUseCase @Inject constructor(
      * Grades the seven days from the Monday of [weekStart] in one batch.
      * Only days with a resolved execution or activity enter the map; empty
      * days are absent. A free activity resolves to the domain's free-run
-     * verdict. No activity samples or laps are touched and no insights are
-     * computed, so executions carry their own recorded RPE here.
+     * verdict. Linked activities load their stored laps/samples, user RPE
+     * fallback and pacing insight so week chips match the day and detail;
+     * guided and manual executions carry their own recorded RPE.
      */
     suspend fun forWeek(weekStart: LocalDate): Map<LocalDate, WorkoutFeedback> {
         val start = weekStartOf(weekStart)
@@ -144,6 +156,13 @@ class GradeWorkoutUseCase @Inject constructor(
         )
         val summariesById = summaries.associateBy { it.id }
         val summariesByDate = summaries.groupBy { localDateOf(it) }
+        val activityIdsForGrade = buildSet {
+            plannedByDate.values.mapNotNullTo(this) { it.activityId }
+            weekExecutions.forEach { execution ->
+                if (execution.source == ExecutionSource.ACTIVITY) execution.activityId?.let(::add)
+            }
+        }.filterTo(mutableSetOf()) { it in summariesById }
+        val storedByActivityId = activityIdsForGrade.associateWith { activities.openActivity(it) }
         return buildMap {
             for (date in days) {
                 val planned = plannedByDate[date]
@@ -151,31 +170,44 @@ class GradeWorkoutUseCase @Inject constructor(
                 val execution = executionByDate[date]
                 val legacySummary = planned?.activityId?.let { summariesById[it] }
                 val feedback = when {
-                    execution != null -> gradeExecution(
-                        execution = execution,
-                        planned = planned,
-                        prescription = prescription,
-                        summary = execution.activityId?.let { summariesById[it] },
-                        insights = emptyList(),
-                    )
+                    execution != null -> {
+                        val summary = execution.activityId?.let { summariesById[it] }
+                        val stored = summary?.id?.let { storedByActivityId[it] }
+                        gradeExecution(
+                            execution = execution,
+                            planned = planned,
+                            prescription = prescription,
+                            summary = summary,
+                            userRpeFallback = stored?.userRpe,
+                            insights = if (execution.source == ExecutionSource.ACTIVITY) {
+                                resolvedInsights(emptyList(), stored)
+                            } else {
+                                emptyList()
+                            },
+                        )
+                    }
 
-                    legacySummary != null -> gradeActivity(
-                        summary = legacySummary,
-                        execution = null,
-                        planned = planned,
-                        prescription = prescription,
-                        userRpeFallback = null,
-                        insights = emptyList(),
-                    )
+                    legacySummary != null -> {
+                        val stored = storedByActivityId[legacySummary.id]
+                        gradeActivity(
+                            summary = legacySummary,
+                            execution = null,
+                            planned = planned,
+                            prescription = prescription,
+                            userRpeFallback = stored?.userRpe,
+                            insights = resolvedInsights(emptyList(), stored),
+                        )
+                    }
 
                     else -> summariesByDate[date]?.firstOrNull()?.let { summary ->
+                        val stored = storedByActivityId[summary.id]
                         gradeActivity(
                             summary = summary,
                             execution = executionByActivityId[summary.id],
                             planned = planned,
                             prescription = prescription,
-                            userRpeFallback = null,
-                            insights = emptyList(),
+                            userRpeFallback = stored?.userRpe,
+                            insights = resolvedInsights(emptyList(), stored),
                         )
                     }
                 }
@@ -207,18 +239,30 @@ class GradeWorkoutUseCase @Inject constructor(
         planned: PlannedSession?,
         prescription: DailyPrescription?,
         summary: ActivitySummary?,
+        userRpeFallback: Int?,
         insights: List<ActivityInsight>,
     ): WorkoutFeedback {
         // An existing execution is the link: the day was fulfilled by it.
         val plan = comparisonPlan(linked = true, prescription = prescription, planned = planned)
         val qualityKind = qualityKindFor(plan, planned)
         val executed = if (execution.source == ExecutionSource.ACTIVITY && summary != null) {
-            ExecutedWorkout.from(activity = summary, rpe = execution.rpe, qualityKind = qualityKind)
+            ExecutedWorkout.from(
+                activity = summary,
+                rpe = execution.rpe ?: userRpeFallback,
+                qualityKind = qualityKind,
+            )
         } else {
             ExecutedWorkout.from(execution = execution, qualityKind = qualityKind)
         }
         return WorkoutFeedbackCalculator.grade(plan, executed, insights)
     }
+
+    private fun resolvedInsights(insights: List<ActivityInsight>, stored: StoredActivity?): List<ActivityInsight> =
+        if (insights.isNotEmpty() || stored == null) {
+            insights
+        } else {
+            insightsCalculator.calculateForActivity(stored.imported)
+        }
 
     /**
      * Mirrors [GetSessionComparison]: a persisted prescription wins, and a

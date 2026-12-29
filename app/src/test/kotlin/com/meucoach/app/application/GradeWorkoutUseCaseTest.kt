@@ -11,6 +11,7 @@ import com.meucoach.core.data.repository.DailyPrescriptionRepository
 import com.meucoach.core.data.repository.SaveActivityResult
 import com.meucoach.core.data.repository.SessionExecutionRepository
 import com.meucoach.core.data.repository.TrainingPlanRepository
+import com.meucoach.core.domain.feedback.DimensionStatus
 import com.meucoach.core.domain.feedback.NotGradedReason
 import com.meucoach.core.domain.feedback.WorkoutDimension
 import com.meucoach.core.domain.feedback.WorkoutDimensionScore
@@ -27,6 +28,7 @@ import com.meucoach.core.domain.prescription.QualityKind
 import com.meucoach.core.domain.prescription.TargetKind
 import com.meucoach.core.domain.prescription.WeeklyPlan
 import com.meucoach.core.domain.prescription.WorkoutType
+import com.meucoach.core.model.ActivityLap
 import com.meucoach.core.model.ActivitySource
 import com.meucoach.core.model.DataConfidence
 import com.meucoach.core.model.ImportedActivity
@@ -255,10 +257,56 @@ class GradeWorkoutUseCaseTest {
         }
     }
 
+    @Test
+    fun `activity linked grade matches activity, session and week when pacing insight is the second dimension`(): Unit =
+        runBlocking {
+            val activityId = saveActivity(monday, heartRate = null, laps = steadyLaps())
+            saveWeek(listOf(plannedSession(monday, targets = effortTargets())))
+            recordActivity(monday, activityId, rpe = null)
+
+            val fromActivity = useCase.forActivity(activityId)!!
+            val fromSession = useCase.forSession(monday)!!
+            val fromWeek = useCase.forWeek(monday).getValue(monday)
+
+            assertThat(fromActivity.stars).isNotNull()
+            assertThat(fromActivity.notGradedReason).isNull()
+            assertThat(dimension(fromActivity, WorkoutDimension.PACING_STABILITY).status)
+                .isEqualTo(DimensionStatus.MEASURED)
+            assertThat(fromSession.stars).isEqualTo(fromActivity.stars)
+            assertThat(fromWeek.stars).isEqualTo(fromActivity.stars)
+        }
+
+    @Test
+    fun `session and week grades use the activity user RPE fallback like the detail`(): Unit = runBlocking {
+        val activityId = saveActivity(monday, heartRate = null)
+        activities.updateUserFeedback(activityId, rpe = 4, note = null)
+        saveWeek(listOf(plannedSession(monday, targets = effortTargets())))
+        recordActivity(monday, activityId, rpe = null)
+
+        val fromActivity = useCase.forActivity(activityId)!!
+        val fromSession = useCase.forSession(monday)!!
+        val fromWeek = useCase.forWeek(monday).getValue(monday)
+
+        assertThat(fromActivity.stars).isNotNull()
+        assertThat(dimension(fromActivity, WorkoutDimension.TARGET_INTENSITY).status)
+            .isEqualTo(DimensionStatus.MEASURED)
+        assertThat(fromSession.stars).isEqualTo(fromActivity.stars)
+        assertThat(fromWeek.stars).isEqualTo(fromActivity.stars)
+    }
+
     private fun dimension(feedback: WorkoutFeedback, dimension: WorkoutDimension): WorkoutDimensionScore =
         feedback.dimensions.single { it.dimension == dimension }
 
-    private suspend fun saveActivity(date: LocalDate, heartRate: Int? = 148): String {
+    private fun steadyLaps() = listOf(
+        ActivityLap(index = 0, durationSec = 1_200, distanceM = 3_200.0),
+        ActivityLap(index = 1, durationSec = 1_200, distanceM = 3_200.0),
+    )
+
+    private suspend fun saveActivity(
+        date: LocalDate,
+        heartRate: Int? = 148,
+        laps: List<ActivityLap> = emptyList(),
+    ): String {
         val saved = activities.saveImportedActivity(
             ImportedActivity(
                 source = ActivitySource.FIT,
@@ -269,6 +317,7 @@ class GradeWorkoutUseCaseTest {
                 averageHeartRate = heartRate,
                 maxHeartRate = 170,
                 averagePace = Pace.fromSecondsPerKm(375),
+                laps = laps,
             ),
             "sha-${shaSeq.incrementAndGet()}",
         )
@@ -339,6 +388,11 @@ class GradeWorkoutUseCaseTest {
         confidence = DataConfidence.HIGH,
         engineVersion = "daily-prescription-v2",
         inputsHash = "hash-rest",
+    )
+
+    private fun effortTargets() = PrescriptionTargets(
+        rpe = 4,
+        primary = TargetKind.RPE,
     )
 
     private fun easyTargets() = PrescriptionTargets(

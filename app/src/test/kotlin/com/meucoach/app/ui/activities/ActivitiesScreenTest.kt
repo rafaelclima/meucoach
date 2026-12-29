@@ -769,6 +769,27 @@ class ActivitiesScreenTest {
     }
 
     @Test
+    fun `enqueue snackbar with follow action clears itself after the action window`() {
+        var messageShown = 0
+        setContent(
+            state = ActivitiesUiState(
+                isLoading = false,
+                activities = listOf(activity("dec-02", "2026-12-02T10:00:00Z")),
+                recentImports = listOf(job("queued", "fila.fit", ImportJobStatus.QUEUED)),
+                message = "1 arquivo na fila de importação",
+            ),
+            onMessageShown = { messageShown++ },
+        )
+
+        compose.waitUntil(timeoutMillis = SNACKBAR_TIMEOUT_MILLIS) {
+            compose.onAllNodesWithText("Acompanhar").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.mainClock.advanceTimeBy(SNACKBAR_AUTO_DISMISS_MILLIS)
+        compose.waitUntil(timeoutMillis = SNACKBAR_TIMEOUT_MILLIS) { messageShown == 1 }
+        compose.onNodeWithText("Acompanhar").assertDoesNotExist()
+    }
+
+    @Test
     fun `enqueue snackbar has no follow action without imports`() {
         setContent(
             state = ActivitiesUiState(
@@ -1307,5 +1328,6 @@ class ActivitiesScreenTest {
 
     private companion object {
         const val SNACKBAR_TIMEOUT_MILLIS = 5_000L
+        const val SNACKBAR_AUTO_DISMISS_MILLIS = 15_000L
     }
 }

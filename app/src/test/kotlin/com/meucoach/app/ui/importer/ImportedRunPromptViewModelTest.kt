@@ -25,6 +25,7 @@ import com.meucoach.core.domain.prescription.SessionStatus
 import com.meucoach.core.domain.prescription.TargetKind
 import com.meucoach.core.domain.prescription.WeeklyPlan
 import com.meucoach.core.domain.prescription.WorkoutType
+import com.meucoach.core.model.ActivityLap
 import com.meucoach.core.model.ActivitySource
 import com.meucoach.core.model.CompletionEvidence
 import com.meucoach.core.model.DataConfidence
@@ -220,6 +221,40 @@ class ImportedRunPromptViewModelTest {
     }
 
     @Test
+    fun `linking arms the celebration from the pacing insight when the plan is effort led`(): Unit = runBlocking {
+        plans.saveWeek(
+            planWithSession(
+                PlannedSession(
+                    date = today,
+                    type = WorkoutType.EASY,
+                    title = "Fácil e conversável",
+                    durationMin = 40,
+                    rationale = "Base.",
+                    ruleIds = listOf("R-ZONE-01"),
+                    evidenceIds = listOf("EV-SEILER-2010"),
+                    targets = PrescriptionTargets(rpe = 4, primary = TargetKind.RPE),
+                ),
+            ),
+        )
+        val id = saveRunWithLaps()
+        store.add(id)
+        val grader = GradeWorkoutUseCase(activities, executions, prescriptions, plans)
+        val promptViewModel = createViewModel(grader)
+        withTimeout(TIMEOUT_MILLIS) {
+            promptViewModel.uiState.first { it.prompt is ImportedRunPromptUi.Offer }
+        }
+
+        promptViewModel.link()
+
+        val state = withTimeout(TIMEOUT_MILLIS) {
+            promptViewModel.uiState.first { it.workoutFeedbackCelebration != null }
+        }
+        assertThat(state.workoutFeedbackCelebration?.stars).isNotNull()
+        assertThat(state.message).isNull()
+        assertThat(state.prompt).isNull()
+    }
+
+    @Test
     fun `linking falls back to the info message when the grader fails`(): Unit = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val brokenDb = Room
@@ -409,6 +444,24 @@ class ImportedRunPromptViewModelTest {
         assertThat(state.message).isNull()
         assertThat(store.pending.value).isEmpty()
         assertThat(plans.getWeek(weekStart())!!.sessions.single().status).isEqualTo(SessionStatus.PLANNED)
+    }
+
+    private suspend fun saveRunWithLaps(): String {
+        val saved = activities.saveImportedActivity(
+            ImportedActivity(
+                source = ActivitySource.FIT,
+                sport = Sport.RUNNING,
+                startTime = today.atTime(7, 0).atZone(zone).toInstant(),
+                durationSec = 2_400,
+                distanceM = 6_000.0,
+                averagePace = Pace.fromSecondsPerKm(400),
+                laps = listOf(
+                    ActivityLap(index = 0, durationSec = 1_200, distanceM = 3_000.0),
+                    ActivityLap(index = 1, durationSec = 1_200, distanceM = 3_000.0),
+                ),
+            ),
+        )
+        return (saved as SaveActivityResult.Saved).id
     }
 
     private suspend fun saveRun(distanceM: Double? = 6_000.0): String {

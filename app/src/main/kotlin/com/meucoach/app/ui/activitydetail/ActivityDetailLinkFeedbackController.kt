@@ -11,7 +11,6 @@ import com.meucoach.core.data.repository.StoredActivity
 import com.meucoach.core.domain.feedback.SessionComparison
 import com.meucoach.core.domain.feedback.SessionComparisonKind
 import com.meucoach.core.domain.feedback.WorkoutFeedback
-import com.meucoach.core.model.ActivityModality
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -228,19 +227,12 @@ internal class ActivityDetailLinkFeedbackController(
     }
 
     /**
-     * The grade worth celebrating over the detail: present in the reloaded
-     * derived state (starred or a carded starless variant). Grades whose
-     * card the detail never shows do not arm — their notice stays untouched.
+     * The grade worth celebrating over the detail: only a starred grade
+     * celebrates, matching Today, guided and import paths. A carded starless
+     * grade keeps the link notice and the card below without a sheet.
      */
-    private fun celebrationGrade(state: ActivityDetailUiState): WorkoutFeedback? {
-        val feedback = state.workoutFeedback ?: return null
-        val ui = workoutFeedbackUi(
-            feedback = feedback,
-            comparison = state.comparison,
-            isTreadmill = state.activity?.imported?.modality == ActivityModality.TREADMILL,
-        )
-        return feedback.takeIf { ui.showStarsCard }
-    }
+    private fun celebrationGrade(state: ActivityDetailUiState): WorkoutFeedback? =
+        state.workoutFeedback?.takeIf { it.stars != null }
 
     /** Drops a receipt/feedback whose link no longer matches the freshly loaded state. */
     fun withoutStaleReceipt(

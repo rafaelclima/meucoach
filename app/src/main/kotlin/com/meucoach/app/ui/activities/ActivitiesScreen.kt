@@ -22,6 +22,7 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -151,10 +152,16 @@ internal fun ActivitiesContent(
     val currentImportsIndex by rememberUpdatedState(importsIndex)
     LaunchedEffect(state.message, importsIndex != null) {
         val message = state.message ?: return@LaunchedEffect
+        // Material defaults a snackbar with an action to Indefinite; the
+        // enqueue notice must clear on its own after the import proceeds.
         val result = if (importsIndex != null) {
-            snackbarHostState.showSnackbar(message, actionLabel = FOLLOW_IMPORTS_ACTION)
+            snackbarHostState.showSnackbar(
+                message = message,
+                actionLabel = FOLLOW_IMPORTS_ACTION,
+                duration = SnackbarDuration.Long,
+            )
         } else {
-            snackbarHostState.showSnackbar(message)
+            snackbarHostState.showSnackbar(message, duration = SnackbarDuration.Short)
         }
         val targetIndex = currentImportsIndex
         if (result == SnackbarResult.ActionPerformed && targetIndex != null) {
