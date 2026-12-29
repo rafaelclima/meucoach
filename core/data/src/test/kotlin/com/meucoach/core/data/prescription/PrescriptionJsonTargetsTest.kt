@@ -49,6 +49,35 @@ class PrescriptionJsonTargetsTest {
     }
 
     @Test
+    fun `round-trips block paces and warmup cooldown paces`() {
+        val targets = PrescriptionTargets(
+            pace = PaceTarget(Pace.fromSecondsPerKm(331), Pace.fromSecondsPerKm(342)),
+            primary = TargetKind.PACE,
+            blockPaces = listOf(
+                PaceTarget(Pace.fromSecondsPerKm(331), Pace.fromSecondsPerKm(342)),
+                null,
+            ),
+            warmupPace = PaceTarget(Pace.fromSecondsPerKm(450), Pace.fromSecondsPerKm(504)),
+            cooldownPace = PaceTarget(Pace.fromSecondsPerKm(450), Pace.fromSecondsPerKm(504)),
+        )
+
+        val loaded = PrescriptionJson.targetsFromJson(PrescriptionJson.targetsToJson(targets))
+
+        assertThat(loaded).isEqualTo(targets)
+    }
+
+    @Test
+    fun `legacy rows without block paces decode with empty defaults`() {
+        val legacy = """{"paceFastSecPerKm":350,"paceSlowSecPerKm":390,"primary":"PACE"}"""
+
+        val loaded = PrescriptionJson.targetsFromJson(legacy)
+
+        assertThat(loaded.blockPaces).isEmpty()
+        assertThat(loaded.warmupPace).isNull()
+        assertThat(loaded.cooldownPace).isNull()
+    }
+
+    @Test
     fun `unknown primary falls back to content`() {
         val json = """{"paceFastSecPerKm":350,"paceSlowSecPerKm":390,"primary":"FLY"}"""
 

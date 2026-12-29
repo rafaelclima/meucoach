@@ -48,7 +48,7 @@ class LowImpactWalkTest {
         assertThat(prescription.ruleIds).contains("R-PLAN-16")
         assertThat(prescription.evidenceIds).contains("EV-ACSM-2018", "EV-VANHOOREN-2020")
         assertThat(prescription.rationale).contains("caminhada de baixo impacto", "45 min")
-        assertThat(prescription.engineVersion).isEqualTo("daily-prescription-v14")
+        assertThat(prescription.engineVersion).isEqualTo("daily-prescription-v15")
     }
 
     @Test
@@ -121,7 +121,7 @@ class LowImpactWalkTest {
 
         assertThat(walk.inputsHash).isNotEqualTo(plain.inputsHash)
         assertThat(plain.structure?.lowImpact).isNotEqualTo(true)
-        assertThat(plain.engineVersion).isEqualTo("daily-prescription-v14")
+        assertThat(plain.engineVersion).isEqualTo("daily-prescription-v15")
     }
 
     @Test

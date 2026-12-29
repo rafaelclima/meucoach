@@ -1001,6 +1001,7 @@ class DailyPrescriptionEngine {
                 durationMin = durationMin,
                 heat = HeatLevel.NONE,
                 qualityKind = planned.qualityKind,
+                structure = planned.structure,
             )
         } else {
             planned.targets

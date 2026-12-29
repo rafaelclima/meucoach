@@ -2,6 +2,7 @@ package com.meucoach.core.domain.prescription
 
 import com.meucoach.core.model.HeatLevel
 import com.meucoach.core.model.Pace
+import com.meucoach.core.model.PaceZone
 import kotlin.math.roundToInt
 
 /**
@@ -37,6 +38,16 @@ data class PrescriptionTargets(
      * workout type and the available targets; never derived in the UI.
      */
     val primary: TargetKind,
+    /**
+     * Pace per structure block, aligned by index (ADR 0113); empty when the
+     * session was resolved without a structure, entries null without
+     * calibration or for effort-led blocks.
+     */
+    val blockPaces: List<PaceTarget?> = emptyList(),
+    /** Easy-zone pace of the warm-up, when calibrated and structured (ADR 0113). */
+    val warmupPace: PaceTarget? = null,
+    /** Easy-zone pace of the cool-down, when calibrated and structured (ADR 0113). */
+    val cooldownPace: PaceTarget? = null,
 ) {
     init {
         require(rpe == null || rpe in 1..10) { "RPE must be between 1 and 10" }
@@ -46,7 +57,8 @@ data class PrescriptionTargets(
     }
 
     val isEmpty: Boolean
-        get() = pace == null && heartRate == null && zone == null && distanceKm == null && rpe == null
+        get() = pace == null && heartRate == null && zone == null && distanceKm == null && rpe == null &&
+            warmupPace == null && cooldownPace == null && blockPaces.all { it == null }
 
     /** Keeps the intensity but recomputes the expected distance for a shorter/longer duration. */
     fun forDuration(durationMin: Int?): PrescriptionTargets {
@@ -60,20 +72,31 @@ data class PrescriptionTargets(
     fun withHeat(heat: HeatLevel): PrescriptionTargets {
         if (heat != HeatLevel.HOT) return this
         val target = pace
-        if (target != null) {
-            val slowed = PaceTarget(
-                fast = Pace.fromSecondsPerKm((target.fast.secondsPerKm * PrescriptionPolicy.HEAT_PACE_FACTOR).toInt()),
-                slow = Pace.fromSecondsPerKm((target.slow.secondsPerKm * PrescriptionPolicy.HEAT_PACE_FACTOR).toInt()),
-            )
-            return copy(
-                pace = slowed,
-                distanceKm = distanceKm?.let { current ->
+        val slowed = target?.let(::slowedByHeat)
+        return copy(
+            pace = slowed,
+            warmupPace = warmupPace?.let(::slowedByHeat),
+            cooldownPace = cooldownPace?.let(::slowedByHeat),
+            blockPaces = blockPaces.map { blockPace -> blockPace?.let(::slowedByHeat) },
+            distanceKm = if (target != null && slowed != null) {
+                distanceKm?.let { current ->
                     roundDistance(current * averageSecondsPerKm(target) / averageSecondsPerKm(slowed))
-                },
-            )
-        }
-        return if (rpe != null) copy(rpe = (rpe + PrescriptionPolicy.HEAT_RPE_STEP).coerceAtMost(10)) else this
+                }
+            } else {
+                distanceKm
+            },
+            rpe = if (target == null && rpe != null) {
+                (rpe + PrescriptionPolicy.HEAT_RPE_STEP).coerceAtMost(10)
+            } else {
+                rpe
+            },
+        )
     }
+
+    private fun slowedByHeat(target: PaceTarget): PaceTarget = PaceTarget(
+        fast = Pace.fromSecondsPerKm((target.fast.secondsPerKm * PrescriptionPolicy.HEAT_PACE_FACTOR).toInt()),
+        slow = Pace.fromSecondsPerKm((target.slow.secondsPerKm * PrescriptionPolicy.HEAT_PACE_FACTOR).toInt()),
+    )
 
     private fun averageSecondsPerKm(target: PaceTarget): Double =
         (target.fast.secondsPerKm + target.slow.secondsPerKm) / 2.0
@@ -86,7 +109,7 @@ data class PrescriptionTargets(
  * prescription, so the plan intent and the day decision cannot disagree.
  */
 internal object PrescriptionPolicy {
-    const val ENGINE_VERSION = "daily-prescription-v14"
+    const val ENGINE_VERSION = "daily-prescription-v15"
     const val MIN_EASY_MINUTES = 20
     const val REDUCE_FACTOR = 0.8
     const val DOWNGRADE_FACTOR = 0.7
@@ -109,6 +132,12 @@ internal object PrescriptionPolicy {
          * = RPE. Null keeps the legacy threshold target.
          */
         qualityKind: QualityKind? = null,
+        /**
+         * Executable shape of the session, when the caller has it (ADR 0113):
+         * resolves the per-block paces aligned with its blocks. Null keeps
+         * the legacy session-level pace only.
+         */
+        structure: WorkoutStructure? = null,
     ): PrescriptionTargets {
         if (type == WorkoutType.REST) return PrescriptionTargets(primary = TargetKind.RPE)
         val base = when {
@@ -117,7 +146,50 @@ internal object PrescriptionPolicy {
             type == WorkoutType.LONG || type == WorkoutType.EASY -> easyTargets(type, profile)
             else -> PrescriptionTargets(primary = TargetKind.RPE)
         }
-        return base.withHeat(heat).forDuration(durationMin)
+        val resolved = if (structure == null) {
+            base
+        } else {
+            val easyPace = zonePaceFor(profile.thresholdPace, PaceZone.E)
+            base.copy(
+                blockPaces = blockPacesFor(profile, structure, racePace),
+                warmupPace = easyPace,
+                cooldownPace = easyPace,
+            )
+        }
+        return resolved.withHeat(heat).forDuration(durationMin)
+    }
+
+    private fun zonePaceFor(threshold: Pace?, zone: PaceZone): PaceTarget? = threshold?.let {
+        val range = com.meucoach.core.domain.zones.PaceZoneCalculator.ranges(it).first { candidate ->
+            candidate.zone == zone
+        }
+        PaceTarget(
+            fast = Pace.fromSecondsPerKm(range.minSecPerKm),
+            slow = Pace.fromSecondsPerKm(range.maxSecPerKm),
+        )
+    }
+
+    private fun blockPacesFor(
+        profile: com.meucoach.core.model.AthleteProfile,
+        structure: WorkoutStructure,
+        racePace: RacePacePlan?,
+    ): List<PaceTarget?> = structure.blocks.map { block ->
+        when (block.kind) {
+            BlockKind.RACE_PACE -> racePace?.paceTarget
+            BlockKind.WORK -> zonePaceForTarget(profile.thresholdPace, block.target)
+            BlockKind.RECOVERY -> zonePaceFor(profile.thresholdPace, PaceZone.E)
+            BlockKind.STRIDES, BlockKind.WALK -> null
+        }
+    }
+
+    private fun zonePaceForTarget(threshold: Pace?, target: String?): PaceTarget? {
+        val zone = when (target) {
+            "E" -> PaceZone.E
+            "T" -> PaceZone.T
+            "I" -> PaceZone.I
+            else -> return null
+        }
+        return zonePaceFor(threshold, zone)
     }
 
     /**
@@ -154,15 +226,7 @@ internal object PrescriptionPolicy {
         }
 
     private fun easyTargets(type: WorkoutType, profile: com.meucoach.core.model.AthleteProfile): PrescriptionTargets {
-        val pace = profile.thresholdPace?.let { threshold ->
-            val range = com.meucoach.core.domain.zones.PaceZoneCalculator
-                .ranges(threshold)
-                .first { it.zone == com.meucoach.core.model.PaceZone.E }
-            PaceTarget(
-                fast = Pace.fromSecondsPerKm(range.minSecPerKm),
-                slow = Pace.fromSecondsPerKm(range.maxSecPerKm),
-            )
-        }
+        val pace = zonePaceFor(profile.thresholdPace, PaceZone.E)
         val heartRate = profile.lactateThresholdHeartRate?.let { lthr ->
             val range = com.meucoach.core.domain.zones.HeartRateZoneCalculator
                 .ranges(lthr)
@@ -200,15 +264,7 @@ internal object PrescriptionPolicy {
      * Null keeps the pre-catalog target for legacy persisted sessions.
      */
     private fun thresholdTargets(profile: com.meucoach.core.model.AthleteProfile): PrescriptionTargets {
-        val pace = profile.thresholdPace?.let { threshold ->
-            val range = com.meucoach.core.domain.zones.PaceZoneCalculator
-                .ranges(threshold)
-                .first { it.zone == com.meucoach.core.model.PaceZone.T }
-            PaceTarget(
-                fast = Pace.fromSecondsPerKm(range.minSecPerKm),
-                slow = Pace.fromSecondsPerKm(range.maxSecPerKm),
-            )
-        }
+        val pace = zonePaceFor(profile.thresholdPace, PaceZone.T)
         val heartRate = profile.lactateThresholdHeartRate?.let { lthr ->
             val ranges = com.meucoach.core.domain.zones.HeartRateZoneCalculator.ranges(lthr)
             val z3 = ranges.first { it.zone == com.meucoach.core.model.HeartRateZone.Z3 }
@@ -230,15 +286,7 @@ internal object PrescriptionPolicy {
      * 3-min repetition does not always reach a stable steady-state HR.
      */
     private fun intervalTargets(profile: com.meucoach.core.model.AthleteProfile): PrescriptionTargets {
-        val pace = profile.thresholdPace?.let { threshold ->
-            val range = com.meucoach.core.domain.zones.PaceZoneCalculator
-                .ranges(threshold)
-                .first { it.zone == com.meucoach.core.model.PaceZone.I }
-            PaceTarget(
-                fast = Pace.fromSecondsPerKm(range.minSecPerKm),
-                slow = Pace.fromSecondsPerKm(range.maxSecPerKm),
-            )
-        }
+        val pace = zonePaceFor(profile.thresholdPace, PaceZone.I)
         val heartRate = profile.lactateThresholdHeartRate?.let { lthr ->
             val z5 = com.meucoach.core.domain.zones.HeartRateZoneCalculator
                 .ranges(lthr)

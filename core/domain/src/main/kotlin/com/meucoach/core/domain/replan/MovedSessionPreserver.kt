@@ -94,6 +94,7 @@ internal object MovedSessionPreserver {
                 type == WorkoutType.QUALITY && qualityKind == QualityKind.RACE_PACE
             },
             qualityKind = qualityKind,
+            structure = structure,
         ),
     )
 }

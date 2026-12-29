@@ -24,17 +24,33 @@ internal object PrescriptionJson {
         targets.distanceKm?.let { root.put("distanceKm", it) }
         targets.rpe?.let { root.put("rpe", it) }
         root.put("primary", targets.primary.name)
+        targets.warmupPace?.let { putPace(root, "warmupPace", it) }
+        targets.cooldownPace?.let { putPace(root, "cooldownPace", it) }
+        if (targets.blockPaces.isNotEmpty()) {
+            root.put(
+                "blockPaces",
+                JSONArray().apply {
+                    targets.blockPaces.forEach { blockPace ->
+                        put(blockPace?.let(::paceToJson) ?: JSONObject.NULL)
+                    }
+                },
+            )
+        }
         return root.toString()
     }
 
-    fun targetsFromJson(json: String?): PrescriptionTargets {
-        if (json.isNullOrBlank()) return PrescriptionTargets(primary = TargetKind.RPE)
-        val root = runCatching { JSONObject(json) }.getOrElse {
-            return PrescriptionTargets(primary = TargetKind.RPE)
-        }
-        val fast = root.optNullableInt("paceFastSecPerKm")
-        val slow = root.optNullableInt("paceSlowSecPerKm")
-        val pace = if (fast != null && slow != null && fast > 0 && slow >= fast) {
+    private fun putPace(root: JSONObject, prefix: String, pace: PaceTarget) {
+        root.put("${prefix}FastSecPerKm", pace.fast.secondsPerKm)
+        root.put("${prefix}SlowSecPerKm", pace.slow.secondsPerKm)
+    }
+
+    private fun paceToJson(pace: PaceTarget): JSONObject = JSONObject().apply {
+        put("fastSecPerKm", pace.fast.secondsPerKm)
+        put("slowSecPerKm", pace.slow.secondsPerKm)
+    }
+
+    private fun paceTargetOrNull(fast: Int?, slow: Int?): PaceTarget? =
+        if (fast != null && slow != null && fast > 0 && slow >= fast) {
             PaceTarget(
                 fast = Pace.fromSecondsPerKm(fast),
                 slow = Pace.fromSecondsPerKm(slow),
@@ -42,6 +58,18 @@ internal object PrescriptionJson {
         } else {
             null
         }
+
+    private fun paceFromJson(root: JSONObject, prefix: String): PaceTarget? = paceTargetOrNull(
+        root.optNullableInt("${prefix}FastSecPerKm"),
+        root.optNullableInt("${prefix}SlowSecPerKm"),
+    )
+
+    fun targetsFromJson(json: String?): PrescriptionTargets {
+        if (json.isNullOrBlank()) return PrescriptionTargets(primary = TargetKind.RPE)
+        val root = runCatching { JSONObject(json) }.getOrElse {
+            return PrescriptionTargets(primary = TargetKind.RPE)
+        }
+        val pace = paceFromJson(root, "pace")
         val minBpm = root.optNullableInt("heartRateMinBpm")
         val maxBpm = root.optNullableInt("heartRateMaxBpm")
         val heartRate = if (minBpm != null && (maxBpm == null || maxBpm >= minBpm)) {
@@ -62,7 +90,27 @@ internal object PrescriptionJson {
             distanceKm = distance,
             rpe = rpe,
             primary = primaryFrom(root, pace, heartRate, rpe),
+            blockPaces = blockPacesFromJson(root),
+            warmupPace = paceFromJson(root, "warmupPace"),
+            cooldownPace = paceFromJson(root, "cooldownPace"),
         )
+    }
+
+    private fun blockPacesFromJson(root: JSONObject): List<PaceTarget?> {
+        if (!root.has("blockPaces") || root.isNull("blockPaces")) return emptyList()
+        val array = root.optJSONArray("blockPaces") ?: return emptyList()
+        return List(array.length()) { index ->
+            if (array.isNull(index)) {
+                null
+            } else {
+                array.optJSONObject(index)?.let { entry ->
+                    paceTargetOrNull(
+                        entry.optNullableInt("fastSecPerKm"),
+                        entry.optNullableInt("slowSecPerKm"),
+                    )
+                }
+            }
+        }
     }
 
     /**

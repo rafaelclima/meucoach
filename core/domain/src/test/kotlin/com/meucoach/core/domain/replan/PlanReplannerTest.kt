@@ -1036,6 +1036,7 @@ class PlanReplannerTest {
                 profile = calibratedProfile,
                 durationMin = preserved.durationMin,
                 qualityKind = preserved.qualityKind,
+                structure = preserved.structure,
             ),
         )
         assertThat(preserved.targets).isNotEqualTo(source.targets)

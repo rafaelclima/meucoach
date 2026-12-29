@@ -2443,6 +2443,7 @@ class WeeklyPlanGeneratorTest {
                 profile,
                 quality.durationMin,
                 qualityKind = quality.qualityKind,
+                structure = quality.structure,
             ),
         )
     }

@@ -799,6 +799,7 @@ class WeeklyPlanGenerator {
                                 template.qualityKind == QualityKind.RACE_PACE
                             },
                             qualityKind = template.qualityKind,
+                            structure = structure,
                         ),
                         qualityKind = requireNotNull(template.qualityKind) {
                             "Quality session ${template.title} must carry a kind"
@@ -830,6 +831,7 @@ class WeeklyPlanGenerator {
                             profile = input.profile,
                             durationMin = duration,
                             qualityKind = template.qualityKind,
+                            structure = structure,
                         ),
                         qualityKind = requireNotNull(template.qualityKind) {
                             "Micro-dose ${template.title} must carry a kind"
@@ -864,6 +866,7 @@ class WeeklyPlanGenerator {
                             type = WorkoutType.EASY,
                             profile = input.profile,
                             durationMin = duration,
+                            structure = structure,
                         ),
                         structure = structure,
                     )
@@ -935,6 +938,7 @@ class WeeklyPlanGenerator {
                                 type = WorkoutType.EASY,
                                 profile = input.profile,
                                 durationMin = duration,
+                                structure = structure,
                             ),
                             structure = structure,
                         )
@@ -1908,6 +1912,7 @@ class WeeklyPlanGenerator {
                 durationMin = durationMin,
                 racePace = racePacePlan.takeIf { qualityKind == QualityKind.RACE_PACE },
                 qualityKind = qualityKind,
+                structure = structure,
             )
         },
     )
