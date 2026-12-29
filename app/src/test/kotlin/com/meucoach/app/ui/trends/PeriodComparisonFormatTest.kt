@@ -123,8 +123,9 @@ class PeriodComparisonFormatTest {
         assertThat(smallRow.aValue).isEqualTo("155 bpm")
         assertThat(smallRow.bValue).isEqualTo("150 bpm")
         assertThat(smallRow.delta).isNull()
-        assertThat(smallRow.footnote).contains("Cobertura de FC — Fev 2 de 2 · Mai 3 de 3 corridas.")
-        assertThat(smallRow.footnote).contains("Amostra pequena (menos de 3 corridas em um período)")
+        assertThat(smallRow.footnote).isEqualTo(
+            "Amostra pequena (menos de 3 corridas em um período): diferença não exibida.",
+        )
 
         val fullSample = comparison(
             baseRuns() + mayRuns() + listOf(
@@ -136,7 +137,7 @@ class PeriodComparisonFormatTest {
         assertThat(row.bValue).isEqualTo("150 bpm")
         assertThat(row.delta).isEqualTo("−2 bpm")
         assertThat(row.direction).isEqualTo(TrendDirection.DOWN)
-        assertThat(row.footnote).doesNotContain("Amostra pequena")
+        assertThat(row.footnote).isNull()
         assertThat(row.description).contains("FC média. Fevereiro de 2026: 152 bpm. Maio de 2026: 150 bpm.")
         assertThat(row.description).contains("Diferença: −2 bpm.")
     }
@@ -157,8 +158,9 @@ class PeriodComparisonFormatTest {
         assertThat(pace.aValue).isEqualTo("6:00 /km")
         assertThat(pace.bValue).isEqualTo("5:30 /km")
         assertThat(pace.delta).isNull()
-        assertThat(pace.footnote).contains("Amostra pequena")
-        assertThat(pace.footnote).contains("Cobertura de ritmo — Fev 2 de 2 · Mai 3 de 3 corridas de rua.")
+        assertThat(pace.footnote).isEqualTo(
+            "Amostra pequena (menos de 3 corridas em um período): diferença não exibida.",
+        )
 
         val treadmill = PeriodComparisonFormat.modalityRows(
             comparison,
@@ -199,7 +201,7 @@ class PeriodComparisonFormatTest {
         assertThat(rows[1].bValue).isEqualTo("1,21 m/batimento")
         assertThat(rows[1].delta).isEqualTo("+0,10 m/b")
         assertThat(rows[1].direction).isEqualTo(TrendDirection.UP)
-        assertThat(rows[1].footnote).doesNotContain("Amostra pequena")
+        assertThat(rows[1].footnote).isNull()
     }
 
     @Test
@@ -319,7 +321,7 @@ class PeriodComparisonFormatTest {
     }
 
     @Test
-    fun `builds a deterministic summary only from comparable metrics`() {
+    fun `builds a structured summary only from comparable metrics`() {
         val runs = listOf(
             outdoor("f1", "2026-02-03T10:00:00Z", paceSec = 360, heartRate = 150),
             outdoor("f2", "2026-02-04T10:00:00Z", paceSec = 360, heartRate = 150),
@@ -329,13 +331,92 @@ class PeriodComparisonFormatTest {
             outdoor("m3", "2026-05-05T10:00:00Z", paceSec = 330, heartRate = 150),
         )
 
-        val lines = PeriodComparisonFormat.summaryLines(comparison(runs), february, may)
+        val rows = PeriodComparisonFormat.summaryRows(comparison(runs), february, may)
 
-        assertThat(lines).hasSize(3)
-        assertThat(lines[0]).contains("Volume por semana:")
-        assertThat(lines[1]).contains("FC média: 150 bpm em Fevereiro → 150 bpm em Maio (3 de 3 e 3 de 3 com FC)")
-        assertThat(lines[2]).contains("Rua: ritmo 6:00 /km → 5:30 /km e economia")
-        assertThat(PeriodComparisonFormat.summaryLines(comparison(baseRuns()), february, may)).isEmpty()
+        assertThat(rows.map { it.label }).containsExactly(
+            "Volume por semana",
+            "FC média",
+            "Ritmo · Rua",
+            "Economia · Rua",
+        )
+        val volume = rows[0]
+        assertThat(volume.aValue).isEqualTo("4,8 km")
+        assertThat(volume.bValue).isEqualTo("5,0 km")
+        assertThat(volume.delta).isEqualTo(FormattedDelta("+0,2 km/semana", TrendDirection.UP))
+        assertThat(volume.bSuffix).isEqualTo("até dia 25")
+        assertThat(volume.note).isNull()
+
+        val heartRate = rows[1]
+        assertThat(heartRate.aValue).isEqualTo("150 bpm")
+        assertThat(heartRate.bValue).isEqualTo("150 bpm")
+        assertThat(heartRate.delta).isEqualTo(FormattedDelta("0 bpm", TrendDirection.FLAT))
+        assertThat(heartRate.note).isNull()
+
+        val pace = rows[2]
+        assertThat(pace.aValue).isEqualTo("6:00 /km")
+        assertThat(pace.bValue).isEqualTo("5:30 /km")
+        assertThat(pace.delta).isEqualTo(FormattedDelta("−30 s/km", TrendDirection.DOWN))
+        assertThat(pace.note).isNull()
+
+        val efficiency = rows[3]
+        assertThat(efficiency.aValue).isEqualTo("1,11 m/batimento")
+        assertThat(efficiency.bValue).isEqualTo("1,21 m/batimento")
+        assertThat(efficiency.delta).isEqualTo(FormattedDelta("+0,10 m/b", TrendDirection.UP))
+        assertThat(efficiency.note).isNull()
+
+        assertThat(PeriodComparisonFormat.summaryRows(comparison(baseRuns()), february, may)).isEmpty()
+        assertThat(PeriodComparisonFormat.summaryRows(comparison(runs), may, may)).isEmpty()
+    }
+
+    @Test
+    fun `summary rows show coverage notes only when incomplete and list modalities in order`() {
+        val april = YearMonth.of(2026, 4)
+        val runs = listOf(
+            outdoor("f1", "2026-02-03T10:00:00Z", paceSec = 360, heartRate = 150),
+            outdoor("f2", "2026-02-04T10:00:00Z", paceSec = 360, heartRate = 150),
+            outdoor("f3", "2026-02-05T10:00:00Z", paceSec = 360, heartRate = 150),
+            activity("f4", "2026-02-06T10:00:00Z"),
+            treadmill("f-t1", "2026-02-07T10:00:00Z", paceSec = 370, heartRate = 150),
+            treadmill("f-t2", "2026-02-08T10:00:00Z", paceSec = 370, heartRate = 150),
+            treadmill("f-t3", "2026-02-09T10:00:00Z", paceSec = 370, heartRate = 150),
+            outdoor("a1", "2026-04-03T10:00:00Z", paceSec = 330, heartRate = 150),
+            outdoor("a2", "2026-04-04T10:00:00Z", paceSec = 330, heartRate = 150),
+            outdoor("a3", "2026-04-05T10:00:00Z", paceSec = 330, heartRate = 150),
+            treadmill("a-t1", "2026-04-07T10:00:00Z", paceSec = 340, heartRate = 150),
+            treadmill("a-t2", "2026-04-08T10:00:00Z", paceSec = 340, heartRate = 150),
+            treadmill("a-t3", "2026-04-09T10:00:00Z", paceSec = 340, heartRate = 150),
+        )
+        val comparison = calculator.compare(
+            activities = runs,
+            periodA = ComparisonPeriod.ofMonth(february),
+            periodB = ComparisonPeriod.ofMonth(april),
+            zoneId = zone,
+            today = today,
+        )
+
+        val rows = PeriodComparisonFormat.summaryRows(comparison, february, april)
+
+        assertThat(rows.map { it.label }).containsExactly(
+            "Volume por semana",
+            "FC média",
+            "Ritmo · Rua",
+            "Economia · Rua",
+            "Ritmo · Esteira",
+            "Economia · Esteira",
+        )
+        assertThat(rows[0].note).isNull()
+        assertThat(rows[0].bSuffix).isNull()
+        assertThat(rows[1].note).isEqualTo("Com FC: Fev 6/7 · Abr 6/6")
+        assertThat(rows[2].note).isEqualTo("Com ritmo: Fev 3/4 · Abr 3/3")
+        assertThat(rows[3].note).isEqualTo("Com pace e FC: Fev 3/4 · Abr 3/3")
+        assertThat(rows[4].note).isNull()
+        assertThat(rows[5].note).isNull()
+        assertThat(rows[4].aValue).isEqualTo("6:10 /km")
+        assertThat(rows[4].bValue).isEqualTo("5:40 /km")
+        assertThat(rows[4].delta).isEqualTo(FormattedDelta("−30 s/km", TrendDirection.DOWN))
+        assertThat(rows[5].aValue).isEqualTo("1,08 m/batimento")
+        assertThat(rows[5].bValue).isEqualTo("1,18 m/batimento")
+        assertThat(rows[5].delta).isEqualTo(FormattedDelta("+0,10 m/b", TrendDirection.UP))
     }
 
     @Test
@@ -419,25 +500,34 @@ class PeriodComparisonFormatTest {
         assertThat(rows[0].description).contains("Janeiro de 2025: 18,0 km. Janeiro de 2026: 23,0 km.")
         assertThat(rows[0].delta).isEqualTo("+5,0 km")
         assertThat(rows[0].direction).isEqualTo(TrendDirection.UP)
-        assertThat(rows[0].footnote).isEqualTo("Variação de +28% sobre Janeiro de 2025.")
+        assertThat(rows[0].footnote).isNull()
 
-        val lines = PeriodComparisonFormat.summaryLines(comparison, january2025, january2026)
-        assertThat(lines[0]).isEqualTo(
-            "Volume por semana: 4,3 km em Janeiro de 2025 → 5,2 km em Janeiro de 2026.",
+        val summary = PeriodComparisonFormat.summaryRows(comparison, january2025, january2026)
+        assertThat(summary.map { it.label }).containsExactly(
+            "Volume por semana",
+            "FC média",
+            "Ritmo · Rua",
+            "Economia · Rua",
         )
-        assertThat(lines[1]).isEqualTo(
-            "FC média: 150 bpm em Janeiro de 2025 → 150 bpm em Janeiro de 2026 (3 de 3 e 4 de 4 com FC).",
-        )
+        assertThat(summary[0].aValue).isEqualTo("4,3 km")
+        assertThat(summary[0].bValue).isEqualTo("5,2 km")
+        assertThat(summary[0].delta).isEqualTo(FormattedDelta("+0,8 km/semana", TrendDirection.UP))
+        assertThat(summary[0].bSuffix).isNull()
+        assertThat(summary[0].note).isNull()
+        assertThat(summary[1].aValue).isEqualTo("150 bpm")
+        assertThat(summary[1].bValue).isEqualTo("150 bpm")
+        assertThat(summary[1].delta).isEqualTo(FormattedDelta("0 bpm", TrendDirection.FLAT))
+        assertThat(summary[1].note).isNull()
 
         val heartRate = PeriodComparisonFormat.heartRateRow(comparison, january2025, january2026)
-        assertThat(heartRate.footnote).contains("Cobertura de FC — Jan/25 3 de 3 · Jan/26 4 de 4 corridas.")
+        assertThat(heartRate.footnote).isNull()
         val pace = PeriodComparisonFormat.modalityRows(
             comparison,
             ComparisonModality.OUTDOOR,
             january2025,
             january2026,
         )[0]
-        assertThat(pace.footnote).contains("Cobertura de ritmo — Jan/25 3 de 3 · Jan/26 3 de 3 corridas de rua.")
+        assertThat(pace.footnote).isNull()
         assertThat(PeriodComparisonFormat.unknownModalityNote(comparison, january2025, january2026)).isEqualTo(
             "Corridas sem modalidade declarada ficam fora de rua e esteira (Jan/25: 0 · Jan/26: 1).",
         )
@@ -514,8 +604,14 @@ class PeriodComparisonFormatTest {
         assertThat(PeriodComparisonFormat.includeYear(february, may)).isFalse()
         assertThat(PeriodComparisonFormat.monthName(february)).isEqualTo("Fevereiro")
         assertThat(PeriodComparisonFormat.shortMonth(february)).isEqualTo("Fev")
-        assertThat(PeriodComparisonFormat.summaryLines(comparison, february, may).joinToString(" "))
-            .doesNotContain("2026")
+        val summary = PeriodComparisonFormat.summaryRows(comparison, february, may)
+        assertThat(summary).hasSize(1)
+        assertThat(
+            summary.joinToString(" ") { row ->
+                listOfNotNull(row.label, row.aValue, row.bValue, row.delta?.text, row.bSuffix, row.note)
+                    .joinToString(" ")
+            },
+        ).doesNotContain("2026")
         assertThat(PeriodComparisonFormat.monthName(may, includeYear = PeriodComparisonFormat.includeYear(may, may)))
             .isEqualTo("Maio de 2026")
 
@@ -528,6 +624,7 @@ class PeriodComparisonFormatTest {
         )
         assertThat(PeriodComparisonFormat.partialNote(single, may, may))
             .contains("Maio de 2026 está em andamento")
+        assertThat(PeriodComparisonFormat.summaryRows(single, may, may)).isEmpty()
     }
 
     @Test
@@ -712,7 +809,17 @@ class PeriodComparisonFormatTest {
                 monthA = february,
                 monthB = may,
             ),
-        ).isEqualTo("Cobertura de FC — Fev 1 de 1 · Mai 1 de 1 corrida.")
+        ).isNull()
+        assertThat(
+            PeriodComparisonNotes.coverageNote(
+                kind = "FC",
+                singular = "corrida",
+                plural = "corridas",
+                samples = SamplePair(SampleCounts(3, 3), SampleCounts(4, 4)),
+                monthA = february,
+                monthB = may,
+            ),
+        ).isNull()
         assertThat(
             PeriodComparisonNotes.coverageNote(
                 kind = "FC",
@@ -741,8 +848,7 @@ class PeriodComparisonFormatTest {
             ),
         )
         assertThat(PeriodComparisonFormat.heartRateRow(oneEach, february, may).footnote).isEqualTo(
-            "Cobertura de FC — Fev 1 de 1 · Mai 1 de 1 corrida. " +
-                "Amostra pequena (menos de 3 corridas em um período): diferença não exibida.",
+            "Amostra pequena (menos de 3 corridas em um período): diferença não exibida.",
         )
         val paceRow = PeriodComparisonFormat.modalityRows(
             oneEach,
@@ -751,8 +857,7 @@ class PeriodComparisonFormatTest {
             may,
         )[0]
         assertThat(paceRow.footnote).isEqualTo(
-            "Cobertura de ritmo — Fev 1 de 1 · Mai 1 de 1 corrida de rua. " +
-                "Amostra pequena (menos de 3 corridas em um período): diferença não exibida.",
+            "Amostra pequena (menos de 3 corridas em um período): diferença não exibida.",
         )
 
         val missingHrSide = comparison(
@@ -950,6 +1055,23 @@ class PeriodComparisonFormatTest {
         durationSec = durationSec,
         averagePace = Pace.fromSecondsPerKm(paceSec),
         averageHeartRate = heartRate,
+    )
+
+    private fun treadmill(
+        id: String,
+        start: String,
+        paceSec: Int,
+        heartRate: Int?,
+        distanceM: Double = 6_000.0,
+        durationSec: Int = 2_700,
+    ): ActivitySummary = activity(
+        id = id,
+        start = start,
+        distanceM = distanceM,
+        durationSec = durationSec,
+        averagePace = Pace.fromSecondsPerKm(paceSec),
+        averageHeartRate = heartRate,
+        modality = ActivityModality.TREADMILL,
     )
 
     private fun activity(

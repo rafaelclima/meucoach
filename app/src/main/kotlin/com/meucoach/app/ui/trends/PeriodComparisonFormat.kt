@@ -57,6 +57,9 @@ internal object PeriodComparisonFormat {
     fun partialNote(comparison: PeriodComparison, monthA: YearMonth, monthB: YearMonth): String? =
         PeriodComparisonNotes.partialNote(comparison, monthA, monthB)
 
+    fun summaryRows(comparison: PeriodComparison, monthA: YearMonth, monthB: YearMonth): List<SummaryRowUi> =
+        PeriodComparisonNotes.summaryRows(comparison, monthA, monthB)
+
     fun summaryLines(comparison: PeriodComparison, monthA: YearMonth, monthB: YearMonth): List<String> =
         PeriodComparisonNotes.summaryLines(comparison, monthA, monthB)
 
@@ -178,29 +181,24 @@ internal object PeriodComparisonFormat {
             a = SampleCounts(a.heartRate.runs, a.volume.runs),
             b = SampleCounts(b.heartRate.runs, b.volume.runs),
         )
-        val footnote = buildString {
-            append(
-                PeriodComparisonNotes.coverageNote(
-                    kind = "FC",
-                    singular = "corrida",
-                    plural = "corridas",
-                    samples = samples,
-                    monthA = monthA,
-                    monthB = monthB,
-                ),
-            )
-            PeriodComparisonNotes.sampleNote(samples.a.count, samples.b.count, delta.absolute != null)?.let {
-                append(" ")
-                append(it)
-            }
-        }
+        val notes = listOfNotNull(
+            PeriodComparisonNotes.coverageNote(
+                kind = "FC",
+                singular = "corrida",
+                plural = "corridas",
+                samples = samples,
+                monthA = monthA,
+                monthB = monthB,
+            ),
+            PeriodComparisonNotes.sampleNote(samples.a.count, samples.b.count, delta.absolute != null),
+        )
         return row(
             RowSpec(
                 label = "FC média",
                 aValue = formatBpm(a.heartRate.averageBpm),
                 bValue = formatBpm(b.heartRate.averageBpm),
                 delta = if (comparable) delta.absolute?.let(PeriodComparisonNumberFormat::bpmDelta) else null,
-                footnote = footnote.ifBlank { null },
+                footnote = notes.joinToString(" ").ifBlank { null },
             ),
             months,
         )
@@ -305,29 +303,24 @@ internal object PeriodComparisonFormat {
         monthB: YearMonth,
         comparable: Boolean,
     ): MetricRowUi {
-        val footnote = buildString {
-            append(
-                PeriodComparisonNotes.coverageNote(
-                    kind = kind,
-                    singular = "corrida de ${modality.phrase}",
-                    plural = "corridas de ${modality.phrase}",
-                    samples = samples,
-                    monthA = monthA,
-                    monthB = monthB,
-                ),
-            )
-            PeriodComparisonNotes.sampleNote(samples.a.count, samples.b.count, values.delta != null)?.let {
-                append(" ")
-                append(it)
-            }
-        }
+        val notes = listOfNotNull(
+            PeriodComparisonNotes.coverageNote(
+                kind = kind,
+                singular = "corrida de ${modality.phrase}",
+                plural = "corridas de ${modality.phrase}",
+                samples = samples,
+                monthA = monthA,
+                monthB = monthB,
+            ),
+            PeriodComparisonNotes.sampleNote(samples.a.count, samples.b.count, values.delta != null),
+        )
         return row(
             RowSpec(
                 label = label,
                 aValue = values.aValue,
                 bValue = values.bValue,
                 delta = if (comparable) values.delta else null,
-                footnote = footnote.ifBlank { null },
+                footnote = notes.joinToString(" ").ifBlank { null },
             ),
             MonthPair(monthA, monthB),
         )

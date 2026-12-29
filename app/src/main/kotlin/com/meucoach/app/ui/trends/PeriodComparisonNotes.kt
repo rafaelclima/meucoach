@@ -14,6 +14,15 @@ internal data class SampleCounts(val count: Int, val total: Int)
 
 internal data class SamplePair(val a: SampleCounts, val b: SampleCounts)
 
+internal data class SummaryRowUi(
+    val label: String,
+    val aValue: String,
+    val bValue: String,
+    val delta: FormattedDelta?,
+    val bSuffix: String? = null,
+    val note: String? = null,
+)
+
 /**
  * Dates, status, coverage notes and deterministic summary text for the period
  * comparison. Every sentence is descriptive: gaps stay explicit and no verdict
@@ -88,6 +97,26 @@ internal object PeriodComparisonNotes {
     }
 
     /**
+     * Structured summary with only comparable metrics. Volume uses the weekly
+     * rate (complete distance coverage required); FC, pace and economy follow
+     * the domain sample floor. Coverage notes only appear when incomplete; no
+     * verdict words are produced.
+     */
+    fun summaryRows(comparison: PeriodComparison, monthA: YearMonth, monthB: YearMonth): List<SummaryRowUi> {
+        if (monthA == monthB) return emptyList()
+        return buildList {
+            weeklyVolumeSummaryRow(comparison)?.let(::add)
+            if (comparison.heartRateComparable) {
+                add(heartRateSummaryRow(comparison, monthA, monthB))
+            }
+            listOf(ComparisonModality.OUTDOOR, ComparisonModality.TREADMILL).forEach { modality ->
+                paceSummaryRow(comparison, modality, monthA, monthB)?.let(::add)
+                efficiencySummaryRow(comparison, modality, monthA, monthB)?.let(::add)
+            }
+        }
+    }
+
+    /**
      * Short deterministic summary with only comparable metrics. Volume uses the
      * weekly rate (complete distance coverage required); FC, pace and economy
      * follow the domain sample floor. No verdict words are produced.
@@ -139,11 +168,7 @@ internal object PeriodComparisonNotes {
         partialNote: String,
     ): String? {
         val missing = missingSideNote(delta, monthA, monthB)
-        if (missing != null) return missing
-        if (isPartial) return partialNote
-        val percent = delta.percent ?: return null
-        return "Variação de ${PeriodComparisonNumberFormat.signedPercent(percent)} sobre " +
-            "${monthName(monthA, includeYear(monthA, monthB))}."
+        return missing ?: if (isPartial) partialNote else null
     }
 
     fun distanceCoverageNote(comparison: PeriodComparison, monthA: YearMonth, monthB: YearMonth): String? {
@@ -193,12 +218,13 @@ internal object PeriodComparisonNotes {
         samples: SamplePair,
         monthA: YearMonth,
         monthB: YearMonth,
-    ): String {
+    ): String? {
         val a = samples.a
         val b = samples.b
         if (a.total == 0 && b.total == 0) {
             return "Sem $plural com $kind nos dois períodos."
         }
+        if (samples.bothComplete) return null
         val noun = if (a.total == 1 && b.total == 1) singular else plural
         val withYear = includeYear(monthA, monthB)
         fun side(month: YearMonth, sample: SampleCounts): String = if (sample.total == 0) {
@@ -244,6 +270,109 @@ internal object PeriodComparisonNotes {
         val weeklyA = a.distanceKmPerWeek ?: return null
         val weeklyB = b.distanceKmPerWeek ?: return null
         return weeklyA to weeklyB
+    }
+
+    private fun weeklyVolumeSummaryRow(comparison: PeriodComparison): SummaryRowUi? {
+        weeklyVolumePair(comparison.a, comparison.b) ?: return null
+        val b = comparison.b
+        return SummaryRowUi(
+            label = "Volume por semana",
+            aValue = PeriodComparisonNumberFormat.formatKm(comparison.a.distanceKmPerWeek),
+            bValue = PeriodComparisonNumberFormat.formatKm(b.distanceKmPerWeek),
+            delta = comparison.distanceKmPerWeek.absolute?.let(PeriodComparisonNumberFormat::kmPerWeekDelta),
+            bSuffix = if (b.isPartial) "até dia ${b.coveredUntil.dayOfMonth}" else null,
+        )
+    }
+
+    private fun heartRateSummaryRow(comparison: PeriodComparison, monthA: YearMonth, monthB: YearMonth): SummaryRowUi {
+        val a = comparison.a
+        val b = comparison.b
+        val coverage = SamplePair(
+            a = SampleCounts(a.heartRate.runs, a.volume.runs),
+            b = SampleCounts(b.heartRate.runs, b.volume.runs),
+        )
+        return SummaryRowUi(
+            label = "FC média",
+            aValue = PeriodComparisonNumberFormat.formatBpm(a.heartRate.averageBpm),
+            bValue = PeriodComparisonNumberFormat.formatBpm(b.heartRate.averageBpm),
+            delta = comparison.averageHeartRate.absolute?.let(PeriodComparisonNumberFormat::bpmDelta),
+            note = coverage.summaryNote("Com FC", monthA, monthB),
+        )
+    }
+
+    private fun paceSummaryRow(
+        comparison: PeriodComparison,
+        modality: ComparisonModality,
+        monthA: YearMonth,
+        monthB: YearMonth,
+    ): SummaryRowUi? {
+        val comparable = when (modality) {
+            ComparisonModality.OUTDOOR -> comparison.outdoorPaceComparable
+            ComparisonModality.TREADMILL -> comparison.treadmillPaceComparable
+        }
+        if (!comparable) return null
+        val a = comparison.a.modality(modality)
+        val b = comparison.b.modality(modality)
+        val coverage = SamplePair(
+            a = SampleCounts(a.paceRuns, a.runs),
+            b = SampleCounts(b.paceRuns, b.runs),
+        )
+        return SummaryRowUi(
+            label = "Ritmo · ${modality.title}",
+            aValue = PeriodComparisonNumberFormat.formatPace(a.averagePace),
+            bValue = PeriodComparisonNumberFormat.formatPace(b.averagePace),
+            delta = comparison.paceDelta(modality).absolute?.let(PeriodComparisonNumberFormat::paceDelta),
+            note = coverage.summaryNote("Com ritmo", monthA, monthB),
+        )
+    }
+
+    private fun efficiencySummaryRow(
+        comparison: PeriodComparison,
+        modality: ComparisonModality,
+        monthA: YearMonth,
+        monthB: YearMonth,
+    ): SummaryRowUi? {
+        val comparable = when (modality) {
+            ComparisonModality.OUTDOOR -> comparison.outdoorEfficiencyComparable
+            ComparisonModality.TREADMILL -> comparison.treadmillEfficiencyComparable
+        }
+        if (!comparable) return null
+        val a = comparison.a.modality(modality)
+        val b = comparison.b.modality(modality)
+        val coverage = SamplePair(
+            a = SampleCounts(a.efficiencyRuns, a.runs),
+            b = SampleCounts(b.efficiencyRuns, b.runs),
+        )
+        return SummaryRowUi(
+            label = "Economia · ${modality.title}",
+            aValue = PeriodComparisonNumberFormat.formatEfficiency(a.efficiencyMetersPerBeat),
+            bValue = PeriodComparisonNumberFormat.formatEfficiency(b.efficiencyMetersPerBeat),
+            delta = comparison.efficiencyDelta(modality).absolute?.let(PeriodComparisonNumberFormat::efficiencyDelta),
+            note = coverage.summaryNote("Com pace e FC", monthA, monthB),
+        )
+    }
+
+    private fun SamplePair.summaryNote(prefix: String, monthA: YearMonth, monthB: YearMonth): String? {
+        if (bothComplete) return null
+        val withYear = includeYear(monthA, monthB)
+        return "$prefix: ${shortMonth(monthA, withYear)} ${a.count}/${a.total} · " +
+            "${shortMonth(monthB, withYear)} ${b.count}/${b.total}"
+    }
+
+    private val SampleCounts.isComplete: Boolean
+        get() = total > 0 && count == total
+
+    private val SamplePair.bothComplete: Boolean
+        get() = a.isComplete && b.isComplete
+
+    private fun PeriodComparison.paceDelta(modality: ComparisonModality): MetricDelta = when (modality) {
+        ComparisonModality.OUTDOOR -> outdoorAveragePaceSecPerKm
+        ComparisonModality.TREADMILL -> treadmillAveragePaceSecPerKm
+    }
+
+    private fun PeriodComparison.efficiencyDelta(modality: ComparisonModality): MetricDelta = when (modality) {
+        ComparisonModality.OUTDOOR -> outdoorEfficiency
+        ComparisonModality.TREADMILL -> treadmillEfficiency
     }
 
     private fun modalityPhrase(comparison: PeriodComparison, modality: ComparisonModality): String? {
