@@ -233,11 +233,37 @@ class WorkoutFeedbackCalculatorTest {
     }
 
     @Test
-    fun `guided evidence is not graded in v1`() {
+    fun `guided evidence inside duration and RPE earns stars capped by the unmeasured heart-rate target`() {
+        // Amendment of 29/12/2026 (ADR 0111 §2.5): GUIDED is app-timed with
+        // mandatory RPE, so volume and perceived effort are measured; the
+        // prescribed heart-rate target stays unmeasured and caps at 4 stars.
         val feedback = grade(plan = easyPlan(), executed = ExecutedWorkout.from(guidedExecution()))
 
-        assertThat(feedback.stars).isNull()
-        assertThat(feedback.notGradedReason).isEqualTo(NotGradedReason.MANUAL_EVIDENCE_V1)
+        assertThat(feedback.notGradedReason).isNull()
+        assertThat(feedback.stars).isEqualTo(WorkoutStars(4))
+        assertThat(feedback.reasons).contains(WorkoutFeedbackReason.UNMEASURED_TARGET_LIMITS_STARS)
+        assertThat(dimension(feedback, WorkoutDimension.VOLUME).points).isEqualTo(2)
+        assertThat(dimension(feedback, WorkoutDimension.TARGET_INTENSITY).status)
+            .isEqualTo(DimensionStatus.NOT_MEASURED)
+        assertThat(dimension(feedback, WorkoutDimension.PERCEIVED_EFFORT).points).isEqualTo(2)
+    }
+
+    @Test
+    fun `guided evidence under an RPE-only prescription can earn five stars`() {
+        val plan = ComparisonPlan(
+            title = "Fácil guiado 40 min",
+            type = WorkoutType.EASY,
+            durationMin = 40,
+            targets = PrescriptionTargets(rpe = 4, primary = TargetKind.RPE),
+        )
+        val feedback = grade(plan = plan, executed = ExecutedWorkout.from(guidedExecution()))
+
+        assertThat(feedback.notGradedReason).isNull()
+        assertThat(feedback.stars).isEqualTo(WorkoutStars(5))
+        assertThat(feedback.reasons).doesNotContain(WorkoutFeedbackReason.UNMEASURED_TARGET_LIMITS_STARS)
+        assertThat(dimension(feedback, WorkoutDimension.TARGET_INTENSITY).points).isEqualTo(2)
+        assertThat(dimension(feedback, WorkoutDimension.PERCEIVED_EFFORT).status)
+            .isEqualTo(DimensionStatus.NOT_MEASURED)
     }
 
     @Test

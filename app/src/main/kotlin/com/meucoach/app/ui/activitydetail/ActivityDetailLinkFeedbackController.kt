@@ -10,6 +10,8 @@ import com.meucoach.core.data.repository.ActivityRepository
 import com.meucoach.core.data.repository.StoredActivity
 import com.meucoach.core.domain.feedback.SessionComparison
 import com.meucoach.core.domain.feedback.SessionComparisonKind
+import com.meucoach.core.domain.feedback.WorkoutFeedback
+import com.meucoach.core.model.ActivityModality
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -117,13 +119,23 @@ internal class ActivityDetailLinkFeedbackController(
                     is LinkActivityToSessionResult.Linked -> {
                         refreshDerived(currentState().activity)
                         val title = result.receipt.sessionTitle.ifBlank { result.preview.target.title }
+                        // The reloaded derived grade arms the one-shot
+                        // celebration (ADR 0111): the sheet assumes the link
+                        // feedback, so the notice text is consumed here. A
+                        // missing or uncarded grade keeps today's notice.
+                        val celebration = celebrationGrade(currentState())
                         updateState {
                             it.copy(
                                 sessionLinkBusy = false,
                                 sessionLinkError = null,
                                 sessionLinkCandidate = null,
                                 sessionLinkReceipt = result.receipt,
-                                sessionLinkFeedback = "Corrida vinculada ao treino “$title”.",
+                                sessionLinkFeedback = if (celebration != null) {
+                                    null
+                                } else {
+                                    "Corrida vinculada ao treino “$title”."
+                                },
+                                workoutFeedbackCelebration = celebration,
                             )
                         }
                     }
@@ -210,6 +222,26 @@ internal class ActivityDetailLinkFeedbackController(
         updateState { it.copy(sessionLinkFeedback = null) }
     }
 
+    /** Dismissing the sheet clears only the celebration event; the card stays. */
+    fun consumeWorkoutFeedbackCelebration() {
+        updateState { it.copy(workoutFeedbackCelebration = null) }
+    }
+
+    /**
+     * The grade worth celebrating over the detail: present in the reloaded
+     * derived state (starred or a carded starless variant). Grades whose
+     * card the detail never shows do not arm — their notice stays untouched.
+     */
+    private fun celebrationGrade(state: ActivityDetailUiState): WorkoutFeedback? {
+        val feedback = state.workoutFeedback ?: return null
+        val ui = workoutFeedbackUi(
+            feedback = feedback,
+            comparison = state.comparison,
+            isTreadmill = state.activity?.imported?.modality == ActivityModality.TREADMILL,
+        )
+        return feedback.takeIf { ui.showStarsCard }
+    }
+
     /** Drops a receipt/feedback whose link no longer matches the freshly loaded state. */
     fun withoutStaleReceipt(
         current: ActivityDetailUiState,
@@ -220,7 +252,11 @@ internal class ActivityDetailLinkFeedbackController(
             comparison?.kind != SessionComparisonKind.LINKED || receipt.activityId != activityId
         } == true
         return if (stale) {
-            current.copy(sessionLinkReceipt = null, sessionLinkFeedback = null)
+            current.copy(
+                sessionLinkReceipt = null,
+                sessionLinkFeedback = null,
+                workoutFeedbackCelebration = null,
+            )
         } else {
             current
         }

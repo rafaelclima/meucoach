@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.meucoach.app.application.CompleteSession
 import com.meucoach.app.application.CompleteSessionRequest
 import com.meucoach.app.application.CompleteSessionResult
+import com.meucoach.app.application.GradeWorkoutUseCase
 import com.meucoach.app.application.RepairLegacyCompletion
 import com.meucoach.app.application.RepairLegacyCompletionRequest
 import com.meucoach.app.application.RepairLegacyCompletionResult
@@ -23,6 +24,7 @@ import com.meucoach.core.data.repository.CheckInRepository
 import com.meucoach.core.data.repository.DailyPrescriptionRepository
 import com.meucoach.core.data.repository.SessionExecutionRepository
 import com.meucoach.core.data.repository.TrainingPlanRepository
+import com.meucoach.core.domain.feedback.WorkoutFeedback
 import com.meucoach.core.domain.prescription.PlannedSession
 import com.meucoach.core.domain.prescription.SessionCompletionDecision
 import com.meucoach.core.domain.prescription.SessionCompletionRules
@@ -81,6 +83,11 @@ data class ImportedRunPromptState(
     val message: String? = null,
     /** User-declared modality for an UNKNOWN import (ADR 0085). */
     val modalityChoice: ActivityModality = ActivityModality.UNKNOWN,
+    /**
+     * One-shot celebration grade armed after a successful link (ADR 0111);
+     * shown in place of the [message] InfoDialog and cleared on dismiss.
+     */
+    val workoutFeedbackCelebration: WorkoutFeedback? = null,
 )
 
 /**
@@ -101,19 +108,28 @@ class ImportedRunPromptViewModel @Inject constructor(
     private val repairLegacyCompletion: RepairLegacyCompletion,
     private val store: ImportedRunPromptStore,
     private val timeProvider: TimeProvider,
+    private val gradeWorkout: GradeWorkoutUseCase? = null,
 ) : ViewModel() {
     private val prompt = MutableStateFlow<ImportedRunPromptUi?>(null)
     private val linking = MutableStateFlow(false)
     private val message = MutableStateFlow<String?>(null)
     private val modalityChoice = MutableStateFlow(ActivityModality.UNKNOWN)
+    private val celebrationFeedback = MutableStateFlow<WorkoutFeedback?>(null)
 
     val uiState: StateFlow<ImportedRunPromptState> =
-        combine(prompt, linking, message, modalityChoice) { current, isLinking, feedback, choice ->
+        combine(
+            prompt,
+            linking,
+            message,
+            modalityChoice,
+            celebrationFeedback,
+        ) { current, isLinking, feedback, choice, celebration ->
             ImportedRunPromptState(
                 prompt = current,
                 isLinking = isLinking,
                 message = feedback,
                 modalityChoice = choice,
+                workoutFeedbackCelebration = celebration,
             )
         }.stateIn(
             scope = viewModelScope,
@@ -166,7 +182,7 @@ class ImportedRunPromptViewModel @Inject constructor(
                 is CompleteSessionResult.Completed -> {
                     store.clear()
                     prompt.value = null
-                    message.value = "Corrida vinculada ao treino de hoje."
+                    armCelebration(offer.activityId, "Corrida vinculada ao treino de hoje.")
                 }
 
                 is CompleteSessionResult.Closed -> message.value = result.message
@@ -206,7 +222,8 @@ class ImportedRunPromptViewModel @Inject constructor(
                     linking.value = false
                     when (result) {
                         is ReplaceManualCompletionResult.Replaced -> finishRepair(
-                            if (result.execution.lowImpact) {
+                            activityId = current.activityId,
+                            feedback = if (result.execution.lowImpact) {
                                 "Registro manual substituído pela corrida. " +
                                     "Como caminhada de baixo impacto, ela fica fora do volume de corrida."
                             } else {
@@ -233,7 +250,8 @@ class ImportedRunPromptViewModel @Inject constructor(
                     linking.value = false
                     when (result) {
                         is RepairLegacyCompletionResult.Repaired -> finishRepair(
-                            "Registro reparado: a corrida de hoje agora é o treino. " +
+                            activityId = current.activityId,
+                            feedback = "Registro reparado: a corrida de hoje agora é o treino. " +
                                 "O histórico antigo continua como estava.",
                         )
 
@@ -246,13 +264,36 @@ class ImportedRunPromptViewModel @Inject constructor(
         }
     }
 
-    private fun finishRepair(feedback: String) {
+    private suspend fun finishRepair(activityId: String, feedback: String) {
         store.clear()
         prompt.value = null
-        message.value = feedback
+        armCelebration(activityId, feedback)
+    }
+
+    /**
+     * Arms the one-shot celebration sheet in place of the success InfoDialog
+     * (ADR 0111, same pattern as Hoje). The link is already persisted; the
+     * grade is a read-only follow-up, so a failure, a missing grader or an
+     * unstarred grade simply keeps today's [message] flow, byte-identical.
+     */
+    private suspend fun armCelebration(activityId: String, fallbackMessage: String) {
+        val celebration = gradeWorkout?.let { grader ->
+            runCatching { grader.forActivity(activityId) }.getOrNull()
+        }?.takeIf { it.stars != null }
+        if (celebration != null) {
+            celebrationFeedback.value = celebration
+        } else {
+            message.value = fallbackMessage
+        }
     }
 
     fun consumeMessage() {
+        message.value = null
+    }
+
+    /** Dismissing the sheet closes the flow exactly like the InfoDialog did. */
+    fun consumeWorkoutFeedbackCelebration() {
+        celebrationFeedback.value = null
         message.value = null
     }
 

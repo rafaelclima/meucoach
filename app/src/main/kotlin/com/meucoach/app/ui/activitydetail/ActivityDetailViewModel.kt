@@ -424,6 +424,9 @@ class ActivityDetailViewModel @Inject internal constructor(
 
     fun consumeSessionLinkFeedback() = linkFeedback.consumeSessionLinkFeedback()
 
+    /** Clears the one-shot link celebration; the feedback card stays (ADR 0111). */
+    fun consumeWorkoutFeedbackCelebration() = linkFeedback.consumeWorkoutFeedbackCelebration()
+
     fun deleteActivity() {
         val current = _uiState.value
         if (current.isDeleting || current.activity == null) return

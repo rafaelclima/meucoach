@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.meucoach.app.application.CompleteSession
+import com.meucoach.app.application.GradeWorkoutUseCase
 import com.meucoach.app.application.RepairLegacyCompletion
 import com.meucoach.app.application.ReplaceManualCompletion
 import com.meucoach.app.importer.ImportedRunPromptStore
@@ -16,8 +17,12 @@ import com.meucoach.core.data.repository.RaceEventRepository
 import com.meucoach.core.data.repository.SaveActivityResult
 import com.meucoach.core.data.repository.SessionExecutionRepository
 import com.meucoach.core.data.repository.TrainingPlanRepository
+import com.meucoach.core.domain.prescription.HeartRateTarget
+import com.meucoach.core.domain.prescription.PaceTarget
 import com.meucoach.core.domain.prescription.PlannedSession
+import com.meucoach.core.domain.prescription.PrescriptionTargets
 import com.meucoach.core.domain.prescription.SessionStatus
+import com.meucoach.core.domain.prescription.TargetKind
 import com.meucoach.core.domain.prescription.WeeklyPlan
 import com.meucoach.core.domain.prescription.WorkoutType
 import com.meucoach.core.model.ActivitySource
@@ -87,7 +92,11 @@ class ImportedRunPromptViewModelTest {
         prescriptions = DailyPrescriptionRepository(database, clock)
         executions = SessionExecutionRepository(database, clock)
         store = ImportedRunPromptStore(context, "prompt-vm-${System.nanoTime()}")
-        viewModel = ImportedRunPromptViewModel(
+        viewModel = createViewModel()
+    }
+
+    private fun createViewModel(gradeWorkout: GradeWorkoutUseCase? = null): ImportedRunPromptViewModel =
+        ImportedRunPromptViewModel(
             activities = activities,
             plans = plans,
             prescriptions = prescriptions,
@@ -98,8 +107,8 @@ class ImportedRunPromptViewModelTest {
             repairLegacyCompletion = RepairLegacyCompletion(plans, activities, executions),
             store = store,
             timeProvider = timeProvider,
+            gradeWorkout = gradeWorkout,
         )
-    }
 
     @After
     fun tearDown() {
@@ -171,6 +180,122 @@ class ImportedRunPromptViewModelTest {
         assertThat(state.message).contains("vinculada")
         assertThat(store.pending.value).isEmpty()
     }
+
+    @Test
+    fun `linking arms the celebration with the activity grade in place of the message`(): Unit = runBlocking {
+        plans.saveWeek(gradedPlan())
+        val id = saveGradedRun()
+        // The prompt link records no RPE; the run's own declared RPE is the
+        // grade's fallback (ADR 0107), as in GradeWorkoutUseCaseTest.
+        activities.updateUserFeedback(id, rpe = 4, note = null)
+        store.add(id)
+        val grader = GradeWorkoutUseCase(activities, executions, prescriptions, plans)
+        val promptViewModel = createViewModel(grader)
+        withTimeout(TIMEOUT_MILLIS) {
+            promptViewModel.uiState.first { it.prompt is ImportedRunPromptUi.Offer }
+        }
+
+        promptViewModel.link()
+
+        val state = withTimeout(TIMEOUT_MILLIS) {
+            promptViewModel.uiState.first { it.workoutFeedbackCelebration != null }
+        }
+        assertThat(state.workoutFeedbackCelebration?.stars).isNotNull()
+        assertThat(state.workoutFeedbackCelebration?.notGradedReason).isNull()
+        assertThat(state.prompt).isNull()
+        assertThat(state.message).isNull()
+        assertThat(store.pending.value).isEmpty()
+        val session = plans.getWeek(weekStart())!!.sessions.single()
+        assertThat(session.status).isEqualTo(SessionStatus.DONE)
+        assertThat(session.completionEvidence).isEqualTo(CompletionEvidence.ACTIVITY)
+
+        promptViewModel.consumeWorkoutFeedbackCelebration()
+
+        val dismissed = withTimeout(TIMEOUT_MILLIS) {
+            promptViewModel.uiState.first {
+                it.workoutFeedbackCelebration == null && it.prompt == null
+            }
+        }
+        assertThat(dismissed.message).isNull()
+    }
+
+    @Test
+    fun `linking falls back to the info message when the grader fails`(): Unit = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val brokenDb = Room
+            .inMemoryDatabaseBuilder(context, MeuCoachDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        val brokenClock = Clock.fixed(Instant.parse("2026-11-06T12:00:00Z"), ZoneOffset.UTC)
+        val brokenGrader = GradeWorkoutUseCase(
+            ActivityRepository(
+                database = brokenDb,
+                clock = brokenClock,
+                zoneId = zone,
+                idGenerator = { "broken-activity" },
+            ),
+            SessionExecutionRepository(brokenDb),
+            DailyPrescriptionRepository(brokenDb, brokenClock),
+            TrainingPlanRepository(brokenDb, brokenClock),
+        )
+        brokenDb.close()
+
+        plans.saveWeek(plan())
+        val id = saveRun()
+        store.add(id)
+        val promptViewModel = createViewModel(brokenGrader)
+        withTimeout(TIMEOUT_MILLIS) {
+            promptViewModel.uiState.first { it.prompt is ImportedRunPromptUi.Offer }
+        }
+
+        promptViewModel.link()
+
+        val state = withTimeout(TIMEOUT_MILLIS) {
+            promptViewModel.uiState.first { it.prompt == null && it.message != null }
+        }
+        assertThat(state.workoutFeedbackCelebration).isNull()
+        assertThat(state.message).contains("vinculada")
+        val session = plans.getWeek(weekStart())!!.sessions.single()
+        assertThat(session.status).isEqualTo(SessionStatus.DONE)
+        assertThat(session.activityId).isEqualTo(id)
+    }
+
+    private suspend fun saveGradedRun(): String {
+        val saved = activities.saveImportedActivity(
+            ImportedActivity(
+                source = ActivitySource.FIT,
+                sport = Sport.RUNNING,
+                startTime = today.atTime(7, 0).atZone(zone).toInstant(),
+                durationSec = 2_400,
+                distanceM = 6_400.0,
+                averageHeartRate = 148,
+                maxHeartRate = 170,
+                averagePace = Pace.fromSecondsPerKm(375),
+            ),
+            "sha-graded",
+        )
+        return (saved as SaveActivityResult.Saved).id
+    }
+
+    private fun gradedPlan(): WeeklyPlan = planWithSession(
+        PlannedSession(
+            date = today,
+            type = WorkoutType.EASY,
+            title = "Fácil e conversável",
+            durationMin = 40,
+            rationale = "Base.",
+            ruleIds = listOf("R-ZONE-01"),
+            evidenceIds = listOf("EV-SEILER-2010"),
+            targets = PrescriptionTargets(
+                pace = PaceTarget(fast = Pace.fromSecondsPerKm(360), slow = Pace.fromSecondsPerKm(390)),
+                heartRate = HeartRateTarget(140, 155),
+                zone = "Z2",
+                distanceKm = 6.5,
+                rpe = 4,
+                primary = TargetKind.HEART_RATE,
+            ),
+        ),
+    )
 
     @Test
     fun `declaring treadmill in the prompt persists it before linking`(): Unit = runBlocking {

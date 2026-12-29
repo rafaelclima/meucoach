@@ -174,6 +174,32 @@ class WorkoutFeedbackFormatTest {
     }
 
     @Test
+    fun `guided evidence with stars shows the normal stars card, not the manual copy`() {
+        // Amendment of 29/12/2026 (ADR 0111 §2.5): guided runs are app-timed
+        // with mandatory RPE, so they earn the normal stars card; the
+        // prescribed heart-rate target is unmeasured and caps the grade at 4.
+        val plan = easyPlan()
+        val executed = executed(
+            durationSec = 1_800,
+            distanceM = 5_100.0,
+            heartRate = null,
+            rpe = 4,
+            source = ExecutionSource.GUIDED,
+        )
+        val comparison = SessionComparisonCalculator.compare(plan, executed)
+        val feedback = WorkoutFeedbackCalculator.grade(plan, executed)
+
+        val ui = workoutFeedbackUi(feedback, comparison)
+
+        assertThat(feedback.notGradedReason).isNull()
+        assertThat(ui.showStarsCard).isTrue()
+        assertThat(ui.stars).isEqualTo(4)
+        assertThat(ui.headline).isEqualTo("Quase tudo como o plano pediu.")
+        assertThat(allCopy(ui)).doesNotContain("Registrado sem corrida vinculada.")
+        assertCleanCopy(ui)
+    }
+
+    @Test
     fun `free run hides the stars card`() {
         val executed = executed(durationSec = 1_800, distanceM = 5_000.0, heartRate = 150, rpe = null)
         val comparison = SessionComparisonCalculator.compare(null, executed)

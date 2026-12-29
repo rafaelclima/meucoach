@@ -5,11 +5,13 @@ import androidx.lifecycle.viewModelScope
 import com.meucoach.app.application.CompleteSession
 import com.meucoach.app.application.CompleteSessionRequest
 import com.meucoach.app.application.CompleteSessionResult
+import com.meucoach.app.application.GradeWorkoutUseCase
 import com.meucoach.app.time.TimeProvider
 import com.meucoach.core.data.guided.GuidedPauseInterval
 import com.meucoach.core.data.guided.GuidedPhase
 import com.meucoach.core.data.guided.GuidedSessionState
 import com.meucoach.core.data.guided.GuidedSessionStore
+import com.meucoach.core.domain.feedback.WorkoutFeedback
 import com.meucoach.core.domain.prescription.SessionCompletionRules
 import com.meucoach.core.domain.prescription.WorkoutStep
 import com.meucoach.core.model.ActivityModality
@@ -52,8 +54,16 @@ sealed interface GuidedUiState {
         val errorMessage: String? = null,
     ) : GuidedUiState
 
-    /** The session was concluded as GUIDED; [execution] is the persisted row. */
-    data class Finished(val execution: SessionExecution, val warning: String? = null) : GuidedUiState
+    /**
+     * The session was concluded as GUIDED; [execution] is the persisted row.
+     * [celebration] is the one-shot adherence grade armed right after the
+     * completion (ADR 0111); null keeps the plain exit to Hoje untouched.
+     */
+    data class Finished(
+        val execution: SessionExecution,
+        val warning: String? = null,
+        val celebration: WorkoutFeedback? = null,
+    ) : GuidedUiState
 }
 
 /** Position of the net elapsed time inside the step sequence. */
@@ -210,6 +220,7 @@ class GuidedSessionViewModel @Inject constructor(
     private val timeProvider: TimeProvider,
     private val cueVibrator: GuidedCueVibrator,
     private val foregroundController: GuidedForegroundController,
+    private val gradeWorkout: GradeWorkoutUseCase? = null,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow<GuidedUiState>(GuidedUiState.Idle)
@@ -399,9 +410,18 @@ class GuidedSessionViewModel @Inject constructor(
                         if (state.cuesEnabled) cueVibrator.pulse()
                         stopForeground()
                         lastStepIndex = null
+                        // The execution is already persisted; the celebration
+                        // grade is a read-only follow-up and never blocks or
+                        // reverts it (ADR 0111, same pattern as Hoje). Only a
+                        // starred grade celebrates; any failure degrades to
+                        // the plain exit, byte-identical to before.
+                        val celebration = gradeWorkout?.let { grader ->
+                            runCatching { grader.forSession(state.date) }.getOrNull()
+                        }?.takeIf { it.stars != null }
                         _uiState.value = GuidedUiState.Finished(
                             execution = result.execution,
                             warning = result.warning,
+                            celebration = celebration,
                         )
                     }
 
