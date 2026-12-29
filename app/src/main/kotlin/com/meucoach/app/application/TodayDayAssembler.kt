@@ -24,6 +24,7 @@ import com.meucoach.core.domain.briefing.SessionBriefingEngine
 import com.meucoach.core.domain.cycle.CycleOverview
 import com.meucoach.core.domain.cycle.CycleOverviewCalculator
 import com.meucoach.core.domain.cycle.CycleOverviewInput
+import com.meucoach.core.domain.feedback.WorkoutFeedback
 import com.meucoach.core.domain.load.LoadSnapshot
 import com.meucoach.core.domain.prescription.DailyPrescription
 import com.meucoach.core.domain.prescription.HeatPolicy
@@ -133,6 +134,7 @@ internal class TodayDayAssembler(
     private val undoRaceAutoCompletion: UndoRaceAutoCompletion,
     private val executionRepository: SessionExecutionRepository,
     private val weekAssembler: TodayWeekAssembler,
+    private val gradeWorkout: GradeWorkoutUseCase? = null,
 ) {
     private val matcher = SessionMatcher()
 
@@ -149,6 +151,7 @@ internal class TodayDayAssembler(
         val todayExecution: TodayExecutionUi?,
         val qualityRestored: Boolean,
         val weekPrescriptions: Map<LocalDate, DailyPrescription>,
+        val weekGrades: Map<LocalDate, WorkoutFeedback>,
         val raceOffer: RaceConfirmationOfferUi?,
     )
 
@@ -289,6 +292,7 @@ internal class TodayDayAssembler(
         return assembled.copy(
             plan = assembled.plan.copy(
                 weekPrescriptions = execution.weekPrescriptions,
+                weekGrades = execution.weekGrades,
                 nextWeekPlan = resolved.nextWeekPlan,
                 cycleOverview = cycle.cycleOverview,
                 cycleOverviewError = cycle.cycleOverviewError,
@@ -452,6 +456,13 @@ internal class TodayDayAssembler(
         val weekPrescriptions = effectivePlan
             ?.let { prescriptionRepository.getLatestForWeek(it.weekStart) }
             .orEmpty()
+        // ADR 0110: the whole week in one batch (forWeek never reads samples);
+        // any failure degrades to an empty map and the plan renders chip-free.
+        val weekGrades = effectivePlan?.weekStart?.let { weekStart ->
+            gradeWorkout?.let { grader ->
+                runCatching { grader.forWeek(weekStart) }.getOrDefault(emptyMap())
+            }
+        }.orEmpty()
         val raceOffer = raceOfferForToday(
             decision = effects.decision,
             context = context,
@@ -464,6 +475,7 @@ internal class TodayDayAssembler(
             todayExecution = todayExecution,
             qualityRestored = qualityRestored,
             weekPrescriptions = weekPrescriptions,
+            weekGrades = weekGrades,
             raceOffer = raceOffer,
         )
     }

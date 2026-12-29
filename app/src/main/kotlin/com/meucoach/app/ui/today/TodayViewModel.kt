@@ -149,6 +149,7 @@ class TodayViewModel @Inject constructor(
         undoRaceAutoCompletion = undoRaceAutoCompletion,
         executionRepository = executionRepository,
         weekAssembler = weekAssembler,
+        gradeWorkout = gradeWorkout,
     )
     private val completionMessage = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
 

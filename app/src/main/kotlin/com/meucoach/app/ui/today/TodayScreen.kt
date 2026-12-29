@@ -367,6 +367,7 @@ fun TodayScreen(
                             today = today,
                             prescription = state.workout.prescription,
                             prescriptions = state.plan.weekPrescriptions,
+                            weekGrades = state.plan.weekGrades,
                             replan = replan,
                             raceEvent = raceEvent,
                             eventDates = state.plan.eventDates,

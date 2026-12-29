@@ -8,6 +8,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.Density
@@ -388,6 +389,30 @@ class TodayScreenshotTest {
     }
 
     @Test
+    fun todayPlanWeekRatingDark() {
+        capture(
+            darkTheme = true,
+            file = "src/test/screenshots/today-plan-week-rating-dark.png",
+            customPlan = planWithStatuses(LocalDate.of(2026, 10, 30)),
+            weekGrades = weekRatingGrades(),
+            expandPlanWeek = true,
+            scrollTo = "PLANO DA SEMANA",
+        )
+    }
+
+    @Test
+    fun todayPlanWeekRatingLight() {
+        capture(
+            darkTheme = false,
+            file = "src/test/screenshots/today-plan-week-rating-light.png",
+            customPlan = planWithStatuses(LocalDate.of(2026, 10, 30)),
+            weekGrades = weekRatingGrades(),
+            expandPlanWeek = true,
+            scrollTo = "PLANO DA SEMANA",
+        )
+    }
+
+    @Test
     fun todayWeatherDark() {
         capture(
             darkTheme = true,
@@ -450,6 +475,8 @@ class TodayScreenshotTest {
         pendingCheckIn: Boolean = false,
         doneRating: Boolean = false,
         scrollToTag: String? = null,
+        weekGrades: Map<LocalDate, WorkoutFeedback> = emptyMap(),
+        expandPlanWeek: Boolean = false,
     ) {
         val today = LocalDate.of(2026, 10, 30)
         val baseState = todayState(
@@ -496,6 +523,7 @@ class TodayScreenshotTest {
             plan = raced.plan.copy(
                 nextWeekPlan = nextWeekPlan,
                 weekPrescriptions = weekPrescriptions,
+                weekGrades = weekGrades,
                 recovery = recovery,
             ),
             weather = weather,
@@ -553,6 +581,12 @@ class TodayScreenshotTest {
             compose.onNodeWithTag("today-list").performScrollToNode(hasTestTag(scrollToTag))
         } else if (scrollTo != null) {
             compose.onNodeWithTag("today-list").performScrollToNode(hasText(scrollTo))
+        }
+        if (expandPlanWeek) {
+            compose.onNodeWithTag("today-list").performScrollToNode(hasTestTag("plan-week-toggle"))
+            compose.onNodeWithTag("plan-week-toggle").performClick()
+            // O DONE avaliado é a terça do plano de status (título único da semana).
+            compose.onNodeWithTag("today-list").performScrollToNode(hasText("Intervalado"))
         }
 
         compose.onRoot().captureRoboImage(file)
@@ -712,6 +746,17 @@ class TodayScreenshotTest {
             },
         )
     }
+
+    /** Grade da terça DONE do [planWithStatuses] (2026-10-27); a quinta DONE fica sem nota. */
+    private fun weekRatingGrades() = mapOf(
+        LocalDate.of(2026, 10, 27) to WorkoutFeedback(
+            stars = WorkoutStars(4),
+            notGradedReason = null,
+            dimensions = emptyList(),
+            reasons = listOf(WorkoutFeedbackReason.VOLUME_WITHIN_PLAN),
+            confidence = DataConfidence.HIGH,
+        ),
+    )
 
     private fun planWithStatuses(today: LocalDate): WeeklyPlan {
         val monday = today.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))

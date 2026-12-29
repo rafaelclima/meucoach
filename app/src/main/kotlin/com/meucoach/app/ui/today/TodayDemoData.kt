@@ -142,6 +142,11 @@ data class TodayPlanSectionUi(
      */
     val weekPrescriptions: Map<LocalDate, com.meucoach.core.domain.prescription.DailyPrescription> =
         emptyMap(),
+    /**
+     * Adherence grades of the visible week (ADR 0110), loaded in reading in
+     * one batch; empty when absent or on failure — the plan then shows no chip.
+     */
+    val weekGrades: Map<LocalDate, WorkoutFeedback> = emptyMap(),
     /** Declared availability backing the "Dias desta semana" sheet (A4b). */
     val availabilityMinutes: Map<java.time.DayOfWeek, Int> = emptyMap(),
     /** Read-only race cycle projection (ADR 0072); null while loading or without a profile. */

@@ -37,10 +37,12 @@ import com.meucoach.core.designsystem.component.McCompactPill
 import com.meucoach.core.designsystem.component.McDivider
 import com.meucoach.core.designsystem.component.McPill
 import com.meucoach.core.designsystem.component.McSecondaryButton
+import com.meucoach.core.designsystem.component.McStarRating
 import com.meucoach.core.designsystem.component.McStatusLabel
 import com.meucoach.core.designsystem.component.McTextButton
 import com.meucoach.core.designsystem.theme.McTextStyles
 import com.meucoach.core.designsystem.theme.McTheme
+import com.meucoach.core.domain.feedback.WorkoutFeedback
 import com.meucoach.core.domain.prescription.PrescriptionAdjustment
 import com.meucoach.core.domain.prescription.SessionStatus
 import com.meucoach.core.domain.prescription.WorkoutType
@@ -53,6 +55,7 @@ internal fun PlanWeekCard(
     today: LocalDate,
     prescription: com.meucoach.core.domain.prescription.DailyPrescription?,
     prescriptions: Map<LocalDate, com.meucoach.core.domain.prescription.DailyPrescription> = emptyMap(),
+    weekGrades: Map<LocalDate, WorkoutFeedback> = emptyMap(),
     replan: ReplanUiState,
     raceEvent: com.meucoach.core.model.RaceEvent?,
     eventDates: Set<LocalDate>,
@@ -345,12 +348,38 @@ internal fun PlanWeekCard(
                         today,
                         eventDates,
                     )
+                    // ADR 0110 Fatia 4: chip micro só no dia DONE da semana
+                    // expandida e com estrelas; colapsado/pendente/pulado nunca.
+                    val weekGradeStars = if (expanded && session.status == SessionStatus.DONE) {
+                        weekGrades[session.date]?.stars?.value
+                    } else {
+                        null
+                    }
+                    val dayAccessibilityDescription = weekGradeStars?.let { stars ->
+                        listOfNotNull(
+                            formatPlanDay(session.date),
+                            sessionTitleText,
+                            sessionDurationText.takeIf { !isRestSession },
+                            statusLabel,
+                            if (adjusted && session.status == SessionStatus.DONE) {
+                                "Era ${session.title} · " +
+                                    (session.durationMin?.let { "$it min" } ?: "—")
+                            } else {
+                                null
+                            },
+                            "Nota de aderência: $stars de 5 estrelas",
+                        ).joinToString(", ")
+                    }
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .then(
                                 if (!showSkipAction && !showMoveAction) {
-                                    Modifier.semantics(mergeDescendants = true) {}
+                                    Modifier.semantics(mergeDescendants = true) {
+                                        dayAccessibilityDescription?.let { description ->
+                                            contentDescription = description
+                                        }
+                                    }
                                 } else {
                                     Modifier
                                 },
@@ -426,13 +455,27 @@ internal fun PlanWeekCard(
                                 session.status == SessionStatus.DONE -> colors.success
                                 else -> colors.warning
                             }
-                            McStatusLabel(
-                                text = statusLabel,
-                                color = statusColor,
-                                modifier = Modifier
-                                    .padding(start = 60.dp, top = 4.dp)
-                                    .testTag("plan-session-status-${session.date}"),
-                            )
+                            Row(
+                                modifier = Modifier.padding(start = 60.dp, top = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                McStatusLabel(
+                                    text = statusLabel,
+                                    color = statusColor,
+                                    modifier = Modifier
+                                        .testTag("plan-session-status-${session.date}"),
+                                )
+                                weekGradeStars?.let { stars ->
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    McStarRating(
+                                        rating = stars,
+                                        starSize = 16.dp,
+                                        animateFill = false,
+                                        modifier = Modifier
+                                            .testTag("plan-session-rating-${session.date}"),
+                                    )
+                                }
+                            }
                         }
                         session.skipReason?.let { reason ->
                             Text(
