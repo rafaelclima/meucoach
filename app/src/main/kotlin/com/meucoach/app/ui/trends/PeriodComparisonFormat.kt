@@ -292,6 +292,9 @@ internal object PeriodComparisonFormat {
 
     fun signedDays(delta: Double): String = PeriodComparisonNumberFormat.signedDays(delta)
 
+    // Row data is already bundled (SampleValues/SamplePair/MonthPair at the
+    // call sites); the remaining scalars are this row's own label/kind/flags.
+    @Suppress("LongParameterList")
     private fun modalityRow(
         label: String,
         modality: ComparisonModality,

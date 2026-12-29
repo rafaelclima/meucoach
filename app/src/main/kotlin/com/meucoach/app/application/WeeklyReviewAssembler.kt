@@ -27,6 +27,9 @@ import kotlin.math.roundToInt
 class WeeklyReviewAssembler @Inject constructor(private val prescriptionRepository: DailyPrescriptionRepository) {
     private val weeklyReviewCalculator = WeeklyReviewCalculator()
 
+    // One closed week's cohesive inputs, assembled by the callers; splitting
+    // the parameter list would scatter the week identity across call sites.
+    @Suppress("LongParameterList")
     suspend fun assemble(
         weekStart: LocalDate,
         today: LocalDate,
