@@ -35,6 +35,7 @@ data class StoryPlanInvariants(
     val averageCadenceSpm: Int?,
     val zoneRuns: List<StoryZoneRun>,
     val verdict: StoryVerdict,
+    val deviceName: String? = null,
 )
 
 /**
@@ -95,6 +96,7 @@ object StoryPlanCalculator {
             zoneRuns = invariants.zoneRuns,
             verdict = invariants.verdict,
             geoPoints = invariants.geoPoints,
+            deviceName = invariants.deviceName,
         )
     }
 
@@ -146,8 +148,12 @@ object StoryPlanCalculator {
             averageCadenceSpm = activity.averageCadenceSpm ?: averageCadence(points),
             zoneRuns = lthrBpm?.let { zoneRuns(points, cumulative, totalMeters, it) }.orEmpty(),
             verdict = verdict,
+            deviceName = sanitizedDeviceName(activity),
         )
     }
+
+    private fun sanitizedDeviceName(activity: ImportedActivity): String? =
+        activity.deviceName?.trim()?.takeIf { it.isNotEmpty() }
 
     private data class GeoPoint(
         val latitude: Double,
@@ -229,6 +235,7 @@ object StoryPlanCalculator {
             elevationGainM = activity.elevationGainM ?: StoryElevation.gain(samples.mapNotNull { it.altitudeM }),
             averageCadenceSpm = activity.averageCadenceSpm ?: averageSampleCadence(samples),
             boundingBox = null,
+            deviceName = sanitizedDeviceName(activity),
         )
     }
 

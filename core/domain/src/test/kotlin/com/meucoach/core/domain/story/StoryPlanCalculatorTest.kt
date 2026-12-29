@@ -430,6 +430,77 @@ class StoryPlanCalculatorTest {
     }
 
     @Test
+    fun `propagates trimmed device name to route and summary plans`() {
+        val activity = activity(
+            samples = listOf(
+                sample(offsetSec = 0, latitude = -5.790, longitude = -35.210, hr = 145),
+                sample(offsetSec = 360, latitude = -5.781, longitude = -35.210, hr = 150),
+                sample(offsetSec = 720, latitude = -5.772, longitude = -35.210, hr = 155),
+            ),
+            durationSec = 720,
+            distanceM = 2_000.0,
+            calories = 140,
+            deviceName = "  Garmin Forerunner 955  ",
+        )
+
+        val routePlan = checkNotNull(StoryPlanCalculator.calculate(activity, targetDurationSec = 30))
+        val summaryPlan = checkNotNull(StoryPlanCalculator.calculateWithoutRoute(activity))
+
+        assertThat(routePlan.deviceName).isEqualTo("Garmin Forerunner 955")
+        assertThat(summaryPlan.deviceName).isEqualTo("Garmin Forerunner 955")
+    }
+
+    @Test
+    fun `keeps missing or blank device name null in every plan`() {
+        val activity = activity(
+            samples = listOf(
+                sample(offsetSec = 0, latitude = -5.790, longitude = -35.210, hr = 145),
+                sample(offsetSec = 360, latitude = -5.781, longitude = -35.210, hr = 150),
+                sample(offsetSec = 720, latitude = -5.772, longitude = -35.210, hr = 155),
+            ),
+            durationSec = 720,
+            distanceM = 2_000.0,
+            calories = 140,
+        )
+
+        val missingRoute = checkNotNull(StoryPlanCalculator.calculate(activity, targetDurationSec = 30))
+        val missingSummary = checkNotNull(StoryPlanCalculator.calculateWithoutRoute(activity))
+        val blank = activity.copy(deviceName = "   \t ")
+        val blankRoute = checkNotNull(StoryPlanCalculator.calculate(blank, targetDurationSec = 30))
+        val blankSummary = checkNotNull(StoryPlanCalculator.calculateWithoutRoute(blank))
+
+        assertThat(missingRoute.deviceName).isNull()
+        assertThat(missingSummary.deviceName).isNull()
+        assertThat(blankRoute.deviceName).isNull()
+        assertThat(blankSummary.deviceName).isNull()
+    }
+
+    @Test
+    fun `invariants keep the device name across target durations`() {
+        val activity = activity(
+            samples = listOf(
+                sample(offsetSec = 0, latitude = -5.790, longitude = -35.210, hr = 150),
+                sample(offsetSec = 360, latitude = -5.781, longitude = -35.210, hr = 150),
+                sample(offsetSec = 720, latitude = -5.772, longitude = -35.210, hr = 150),
+            ),
+            durationSec = 720,
+            distanceM = 2_000.0,
+            calories = 140,
+            deviceName = "  Coros Pace 3 ",
+        )
+        val invariants = checkNotNull(
+            StoryPlanCalculator.invariants(activity, lthrBpm = 180, session = easySession()),
+        )
+
+        val thirty = checkNotNull(StoryPlanCalculator.calculate(invariants, targetDurationSec = 30))
+        val sixty = checkNotNull(StoryPlanCalculator.calculate(invariants, targetDurationSec = 60))
+
+        assertThat(invariants.deviceName).isEqualTo("Coros Pace 3")
+        assertThat(thirty.deviceName).isEqualTo("Coros Pace 3")
+        assertThat(sixty.deviceName).isEqualTo("Coros Pace 3")
+    }
+
+    @Test
     fun `route story works with missing total distance and keeps route distance`() {
         val activity = activity(
             samples = listOf(
@@ -467,6 +538,7 @@ class StoryPlanCalculatorTest {
         calories: Int?,
         averagePace: Pace? = null,
         averageHeartRate: Int? = null,
+        deviceName: String? = null,
     ) = ImportedActivity(
         source = ActivitySource.GPX,
         sport = Sport.RUNNING,
@@ -477,6 +549,7 @@ class StoryPlanCalculatorTest {
         averagePace = averagePace,
         averageHeartRate = averageHeartRate,
         samples = samples,
+        deviceName = deviceName,
     )
 
     private fun sample(offsetSec: Int, latitude: Double?, longitude: Double?, hr: Int?) = ActivitySample(

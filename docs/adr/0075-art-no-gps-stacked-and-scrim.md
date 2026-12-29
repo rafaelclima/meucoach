@@ -1,6 +1,6 @@
 # ADR 0075 — Arte sem GPS, modelo empilhado e scrim opcional
 
-**Status:** Aceito e implementado em 01/12/2026 — decisão do usuário 0; validação no aparelho pendente. A composição empilhada foi compactada e a marca passou a ser móvel após revisão do usuário 0.
+**Status:** Aceito e implementado em 01/12/2026 — decisão do usuário 0; validação no aparelho pendente. A composição empilhada foi compactada e a marca passou a ser móvel após revisão do usuário 0. **Emendado pelo [ADR 0110](0110-art-template-poster.md)** em 28/12/2026: novo template `POSTER` reutiliza o fallback de ícone sem GPS (ícone sem casca) e o scrim opcional (preset `OFF`), com rota bare e rodapé de dispositivo; `STACK` e demais regras seguem intactos.
 **Data:** 2026-12-01
 **Responsável:** usuário 0 (decisão de produto) e implementação
 **Documentos de origem:** [`ADR 0058`](0058-art-png-route.md), [`ADR 0060`](0060-art-png-9x16-layout.md), [`ADR 0061`](0061-art-photo-studio.md), [`PRD_ARTE_PNG_ROTA.md`](../archive/PRD_ARTE_PNG_ROTA.md), [`PRD_ARTE_FOTO_EDITOR.md`](../archive/PRD_ARTE_FOTO_EDITOR.md), `docs/DESIGN_SYSTEM.md`

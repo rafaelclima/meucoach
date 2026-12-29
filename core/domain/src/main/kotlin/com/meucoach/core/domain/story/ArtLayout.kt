@@ -17,8 +17,10 @@ enum class ArtBlock { DISTANCE, PACE_TIME, EXTRAS, ROUTE, BRAND }
  * Preset that anchors the blocks before the per-block offsets are applied.
  * `STACK` (ADR 0075 §2.3) is the exception: it centers the metrics in a single
  * column and places the brand right after the route, forming one compact block.
+ * `POSTER` é o modelo pôster 9:16 (foto full-bleed, sem scrim, número gigante,
+ * TEMPO/PACE em duas colunas e rodapé com o logo MeuCoach e o dispositivo).
  */
-enum class ArtTemplate { TOP, CENTER, BOTTOM, STACK }
+enum class ArtTemplate { TOP, CENTER, BOTTOM, STACK, POSTER }
 
 /**
  * Offset of one block as a fraction of the canvas: [dx] of the width and [dy]

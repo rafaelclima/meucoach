@@ -39,6 +39,8 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -185,7 +187,7 @@ class ActivityDetailViewModel @Inject internal constructor(
         initialLoadJob = null
         _uiState.update {
             it.copy(
-                isLoading = it.activity == null,
+                isLoading = true,
                 loadError = null,
                 notFound = false,
             )
@@ -195,50 +197,83 @@ class ActivityDetailViewModel @Inject internal constructor(
         }
     }
 
+    /**
+     * PER-02: emits the activity/hero as soon as the run opens, then loads
+     * profile, recipe, art and derived projections in parallel. `isLoading`
+     * stays true until the derived sections are ready, so the UI shows only
+     * the real base data and never flashes "missing" placeholders.
+     */
     private suspend fun loadInitialDetail() {
+        val epochAtStart = modalityEpoch
         try {
             val activity = openActivityForDetail()
             val distanceKm = activity?.imported?.distanceM?.let { it / 1_000.0 }
-            val profile = profileRepository.getProfile()
-            val lthr = profile?.lactateThresholdHeartRate
-            val recipe = studio.loadRecipe(distanceKm)
-            val derived = deriver.derive(activity, recipe, lthr)
-            val art = studio.loadInitialArt()
-            studio.loadInitialProfile(profile)
-            studio.applyInitial(
-                StoryStudioInitial(
-                    activity = activity,
-                    lthr = lthr,
-                    distanceKm = distanceKm,
-                    recipe = recipe,
-                    plan = derived.studioPlan,
-                    art = art,
-                ),
-            )
-            // The first detail opening with a route plan arms the one-time
-            // Story tip; an art-only detail never learns about it.
-            val hasStoryPlan = derived.studioPlan.storyPlan != null
-            val showStoryTip = if (hasStoryPlan) {
-                withContext(Dispatchers.IO) {
-                    runCatching { firstRunTips?.markPending(FirstRunTipIds.RUN_DETAIL_STORY) }
-                    firstRunTips?.isDue(FirstRunTipIds.RUN_DETAIL_STORY) == true
-                }
-            } else {
-                false
-            }
-            // update(), not a fresh state: the WorkManager observer may have
-            // restored a Generating/Done story while this load was running.
             _uiState.update { current ->
                 current.copy(
-                    isLoading = false,
+                    isLoading = true,
                     activity = activity,
-                    notFound = activity == null,
+                    notFound = false,
                     loadError = null,
-                    lthr = lthr,
                     importWarnings = activity?.importWarnings.orEmpty(),
-                    showStoryTip = showStoryTip,
-                ).withDerived(derived).let { updated ->
-                    linkFeedback.withoutStaleReceipt(updated, activity?.id, derived.comparison)
+                )
+            }
+            coroutineScope {
+                val profileDeferred = async { profileRepository.getProfile() }
+                val recipeDeferred = async { studio.loadRecipe(distanceKm) }
+                val artDeferred = async { studio.loadInitialArt() }
+                val profile = profileDeferred.await()
+                val lthr = profile?.lactateThresholdHeartRate
+                val profileVisualsDeferred = async { studio.loadInitialProfile(profile) }
+                val recipe = recipeDeferred.await()
+                val derived = deriver.derive(activity, recipe, lthr)
+                // A modality edit during the progressive load mutates the
+                // activity under us; recompute from the latest state.
+                val latestActivity = if (epochAtStart != modalityEpoch) _uiState.value.activity else activity
+                val finalDerived = if (latestActivity !== activity) {
+                    deriver.derive(latestActivity, recipe, lthr)
+                } else {
+                    derived
+                }
+                // The first detail opening with a route plan arms the one-time
+                // Story tip; an art-only detail never learns about it.
+                val hasStoryPlan = finalDerived.studioPlan.storyPlan != null
+                val tipDeferred = async {
+                    if (hasStoryPlan) {
+                        withContext(Dispatchers.IO) {
+                            runCatching { firstRunTips?.markPending(FirstRunTipIds.RUN_DETAIL_STORY) }
+                            firstRunTips?.isDue(FirstRunTipIds.RUN_DETAIL_STORY) == true
+                        }
+                    } else {
+                        false
+                    }
+                }
+                val art = artDeferred.await()
+                profileVisualsDeferred.await()
+                val showStoryTip = tipDeferred.await()
+                studio.applyInitial(
+                    StoryStudioInitial(
+                        activity = latestActivity,
+                        lthr = lthr,
+                        distanceKm = latestActivity?.imported?.distanceM?.let { it / 1_000.0 },
+                        recipe = recipe,
+                        plan = finalDerived.studioPlan,
+                        art = art,
+                    ),
+                )
+                // update(), not a fresh state: the WorkManager observer may have
+                // restored a Generating/Done story while this load was running.
+                _uiState.update { current ->
+                    current.copy(
+                        isLoading = false,
+                        activity = latestActivity,
+                        notFound = latestActivity == null,
+                        loadError = null,
+                        lthr = lthr,
+                        importWarnings = latestActivity?.importWarnings.orEmpty(),
+                        showStoryTip = showStoryTip,
+                    ).withDerived(finalDerived).let { updated ->
+                        linkFeedback.withoutStaleReceipt(updated, latestActivity?.id, finalDerived.comparison)
+                    }
                 }
             }
         } catch (cancellation: CancellationException) {

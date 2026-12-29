@@ -23,6 +23,8 @@ import com.meucoach.core.domain.story.routeData
 import com.meucoach.core.domain.zones.HrZoneDistribution
 import com.meucoach.core.domain.zones.HrZoneDistributionCalculator
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 
 /** Derived detail payload recomputed on load, refresh and activity edits (ARQ-01). */
@@ -56,65 +58,82 @@ internal class ActivityDetailDeriver(
 
     suspend fun derive(activity: StoredActivity?, recipe: StoryRecipe, lthr: Int?): DetailDerived =
         withContext(Dispatchers.Default) {
-            val studioPlan = calculateStudioPlan(activity, recipe, lthr)
-            val comparison = activity?.let { comparisons.forActivity(it) }
-            val linkedSession: CalibrationSessionLink? = if (activity != null) {
-                plans.getLinkedSessionsByActivityId(listOf(activity.id))[activity.id]?.toCalibrationLink()
-            } else {
-                null
-            }
-            val insights = activity?.let { stored ->
-                insightsCalculator.calculateForActivity(stored.imported)
-            }.orEmpty()
-            val hrZones = activity?.let { stored ->
-                lthr?.let { value -> HrZoneDistributionCalculator.calculate(stored.imported.samples, value) }
-            }
-            val chart = activity?.let { stored ->
-                chartData(stored.imported.samples, stored.imported.durationSec)
-            }
-            val route = activity?.let { stored -> routeData(stored.imported.samples) }
-            val hasHeartRate = activity?.imported?.samples?.any { it.heartRate != null } == true
-            val candidate = activity?.let { stored ->
-                CalibrationCandidateDetector.detect(
-                    activity = stored.imported,
-                    date = stored.localDate,
-                    today = timeProvider.currentDate(),
-                    linkedSession = linkedSession,
+            coroutineScope {
+                val studioPlan = async { calculateStudioPlan(activity, recipe, lthr) }
+                val comparison = async { comparisonFor(activity) }
+                val insights = async { insightsFor(activity) }
+                val hrZones = async { hrZonesFor(activity, lthr) }
+                val chart = async { chartFor(activity) }
+                val route = async { routeFor(activity) }
+                val hasHeartRate = async { activity?.imported?.samples?.any { it.heartRate != null } == true }
+                val calibration = async { calibrationFor(activity) }
+                val linkCandidate = async { linkCandidateFor(activity, comparison.await()) }
+                val nextStep = async { nextStepFor(activity) }
+                DetailDerived(
+                    studioPlan = studioPlan.await(),
+                    comparison = comparison.await(),
+                    insights = insights.await(),
+                    hrZones = hrZones.await(),
+                    calibrationCandidate = calibration.await(),
+                    chartData = chart.await(),
+                    routeData = route.await(),
+                    hasHeartRateSamples = hasHeartRate.await(),
+                    sessionLinkCandidate = linkCandidate.await(),
+                    nextPlanStep = nextStep.await(),
                 )
             }
-            val linkCandidate = if (
-                activity != null && comparison?.kind == SessionComparisonKind.FREE_RUN
-            ) {
-                sessionLinks.preview(
-                    LinkActivityToSessionRequest(
-                        activityId = activity.id,
-                        today = timeProvider.currentDate(),
-                        zoneId = timeProvider.zoneId.value,
-                    ),
-                )
-            } else {
-                null
-            }
-            val nextStep = activity?.let { stored ->
-                storySessions.resolve(stored.id, stored.localDate).next
-            }?.let { next ->
-                NextPlanStep(
-                    date = next.date,
-                    title = next.title,
-                    isRest = next.type == WorkoutType.REST,
-                )
-            }
-            DetailDerived(
-                studioPlan = studioPlan,
-                comparison = comparison,
-                insights = insights,
-                hrZones = hrZones,
-                calibrationCandidate = candidate,
-                chartData = chart,
-                routeData = route,
-                hasHeartRateSamples = hasHeartRate,
-                sessionLinkCandidate = linkCandidate,
-                nextPlanStep = nextStep,
-            )
         }
+
+    private suspend fun comparisonFor(activity: StoredActivity?): SessionComparison? =
+        activity?.let { comparisons.forActivity(it) }
+
+    private fun insightsFor(activity: StoredActivity?): List<ActivityInsight> =
+        activity?.let { insightsCalculator.calculateForActivity(it.imported) }.orEmpty()
+
+    private fun hrZonesFor(activity: StoredActivity?, lthr: Int?): HrZoneDistribution? {
+        if (activity == null || lthr == null) return null
+        return HrZoneDistributionCalculator.calculate(activity.imported.samples, lthr)
+    }
+
+    private fun chartFor(activity: StoredActivity?): ActivityChartData? =
+        activity?.let { chartData(it.imported.samples, it.imported.durationSec) }
+
+    private fun routeFor(activity: StoredActivity?): RouteData? = activity?.let { routeData(it.imported.samples) }
+
+    private suspend fun calibrationFor(activity: StoredActivity?): CalibrationCandidate? {
+        val stored = activity ?: return null
+        val linkedSession: CalibrationSessionLink? = plans
+            .getLinkedSessionsByActivityId(listOf(stored.id))[stored.id]
+            ?.toCalibrationLink()
+        return CalibrationCandidateDetector.detect(
+            activity = stored.imported,
+            date = stored.localDate,
+            today = timeProvider.currentDate(),
+            linkedSession = linkedSession,
+        )
+    }
+
+    private suspend fun linkCandidateFor(
+        activity: StoredActivity?,
+        comparison: SessionComparison?,
+    ): SessionLinkPreview? {
+        if (activity == null || comparison?.kind != SessionComparisonKind.FREE_RUN) return null
+        return sessionLinks.preview(
+            LinkActivityToSessionRequest(
+                activityId = activity.id,
+                today = timeProvider.currentDate(),
+                zoneId = timeProvider.zoneId.value,
+            ),
+        )
+    }
+
+    private suspend fun nextStepFor(activity: StoredActivity?): NextPlanStep? {
+        val stored = activity ?: return null
+        val next = storySessions.resolve(stored.id, stored.localDate).next ?: return null
+        return NextPlanStep(
+            date = next.date,
+            title = next.title,
+            isRest = next.type == WorkoutType.REST,
+        )
+    }
 }

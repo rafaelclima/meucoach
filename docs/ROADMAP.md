@@ -1025,6 +1025,19 @@ Documentos: [`PRD_ARTE_FOTO_EDITOR.md`](archive/PRD_ARTE_FOTO_EDITOR.md) v0.3, [
 - [x] Fluxo `ArtShareTarget.INSTAGRAM` no VM/UI, abertura única e fallback no chooser; “Tentar novamente” preserva o alvo.
 - [x] Testes do intent, configuração e UI; FileProvider fica como gate de aparelho por instabilidade do Robolectric.
 
+### P3-14 · Modelo Pôster na Arte (ADR 0110)
+
+**Status:** decisões congeladas em 28/12/2026 (ADR 0110, docs-only); **implementação pendente — nenhum item concluído nesta fatia**.
+
+Documentos: [`ADR 0110`](adr/0110-art-template-poster.md), ADRs 0058/0060/0061/0062/0075.
+
+- [ ] D1 — Domínio: `ArtTemplate.POSTER` aditivo (ordem após `STACK`; default `TOP`), `StoryPlan.deviceName` opcional propagado com trim (ausente/em branco → omitido, nunca inventado); codec v5 por nome com desconhecido → `TOP`; sem schema.
+- [ ] D2 — Layout/tipografia: `ArtTextLayout` com peso/tracking; Pôster em 9:16/4:5/1:1 × 80/100/130% (rótulos 46/600/+0,10 em cheios; distância 240/900/−0,01 em + unidade 88/700 com auto-fit; `TEMPO TOTAL`/`RITMO MÉDIO` em duas colunas 92/700 tabulares; extras 30/500; rota 400/352/256; rodapé em `safe.bottom` com logo 90×fator e dispositivo 30/500 + `watch` 28/gap 20; bloco `BRAND` móvel).
+- [ ] D3 — Renderer/contraste: rota bare sem casca/marcadores, ícone sem casca sem GPS, rótulos sem alpha 178; `ArtContrast` compara rota bare com extremos claro/escuro (consultivo); `storyTextPaint` default de vídeo/pôster intacto.
+- [ ] D4 — Foto viva: paridade de `PhotoStoryFrameRenderer` com a arte estática no Pôster (tipografia, rodapé/dispositivo, rota bare); caminho legado intacto.
+- [ ] D5 — UI: chip "Pôster" (5º modelo), preset editável `WHITE`/`CORAL`/`GEIST`/scrim `OFF` preservando fundo/foto, formato, extras, escala, offsets e traçado; sem foto continua transparente; acessibilidade, 48 dp e 200%.
+- [ ] D6 — Testes/goldens/docs: goldens Pôster (3 formatos × 80/100/130%, transparente/foto, com/sem dispositivo, sem GPS, extras) e regressões; atualizar `TESTING.md`/`PROGRESS.md` somente após a implementação; validação no aparelho com o usuário 0.
+
 ---
 
 ## Backlog de apresentação (Fase 3)

@@ -101,4 +101,10 @@ data class StoryPlan(
     val verdict: StoryVerdict? = null,
     /** Route vertices used to project the line onto a tilted snapshot. */
     val geoPoints: List<StoryGeoPoint> = emptyList(),
+    /**
+     * Nome do dispositivo da atividade, trimado; null quando ausente ou em
+     * branco. Nunca inventar valor: usado pela linha de dispositivo do modelo
+     * POSTER. Não é dado de treino.
+     */
+    val deviceName: String? = null,
 )

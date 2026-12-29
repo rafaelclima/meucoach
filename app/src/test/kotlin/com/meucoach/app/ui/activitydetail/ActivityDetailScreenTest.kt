@@ -88,6 +88,53 @@ class ActivityDetailScreenTest {
     }
 
     @Test
+    fun `shows hero and loading row while derived detail is still loading`() {
+        setContent {
+            ActivityDetailContent(
+                state = ActivityDetailUiState(
+                    isLoading = true,
+                    activity = ActivityDetailTestData.activity(),
+                ),
+                onBack = {},
+            )
+        }
+
+        compose.onNodeWithText("Corrida").assertIsDisplayed()
+        val list = compose.onNodeWithTag("activity-detail-list")
+        list.performScrollToNode(hasTestTag("activity-detail-loading"))
+        compose.onNodeWithTag("activity-detail-loading").assertIsDisplayed()
+        compose.onNodeWithTag("activity-chart-missing").assertDoesNotExist()
+        compose.onNodeWithTag("activity-zones-missing").assertDoesNotExist()
+        compose.onNodeWithTag("activity-detail-error").assertDoesNotExist()
+    }
+
+    @Test
+    fun `keeps the partial hero and offers retry when derived loading fails`() {
+        var retries = 0
+        setContent {
+            ActivityDetailContent(
+                state = ActivityDetailUiState(
+                    isLoading = false,
+                    activity = ActivityDetailTestData.activity(),
+                    loadError = ActivityDetailViewModel.LOAD_ERROR_MESSAGE,
+                ),
+                onBack = {},
+                onRetryLoad = { retries++ },
+            )
+        }
+
+        compose.onNodeWithText("Corrida").assertIsDisplayed()
+        val list = compose.onNodeWithTag("activity-detail-list")
+        list.performScrollToNode(hasTestTag("activity-detail-error"))
+        compose.onNodeWithTag("activity-detail-error").assertIsDisplayed()
+        compose.onNodeWithTag("activity-detail-loading").assertDoesNotExist()
+        compose.onNodeWithTag("activity-chart-missing").assertDoesNotExist()
+        list.performScrollToNode(hasTestTag("activity-detail-retry"))
+        compose.onNodeWithTag("activity-detail-retry").performClick()
+        assertThat(retries).isEqualTo(1)
+    }
+
+    @Test
     fun `shows a load error card and retries instead of an endless spinner`() {
         var retries = 0
         setContent {

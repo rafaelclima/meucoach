@@ -429,15 +429,36 @@ internal fun ActivityDetailContent(
             item {
                 DetailHeader(
                     onBack = onBack,
-                    canDelete = activity != null,
+                    canDelete = activity != null && !state.isLoading,
                     isDeleting = state.isDeleting,
                     onDeleteRequest = { confirmDelete = true },
                 )
             }
             when {
+                // PER-02: hero and metrics are usable before the derived
+                // sections finish; derived cards wait for isLoading=false so
+                // genuine missing states are never flashed as placeholders.
+                activity != null && (state.isLoading || state.loadError != null) -> {
+                    item { HeroCard(activity) }
+                    item { MetricsCard(activity) }
+                    if (importWarnings.isNotEmpty()) {
+                        item { ImportWarningsCard(importWarnings) }
+                    }
+                    if (state.loadError != null) {
+                        item {
+                            DetailLoadErrorCard(
+                                message = state.loadError,
+                                onRetry = onRetryLoad,
+                            )
+                        }
+                    } else {
+                        item { LoadingRow() }
+                    }
+                }
+
                 state.isLoading -> item { LoadingRow() }
 
-                state.loadError != null && activity == null -> item {
+                state.loadError != null -> item {
                     DetailLoadErrorCard(
                         message = state.loadError,
                         onRetry = onRetryLoad,

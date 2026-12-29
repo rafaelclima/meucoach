@@ -9,6 +9,8 @@ import com.meucoach.app.story.ArtPhotoImportResult
 import com.meucoach.app.story.ArtPhotoRecord
 import com.meucoach.core.domain.story.ArtBackgroundMode
 import com.meucoach.core.domain.story.ArtBlock
+import com.meucoach.core.domain.story.ArtColor
+import com.meucoach.core.domain.story.ArtFont
 import com.meucoach.core.domain.story.ArtFormat
 import com.meucoach.core.domain.story.ArtLayout
 import com.meucoach.core.domain.story.ArtOffset
@@ -77,7 +79,26 @@ internal class ArtPhotoController(
         }
     }
 
+    /**
+     * Selects the layout model. [ArtTemplate.POSTER] also applies the poster
+     * preset (Geist, white text, coral route, no scrim) in the same recipe
+     * update, preserving format, extras, background, photo, offsets and text
+     * scale; the preset remains editable afterwards. Any other model changes
+     * only the template and never reverts the current style.
+     */
     fun selectTemplate(template: ArtTemplate) {
+        if (template == ArtTemplate.POSTER) {
+            owner.updateArtRecipe { recipe ->
+                recipe.copy(
+                    font = ArtFont.GEIST,
+                    textColor = ArtColor.WHITE,
+                    routeColor = ArtColor.CORAL,
+                    scrim = ArtScrimMode.OFF,
+                    layout = recipe.layout.copy(template = ArtTemplate.POSTER),
+                )
+            }
+            return
+        }
         owner.updateArtRecipe { it.copy(layout = it.layout.copy(template = template)) }
     }
 

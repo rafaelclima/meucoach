@@ -44,6 +44,7 @@ import com.meucoach.core.data.repository.TrainingPlanRepository
 import com.meucoach.core.domain.story.ArtBackgroundMode
 import com.meucoach.core.domain.story.ArtBlock
 import com.meucoach.core.domain.story.ArtColor
+import com.meucoach.core.domain.story.ArtFont
 import com.meucoach.core.domain.story.ArtFormat
 import com.meucoach.core.domain.story.ArtLayout
 import com.meucoach.core.domain.story.ArtRecipe
@@ -448,6 +449,102 @@ class ActivityDetailViewModelArtPhotoTest {
         assertThat(studio.artRecipe.layout.template).isEqualTo(ArtTemplate.BOTTOM)
         assertThat(studio.artSelectedBlock).isEqualTo(ArtBlock.ROUTE)
         assertThat(studio.artRecipe.layout.textScalePercent).isEqualTo(130)
+    }
+
+    @Test
+    fun `selecting poster applies the preset and preserves the recipe`() = runBlocking<Unit> {
+        repository.saveImportedActivity(gpsActivity(), "sha")
+        val viewModel = viewModel("activity-1")
+        viewModel.uiState.first { !it.isLoading }
+        viewModel.pickPhoto(uriFor(jpegBytes(64, 48)))
+        val photo = viewModel.uiState.first {
+            it.storyStudio.artRecipe.photo != null && !it.storyStudio.artPhotoBusy
+        }.storyStudio.artRecipe.photo
+        checkNotNull(photo)
+        viewModel.selectArtFormat(ArtFormat.SQUARE)
+        viewModel.toggleArtExtra(StoryExtra.DATE)
+        viewModel.selectBlock(ArtBlock.DISTANCE)
+        viewModel.nudgeBlock(ArtBlock.DISTANCE, 0.02f, 0f)
+        viewModel.setTextScale(115)
+        viewModel.selectArtFont(ArtFont.ANTON)
+        viewModel.selectArtTextColor(ArtColor.CYAN)
+        viewModel.selectArtRouteColor(ArtColor.BLUE)
+        viewModel.selectArtScrim(ArtScrimMode.ON)
+        val before = viewModel.uiState.value.storyStudio.artRecipe
+
+        viewModel.selectTemplate(ArtTemplate.POSTER)
+
+        val after = viewModel.uiState.value.storyStudio.artRecipe
+        assertThat(after.layout.template).isEqualTo(ArtTemplate.POSTER)
+        assertThat(after.font).isEqualTo(ArtFont.GEIST)
+        assertThat(after.textColor).isEqualTo(ArtColor.WHITE)
+        assertThat(after.routeColor).isEqualTo(ArtColor.CORAL)
+        assertThat(after.scrim).isEqualTo(ArtScrimMode.OFF)
+        assertThat(after.format).isEqualTo(ArtFormat.SQUARE)
+        assertThat(after.extras).containsExactly(StoryExtra.DATE)
+        assertThat(after.background).isEqualTo(ArtBackgroundMode.PHOTO)
+        assertThat(after.photo).isEqualTo(photo)
+        assertThat(after.layout.distanceOffset).isEqualTo(before.layout.distanceOffset)
+        assertThat(after.layout.textScalePercent).isEqualTo(115)
+        assertThat(after.routeStroke).isEqualTo(before.routeStroke)
+        // The poster preset remains editable after it is applied.
+        viewModel.selectArtFont(ArtFont.ANTON)
+        assertThat(viewModel.uiState.value.storyStudio.artRecipe.font).isEqualTo(ArtFont.ANTON)
+    }
+
+    @Test
+    fun `switching away from poster changes only the template`() = runBlocking<Unit> {
+        repository.saveImportedActivity(gpsActivity(), "sha")
+        val viewModel = viewModel("activity-1")
+        viewModel.uiState.first { !it.isLoading }
+
+        viewModel.selectTemplate(ArtTemplate.POSTER)
+        val poster = viewModel.uiState.value.storyStudio.artRecipe
+        viewModel.selectTemplate(ArtTemplate.CENTER)
+
+        val centered = viewModel.uiState.value.storyStudio.artRecipe
+        assertThat(centered.layout.template).isEqualTo(ArtTemplate.CENTER)
+        assertThat(centered.copy(layout = centered.layout.copy(template = ArtTemplate.POSTER)))
+            .isEqualTo(poster)
+    }
+
+    @Test
+    fun `default and reset recipe keep top inter white lime with scrim on`() = runBlocking<Unit> {
+        repository.saveImportedActivity(gpsActivity(), "sha")
+        val viewModel = viewModel("activity-1")
+        val initial = viewModel.uiState.first { !it.isLoading }.storyStudio.artRecipe
+        assertThat(initial.layout.template).isEqualTo(ArtTemplate.TOP)
+        assertThat(initial.font).isEqualTo(ArtFont.INTER)
+        assertThat(initial.textColor).isEqualTo(ArtColor.WHITE)
+        assertThat(initial.routeColor).isEqualTo(ArtColor.LIME)
+        assertThat(initial.scrim).isEqualTo(ArtScrimMode.ON)
+
+        viewModel.selectTemplate(ArtTemplate.POSTER)
+        viewModel.resetArtRecipe()
+        viewModel.uiState.first { it.storyStudio.artRecipe == ArtRecipe() }
+
+        val reset = viewModel.uiState.value.storyStudio.artRecipe
+        assertThat(reset.layout.template).isEqualTo(ArtTemplate.TOP)
+        assertThat(reset.font).isEqualTo(ArtFont.INTER)
+        assertThat(reset.textColor).isEqualTo(ArtColor.WHITE)
+        assertThat(reset.routeColor).isEqualTo(ArtColor.LIME)
+        assertThat(reset.scrim).isEqualTo(ArtScrimMode.ON)
+    }
+
+    @Test
+    fun `switching to poster during rendering marks the export stale`() = runBlocking<Unit> {
+        repository.saveImportedActivity(gpsActivity(), "sha")
+        val exporter = FakeArtExporter()
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        exporter.gate = gate
+        val viewModel = viewModel("activity-1", exporter = exporter)
+        viewModel.uiState.first { !it.isLoading }
+
+        viewModel.shareArt()
+        viewModel.selectTemplate(ArtTemplate.POSTER)
+        gate.complete(Unit)
+
+        assertThat(viewModel.uiState.value.storyStudio.artExport).isEqualTo(ArtExportUiState.Stale)
     }
 
     @Test

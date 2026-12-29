@@ -337,10 +337,19 @@ internal fun ArtStudioContent(
     var darkPreview by rememberSaveable { mutableStateOf(true) }
     val isPhoto = state.artRecipe.background == ArtBackgroundMode.PHOTO
     val scrimOn = state.artRecipe.scrim == ArtScrimMode.ON
+    val bareRoute = state.artRecipe.layout.template == ArtTemplate.POSTER
     val warning = if (isPhoto && scrimOn) {
-        ArtContrast.photoWarning(state.artRecipe.textColor, state.artRecipe.routeColor)
+        ArtContrast.photoWarning(
+            state.artRecipe.textColor,
+            state.artRecipe.routeColor,
+            bareRoute = bareRoute,
+        )
     } else {
-        ArtContrast.warning(state.artRecipe.textColor, state.artRecipe.routeColor)
+        ArtContrast.warning(
+            state.artRecipe.textColor,
+            state.artRecipe.routeColor,
+            bareRoute = bareRoute,
+        )
     }
     val export = state.artExport
     val inFlight = export as? ArtExportUiState.Exporting
@@ -1509,6 +1518,7 @@ internal fun templateLabel(template: ArtTemplate): String = when (template) {
     ArtTemplate.CENTER -> "Centro"
     ArtTemplate.BOTTOM -> "Base"
     ArtTemplate.STACK -> "Empilhado"
+    ArtTemplate.POSTER -> "Pôster"
 }
 
 internal fun blockLabel(block: ArtBlock): String = when (block) {

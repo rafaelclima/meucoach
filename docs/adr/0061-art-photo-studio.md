@@ -1,6 +1,6 @@
 # ADR 0061 — Arte com foto: fundo, layout móvel e escala
 
-**Status:** **Aceito para implementação** — revisão pós-auditoria independente em 23/11/2026. Validação visual/memória no aparelho é gate de release (F4/F5). **Emendado pelo [ADR 0075](0075-art-no-gps-stacked-and-scrim.md)** em 01/12/2026: scrim opcional (`ArtScrimMode`) e modelo `STACK`; o modo Foto continua JPG e o padrão seguro continua com scrim.
+**Status:** **Aceito para implementação** — revisão pós-auditoria independente em 23/11/2026. Validação visual/memória no aparelho é gate de release (F4/F5). **Emendado pelo [ADR 0075](0075-art-no-gps-stacked-and-scrim.md)** em 01/12/2026: scrim opcional (`ArtScrimMode`) e modelo `STACK`; o modo Foto continua JPG e o padrão seguro continua com scrim. **Emendado pelo [ADR 0110](0110-art-template-poster.md)** em 28/12/2026: novo template `POSTER` com preset de estilo editável (`WHITE`/`CORAL`/`GEIST`/scrim `OFF`), rodapé `BRAND` móvel com logo + dispositivo (`StoryPlan.deviceName`), traço bare sem casca/marcadores, contraste de rota sem casca e escala 80–130% sem escalar logo/dispositivo/rota/ícone; modo Foto e safe areas preservados.
 **Data:** 2026-11-23
 **Responsável:** usuário 0 (decisões de produto) e revisão técnica de implementação
 **Documentos de origem:** [`PRD_ARTE_FOTO_EDITOR.md`](../archive/PRD_ARTE_FOTO_EDITOR.md) v0.3, [`ADR 0058`](0058-art-png-route.md), [`ADR 0059`](0059-min-sdk-31.md), [`ADR 0060`](0060-art-png-9x16-layout.md), `docs/DESIGN_SYSTEM.md`, `docs/SPORTS_SCIENCE.md`

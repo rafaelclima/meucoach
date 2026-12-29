@@ -177,6 +177,50 @@ class ActivityDetailViewModelTest {
     }
 
     @Test
+    fun `emits the activity before derived detail finishes loading`() = runBlocking<Unit> {
+        val imported = gpsActivity().copy(
+            samples = gpsActivity().samples.map { sample -> sample.copy(speedMps = 2.8) },
+        )
+        repository.saveImportedActivity(imported, "sha")
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = context.getSharedPreferences(ArtRecipeStore.PREFERENCES, Context.MODE_PRIVATE)
+        val gate = java.util.concurrent.CountDownLatch(1)
+        val blockingPrefs = object : android.content.SharedPreferences by prefs {
+            override fun getString(key: String?, defValue: String?): String? {
+                gate.await(5, java.util.concurrent.TimeUnit.SECONDS)
+                return prefs.getString(key, defValue)
+            }
+        }
+        val blockingContext = object : android.content.ContextWrapper(context) {
+            override fun getApplicationContext(): Context = this
+
+            override fun getSharedPreferences(name: String?, mode: Int): android.content.SharedPreferences =
+                if (name == ArtRecipeStore.PREFERENCES) blockingPrefs else super.getSharedPreferences(name, mode)
+        }
+        val viewModel = viewModel("activity-1", artStore = ArtRecipeStore(blockingContext))
+
+        try {
+            val partial = withTimeout(5_000) {
+                viewModel.uiState.first { it.activity != null && it.isLoading }
+            }
+            assertThat(partial.activity?.id).isEqualTo("activity-1")
+            assertThat(partial.loadError).isNull()
+            assertThat(partial.insights).isEmpty()
+            assertThat(partial.chartData).isNull()
+            assertThat(partial.storyStudio.plan).isNull()
+        } finally {
+            gate.countDown()
+        }
+
+        val complete = withTimeout(5_000) { viewModel.uiState.first { !it.isLoading } }
+        assertThat(complete.loadError).isNull()
+        assertThat(complete.activity?.id).isEqualTo("activity-1")
+        assertThat(complete.insights).isNotEmpty()
+        assertThat(complete.chartData).isNotNull()
+        assertThat(complete.storyStudio.plan).isNotNull()
+    }
+
+    @Test
     fun `loads an activity without distance without inventing a placeholder`() {
         runBlocking {
             val imported = importedActivity().copy(
@@ -429,6 +473,8 @@ class ActivityDetailViewModelTest {
         val viewModel = viewModel("activity-1", artStore = ArtRecipeStore(flakyContext))
         val failed = withTimeout(5_000) { viewModel.uiState.first { !it.isLoading } }
         assertThat(failed.loadError).isEqualTo(ActivityDetailViewModel.LOAD_ERROR_MESSAGE)
+        assertThat(failed.activity?.id).isEqualTo("activity-1")
+        assertThat(failed.storyStudio.plan).isNull()
 
         viewModel.retryLoad()
 

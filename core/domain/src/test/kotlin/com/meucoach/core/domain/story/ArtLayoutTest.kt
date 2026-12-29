@@ -116,6 +116,21 @@ class ArtLayoutTest {
             ArtTemplate.CENTER,
             ArtTemplate.BOTTOM,
             ArtTemplate.STACK,
+            ArtTemplate.POSTER,
         )
+    }
+
+    @Test
+    fun `poster template round trips through copy and withOffset`() {
+        val layout = ArtLayout(template = ArtTemplate.POSTER, textScalePercent = 110)
+        val moved = layout.withOffset(ArtBlock.PACE_TIME, ArtOffset(0.1f, -0.2f))
+        val copied = layout.copy(textScalePercent = 125)
+
+        assertThat(layout.template).isEqualTo(ArtTemplate.POSTER)
+        assertThat(moved.template).isEqualTo(ArtTemplate.POSTER)
+        assertThat(moved.paceTimeOffset).isEqualTo(ArtOffset(0.1f, -0.2f))
+        assertThat(moved.textScalePercent).isEqualTo(110)
+        assertThat(copied.template).isEqualTo(ArtTemplate.POSTER)
+        assertThat(copied.textScalePercent).isEqualTo(125)
     }
 }

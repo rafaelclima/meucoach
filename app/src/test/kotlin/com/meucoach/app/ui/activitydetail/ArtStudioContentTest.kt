@@ -1561,6 +1561,65 @@ class ArtStudioContentTest {
     }
 
     @Test
+    fun `selects the poster template without faking the state`() {
+        var template: ArtTemplate? = null
+        setContent(onTemplate = { template = it })
+
+        compose.onNodeWithTag("story-tab-art").performClick()
+        compose.onNodeWithTag("art-template-poster").performScrollTo()
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .assert(hasText("Pôster"))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
+            .assertIsNotSelected()
+            .performClick()
+
+        assertThat(template).isEqualTo(ArtTemplate.POSTER)
+        compose.onNodeWithTag("art-template-poster").assertIsNotSelected()
+    }
+
+    @Test
+    fun `the poster template is exposed as selected to talkback`() {
+        setContent(artRecipe = ArtRecipe(layout = ArtLayout(template = ArtTemplate.POSTER)))
+
+        compose.onNodeWithTag("story-tab-art").performClick()
+        compose.onNodeWithTag("art-template-poster").performScrollTo()
+            .assertIsSelected()
+            .assert(hasText("Pôster"))
+            .assertHeightIsAtLeast(48.dp)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
+        compose.onNodeWithTag("art-template-top").performScrollTo().assertIsNotSelected()
+    }
+
+    @Test
+    fun `the preview description names the poster layout`() {
+        val photo = ArtPhotoRef(
+            photoId = "123e4567-e89b-12d3-a456-426614174000",
+            activityId = "activity-1",
+        )
+        setContent(
+            artRecipe = ArtRecipe(
+                background = ArtBackgroundMode.PHOTO,
+                photo = photo,
+                font = ArtFont.GEIST,
+                textColor = ArtColor.WHITE,
+                routeColor = ArtColor.CORAL,
+                scrim = ArtScrimMode.OFF,
+                layout = ArtLayout(template = ArtTemplate.POSTER),
+            ),
+        )
+
+        compose.onNodeWithTag("story-tab-art").performClick()
+
+        compose.onNode(
+            hasContentDescription(
+                "Prévia da arte 4:5, texto branco, traçado coral, fonte Geist, " +
+                    "fundo foto, métricas sem scrim, layout Pôster, texto 100%",
+            ),
+        ).assertExists()
+    }
+
+    @Test
     fun `photo mode explicitly toggles the scrim`() {
         var scrim: ArtScrimMode? = null
         val photo = ArtPhotoRef(

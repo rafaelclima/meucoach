@@ -1,6 +1,6 @@
 # ADR 0060 — Arte PNG 9:16, layout de métricas e prévia fixa
 
-**Status:** Aceito — implementação em andamento. **Emendado pelo [ADR 0061](0061-art-photo-studio.md)** em 23/11/2026: a proibição de 9:16 full-bleed opaco vale para overlay de mapa/tiles; a imagem final com foto do modo Foto é permitida (com safe area de story). **Emendado pelo [ADR 0075](0075-art-no-gps-stacked-and-scrim.md)** em 01/12/2026: o layout comum ganha o modelo `STACK` (métricas empilhadas, marca no rodapé) e a arte deixa de exigir GPS.
+**Status:** Aceito — implementação em andamento. **Emendado pelo [ADR 0061](0061-art-photo-studio.md)** em 23/11/2026: a proibição de 9:16 full-bleed opaco vale para overlay de mapa/tiles; a imagem final com foto do modo Foto é permitida (com safe area de story). **Emendado pelo [ADR 0075](0075-art-no-gps-stacked-and-scrim.md)** em 01/12/2026: o layout comum ganha o modelo `STACK` (métricas empilhadas, marca no rodapé) e a arte deixa de exigir GPS. **Emendado pelo [ADR 0110](0110-art-template-poster.md)** em 28/12/2026: adiciona o modelo aditivo `POSTER` (pôster 9:16 primário) com rodapé de marca + dispositivo e layout próprio; os modelos Topo/Centro/Base/Empilhado e o layout comum sem rodapé seguem intactos.
 **Data:** 2026-11-23
 **Responsável:** usuário 0 (decisão de produto) e implementação
 **Documentos de origem:** [`PRD_ARTE_PNG_ROTA.md`](../archive/PRD_ARTE_PNG_ROTA.md),
