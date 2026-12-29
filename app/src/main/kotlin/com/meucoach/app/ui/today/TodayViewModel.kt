@@ -13,6 +13,7 @@ import com.meucoach.app.application.CompleteSessionRequest
 import com.meucoach.app.application.CompleteSessionResult
 import com.meucoach.app.application.ContextInputs
 import com.meucoach.app.application.GetTodayDecision
+import com.meucoach.app.application.GradeWorkoutUseCase
 import com.meucoach.app.application.LowImpactWalkStore
 import com.meucoach.app.application.PlanHistoryWindow
 import com.meucoach.app.application.ReplaceManualCompletion
@@ -45,6 +46,7 @@ import com.meucoach.core.data.repository.ProfileRepository
 import com.meucoach.core.data.repository.RaceEventRepository
 import com.meucoach.core.data.repository.SessionExecutionRepository
 import com.meucoach.core.data.repository.TrainingPlanRepository
+import com.meucoach.core.domain.feedback.WorkoutFeedback
 import com.meucoach.core.domain.prescription.DailyPrescription
 import com.meucoach.core.domain.prescription.SessionClosureReason
 import com.meucoach.core.domain.prescription.SessionStatus
@@ -133,6 +135,7 @@ class TodayViewModel @Inject constructor(
     private val todayWeather: TodayWeatherState,
     private val treadmillHeatOverride: TreadmillHeatOverrideStore,
     private val lowImpactWalkStore: LowImpactWalkStore,
+    private val gradeWorkout: GradeWorkoutUseCase? = null,
 ) : ViewModel() {
     private val weekAssembler = TodayWeekAssembler(
         planRepository,
@@ -148,6 +151,20 @@ class TodayViewModel @Inject constructor(
         weekAssembler = weekAssembler,
     )
     private val completionMessage = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+
+    /** Today's adherence grade (ADR 0110), loaded in reading when the day is done. */
+    private val todayGrade = kotlinx.coroutines.flow.MutableStateFlow<WorkoutFeedback?>(null)
+
+    /** One-shot celebration grade armed after a completion in this session (ADR 0110). */
+    private val celebrationFeedback = kotlinx.coroutines.flow.MutableStateFlow<WorkoutFeedback?>(null)
+
+    /** Typed `combine` tops out at five flows; the grade pair rides as one. */
+    private val feedbackPair = combine(todayGrade, celebrationFeedback) { grade, celebration ->
+        grade to celebration
+    }
+
+    private var gradeJob: Job? = null
+    private var lastGradeKey: Pair<LocalDate, TodayExecutionUi?>? = null
 
     /**
      * Re-collects the day pipeline (and the weather observe) on [retry]:
@@ -460,6 +477,11 @@ class TodayViewModel @Inject constructor(
                 },
             ),
         )
+    }.combine(feedbackPair) { state, feedback ->
+        state.copy(
+            workoutFeedback = feedback.first,
+            workoutFeedbackCelebration = feedback.second,
+        )
     }.onEach { good -> lastGoodUiState = good }
         .catch { emit(loadErrorState(lastGoodUiState ?: lastGoodDayState)) }
         .stateIn(
@@ -470,6 +492,49 @@ class TodayViewModel @Inject constructor(
                 now = timeProvider.now().atZone(timeProvider.zoneId.value).toLocalTime(),
             ),
         )
+
+    init {
+        // ADR 0110: load today's grade in reading alongside the done card.
+        // Collecting the shared uiState (not the cold day pipeline) avoids
+        // running the day transforms twice; the key dedupes reloads and a
+        // failure simply leaves the done line absent.
+        viewModelScope.launch {
+            uiState.collect { state ->
+                val execution = state.workout.todayExecution
+                val key = execution?.let { state.today to it }
+                if (key == lastGradeKey) return@collect
+                lastGradeKey = key
+                val grade = gradeWorkout
+                if (key == null || grade == null) {
+                    gradeJob?.cancel()
+                    todayGrade.value = null
+                } else {
+                    val date = state.today
+                    gradeJob?.cancel()
+                    gradeJob = viewModelScope.launch {
+                        todayGrade.value = gradeFor(date)
+                    }
+                }
+            }
+        }
+    }
+
+    private suspend fun gradeFor(date: LocalDate): WorkoutFeedback? {
+        val grade = gradeWorkout ?: return null
+        return runCatching { grade.forSession(date) }.getOrNull()
+    }
+
+    /** Arms the one-shot celebration sheet; only graded (starred) completions celebrate. */
+    private suspend fun armCelebration(date: LocalDate) {
+        val grade = gradeFor(date) ?: return
+        if (grade.stars != null) {
+            celebrationFeedback.value = grade
+        }
+    }
+
+    fun consumeWorkoutFeedbackCelebration() {
+        celebrationFeedback.value = null
+    }
 
     fun completeWithActivity(date: LocalDate, activityId: String, rpe: Int? = null) {
         val state = uiState.value
@@ -522,6 +587,9 @@ class TodayViewModel @Inject constructor(
                     }
 
                 is ReplaceManualCompletionResult.Rejected -> result.message
+            }
+            if (result is ReplaceManualCompletionResult.Replaced) {
+                armCelebration(date)
             }
         }
     }
@@ -581,6 +649,11 @@ class TodayViewModel @Inject constructor(
                 is CompleteSessionResult.Closed -> result.message
 
                 is CompleteSessionResult.Rejected -> result.message
+            }
+            // The completion is already persisted above; the celebration is a
+            // read-only follow-up and never blocks or reverts it (ADR 0110).
+            if (result is CompleteSessionResult.Completed) {
+                armCelebration(date)
             }
         }
     }
@@ -814,6 +887,7 @@ fun TodayRoute(
         onNoShowRace = viewModel::noShowRaceEvent,
         onUndoAutoRaceCompletion = viewModel::undoAutoCompletedRace,
         onConsumeCompletionMessage = viewModel::consumeCompletionMessage,
+        onConsumeWorkoutFeedbackCelebration = viewModel::consumeWorkoutFeedbackCelebration,
         onRetry = viewModel::retry,
         onTreadmillHeatOverride = viewModel::setTreadmillHeatOverride,
         onAcceptLowImpactWalk = viewModel::acceptLowImpactWalk,

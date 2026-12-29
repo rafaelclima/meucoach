@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import com.meucoach.app.application.ActivitySuggestionUi
 import com.meucoach.app.application.RaceConfirmationOfferUi
 import com.meucoach.app.application.RecentActivityUi
+import com.meucoach.core.domain.feedback.WorkoutFeedback
 import com.meucoach.core.domain.load.LoadDataState
 import com.meucoach.core.domain.load.LoadMetric
 import com.meucoach.core.model.DataConfidence
@@ -208,6 +209,17 @@ data class TodayUiState(
      * when the profile does not inform it — never invented.
      */
     val habitualTrainingTimeLabel: String? = null,
+    /**
+     * Adherence grade of today's completed session (ADR 0110), loaded in
+     * reading by the ViewModel; null until loaded, when absent or on failure.
+     */
+    val workoutFeedback: WorkoutFeedback? = null,
+    /**
+     * One-shot celebration grade armed right after a completion recorded in
+     * this session (ADR 0110); consumed by the sheet dismissal, never shown
+     * again on reopen.
+     */
+    val workoutFeedbackCelebration: WorkoutFeedback? = null,
 ) {
     /** The race event resolved for today, when the daily decision is competition. */
     val raceEvent: com.meucoach.core.model.RaceEvent?

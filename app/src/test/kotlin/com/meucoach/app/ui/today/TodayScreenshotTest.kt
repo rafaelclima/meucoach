@@ -3,6 +3,7 @@ package com.meucoach.app.ui.today
 import android.content.Context
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -19,6 +20,9 @@ import com.meucoach.app.ui.replan.ReplanChangeUi
 import com.meucoach.app.ui.replan.ReplanUiState
 import com.meucoach.app.ui.replan.ReplanVersionChangeUi
 import com.meucoach.core.designsystem.theme.McTheme
+import com.meucoach.core.domain.feedback.WorkoutFeedback
+import com.meucoach.core.domain.feedback.WorkoutFeedbackReason
+import com.meucoach.core.domain.feedback.WorkoutStars
 import com.meucoach.core.domain.load.LoadSnapshot
 import com.meucoach.core.domain.prescription.DailyPrescription
 import com.meucoach.core.domain.prescription.PlannedSession
@@ -360,6 +364,30 @@ class TodayScreenshotTest {
     }
 
     @Test
+    fun todayDoneRatingDark() {
+        capture(
+            darkTheme = true,
+            file = "src/test/screenshots/today-done-rating-dark.png",
+            customPlan = planWithDoneToday(LocalDate.of(2026, 10, 30)),
+            prescription = adjustedPrescription(LocalDate.of(2026, 10, 30)),
+            doneRating = true,
+            scrollToTag = "today-done-rating",
+        )
+    }
+
+    @Test
+    fun todayDoneRatingLight() {
+        capture(
+            darkTheme = false,
+            file = "src/test/screenshots/today-done-rating-light.png",
+            customPlan = planWithDoneToday(LocalDate.of(2026, 10, 30)),
+            prescription = adjustedPrescription(LocalDate.of(2026, 10, 30)),
+            doneRating = true,
+            scrollToTag = "today-done-rating",
+        )
+    }
+
+    @Test
     fun todayWeatherDark() {
         capture(
             darkTheme = true,
@@ -420,6 +448,8 @@ class TodayScreenshotTest {
         completionMessage: String? = null,
         recovery: RecoveryUi? = null,
         pendingCheckIn: Boolean = false,
+        doneRating: Boolean = false,
+        scrollToTag: String? = null,
     ) {
         val today = LocalDate.of(2026, 10, 30)
         val baseState = todayState(
@@ -479,6 +509,29 @@ class TodayScreenshotTest {
             ),
             completionMessage = completionMessage,
         )
+        val ratedState = if (!doneRating) {
+            state
+        } else {
+            state.copy(
+                workout = state.workout.copy(
+                    todayExecution = TodayExecutionUi(
+                        duration = "30:00",
+                        distance = "5,10",
+                        pace = "5:53",
+                        rpe = 5,
+                        activityId = "activity-1",
+                        withoutRunData = false,
+                    ),
+                ),
+                workoutFeedback = WorkoutFeedback(
+                    stars = WorkoutStars(4),
+                    notGradedReason = null,
+                    dimensions = emptyList(),
+                    reasons = listOf(WorkoutFeedbackReason.VOLUME_WITHIN_PLAN),
+                    confidence = DataConfidence.HIGH,
+                ),
+            )
+        }
         compose.setContent {
             val density = LocalDensity.current
             CompositionLocalProvider(
@@ -487,7 +540,7 @@ class TodayScreenshotTest {
                 McTheme(darkTheme = darkTheme) {
                     TodayScreen(
                         onMissingProfile = {},
-                        state = state,
+                        state = ratedState,
                         checklistState = checklistState,
                         replan = replan,
                     )
@@ -496,6 +549,8 @@ class TodayScreenshotTest {
         }
         if (scrollToIndex != null) {
             compose.onNodeWithTag("today-list").performScrollToIndex(scrollToIndex)
+        } else if (scrollToTag != null) {
+            compose.onNodeWithTag("today-list").performScrollToNode(hasTestTag(scrollToTag))
         } else if (scrollTo != null) {
             compose.onNodeWithTag("today-list").performScrollToNode(hasText(scrollTo))
         }
@@ -637,6 +692,24 @@ class TodayScreenshotTest {
             confidence = DataConfidence.MEDIUM,
             ruleIds = listOf("R-PLAN-03"),
             evidenceIds = listOf("EV-PFITZINGER-2008"),
+        )
+    }
+
+    /** Same week as [plan] with today's session already done via a linked run. */
+    private fun planWithDoneToday(today: LocalDate): WeeklyPlan {
+        val base = plan(today)
+        return base.copy(
+            sessions = base.sessions.map { session ->
+                if (session.date == today) {
+                    session.copy(
+                        status = SessionStatus.DONE,
+                        completionEvidence = com.meucoach.core.model.CompletionEvidence.ACTIVITY,
+                        activityId = "activity-1",
+                    )
+                } else {
+                    session
+                }
+            },
         )
     }
 

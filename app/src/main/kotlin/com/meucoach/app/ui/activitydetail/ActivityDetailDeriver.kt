@@ -1,6 +1,7 @@
 package com.meucoach.app.ui.activitydetail
 
 import com.meucoach.app.application.GetSessionComparison
+import com.meucoach.app.application.GradeWorkoutUseCase
 import com.meucoach.app.application.LinkActivityToSessionRequest
 import com.meucoach.app.application.LinkImportedActivityToSession
 import com.meucoach.app.application.SessionLinkPreview
@@ -14,6 +15,7 @@ import com.meucoach.core.domain.calibration.CalibrationCandidateDetector
 import com.meucoach.core.domain.calibration.CalibrationSessionLink
 import com.meucoach.core.domain.feedback.SessionComparison
 import com.meucoach.core.domain.feedback.SessionComparisonKind
+import com.meucoach.core.domain.feedback.WorkoutFeedback
 import com.meucoach.core.domain.insights.ActivityInsight
 import com.meucoach.core.domain.insights.ActivityInsightsCalculator
 import com.meucoach.core.domain.prescription.WorkoutType
@@ -37,6 +39,8 @@ internal data class DetailDerived(
     val hasHeartRateSamples: Boolean,
     val sessionLinkCandidate: SessionLinkPreview?,
     val nextPlanStep: NextPlanStep?,
+    /** Adherence grade (ADR 0110); null when absent, unavailable or failed — never blocks the detail. */
+    val workoutFeedback: WorkoutFeedback? = null,
 )
 
 /**
@@ -50,6 +54,7 @@ internal class ActivityDetailDeriver(
     private val sessionLinks: LinkImportedActivityToSession,
     private val timeProvider: TimeProvider,
     private val calculateStudioPlan: suspend (StoredActivity?, StoryRecipe, Int?) -> StoryStudioPlan,
+    private val gradeWorkout: GradeWorkoutUseCase? = null,
 ) {
     private val insightsCalculator = ActivityInsightsCalculator()
     private val storySessions = StorySessionResolver(plans)
@@ -66,6 +71,13 @@ internal class ActivityDetailDeriver(
             val insights = activity?.let { stored ->
                 insightsCalculator.calculateForActivity(stored.imported)
             }.orEmpty()
+            // ADR 0110: the grade is derived in reading from the insights above;
+            // any failure degrades to null and never takes the detail down.
+            val workoutFeedback = if (activity != null && gradeWorkout != null) {
+                runCatching { gradeWorkout.forActivity(activity.id, insights) }.getOrNull()
+            } else {
+                null
+            }
             val hrZones = activity?.let { stored ->
                 lthr?.let { value -> HrZoneDistributionCalculator.calculate(stored.imported.samples, value) }
             }
@@ -115,6 +127,7 @@ internal class ActivityDetailDeriver(
                 hasHeartRateSamples = hasHeartRate,
                 sessionLinkCandidate = linkCandidate,
                 nextPlanStep = nextStep,
+                workoutFeedback = workoutFeedback,
             )
         }
 }
