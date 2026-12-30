@@ -1004,32 +1004,48 @@ class CoachLivreChatViewModelTest {
     }
 
     @Test
-    fun `segunda mensagem enquanto responde vira BUSY sem persistir nem chamar engine de novo`(): Unit = runBlocking {
-        saveProfile("Marina")
-        val backend = FakeBackend().apply {
-            plannerGate = CompletableDeferred()
-            plannerEntered = CompletableDeferred()
-            plannerResponses += """{"calls":[]}"""
-            speakerChunks = listOf("Um.")
+    fun `segunda mensagem enquanto responde e ignorada sem apagar a resposta ativa nem chamar engine de novo`(): Unit =
+        runBlocking {
+            saveProfile("Marina")
+            val backend = FakeBackend().apply {
+                plannerGate = CompletableDeferred()
+                plannerEntered = CompletableDeferred()
+                plannerResponses += """{"calls":[]}"""
+                speakerChunks = listOf("Um.")
+            }
+            val engine = CoachLivreEngine(backend, FakeGateway(), nowMillis = { 0L })
+            val vm = viewModel(engine)
+
+            vm.sendFreeText("Primeira")
+            backend.plannerEntered!!.await()
+            vm.sendFreeText("Segunda")
+            val current = vm.livreState.value
+            assertThat(current.answer).isNotInstanceOf(CoachLivreAnswerState.Error::class.java)
+            assertThat(current.isAnswering).isTrue()
+            assertThat(backend.completeCalls).isEqualTo(1)
+            assertThat(memory.observeTurns().first().filterIsInstance<ChatTurn.You>().map { it.body })
+                .containsExactly("Primeira")
+
+            backend.plannerGate!!.complete(Unit)
+            val done = awaitDone(vm)
+            assertThat(done.text).isEqualTo("Um.")
+            val turns = memory.observeTurns().first()
+            assertThat(turns.filterIsInstance<ChatTurn.You>()).hasSize(1)
+            assertThat(turns.filterIsInstance<ChatTurn.Coach>().filter { it.origin == ChatTurn.Origin.CHAT })
+                .hasSize(1)
+            assertThat(vm.livreState.value.isAnswering).isFalse()
         }
-        val engine = CoachLivreEngine(backend, FakeGateway(), nowMillis = { 0L })
+
+    @Test
+    fun `primeira emissao do historico marca historyLoaded mesmo quando a conversa e vazia`(): Unit = runBlocking {
+        saveProfile("Marina")
+        val engine = CoachLivreEngine(FakeBackend(), FakeGateway(), nowMillis = { 0L })
         val vm = viewModel(engine)
 
-        vm.sendFreeText("Primeira")
-        backend.plannerEntered!!.await()
-        vm.sendFreeText("Segunda")
-        val busy = awaitState(vm) { it.answer is CoachLivreAnswerState.Error }
-        assertThat((busy.answer as CoachLivreAnswerState.Error).kind).isEqualTo(CoachLivreErrorKind.BUSY)
-        assertThat(backend.completeCalls).isEqualTo(1)
-        assertThat(memory.observeTurns().first().filterIsInstance<ChatTurn.You>().map { it.body })
-            .containsExactly("Primeira")
+        val ready = awaitState(vm) { it.historyLoaded }
 
-        backend.plannerGate!!.complete(Unit)
-        val done = awaitDone(vm)
-        assertThat(done.text).isEqualTo("Um.")
-        val turns = memory.observeTurns().first()
-        assertThat(turns.filterIsInstance<ChatTurn.You>()).hasSize(1)
-        assertThat(turns.filterIsInstance<ChatTurn.Coach>().filter { it.origin == ChatTurn.Origin.CHAT }).hasSize(1)
+        assertThat(ready.messages).isEmpty()
+        assertThat(ready.answer).isEqualTo(CoachLivreAnswerState.Idle)
     }
 
     @Test
@@ -1592,6 +1608,11 @@ class CoachLivreChatViewModelTest {
         override fun set(preference: CoachLivreRoutingPreference) {
             stored = preference
             mutable.value = preference
+        }
+
+        override fun reset() {
+            stored = CoachLivreRoutingPreference.LOCAL
+            mutable.value = CoachLivreRoutingPreference.LOCAL
         }
     }
 

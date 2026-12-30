@@ -11,6 +11,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -52,7 +53,7 @@ internal fun CoachLivreAttachmentRow(
                         CircularProgressIndicator(
                             modifier = Modifier.size(18.dp),
                             strokeWidth = 2.dp,
-                            color = McTheme.colors.accent,
+                            color = McTheme.colors.accentText,
                         )
                         Text(
                             text = CoachLivreAttachmentCopy.loadingTitle(attachment.kind),
@@ -71,7 +72,10 @@ internal fun CoachLivreAttachmentRow(
                         color = McTheme.colors.textPrimary,
                         modifier = Modifier.semantics { heading() },
                     )
-                    CoachBubbles.split(attachment.plan.rationale).forEach { bubble ->
+                    val rationaleBubbles = remember(attachment.plan.rationale) {
+                        CoachBubbles.split(attachment.plan.rationale)
+                    }
+                    rationaleBubbles.forEach { bubble ->
                         Text(
                             text = bubble,
                             style = MaterialTheme.typography.bodyMedium,

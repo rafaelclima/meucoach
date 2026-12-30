@@ -59,7 +59,7 @@ class RoutingCoachLivreEngineTest {
         val events = router.answer(request()).toList()
 
         assertThat(cloudProviderCalls).isZero()
-        assertThat(probe.calls).isZero()
+        assertThat(probe.calls).isEqualTo(1)
         assertThat(local.answerCalls).isEqualTo(1)
         assertThat(local.warmUpCalls).isEqualTo(1)
         assertThat(router.modelId).isEqualTo("local-model")
@@ -87,10 +87,58 @@ class RoutingCoachLivreEngineTest {
         val events = router.answer(request()).toList()
 
         assertThat(cloudProviderCalls).isZero()
-        assertThat(probe.calls).isZero()
+        assertThat(probe.calls).isEqualTo(1)
         assertThat(local.answerCalls).isEqualTo(1)
         assertThat((events.last() as CoachLivreEvent.Done).provenance.transport)
             .isEqualTo(CoachProvenance.TRANSPORT_LOCAL)
+    }
+
+    @Test
+    fun `LOCAL with disabled Coach offline never invokes local engine`() = runTest {
+        val local = localDoneEngine("não deveria responder")
+        val probe = FakeProbe(CoachLivreLocalAvailability.DISABLED)
+        var cloudProviderCalls = 0
+        val router = router(
+            local = local,
+            cloudProvider = {
+                cloudProviderCalls++
+                error("cloud must not be built for LOCAL")
+            },
+            store = FakeRoutingStore(CoachLivreRoutingPreference.LOCAL),
+            probe = probe,
+            activation = CoachLivreCloudActivation { true },
+        )
+
+        val events = router.answer(request()).toList()
+
+        assertThat(probe.calls).isEqualTo(1)
+        assertThat(cloudProviderCalls).isZero()
+        assertThat(local.answerCalls).isZero()
+        assertThat(events).containsExactly(CoachLivreEvent.Error(CoachLivreErrorKind.MODEL_UNAVAILABLE))
+    }
+
+    @Test
+    fun `AUTO without activation and missing local model ends in MODEL_UNAVAILABLE`() = runTest {
+        val local = localDoneEngine("não deveria responder")
+        val probe = FakeProbe(CoachLivreLocalAvailability.MODEL_ABSENT)
+        var cloudProviderCalls = 0
+        val router = router(
+            local = local,
+            cloudProvider = {
+                cloudProviderCalls++
+                error("cloud must not be built without activation")
+            },
+            store = FakeRoutingStore(CoachLivreRoutingPreference.AUTO),
+            probe = probe,
+            activation = CoachLivreCloudActivation.Disabled,
+        )
+
+        val events = router.answer(request()).toList()
+
+        assertThat(probe.calls).isEqualTo(1)
+        assertThat(cloudProviderCalls).isZero()
+        assertThat(local.answerCalls).isZero()
+        assertThat(events).containsExactly(CoachLivreEvent.Error(CoachLivreErrorKind.MODEL_UNAVAILABLE))
     }
 
     @Test
@@ -131,7 +179,7 @@ class RoutingCoachLivreEngineTest {
     }
 
     @Test
-    fun `AUTO without proxy configuration goes straight to local without probing`() = runTest {
+    fun `AUTO without proxy configuration goes straight to local after checking availability`() = runTest {
         val local = localDoneEngine("Resposta local.")
         val probe = FakeProbe(CoachLivreLocalAvailability.AVAILABLE)
         var cloudProviderCalls = 0
@@ -149,7 +197,7 @@ class RoutingCoachLivreEngineTest {
         val events = router.answer(request()).toList()
 
         assertThat(cloudProviderCalls).isEqualTo(1)
-        assertThat(probe.calls).isZero()
+        assertThat(probe.calls).isEqualTo(1)
         assertThat(local.answerCalls).isEqualTo(1)
         assertThat((events.last() as CoachLivreEvent.Done).provenance.transport)
             .isEqualTo(CoachProvenance.TRANSPORT_LOCAL)
@@ -626,6 +674,11 @@ class RoutingCoachLivreEngineTest {
         override fun set(preference: CoachLivreRoutingPreference) {
             stored = preference
             mutable.value = preference
+        }
+
+        override fun reset() {
+            stored = CoachLivreRoutingPreference.LOCAL
+            mutable.value = CoachLivreRoutingPreference.LOCAL
         }
     }
 

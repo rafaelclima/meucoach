@@ -18,6 +18,7 @@ import com.meucoach.core.domain.coach.chat.CoachContextSnapshot
 import com.meucoach.core.domain.coach.chat.CoachTraceEntry
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -85,6 +86,13 @@ data class CoachLivreUiState(
      * instead of resurrecting stale numbers under an old question.
      */
     val attachment: CoachLivreAttachmentState? = null,
+    /**
+     * True once the first Room emission (or its failure) settled the history.
+     * Default `true` keeps direct constructions (tests, previews) simple; the
+     * controller starts `false` so the feed never flashes the empty greeting
+     * before an existing conversation arrives.
+     */
+    val historyLoaded: Boolean = true,
 ) {
     val isAnswering: Boolean
         get() = answer is CoachLivreAnswerState.Preparing ||
@@ -124,7 +132,7 @@ internal class CoachLivreChatController(
     private val scope: CoroutineScope,
     private val attachmentLoader: CoachLivreAttachmentLoader? = null,
 ) {
-    private val _state = MutableStateFlow(CoachLivreUiState())
+    private val _state = MutableStateFlow(CoachLivreUiState(historyLoaded = false))
     val state: StateFlow<CoachLivreUiState> = _state.asStateFlow()
 
     private var activeJob: Job? = null
@@ -157,12 +165,13 @@ internal class CoachLivreChatController(
             memory.observeTurns()
                 .catch { error ->
                     Log.w(TAG, "livre history error=${error.javaClass.simpleName}")
+                    _state.update { it.copy(historyLoaded = true) }
                 }
                 .collect { turns ->
                     val messages = turns
                         .asReversed()
                         .mapNotNull { it.toLivreMessage() }
-                    _state.update { it.copy(messages = messages) }
+                    _state.update { it.copy(messages = messages, historyLoaded = true) }
                 }
         }
     }
@@ -170,25 +179,31 @@ internal class CoachLivreChatController(
     fun send(text: String) {
         val clean = text.trim()
         if (clean.isEmpty()) return
-        if (activeJob?.isActive == true) {
-            _state.update { it.copy(answer = CoachLivreAnswerState.Error(CoachLivreErrorKind.BUSY)) }
-            return
-        }
+        if (activeJob?.isActive == true) return
         lastQuestion = clean
         cancelRequested = false
+        // Preparing is published synchronously so the UI leaves the terminal
+        // state before any suspension (no retry/send window during the load).
+        _state.update {
+            it.copy(answer = CoachLivreAnswerState.Preparing, attachment = null)
+        }
         startAttachmentFor(clean)
-        activeJob = scope.launch { runAnswer(clean, recordYou = true) }
+        val job = scope.launch(start = CoroutineStart.LAZY) { runAnswer(clean, recordYou = true) }
+        activeJob = job
+        job.start()
     }
 
     fun retry() {
         val question = lastQuestion ?: return
-        if (activeJob?.isActive == true) {
-            _state.update { it.copy(answer = CoachLivreAnswerState.Error(CoachLivreErrorKind.BUSY)) }
-            return
-        }
+        if (activeJob?.isActive == true) return
         cancelRequested = false
+        _state.update {
+            it.copy(answer = CoachLivreAnswerState.Preparing, attachment = null)
+        }
         startAttachmentFor(question)
-        activeJob = scope.launch { runAnswer(question, recordYou = false) }
+        val job = scope.launch(start = CoroutineStart.LAZY) { runAnswer(question, recordYou = false) }
+        activeJob = job
+        job.start()
     }
 
     /**
@@ -284,8 +299,11 @@ internal class CoachLivreChatController(
         try {
             val persisted = loadMessages()
             val contextMessages = if (recordYou) persisted else persisted.dropLastQuestion(question)
-            _state.update { it.copy(answer = CoachLivreAnswerState.Preparing) }
-            if (recordYou) persistYou(question)
+            if (recordYou && !persistYou(question)) {
+                clearAttachment()
+                setAnswer(CoachLivreAnswerState.Error(CoachLivreErrorKind.INFERENCE))
+                return
+            }
             val snapshot = buildSnapshot()
             val conversation = CoachChatConversation(
                 id = CONVERSATION_ID,
@@ -305,6 +323,7 @@ internal class CoachLivreChatController(
                 question = question,
             )
             if (cancelRequested) {
+                clearAttachment()
                 setAnswer(CoachLivreAnswerState.Cancelled)
                 return
             }
@@ -336,9 +355,8 @@ internal class CoachLivreChatController(
             CoachLivreEvent.Generating -> setAnswer(CoachLivreAnswerState.Generating())
 
             is CoachLivreEvent.TextDelta -> _state.update { current ->
-                val generating = current.answer as? CoachLivreAnswerState.Generating
-                    ?: CoachLivreAnswerState.Generating()
-                current.copy(answer = generating.copy(partialText = generating.partialText + event.text))
+                val partial = (current.answer as? CoachLivreAnswerState.Generating)?.partialText.orEmpty()
+                current.copy(answer = CoachLivreAnswerState.Generating(partialText = partial + event.text))
             }
 
             is CoachLivreEvent.Done -> return onDone(event, persistedDone)
@@ -393,14 +411,13 @@ internal class CoachLivreChatController(
         emptyList()
     }
 
-    private suspend fun persistYou(question: String) {
-        try {
-            memory.recordChatYouTurn(question)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (error: Exception) {
-            Log.w(TAG, "livre you persist error=${error.javaClass.simpleName}")
-        }
+    private suspend fun persistYou(question: String): Boolean = try {
+        memory.recordChatYouTurn(question)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        Log.w(TAG, "livre you persist error=${error.javaClass.simpleName}")
+        false
     }
 
     private suspend fun buildSnapshot(): CoachContextSnapshot {

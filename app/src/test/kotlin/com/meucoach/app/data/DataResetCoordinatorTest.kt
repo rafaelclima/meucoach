@@ -11,10 +11,13 @@ import androidx.work.WorkerParameters
 import androidx.work.testing.WorkManagerTestInitHelper
 import com.meucoach.app.coach.CoachDownloadProgress
 import com.meucoach.app.coach.CoachDownloadScheduler
+import com.meucoach.app.coach.CoachLivreRoutingPreference
 import com.meucoach.app.coach.CoachLocalRuntime
 import com.meucoach.app.coach.CoachLocalSettings
 import com.meucoach.app.coach.CoachModel
 import com.meucoach.app.coach.FileCoachModelStore
+import com.meucoach.app.coach.SharedPreferencesCoachLivreCloudConsentStore
+import com.meucoach.app.coach.SharedPreferencesCoachLivreRoutingStore
 import com.meucoach.app.firstrun.FirstRunMetricsStore
 import com.meucoach.app.firstrun.FirstRunTipStore
 import com.meucoach.app.health.HealthSyncCoordinator
@@ -128,6 +131,8 @@ class DataResetCoordinatorTest {
     private lateinit var treadmillHeatOverride: TreadmillHeatOverrideStore
     private lateinit var coachModelStore: FileCoachModelStore
     private lateinit var coachLocalSettings: CoachLocalSettings
+    private lateinit var coachCloudConsent: SharedPreferencesCoachLivreCloudConsentStore
+    private lateinit var coachRouting: SharedPreferencesCoachLivreRoutingStore
     private lateinit var guidedSession: FakeGuidedSessionStore
     private val coachLocalRuntime = object : CoachLocalRuntime {
         var closed = false
@@ -192,6 +197,8 @@ class DataResetCoordinatorTest {
             )
         coachModelStore = FileCoachModelStore(context, NoopDownloadScheduler)
         coachLocalSettings = CoachLocalSettings(context).apply { reset() }
+        coachCloudConsent = SharedPreferencesCoachLivreCloudConsentStore(context)
+        coachRouting = SharedPreferencesCoachLivreRoutingStore(context)
         guidedSession = FakeGuidedSessionStore()
         userData = UserDataRepository(database, healthStore, clock)
         val source = FakeSource()
@@ -244,6 +251,8 @@ class DataResetCoordinatorTest {
             coachModelStore = coachModelStore,
             coachLocalRuntime = coachLocalRuntime,
             coachLocalSettings = coachLocalSettings,
+            coachCloudConsent = coachCloudConsent,
+            coachRouting = coachRouting,
             guidedSession = guidedSession,
         )
         clearStores()
@@ -294,6 +303,36 @@ class DataResetCoordinatorTest {
         assertThat(photoFilmFailures.isStale("activity-1")).isFalse()
         assertThat(healthStore.lastSyncedDate()).isNull()
         assertThat(healthSync.state.value.lastSyncedAt).isNull()
+        assertThat(coachCloudConsent.isActivated()).isFalse()
+        assertThat(coachCloudConsent.activated.value).isFalse()
+        assertThat(coachRouting.current()).isEqualTo(CoachLivreRoutingPreference.LOCAL)
+        assertThat(coachRouting.preference.value).isEqualTo(CoachLivreRoutingPreference.LOCAL)
+    }
+
+    @Test
+    fun `reset revokes Coach Livre cloud consent and returns routing to local`(): Unit = runBlocking {
+        coachCloudConsent.accept()
+        coachRouting.set(CoachLivreRoutingPreference.AUTO)
+
+        val result = coordinator.reset()
+
+        assertThat(coachCloudConsent.isActivated()).isFalse()
+        assertThat(coachCloudConsent.activated.value).isFalse()
+        assertThat(coachRouting.current()).isEqualTo(CoachLivreRoutingPreference.LOCAL)
+        assertThat(coachRouting.preference.value).isEqualTo(CoachLivreRoutingPreference.LOCAL)
+        assertThat(
+            context.getSharedPreferences(
+                SharedPreferencesCoachLivreCloudConsentStore.PREFS_NAME,
+                Context.MODE_PRIVATE,
+            ).all,
+        ).isEmpty()
+        assertThat(
+            context.getSharedPreferences(
+                SharedPreferencesCoachLivreRoutingStore.PREFS_NAME,
+                Context.MODE_PRIVATE,
+            ).all,
+        ).isEmpty()
+        assertThat(result.failedCleanups).isEmpty()
     }
 
     @Test
@@ -404,6 +443,8 @@ class DataResetCoordinatorTest {
             coachModelStore = coachModelStore,
             coachLocalRuntime = coachLocalRuntime,
             coachLocalSettings = coachLocalSettings,
+            coachCloudConsent = coachCloudConsent,
+            coachRouting = coachRouting,
             guidedSession = guidedSession,
         )
 
@@ -484,6 +525,8 @@ class DataResetCoordinatorTest {
         )
         healthStore.markSynced(Instant.parse("2026-11-06T10:00:00Z"), LocalDate.of(2026, 11, 6))
         healthSync.syncNow()
+        coachCloudConsent.accept()
+        coachRouting.set(CoachLivreRoutingPreference.AUTO)
         guidedSession.stored = GuidedSessionState(
             plannedSessionId = "2026-11-02-2026-11-06",
             date = LocalDate.of(2026, 11, 6),
@@ -511,6 +554,8 @@ class DataResetCoordinatorTest {
         healthStore.reset()
         weatherOptIn.reset()
         treadmillHeatOverride.reset()
+        coachCloudConsent.revoke()
+        coachRouting.reset()
     }
 
     private class FakeSource : HealthDailySource {

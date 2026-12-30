@@ -36,6 +36,9 @@ interface CoachLivreRoutingStore {
     fun current(): CoachLivreRoutingPreference
 
     fun set(preference: CoachLivreRoutingPreference)
+
+    /** Drops the persisted preference and returns to the safe default (LOCAL). */
+    fun reset()
 }
 
 /**
@@ -58,6 +61,11 @@ class SharedPreferencesCoachLivreRoutingStore @Inject constructor(@ApplicationCo
             .putString(KEY_PREFERENCE, preference.wire)
             .apply()
         mutable.value = preference
+    }
+
+    override fun reset() {
+        prefs.edit().clear().apply()
+        mutable.value = CoachLivreRoutingPreference.LOCAL
     }
 
     private fun readPreference(): CoachLivreRoutingPreference = runCatching {

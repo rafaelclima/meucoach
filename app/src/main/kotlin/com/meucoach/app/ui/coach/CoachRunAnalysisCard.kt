@@ -14,6 +14,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -112,7 +113,7 @@ internal fun CoachRunAnalysisCard(
     val analysis = state.analysis
     var showAllSplits by rememberSaveable(state.inputsHash) { mutableStateOf(false) }
     var detailsExpanded by rememberSaveable(state.inputsHash) { mutableStateOf(false) }
-    val sections = CoachRunAnalysisLabels.deterministicSections(analysis)
+    val sections = remember(analysis) { CoachRunAnalysisLabels.deterministicSections(analysis) }
 
     CoachAttachment(
         testTag = "coach-run-analysis-card",

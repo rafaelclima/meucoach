@@ -292,7 +292,10 @@ class CoachLivreEngine(
                 // hint is fed back to the next planner round so it can fix
                 // the arguments instead of giving up on data entirely.
                 val invalid = validation as CoachToolValidation.Invalid
-                Log.w(TAG, "livre invalid tool=$tool errors=${invalid.errors.joinToString(";")}")
+                // Structural log only: allowlisted tool name and error count,
+                // never the model-produced tool string or validation payload.
+                val safeTool = if (CoachLivreTools.byName(tool) != null) tool else "unknown"
+                Log.w(TAG, "livre invalid tool=$safeTool errors=${invalid.errors.size}")
                 invalidThisRound++
                 run.invalidHints += "$tool: ${invalid.errors.joinToString("; ")}"
             }

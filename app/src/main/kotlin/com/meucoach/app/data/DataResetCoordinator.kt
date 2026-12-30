@@ -3,6 +3,8 @@ package com.meucoach.app.data
 import android.content.Context
 import androidx.work.WorkManager
 import com.meucoach.app.application.LowImpactWalkStore
+import com.meucoach.app.coach.CoachLivreCloudConsentStore
+import com.meucoach.app.coach.CoachLivreRoutingStore
 import com.meucoach.app.coach.CoachLocalRuntime
 import com.meucoach.app.coach.CoachLocalSettings
 import com.meucoach.app.coach.CoachModelDownloadWorker
@@ -107,6 +109,8 @@ class DataResetCoordinator @Inject constructor(
     private val coachModelStore: CoachModelStore,
     private val coachLocalRuntime: CoachLocalRuntime,
     private val coachLocalSettings: CoachLocalSettings,
+    private val coachCloudConsent: CoachLivreCloudConsentStore,
+    private val coachRouting: CoachLivreRoutingStore,
     private val guidedSession: GuidedSessionStore,
 ) : DataResetter {
     override suspend fun reset(): DataResetResult = withContext(Dispatchers.IO) {
@@ -151,6 +155,10 @@ class DataResetCoordinator @Inject constructor(
                 coachModelStore.delete()
                 coachLocalSettings.reset()
             }?.let(failures::add)
+            // DP-16 consent and routing preference are Coach Livre stores; reset
+            // returns to the safe initial state (not activated, LOCAL only).
+            cleanup("consentimento da nuvem do Coach") { coachCloudConsent.revoke() }?.let(failures::add)
+            cleanup("preferência de rota do Coach") { coachRouting.reset() }?.let(failures::add)
             cleanup("tutorial") { tutorial.reset() }?.let(failures::add)
             cleanup("métricas de primeiro uso") { firstRunMetrics.reset() }?.let(failures::add)
             cleanup("dicas de primeiro uso") { firstRunTips.reset() }?.let(failures::add)

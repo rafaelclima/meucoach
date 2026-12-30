@@ -56,6 +56,20 @@ class CoachLivreRoutingStoreTest {
     }
 
     @Test
+    fun `reset clears prefs and returns reactive preference to local`() {
+        val store = SharedPreferencesCoachLivreRoutingStore(context)
+        store.set(CoachLivreRoutingPreference.AUTO)
+
+        store.reset()
+
+        assertThat(store.current()).isEqualTo(CoachLivreRoutingPreference.LOCAL)
+        assertThat(store.preference.value).isEqualTo(CoachLivreRoutingPreference.LOCAL)
+        assertThat(prefs.all).isEmpty()
+        assertThat(SharedPreferencesCoachLivreRoutingStore(context).current())
+            .isEqualTo(CoachLivreRoutingPreference.LOCAL)
+    }
+
+    @Test
     fun `unknown value and corrupt value types fall back to local`() {
         prefs.edit()
             .putInt(SharedPreferencesCoachLivreRoutingStore.KEY_VERSION, 1)

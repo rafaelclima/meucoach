@@ -1,6 +1,8 @@
 package com.meucoach.app.ui.coach
 
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -10,7 +12,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
@@ -28,11 +30,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -52,21 +57,27 @@ import com.meucoach.app.ui.firstrun.FirstRunTipCard
 import com.meucoach.core.designsystem.theme.McTheme
 import com.meucoach.core.domain.coach.chat.CoachChatRole
 import com.meucoach.core.domain.coach.chat.CoachTraceEntry
-import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import java.time.LocalDate
 import java.time.ZoneId
 
 /**
  * Chat-first surface of the Coach Livre (ADR 0097 §2.4/§2.5/§2.9, plan §7
  * CL-07/UI): one continuous timeline, streaming, tool status, trace
- * "Dados usados" and a multiline composer. Rendered by `CoachScreen` only
- * while the migration flag is on; the legacy feed stays untouched flag-off.
+ * "Dados usados" and a multiline composer.
  *
  * Presentation only: no training rule is computed here. Tool names reach the
  * surface only through [CoachLivreLabels]; the partial answer is shown as
  * it streams, and TalkBack announces tool status and conclusion (a polite
  * live region on the finished bubble), never every token.
+ *
+ * Scrolling follows the WhatsApp model: every access starts at the tail of
+ * the conversation (instant snap on the first layout, never an animation
+ * across the whole history), streaming/layout growth keeps the tail visible
+ * while the user is following it, and a manual drag up releases the follow
+ * until the user returns to the bottom or sends again.
  */
 @Composable
 internal fun CoachLivreFeed(
@@ -74,7 +85,7 @@ internal fun CoachLivreFeed(
     today: LocalDate,
     zoneId: ZoneId,
     onRetry: () -> Unit,
-    onClear: () -> Unit,
+    onRequestClear: () -> Unit,
     onTodayClick: () -> Unit,
     onTrendsClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -83,12 +94,14 @@ internal fun CoachLivreFeed(
     onOpenRun: (String) -> Unit = {},
     onAnalyzeLastRun: () -> Unit = {},
 ) {
-    val rows = computeLivreRows(state.messages, zoneId)
+    val loaded = state.historyLoaded
+    val rows = remember(state.messages, zoneId) { computeLivreRows(state.messages, zoneId) }
     val live = state.answer
-    val showEmpty = state.messages.isEmpty() && live is CoachLivreAnswerState.Idle
-    val showClear = state.messages.isNotEmpty()
+    val showEmpty = loaded && state.messages.isEmpty() && live is CoachLivreAnswerState.Idle
+    val showClear = loaded && state.messages.isNotEmpty()
+    val showTip = loaded && showFirstOpenTip
     val done = live as? CoachLivreAnswerState.Done
-    val donePersisted = done != null && state.messages.lastOrNull()?.let { last ->
+    val donePersisted = loaded && done != null && state.messages.lastOrNull()?.let { last ->
         last.role == CoachChatRole.ASSISTANT && last.body.trim() == done.text.trim()
     } == true
     val showLive = when (live) {
@@ -96,39 +109,142 @@ internal fun CoachLivreFeed(
         is CoachLivreAnswerState.Done -> !donePersisted
         else -> true
     }
-    val itemCount = (if (showFirstOpenTip) 1 else 0) +
+    val itemCount = (if (showTip) 1 else 0) +
         (if (showEmpty) 1 else 0) +
         (if (showClear) 1 else 0) +
         rows.size +
         (if (showLive) 1 else 0)
 
-    val listState = rememberLazyListState()
-    var stickToBottom by rememberSaveable { mutableStateOf(true) }
-    LaunchedEffect(listState) {
-        snapshotFlow { listState.canScrollForward to listState.isScrollInProgress }
-            .distinctUntilChanged()
-            .collectLatest { (canForward, inProgress) ->
-                when {
-                    !canForward -> stickToBottom = true
-                    inProgress -> stickToBottom = false
-                }
+    // Non-saveable on purpose: re-entering the tab rebuilds the state and
+    // starts again at the tail, as the product requires.
+    val listState = remember { LazyListState() }
+    var anchored by remember { mutableStateOf(false) }
+    var followTail by remember { mutableStateOf(true) }
+    var programmaticScroll by remember { mutableStateOf(false) }
+
+    suspend fun snapToTail() {
+        val count = listState.layoutInfo.totalItemsCount
+        if (count == 0) return
+        programmaticScroll = true
+        try {
+            val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()
+            if (lastVisible == null || lastVisible.index < count - 1) {
+                listState.scrollToItem(count - 1)
             }
-    }
-    LaunchedEffect(itemCount, live) {
-        if (stickToBottom && itemCount > 0) {
-            listState.animateScrollToItem(itemCount - 1)
+            val info = listState.layoutInfo
+            val tail = info.visibleItemsInfo.lastOrNull()
+            if (tail != null && tail.index == info.totalItemsCount - 1) {
+                val overflow = tail.offset + tail.size - info.viewportEndOffset
+                if (overflow > 0) listState.scrollBy(overflow.toFloat())
+            }
+        } finally {
+            // Keep the guard through the frame that applies this snap so our
+            // own scroll is never mistaken for a user gesture.
+            try {
+                withFrameNanos { }
+            } finally {
+                programmaticScroll = false
+            }
         }
     }
 
-    var confirmingClear by rememberSaveable { mutableStateOf(false) }
+    // First positioning: runs once when the history (or an initial live row)
+    // is available, instantly, at the real end of the last item.
+    LaunchedEffect(loaded, itemCount) {
+        if (!loaded) return@LaunchedEffect
+        if (itemCount == 0) {
+            anchored = true
+            return@LaunchedEffect
+        }
+        if (anchored) return@LaunchedEffect
+        snapshotFlow { listState.layoutInfo.totalItemsCount }.first { it >= itemCount }
+        followTail = true
+        snapToTail()
+        anchored = true
+    }
+
+    // Follower: reacts to layout growth of the tail (new rows, streaming
+    // deltas, attachment/trace expansion, IME resize) while following, and
+    // releases the follow when a foreign scroll (gesture or semantics) moves
+    // the viewport away. Our own programmatic snaps never release it.
+    LaunchedEffect(listState, anchored) {
+        if (!anchored) return@LaunchedEffect
+        var lastFirstVisible = listState.layoutInfo.visibleItemsInfo.firstOrNull()?.index ?: -1
+        snapshotFlow {
+            val info = listState.layoutInfo
+            val first = info.visibleItemsInfo.firstOrNull()
+            val last = info.visibleItemsInfo.lastOrNull()
+            listOf(
+                info.totalItemsCount,
+                first?.index ?: -1,
+                last?.index ?: -1,
+                last?.offset ?: 0,
+                last?.size ?: 0,
+                info.viewportEndOffset,
+            )
+        }.distinctUntilChanged().collect { sig ->
+            val total = sig[0]
+            if (total == 0) return@collect
+            val firstIndex = sig[1]
+            val lastIndex = sig[2]
+            val lastOffset = sig[3]
+            val lastSize = sig[4]
+            val viewportEnd = sig[5]
+            val firstChanged = firstIndex != lastFirstVisible
+            val userScrolling = listState.isScrollInProgress && !programmaticScroll
+            lastFirstVisible = firstIndex
+            if (firstChanged && !programmaticScroll) {
+                followTail = !listState.canScrollForward
+                return@collect
+            }
+            if (userScrolling) {
+                followTail = false
+                return@collect
+            }
+            if (!followTail) return@collect
+            val tailHidden = lastIndex < total - 1
+            val overflow = if (tailHidden) 0 else lastOffset + lastSize - viewportEnd
+            if (tailHidden || overflow > 0) snapToTail()
+        }
+    }
+
+    // Drag gestures release the follow; returning to the bottom re-engages it.
+    LaunchedEffect(listState) {
+        listState.interactionSource.interactions.collect { interaction ->
+            if (interaction is DragInteraction.Start) followTail = false
+        }
+    }
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.canScrollForward }
+            .distinctUntilChanged()
+            .collect { canForward ->
+                if (!canForward) followTail = true
+            }
+    }
+
+    val lastMessage = state.messages.lastOrNull()
+    LaunchedEffect(lastMessage?.id) {
+        if (loaded && anchored && lastMessage?.role == CoachChatRole.USER) {
+            followTail = true
+            snapToTail()
+        }
+    }
+    LaunchedEffect(state.isAnswering) {
+        if (loaded && anchored && state.isAnswering) {
+            followTail = true
+            snapToTail()
+        }
+    }
 
     LazyColumn(
         state = listState,
-        modifier = modifier.testTag("coach-livre-feed"),
+        modifier = modifier
+            .graphicsLayer { alpha = if (anchored) 1f else 0f }
+            .testTag("coach-livre-feed"),
         verticalArrangement = Arrangement.spacedBy(12.dp),
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
     ) {
-        if (showFirstOpenTip) {
+        if (showTip) {
             item(key = "livre-tip") {
                 FirstRunTipCard(
                     tipId = FirstRunTipIds.COACH_FIRST_OPEN,
@@ -153,7 +269,7 @@ internal fun CoachLivreFeed(
                     horizontalArrangement = Arrangement.End,
                 ) {
                     TextButton(
-                        onClick = { confirmingClear = true },
+                        onClick = onRequestClear,
                         modifier = Modifier
                             .heightIn(min = 48.dp)
                             .semantics { contentDescription = "Apagar conversa do Coach Livre" }
@@ -173,13 +289,18 @@ internal fun CoachLivreFeed(
         } else {
             null
         }
-        items(rows.size, key = { index -> rows[index].key }) { index ->
+        items(
+            count = rows.size,
+            key = { index -> rows[index].key },
+            contentType = { index -> rows[index].contentType },
+        ) { index ->
             when (val row = rows[index]) {
                 is LivreRow.Divider -> CoachDateDivider(text = CoachLivreLabels.dayLabel(row.date, today))
 
                 is LivreRow.Message -> LivreMessageRow(
                     message = row.message,
                     zoneId = zoneId,
+                    modifier = Modifier.testTag("coach-livre-row-${row.message.id}"),
                     announceConclusion = index == rows.size - 1 &&
                         row.message.role == CoachChatRole.ASSISTANT,
                     attachment = state.attachment.takeIf { row.message.id == attachmentTargetId },
@@ -208,42 +329,42 @@ internal fun CoachLivreFeed(
             }
         }
     }
-
-    if (confirmingClear) {
-        AlertDialog(
-            onDismissRequest = { confirmingClear = false },
-            modifier = Modifier.testTag("coach-livre-clear-dialog"),
-            title = { Text(text = "Apagar a conversa?") },
-            text = {
-                Text(
-                    text = "As mensagens desta conversa serão removidas deste aparelho. " +
-                        "Treinos, perfil e check-ins não serão alterados.",
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        confirmingClear = false
-                        onClear()
-                    },
-                    modifier = Modifier.testTag("coach-livre-clear-confirm"),
-                ) {
-                    Text(text = "Apagar conversa", color = McTheme.colors.danger)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmingClear = false }) {
-                    Text(text = "Cancelar", color = McTheme.colors.textPrimary)
-                }
-            },
-            containerColor = McTheme.colors.surface,
-            titleContentColor = McTheme.colors.textPrimary,
-            textContentColor = McTheme.colors.textSecondary,
-        )
-    }
 }
 
 @Composable
+internal fun CoachLivreClearDialog(onConfirm: () -> Unit, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        modifier = modifier.testTag("coach-livre-clear-dialog"),
+        title = { Text(text = "Apagar a conversa?") },
+        text = {
+            Text(
+                text = "As mensagens desta conversa serão removidas deste aparelho. " +
+                    "Treinos, perfil e check-ins não serão alterados.",
+            )
+        },
+        confirmButton = {
+            TextButton(
+                onClick = onConfirm,
+                modifier = Modifier.testTag("coach-livre-clear-confirm"),
+            ) {
+                Text(text = "Apagar conversa", color = McTheme.colors.danger)
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.testTag("coach-livre-clear-cancel"),
+            ) {
+                Text(text = "Cancelar", color = McTheme.colors.textPrimary)
+            }
+        },
+        containerColor = McTheme.colors.surface,
+        titleContentColor = McTheme.colors.textPrimary,
+        textContentColor = McTheme.colors.textSecondary,
+    )
+}
+
 private fun computeLivreRows(messages: List<CoachLivreMessage>, zoneId: ZoneId): List<LivreRow> {
     var lastDate: LocalDate? = null
     val rows = mutableListOf<LivreRow>()
@@ -260,13 +381,16 @@ private fun computeLivreRows(messages: List<CoachLivreMessage>, zoneId: ZoneId):
 
 private sealed interface LivreRow {
     val key: String
+    val contentType: String
 
     data class Divider(val date: LocalDate) : LivreRow {
         override val key: String get() = "livre-day-$date"
+        override val contentType: String get() = "livre-divider"
     }
 
     data class Message(val message: CoachLivreMessage) : LivreRow {
         override val key: String get() = "livre-msg-${message.id}"
+        override val contentType: String get() = "livre-message-${message.role.name}"
     }
 }
 
@@ -416,6 +540,7 @@ internal fun CoachLivreBubble(
     announce: Boolean = false,
 ) {
     val colors = McTheme.colors
+    val formatted = remember(text) { livreMarkdown(text) }
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -432,7 +557,7 @@ internal fun CoachLivreBubble(
             color = colors.surfaceElevated,
         ) {
             Text(
-                text = livreMarkdown(text),
+                text = formatted,
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.textPrimary,
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
@@ -515,7 +640,9 @@ private fun CoachLivreLiveRow(
     onAnalyzeLastRun: () -> Unit = {},
 ) {
     Column(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("coach-livre-live-row"),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         when (answer) {
@@ -637,7 +764,7 @@ private fun CoachLivreStatus(text: String, testTag: String, modifier: Modifier =
  */
 @Composable
 internal fun CoachLivreComposerBar(
-    state: CoachLivreUiState,
+    answering: Boolean,
     onSend: (String) -> Unit,
     onCancel: () -> Unit,
     onAdjustClick: () -> Unit,
@@ -653,7 +780,6 @@ internal fun CoachLivreComposerBar(
             onInitialDraftConsumed()
         }
     }
-    val answering = state.isAnswering
     val colors = McTheme.colors
 
     fun sendDraft() {
@@ -703,7 +829,7 @@ internal fun CoachLivreComposerBar(
                     Icon(
                         imageVector = Icons.Filled.Stop,
                         contentDescription = null,
-                        tint = colors.accent,
+                        tint = colors.accentText,
                     )
                 }
             } else {
@@ -718,7 +844,7 @@ internal fun CoachLivreComposerBar(
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.Send,
                         contentDescription = null,
-                        tint = colors.accent,
+                        tint = if (draft.isNotBlank()) colors.accentText else colors.textTertiary,
                     )
                 }
             }
@@ -778,7 +904,7 @@ private fun LivreQuickChip(text: String, testTag: String, onClick: () -> Unit) {
 @Composable
 internal fun CoachLivreHowItWorksSheet(
     onDismiss: () -> Unit,
-    onClearConversation: () -> Unit,
+    onRequestClear: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = McTheme.colors
@@ -817,10 +943,7 @@ internal fun CoachLivreHowItWorksSheet(
         },
         dismissButton = {
             TextButton(
-                onClick = {
-                    onClearConversation()
-                    onDismiss()
-                },
+                onClick = onRequestClear,
                 modifier = Modifier.testTag("coach-livre-info-clear"),
             ) {
                 Text(text = "Apagar conversa", color = colors.danger)

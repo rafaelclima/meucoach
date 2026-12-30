@@ -146,7 +146,9 @@ class CoachViewModel @Inject constructor(
             firstRunTips?.isDue(com.meucoach.app.firstrun.FirstRunTipIds.COACH_FIRST_OPEN) == true
         viewModelScope.launch {
             runCatching { memory.pruneExpired() }
-                .onFailure { android.util.Log.d("Coach", "memory prune failed: ${it.message}") }
+                .onFailure {
+                    android.util.Log.d("Coach", "memory prune failed: ${it.javaClass.simpleName}")
+                }
         }
     }
 
@@ -155,7 +157,9 @@ class CoachViewModel @Inject constructor(
         livreController?.cancelAndReset()
         appScope.launch {
             runCatching { memory.clearAll() }
-                .onFailure { android.util.Log.d("Coach", "history clear failed: ${it.message}") }
+                .onFailure {
+                    android.util.Log.d("Coach", "history clear failed: ${it.javaClass.simpleName}")
+                }
         }
     }
 

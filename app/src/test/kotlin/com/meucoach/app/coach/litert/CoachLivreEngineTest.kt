@@ -60,6 +60,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLog
 import java.time.Instant
 
 @RunWith(RobolectricTestRunner::class)
@@ -165,6 +166,24 @@ class CoachLivreEngineTest {
 
         assertThat(gateway.executed).isEmpty()
         assertThat(events.filterIsInstance<CoachLivreEvent.Done>()).hasSize(1)
+        Unit
+    }
+
+    @Test
+    fun `invalid tool log never echoes the model produced tool name or validation payload`() = runBlocking {
+        val backend = FakeBackend()
+        val gateway = FakeGateway()
+        backend.plannerResponses +=
+            """{"calls":[{"tool":"SEGREDO-TOOL-9182","arguments":{"campoSecreto":"SEGREDO-VALOR"}}]}"""
+        backend.speakerChunks = listOf("Não executei nada.")
+        val engine = CoachLivreEngine(backend, gateway, nowMillis = { 0L })
+
+        engine.answer(request()).toList()
+
+        val logs = ShadowLog.getLogs().map { it.msg }
+        assertThat(logs).noneMatch { it.contains("SEGREDO-TOOL-9182") }
+        assertThat(logs).noneMatch { it.contains("SEGREDO-VALOR") }
+        assertThat(logs).anyMatch { it.contains("invalid tool=unknown errors=1") }
         Unit
     }
 

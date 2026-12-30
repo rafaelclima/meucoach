@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -26,8 +27,11 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.meucoach.app.coach.litert.CoachLivreErrorKind
 import com.meucoach.core.designsystem.theme.McTheme
@@ -78,13 +82,14 @@ class CoachLivreScreenTest {
         )
 
     /**
-     * Renders the Coach screen in Coach Livre mode (flag on). Returns the
-     * state holder so tests can walk Preparing → Tool → Generating → Done.
-     * Tall by default so whole timelines compose without lazy scrolling.
+     * Renders the Coach screen in Coach Livre mode. Returns the state holder
+     * so tests can walk Preparing → Tool → Generating → Done. Tall by default
+     * so whole timelines compose without lazy scrolling; scroll tests pass a
+     * bounded viewport ([height]) to force real lazy measurement.
      */
     private fun setLivreContent(
         initial: CoachLivreUiState,
-        tall: Boolean = true,
+        height: Dp = 2400.dp,
         onSend: (String) -> Unit = {},
         onCancel: () -> Unit = {},
         onRetry: () -> Unit = {},
@@ -100,11 +105,9 @@ class CoachLivreScreenTest {
         compose.setContent {
             McTheme(darkTheme = true) {
                 Box(
-                    modifier = if (tall) {
-                        Modifier.fillMaxWidth().height(2400.dp)
-                    } else {
-                        Modifier.fillMaxSize()
-                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(height),
                 ) {
                     CoachScreen(
                         today = today,
@@ -426,8 +429,41 @@ class CoachLivreScreenTest {
         compose.onNodeWithTag("coach-livre-clear-dialog").assertExists()
         assertThat(clears).isEqualTo(0)
 
+        compose.onNodeWithTag("coach-livre-clear-cancel").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("coach-livre-clear-dialog").assertDoesNotExist()
+        assertThat(clears).isEqualTo(0)
+
+        compose.onNodeWithTag("coach-livre-clear").performClick()
+        compose.waitForIdle()
         compose.onNodeWithTag("coach-livre-clear-confirm").performClick()
+        compose.waitForIdle()
         assertThat(clears).isEqualTo(1)
+        compose.onNodeWithTag("coach-livre-clear-dialog").assertDoesNotExist()
+    }
+
+    @Test
+    fun `apagar conversa pela ajuda tambem pede confirmacao`() {
+        var clears = 0
+        setLivreContent(
+            CoachLivreUiState(
+                messages = listOf(user("m1", "Olá", "2026-12-23T09:00:00")),
+            ),
+            onClear = { clears++ },
+        )
+
+        compose.onNodeWithTag("coach-chat-info").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("coach-livre-info-clear").performClick()
+        compose.waitForIdle()
+
+        compose.onNodeWithTag("coach-livre-clear-dialog").assertExists()
+        assertThat(clears).isEqualTo(0)
+
+        compose.onNodeWithTag("coach-livre-clear-confirm").performClick()
+        compose.waitForIdle()
+        assertThat(clears).isEqualTo(1)
+        compose.onNodeWithTag("coach-livre-clear-dialog").assertDoesNotExist()
     }
 
     @Test
@@ -453,20 +489,151 @@ class CoachLivreScreenTest {
         compose.onNodeWithTag("coach-livre-assistant-s1").assertDoesNotExist()
     }
 
-    @Test
-    fun `abertura rola para a ultima mensagem sem roubar leitura`() {
-        val messages = (1..14).map { index ->
-            if (index % 2 == 1) {
-                user("m$index", "Pergunta número $index sobre o treino da semana.", "2026-12-23T09:00:00")
-            } else {
-                assistant("m$index", "Resposta número $index sobre o treino.", "2026-12-23T09:01:00")
-            }
+    private fun longConversation(): List<CoachLivreMessage> = (1..18).map { index ->
+        if (index % 2 == 1) {
+            user(
+                "m$index",
+                "Pergunta longa número $index sobre o treino da semana e a recuperação.",
+                "2026-12-23T09:00:00",
+            )
+        } else {
+            assistant(
+                "m$index",
+                "Resposta número $index sobre o treino, com orientação e contexto para o dia.",
+                "2026-12-23T09:01:00",
+            )
         }
-        setLivreContent(CoachLivreUiState(messages = messages), tall = false)
+    }
 
-        compose.mainClock.advanceTimeBy(1_000)
+    private fun scrollAxisValue(): Float = compose.onNodeWithTag("coach-livre-feed")
+        .fetchSemanticsNode().config
+        .getOrNull(SemanticsProperties.VerticalScrollAxisRange)
+        ?.value()
+        ?: error("feed sem eixo de rolagem")
+
+    private fun assertTailRowVisible(rowTag: String) {
+        val feed = compose.onNodeWithTag("coach-livre-feed").fetchSemanticsNode().boundsInRoot
+        val row = compose.onNodeWithTag(rowTag).fetchSemanticsNode().boundsInRoot
+        val tolerance = with(compose.density) { 32.dp.toPx() }
+        assertThat(row.bottom).isLessThanOrEqualTo(feed.bottom + 1f)
+        assertThat(feed.bottom - row.bottom).isLessThanOrEqualTo(tolerance)
+        compose.onNodeWithTag(rowTag).assertIsDisplayed()
+    }
+
+    @Test
+    fun `abertura rola para o fim da conversa sem animar o historico`() {
+        setLivreContent(CoachLivreUiState(messages = longConversation()), height = 380.dp)
         compose.waitForIdle()
-        compose.onNodeWithTag("coach-livre-assistant-m14").assertIsDisplayed()
+
+        compose.onNodeWithTag("coach-livre-row-m18").assertIsDisplayed()
+        compose.onNodeWithTag("coach-livre-row-m1").assertDoesNotExist()
+        assertTailRowVisible("coach-livre-row-m18")
+    }
+
+    @Test
+    fun `ultima mensagem maior que a viewport abre mostrando o fim do texto`() {
+        val body = buildString {
+            append("INÍCIO-DA-RESPOSTA\n")
+            repeat(60) { append("Parágrafo $it com detalhes suficientes para ocupar várias linhas da tela.\n") }
+            append("FIM-DA-RESPOSTA")
+        }
+        val messages = listOf(
+            user("m1", "Pergunta", "2026-12-23T09:00:00"),
+            assistant("m2", body, "2026-12-23T09:01:00"),
+        )
+        setLivreContent(CoachLivreUiState(messages = messages), height = 380.dp)
+        compose.waitForIdle()
+
+        assertTailRowVisible("coach-livre-row-m2")
+        compose.onNodeWithText("FIM-DA-RESPOSTA", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun `historico que chega depois do primeiro frame nao pisca vazio e abre no fim`() {
+        val state = setLivreContent(CoachLivreUiState(historyLoaded = false), height = 380.dp)
+        compose.waitForIdle()
+
+        compose.onNodeWithTag("coach-livre-empty").assertDoesNotExist()
+        compose.onNodeWithTag("coach-livre-greeting").assertDoesNotExist()
+
+        state.value = CoachLivreUiState(messages = longConversation(), historyLoaded = true)
+        compose.waitForIdle()
+
+        compose.onNodeWithTag("coach-livre-empty").assertDoesNotExist()
+        assertTailRowVisible("coach-livre-row-m18")
+    }
+
+    @Test
+    fun `streaming em andamento mantem a cauda visivel a cada delta`() {
+        val state = setLivreContent(CoachLivreUiState(messages = longConversation()), height = 380.dp)
+        compose.waitForIdle()
+
+        state.value = state.value.copy(
+            answer = CoachLivreAnswerState.Generating(partialText = "Resposta em andamento. ".repeat(40)),
+        )
+        compose.waitForIdle()
+        assertTailRowVisible("coach-livre-live-row")
+
+        state.value = state.value.copy(
+            answer = CoachLivreAnswerState.Generating(partialText = "Resposta em andamento. ".repeat(120)),
+        )
+        compose.waitForIdle()
+        assertTailRowVisible("coach-livre-live-row")
+    }
+
+    @Test
+    fun `rolar para cima solta o acompanhamento e voltar ao fim religa`() {
+        val state = setLivreContent(
+            CoachLivreUiState(
+                messages = longConversation(),
+                answer = CoachLivreAnswerState.Generating(partialText = "Início."),
+            ),
+            height = 380.dp,
+        )
+        compose.waitForIdle()
+        assertTailRowVisible("coach-livre-live-row")
+        val atTail = scrollAxisValue()
+
+        compose.onNodeWithTag("coach-livre-feed").performTouchInput { swipeDown() }
+        compose.waitForIdle()
+        assertThat(scrollAxisValue()).isLessThan(atTail)
+
+        state.value = state.value.copy(
+            answer = CoachLivreAnswerState.Generating(partialText = "Delta novo. ".repeat(60)),
+        )
+        compose.waitForIdle()
+        assertThat(scrollAxisValue()).isLessThan(atTail)
+
+        // A short live row lets the semantics scroll reach the true end.
+        state.value = state.value.copy(answer = CoachLivreAnswerState.Generating(partialText = "Fim."))
+        compose.waitForIdle()
+        compose.onNodeWithTag("coach-livre-feed").performScrollToIndex(19)
+        compose.waitForIdle()
+        assertTailRowVisible("coach-livre-live-row")
+
+        state.value = state.value.copy(
+            answer = CoachLivreAnswerState.Generating(partialText = "Resposta longa. ".repeat(120)),
+        )
+        compose.waitForIdle()
+        assertTailRowVisible("coach-livre-live-row")
+    }
+
+    @Test
+    fun `enviar nova pergunta com a conversa rolada para cima volta ao fim`() {
+        val state = setLivreContent(CoachLivreUiState(messages = longConversation()), height = 380.dp)
+        compose.waitForIdle()
+        val atTail = scrollAxisValue()
+
+        compose.onNodeWithTag("coach-livre-feed").performTouchInput { swipeDown() }
+        compose.waitForIdle()
+        assertThat(scrollAxisValue()).isLessThan(atTail)
+
+        state.value = state.value.copy(
+            messages = longConversation() + user("m19", "Nova pergunta", "2026-12-23T09:02:00"),
+        )
+        compose.waitForIdle()
+
+        assertTailRowVisible("coach-livre-row-m19")
     }
 
     @Test

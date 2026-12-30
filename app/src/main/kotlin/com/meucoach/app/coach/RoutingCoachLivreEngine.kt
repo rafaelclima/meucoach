@@ -90,7 +90,7 @@ class RoutingCoachLivreEngine(
         cancelRequested = false
         val startedAt = nowMillis()
         if (!usesCloud()) {
-            runSingle(LOCAL_LABEL, localEngine, request, startedAt)
+            runLocalOrUnavailable(request, startedAt)
             return
         }
         if (cancelRequested) {
@@ -99,10 +99,27 @@ class RoutingCoachLivreEngine(
         }
         val cloud = cloudEngineNow()
         if (cloud == null) {
-            runSingle(LOCAL_LABEL, localEngine, request, startedAt)
+            runLocalOrUnavailable(request, startedAt)
             return
         }
         runAuto(cloud, request, startedAt)
+    }
+
+    private suspend fun FlowCollector<CoachLivreEvent>.runLocalOrUnavailable(
+        request: CoachLivreTurnRequest,
+        startedAt: Long,
+    ) {
+        val availability = checkLocalAvailability()
+        if (cancelRequested) {
+            emit(CoachLivreEvent.Cancelled)
+            return
+        }
+        if (availability != CoachLivreLocalAvailability.AVAILABLE) {
+            Log.i(TAG, "livre route engine=local status=unavailable reason=local_${availability.name.lowercase()}")
+            emit(CoachLivreEvent.Error(CoachLivreErrorKind.MODEL_UNAVAILABLE))
+            return
+        }
+        runSingle(LOCAL_LABEL, localEngine, request, startedAt)
     }
 
     private fun usesCloud(): Boolean = preferenceNow() == CoachLivreRoutingPreference.AUTO && activationEnabled()

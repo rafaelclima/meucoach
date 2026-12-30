@@ -114,6 +114,7 @@ fun CoachScreen(
     var replanChangesOpen by rememberSaveable { mutableStateOf(false) }
     var infoOpen by rememberSaveable { mutableStateOf(false) }
     var adjustOpen by rememberSaveable { mutableStateOf(false) }
+    var confirmingClear by rememberSaveable { mutableStateOf(false) }
     val bottomBarClearance = LocalBottomBarClearance.current
 
     LaunchedEffect(replan.suggestion != null) {
@@ -137,7 +138,7 @@ fun CoachScreen(
             today = today ?: LocalDate.now(zoneId),
             zoneId = zoneId,
             onRetry = onRetryLivreAnswer,
-            onClear = onClearHistory,
+            onRequestClear = { confirmingClear = true },
             onTodayClick = onNextToday,
             onTrendsClick = onProgressTrends,
             showFirstOpenTip = showFirstOpenTip,
@@ -165,7 +166,7 @@ fun CoachScreen(
             }
         }
         CoachLivreComposerBar(
-            state = livreState,
+            answering = livreState.isAnswering,
             onSend = onSendLivreText,
             onCancel = onCancelLivreAnswer,
             onAdjustClick = { adjustOpen = true },
@@ -182,7 +183,19 @@ fun CoachScreen(
     if (infoOpen) {
         CoachLivreHowItWorksSheet(
             onDismiss = { infoOpen = false },
-            onClearConversation = onClearHistory,
+            onRequestClear = {
+                infoOpen = false
+                confirmingClear = true
+            },
+        )
+    }
+    if (confirmingClear) {
+        CoachLivreClearDialog(
+            onConfirm = {
+                confirmingClear = false
+                onClearHistory()
+            },
+            onDismiss = { confirmingClear = false },
         )
     }
     if (adjustOpen) {
