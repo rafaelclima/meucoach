@@ -364,7 +364,7 @@ class TodayPlanTest {
     }
 
     @Test
-    fun `expanded done day shows the adherence stars chip and planned days never do`() {
+    fun `done day shows the adherence stars chip collapsed and expanded while planned days never do`() {
         val monday = LocalDate.of(2026, 11, 2)
         val tuesday = monday.plusDays(1)
         val wednesday = monday.plusDays(2)
@@ -435,16 +435,23 @@ class TodayPlanTest {
             }
         }
 
-        // Colapsado: a terça DONE é linha compacta e nunca ganha o chip.
-        compose.onNodeWithTag("plan-session-rating-$tuesday", useUnmergedTree = true)
-            .assertDoesNotExist()
+        // Colapsado: a terça DONE já mostra as estrelas no modo compacto e o
+        // nó mesclado traz a nota; a sexta PLANNED nunca ganha chip.
         val list = compose.onNodeWithTag("today-list")
         list.performScrollToNode(hasText("Ver semana"))
+        compose.onNodeWithTag("plan-session-rating-$tuesday", useUnmergedTree = true)
+            .assertExists()
+        compose.onNodeWithTag("plan-session-rating-$friday", useUnmergedTree = true)
+            .assertDoesNotExist()
+        compose.onNodeWithContentDescription(
+            "Ter, Fácil e conversável, Feito · verificado, " +
+                "Nota de aderência: 4 de 5 estrelas",
+        ).assertExists()
         compose.onNodeWithTag("plan-week-toggle").performClick()
         list.performScrollToNode(hasText("Fácil e conversável"))
 
-        // Expandido: o chip aparece na terça DONE e o nó mesclado do dia
-        // carrega a nota; a sexta PLANNED nunca ganha chip, mesmo com grade.
+        // Expandido: o chip continua na terça DONE e o nó mesclado do dia
+        // carrega a nota com duração; a sexta PLANNED nunca ganha chip.
         compose.onNodeWithTag("plan-session-rating-$tuesday", useUnmergedTree = true)
             .assertExists()
         compose.onNodeWithTag("plan-session-rating-$friday", useUnmergedTree = true)

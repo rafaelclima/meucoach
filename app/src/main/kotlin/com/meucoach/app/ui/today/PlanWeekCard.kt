@@ -270,17 +270,41 @@ internal fun PlanWeekCard(
                     } else {
                         session.durationMin?.let { "$it min" } ?: "—"
                     }
+                    // ADR 0111: a nota só aparece em dia DONE da semana que
+                    // tenha estrelas; o modo compacto também mostra as estrelas
+                    // para não exigir expandir "Ver semana".
+                    val weekGradeStars = if (session.status == SessionStatus.DONE) {
+                        weekGrades[session.date]?.stars?.value
+                    } else {
+                        null
+                    }
                     val isFullDay = expanded || date == today || date == today.plusDays(1)
                     if (!isFullDay) {
                         // Onda 4b: dias fora de hoje/amanhã colapsam para uma linha
                         // (dia, título, status) sem duração nem ações; título ajustado
                         // e status em warning mantêm a precedência visual de hoje.
                         // A11Y-4: linha sem cliques vira um nó só (dia + título +
-                        // status + "Era …"); o testTag fica no nó mesclado.
+                        // status + "Era …" + nota); o testTag fica no nó mesclado.
+                        val compactDayDescription = weekGradeStars?.let { stars ->
+                            listOfNotNull(
+                                formatPlanDay(session.date),
+                                sessionTitleText,
+                                statusLabel,
+                                if (adjusted && session.status == SessionStatus.DONE) {
+                                    "Era ${session.title} · " +
+                                        (session.durationMin?.let { "$it min" } ?: "—")
+                                } else {
+                                    null
+                                },
+                                "Nota de aderência: $stars de 5 estrelas",
+                            ).joinToString(", ")
+                        }
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .semantics(mergeDescendants = true) {}
+                                .semantics(mergeDescendants = true) {
+                                    compactDayDescription?.let { contentDescription = it }
+                                }
                                 .testTag("plan-day-${session.date}"),
                         ) {
                             Row(
@@ -320,6 +344,16 @@ internal fun PlanWeekCard(
                                     )
                                 }
                             }
+                            weekGradeStars?.let { stars ->
+                                McStarRating(
+                                    rating = stars,
+                                    starSize = 16.dp,
+                                    animateFill = false,
+                                    modifier = Modifier
+                                        .padding(start = 60.dp, top = 2.dp)
+                                        .testTag("plan-session-rating-${session.date}"),
+                                )
+                            }
                             if (adjusted && session.status == SessionStatus.DONE) {
                                 Text(
                                     text = "Era ${session.title} · " +
@@ -348,13 +382,6 @@ internal fun PlanWeekCard(
                         today,
                         eventDates,
                     )
-                    // ADR 0111 Fatia 4: chip micro só no dia DONE da semana
-                    // expandida e com estrelas; colapsado/pendente/pulado nunca.
-                    val weekGradeStars = if (expanded && session.status == SessionStatus.DONE) {
-                        weekGrades[session.date]?.stars?.value
-                    } else {
-                        null
-                    }
                     val dayAccessibilityDescription = weekGradeStars?.let { stars ->
                         listOfNotNull(
                             formatPlanDay(session.date),
