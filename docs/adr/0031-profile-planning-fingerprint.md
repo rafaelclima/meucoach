@@ -165,3 +165,25 @@ migrar de `TrainingGoal` para `RaceEvent`.
 - `ReplanSuggestion` pode explicar múltiplas causas sem mudar a regra de aceite.
 
 **Status atual:** decisões C3-G0 aprovadas pelo usuário em 2026-11-10; ADR aceito e implementado no C3-01B. As rotas de UI/avaliação ao salvar Perfil/Calibração ficam no C3-02.
+
+## 7. Emenda 2026-12-30 — contexto de prova separado no replanejamento
+
+O fingerprint de perfil (`planning-v1`) e o `temporalContextHash` não mudam. O contexto de
+prova ganha um hash separado (`raceContextHash`, namespace `race-context-v1`) e uma coluna
+nullable própria no checkpoint (`weekly_plans.lastEvaluatedRaceContextHash`, migração Room
+36→37 aditiva; linhas legadas ficam `NULL`). A projeção inclui o evento `PLANNED` ativo
+(`eventId`, distância, `targetDate` e `targetTimeSec` declarado enquanto ativo), o conjunto
+ordenado de `eventDates` de todos os eventos e a janela de recuperação vigente; exclui
+`updatedAt`, vínculo/atividade, origem/fim e o tempo-alvo legado quando não há evento ativo
+(nesse caso a meta legada segue só no fingerprint de perfil).
+
+`PlanReplanner` detecta a divergência como causa/trigger `RACE_CHANGED` (desvio automático,
+não `USER_REQUEST`). Baseline legado `null` não dispara: apenas captura o checkpoint; um
+`NoChange` também avança o checkpoint. `RACE_COMPLETED` mantém precedência quando a
+conclusão abre recuperação e o `RACE_CHANGED` não é duplicado nesse caso. O `inputsHash` já
+cobre `race`, `raceTargetTimeSec`, `eventDates` e `recovery`, então o aceite de uma sugestão
+obsoleta continua sendo recusado como `STALE`. `PlanEvaluationCheckpoint` e
+`ReplanSuggestion` transportam `raceContextHash`; `saveWeek`, captura, aceite (inclusive
+upgrade/antecipação), undo e re-salvamento preservam a coluna. O `PlanReplanner` e o
+`WeeklyPlanGenerator` continuam sendo a única autoridade: nenhuma regra de treino nova foi
+criada nesta emenda.

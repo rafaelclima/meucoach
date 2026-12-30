@@ -119,6 +119,7 @@ class UserDataRepositoryTest {
         assertThat(plan.isNull("lastEvaluatedFingerprintVersion")).isTrue()
         assertThat(plan.isNull("lastEvaluatedFingerprint")).isTrue()
         assertThat(plan.isNull("temporalContextHash")).isTrue()
+        assertThat(plan.isNull("lastEvaluatedRaceContextHash")).isTrue()
         val revision = export.getJSONArray("weeklyPlanRevisions").getJSONObject(0)
         assertThat(revision.getInt("fromVersion")).isEqualTo(1)
         assertThat(revision.getInt("toVersion")).isEqualTo(2)

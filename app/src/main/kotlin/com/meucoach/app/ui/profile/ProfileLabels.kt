@@ -4,6 +4,7 @@ import com.meucoach.core.model.AthleteProfile
 import com.meucoach.core.model.Experience
 import com.meucoach.core.model.GoalType
 import com.meucoach.core.model.Sex
+import com.meucoach.core.model.VdotSource
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.Period
@@ -58,6 +59,14 @@ fun targetTimeLabel(seconds: Int?): String {
 fun preferredTrainingTimeLabel(profile: AthleteProfile): String = profile.preferredTrainingTimeMinutes?.let {
     String.format(Locale.US, "%02d:%02d", it / 60, it % 60)
 } ?: "Não informado"
+
+fun calibrationDateLabel(date: LocalDate): String = date.format(DATE)
+
+fun calibrationSourceLabel(source: VdotSource): String = when (source) {
+    VdotSource.PERFORMANCE -> "Prova ou esforço recente"
+    VdotSource.TRAINING_ESTIMATE -> "Estimativa de treino"
+    VdotSource.MANUAL -> "Ajuste manual"
+}
 
 fun availabilityLabel(profile: AthleteProfile): String {
     val availability = profile.weeklyAvailability

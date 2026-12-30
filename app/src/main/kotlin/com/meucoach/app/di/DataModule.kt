@@ -195,8 +195,15 @@ object DataModule {
 
     @Provides
     @Singleton
-    fun provideRaceEventRepository(database: MeuCoachDatabase, clock: Clock): RaceEventRepository =
-        RaceEventRepository(database, clock)
+    fun provideRaceEventRepository(
+        database: MeuCoachDatabase,
+        clock: Clock,
+        timeProvider: TimeProvider,
+    ): RaceEventRepository = RaceEventRepository(
+        database = database,
+        clock = clock,
+        todayProvider = { timeProvider.currentDate() },
+    )
 
     @Provides
     @Singleton

@@ -153,7 +153,9 @@ Fontes consultadas:
 ### 3.5 Limites temporais e metas
 
 - Data no passado: sem taper retroativo e sem estado automático; pedir que o usuário
-  resolva o evento conforme os estados aceitos.
+  resolva o evento conforme os estados aceitos. Criar/editar no repositório exige data
+  igual ou posterior ao dia local do perfil (piso defensivo); um evento já criado pode
+  envelhecer no passado sem mudar status/leitura.
 - Prova a menos de 10 dias: evento permanece visível, mas não há promessa de
   preparação completa. A regra diária conservadora atual continua valendo.
 - Distância não customizada; apenas quatro tipos do formulário.
@@ -302,3 +304,14 @@ parcialmente emendado nos pontos que conflitavam com a fonte:
   conservadora de produto (`LIMITED`), não consenso científico. Sem código, schema ou
   motor na T-23; a implementação no gerador e no replanejador foi feita na T-26
   (`weekly-plan-v17`), sem schema ou migração.
+
+## 10. Emenda 2026-12-30 — prova alterada dispara reavaliação
+
+Criar, editar (data, distância ou meta), cancelar, marcar não comparecimento, concluir
+(inclusive auto-conclusão) ou desfazer auto-conclusão de prova altera o contexto de prova.
+Esse contexto passa a ter checkpoint próprio (`raceContextHash`, coluna nullable
+`weekly_plans.lastEvaluatedRaceContextHash`, migração 36→37) e gera a causa/trigger
+`RACE_CHANGED` na avaliação automática, como descrito na emenda do ADR 0031 §7. A prova
+continua sendo evento, não `WorkoutType`; `PlanReplanner`/`WeeklyPlanGenerator` seguem
+sendo a autoridade do plano e a recuperação (`RACE_COMPLETED`) mantém precedência quando a
+conclusão abre janela pós-prova.

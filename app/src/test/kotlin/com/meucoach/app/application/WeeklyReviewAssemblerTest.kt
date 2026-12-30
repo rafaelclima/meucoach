@@ -88,7 +88,8 @@ class WeeklyReviewAssemblerTest {
         checkIns = CheckInRepository(database, clock)
         metrics = DailyMetricsRepository(database, clock)
         executions = SessionExecutionRepository(database, clock)
-        raceEvents = RaceEventRepository(database, clock)
+        // Fixture: eventos da semana histórica (02–08/11) nascem no início dela.
+        raceEvents = RaceEventRepository(database, clock, todayProvider = { monday })
         assembler = WeeklyReviewAssembler(DailyPrescriptionRepository(database, clock))
     }
 

@@ -88,7 +88,8 @@ class LinkImportedActivityToSessionTest {
             )
         executions = SessionExecutionRepository(database, clock, idGenerator = { "execution-1" })
         prescriptions = DailyPrescriptionRepository(database, clock, idGenerator = { "prescription-1" })
-        events = RaceEventRepository(database, clock)
+        // Fixture: prova histórica de 24/10 usada no teste de link.
+        events = RaceEventRepository(database, clock, todayProvider = { LocalDate.of(2026, 10, 24) })
         comparison = GetSessionComparison(activities, executions, prescriptions, plans)
         link = LinkImportedActivityToSession(plans, activities, executions, prescriptions, events)
     }

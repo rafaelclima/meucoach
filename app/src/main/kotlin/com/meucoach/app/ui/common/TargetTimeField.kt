@@ -6,11 +6,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -24,6 +20,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.meucoach.core.designsystem.component.McChoiceChip
 import com.meucoach.core.designsystem.theme.McTextStyles
 import com.meucoach.core.designsystem.theme.McTheme
 
@@ -55,26 +52,12 @@ fun TargetTimeField(
         )
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TargetTimeUnit.entries.forEach { option ->
-                FilterChip(
+                McChoiceChip(
+                    text = option.unitLabel(),
                     selected = option == unit,
                     onClick = { onUnitChange(option) },
-                    label = { Text(text = option.unitLabel()) },
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .testTag("$tagPrefix-unit-${option.name.lowercase()}"),
-                    shape = RoundedCornerShape(10.dp),
-                    colors = FilterChipDefaults.filterChipColors(
-                        containerColor = colors.surfaceInset,
-                        labelColor = colors.textSecondary,
-                        selectedContainerColor = colors.accentSoft,
-                        selectedLabelColor = colors.accentText,
-                    ),
-                    border = FilterChipDefaults.filterChipBorder(
-                        enabled = true,
-                        selected = option == unit,
-                        borderColor = colors.borderSubtle,
-                        selectedBorderColor = colors.accent.copy(alpha = 0.5f),
-                    ),
+                    modifier = Modifier.testTag("$tagPrefix-unit-${option.name.lowercase()}"),
+                    showCheck = option == unit,
                 )
             }
         }

@@ -68,7 +68,12 @@ class CoachGuardsSourceTest {
         )
         val executions = SessionExecutionRepository(database, clock)
         signals = TrainingSignalSource(checkIns, metrics, activities, executions)
-        raceEvents = RaceEventRepository(database, clock)
+        // Fixture: prova de ontem (17/11) para a janela pós-prova de 18/11.
+        raceEvents = RaceEventRepository(
+            database,
+            clock,
+            todayProvider = { LocalDate.of(2026, 11, 17) },
+        )
         source = RoomCoachGuardsSource(
             profiles = profiles,
             plans = TrainingPlanRepository(database, clock),

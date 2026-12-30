@@ -1,6 +1,7 @@
 package com.meucoach.app.ui.tutorial
 
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.core.content.edit
 import java.time.Clock
 
@@ -11,6 +12,7 @@ import java.time.Clock
  */
 class TutorialStore(context: Context, private val clock: Clock = Clock.systemUTC(), prefsName: String = PREFS_NAME) {
     private val prefs = context.applicationContext.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
+    private var welcomeSeenListener: SharedPreferences.OnSharedPreferenceChangeListener? = null
 
     fun isIntroDone(): Boolean = prefs.getBoolean(KEY_INTRO_DONE, false)
 
@@ -37,6 +39,19 @@ class TutorialStore(context: Context, private val clock: Clock = Clock.systemUTC
 
     fun markWelcomeSeen() {
         prefs.edit { putBoolean(KEY_WELCOME_SEEN, true) }
+    }
+
+    /**
+     * Watches `welcomeSeen`, including the clear from [reset], so a long-lived
+     * gate re-reads it instead of keeping the pre-reset value; null removes it.
+     */
+    fun setWelcomeSeenListener(onWelcomeSeenChanged: ((Boolean) -> Unit)?) {
+        welcomeSeenListener?.let { prefs.unregisterOnSharedPreferenceChangeListener(it) }
+        welcomeSeenListener = onWelcomeSeenChanged?.let { callback ->
+            SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+                if (key == KEY_WELCOME_SEEN || key == null) callback(isWelcomeSeen())
+            }.also { prefs.registerOnSharedPreferenceChangeListener(it) }
+        }
     }
 
     fun tourLastScene(): Int = prefs.getInt(KEY_TOUR_LAST_SCENE, 0)

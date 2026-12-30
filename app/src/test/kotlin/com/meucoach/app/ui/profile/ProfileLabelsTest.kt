@@ -1,9 +1,8 @@
 package com.meucoach.app.ui.profile
 
-import com.meucoach.core.model.AthleteProfile
 import com.meucoach.core.model.GoalType
 import com.meucoach.core.model.Sex
-import com.meucoach.core.model.TrainingGoal
+import com.meucoach.core.model.VdotSource
 import com.meucoach.core.model.WeeklyAvailability
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.Test
@@ -15,13 +14,13 @@ class ProfileLabelsTest {
 
     @Test
     fun `formats age from the birth date`() {
-        assertThat(ageLabel(profile(), today)).isEqualTo("38 anos")
+        assertThat(ageLabel(profile(), today)).isEqualTo("33 anos")
     }
 
     @Test
     fun `formats target date and time`() {
         assertThat(targetDateLabel(profile())).isEqualTo("14/03/2027")
-        assertThat(targetTimeLabel(1_800)).isEqualTo("30:00")
+        assertThat(targetTimeLabel(2_200)).isEqualTo("36:40")
         assertThat(targetTimeLabel(5_400)).isEqualTo("1:30:00")
         assertThat(targetTimeLabel(null)).isEqualTo("Sem tempo alvo")
     }
@@ -37,6 +36,14 @@ class ProfileLabelsTest {
         assertThat(
             preferredTrainingTimeLabel(profile().copy(preferredTrainingTimeMinutes = 4 * 60)),
         ).isEqualTo("04:00")
+    }
+
+    @Test
+    fun `formats the calibration date and provenance`() {
+        assertThat(calibrationDateLabel(LocalDate.of(2026, 11, 6))).isEqualTo("06/11/2026")
+        assertThat(calibrationSourceLabel(VdotSource.PERFORMANCE)).isEqualTo("Prova ou esforço recente")
+        assertThat(calibrationSourceLabel(VdotSource.TRAINING_ESTIMATE)).isEqualTo("Estimativa de treino")
+        assertThat(calibrationSourceLabel(VdotSource.MANUAL)).isEqualTo("Ajuste manual")
     }
 
     @Test
@@ -88,19 +95,5 @@ class ProfileLabelsTest {
             .isEqualTo("Terça-feira e Quinta-feira")
     }
 
-    private fun profile() = AthleteProfile(
-        id = "athlete-1",
-        birthDate = LocalDate.of(1988, 1, 1),
-        sex = Sex.MALE,
-        timezone = "America/Sao_Paulo",
-        weeklyAvailability = WeeklyAvailability(
-            mapOf(DayOfWeek.MONDAY to 40, DayOfWeek.WEDNESDAY to 50, DayOfWeek.SATURDAY to 90),
-        ),
-        goal = TrainingGoal(
-            type = GoalType.FIVE_K,
-            targetDate = LocalDate.of(2027, 3, 14),
-            targetDistanceM = 5_000.0,
-            targetTimeSec = 1_800,
-        ),
-    )
+    private fun profile() = ProfileTestFixtures.profile()
 }

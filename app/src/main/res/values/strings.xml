@@ -180,8 +180,7 @@
     <string name="first_run_tip_checkin_body">O treino de hoje já considera este check-in.</string>
 
     <!-- Perfil · lembretes -->
-    <string name="profile_reminders_title">Lembretes</string>
-    <string name="profile_reminders_body">Um lembrete por dia para o check-in (18h) e para o treino (7h). Sem cobrança.</string>
+    <string name="profile_reminders_body">Lembretes locais: check-in às %1$s, treino às %2$s e resumo da semana aos domingos. Sem cobrança.</string>
     <string name="profile_reminders_enable">Ativar lembretes</string>
     <string name="profile_reminders_enabled">Lembretes ativados</string>
     <string name="profile_reminders_settings">Abrir configurações</string>

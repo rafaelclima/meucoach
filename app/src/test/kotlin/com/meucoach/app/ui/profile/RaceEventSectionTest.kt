@@ -1,8 +1,13 @@
 package com.meucoach.app.ui.profile
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getBoundsInRoot
@@ -31,7 +36,6 @@ import com.meucoach.core.model.RaceCompletionSource
 import com.meucoach.core.model.RaceDistance
 import com.meucoach.core.model.RaceEvent
 import com.meucoach.core.model.RaceStatus
-import com.meucoach.core.model.Sex
 import com.meucoach.core.model.VdotSource
 import com.meucoach.core.model.WeeklyAvailability
 import org.assertj.core.api.Assertions.assertThat
@@ -188,7 +192,7 @@ class RaceEventSectionTest {
         compose.onNodeWithTag("profile-list").performScrollToNode(hasTestTag("race-card"))
         compose.onNodeWithText("10 km").assertIsDisplayed()
         compose.onNodeWithText("14/03/2027").assertIsDisplayed()
-        compose.onNodeWithText("Meta informada").assertIsDisplayed()
+        compose.onNodeWithText("Tempo alvo").assertIsDisplayed()
         compose.onNodeWithText("50:00", substring = true).assertIsDisplayed()
         compose.onNodeWithTag("profile-list").performScrollToNode(hasTestTag("race-projection"))
         compose.onNodeWithText("REFERÊNCIA DA META").assertIsDisplayed()
@@ -242,6 +246,7 @@ class RaceEventSectionTest {
         compose.onNodeWithTag("profile-list").performScrollToNode(hasTestTag("race-card"))
         compose.onNodeWithTag("race-add").performClick()
         compose.onNodeWithTag("race-distance-preset-five_k").performClick()
+        compose.onNodeWithTag("race-distance-preset-five_k").assertIsSelected()
         compose.onNodeWithTag("race-date").performTextInput("14032027")
         compose.onNodeWithTag("race-date").assertTextContains("14/03/2027")
         compose.onNodeWithTag("race-time-minutes").performTextInput("25")
@@ -342,7 +347,7 @@ class RaceEventSectionTest {
     }
 
     @Test
-    fun `completes without an activity and exposes explicit cancel and no-show`() {
+    fun `completes without an activity and confirms cancel and no-show`() {
         var completed: String? = "not-called"
         var cancelled = false
         var noShow = false
@@ -364,14 +369,115 @@ class RaceEventSectionTest {
 
         compose.onNodeWithTag("profile-list").performScrollToNode(hasTestTag("race-card"))
         compose.onNodeWithTag("race-profile-complete").performClick()
+        compose.onNodeWithText("Concluir sem corrida").assertIsDisplayed()
         compose.onNodeWithTag("race-profile-confirm").performClick()
         assertThat(completed).isNull()
+        compose.onNodeWithTag("race-complete-dismiss").performClick()
+        compose.onNodeWithTag("race-profile-complete-dialog").assertDoesNotExist()
 
         compose.onNodeWithTag("race-profile-cancel").performClick()
+        compose.onNodeWithText("Cancelar prova?").assertIsDisplayed()
+        compose.onNodeWithTag("race-cancel-dismiss").performClick()
+        assertThat(cancelled).isFalse()
+        compose.onNodeWithTag("race-profile-cancel").performClick()
+        compose.onNodeWithTag("race-cancel-confirm").performClick()
         assertThat(cancelled).isTrue()
 
         compose.onNodeWithTag("race-profile-no-show").performClick()
+        compose.onNodeWithText("Registrar que não compareceu?").assertIsDisplayed()
+        compose.onNodeWithTag("race-noshow-dismiss").performClick()
+        assertThat(noShow).isFalse()
+        compose.onNodeWithTag("race-profile-no-show").performClick()
+        compose.onNodeWithTag("race-noshow-confirm").performClick()
         assertThat(noShow).isTrue()
+    }
+
+    @Test
+    fun `complete dialog selects a linked run and confirms with primary action`() {
+        var completed: String? = "not-called"
+        val activities = listOf(RaceActivityOption("activity-1", "Corrida · 10,0 km", "07:00:00"))
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                ProfileContent(
+                    state = state(events = listOf(plannedEvent()), activities = activities),
+                    onEdit = {},
+                    onCalibrate = {},
+                    onOpenHealth = {},
+                    onManageData = {},
+                    onShowTutorial = {},
+                    onRaceComplete = { activityId -> completed = activityId },
+                )
+            }
+        }
+
+        compose.onNodeWithTag("profile-list").performScrollToNode(hasTestTag("race-card"))
+        compose.onNodeWithTag("race-profile-complete").performClick()
+        compose.onNodeWithText("Concluir sem corrida").assertIsDisplayed()
+        compose.onNodeWithTag("race-profile-activity-activity-1").performClick()
+        compose.onNodeWithText("Selecionada").assertIsDisplayed()
+        compose.onNodeWithText("Concluir com corrida").assertIsDisplayed()
+        compose.onNodeWithTag("race-profile-confirm").performClick()
+
+        assertThat(completed).isEqualTo("activity-1")
+    }
+
+    @Test
+    fun `complete dialog dismisses without completing and toggling clears the selection`() {
+        var completed: String? = "not-called"
+        val activities = listOf(RaceActivityOption("activity-1", "Corrida · 10,0 km", "07:00:00"))
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                ProfileContent(
+                    state = state(events = listOf(plannedEvent()), activities = activities),
+                    onEdit = {},
+                    onCalibrate = {},
+                    onOpenHealth = {},
+                    onManageData = {},
+                    onShowTutorial = {},
+                    onRaceComplete = { activityId -> completed = activityId },
+                )
+            }
+        }
+
+        compose.onNodeWithTag("profile-list").performScrollToNode(hasTestTag("race-card"))
+        compose.onNodeWithTag("race-profile-complete").performClick()
+        compose.onNodeWithTag("race-complete-dismiss").performClick()
+        compose.onNodeWithTag("race-profile-complete-dialog").assertDoesNotExist()
+        assertThat(completed).isEqualTo("not-called")
+
+        compose.onNodeWithTag("race-profile-complete").performClick()
+        compose.onNodeWithTag("race-profile-activity-activity-1").performClick()
+        compose.onNodeWithText("Concluir com corrida").assertIsDisplayed()
+        compose.onNodeWithTag("race-profile-activity-activity-1").performClick()
+        compose.onNodeWithText("Concluir sem corrida").assertIsDisplayed()
+        compose.onNodeWithTag("race-profile-confirm").performClick()
+
+        assertThat(completed).isNull()
+    }
+
+    @Test
+    fun `race actions are disabled while a write is applying`() {
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                ProfileContent(
+                    state = state(
+                        events = listOf(plannedEvent()),
+                        isRaceActionApplying = true,
+                    ),
+                    onEdit = {},
+                    onCalibrate = {},
+                    onOpenHealth = {},
+                    onManageData = {},
+                    onShowTutorial = {},
+                )
+            }
+        }
+
+        compose.onNodeWithTag("profile-list").performScrollToNode(hasTestTag("race-card"))
+        compose.onNodeWithTag("race-profile-complete").assertIsNotEnabled()
+        compose.onNodeWithTag("race-edit").assertIsNotEnabled()
+        compose.onNodeWithTag("race-profile-no-show").assertIsNotEnabled()
+        compose.onNodeWithTag("race-profile-cancel").assertIsNotEnabled()
     }
 
     @Test
@@ -455,6 +561,76 @@ class RaceEventSectionTest {
         compose.onNodeWithTag("cycle-summary-open").performClick()
         compose.onNodeWithTag("cycle-sheet").assertIsDisplayed()
         compose.onNodeWithText("10 km · 10 de janeiro").assertExists()
+    }
+
+    @Test
+    fun `planned race with a cycle error shows the neutral note and opens the failed sheet`() {
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                ProfileContent(
+                    state = state(
+                        events = listOf(plannedEvent()),
+                        cycleOverviewError = true,
+                    ),
+                    onEdit = {},
+                    onCalibrate = {},
+                    onOpenHealth = {},
+                    onManageData = {},
+                    onShowTutorial = {},
+                )
+            }
+        }
+
+        compose.onNodeWithTag("profile-list").performScrollToNode(hasTestTag("cycle-error"))
+        compose.onNodeWithTag("cycle-error").assertIsDisplayed()
+        compose.onNodeWithText(
+            "Não foi possível calcular o caminho da prova agora. O card da prova segue valendo.",
+        ).assertIsDisplayed()
+        compose.onNodeWithTag("cycle-error").performClick()
+
+        compose.onNodeWithTag("cycle-sheet").assertIsDisplayed()
+        compose.onNodeWithText(
+            "Não foi possível calcular o caminho. O plano da semana continua valendo.",
+        ).assertIsDisplayed()
+    }
+
+    @Test
+    fun `planned race without a cycle error does not show the cycle error note`() {
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                ProfileContent(
+                    state = state(events = listOf(plannedEvent())),
+                    onEdit = {},
+                    onCalibrate = {},
+                    onOpenHealth = {},
+                    onManageData = {},
+                    onShowTutorial = {},
+                )
+            }
+        }
+
+        compose.onNodeWithTag("profile-list").performScrollToNode(hasTestTag("race-card"))
+        compose.onNodeWithTag("cycle-error").assertDoesNotExist()
+    }
+
+    @Test
+    fun `cycle error note does not appear without a planned race`() {
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                ProfileContent(
+                    state = state(events = emptyList(), cycleOverviewError = true),
+                    onEdit = {},
+                    onCalibrate = {},
+                    onOpenHealth = {},
+                    onManageData = {},
+                    onShowTutorial = {},
+                )
+            }
+        }
+
+        compose.onNodeWithTag("profile-list").performScrollToNode(hasTestTag("race-card"))
+        compose.onNodeWithTag("cycle-error").assertDoesNotExist()
+        compose.onNodeWithTag("race-add").assertIsDisplayed()
     }
 
     @Test
@@ -756,7 +932,6 @@ class RaceEventSectionTest {
         compose.onNodeWithTag("race-add").performClick()
         compose.onNodeWithTag("race-date-picker-open").performClick()
         compose.onNodeWithTag("race-date-picker-confirm").performClick()
-        val today = LocalDate.now()
         val expected = "%02d/%02d/%04d".format(today.dayOfMonth, today.monthValue, today.year)
         compose.onNodeWithTag("race-date").assertTextContains(expected)
     }
@@ -792,20 +967,188 @@ class RaceEventSectionTest {
         }
     }
 
+    @Test
+    fun `race form explains the declared goal honestly`() {
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                ProfileContent(
+                    state = state(events = emptyList()),
+                    onEdit = {},
+                    onCalibrate = {},
+                    onOpenHealth = {},
+                    onManageData = {},
+                    onShowTutorial = {},
+                )
+            }
+        }
+
+        compose.onNodeWithTag("profile-list").performScrollToNode(hasTestTag("race-card"))
+        compose.onNodeWithTag("race-add").performClick()
+        compose.onNodeWithText("O tempo alvo é declarado por você", substring = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+        compose.onNodeWithText("não é prescrição nem garantia", substring = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun `race form requires a date and shows a field error`() {
+        var saved: Triple<RaceDistance, LocalDate, Int?>? = null
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                ProfileContent(
+                    state = state(events = emptyList()),
+                    onEdit = {},
+                    onCalibrate = {},
+                    onOpenHealth = {},
+                    onManageData = {},
+                    onShowTutorial = {},
+                    onRaceSave = { distance, date, time -> saved = Triple(distance, date, time) },
+                )
+            }
+        }
+
+        compose.onNodeWithTag("profile-list").performScrollToNode(hasTestTag("race-card"))
+        compose.onNodeWithTag("race-add").performClick()
+        compose.onNodeWithTag("race-save").performClick()
+
+        assertThat(saved).isNull()
+        compose.onNodeWithTag("race-date-error", useUnmergedTree = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+        compose.onNodeWithText("Informe uma data válida no formato dd/mm/aaaa.", useUnmergedTree = true)
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun `race form rejects a race date that is not in the future`() {
+        var saved: Triple<RaceDistance, LocalDate, Int?>? = null
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                ProfileContent(
+                    state = state(events = emptyList()),
+                    onEdit = {},
+                    onCalibrate = {},
+                    onOpenHealth = {},
+                    onManageData = {},
+                    onShowTutorial = {},
+                    onRaceSave = { distance, date, time -> saved = Triple(distance, date, time) },
+                )
+            }
+        }
+
+        compose.onNodeWithTag("profile-list").performScrollToNode(hasTestTag("race-card"))
+        compose.onNodeWithTag("race-add").performClick()
+        compose.onNodeWithTag("race-date").performTextInput("06112026")
+        compose.onNodeWithTag("race-save").performClick()
+
+        assertThat(saved).isNull()
+        compose.onNodeWithTag("race-date-error", useUnmergedTree = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+        compose.onNodeWithText("A prova precisa estar no futuro.", useUnmergedTree = true)
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun `race form shows the time error next to the time field`() {
+        var saved: Triple<RaceDistance, LocalDate, Int?>? = null
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                ProfileContent(
+                    state = state(events = emptyList()),
+                    onEdit = {},
+                    onCalibrate = {},
+                    onOpenHealth = {},
+                    onManageData = {},
+                    onShowTutorial = {},
+                    onRaceSave = { distance, date, time -> saved = Triple(distance, date, time) },
+                )
+            }
+        }
+
+        compose.onNodeWithTag("profile-list").performScrollToNode(hasTestTag("race-card"))
+        compose.onNodeWithTag("race-add").performClick()
+        compose.onNodeWithTag("race-date").performTextInput("14032027")
+        compose.onNodeWithTag("race-time-seconds").performTextInput("60")
+        compose.onNodeWithTag("race-save").performClick()
+
+        assertThat(saved).isNull()
+        compose.onNodeWithTag("race-time-error").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Use minutos e segundos (0–59), ou deixe vazio.").assertIsDisplayed()
+    }
+
+    @Test
+    fun `race form stays open on action error and closes when the success tick advances`() {
+        var saves = 0
+        var current by mutableStateOf(state(events = emptyList()))
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                ProfileContent(
+                    state = current,
+                    onEdit = {},
+                    onCalibrate = {},
+                    onOpenHealth = {},
+                    onManageData = {},
+                    onShowTutorial = {},
+                    onRaceSave = { _, _, _ ->
+                        saves += 1
+                        current = current.copy(
+                            raceMessage = if (saves == 1) {
+                                "A prova precisa estar no futuro."
+                            } else {
+                                "Prova salva."
+                            },
+                            raceSuccessTick = if (saves == 2) current.raceSuccessTick + 1 else current.raceSuccessTick,
+                        )
+                    },
+                )
+            }
+        }
+
+        compose.onNodeWithTag("profile-list").performScrollToNode(hasTestTag("race-card"))
+        compose.onNodeWithTag("race-add").performClick()
+        compose.onNodeWithTag("race-date").performTextInput("14032027")
+        compose.onNodeWithTag("race-save").performClick()
+
+        compose.onNodeWithTag("race-form").assertIsDisplayed()
+        compose.onNodeWithTag("race-dialog-error")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextEquals("A prova precisa estar no futuro.")
+
+        compose.onNodeWithTag("race-save").performClick()
+        compose.onNodeWithTag("race-form").assertDoesNotExist()
+        compose.onNodeWithTag("profile-list").performScrollToNode(hasText("Prova salva."))
+        compose.onNodeWithTag("race-message").assertIsDisplayed()
+        compose.onNodeWithText("Prova salva.").assertIsDisplayed()
+    }
+
     private fun state(
         events: List<RaceEvent>,
         projection: RaceTargetProjection? = null,
         prediction: RacePredictionResult? = null,
         athlete: AthleteProfile = profile(),
         cycleOverview: CycleOverview? = null,
+        activities: List<RaceActivityOption> = emptyList(),
+        raceMessage: String? = null,
+        isRaceActionApplying: Boolean = false,
+        raceSuccessTick: Long = 0L,
+        cycleOverviewError: Boolean = false,
     ) = ProfileUiState(
         isLoading = false,
         profile = athlete,
         today = today,
         raceEvents = events,
+        raceActivities = activities,
         raceProjection = projection,
         racePrediction = prediction,
+        raceMessage = raceMessage,
+        raceSuccessTick = raceSuccessTick,
+        isRaceActionApplying = isRaceActionApplying,
         cycleOverview = cycleOverview,
+        cycleOverviewError = cycleOverviewError,
     )
 
     private fun calibratedProfile() = profile().copy(
@@ -825,11 +1168,14 @@ class RaceEventSectionTest {
         updatedAt = Instant.parse("2026-10-01T12:00:00Z"),
     )
 
-    private fun profile() = AthleteProfile(
-        id = "athlete-1",
-        birthDate = LocalDate.of(1988, 1, 1),
-        sex = Sex.MALE,
-        timezone = "America/Sao_Paulo",
+    private fun profile() = ProfileTestFixtures.profile().copy(
+        name = null,
+        heightCm = null,
+        weightKg = null,
+        restingHeartRate = null,
+        maxHeartRateObserved = null,
+        goal = null,
+        city = null,
         weeklyAvailability = WeeklyAvailability(
             mapOf(DayOfWeek.MONDAY to 40, DayOfWeek.WEDNESDAY to 50),
         ),

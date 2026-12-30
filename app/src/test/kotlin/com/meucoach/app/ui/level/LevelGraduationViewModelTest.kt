@@ -256,6 +256,28 @@ class LevelGraduationViewModelTest {
     }
 
     @Test
+    fun `initial evaluation publishes loading before the result`(): Unit = runBlocking {
+        seedGraduatable()
+
+        viewModel.refresh()
+
+        assertThat(viewModel.uiState.value.isLoading).isTrue()
+    }
+
+    @Test
+    fun `refreshing with a displayed suggestion does not publish loading again`(): Unit = runBlocking {
+        seedGraduatable()
+        viewModel.refresh()
+        val shown = awaitSuggestion()
+        assertThat(shown.isLoading).isFalse()
+
+        viewModel.refresh()
+
+        assertThat(viewModel.uiState.value.isLoading).isFalse()
+        assertThat(viewModel.uiState.value.suggestion).isNotNull()
+    }
+
+    @Test
     fun `an evaluation failure surfaces an error message`(): Unit = runBlocking {
         val failing = object : LevelGraduationEvaluator {
             override suspend fun invoke(): EvaluateLevelGraduationResult = throw IllegalStateException("boom")

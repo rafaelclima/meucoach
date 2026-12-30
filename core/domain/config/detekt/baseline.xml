@@ -4,7 +4,6 @@
   <CurrentIssues>
     <ID>ComplexCondition:DailyPrescriptionEngine.kt$DailyPrescriptionEngine$recoveryActive &amp;&amp; recoveryCap != null &amp;&amp; reduced != null &amp;&amp; reduced &gt; recoveryCap</ID>
     <ID>ComplexCondition:MacroPlan.kt$MacroPlanResolver$race == null || horizon == null || raceWeek == null || raceWeek.isBefore(weekStart)</ID>
-    <ID>ComplexCondition:PlanReplanner.kt$PlanReplanner$!userRequested &amp;&amp; !missedTriggered &amp;&amp; !availabilityTriggered &amp;&amp; !t4Triggered &amp;&amp; !recoveryTriggered</ID>
     <ID>ComplexCondition:WeeklyPlanGenerator.kt$WeeklyPlanGenerator$input.profile.experience == Experience.BEGINNER &amp;&amp; (meso.phase == MesoPhase.BASE || meso.phase == MesoPhase.BUILD || meso.phase == MesoPhase.PEAK)</ID>
     <ID>ComplexCondition:WeeklyPlanGenerator.kt$WeeklyPlanGenerator$macroIntent != null &amp;&amp; qualityCount &gt; 0 &amp;&amp; !(loadTrusted &amp;&amp; !permitsQuality)</ID>
     <ID>CyclomaticComplexMethod:DailyPrescriptionEngine.kt$DailyPrescriptionEngine$fun prescribe(input: DailyPrescriptionInput): DailyPrescription</ID>

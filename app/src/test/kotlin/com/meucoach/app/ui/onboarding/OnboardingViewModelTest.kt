@@ -1,6 +1,9 @@
 package com.meucoach.app.ui.onboarding
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.net.Uri
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.meucoach.app.application.EvaluateReplan
@@ -18,6 +21,7 @@ import com.meucoach.app.replan.ProfilePlanEvaluationStore
 import com.meucoach.app.time.FakeTimeProvider
 import com.meucoach.app.time.TimeProvider
 import com.meucoach.app.ui.common.TargetTimeParts
+import com.meucoach.app.ui.profile.ProfileTestFixtures
 import com.meucoach.app.ui.tutorial.TutorialStore
 import com.meucoach.core.data.db.MeuCoachDatabase
 import com.meucoach.core.data.repository.ActivityRepository
@@ -31,14 +35,12 @@ import com.meucoach.core.data.start.StartToRunStore
 import com.meucoach.core.domain.replan.ReplanCause
 import com.meucoach.core.model.ActivityModality
 import com.meucoach.core.model.ActivitySource
-import com.meucoach.core.model.AthleteProfile
 import com.meucoach.core.model.Experience
 import com.meucoach.core.model.GoalType
 import com.meucoach.core.model.ImportedActivity
 import com.meucoach.core.model.ModalitySource
 import com.meucoach.core.model.Pace
 import com.meucoach.core.model.SessionDayPreferences
-import com.meucoach.core.model.Sex
 import com.meucoach.core.model.Sport
 import com.meucoach.core.model.TrainingGoal
 import com.meucoach.core.model.VdotSource
@@ -57,7 +59,12 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.ByteArrayInputStream
+import java.io.File
+import java.io.FileNotFoundException
 import java.time.Clock
 import java.time.DayOfWeek
 import java.time.Instant
@@ -67,6 +74,7 @@ import java.time.ZoneOffset
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class OnboardingViewModelTest {
     private val dispatcher = UnconfinedTestDispatcher()
     private lateinit var database: MeuCoachDatabase
@@ -77,6 +85,7 @@ class OnboardingViewModelTest {
     private lateinit var activities: ActivityRepository
     private lateinit var tutorialStore: TutorialStore
     private val clock = Clock.fixed(Instant.parse("2026-10-30T12:00:00Z"), ZoneOffset.UTC)
+    private var photoUriCounter = 0
 
     @Before
     fun setUp() {
@@ -181,7 +190,7 @@ class OnboardingViewModelTest {
         assertThat(saved?.id).isNotBlank()
         assertThat(saved?.goal?.type).isEqualTo(GoalType.FIVE_K)
         assertThat(saved?.weeklyAvailability?.totalMinutes).isEqualTo(180)
-        assertThat(saved?.name).isEqualTo("Rafael")
+        assertThat(saved?.name).isEqualTo(ProfileTestFixtures.NAME)
     }
 
     @Test
@@ -219,7 +228,7 @@ class OnboardingViewModelTest {
         val loaded = viewModel.uiState.first { !it.isLoading }
 
         assertThat(loaded.isEditing).isTrue()
-        assertThat(loaded.form.city).isEqualTo("Natal")
+        assertThat(loaded.form.city).isEqualTo(ProfileTestFixtures.CITY)
         viewModel.update { it.copy(city = "Recife") }
         viewModel.save()
         withTimeout(TIMEOUT_MILLIS) { viewModel.uiState.first { it.isSaved } }
@@ -229,6 +238,172 @@ class OnboardingViewModelTest {
         assertThat(saved?.city).isEqualTo("Recife")
         assertThat(saved?.lactateThresholdHeartRate).isEqualTo(180)
         assertThat(saved?.vdot).isEqualTo(31.0)
+    }
+
+    @Test
+    fun `changing the photo and discarding keeps the original and removes the draft`(): Unit = runBlocking {
+        val original = seedProfileWithAvatar()
+        val viewModel = viewModel()
+        withTimeout(5_000) { viewModel.uiState.first { !it.isLoading } }
+
+        viewModel.setAvatar(photoUri())
+        val drafting = withTimeout(5_000) {
+            viewModel.uiState.first {
+                !it.isPhotoSaving && it.form.avatarPath.isNotBlank() && it.form.avatarPath != original
+            }
+        }
+        val draft = drafting.form.avatarPath
+        assertThat(File(draft)).exists()
+        assertThat(File(original)).exists()
+
+        viewModel.discardUncommittedAvatarDrafts()
+
+        assertThat(File(draft)).doesNotExist()
+        assertThat(File(original)).exists()
+        assertThat(repository.getProfile()?.avatarPath).isEqualTo(original)
+    }
+
+    @Test
+    fun `removing the photo and discarding keeps the original file`(): Unit = runBlocking {
+        val original = seedProfileWithAvatar()
+        val viewModel = viewModel()
+        withTimeout(5_000) { viewModel.uiState.first { !it.isLoading } }
+
+        viewModel.clearAvatar()
+
+        assertThat(viewModel.uiState.value.form.avatarPath).isEmpty()
+        assertThat(File(original)).exists()
+
+        viewModel.discardUncommittedAvatarDrafts()
+
+        assertThat(File(original)).exists()
+        assertThat(repository.getProfile()?.avatarPath).isEqualTo(original)
+    }
+
+    @Test
+    fun `saving a photo change persists the new path and removes the original`(): Unit = runBlocking {
+        val original = seedProfileWithAvatar()
+        val viewModel = viewModel()
+        withTimeout(5_000) { viewModel.uiState.first { !it.isLoading } }
+        fillValidForm(viewModel)
+
+        viewModel.setAvatar(photoUri())
+        val drafting = withTimeout(5_000) {
+            viewModel.uiState.first {
+                !it.isPhotoSaving && it.form.avatarPath.isNotBlank() && it.form.avatarPath != original
+            }
+        }
+        val draft = drafting.form.avatarPath
+
+        viewModel.save()
+        withTimeout(5_000) { viewModel.uiState.first { it.isSaved } }
+
+        assertThat(repository.getProfile()?.avatarPath).isEqualTo(draft)
+        assertThat(File(draft)).exists()
+        assertThat(File(original)).doesNotExist()
+
+        // Leaving after a committed save (onCleared) must keep the new photo.
+        viewModel.discardUncommittedAvatarDrafts()
+        assertThat(File(draft)).exists()
+    }
+
+    @Test
+    fun `saving a removal deletes the original and persists an empty avatar`(): Unit = runBlocking {
+        val original = seedProfileWithAvatar()
+        val viewModel = viewModel()
+        withTimeout(5_000) { viewModel.uiState.first { !it.isLoading } }
+        fillValidForm(viewModel)
+
+        viewModel.clearAvatar()
+        viewModel.save()
+        withTimeout(5_000) { viewModel.uiState.first { it.isSaved } }
+
+        assertThat(repository.getProfile()?.avatarPath).isNull()
+        assertThat(File(original)).doesNotExist()
+    }
+
+    @Test
+    fun `a failed photo keeps the current avatar and reports an error`(): Unit = runBlocking {
+        val original = seedProfileWithAvatar()
+        val viewModel = viewModel()
+        withTimeout(5_000) { viewModel.uiState.first { !it.isLoading } }
+
+        viewModel.setAvatar(brokenPhotoUri())
+        val failed = withTimeout(5_000) {
+            viewModel.uiState.first { it.photoError != null && !it.isPhotoSaving }
+        }
+
+        assertThat(failed.form.avatarPath).isEqualTo(original)
+        assertThat(failed.photoError).isNotNull()
+        assertThat(File(original)).exists()
+
+        viewModel.update { it.copy(name = ProfileTestFixtures.NAME) }
+        assertThat(viewModel.uiState.value.photoError).isNull()
+    }
+
+    @Test
+    fun `edits are ignored while saving`(): Unit = runBlocking {
+        val original = seedProfileWithAvatar()
+        val viewModel = viewModel()
+        withTimeout(5_000) { viewModel.uiState.first { !it.isLoading } }
+        fillValidForm(viewModel)
+        val before = viewModel.uiState.value.form
+
+        viewModel.save()
+        assertThat(viewModel.uiState.value.isSaving).isTrue()
+        viewModel.update { it.copy(name = "Changed During Save") }
+        viewModel.clearAvatar()
+        viewModel.setAvatar(photoUri())
+
+        assertThat(viewModel.uiState.value.form).isEqualTo(before)
+        withTimeout(5_000) { viewModel.uiState.first { it.isSaved } }
+        assertThat(repository.getProfile()?.avatarPath).isEqualTo(original)
+        assertThat(File(original)).exists()
+    }
+
+    @Test
+    fun `saving right after picking a photo persists the picked photo`(): Unit = runBlocking {
+        val original = seedProfileWithAvatar()
+        val viewModel = viewModel()
+        withTimeout(5_000) { viewModel.uiState.first { !it.isLoading } }
+        fillValidForm(viewModel)
+
+        viewModel.setAvatar(photoUri())
+        viewModel.save()
+        withTimeout(5_000) { viewModel.uiState.first { it.isSaved } }
+
+        val saved = repository.getProfile()
+        assertThat(saved?.avatarPath).isNotNull()
+        assertThat(saved?.avatarPath).isNotEqualTo(original)
+        assertThat(File(checkNotNull(saved?.avatarPath))).exists()
+        assertThat(File(original)).doesNotExist()
+    }
+
+    @Test
+    fun `a failed save keeps the original photo and the draft`(): Unit = runBlocking {
+        val original = seedProfileWithAvatar()
+        val viewModel = viewModel()
+        withTimeout(5_000) { viewModel.uiState.first { !it.isLoading } }
+        fillValidForm(viewModel)
+
+        viewModel.setAvatar(photoUri())
+        val drafting = withTimeout(5_000) {
+            viewModel.uiState.first {
+                !it.isPhotoSaving && it.form.avatarPath.isNotBlank() && it.form.avatarPath != original
+            }
+        }
+        val draft = drafting.form.avatarPath
+
+        database.close()
+        viewModel.save()
+        val failed = withTimeout(5_000) {
+            viewModel.uiState.first { !it.isSaving && it.saveError != null }
+        }
+
+        assertThat(failed.isSaved).isFalse()
+        assertThat(failed.form.avatarPath).isEqualTo(draft)
+        assertThat(File(draft)).exists()
+        assertThat(File(original)).exists()
     }
 
     @Test
@@ -544,13 +719,13 @@ class OnboardingViewModelTest {
         saveSustained(Instant.parse("2026-11-03T10:00:00Z"))
         val viewModel = viewModel(timeProvider)
         viewModel.uiState.first { !it.isLoading }
-        viewModel.update { it.copy(lactateThresholdHeartRate = "185") }
+        viewModel.update { it.copy(lactateThresholdHeartRate = "182") }
 
         viewModel.save()
 
         val pending = withTimeout(5_000) { viewModel.uiState.first { it.manualCalibrationConfirmation != null } }
         assertThat(pending.isSaved).isFalse()
-        assertThat(pending.manualCalibrationConfirmation?.manualLthr).isEqualTo(185)
+        assertThat(pending.manualCalibrationConfirmation?.manualLthr).isEqualTo(182)
         assertThat(pending.manualCalibrationConfirmation?.candidateLthr).isEqualTo(164)
         assertThat(repository.getProfile()?.lactateThresholdHeartRate).isEqualTo(164)
 
@@ -558,7 +733,7 @@ class OnboardingViewModelTest {
         withTimeout(5_000) { viewModel.uiState.first { it.isSaved } }
 
         val saved = checkNotNull(repository.getProfile())
-        assertThat(saved.lactateThresholdHeartRate).isEqualTo(185)
+        assertThat(saved.lactateThresholdHeartRate).isEqualTo(182)
         assertThat(saved.thresholdPace?.secondsPerKm).isEqualTo(376)
         assertThat(saved.vdotSource).isEqualTo(VdotSource.MANUAL)
         assertThat(saved.vdotCalibratedAt).isEqualTo(timeProvider.currentDate())
@@ -577,7 +752,7 @@ class OnboardingViewModelTest {
         saveSustained(Instant.parse("2026-11-03T10:00:00Z"))
         val viewModel = viewModel(timeProvider)
         viewModel.uiState.first { !it.isLoading }
-        viewModel.update { it.copy(lactateThresholdHeartRate = "185") }
+        viewModel.update { it.copy(lactateThresholdHeartRate = "182") }
         viewModel.save()
         withTimeout(5_000) { viewModel.uiState.first { it.manualCalibrationConfirmation != null } }
 
@@ -638,15 +813,43 @@ class OnboardingViewModelTest {
         )
     }
 
-    private fun calibratedProfile(lthr: Int, paceSecPerKm: Int) = AthleteProfile(
-        id = "athlete-1",
-        name = "Rafael",
-        birthDate = LocalDate.of(1988, 1, 1),
-        sex = Sex.MALE,
-        heightCm = 174.0,
-        weightKg = 97.0,
-        restingHeartRate = 58,
-        maxHeartRateObserved = 187,
+    private suspend fun seedProfileWithAvatar(): String {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        File(context.filesDir, "profile").deleteRecursively()
+        val path = checkNotNull(
+            com.meucoach.app.profile.ProfilePhotoStore(context).save(photoUri()),
+        )
+        repository.saveProfile(existingProfile().copy(avatarPath = path))
+        return path
+    }
+
+    private fun photoUri(width: Int = 24, height: Int = 16): Uri {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        bitmap.eraseColor(Color.RED)
+        val file = File(context.cacheDir, "onboarding-photo-${photoUriCounter++}.jpg")
+        file.outputStream().use { output ->
+            check(bitmap.compress(Bitmap.CompressFormat.JPEG, 95, output))
+        }
+        bitmap.recycle()
+        val bytes = file.readBytes().also { file.delete() }
+        val uri = Uri.parse("content://test/onboarding-photo/${photoUriCounter++}")
+        Shadows.shadowOf(context.contentResolver).registerInputStreamSupplier(uri) {
+            ByteArrayInputStream(bytes)
+        }
+        return uri
+    }
+
+    private fun brokenPhotoUri(): Uri {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val uri = Uri.parse("content://test/onboarding-photo/broken-${photoUriCounter++}")
+        Shadows.shadowOf(context.contentResolver).registerInputStreamSupplier(uri) {
+            throw FileNotFoundException("revoked")
+        }
+        return uri
+    }
+
+    private fun calibratedProfile(lthr: Int, paceSecPerKm: Int) = ProfileTestFixtures.profile().copy(
         lactateThresholdHeartRate = lthr,
         thresholdPace = Pace.fromSecondsPerKm(paceSecPerKm),
         vdot = 30.831796,
@@ -693,44 +896,37 @@ class OnboardingViewModelTest {
     private fun fillValidForm(viewModel: OnboardingViewModel) {
         viewModel.update {
             it.copy(
-                name = "Rafael",
-                birthDate = "01/01/1988",
-                sex = Sex.MALE,
-                heightCm = "174",
-                weightKg = "97",
+                name = ProfileTestFixtures.NAME,
+                birthDate = ProfileTestFixtures.BIRTH_DATE_TEXT,
+                sex = ProfileTestFixtures.sex,
+                heightCm = ProfileTestFixtures.HEIGHT_TEXT,
+                weightKg = ProfileTestFixtures.WEIGHT_TEXT,
                 goalType = GoalType.FIVE_K,
                 targetDate = "14/03/2027",
-                targetTimeParts = TargetTimeParts(minutes = "30", seconds = "00"),
+                targetTimeParts = TargetTimeParts(
+                    minutes = ProfileTestFixtures.TARGET_TIME_MINUTES_TEXT,
+                    seconds = ProfileTestFixtures.TARGET_TIME_SECONDS_TEXT,
+                ),
                 availabilityMinutes = mapOf(
                     java.time.DayOfWeek.MONDAY to "40",
                     java.time.DayOfWeek.WEDNESDAY to "50",
                     java.time.DayOfWeek.SATURDAY to "90",
                 ),
-                restingHeartRate = "58",
-                maxHeartRateObserved = "187",
-                timezone = "America/Sao_Paulo",
-                city = "Natal",
+                restingHeartRate = ProfileTestFixtures.RESTING_HEART_RATE_TEXT,
+                maxHeartRateObserved = ProfileTestFixtures.MAX_HEART_RATE_TEXT,
+                timezone = ProfileTestFixtures.TIMEZONE,
+                city = ProfileTestFixtures.CITY,
             )
         }
     }
 
-    private fun existingProfile() = AthleteProfile(
-        id = "athlete-1",
-        name = "Rafael",
-        birthDate = LocalDate.of(1988, 1, 1),
-        sex = Sex.MALE,
-        heightCm = 174.0,
-        weightKg = 97.0,
-        restingHeartRate = 58,
-        maxHeartRateObserved = 187,
+    private fun existingProfile() = ProfileTestFixtures.profile().copy(
         lactateThresholdHeartRate = 180,
         thresholdPace = Pace.fromSecondsPerKm(364),
         vdot = 31.0,
         experience = Experience.BEGINNER,
-        timezone = "America/Sao_Paulo",
         weeklyAvailability = WeeklyAvailability(mapOf(java.time.DayOfWeek.MONDAY to 40)),
         goal = TrainingGoal(type = GoalType.GENERAL_FITNESS),
-        city = "Natal",
     )
 
     private companion object {

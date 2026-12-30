@@ -27,5 +27,22 @@ class ProfileRepository(private val database: MeuCoachDatabase, private val cloc
         profile
     }
 
+    /**
+     * Atomic read-modify-write of the singleton profile. The read and the write
+     * share one transaction, so two near-simultaneous updates (e.g. max and
+     * resting heart-rate confirmations) never overwrite each other. Returns
+     * null when there is no persisted profile to update.
+     */
+    suspend fun updateProfile(transform: (AthleteProfile) -> AthleteProfile): AthleteProfile? =
+        database.withTransaction {
+            val now = clock.millis()
+            val existing = dao.get() ?: return@withTransaction null
+            val updated = transform(existing.toModel())
+            val createdAt = existing.takeIf { it.id == updated.id }?.createdAt ?: now
+            dao.deleteAll()
+            dao.upsert(updated.toEntity(createdAt = createdAt, updatedAt = now))
+            updated
+        }
+
     suspend fun deleteProfile(): Int = dao.deleteAll()
 }

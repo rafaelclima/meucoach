@@ -152,6 +152,12 @@ internal fun NavHostController.navigateToTab(route: String) {
 @Composable
 fun MeuCoachApp(gateViewModel: ProfileGateViewModel = hiltViewModel()) {
     val gate by gateViewModel.uiState.collectAsStateWithLifecycle()
+    // A data reset clears welcomeSeen while this gate stays alive and resumed;
+    // re-read it on resume (the store listener covers the reset itself).
+    LifecycleResumeEffect(Unit) {
+        gateViewModel.refreshWelcome()
+        onPauseOrDispose { }
+    }
     when {
         gate.isLoading -> {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -388,7 +394,9 @@ private fun MainContent() {
                                 onOpenActivities = { navController.navigateToTab(AppDestination.Activities.route) },
                                 onOpenHealth = { navController.navigateToTab(AppDestination.Health.route) },
                                 onOpenTrends = { navController.navigateToTab(AppDestination.Trends.route) },
-                                onOpenProfile = { navController.popBackStack() },
+                                onOpenProfile = {
+                                    navController.navigateToTab(AppDestination.Profile.route)
+                                },
                                 onCalibrate = { navController.navigate(calibrationRoute()) },
                                 onManageData = { navController.navigate(DATA_MANAGEMENT_ROUTE) },
                             )

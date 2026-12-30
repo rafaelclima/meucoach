@@ -46,6 +46,8 @@ data class WeeklyPlanEntity(
     val lastEvaluatedFingerprint: String? = null,
     /** Hash of the timezone that defined today/week start at the last evaluation. */
     val temporalContextHash: String? = null,
+    /** Last evaluated race event context; advances on NoChange too; null for legacy rows. */
+    val lastEvaluatedRaceContextHash: String? = null,
     /**
      * Engine version that generated this plan (ADR 0048 §2.3). Rows migrated
      * from v17 predate the column and read the v6 default.

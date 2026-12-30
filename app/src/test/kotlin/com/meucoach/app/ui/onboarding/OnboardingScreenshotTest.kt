@@ -4,6 +4,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.meucoach.app.ui.common.TargetTimeParts
+import com.meucoach.app.ui.profile.ProfileTestFixtures
 import com.meucoach.core.designsystem.theme.McTheme
 import com.meucoach.core.model.GoalType
 import org.junit.Rule
@@ -44,7 +45,10 @@ class OnboardingScreenshotTest {
             form = defaultForm().copy(
                 goalType = GoalType.FIVE_K,
                 targetDate = "14032027",
-                targetTimeParts = TargetTimeParts(minutes = "30", seconds = "00"),
+                targetTimeParts = TargetTimeParts(
+                    minutes = ProfileTestFixtures.TARGET_TIME_MINUTES_TEXT,
+                    seconds = ProfileTestFixtures.TARGET_TIME_SECONDS_TEXT,
+                ),
             ),
         )
     }
@@ -99,7 +103,10 @@ class OnboardingScreenshotTest {
     private fun dayPreferenceForm() = defaultForm().copy(
         goalType = GoalType.FIVE_K,
         targetDate = "14032027",
-        targetTimeParts = TargetTimeParts(minutes = "30", seconds = "00"),
+        targetTimeParts = TargetTimeParts(
+            minutes = ProfileTestFixtures.TARGET_TIME_MINUTES_TEXT,
+            seconds = ProfileTestFixtures.TARGET_TIME_SECONDS_TEXT,
+        ),
         experience = com.meucoach.core.model.Experience.BEGINNER,
         availabilityMinutes = mapOf(
             java.time.DayOfWeek.MONDAY to "40",
@@ -134,10 +141,10 @@ class OnboardingScreenshotTest {
     }
 
     private fun defaultForm() = OnboardingForm(
-        birthDate = "01011988",
-        heightCm = "174",
-        weightKg = "97",
-        timezone = "America/Sao_Paulo",
-        city = "Natal",
+        birthDate = ProfileTestFixtures.BIRTH_DATE_COMPACT,
+        heightCm = ProfileTestFixtures.HEIGHT_TEXT,
+        weightKg = ProfileTestFixtures.WEIGHT_TEXT,
+        timezone = ProfileTestFixtures.TIMEZONE,
+        city = ProfileTestFixtures.CITY,
     )
 }

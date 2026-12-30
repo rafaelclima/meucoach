@@ -1,5 +1,6 @@
 package com.meucoach.app.ui.replan
 
+import androidx.compose.runtime.Immutable
 import com.meucoach.app.application.ReplanChange
 import com.meucoach.app.application.ReplanChangeKind
 import com.meucoach.core.domain.prescription.PlannedSession
@@ -12,6 +13,7 @@ import java.time.format.TextStyle
 import java.util.Locale
 
 /** Everything the Today screen needs to offer and explain a replanning revision. */
+@Immutable
 data class ReplanUiState(
     val isLoading: Boolean = false,
     val isApplying: Boolean = false,
@@ -161,18 +163,17 @@ private fun ReplanSuggestion.headline(today: LocalDate?): String = when {
 
     causes == listOf(ReplanCause.TIMEZONE_CONTEXT_CHANGED) -> "Seu fuso mudou"
 
-    trigger == ReplanTrigger.ENGINE_UPGRADE -> "Nova versão do treino disponível"
+    else -> triggerHeadline()
+}
 
-    trigger == ReplanTrigger.DATA_READY -> "Chegaram dados novos do seu relógio"
-
-    trigger == ReplanTrigger.PROFILE_CHANGED -> "Seu perfil mudou"
-
-    trigger == ReplanTrigger.USER_REQUEST -> "Reorganizar o resto da semana?"
-
-    trigger == ReplanTrigger.RACE_COMPLETED -> "Ajustar o resto da semana após a prova?"
-
-    trigger == ReplanTrigger.MISSED_SESSIONS -> "Dá para ajustar o resto da semana"
-
+private fun ReplanSuggestion.triggerHeadline(): String = when (trigger) {
+    ReplanTrigger.ENGINE_UPGRADE -> "Nova versão do treino disponível"
+    ReplanTrigger.DATA_READY -> "Chegaram dados novos do seu relógio"
+    ReplanTrigger.PROFILE_CHANGED -> "Seu perfil mudou"
+    ReplanTrigger.USER_REQUEST -> "Reorganizar o resto da semana?"
+    ReplanTrigger.RACE_COMPLETED -> "Ajustar o resto da semana após a prova?"
+    ReplanTrigger.RACE_CHANGED -> "A prova mudou"
+    ReplanTrigger.MISSED_SESSIONS -> "Dá para ajustar o resto da semana"
     else -> "Sua disponibilidade mudou"
 }
 
@@ -210,28 +211,36 @@ private fun ReplanSuggestion.body(today: LocalDate?): String = when {
         "O fuso que define seus dias mudou. Posso reorganizar só os próximos dias, " +
             "sem aumentar a carga e sem mexer no que já passou."
 
-    trigger == ReplanTrigger.ENGINE_UPGRADE ->
+    else -> triggerBody()
+}
+
+private fun ReplanSuggestion.triggerBody(): String = when (trigger) {
+    ReplanTrigger.ENGINE_UPGRADE ->
         "O plano foi atualizado. Posso regenerar só os próximos dias, " +
             "sem aumentar a carga e sem mexer no que já passou."
 
-    trigger == ReplanTrigger.DATA_READY ->
+    ReplanTrigger.DATA_READY ->
         "Os dados da sincronização chegaram. Posso reavaliar só os próximos dias " +
             "com os dados disponíveis, sem aumentar a carga e sem mexer no que já passou."
 
-    trigger == ReplanTrigger.PROFILE_CHANGED ->
+    ReplanTrigger.PROFILE_CHANGED ->
         "Seu perfil de planejamento mudou. Posso reorganizar só os próximos dias, " +
             "sem aumentar a carga e sem mexer no que já passou."
 
-    trigger == ReplanTrigger.USER_REQUEST ->
+    ReplanTrigger.USER_REQUEST ->
         "O que já passou e o treino de hoje ficam como estão. A mudança vale só para os próximos dias."
 
-    trigger == ReplanTrigger.MISSED_SESSIONS ->
+    ReplanTrigger.MISSED_SESSIONS ->
         "$missedSentence Posso reorganizar só os próximos dias, " +
             "sem repor carga e sem mexer no que já passou."
 
-    trigger == ReplanTrigger.RACE_COMPLETED ->
+    ReplanTrigger.RACE_COMPLETED ->
         "Você concluiu a prova. Posso encurtar os próximos dias e tirar o treino forte " +
             "durante a recuperação, sem repor carga e sem mexer no que já passou."
+
+    ReplanTrigger.RACE_CHANGED ->
+        "A prova mudou (data, distância, meta ou situação). Posso reorganizar só os próximos dias, " +
+            "sem repor carga, sem aumentar o volume e sem mexer no que já passou."
 
     else ->
         "Posso reorganizar só os próximos dias com os horários que você tem agora, " +
@@ -245,6 +254,7 @@ private fun ReplanCause.label(): String = when (this) {
     ReplanCause.AVAILABILITY_CHANGED -> "disponibilidade"
     ReplanCause.USER_REQUEST -> "pedido seu"
     ReplanCause.RACE_COMPLETED -> "recuperação após a prova"
+    ReplanCause.RACE_CHANGED -> "prova"
     ReplanCause.DATA_READY -> "dados da sincronização"
     ReplanCause.ENGINE_UPGRADE -> "nova versão do plano"
     ReplanCause.TEMPORARY_AVAILABILITY -> "tempo reduzido"

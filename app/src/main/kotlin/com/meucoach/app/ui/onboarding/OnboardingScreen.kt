@@ -128,9 +128,11 @@ fun OnboardingScreen(
         onDayMinutes = viewModel::updateDayMinutes,
         onSelectLongRunDay = viewModel::selectPreferredLongRunDay,
         onPickAvatar = {
-            picker.launch(
-                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-            )
+            if (!state.isSaving && !state.isPhotoSaving) {
+                picker.launch(
+                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                )
+            }
         },
         onClearAvatar = viewModel::clearAvatar,
         onCancel = onCancel,
@@ -193,7 +195,12 @@ internal fun OnboardingContent(
                     color = colors.textTertiary,
                 )
                 if (onCancel != null) {
-                    McTextButton(text = "Cancelar", onClick = onCancel, trailingArrow = false)
+                    McTextButton(
+                        text = "Cancelar",
+                        onClick = onCancel,
+                        trailingArrow = false,
+                        enabled = !state.isSaving,
+                    )
                 }
             }
 
@@ -224,6 +231,16 @@ internal fun OnboardingContent(
                 }
             }
 
+            state.saveError?.let { error ->
+                Text(
+                    text = error,
+                    style = McTextStyles.caption,
+                    color = colors.danger,
+                    modifier = Modifier
+                        .padding(start = 20.dp, end = 20.dp, bottom = 8.dp)
+                        .testTag("profile-save-error"),
+                )
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -241,11 +258,12 @@ internal fun OnboardingContent(
                 McPrimaryButton(
                     text = when {
                         state.isSaving -> "Salvando..."
+                        state.isPhotoSaving -> "Salvando foto..."
                         state.step == OnboardingViewModel.LAST_STEP -> "Salvar perfil"
                         else -> "Continuar"
                     },
                     onClick = if (state.step == OnboardingViewModel.LAST_STEP) onSave else onNext,
-                    enabled = !state.isSaving,
+                    enabled = !state.isSaving && !state.isPhotoSaving,
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -404,8 +422,13 @@ private fun aboutStep(
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 McSecondaryButton(
-                    text = if (form.avatarPath.isBlank()) "Escolher foto" else "Trocar foto",
+                    text = when {
+                        state.isPhotoSaving -> "Salvando foto..."
+                        form.avatarPath.isBlank() -> "Escolher foto"
+                        else -> "Trocar foto"
+                    },
                     onClick = onPickAvatar,
+                    enabled = !state.isSaving && !state.isPhotoSaving,
                     minHeight = 44.dp,
                     horizontalPadding = 12.dp,
                     modifier = Modifier.testTag("profile-photo-pick"),
@@ -415,8 +438,17 @@ private fun aboutStep(
                         text = "Remover",
                         onClick = onClearAvatar,
                         trailingArrow = false,
+                        enabled = !state.isSaving && !state.isPhotoSaving,
                     )
                 }
+            }
+            state.photoError?.let { error ->
+                Text(
+                    text = error,
+                    style = McTextStyles.caption,
+                    color = colors.danger,
+                    modifier = Modifier.testTag("profile-photo-error"),
+                )
             }
         }
     }

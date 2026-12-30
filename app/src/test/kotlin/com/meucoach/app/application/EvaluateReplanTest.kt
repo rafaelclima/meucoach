@@ -9,11 +9,16 @@ import com.meucoach.core.data.db.MeuCoachDatabase
 import com.meucoach.core.data.repository.ActivityRepository
 import com.meucoach.core.data.repository.CheckInRepository
 import com.meucoach.core.data.repository.DailyMetricsRepository
+import com.meucoach.core.data.repository.NewRaceEvent
 import com.meucoach.core.data.repository.ProfileRepository
+import com.meucoach.core.data.repository.RaceEventOutcome
 import com.meucoach.core.data.repository.RaceEventRepository
 import com.meucoach.core.data.repository.SessionExecutionRepository
 import com.meucoach.core.data.repository.TrainingPlanRepository
 import com.meucoach.core.data.start.StartToRunStore
+import com.meucoach.core.domain.prescription.CompletedRace
+import com.meucoach.core.domain.prescription.RacePlan
+import com.meucoach.core.domain.prescription.RecoveryWindow
 import com.meucoach.core.domain.prescription.SessionRelocator
 import com.meucoach.core.domain.prescription.SessionStatus
 import com.meucoach.core.domain.replan.PlanReplanner
@@ -25,6 +30,8 @@ import com.meucoach.core.domain.replan.TemporaryAvailability
 import com.meucoach.core.model.CompletionEvidence
 import com.meucoach.core.model.Experience
 import com.meucoach.core.model.Pace
+import com.meucoach.core.model.RaceCompletionSource
+import com.meucoach.core.model.RaceDistance
 import kotlinx.coroutines.runBlocking
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.After
@@ -46,7 +53,9 @@ class EvaluateReplanTest {
     private lateinit var profiles: ProfileRepository
     private lateinit var checkIns: CheckInRepository
     private lateinit var plans: TrainingPlanRepository
+    private lateinit var raceEvents: RaceEventRepository
     private lateinit var evaluate: EvaluateReplan
+    private lateinit var apply: ApplyReplan
     private lateinit var contexts: ReplanContextBuilder
     private val clock = Clock.fixed(Instant.parse("2026-11-04T12:00:00Z"), ZoneOffset.UTC)
     private val timeProvider = FakeTimeProvider(clock.instant(), ZoneOffset.UTC)
@@ -63,6 +72,7 @@ class EvaluateReplanTest {
         val metrics = DailyMetricsRepository(database, clock)
         val activities = ActivityRepository(database = database, clock = clock, zoneId = ZoneOffset.UTC)
         plans = TrainingPlanRepository(database, clock)
+        raceEvents = RaceEventRepository(database, clock)
         contexts = ReplanContextBuilder(
             plans = plans,
             profiles = profiles,
@@ -73,11 +83,12 @@ class EvaluateReplanTest {
                 activities = activities,
                 executions = SessionExecutionRepository(database, clock),
             ),
-            raceEvents = RaceEventRepository(database, clock),
+            raceEvents = raceEvents,
             timeProvider = timeProvider,
             startToRunStore = StartToRunStore(ApplicationProvider.getApplicationContext()),
         )
         evaluate = EvaluateReplan(contexts, plans)
+        apply = ApplyReplan(plans, contexts, evaluate)
     }
 
     @After
@@ -474,5 +485,102 @@ class EvaluateReplanTest {
         assertThat(context.input.volumeReferences?.map { it.weekStart })
             .containsExactlyElementsOf(weekStarts.take(12).reversed())
         assertThat(context.input.volumeReferences?.map { it.weekStart }).doesNotHaveDuplicates()
+    }
+
+    @Test
+    fun `adding a race event triggers RACE_CHANGED and accept advances the checkpoint`(): Unit = runBlocking {
+        profiles.saveProfile(replanProfile())
+        checkIns.save(replanCheckIn())
+        plans.saveWeek(replanPlan(createdOn = REPLAN_TODAY))
+        val baseline = evaluate(explicit = false)
+        assertThat(baseline).isInstanceOf(EvaluateReplanResult.NoChange::class.java)
+        val emptyHash = PlanningFingerprints.raceContextHash(null, null, emptySet())
+        assertThat(plans.getWeekRecord(REPLAN_WEEK_START)!!.lastEvaluatedRaceContextHash)
+            .isEqualTo(emptyHash)
+
+        val friday = REPLAN_WEEK_START.plusDays(4)
+        val created = raceEvents.create(NewRaceEvent(RaceDistance.TEN_K, friday, 3_000))
+        val event = (created as RaceEventOutcome.Saved).event
+        val activeHash = PlanningFingerprints.raceContextHash(
+            race = RacePlan.from(event),
+            raceTargetTimeSec = event.targetTimeSec,
+            eventDates = setOf(friday),
+        )
+
+        val suggested = evaluate(explicit = false) as EvaluateReplanResult.Suggestion
+
+        val suggestion = suggested.suggestion
+        assertThat(suggestion.trigger).isEqualTo(ReplanTrigger.RACE_CHANGED)
+        assertThat(suggestion.causes).containsExactly(ReplanCause.RACE_CHANGED)
+        assertThat(suggestion.raceContextHash).isEqualTo(activeHash)
+        assertThat(suggestion.expectedInputsHash).isEqualTo(
+            PlanReplanner.inputsHash(contexts.build(explicit = false)!!.input),
+        )
+        assertThat(plans.getWeekRecord(REPLAN_WEEK_START)!!.lastEvaluatedRaceContextHash)
+            .isEqualTo(emptyHash)
+
+        val applied = apply(
+            ApplyReplanRequest(
+                suggestion = suggestion,
+                candidate = suggested.candidate,
+                today = REPLAN_TODAY,
+                explicit = false,
+            ),
+        )
+
+        assertThat(applied).isInstanceOf(ApplyReplanResult.Applied::class.java)
+        val record = plans.getWeekRecord(REPLAN_WEEK_START)!!
+        assertThat(record.version).isEqualTo(2)
+        assertThat(record.lastEvaluatedRaceContextHash).isEqualTo(activeHash)
+        assertThat(plans.getLatestRevision(REPLAN_WEEK_START)!!.trigger)
+            .isEqualTo(ReplanTrigger.RACE_CHANGED.name)
+    }
+
+    @Test
+    fun `auto-completed race triggers recovery without duplicating RACE_CHANGED`(): Unit = runBlocking {
+        profiles.saveProfile(replanProfile())
+        checkIns.save(replanCheckIn())
+        plans.saveWeek(replanPlan(createdOn = REPLAN_TODAY))
+        val raceDate = REPLAN_TODAY.minusDays(1)
+        // Fixture: prova de ontem, criada quando ainda era futuro; evento pode envelhecer.
+        val historicalRaces = RaceEventRepository(
+            database,
+            clock,
+            todayProvider = { raceDate.minusDays(1) },
+        )
+        val created = historicalRaces.create(NewRaceEvent(RaceDistance.TEN_K, raceDate, 3_000))
+        val event = (created as RaceEventOutcome.Saved).event
+        assertThat(evaluate(explicit = false)).isInstanceOf(EvaluateReplanResult.NoChange::class.java)
+        val activeHash = PlanningFingerprints.raceContextHash(
+            race = RacePlan.from(event),
+            raceTargetTimeSec = event.targetTimeSec,
+            eventDates = setOf(raceDate),
+        )
+        assertThat(plans.getWeekRecord(REPLAN_WEEK_START)!!.lastEvaluatedRaceContextHash)
+            .isEqualTo(activeHash)
+
+        // The same status transition performed by AutoCompleteRaceFromActivity.
+        val completed = raceEvents.complete(event.id, source = RaceCompletionSource.AUTO_IMPORT)
+        assertThat(completed).isInstanceOf(RaceEventOutcome.Saved::class.java)
+
+        val result = evaluate(explicit = false)
+
+        val suggestion = (result as EvaluateReplanResult.Suggestion).suggestion
+        assertThat(suggestion.trigger).isEqualTo(ReplanTrigger.RACE_COMPLETED)
+        assertThat(suggestion.causes).containsExactly(ReplanCause.RACE_COMPLETED)
+        assertThat(suggestion.recoveryEventId).isEqualTo(event.id)
+        assertThat(suggestion.rationale).contains("A prova foi concluída")
+        assertThat(suggestion.rationale).doesNotContain("Mais de um motivo")
+        val recovery = RecoveryWindow(
+            CompletedRace(event.id, RaceDistance.TEN_K, raceDate),
+        )
+        assertThat(suggestion.raceContextHash).isEqualTo(
+            PlanningFingerprints.raceContextHash(
+                race = null,
+                raceTargetTimeSec = null,
+                eventDates = setOf(raceDate),
+                recovery = recovery,
+            ),
+        )
     }
 }

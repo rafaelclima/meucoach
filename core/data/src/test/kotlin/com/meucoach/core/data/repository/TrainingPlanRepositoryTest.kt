@@ -898,6 +898,71 @@ class TrainingPlanRepositoryTest {
     }
 
     @Test
+    fun `checkpoint persists race context and legacy null does not erase it`(): Unit = runBlocking {
+        repository.saveWeek(revisionWeek())
+        val fingerprint = PlanningFingerprints.of(profile())
+        val base = PlanEvaluationCheckpoint(
+            fingerprintVersion = fingerprint.version,
+            fingerprint = fingerprint.hash,
+            profileSnapshot = fingerprint.snapshot,
+            temporalContextHash = PlanningFingerprints.temporalContextHash(profile()),
+            availabilityHash = "availability-1",
+            raceContextHash = "race-1",
+        )
+
+        assertThat(repository.captureEvaluationCheckpoint(monday, expectedVersion = 1, checkpoint = base))
+            .isTrue()
+        assertThat(repository.getWeekRecord(monday)?.lastEvaluatedRaceContextHash).isEqualTo("race-1")
+
+        assertThat(
+            repository.captureEvaluationCheckpoint(
+                monday,
+                expectedVersion = 1,
+                checkpoint = base.copy(raceContextHash = null),
+            ),
+        ).isTrue()
+        assertThat(repository.getWeekRecord(monday)?.lastEvaluatedRaceContextHash).isEqualTo("race-1")
+    }
+
+    @Test
+    fun `apply undo and re-save preserve the evaluated race context checkpoint`(): Unit = runBlocking {
+        repository.saveWeek(revisionWeek())
+
+        val applied = repository.applyReplan(
+            suggestion = suggestion(raceContextHash = "race-2"),
+            candidate = candidateWeek(),
+            today = today,
+            currentInputsHash = "inputs-2",
+        )
+        assertThat(applied).isInstanceOf(ReplanApplyOutcome.Applied::class.java)
+        val accepted = repository.getWeekRecord(monday)!!
+        assertThat(accepted.lastEvaluatedRaceContextHash).isEqualTo("race-2")
+
+        repository.saveWeek(accepted.plan)
+        assertThat(repository.getWeekRecord(monday)?.lastEvaluatedRaceContextHash).isEqualTo("race-2")
+
+        val undone = repository.undoReplan(monday, today, expectedVersion = 2)
+        assertThat(undone).isInstanceOf(ReplanUndoOutcome.Applied::class.java)
+        assertThat(repository.getWeekRecord(monday)?.lastEvaluatedRaceContextHash).isEqualTo("race-2")
+    }
+
+    @Test
+    fun `anticipation persists the evaluated race context checkpoint`(): Unit = runBlocking {
+        repository.saveWeek(anticipationWeek())
+
+        val outcome = repository.applySessionAnticipation(
+            suggestion = anticipationSuggestion(raceContextHash = "race-anticipation"),
+            candidate = anticipationCandidate(),
+            today = friday,
+            currentInputsHash = "inputs-2",
+        )
+
+        assertThat(outcome).isInstanceOf(ReplanApplyOutcome.Applied::class.java)
+        assertThat(repository.getWeekRecord(monday)?.lastEvaluatedRaceContextHash)
+            .isEqualTo("race-anticipation")
+    }
+
+    @Test
     fun `rejects a suggestion when the profile changed after evaluation`(): Unit = runBlocking {
         repository.saveWeek(revisionWeek())
 
@@ -1252,7 +1317,7 @@ class TrainingPlanRepositoryTest {
         evidenceIds = listOf("EV-PFITZINGER-2008"),
     )
 
-    private fun anticipationSuggestion(expectedVersion: Int = 1) = ReplanSuggestion(
+    private fun anticipationSuggestion(expectedVersion: Int = 1, raceContextHash: String? = null) = ReplanSuggestion(
         weekStart = monday,
         trigger = ReplanTrigger.USER_REQUEST,
         causes = listOf(ReplanCause.DAY_MOVED),
@@ -1270,6 +1335,7 @@ class TrainingPlanRepositoryTest {
         evidenceIds = listOf("EV-PFITZINGER-2008"),
         confidence = DataConfidence.MEDIUM,
         intent = ReplanIntent(sessionMove = SessionMove(saturday, friday, targetMinutes = 40)),
+        raceContextHash = raceContextHash,
     )
 
     private fun restSession(date: LocalDate) = PlannedSession(
@@ -1322,6 +1388,7 @@ class TrainingPlanRepositoryTest {
         expectedAvailabilityHash: String? = null,
         expectedFingerprint: String = PlanningFingerprints.of(profile()).hash,
         expectedTemporalContextHash: String = PlanningFingerprints.temporalContextHash(profile()),
+        raceContextHash: String? = null,
     ) = ReplanSuggestion(
         weekStart = monday,
         trigger = ReplanTrigger.USER_REQUEST,
@@ -1339,6 +1406,7 @@ class TrainingPlanRepositoryTest {
         ruleIds = listOf("R-PLAN-03"),
         evidenceIds = listOf("EV-PFITZINGER-2008"),
         confidence = DataConfidence.MEDIUM,
+        raceContextHash = raceContextHash,
     )
 
     private fun profile() = AthleteProfile(

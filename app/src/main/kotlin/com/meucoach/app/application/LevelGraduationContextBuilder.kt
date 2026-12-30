@@ -17,6 +17,8 @@ import com.meucoach.core.domain.prescription.LevelGraduationInput
 import com.meucoach.core.model.AthleteProfile
 import com.meucoach.core.model.RaceStatus
 import com.meucoach.core.model.VdotSource
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
@@ -47,7 +49,11 @@ class LevelGraduationContextBuilder @Inject constructor(
     private val raceEvents: RaceEventRepository,
     private val timeProvider: TimeProvider,
 ) {
-    suspend fun build(): LevelGraduationInput? {
+    suspend fun build(): LevelGraduationInput? = withContext(Dispatchers.Default) {
+        buildInternal()
+    }
+
+    private suspend fun buildInternal(): LevelGraduationInput? {
         val profile = profiles.getProfile() ?: return null
         val now = timeProvider.now()
         val zone = runCatching { ZoneId.of(profile.timezone) }.getOrNull() ?: timeProvider.zoneId.value

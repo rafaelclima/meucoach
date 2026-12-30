@@ -100,8 +100,9 @@ class FirstRunChecklistViewModel @Inject constructor(
     fun refreshHealth() {
         viewModelScope.launch {
             val connected = runCatching {
-                healthSource.status() == HealthConnectStatus.AVAILABLE &&
-                    healthSource.grantedPermissions().containsAll(healthSource.requiredPermissions)
+                val snapshot = healthSource.statusAndGrantedPermissions()
+                snapshot.status == HealthConnectStatus.AVAILABLE &&
+                    snapshot.grantedPermissions.containsAll(healthSource.requiredPermissions)
             }.getOrDefault(false)
             _uiState.update { it.copy(healthConnected = connected) }
         }

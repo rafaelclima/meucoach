@@ -3,7 +3,7 @@ package com.meucoach.app.ui.onboarding
 import com.meucoach.app.ui.common.AVAILABLE_CITIES
 import com.meucoach.app.ui.common.AVAILABLE_TIMEZONES
 import com.meucoach.app.ui.common.matchesSearch
-import com.meucoach.core.model.AthleteProfile
+import com.meucoach.app.ui.profile.ProfileTestFixtures
 import com.meucoach.core.model.SessionDayPreferences
 import com.meucoach.core.model.WeeklyAvailability
 import org.assertj.core.api.Assertions.assertThat
@@ -45,7 +45,7 @@ class OnboardingFormTest {
             preferredQualityDays = setOf(DayOfWeek.TUESDAY),
         )
 
-        val copied = form.copy(name = "Rafael")
+        val copied = form.copy(name = ProfileTestFixtures.NAME)
 
         assertThat(copied.preferredLongRunDay).isEqualTo(DayOfWeek.SATURDAY)
         assertThat(copied.preferredQualityDays).containsExactly(DayOfWeek.TUESDAY)
@@ -54,11 +54,7 @@ class OnboardingFormTest {
     @Test
     fun `fromProfile and toProfile round-trip day preferences`() {
         val today = LocalDate.of(2026, 10, 30)
-        val existing = AthleteProfile(
-            id = "athlete-1",
-            birthDate = LocalDate.of(1988, 1, 1),
-            sex = com.meucoach.core.model.Sex.MALE,
-            timezone = "America/Sao_Paulo",
+        val existing = ProfileTestFixtures.profile().copy(
             weeklyAvailability = WeeklyAvailability(
                 mapOf(
                     DayOfWeek.MONDAY to 40,
@@ -78,8 +74,8 @@ class OnboardingFormTest {
 
         val rebuilt = OnboardingValidator.toProfile(
             form.copy(
-                name = "Rafael",
-                birthDate = "01/01/1988",
+                name = ProfileTestFixtures.NAME,
+                birthDate = ProfileTestFixtures.BIRTH_DATE_TEXT,
                 availabilityMinutes = mapOf(
                     DayOfWeek.MONDAY to "40",
                     DayOfWeek.TUESDAY to "40",
@@ -97,11 +93,7 @@ class OnboardingFormTest {
     @Test
     fun `fromProfile and toProfile round-trip the optional recent running problem`() {
         val today = LocalDate.of(2026, 10, 30)
-        val existing = AthleteProfile(
-            id = "athlete-1",
-            birthDate = LocalDate.of(1988, 1, 1),
-            sex = com.meucoach.core.model.Sex.MALE,
-            timezone = "America/Sao_Paulo",
+        val existing = ProfileTestFixtures.profile().copy(
             weeklyAvailability = WeeklyAvailability(mapOf(DayOfWeek.MONDAY to 40)),
             recentRunningProblem = true,
         )
@@ -111,8 +103,8 @@ class OnboardingFormTest {
 
         val rebuilt = OnboardingValidator.toProfile(
             form.copy(
-                name = "Rafael",
-                birthDate = "01/01/1988",
+                name = ProfileTestFixtures.NAME,
+                birthDate = ProfileTestFixtures.BIRTH_DATE_TEXT,
                 availabilityMinutes = mapOf(DayOfWeek.MONDAY to "40"),
             ),
             id = existing.id,

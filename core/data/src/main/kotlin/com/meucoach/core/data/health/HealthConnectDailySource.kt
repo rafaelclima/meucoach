@@ -42,12 +42,18 @@ data class HealthConnectReadResult(
     }
 }
 
+/** Platform status plus granted permissions, fetched with a single status check. */
+data class HealthAccessSnapshot(val status: HealthConnectStatus, val grantedPermissions: Set<String>)
+
 interface HealthDailySource {
     val requiredPermissions: Set<String>
 
     suspend fun status(): HealthConnectStatus
 
     suspend fun grantedPermissions(): Set<String>
+
+    suspend fun statusAndGrantedPermissions(): HealthAccessSnapshot =
+        HealthAccessSnapshot(status(), grantedPermissions())
 
     suspend fun read(from: LocalDate, to: LocalDate, zoneId: ZoneId): HealthConnectReadResult
 }
@@ -88,14 +94,19 @@ class HealthConnectDailySource(context: Context) : HealthDailySource {
         else -> HealthConnectStatus.UNAVAILABLE
     }
 
-    override suspend fun grantedPermissions(): Set<String> {
-        if (status() != HealthConnectStatus.AVAILABLE) return emptySet()
-        return runCatching {
-            HealthConnectClient.getOrCreate(appContext).permissionController.getGrantedPermissions()
-        }.getOrElse { error ->
-            if (error is CancellationException) throw error
-            emptySet()
-        }
+    override suspend fun grantedPermissions(): Set<String> = statusAndGrantedPermissions().grantedPermissions
+
+    override suspend fun statusAndGrantedPermissions(): HealthAccessSnapshot {
+        val current = status()
+        val granted = if (current == HealthConnectStatus.AVAILABLE) grantedPermissionsFromClient() else emptySet()
+        return HealthAccessSnapshot(current, granted)
+    }
+
+    private suspend fun grantedPermissionsFromClient(): Set<String> = runCatching {
+        HealthConnectClient.getOrCreate(appContext).permissionController.getGrantedPermissions()
+    }.getOrElse { error ->
+        if (error is CancellationException) throw error
+        emptySet()
     }
 
     override suspend fun read(from: LocalDate, to: LocalDate, zoneId: ZoneId): HealthConnectReadResult {

@@ -52,12 +52,24 @@ class LevelGraduationViewModel @Inject constructor(
 
     private var pending: EvaluateLevelGraduationResult.Suggestion? = null
     private var evaluating = false
+    private var hasEvaluated = false
+    private var pendingRefresh = false
 
     /** Chamado quando o Perfil fica visível; nunca aplica nada sozinho. */
     fun refresh() {
-        if (mutableState.value.isApplying || evaluating) return
+        val current = mutableState.value
+        if (current.isApplying) return
+        if (evaluating) {
+            // A resume/date change during an evaluation must not be dropped.
+            pendingRefresh = true
+            return
+        }
         evaluating = true
-        mutableState.update { it.copy(isLoading = true) }
+        // Only the first evaluation shows the loading placeholder; later
+        // refreshes never toggle the section and flicker the LazyColumn.
+        if (!hasEvaluated && !current.isLoading) {
+            mutableState.update { it.copy(isLoading = true) }
+        }
         viewModelScope.launch {
             val today = timeProvider.currentDate()
             val result = try {
@@ -69,6 +81,7 @@ class LevelGraduationViewModel @Inject constructor(
                 Log.w(TAG, "Falha ao avaliar a graduação de nível", error)
                 pending = null
                 evaluating = false
+                hasEvaluated = true
                 mutableState.update {
                     it.copy(
                         isLoading = false,
@@ -77,14 +90,23 @@ class LevelGraduationViewModel @Inject constructor(
                         message = "Não foi possível avaliar o nível agora. Tente de novo em instantes.",
                     )
                 }
+                runPendingRefresh()
                 return@launch
             }
             // Libera o guarda antes de publicar: `isLoading = false` é o sinal
             // público de "pode pedir de novo" e não pode chegar antes dele,
             // senão o refresh disparado ao ver o card é descartado em silêncio.
             evaluating = false
+            hasEvaluated = true
             present(result, today)
+            runPendingRefresh()
         }
+    }
+
+    private fun runPendingRefresh() {
+        if (!pendingRefresh) return
+        pendingRefresh = false
+        refresh()
     }
 
     fun accept() {

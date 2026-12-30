@@ -3,6 +3,7 @@ package com.meucoach.app.ui.data
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.meucoach.app.ui.profile.ProfileTestFixtures
 import com.meucoach.core.designsystem.theme.McTheme
 import org.junit.Rule
 import org.junit.Test
@@ -35,7 +36,7 @@ class DataManagementScreenshotTest {
                     state = DataManagementUiState(
                         weatherEnabled = true,
                         weatherCanEnable = true,
-                        weatherCity = "Natal",
+                        weatherCity = ProfileTestFixtures.CITY,
                     ),
                     onExport = {},
                     onDeleteAll = {},

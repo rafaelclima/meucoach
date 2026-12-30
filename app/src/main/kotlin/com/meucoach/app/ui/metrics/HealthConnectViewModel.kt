@@ -154,8 +154,9 @@ class HealthConnectViewModel @Inject constructor(
 
     private suspend fun loadAccessIntoState() = refreshMutex.withLock {
         try {
-            val status = source.status()
-            val granted = source.grantedPermissions()
+            val snapshot = source.statusAndGrantedPermissions()
+            val status = snapshot.status
+            val granted = snapshot.grantedPermissions
             val exerciseGranted = exerciseSource.grantedPermissions()
             val next = access.value.copy(
                 isLoading = false,

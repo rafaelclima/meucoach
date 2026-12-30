@@ -32,12 +32,50 @@ fun targetTimeParts(seconds: Int?, unit: TargetTimeUnit): TargetTimeParts {
     }
 }
 
-/** Converts the current fields when the athlete switches unit. */
+/**
+ * Converts the current fields when the athlete switches unit.
+ *
+ * A valid value converts through the strict [totalSeconds]. An invalid but
+ * numeric value (e.g. 70 min 90 s) is normalized: its raw sum is carried into
+ * the target unit instead of being erased. A blank value stays blank; a
+ * non-numeric or negative relevant field (unreachable through the digit-only
+ * field, kept as a defence) preserves `this` instead of erasing/crashing.
+ * The strict [totalSeconds] still rejects out-of-range segments on submit.
+ */
 fun TargetTimeParts.convert(from: TargetTimeUnit, to: TargetTimeUnit): TargetTimeParts {
     if (from == to) return this
-    val totalSeconds = totalSeconds(from) ?: return TargetTimeParts()
-    return targetTimeParts(totalSeconds, to)
+    if (isBlank) return TargetTimeParts()
+    totalSeconds(from)?.let { return targetTimeParts(it, to) }
+    val rawSeconds = rawTotalSeconds(from) ?: return this
+    if (rawSeconds > Int.MAX_VALUE) return this
+    return targetTimeParts(rawSeconds.toInt(), to)
 }
+
+/** Raw sum with out-of-range segments carried over; `null` when a relevant field is not a non-negative number. */
+private fun TargetTimeParts.rawTotalSeconds(from: TargetTimeUnit): Long? {
+    val parsedHours = if (from == TargetTimeUnit.HOURS) hours.toRawSegment() else 0L
+    val parsedMinutes = minutes.toRawSegment()
+    val parsedSeconds = seconds.toRawSegment()
+    if (parsedHours == null || parsedMinutes == null || parsedSeconds == null) return null
+    return when (from) {
+        TargetTimeUnit.MINUTES -> {
+            if (parsedMinutes > Int.MAX_VALUE / 60L || parsedSeconds > Int.MAX_VALUE) {
+                null
+            } else {
+                parsedMinutes * 60L + parsedSeconds
+            }
+        }
+
+        TargetTimeUnit.HOURS -> {
+            val overflows = parsedHours > Int.MAX_VALUE / 3_600L ||
+                parsedMinutes > Int.MAX_VALUE / 60L ||
+                parsedSeconds > Int.MAX_VALUE
+            if (overflows) null else parsedHours * 3_600L + parsedMinutes * 60L + parsedSeconds
+        }
+    }
+}
+
+private fun String.toRawSegment(): Long? = if (isBlank()) 0L else toLongOrNull()?.takeIf { it >= 0 }
 
 /**
  * Total declared seconds. Returns `null` for blank or impossible segments

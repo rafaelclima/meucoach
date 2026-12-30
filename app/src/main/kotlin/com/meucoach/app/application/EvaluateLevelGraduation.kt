@@ -2,6 +2,8 @@ package com.meucoach.app.application
 
 import com.meucoach.core.domain.prescription.LevelGraduationEngine
 import com.meucoach.core.domain.prescription.LevelGraduationResult
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 sealed interface EvaluateLevelGraduationResult {
@@ -33,7 +35,7 @@ class EvaluateLevelGraduation @Inject constructor(private val contexts: LevelGra
             ?: return EvaluateLevelGraduationResult.Unavailable(
                 "Ainda não há um perfil para avaliar o nível.",
             )
-        return when (val result = LevelGraduationEngine.evaluate(input)) {
+        return when (val result = withContext(Dispatchers.Default) { LevelGraduationEngine.evaluate(input) }) {
             is LevelGraduationResult.SuggestUpgrade -> EvaluateLevelGraduationResult.Suggestion(
                 suggestion = result,
                 profileId = input.profile.id,

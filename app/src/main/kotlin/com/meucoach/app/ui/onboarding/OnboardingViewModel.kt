@@ -19,6 +19,9 @@ import com.meucoach.core.model.SessionDayPreferences
 import com.meucoach.core.model.SessionDayRules
 import com.meucoach.core.model.TriageResult
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -50,6 +53,12 @@ data class OnboardingUiState(
     val manualCalibrationConfirmation: ManualCalibrationConfirmation? = null,
     /** ADR 0103 fatia 2: Tier A preview from the declared last race, when eligible. */
     val lastRacePreview: String? = null,
+    /** Friendly photo import failure; kept until the next edit attempt. */
+    val photoError: String? = null,
+    /** True while a picked photo is being copied into the draft store. */
+    val isPhotoSaving: Boolean = false,
+    /** Friendly persistence failure; the current draft can be retried as-is. */
+    val saveError: String? = null,
 ) {
     val isEditing: Boolean get() = existingProfile != null
 }
@@ -69,9 +78,18 @@ class OnboardingViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(OnboardingUiState())
     val uiState: StateFlow<OnboardingUiState> = _uiState.asStateFlow()
 
+    private var photoJob: Job? = null
+
+    /** Avatar path persisted in the loaded/saved profile; deleted only after a save commits a replacement. */
+    private var persistedAvatarPath: String? = null
+
+    /** Photo files created by this editing session that no successful save has committed yet. */
+    private val draftAvatarPaths = mutableSetOf<String>()
+
     init {
         viewModelScope.launch {
             val profile = repository.getProfile()
+            persistedAvatarPath = profile?.avatarPath?.takeIf { it.isNotBlank() }
             _uiState.value = OnboardingUiState(
                 form = OnboardingValidator.fromProfile(profile),
                 existingProfile = profile,
@@ -81,6 +99,7 @@ class OnboardingViewModel @Inject constructor(
     }
 
     fun update(transform: (OnboardingForm) -> OnboardingForm) {
+        if (_uiState.value.isSaving) return
         var form = transform(_uiState.value.form)
         // ADR 0103 fatia 2: while the user has not picked an experience chip,
         // the declared routine keeps suggesting the starting level.
@@ -92,6 +111,8 @@ class OnboardingViewModel @Inject constructor(
             errors = emptyMap(),
             manualCalibrationConfirmation = null,
             lastRacePreview = lastRacePreviewText(form, timeProvider.currentDate()),
+            photoError = null,
+            saveError = null,
         )
     }
 
@@ -169,19 +190,77 @@ class OnboardingViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Picks a new photo as a draft: the file is stored, but neither the
+     * persisted photo nor earlier drafts are deleted until a profile save
+     * commits the choice (or the edit is discarded).
+     */
     fun setAvatar(uri: android.net.Uri) {
-        viewModelScope.launch {
-            val path = photoStore.save(uri) ?: return@launch
-            val previous = _uiState.value.form.avatarPath
-            if (previous.isNotBlank() && previous != path) photoStore.delete(previous)
-            update { it.copy(avatarPath = path) }
+        val state = _uiState.value
+        if (state.isLoading || state.isSaving) return
+        photoJob?.cancel()
+        _uiState.value = state.copy(isPhotoSaving = true, photoError = null)
+        photoJob = viewModelScope.launch {
+            try {
+                val path = photoStore.save(uri)
+                if (currentCoroutineContext()[Job] !== photoJob) {
+                    // Superseded by a newer pick: keep the file tracked as a
+                    // draft so discarding/committing still cleans it up.
+                    if (path != null) draftAvatarPaths += path
+                    return@launch
+                }
+                val current = _uiState.value
+                if (path == null) {
+                    _uiState.value = current.copy(isPhotoSaving = false, photoError = PHOTO_ERROR_MESSAGE)
+                } else {
+                    draftAvatarPaths += path
+                    _uiState.value = current.copy(
+                        form = current.form.copy(avatarPath = path),
+                        isPhotoSaving = false,
+                        photoError = null,
+                    )
+                }
+            } catch (cancellation: CancellationException) {
+                if (currentCoroutineContext()[Job] === photoJob) {
+                    _uiState.value = _uiState.value.copy(isPhotoSaving = false)
+                }
+                throw cancellation
+            }
         }
     }
 
+    /** Clears the draft choice only; the persisted file is deleted after a committed save. */
     fun clearAvatar() {
-        val previous = _uiState.value.form.avatarPath
-        photoStore.delete(previous)
-        update { it.copy(avatarPath = "") }
+        val state = _uiState.value
+        if (state.isLoading || state.isSaving) return
+        photoJob?.cancel()
+        photoJob = null
+        _uiState.value = state.copy(
+            form = state.form.copy(avatarPath = ""),
+            isPhotoSaving = false,
+            photoError = null,
+        )
+    }
+
+    /**
+     * Discards uncommitted photo drafts (cancel/back navigation). The persisted
+     * photo is never touched here; committed drafts are no longer tracked.
+     */
+    internal fun discardUncommittedAvatarDrafts() {
+        photoJob?.cancel()
+        photoJob = null
+        draftAvatarPaths.forEach { path ->
+            if (path != persistedAvatarPath) photoStore.delete(path)
+        }
+        draftAvatarPaths.clear()
+        if (_uiState.value.isPhotoSaving) {
+            _uiState.value = _uiState.value.copy(isPhotoSaving = false)
+        }
+    }
+
+    override fun onCleared() {
+        discardUncommittedAvatarDrafts()
+        super.onCleared()
     }
 
     /** Jumps to a step after the profile loads (profile-edit deep link). */
@@ -213,7 +292,23 @@ class OnboardingViewModel @Inject constructor(
 
     fun save() {
         val state = _uiState.value
+        if (state.isSaving) return
         val today = timeProvider.currentDate()
+        val pendingPhoto = photoJob?.takeIf { it.isActive }
+        if (pendingPhoto != null) {
+            // Freeze edits now; the photo job updates the form while this save
+            // waits for it, so the persisted avatarPath can never go stale.
+            _uiState.value = state.copy(
+                isSaving = true,
+                manualCalibrationConfirmation = null,
+                saveError = null,
+            )
+            viewModelScope.launch {
+                pendingPhoto.join()
+                persistValidated(today)
+            }
+            return
+        }
         val validation = OnboardingValidator.validateAll(state.form, today)
         if (!validation.isValid) {
             _uiState.value = state.copy(
@@ -222,14 +317,13 @@ class OnboardingViewModel @Inject constructor(
             )
             return
         }
-        if (state.isSaving) return
 
-        _uiState.value = state.copy(isSaving = true, manualCalibrationConfirmation = null)
-        viewModelScope.launch {
-            val current = _uiState.value
-            if (needsManualCalibrationConfirmation(current, today)) return@launch
-            persistProfile(current, today)
-        }
+        _uiState.value = state.copy(
+            isSaving = true,
+            manualCalibrationConfirmation = null,
+            saveError = null,
+        )
+        viewModelScope.launch { persistValidated(today) }
     }
 
     /** User explicitly confirms a manual threshold edit that diverges from the estimate. */
@@ -246,8 +340,51 @@ class OnboardingViewModel @Inject constructor(
             )
             return
         }
-        _uiState.value = state.copy(isSaving = true, manualCalibrationConfirmation = null)
-        viewModelScope.launch { persistProfile(_uiState.value, today) }
+        val pendingPhoto = photoJob?.takeIf { it.isActive }
+        _uiState.value = state.copy(
+            isSaving = true,
+            manualCalibrationConfirmation = null,
+            saveError = null,
+        )
+        viewModelScope.launch {
+            pendingPhoto?.join()
+            persistProfileGuarded(today)
+        }
+    }
+
+    @Suppress("SwallowedException") // Any validation failure maps to a neutral retry message; no payload is logged.
+    private suspend fun persistValidated(today: LocalDate) {
+        val current = _uiState.value
+        val validation = OnboardingValidator.validateAll(current.form, today)
+        if (!validation.isValid) {
+            _uiState.value = current.copy(
+                isSaving = false,
+                step = stepFor(validation.errors.keys),
+                errors = validation.errors,
+                manualCalibrationConfirmation = null,
+            )
+            return
+        }
+        try {
+            if (needsManualCalibrationConfirmation(current, today)) return
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (error: Exception) {
+            _uiState.value = _uiState.value.copy(isSaving = false, saveError = SAVE_ERROR_MESSAGE)
+            return
+        }
+        persistProfileGuarded(today)
+    }
+
+    @Suppress("SwallowedException") // Any persistence failure maps to a neutral retry message; no payload is logged.
+    private suspend fun persistProfileGuarded(today: LocalDate) {
+        try {
+            persistProfile(_uiState.value, today)
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (error: Exception) {
+            _uiState.value = _uiState.value.copy(isSaving = false, saveError = SAVE_ERROR_MESSAGE)
+        }
     }
 
     /** Dismisses the confirmation and lets the user review the manual values. */
@@ -288,6 +425,9 @@ class OnboardingViewModel @Inject constructor(
             today = today,
         )
         repository.saveProfile(profile)
+        // The profile now points at the chosen avatar (or none): only now may
+        // the replaced persisted file and superseded drafts be deleted.
+        commitAvatarDrafts(profile)
         if (!state.isEditing) {
             val currentStart = startToRun.state.first()
             if (state.form.startToRunOptIn) {
@@ -343,6 +483,17 @@ class OnboardingViewModel @Inject constructor(
         _uiState.value = _uiState.value.copy(isSaved = false)
     }
 
+    private fun commitAvatarDrafts(profile: AthleteProfile) {
+        val persistedPath = profile.avatarPath?.takeIf { it.isNotBlank() }
+        val replacedPath = persistedAvatarPath
+        if (replacedPath != null && replacedPath != persistedPath) {
+            photoStore.delete(replacedPath)
+        }
+        draftAvatarPaths.filter { it != persistedPath }.forEach { photoStore.delete(it) }
+        draftAvatarPaths.clear()
+        persistedAvatarPath = persistedPath
+    }
+
     private fun stepFor(fields: Set<OnboardingField>): Int = when {
         fields.any { it in ABOUT_FIELDS || it == OnboardingField.TRIAGE } -> 0
         fields.any { it in GOAL_FIELDS } -> 1
@@ -352,6 +503,8 @@ class OnboardingViewModel @Inject constructor(
     companion object {
         const val LAST_STEP = 2
         private const val DEFAULT_DAY_MINUTES = "40"
+        private const val PHOTO_ERROR_MESSAGE = "Não foi possível usar essa foto. Escolha outra imagem."
+        private const val SAVE_ERROR_MESSAGE = "Não foi possível salvar o perfil. Tente novamente."
 
         private val ABOUT_FIELDS = setOf(
             OnboardingField.NAME,

@@ -55,6 +55,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.time.Clock
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.ZoneId
@@ -68,6 +69,9 @@ class TutorialViewModelTest {
     /** Fixed Monday so the weekly plan always has the Mon/Wed/Sat sessions. */
     private val today = LocalDate.of(2026, 11, 2)
     private val zone = ZoneId.of("America/Sao_Paulo")
+
+    // Fixture clock keeps the repository's defensive today aligned with the tutorial day.
+    private val clock = Clock.fixed(today.atTime(12, 0).atZone(zone).toInstant(), zone)
     private val timeProvider = FakeTimeProvider(
         instant = today.atTime(12, 0).atZone(zone).toInstant(),
         zone = zone,
@@ -106,7 +110,7 @@ class TutorialViewModelTest {
         activityRepository = ActivityRepository(database)
         planRepository = TrainingPlanRepository(database)
         prescriptionRepository = DailyPrescriptionRepository(database)
-        raceEventRepository = RaceEventRepository(database)
+        raceEventRepository = RaceEventRepository(database, clock)
         executionRepository = SessionExecutionRepository(database)
     }
 

@@ -1,10 +1,12 @@
 package com.meucoach.app.ui.level
 
+import androidx.compose.runtime.Immutable
 import com.meucoach.core.domain.prescription.LevelGraduationResult
 import com.meucoach.core.model.DataConfidence
 import com.meucoach.core.model.Experience
 
 /** Tudo que o Perfil precisa para oferecer a subida de nível com aceite explícito. */
+@Immutable
 data class LevelGraduationUiState(
     val isLoading: Boolean = false,
     val isApplying: Boolean = false,

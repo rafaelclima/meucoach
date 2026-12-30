@@ -648,6 +648,15 @@ token), alvos de 48 dp, 200% sem corte (golden dedicado).
 [ Erros com detalhes ]
 ```
 
+### Perfil (revisão 30/12/2026)
+
+- **Cabeçalho:** “Editar perfil” é `McTextButton` neutro com seta (`textSecondary`, 48 dp) ao lado do overline “PERFIL”, não mais uma primária no rodapé; a tela mantém uma única CTA primária preenchida em lima, “Concluir prova” no card Prova.
+- **Objetivo × Prova:** o card Objetivo usa “Tipo de meta”, “Data da meta” (ou “Data da meta (registro)” quando há prova planejada) e “Tempo alvo”; o card Prova usa “Tempo alvo” e o histórico “Tempo alvo: …”. Meta legada sem prova planejada é explicitada no card Prova (“Nenhuma prova planejada ainda…”) sem contradizer o objetivo. Calibração mostra “Última calibração” e origem quando existirem (`null` omite a linha).
+- **Prova:** ações terminais (cancelar, não compareceu) só disparam após diálogo de confirmação com `McDangerButton` + “Voltar” neutro; `isApplying` desabilita ações e confirmações. O formulário valida data (obrigatória e futura em relação a `today`, sem `LocalDate.now()`) e tempo em erros inline por campo (`colors.danger`); “Salvar” é primário e o diálogo permanece aberto em erro até `raceSuccessTick` confirmar o salvamento, mostrando o erro dentro do diálogo. O diálogo “Concluir prova” usa seleção com `accentSoft`/borda `accent`/check e confirmação em `McPrimaryButton`.
+- **Tokens:** pills em `accentSoft` usam texto `textPrimary` (nunca `accentText`); status do histórico vira `McStatusLabel` neutro; presets de distância usam `McChoiceChip` (tags preservadas); dispensas e navegação neutras usam `McTextButton` em `textSecondary` (seta só em navegação).
+- **Lembretes:** seção própria “Lembretes” antes de “Ajuda”, copy dinâmica com horários derivados de `preferredTrainingTimeMinutes` (check-in 30 min antes, treino 15 min antes; legado 18:00/07:00), estado ativo em `McPill` (`accentSoft` + `textPrimary`) e “Abrir configurações” sempre disponível.
+- **Insets:** Perfil e Guia aplicam `navigationBarsPadding()`; o Guia soma `LocalBottomBarClearance` ao rodapé da lista. “Abrir Perfil” no Guia navega pela aba Perfil (`navigateToTab`), sem voltar para a tela que abriu o Guia.
+
 ## 12. Conteúdo e tom
 
 - **Direto, caloroso, sem julgamento.** "Hoje é dia de fácil" em vez de "Você não deve forçar".

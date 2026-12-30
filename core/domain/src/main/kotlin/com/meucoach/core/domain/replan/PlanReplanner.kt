@@ -68,6 +68,10 @@ class PlanReplanner(private val generator: WeeklyPlanGenerator = WeeklyPlanGener
         val temporalChanged = input.currentTemporalContextHash != null &&
             input.currentTemporalContextHash != input.temporalContextHash
         val t4Triggered = profileChanged || temporalChanged
+        // ADR 0031 amendment: a legacy null checkpoint is a baseline capture,
+        // never an inferred historical change.
+        val raceChanged = input.currentEvaluatedRaceContextHash != null &&
+            input.currentEvaluatedRaceContextHash != input.raceContextHash
 
         if (input.currentPlan.weekStart != currentWeekStart(input.today)) {
             return noChange("Só é possível replanejar a semana vigente.", input, availabilityHash)
@@ -105,7 +109,13 @@ class PlanReplanner(private val generator: WeeklyPlanGenerator = WeeklyPlanGener
             !engineUpgradeTriggered &&
             DATA_INCOMPLETE_RULE_ID in input.currentPlan.ruleIds &&
             input.dataNowComplete
-        val deviationTriggered = missedTriggered || availabilityTriggered || t4Triggered || recoveryTriggered
+        val deviationTriggered = listOf(
+            missedTriggered,
+            availabilityTriggered,
+            t4Triggered,
+            raceChanged,
+            recoveryTriggered,
+        ).any { it }
         val upgradeTriggered = engineUpgradeTriggered || dataReadyTriggered
         if (!userRequested && !deviationTriggered && !upgradeTriggered) {
             // A missing baseline is captured for the future, never inferred as a change.
@@ -226,6 +236,9 @@ class PlanReplanner(private val generator: WeeklyPlanGenerator = WeeklyPlanGener
             if (profileChanged) add(ReplanCause.PROFILE_CHANGED)
             if (temporalChanged) add(ReplanCause.TIMEZONE_CONTEXT_CHANGED)
             if (recoveryTriggered) add(ReplanCause.RACE_COMPLETED)
+            // Completion also changes the active race projection; recovery
+            // already names that transition, so it is not double-counted.
+            if (raceChanged && !recoveryTriggered) add(ReplanCause.RACE_CHANGED)
             if (missedTriggered) add(ReplanCause.MISSED_SESSIONS)
             if (availabilityTriggered) add(ReplanCause.AVAILABILITY_CHANGED)
         }.distinct()
@@ -268,6 +281,7 @@ class PlanReplanner(private val generator: WeeklyPlanGenerator = WeeklyPlanGener
                 confidence = generated.confidence,
                 recoveryEventId = input.recovery?.race?.eventId,
                 intent = intent,
+                raceContextHash = input.raceContextHash,
             ),
             candidate = candidate,
         )
@@ -353,6 +367,7 @@ class PlanReplanner(private val generator: WeeklyPlanGenerator = WeeklyPlanGener
                 confidence = candidate.confidence,
                 recoveryEventId = input.recovery?.race?.eventId,
                 intent = input.intent,
+                raceContextHash = input.raceContextHash,
             ),
             candidate = candidate,
         )
@@ -387,6 +402,7 @@ class PlanReplanner(private val generator: WeeklyPlanGenerator = WeeklyPlanGener
                 profileSnapshot = input.planningFingerprint.snapshot,
                 temporalContextHash = input.temporalContextHash,
                 availabilityHash = availabilityHash,
+                raceContextHash = input.raceContextHash,
             ),
         )
 
@@ -662,6 +678,8 @@ class PlanReplanner(private val generator: WeeklyPlanGenerator = WeeklyPlanGener
 
         ReplanCause.RACE_COMPLETED in causes -> ReplanTrigger.RACE_COMPLETED
 
+        ReplanCause.RACE_CHANGED in causes -> ReplanTrigger.RACE_CHANGED
+
         ReplanCause.MISSED_SESSIONS in causes -> ReplanTrigger.MISSED_SESSIONS
 
         else -> ReplanTrigger.AVAILABILITY_CHANGED
@@ -729,6 +747,10 @@ class PlanReplanner(private val generator: WeeklyPlanGenerator = WeeklyPlanGener
             ReplanTrigger.RACE_COMPLETED ->
                 "A prova foi concluída. O restante da semana foi encurtado para a recuperação, " +
                     "sem treino forte, sem repor carga e sem mexer no que já passou."
+
+            ReplanTrigger.RACE_CHANGED ->
+                "A prova mudou (data, distância, meta ou situação). " +
+                    "O restante da semana foi reorganizado sem repor carga e sem mexer no que já passou."
 
             ReplanTrigger.AVAILABILITY_CHANGED ->
                 "Sua disponibilidade mudou. O restante da semana foi reorganizado sem aumentar a carga."
@@ -853,6 +875,7 @@ private fun ReplanCause.label(): String = when (this) {
     ReplanCause.AVAILABILITY_CHANGED -> "disponibilidade"
     ReplanCause.USER_REQUEST -> "pedido seu"
     ReplanCause.RACE_COMPLETED -> "recuperação após a prova"
+    ReplanCause.RACE_CHANGED -> "prova"
     ReplanCause.DATA_READY -> "dados da sincronização"
     ReplanCause.ENGINE_UPGRADE -> "nova versão do plano"
     ReplanCause.TEMPORARY_AVAILABILITY -> "tempo reduzido"

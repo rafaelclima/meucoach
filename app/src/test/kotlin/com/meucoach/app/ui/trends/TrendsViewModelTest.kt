@@ -98,7 +98,8 @@ class TrendsViewModelTest {
         val clock = Clock.fixed(Instant.parse("2026-10-30T12:00:00Z"), ZoneOffset.UTC)
         profiles = ProfileRepository(database, clock)
         plans = TrainingPlanRepository(database, clock)
-        raceEvents = RaceEventRepository(database, clock)
+        // Fixture: prova da semana anterior (21/10) no plano histórico; nasce no início dela.
+        raceEvents = RaceEventRepository(database, clock, todayProvider = { LocalDate.of(2026, 10, 19) })
         prescriptions = DailyPrescriptionRepository(database, clock)
         checkIns = CheckInRepository(database, clock)
         metrics = DailyMetricsRepository(database, clock)

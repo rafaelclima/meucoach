@@ -1,6 +1,7 @@
 package com.meucoach.core.data.repository
 
 import com.meucoach.core.data.db.entity.PlannedSessionEntity
+import com.meucoach.core.data.db.entity.WeeklyPlanEntity
 import com.meucoach.core.data.db.entity.plannedSessionId
 import com.meucoach.core.data.prescription.PrescriptionJson
 import com.meucoach.core.data.prescription.WorkoutStructureJson
@@ -9,6 +10,7 @@ import com.meucoach.core.domain.prescription.PlanDecisionReason
 import com.meucoach.core.domain.prescription.PlannedSession
 import com.meucoach.core.domain.prescription.QualityKind
 import com.meucoach.core.domain.prescription.SessionStatus
+import com.meucoach.core.domain.prescription.WeeklyPlan
 import org.json.JSONArray
 import java.time.Instant
 import java.time.LocalDate
@@ -79,3 +81,51 @@ internal fun String.toList(): List<String> {
     val array = JSONArray(this)
     return List(array.length()) { index -> array.getString(index) }
 }
+
+internal fun WeeklyPlanEntity.toModel(sessions: List<PlannedSessionEntity>) = WeeklyPlan(
+    weekStart = LocalDate.parse(weekStart),
+    sessions = sessions.map { it.toModel() },
+    weeklyMinutes = weeklyMinutes,
+    longRunMinutes = longRunMinutes,
+    qualityCount = qualityCount,
+    rationale = rationale,
+    confidence = confidence,
+    ruleIds = ruleIdsJson.toList(),
+    evidenceIds = evidenceIdsJson.toList(),
+    createdOn = LocalDate.parse(createdOn),
+    engineVersion = generatorVersion,
+)
+
+internal fun WeeklyPlanEntity.toRecord(sessions: List<PlannedSessionEntity>) = StoredWeeklyPlan(
+    plan = toModel(sessions),
+    version = version,
+    revisionReason = revisionReason,
+    createdAt = Instant.ofEpochMilli(createdAt),
+    revisedAt = revisedAt?.let(Instant::ofEpochMilli),
+    inputsHash = inputsHash,
+    availabilityHash = availabilityHash,
+    generatedFromFingerprintVersion = generatedFromFingerprintVersion,
+    generatedFromFingerprint = generatedFromFingerprint,
+    generatedFromProfileSnapshotJson = generatedFromProfileSnapshotJson,
+    lastEvaluatedFingerprintVersion = lastEvaluatedFingerprintVersion,
+    lastEvaluatedFingerprint = lastEvaluatedFingerprint,
+    temporalContextHash = temporalContextHash,
+    generatorVersion = generatorVersion,
+    lastEvaluatedRaceContextHash = lastEvaluatedRaceContextHash,
+)
+
+internal fun PlannedSession.sameProtectedContentAs(row: PlannedSessionEntity): Boolean = date.toString() == row.date &&
+    type == row.type &&
+    title == row.title &&
+    durationMin == row.durationMin &&
+    rationale == row.rationale &&
+    ruleIds == row.ruleIdsJson.toList() &&
+    evidenceIds == row.evidenceIdsJson.toList() &&
+    targets == PrescriptionJson.targetsFromJson(row.targetsJson) &&
+    status == row.status &&
+    skipReason == row.skipReason &&
+    completionEvidence == row.completionEvidence &&
+    executionId == row.executionId &&
+    activityId == row.activityId &&
+    closureReason == row.closureReason &&
+    closedAt == row.closedAt?.let(Instant::ofEpochMilli)

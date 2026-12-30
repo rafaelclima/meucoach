@@ -43,6 +43,12 @@ enum class ReplanTrigger {
     RACE_COMPLETED,
 
     /**
+     * T6 — the race context (active event, event dates or recovery window)
+     * differs from the persisted evaluation checkpoint.
+     */
+    RACE_CHANGED,
+
+    /**
      * The week was born with incomplete sync data and the data has now
      * arrived (ADR 0048 §2.1). Re-evaluated automatically on opening; the
      * single structural quality slot may apply when the plan was born
@@ -66,6 +72,9 @@ enum class ReplanCause {
     AVAILABILITY_CHANGED,
     USER_REQUEST,
     RACE_COMPLETED,
+
+    /** The race event context changed (create/edit/cancel/no-show/complete/undo). */
+    RACE_CHANGED,
     DATA_READY,
     ENGINE_UPGRADE,
 
@@ -213,6 +222,8 @@ data class ReplanSuggestion(
     val recoveryEventId: String? = null,
     /** Explicit user intent this proposal answers; part of the accept revalidation. */
     val intent: ReplanIntent = ReplanIntent(),
+    /** Race context hash the candidate was computed against; persisted on acceptance. */
+    val raceContextHash: String? = null,
 ) {
     init {
         require(causes.isNotEmpty()) { "Suggestion must record at least one cause" }
@@ -263,6 +274,8 @@ data class ReplanInput(
     val currentEvaluatedFingerprint: String? = null,
     /** Persisted temporal context checkpoint; `null` on a legacy plan. */
     val currentTemporalContextHash: String? = null,
+    /** Persisted race context checkpoint; `null` on legacy/partial rows. */
+    val currentEvaluatedRaceContextHash: String? = null,
     val trigger: ReplanTrigger,
     val profile: AthleteProfile,
     /** Current planning fingerprint of [profile]; computed by default so callers cannot forget it. */
@@ -293,6 +306,17 @@ data class ReplanInput(
     val eventDates: Set<LocalDate> = emptySet(),
     /** Post-race recovery window (ADR 0037). */
     val recovery: RecoveryWindow? = null,
+    /**
+     * Current race context hash (ADR 0031 amendment). Computed from the race
+     * projection above so callers cannot forget it; the legacy goal target
+     * time is ignored when there is no active RaceEvent.
+     */
+    val raceContextHash: String = PlanningFingerprints.raceContextHash(
+        race = race,
+        raceTargetTimeSec = raceTargetTimeSec,
+        eventDates = eventDates,
+        recovery = recovery,
+    ),
     /** Product heuristic: how many eligible missed sessions trigger T1. */
     val missedSessionThreshold: Int = PlanReplanner.PRODUCT_MISSED_SESSION_THRESHOLD,
     /**

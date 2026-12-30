@@ -14,6 +14,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.meucoach.app.firstrun.FirstRunTipStore
 import com.meucoach.app.screenshot.CHART_SETTLE_MILLIS
 import com.meucoach.app.screenshot.captureStableScreenshot
+import com.meucoach.app.ui.profile.ProfileTestFixtures
 import com.meucoach.core.designsystem.theme.McTheme
 import com.meucoach.core.domain.load.DailyLoad
 import com.meucoach.core.domain.load.LoadMetric
@@ -21,8 +22,7 @@ import com.meucoach.core.domain.load.LoadSnapshot
 import com.meucoach.core.domain.trends.ActivityTrends
 import com.meucoach.core.domain.trends.ConsistencySummary
 import com.meucoach.core.domain.trends.WeeklyVolume
-import com.meucoach.core.model.AthleteProfile
-import com.meucoach.core.model.Sex
+import com.meucoach.core.model.WeeklyAvailability
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -183,11 +183,15 @@ class TrendsScreenshotTest {
         compose.waitForIdle()
     }
 
-    private fun profile() = AthleteProfile(
-        id = "athlete-1",
-        birthDate = LocalDate.of(1988, 1, 1),
-        sex = Sex.MALE,
-        timezone = "America/Sao_Paulo",
+    private fun profile() = ProfileTestFixtures.profile().copy(
+        name = null,
+        heightCm = null,
+        weightKg = null,
+        restingHeartRate = null,
+        maxHeartRateObserved = null,
+        goal = null,
+        city = null,
+        weeklyAvailability = WeeklyAvailability(),
     )
 
     private fun snapshot(): LoadSnapshot {

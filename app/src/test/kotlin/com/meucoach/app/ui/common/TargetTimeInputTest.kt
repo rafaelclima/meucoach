@@ -53,6 +53,48 @@ class TargetTimeInputTest {
     }
 
     @Test
+    fun `normalizes out-of-range segments instead of erasing the typed value`() {
+        val minutes = TargetTimeParts(minutes = "70", seconds = "90")
+
+        assertThat(minutes.convert(TargetTimeUnit.MINUTES, TargetTimeUnit.HOURS))
+            .isEqualTo(TargetTimeParts(hours = "1", minutes = "11", seconds = "30"))
+        // Strict validation still rejects the typed segments on submit.
+        assertThat(minutes.totalSeconds(TargetTimeUnit.MINUTES)).isNull()
+
+        val hours = TargetTimeParts(hours = "2", minutes = "70", seconds = "10")
+
+        assertThat(hours.convert(TargetTimeUnit.HOURS, TargetTimeUnit.MINUTES))
+            .isEqualTo(TargetTimeParts(minutes = "190", seconds = "10"))
+        assertThat(hours.totalSeconds(TargetTimeUnit.HOURS)).isNull()
+    }
+
+    @Test
+    fun `normalizes seconds above 59 when the unit changes`() {
+        assertThat(
+            TargetTimeParts(hours = "1", minutes = "00", seconds = "90")
+                .convert(TargetTimeUnit.HOURS, TargetTimeUnit.MINUTES),
+        ).isEqualTo(TargetTimeParts(minutes = "61", seconds = "30"))
+        assertThat(
+            TargetTimeParts(minutes = "90", seconds = "99")
+                .convert(TargetTimeUnit.MINUTES, TargetTimeUnit.HOURS),
+        ).isEqualTo(TargetTimeParts(hours = "1", minutes = "31", seconds = "39"))
+    }
+
+    @Test
+    fun `convert keeps blank empty and preserves non-numeric values instead of erasing them`() {
+        assertThat(TargetTimeParts().convert(TargetTimeUnit.MINUTES, TargetTimeUnit.HOURS))
+            .isEqualTo(TargetTimeParts())
+        assertThat(TargetTimeParts().convert(TargetTimeUnit.HOURS, TargetTimeUnit.MINUTES))
+            .isEqualTo(TargetTimeParts())
+
+        val nonNumeric = TargetTimeParts(minutes = "abc", seconds = "00")
+        assertThat(nonNumeric.convert(TargetTimeUnit.MINUTES, TargetTimeUnit.HOURS)).isEqualTo(nonNumeric)
+
+        val invalid = TargetTimeParts(minutes = "70", seconds = "90")
+        assertThat(invalid.convert(TargetTimeUnit.MINUTES, TargetTimeUnit.MINUTES)).isEqualTo(invalid)
+    }
+
+    @Test
     fun `mask labels follow the selected unit`() {
         assertThat(TargetTimeUnit.MINUTES.maskLabel()).isEqualTo("mm:ss")
         assertThat(TargetTimeUnit.HOURS.maskLabel()).isEqualTo("h:mm:ss")

@@ -42,6 +42,7 @@ internal object PlanJson {
         putNullable("lastEvaluatedFingerprintVersion", plan.lastEvaluatedFingerprintVersion)
         putNullable("lastEvaluatedFingerprint", plan.lastEvaluatedFingerprint)
         putNullable("temporalContextHash", plan.temporalContextHash)
+        putNullable("lastEvaluatedRaceContextHash", plan.lastEvaluatedRaceContextHash)
     }
 
     fun weeklyPlanToJson(plan: WeeklyPlanEntity, sessions: List<PlannedSessionEntity>): JSONObject =

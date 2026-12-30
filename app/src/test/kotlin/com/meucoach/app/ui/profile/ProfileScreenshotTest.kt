@@ -9,13 +9,8 @@ import androidx.compose.ui.test.performScrollToNode
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.meucoach.core.data.health.HealthConnectStatus
 import com.meucoach.core.designsystem.theme.McTheme
-import com.meucoach.core.model.AthleteProfile
-import com.meucoach.core.model.GoalType
 import com.meucoach.core.model.RaceDistance
 import com.meucoach.core.model.RaceEvent
-import com.meucoach.core.model.Sex
-import com.meucoach.core.model.TrainingGoal
-import com.meucoach.core.model.WeeklyAvailability
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -164,27 +159,16 @@ class ProfileScreenshotTest {
         isLoading = false,
         profile = profile(withPrefs = withPrefs),
         today = LocalDate.of(2026, 11, 6),
-        now = Instant.now(),
+        healthLastSyncLabel = "Atualizado agora",
         health = ProfileHealthSummary(
             status = HealthConnectStatus.AVAILABLE,
             hasPermissions = true,
             storedDays = 47,
-            lastSyncedAt = Instant.now(),
+            lastSyncedAt = ProfileTestFixtures.FIXED_NOW,
         ),
     )
 
-    private fun profile(withPrefs: Boolean = false) = AthleteProfile(
-        id = "athlete-1",
-        birthDate = LocalDate.of(1988, 1, 1),
-        sex = Sex.MALE,
-        heightCm = 174.0,
-        weightKg = 97.0,
-        restingHeartRate = 58,
-        maxHeartRateObserved = 187,
-        timezone = "America/Sao_Paulo",
-        weeklyAvailability = WeeklyAvailability(
-            mapOf(DayOfWeek.MONDAY to 40, DayOfWeek.WEDNESDAY to 50, DayOfWeek.SATURDAY to 90),
-        ),
+    private fun profile(withPrefs: Boolean = false) = ProfileTestFixtures.profile().copy(
         dayPreferences = if (withPrefs) {
             com.meucoach.core.model.SessionDayPreferences(
                 longRunDay = DayOfWeek.SATURDAY,
@@ -193,12 +177,5 @@ class ProfileScreenshotTest {
         } else {
             com.meucoach.core.model.SessionDayPreferences()
         },
-        goal = TrainingGoal(
-            type = GoalType.FIVE_K,
-            targetDate = LocalDate.of(2027, 3, 14),
-            targetDistanceM = 5_000.0,
-            targetTimeSec = 1_800,
-        ),
-        city = "Natal",
     )
 }

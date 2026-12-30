@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -26,6 +27,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.meucoach.app.R
+import com.meucoach.core.designsystem.component.LocalBottomBarClearance
 import com.meucoach.core.designsystem.component.McCard
 import com.meucoach.core.designsystem.component.McCardVariant
 import com.meucoach.core.designsystem.component.McSecondaryButton
@@ -78,6 +80,7 @@ internal fun GuideContent(
     modifier: Modifier = Modifier,
 ) {
     val colors = McTheme.colors
+    val bottomBarClearance = LocalBottomBarClearance.current
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -86,7 +89,8 @@ internal fun GuideContent(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .statusBarsPadding(),
+                .statusBarsPadding()
+                .navigationBarsPadding(),
         ) {
             Row(
                 modifier = Modifier
@@ -113,7 +117,12 @@ internal fun GuideContent(
 
             LazyColumn(
                 modifier = Modifier.testTag("guide-list"),
-                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 24.dp),
+                contentPadding = PaddingValues(
+                    start = 20.dp,
+                    end = 20.dp,
+                    top = 8.dp,
+                    bottom = 24.dp + bottomBarClearance,
+                ),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 item {

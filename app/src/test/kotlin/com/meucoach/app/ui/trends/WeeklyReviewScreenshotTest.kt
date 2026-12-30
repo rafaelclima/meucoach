@@ -5,6 +5,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollToNode
 import com.meucoach.app.screenshot.captureStableScreenshot
+import com.meucoach.app.ui.profile.ProfileTestFixtures
 import com.meucoach.core.designsystem.theme.McTheme
 import com.meucoach.core.domain.load.DailyLoad
 import com.meucoach.core.domain.load.LoadCoverage
@@ -22,9 +23,8 @@ import com.meucoach.core.domain.review.WeeklyReviewStatus
 import com.meucoach.core.domain.review.WeeklySleep
 import com.meucoach.core.domain.review.WeeklyVolume
 import com.meucoach.core.domain.trends.WeeklyIntensity
-import com.meucoach.core.model.AthleteProfile
 import com.meucoach.core.model.DataConfidence
-import com.meucoach.core.model.Sex
+import com.meucoach.core.model.WeeklyAvailability
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -88,11 +88,15 @@ class WeeklyReviewScreenshotTest {
         compose.waitForIdle()
     }
 
-    private fun profile() = AthleteProfile(
-        id = "athlete-1",
-        birthDate = LocalDate.of(1988, 1, 1),
-        sex = Sex.MALE,
-        timezone = "America/Sao_Paulo",
+    private fun profile() = ProfileTestFixtures.profile().copy(
+        name = null,
+        heightCm = null,
+        weightKg = null,
+        restingHeartRate = null,
+        maxHeartRateObserved = null,
+        goal = null,
+        city = null,
+        weeklyAvailability = WeeklyAvailability(),
     )
 
     private fun plan(): WeeklyPlan {

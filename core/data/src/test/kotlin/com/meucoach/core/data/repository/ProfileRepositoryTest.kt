@@ -91,6 +91,27 @@ class ProfileRepositoryTest {
     }
 
     @Test
+    fun `updateProfile transforms atomically and preserves createdAt`(): Unit = runBlocking {
+        repository.saveProfile(profile())
+        clock.instant = Instant.parse("2026-11-01T12:00:00Z")
+
+        val updated = repository.updateProfile { it.copy(city = "Recife", restingHeartRate = 60) }
+
+        assertThat(updated?.city).isEqualTo("Recife")
+        assertThat(updated?.restingHeartRate).isEqualTo(60)
+        val entity = database.profileDao().get()
+        assertThat(entity?.createdAt).isEqualTo(Instant.parse("2026-10-30T12:00:00Z").toEpochMilli())
+        assertThat(entity?.updatedAt).isEqualTo(Instant.parse("2026-11-01T12:00:00Z").toEpochMilli())
+        assertThat(repository.getProfile()?.city).isEqualTo("Recife")
+    }
+
+    @Test
+    fun `updateProfile returns null when there is no profile`(): Unit = runBlocking {
+        assertThat(repository.updateProfile { it.copy(city = "Recife") }).isNull()
+        assertThat(repository.getProfile()).isNull()
+    }
+
+    @Test
     fun `deletes the profile`(): Unit = runBlocking {
         repository.saveProfile(profile())
 

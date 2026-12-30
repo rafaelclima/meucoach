@@ -34,12 +34,16 @@ data class NewRaceEvent(val distance: RaceDistance, val targetDate: LocalDate, v
  *
  * The database enforces at most one PLANNED event and one activity per event;
  * the cross-table rule with `session_executions` is checked inside the same
- * transaction because SQLite cannot express it as an index.
+ * transaction because SQLite cannot express it as an index. Creating/editing
+ * rejects a target date before the local day of `todayProvider` (default: the
+ * `clock` zone; production injects the profile timezone day). Older planned
+ * events may age into the past and keep their status/read flow.
  */
 class RaceEventRepository(
     private val database: MeuCoachDatabase,
     private val clock: Clock = Clock.systemUTC(),
     private val idGenerator: () -> String = { UuidV7.generate(clock) },
+    private val todayProvider: () -> LocalDate = { LocalDate.now(clock) },
 ) {
     private val events = database.raceEventDao()
 
@@ -56,39 +60,45 @@ class RaceEventRepository(
     suspend fun getDatesBetween(start: LocalDate, end: LocalDate): Set<LocalDate> =
         events.datesBetween(start.toString(), end.toString()).map(LocalDate::parse).toSet()
 
-    suspend fun create(request: NewRaceEvent): RaceEventOutcome = runCatching {
-        database.withTransaction {
-            val active = events.findPlanned()
-            if (active != null) return@withTransaction RaceEventOutcome.ActiveEventExists(active.toModel())
-            val now = clock.instant()
-            val entity = RaceEventEntity(
-                id = idGenerator(),
-                distanceMeters = request.distance.meters,
-                targetDate = request.targetDate.toString(),
-                targetTimeSec = request.targetTimeSec,
-                status = RaceStatus.PLANNED.name,
-                activityId = null,
-                completionSource = null,
-                activeKey = ACTIVE_KEY,
-                createdAt = now.toEpochMilli(),
-                updatedAt = now.toEpochMilli(),
-                resolvedAt = null,
-            )
-            events.insert(entity)
-            RaceEventOutcome.Saved(entity.toModel())
+    suspend fun create(request: NewRaceEvent): RaceEventOutcome {
+        val today = todayProvider()
+        if (request.targetDate.isBefore(today)) {
+            return RaceEventOutcome.Rejected(PAST_DATE_MESSAGE)
         }
-    }.getOrElse { error ->
-        when (error) {
-            is SQLiteConstraintException -> {
-                val active = events.findPlanned()?.toModel()
-                if (active != null) {
-                    RaceEventOutcome.ActiveEventExists(active)
-                } else {
-                    RaceEventOutcome.Rejected("Não foi possível salvar a prova.")
-                }
+        return runCatching {
+            database.withTransaction {
+                val active = events.findPlanned()
+                if (active != null) return@withTransaction RaceEventOutcome.ActiveEventExists(active.toModel())
+                val now = clock.instant()
+                val entity = RaceEventEntity(
+                    id = idGenerator(),
+                    distanceMeters = request.distance.meters,
+                    targetDate = request.targetDate.toString(),
+                    targetTimeSec = request.targetTimeSec,
+                    status = RaceStatus.PLANNED.name,
+                    activityId = null,
+                    completionSource = null,
+                    activeKey = ACTIVE_KEY,
+                    createdAt = now.toEpochMilli(),
+                    updatedAt = now.toEpochMilli(),
+                    resolvedAt = null,
+                )
+                events.insert(entity)
+                RaceEventOutcome.Saved(entity.toModel())
             }
+        }.getOrElse { error ->
+            when (error) {
+                is SQLiteConstraintException -> {
+                    val active = events.findPlanned()?.toModel()
+                    if (active != null) {
+                        RaceEventOutcome.ActiveEventExists(active)
+                    } else {
+                        RaceEventOutcome.Rejected("Não foi possível salvar a prova.")
+                    }
+                }
 
-            else -> throw error
+                else -> throw error
+            }
         }
     }
 
@@ -97,6 +107,9 @@ class RaceEventRepository(
             ?: return@withTransaction RaceEventOutcome.Rejected("Prova não encontrada.")
         if (entity.toModel().status != RaceStatus.PLANNED) {
             return@withTransaction RaceEventOutcome.Rejected("Uma prova encerrada não pode ser editada.")
+        }
+        if (request.targetDate.isBefore(todayProvider())) {
+            return@withTransaction RaceEventOutcome.Rejected(PAST_DATE_MESSAGE)
         }
         val updated = entity.copy(
             distanceMeters = request.distance.meters,
@@ -243,5 +256,6 @@ class RaceEventRepository(
 
     private companion object {
         const val ACTIVE_KEY = "ACTIVE"
+        const val PAST_DATE_MESSAGE = "A data da prova não pode estar no passado."
     }
 }

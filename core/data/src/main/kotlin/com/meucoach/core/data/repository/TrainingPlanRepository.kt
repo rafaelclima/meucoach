@@ -49,6 +49,8 @@ data class StoredWeeklyPlan(
     val temporalContextHash: String? = null,
     /** Engine version of the stored row; the upgrade path (C4-47) compares it. */
     val generatorVersion: String,
+    /** Last evaluated race event context; null on legacy rows. */
+    val lastEvaluatedRaceContextHash: String? = null,
 )
 
 /** The last accepted revision, with the future sessions it replaced. */
@@ -278,6 +280,7 @@ class TrainingPlanRepository(private val database: MeuCoachDatabase, private val
                 lastEvaluatedFingerprintVersion = existing?.lastEvaluatedFingerprintVersion,
                 lastEvaluatedFingerprint = existing?.lastEvaluatedFingerprint,
                 temporalContextHash = existing?.temporalContextHash,
+                lastEvaluatedRaceContextHash = existing?.lastEvaluatedRaceContextHash,
                 // The domain carries the version since C4-46; the entity column
                 // stays the source of truth for the stored row.
                 generatorVersion = plan.engineVersion,
@@ -318,6 +321,8 @@ class TrainingPlanRepository(private val database: MeuCoachDatabase, private val
                 lastEvaluatedFingerprintVersion = checkpoint.fingerprintVersion,
                 lastEvaluatedFingerprint = checkpoint.fingerprint,
                 temporalContextHash = checkpoint.temporalContextHash,
+                lastEvaluatedRaceContextHash = checkpoint.raceContextHash
+                    ?: plan.lastEvaluatedRaceContextHash,
                 // Also establish an unknown availability baseline without a revision.
                 availabilityHash = plan.availabilityHash ?: checkpoint.availabilityHash,
             ),
@@ -469,6 +474,8 @@ class TrainingPlanRepository(private val database: MeuCoachDatabase, private val
                 lastEvaluatedFingerprintVersion = suggestion.expectedFingerprintVersion,
                 lastEvaluatedFingerprint = suggestion.expectedFingerprint,
                 temporalContextHash = suggestion.expectedTemporalContextHash,
+                lastEvaluatedRaceContextHash = suggestion.raceContextHash
+                    ?: stored.lastEvaluatedRaceContextHash,
                 weeklyMinutes = mergedSessions.sumOf { it.durationMin ?: 0 },
                 longRunMinutes = mergedSessions.firstOrNull { it.type == WorkoutType.LONG }?.durationMin,
                 qualityCount = mergedSessions.count { it.type == WorkoutType.QUALITY },
@@ -664,6 +671,7 @@ class TrainingPlanRepository(private val database: MeuCoachDatabase, private val
         today: LocalDate,
         targetVersion: String = WeeklyPlanGenerator.ENGINE_VERSION,
         experience: Experience? = null,
+        raceContextHash: String? = null,
     ): PlanUpgradeOutcome = runCatching {
         database.withTransaction {
             val weekStart = candidate.weekStart
@@ -744,6 +752,8 @@ class TrainingPlanRepository(private val database: MeuCoachDatabase, private val
                         revisionReason = upgraded.rationale,
                         revisedAt = clock.millis(),
                         generatorVersion = targetVersion,
+                        lastEvaluatedRaceContextHash = raceContextHash
+                            ?: stored.lastEvaluatedRaceContextHash,
                         weeklyMinutes = mergedSessions.sumOf { it.durationMin ?: 0 },
                         longRunMinutes = mergedSessions.firstOrNull { it.type == WorkoutType.LONG }?.durationMin,
                         qualityCount = mergedSessions.count { it.type == WorkoutType.QUALITY },
@@ -767,54 +777,6 @@ class TrainingPlanRepository(private val database: MeuCoachDatabase, private val
             else -> throw error
         }
     }
-
-    private fun WeeklyPlanEntity.toModel(sessions: List<PlannedSessionEntity>) = WeeklyPlan(
-        weekStart = LocalDate.parse(weekStart),
-        sessions = sessions.map { it.toModel() },
-        weeklyMinutes = weeklyMinutes,
-        longRunMinutes = longRunMinutes,
-        qualityCount = qualityCount,
-        rationale = rationale,
-        confidence = confidence,
-        ruleIds = ruleIdsJson.toList(),
-        evidenceIds = evidenceIdsJson.toList(),
-        createdOn = LocalDate.parse(createdOn),
-        engineVersion = generatorVersion,
-    )
-
-    private fun WeeklyPlanEntity.toRecord(sessions: List<PlannedSessionEntity>) = StoredWeeklyPlan(
-        plan = toModel(sessions),
-        version = version,
-        revisionReason = revisionReason,
-        createdAt = Instant.ofEpochMilli(createdAt),
-        revisedAt = revisedAt?.let(Instant::ofEpochMilli),
-        inputsHash = inputsHash,
-        availabilityHash = availabilityHash,
-        generatedFromFingerprintVersion = generatedFromFingerprintVersion,
-        generatedFromFingerprint = generatedFromFingerprint,
-        generatedFromProfileSnapshotJson = generatedFromProfileSnapshotJson,
-        lastEvaluatedFingerprintVersion = lastEvaluatedFingerprintVersion,
-        lastEvaluatedFingerprint = lastEvaluatedFingerprint,
-        temporalContextHash = temporalContextHash,
-        generatorVersion = generatorVersion,
-    )
-
-    private fun PlannedSession.sameProtectedContentAs(row: PlannedSessionEntity): Boolean =
-        date.toString() == row.date &&
-            type == row.type &&
-            title == row.title &&
-            durationMin == row.durationMin &&
-            rationale == row.rationale &&
-            ruleIds == row.ruleIdsJson.toList() &&
-            evidenceIds == row.evidenceIdsJson.toList() &&
-            targets == PrescriptionJson.targetsFromJson(row.targetsJson) &&
-            status == row.status &&
-            skipReason == row.skipReason &&
-            completionEvidence == row.completionEvidence &&
-            executionId == row.executionId &&
-            activityId == row.activityId &&
-            closureReason == row.closureReason &&
-            closedAt == row.closedAt?.let(Instant::ofEpochMilli)
 
     companion object {
         /** Revision trigger of an undo; a new revision, never a rewrite (ADR 0028). */

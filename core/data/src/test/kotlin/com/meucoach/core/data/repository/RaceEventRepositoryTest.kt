@@ -21,6 +21,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.time.Clock
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -283,6 +284,98 @@ class RaceEventRepositoryTest {
             ).event
         assertThat(updated.distance).isEqualTo(RaceDistance(15_500.0))
         assertThat(events.getPlanned()?.distance?.meters).isEqualTo(15_500.0)
+    }
+
+    @Test
+    fun `rejects creating a race in the past without persisting it`(): Unit = runBlocking {
+        val outcome = events.create(NewRaceEvent(RaceDistance.TEN_K, LocalDate.of(2026, 11, 9)))
+
+        assertThat(outcome).isEqualTo(
+            RaceEventOutcome.Rejected("A data da prova não pode estar no passado."),
+        )
+        assertThat(events.getPlanned()).isNull()
+        assertThat(events.listAll()).isEmpty()
+    }
+
+    @Test
+    fun `accepts today as the defensive floor when creating`(): Unit = runBlocking {
+        val saved = (
+            events.create(NewRaceEvent(RaceDistance.FIVE_K, LocalDate.of(2026, 11, 10)))
+                as RaceEventOutcome.Saved
+            ).event
+
+        assertThat(saved.targetDate).isEqualTo(LocalDate.of(2026, 11, 10))
+        assertThat(events.getPlanned()?.id).isEqualTo(saved.id)
+    }
+
+    @Test
+    fun `a past date is rejected before the active event check`(): Unit = runBlocking {
+        events.create(NewRaceEvent(RaceDistance.TEN_K, date))
+
+        val outcome = events.create(NewRaceEvent(RaceDistance.FIVE_K, LocalDate.of(2026, 11, 9)))
+
+        assertThat(outcome).isEqualTo(
+            RaceEventOutcome.Rejected("A data da prova não pode estar no passado."),
+        )
+        assertThat(events.getPlanned()?.targetDate).isEqualTo(date)
+    }
+
+    @Test
+    fun `update rejects a past target date and preserves the planned event`(): Unit = runBlocking {
+        val saved = (
+            events.create(NewRaceEvent(RaceDistance.TEN_K, date, targetTimeSec = 3_600))
+                as RaceEventOutcome.Saved
+            ).event
+        val later = RaceEventRepository(database, Clock.offset(clock, Duration.ofHours(1)))
+
+        val outcome = later.update(
+            saved.id,
+            NewRaceEvent(
+                RaceDistance.HALF_MARATHON,
+                LocalDate.of(2026, 11, 9),
+                targetTimeSec = 5_400,
+            ),
+        )
+
+        assertThat(outcome).isEqualTo(
+            RaceEventOutcome.Rejected("A data da prova não pode estar no passado."),
+        )
+        val unchanged = events.getById(saved.id)
+        assertThat(unchanged?.distance).isEqualTo(RaceDistance.TEN_K)
+        assertThat(unchanged?.targetDate).isEqualTo(date)
+        assertThat(unchanged?.targetTimeSec).isEqualTo(3_600)
+        assertThat(unchanged?.updatedAt).isEqualTo(saved.updatedAt)
+    }
+
+    @Test
+    fun `update accepts today as the defensive floor`(): Unit = runBlocking {
+        val saved = (events.create(NewRaceEvent(RaceDistance.TEN_K, date)) as RaceEventOutcome.Saved).event
+        val later = RaceEventRepository(database, Clock.offset(clock, Duration.ofHours(1)))
+
+        val updated = (
+            later.update(saved.id, NewRaceEvent(RaceDistance.FIVE_K, LocalDate.of(2026, 11, 10)))
+                as RaceEventOutcome.Saved
+            ).event
+
+        assertThat(updated.distance).isEqualTo(RaceDistance.FIVE_K)
+        assertThat(updated.targetDate).isEqualTo(LocalDate.of(2026, 11, 10))
+        assertThat(updated.updatedAt).isEqualTo(saved.updatedAt.plusSeconds(3_600))
+    }
+
+    @Test
+    fun `a planned event that aged into the past can still be completed`(): Unit = runBlocking {
+        val historical = RaceEventRepository(
+            database,
+            clock,
+            todayProvider = { LocalDate.of(2026, 11, 1) },
+        )
+        val saved = (
+            historical.create(NewRaceEvent(RaceDistance.TEN_K, LocalDate.of(2026, 11, 5)))
+                as RaceEventOutcome.Saved
+            ).event
+
+        assertThat(saved.targetDate.isBefore(LocalDate.of(2026, 11, 10))).isTrue()
+        assertThat(events.complete(saved.id)).isInstanceOf(RaceEventOutcome.Saved::class.java)
     }
 
     private fun activity() = ImportedActivity(

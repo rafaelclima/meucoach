@@ -17,15 +17,13 @@ import com.meucoach.core.domain.profile.MaxHeartRateUpdateOffer
 import com.meucoach.core.domain.profile.RestingHeartRateUpdateOffer
 import com.meucoach.core.domain.replan.ReplanCause
 import com.meucoach.core.domain.replan.ReplanTrigger
-import com.meucoach.core.model.AthleteProfile
 import com.meucoach.core.model.DataConfidence
 import com.meucoach.core.model.GoalType
 import com.meucoach.core.model.RaceDistance
 import com.meucoach.core.model.RaceEvent
 import com.meucoach.core.model.RaceStatus
-import com.meucoach.core.model.Sex
 import com.meucoach.core.model.TrainingGoal
-import com.meucoach.core.model.WeeklyAvailability
+import com.meucoach.core.model.VdotSource
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.Rule
 import org.junit.Test
@@ -56,6 +54,14 @@ class ProfileScreenTest {
     }
 
     @Test
+    fun `shows a loading indicator while the profile state is loading`() {
+        setContent(state = ProfileUiState(isLoading = true), onEdit = {})
+
+        compose.onNodeWithTag("profile-loading").assertIsDisplayed()
+        compose.onNodeWithTag("profile-list").assertDoesNotExist()
+    }
+
+    @Test
     fun `shows the profile summary and opens editing`() {
         var edit = false
         setContent(
@@ -67,12 +73,12 @@ class ProfileScreenTest {
             onEdit = { edit = true },
         )
 
-        compose.onNodeWithText("Seu perfil").assertIsDisplayed()
-        compose.onNodeWithText("38 anos").assertIsDisplayed()
-        compose.onNodeWithText("Masculino").assertIsDisplayed()
-
-        compose.onNodeWithTag("profile-list").performScrollToNode(hasText("Editar perfil"))
-        compose.onNodeWithText("Editar perfil").performClick()
+        compose.onNodeWithText(ProfileTestFixtures.NAME).assertIsDisplayed()
+        compose.onAllNodesWithText("Editar perfil").assertCountEquals(1)
+        compose.onNodeWithTag("profile-edit-button").assertIsDisplayed().performClick()
+        compose.onNodeWithTag("profile-list").performScrollToNode(hasText("33 anos"))
+        compose.onNodeWithText("33 anos").assertIsDisplayed()
+        compose.onNodeWithText("Outro").assertExists()
 
         assertThat(edit).isTrue()
     }
@@ -202,7 +208,7 @@ class ProfileScreenTest {
                             status = HealthConnectStatus.AVAILABLE,
                             hasPermissions = true,
                             storedDays = 47,
-                            lastSyncedAt = Instant.now(),
+                            lastSyncedAt = ProfileTestFixtures.FIXED_NOW,
                         ),
                     ),
                     onEdit = {},
@@ -253,7 +259,69 @@ class ProfileScreenTest {
     }
 
     @Test
-    fun `offers notification priming in the help section`() {
+    fun `keeps the health card neutral while the platform check is pending`() {
+        var openedHealth = false
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                ProfileContent(
+                    state = ProfileUiState(
+                        isLoading = false,
+                        profile = profile(),
+                        today = LocalDate.of(2026, 11, 6),
+                        health = null,
+                        healthCheckFailed = false,
+                    ),
+                    onEdit = {},
+                    onCalibrate = {},
+                    onOpenHealth = { openedHealth = true },
+                    onManageData = {},
+                    onShowTutorial = {},
+                )
+            }
+        }
+
+        val list = compose.onNodeWithTag("profile-list")
+        list.performScrollToNode(hasText("Sono, recuperação e oxigenação"))
+        compose.onNodeWithText("Sono, recuperação e oxigenação").assertIsDisplayed()
+        compose.onNodeWithTag("profile-health-status").assertDoesNotExist()
+        compose.onNodeWithTag("profile-health-error").assertDoesNotExist()
+        compose.onNodeWithText("Indisponível", substring = true).assertDoesNotExist()
+        compose.onNodeWithTag("profile-open-health").assertIsDisplayed().performClick()
+
+        assertThat(openedHealth).isTrue()
+    }
+
+    @Test
+    fun `shows the neutral health failure message without a status pill`() {
+        compose.setContent {
+            McTheme(darkTheme = true) {
+                ProfileContent(
+                    state = ProfileUiState(
+                        isLoading = false,
+                        profile = profile(),
+                        today = LocalDate.of(2026, 11, 6),
+                        health = null,
+                        healthCheckFailed = true,
+                    ),
+                    onEdit = {},
+                    onCalibrate = {},
+                    onOpenHealth = {},
+                    onManageData = {},
+                    onShowTutorial = {},
+                )
+            }
+        }
+
+        val list = compose.onNodeWithTag("profile-list")
+        list.performScrollToNode(hasText("Não foi possível verificar a Saúde agora."))
+        compose.onNodeWithTag("profile-health-error").assertIsDisplayed()
+        compose.onNodeWithText("Não foi possível verificar a Saúde agora.").assertIsDisplayed()
+        compose.onNodeWithTag("profile-health-status").assertDoesNotExist()
+        compose.onNodeWithTag("profile-open-health").assertIsDisplayed()
+    }
+
+    @Test
+    fun `shows the reminders section with dynamic times before help`() {
         setContent(
             state = ProfileUiState(
                 isLoading = false,
@@ -264,8 +332,46 @@ class ProfileScreenTest {
         )
 
         val list = compose.onNodeWithTag("profile-list")
-        list.performScrollToNode(hasText("Um lembrete por dia", substring = true))
-        compose.onNodeWithText("Um lembrete por dia", substring = true).assertIsDisplayed()
+        list.performScrollToNode(hasText("Lembretes locais:", substring = true))
+        compose.onNodeWithText(
+            "Lembretes locais: check-in às 18:00, treino às 07:00 e resumo da semana aos domingos. " +
+                "Sem cobrança.",
+        ).assertIsDisplayed()
+        list.performScrollToNode(hasText("Ajuda"))
+        compose.onNodeWithText("Ajuda").assertIsDisplayed()
+    }
+
+    @Test
+    fun `reminders card follows the profile training time`() {
+        setContent(
+            state = ProfileUiState(
+                isLoading = false,
+                profile = profile().copy(preferredTrainingTimeMinutes = 4 * 60),
+                today = LocalDate.of(2026, 11, 6),
+            ),
+            onEdit = {},
+        )
+
+        val list = compose.onNodeWithTag("profile-list")
+        list.performScrollToNode(hasText("check-in às 03:30", substring = true))
+        compose.onNodeWithText("check-in às 03:30, treino às 03:45", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun `shows the reminders header and card in the profile list`() {
+        setContent(
+            state = ProfileUiState(
+                isLoading = false,
+                profile = profile(),
+                today = LocalDate.of(2026, 11, 6),
+            ),
+            onEdit = {},
+        )
+
+        val list = compose.onNodeWithTag("profile-list")
+        list.performScrollToNode(hasText("Lembretes locais:", substring = true))
+        compose.onNodeWithText("Lembretes").assertIsDisplayed()
+        compose.onNodeWithTag("profile-notification-card").assertIsDisplayed()
     }
 
     @Test
@@ -345,7 +451,7 @@ class ProfileScreenTest {
             }
         }
 
-        compose.onNodeWithText("Seu perfil").assertIsDisplayed()
+        compose.onNodeWithText(ProfileTestFixtures.NAME).assertIsDisplayed()
     }
 
     @Test
@@ -469,9 +575,60 @@ class ProfileScreenTest {
         )
 
         val list = compose.onNodeWithTag("profile-list")
+        list.performScrollToNode(hasText("Data da meta (registro)"))
+        compose.onNodeWithText("Data da meta (registro)").assertIsDisplayed()
         list.performScrollToNode(hasText("A prova abaixo é a que vale para o plano", substring = true))
         compose.onNodeWithTag("legacy-goal-note").assertIsDisplayed()
         compose.onNodeWithTag("goal-missing-date-note").assertDoesNotExist()
+    }
+
+    @Test
+    fun `labels the legacy goal and explains the race card without a planned race`() {
+        setContent(
+            state = ProfileUiState(
+                isLoading = false,
+                profile = profile(),
+                today = LocalDate.of(2026, 11, 6),
+            ),
+            onEdit = {},
+        )
+
+        val list = compose.onNodeWithTag("profile-list")
+        list.performScrollToNode(hasText("Tipo de meta"))
+        compose.onNodeWithText("Tipo de meta").assertIsDisplayed()
+        compose.onNodeWithText("Data da meta").assertExists()
+        compose.onNodeWithText("Tempo alvo").assertExists()
+        compose.onNodeWithText("Tempo disponível (teto)").assertExists()
+        list.performScrollToNode(hasText("Nenhuma prova planejada ainda.", substring = true))
+        compose.onNodeWithText(
+            "A meta do perfil não vale como prova para o plano",
+            substring = true,
+        ).assertIsDisplayed()
+    }
+
+    @Test
+    fun `shows the last calibration date and origin when present`() {
+        setContent(
+            state = ProfileUiState(
+                isLoading = false,
+                profile = profile().copy(
+                    vdot = 29.6,
+                    vdotSource = VdotSource.PERFORMANCE,
+                    vdotCalibratedAt = LocalDate.of(2026, 10, 1),
+                    vdotReferenceDistanceM = 5_000.0,
+                    vdotReferenceDurationSec = 1_800,
+                ),
+                today = LocalDate.of(2026, 11, 6),
+            ),
+            onEdit = {},
+        )
+
+        val list = compose.onNodeWithTag("profile-list")
+        list.performScrollToNode(hasText("Última calibração"))
+        compose.onNodeWithText("Última calibração").assertIsDisplayed()
+        compose.onNodeWithText("01/10/2026").assertExists()
+        compose.onNodeWithText("Origem da calibração").assertExists()
+        compose.onNodeWithText("Prova ou esforço recente").assertExists()
     }
 
     @Test
@@ -624,24 +781,5 @@ class ProfileScreenTest {
         compose.onNodeWithText("Terça-feira").assertIsDisplayed()
     }
 
-    private fun profile() = AthleteProfile(
-        id = "athlete-1",
-        birthDate = LocalDate.of(1988, 1, 1),
-        sex = Sex.MALE,
-        heightCm = 174.0,
-        weightKg = 97.0,
-        restingHeartRate = 58,
-        maxHeartRateObserved = 187,
-        timezone = "America/Sao_Paulo",
-        weeklyAvailability = WeeklyAvailability(
-            mapOf(DayOfWeek.MONDAY to 40, DayOfWeek.WEDNESDAY to 50, DayOfWeek.SATURDAY to 90),
-        ),
-        goal = TrainingGoal(
-            type = GoalType.FIVE_K,
-            targetDate = LocalDate.of(2027, 3, 14),
-            targetDistanceM = 5_000.0,
-            targetTimeSec = 1_800,
-        ),
-        city = "Natal",
-    )
+    private fun profile() = ProfileTestFixtures.profile()
 }

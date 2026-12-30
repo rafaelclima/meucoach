@@ -83,6 +83,20 @@ class ReplanCopyTest {
     }
 
     @Test
+    fun `race changed cause names the race and does not promise volume increase`() {
+        val ui = suggestion(
+            trigger = ReplanTrigger.RACE_CHANGED,
+            causes = listOf(ReplanCause.RACE_CHANGED),
+        ).toUi(emptyList())
+
+        assertThat(ui.headline).isEqualTo("A prova mudou")
+        assertThat(ui.body)
+            .contains("A prova mudou")
+            .contains("sem repor carga")
+            .doesNotContain("motor")
+    }
+
+    @Test
     fun `day moved cause has its own headline and same-time body`() {
         val ui = suggestion(
             trigger = ReplanTrigger.USER_REQUEST,

@@ -7,6 +7,8 @@ import com.meucoach.core.domain.replan.PlanReplanner
 import com.meucoach.core.domain.replan.ReplanIntent
 import com.meucoach.core.domain.replan.ReplanResult
 import com.meucoach.core.domain.replan.ReplanSuggestion
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 sealed interface EvaluateReplanResult {
@@ -37,11 +39,13 @@ class EvaluateReplan @Inject constructor(
             ?: return EvaluateReplanResult.Unavailable(
                 "Ainda não há uma semana planejada para ajustar.",
             )
-        return when (val result = replanner.evaluate(context.input)) {
+        return when (val result = withContext(Dispatchers.Default) { replanner.evaluate(context.input) }) {
             is ReplanResult.Suggest -> EvaluateReplanResult.Suggestion(
                 suggestion = result.suggestion,
                 candidate = result.candidate,
-                diff = replanDiff(context.record.plan, result.candidate, context.today),
+                diff = withContext(Dispatchers.Default) {
+                    replanDiff(context.record.plan, result.candidate, context.today)
+                },
             )
 
             is ReplanResult.NoChange -> {
@@ -63,6 +67,6 @@ class EvaluateReplan @Inject constructor(
      */
     suspend fun missedCandidates(): List<PlannedSession> {
         val context = contexts.build(explicit = false) ?: return emptyList()
-        return replanner.eligibleMissedSessions(context.input)
+        return withContext(Dispatchers.Default) { replanner.eligibleMissedSessions(context.input) }
     }
 }

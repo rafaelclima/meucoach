@@ -1192,6 +1192,185 @@ class PlanReplannerTest {
     }
 
     @Test
+    fun `a changed race context suggests a RACE_CHANGED revision`() {
+        val availability = mapOf(
+            DayOfWeek.MONDAY to 40,
+            DayOfWeek.WEDNESDAY to 40,
+            DayOfWeek.SATURDAY to 90,
+        )
+        val currentProfile = profile(availability)
+        val current = planOf(
+            session(monday, WorkoutType.EASY, 40),
+            session(wednesday, WorkoutType.QUALITY, 40),
+            session(saturday, WorkoutType.LONG, 90),
+        )
+        val race = RacePlan("race-1", RaceDistance.TEN_K, saturday)
+        val baseHash = PlanningFingerprints.raceContextHash(null, null, emptySet())
+        val newHash = PlanningFingerprints.raceContextHash(race, 3_000, setOf(saturday))
+
+        val result = planner.evaluate(
+            input(
+                current = current,
+                today = monday,
+                profile = currentProfile,
+                currentAvailabilityHash = PlanReplanner.availabilityHash(
+                    WeeklyAvailability(availability),
+                ),
+                currentEvaluatedRaceContextHash = baseHash,
+                race = race,
+                raceTargetTimeSec = 3_000,
+                eventDates = setOf(saturday),
+            ),
+        )
+
+        val suggested = result as ReplanResult.Suggest
+        assertThat(suggested.suggestion.trigger).isEqualTo(ReplanTrigger.RACE_CHANGED)
+        assertThat(suggested.suggestion.causes).containsExactly(ReplanCause.RACE_CHANGED)
+        assertThat(suggested.suggestion.rationale).contains("A prova mudou")
+        assertThat(suggested.candidate.sessions.none { it.date == saturday }).isTrue()
+        assertThat(suggested.suggestion.raceContextHash).isEqualTo(newHash)
+        assertThat(suggested.suggestion.ruleIds).doesNotContain("R-PLAN-09")
+    }
+
+    @Test
+    fun `an unchanged race context does not trigger RACE_CHANGED`() {
+        val availability = mapOf(
+            DayOfWeek.MONDAY to 40,
+            DayOfWeek.WEDNESDAY to 40,
+            DayOfWeek.SATURDAY to 90,
+        )
+        val currentProfile = profile(availability)
+        val race = buildRace()
+        val current = generatedPlan(currentProfile, today = monday, race = race)
+        val hash = PlanningFingerprints.raceContextHash(race, null, emptySet())
+
+        val result = planner.evaluate(
+            input(
+                current = current,
+                today = monday,
+                profile = currentProfile,
+                race = race,
+                currentAvailabilityHash = PlanReplanner.availabilityHash(
+                    WeeklyAvailability(availability),
+                ),
+                currentEvaluatedRaceContextHash = hash,
+            ),
+        )
+
+        assertThat(result).isInstanceOf(ReplanResult.NoChange::class.java)
+    }
+
+    @Test
+    fun `a legacy null race checkpoint captures the baseline without firing`() {
+        val current = planOf(
+            session(monday, WorkoutType.EASY, 40),
+            session(wednesday, WorkoutType.QUALITY, 40),
+            session(saturday, WorkoutType.LONG, 90),
+        )
+        val race = RacePlan("race-1", RaceDistance.TEN_K, saturday)
+
+        val result = planner.evaluate(
+            input(
+                current = current,
+                today = monday,
+                race = race,
+                eventDates = setOf(saturday),
+                currentAvailabilityHash = PlanReplanner.availabilityHash(
+                    WeeklyAvailability(defaultAvailability()),
+                ),
+                currentEvaluatedRaceContextHash = null,
+            ),
+        )
+
+        val noChange = result as ReplanResult.NoChange
+        assertThat(noChange.reason).contains("Nenhum desvio")
+        assertThat(noChange.checkpoint.raceContextHash)
+            .isEqualTo(PlanningFingerprints.raceContextHash(race, null, setOf(saturday)))
+    }
+
+    @Test
+    fun `race context hash changes with target time and event dates and drives inputsHash`() {
+        val current = planOf(session(monday, WorkoutType.EASY, 40))
+        val race = RacePlan("race-1", RaceDistance.TEN_K, saturday)
+        val base = input(
+            current = current,
+            today = monday,
+            race = race,
+            raceTargetTimeSec = 3_000,
+            eventDates = setOf(saturday),
+        )
+        val otherTime = input(
+            current = current,
+            today = monday,
+            race = race,
+            raceTargetTimeSec = 2_800,
+            eventDates = setOf(saturday),
+        )
+        val otherDate = input(
+            current = current,
+            today = monday,
+            race = race.copy(targetDate = sunday),
+            raceTargetTimeSec = 3_000,
+            eventDates = setOf(sunday),
+        )
+        val otherDistance = input(
+            current = current,
+            today = monday,
+            race = race.copy(distance = RaceDistance.FIVE_K),
+            raceTargetTimeSec = 3_000,
+            eventDates = setOf(saturday),
+        )
+        val otherEvents = input(
+            current = current,
+            today = monday,
+            race = race,
+            raceTargetTimeSec = 3_000,
+            eventDates = setOf(saturday, sunday),
+        )
+
+        assertThat(otherTime.raceContextHash).isNotEqualTo(base.raceContextHash)
+        assertThat(otherDate.raceContextHash).isNotEqualTo(base.raceContextHash)
+        assertThat(otherDistance.raceContextHash).isNotEqualTo(base.raceContextHash)
+        assertThat(otherEvents.raceContextHash).isNotEqualTo(base.raceContextHash)
+        assertThat(PlanReplanner.inputsHash(otherTime)).isNotEqualTo(PlanReplanner.inputsHash(base))
+        assertThat(PlanReplanner.inputsHash(otherDate)).isNotEqualTo(PlanReplanner.inputsHash(base))
+        assertThat(PlanReplanner.inputsHash(otherDistance)).isNotEqualTo(PlanReplanner.inputsHash(base))
+        assertThat(PlanReplanner.inputsHash(otherEvents)).isNotEqualTo(PlanReplanner.inputsHash(base))
+    }
+
+    @Test
+    fun `recovery keeps precedence and does not duplicate RACE_CHANGED`() {
+        val current = planOf(
+            session(monday, WorkoutType.EASY, 40),
+            session(wednesday, WorkoutType.QUALITY, 40),
+            session(saturday, WorkoutType.LONG, 90),
+        )
+        val raceDate = monday.minusDays(1)
+        val oldRace = RacePlan("race-1", RaceDistance.TEN_K, raceDate)
+        val oldHash = PlanningFingerprints.raceContextHash(oldRace, null, setOf(raceDate))
+        val recovery = RecoveryWindow(CompletedRace("race-1", RaceDistance.TEN_K, raceDate))
+
+        val result = planner.evaluate(
+            input(
+                current = current,
+                today = monday,
+                eventDates = setOf(raceDate),
+                recovery = recovery,
+                currentAvailabilityHash = PlanReplanner.availabilityHash(
+                    WeeklyAvailability(defaultAvailability()),
+                ),
+                currentEvaluatedRaceContextHash = oldHash,
+            ),
+        )
+
+        val suggested = result as ReplanResult.Suggest
+        assertThat(suggested.suggestion.trigger).isEqualTo(ReplanTrigger.RACE_COMPLETED)
+        assertThat(suggested.suggestion.causes).containsExactly(ReplanCause.RACE_COMPLETED)
+        assertThat(suggested.suggestion.rationale).doesNotContain("Mais de um motivo")
+        assertThat(suggested.suggestion.recoveryEventId).isEqualTo("race-1")
+    }
+
+    @Test
     fun `rejects a threshold below one`() {
         val current = planOf(session(monday, WorkoutType.EASY, 40), session(saturday, WorkoutType.LONG, 34))
 
@@ -2497,7 +2676,9 @@ class PlanReplannerTest {
         currentEvaluatedFingerprintVersion: String? = null,
         currentEvaluatedFingerprint: String? = null,
         currentTemporalContextHash: String? = null,
+        currentEvaluatedRaceContextHash: String? = null,
         race: RacePlan? = null,
+        raceTargetTimeSec: Int? = null,
         eventDates: Set<LocalDate> = emptySet(),
         recovery: RecoveryWindow? = null,
         allowStructuralQualitySlot: Boolean = false,
@@ -2513,6 +2694,7 @@ class PlanReplannerTest {
         currentEvaluatedFingerprintVersion = currentEvaluatedFingerprintVersion,
         currentEvaluatedFingerprint = currentEvaluatedFingerprint,
         currentTemporalContextHash = currentTemporalContextHash,
+        currentEvaluatedRaceContextHash = currentEvaluatedRaceContextHash,
         trigger = trigger,
         profile = profile,
         readiness = readiness,
@@ -2523,6 +2705,7 @@ class PlanReplannerTest {
         weekNumberInBlock = weekNumberInBlock,
         nonTrainablePastDates = nonTrainablePastDates,
         race = race,
+        raceTargetTimeSec = raceTargetTimeSec,
         eventDates = eventDates,
         recovery = recovery,
         missedSessionThreshold = missedSessionThreshold,

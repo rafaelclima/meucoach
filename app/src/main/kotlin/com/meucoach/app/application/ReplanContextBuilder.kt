@@ -17,8 +17,11 @@ import com.meucoach.core.domain.replan.PlanningFingerprints
 import com.meucoach.core.domain.replan.ReplanInput
 import com.meucoach.core.domain.replan.ReplanIntent
 import com.meucoach.core.domain.replan.ReplanTrigger
+import com.meucoach.core.model.AthleteProfile
 import com.meucoach.core.model.RaceStatus
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.ZoneId
 import javax.inject.Inject
@@ -41,7 +44,12 @@ class ReplanContextBuilder @Inject constructor(
     private val startToRunStore: com.meucoach.core.data.start.StartToRunStore,
     private val timeProvider: TimeProvider,
 ) {
-    suspend fun build(explicit: Boolean, intent: ReplanIntent = ReplanIntent()): ReplanContext? {
+    suspend fun build(explicit: Boolean, intent: ReplanIntent = ReplanIntent()): ReplanContext? =
+        withContext(Dispatchers.Default) {
+            buildInternal(explicit, intent)
+        }
+
+    private suspend fun buildInternal(explicit: Boolean, intent: ReplanIntent): ReplanContext? {
         // Coherent snapshot: one instant plus the persisted profile zone define
         // today/week start. Do not depend on ProfileTimeProvider's async update.
         val now = timeProvider.now()
@@ -58,6 +66,7 @@ class ReplanContextBuilder @Inject constructor(
             plans.captureAvailabilityBaseline(weekStart, availabilityHash)
             record = plans.getWeekRecord(weekStart) ?: record
         }
+        val raceContext = loadRaceContext(profile, weekStart)
         val fingerprint = PlanningFingerprints.of(profile)
         val temporalContextHash = PlanningFingerprints.temporalContextHash(zoneId)
         if (record.lastEvaluatedFingerprintVersion == null ||
@@ -75,6 +84,7 @@ class ReplanContextBuilder @Inject constructor(
                     profileSnapshot = fingerprint.snapshot,
                     temporalContextHash = temporalContextHash,
                     availabilityHash = availabilityHash,
+                    raceContextHash = raceContext.hash,
                 ),
             )
             record = plans.getWeekRecord(weekStart) ?: record
@@ -101,19 +111,6 @@ class ReplanContextBuilder @Inject constructor(
             weekStart = weekStart,
             today = today,
         )
-        val events = raceEvents.listAll()
-        val eventDates = events.map { it.targetDate }.toSet()
-        val raceEvent = events
-            .filter { it.status == RaceStatus.PLANNED }
-            .maxByOrNull { it.updatedAt }
-        val race = raceEvent?.let(RacePlan::from)
-        val raceTargetTimeSec = if (raceEvent != null) raceEvent.targetTimeSec else profile.goal?.targetTimeSec
-        // ADR 0037: only a completed race starts a recovery window.
-        val recovery = RecoveryWindow.covering(
-            races = events.mapNotNull(CompletedRace::from),
-            start = weekStart,
-            end = weekStart.plusDays(6),
-        )
 
         val startState = startToRunStore.state.first()
         // The evaluator only scans the last RECENT_WINDOW_DAYS days, so the read
@@ -129,7 +126,8 @@ class ReplanContextBuilder @Inject constructor(
             currentEvaluatedFingerprintVersion = record.lastEvaluatedFingerprintVersion,
             currentEvaluatedFingerprint = record.lastEvaluatedFingerprint,
             currentTemporalContextHash = record.temporalContextHash,
-            // T1/T2/T4 are always evaluated; the trigger only forces evaluation for T3.
+            currentEvaluatedRaceContextHash = record.lastEvaluatedRaceContextHash,
+            // T1/T2/T4/T6 are always evaluated; the trigger only forces evaluation for T3.
             trigger = if (explicit) ReplanTrigger.USER_REQUEST else ReplanTrigger.MISSED_SESSIONS,
             profile = profile,
             planningFingerprint = fingerprint,
@@ -141,10 +139,11 @@ class ReplanContextBuilder @Inject constructor(
             volumeReferences = volumeReferences,
             weekNumberInBlock = weekNumberInBlock,
             nonTrainablePastDates = nonTrainablePastDates,
-            race = race,
-            raceTargetTimeSec = raceTargetTimeSec,
-            eventDates = eventDates,
-            recovery = recovery,
+            race = raceContext.race,
+            raceTargetTimeSec = raceContext.raceTargetTimeSec,
+            eventDates = raceContext.eventDates,
+            recovery = raceContext.recovery,
+            raceContextHash = raceContext.hash,
             intent = intent,
             today = today,
             startToRunWeek = startState.week.takeIf { startState.isActive },
@@ -152,6 +151,42 @@ class ReplanContextBuilder @Inject constructor(
             recentPainToleranceTriggered = recentPainToleranceTriggered,
         )
         return ReplanContext(today = today, record = record, input = input)
+    }
+
+    private data class RaceContext(
+        val race: RacePlan?,
+        val raceTargetTimeSec: Int?,
+        val eventDates: Set<LocalDate>,
+        val recovery: RecoveryWindow?,
+        val hash: String,
+    )
+
+    private suspend fun loadRaceContext(profile: AthleteProfile, weekStart: LocalDate): RaceContext {
+        val events = raceEvents.listAll()
+        val eventDates = events.map { it.targetDate }.toSet()
+        val raceEvent = events
+            .filter { it.status == RaceStatus.PLANNED }
+            .maxByOrNull { it.updatedAt }
+        val race = raceEvent?.let(RacePlan::from)
+        val raceTargetTimeSec = if (raceEvent != null) raceEvent.targetTimeSec else profile.goal?.targetTimeSec
+        // ADR 0037: only a completed race starts a recovery window.
+        val recovery = RecoveryWindow.covering(
+            races = events.mapNotNull(CompletedRace::from),
+            start = weekStart,
+            end = weekStart.plusDays(6),
+        )
+        return RaceContext(
+            race = race,
+            raceTargetTimeSec = raceTargetTimeSec,
+            eventDates = eventDates,
+            recovery = recovery,
+            hash = PlanningFingerprints.raceContextHash(
+                race = race,
+                raceTargetTimeSec = raceTargetTimeSec,
+                eventDates = eventDates,
+                recovery = recovery,
+            ),
+        )
     }
 
     /** A day with illness/injury in the check-in never counts as a missed workout. */

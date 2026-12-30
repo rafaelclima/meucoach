@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -20,6 +21,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -30,6 +32,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -37,7 +40,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.meucoach.app.R
 import com.meucoach.app.firstrun.FirstRunTipIds
 import com.meucoach.app.ui.common.ProfileAvatar
-import com.meucoach.app.ui.common.healthConnectLastSyncLabel
 import com.meucoach.app.ui.common.healthConnectStatusLabel
 import com.meucoach.app.ui.common.isHealthConnectConnected
 import com.meucoach.app.ui.common.timezoneLabel
@@ -45,7 +47,6 @@ import com.meucoach.app.ui.firstrun.FirstRunTipCard
 import com.meucoach.app.ui.level.LevelGraduationSection
 import com.meucoach.app.ui.level.LevelGraduationUiState
 import com.meucoach.app.ui.level.LevelGraduationViewModel
-import com.meucoach.app.ui.replan.ReplanChangesSheet
 import com.meucoach.app.ui.replan.ReplanMessageCard
 import com.meucoach.app.ui.replan.ReplanSuggestionCard
 import com.meucoach.app.ui.replan.ReplanUiState
@@ -53,12 +54,11 @@ import com.meucoach.app.ui.replan.ReplanViewModel
 import com.meucoach.app.ui.start.StartToRunCard
 import com.meucoach.app.ui.today.CycleOverviewSheet
 import com.meucoach.app.ui.today.CycleOverviewSheetState
-import com.meucoach.app.ui.today.CycleSummaryRow
+import com.meucoach.core.designsystem.component.LocalBottomBarClearance
 import com.meucoach.core.designsystem.component.McCard
 import com.meucoach.core.designsystem.component.McCardVariant
 import com.meucoach.core.designsystem.component.McEmptyState
 import com.meucoach.core.designsystem.component.McPill
-import com.meucoach.core.designsystem.component.McPrimaryButton
 import com.meucoach.core.designsystem.component.McSecondaryButton
 import com.meucoach.core.designsystem.component.McSectionHeader
 import com.meucoach.core.designsystem.component.McTextButton
@@ -70,9 +70,7 @@ import com.meucoach.core.model.AthleteProfile
 import com.meucoach.core.model.RaceDistance
 import com.meucoach.core.model.RaceStatus
 import com.meucoach.core.model.isRace
-import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneId
 import java.util.Locale
 
 @Composable
@@ -99,6 +97,22 @@ fun ProfileScreen(
         levelGraduationViewModel.refresh()
         onPauseOrDispose { }
     }
+    // A race mutation evaluates in the ViewModel and advances this tick; the
+    // resume refresh above already covers returning to the screen, so only new
+    // ticks trigger a refresh here (never the initial composition).
+    var handledPlanEvaluationTick by remember { mutableStateOf(state.planEvaluationTick) }
+    LaunchedEffect(state.planEvaluationTick) {
+        if (state.planEvaluationTick > handledPlanEvaluationTick) {
+            handledPlanEvaluationTick = state.planEvaluationTick
+            replanViewModel.refreshForProfile()
+        }
+    }
+    val onShowChecklistClick = remember(onShowChecklist) {
+        {
+            viewModel.reopenChecklist()
+            onShowChecklist()
+        }
+    }
 
     ProfileContent(
         state = state,
@@ -109,10 +123,7 @@ fun ProfileScreen(
         onOpenHealth = onOpenHealth,
         onManageData = onManageData,
         onShowTutorial = onShowTutorial,
-        onShowChecklist = {
-            viewModel.reopenChecklist()
-            onShowChecklist()
-        },
+        onShowChecklist = onShowChecklistClick,
         onShowGuide = onShowGuide,
         onReplanAccept = replanViewModel::accept,
         onReplanDecline = replanViewModel::decline,
@@ -174,6 +185,7 @@ internal fun ProfileContent(
 ) {
     val colors = McTheme.colors
     var cycleOpen by remember { mutableStateOf(false) }
+    val onCycleClick: () -> Unit = remember { { cycleOpen = true } }
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -203,9 +215,9 @@ internal fun ProfileContent(
                 profile = state.profile,
                 tutorialUpdateAvailable = state.tutorialUpdateAvailable,
                 health = state.health,
+                healthCheckFailed = state.healthCheckFailed,
                 today = state.today,
-                now = state.now,
-                zone = state.zone,
+                healthLastSyncLabel = state.healthLastSyncLabel,
                 replan = replan,
                 levelGraduation = levelGraduation,
                 raceEvents = state.raceEvents,
@@ -214,11 +226,14 @@ internal fun ProfileContent(
                 raceProjection = state.raceProjection,
                 racePrediction = state.racePrediction,
                 raceMessage = state.raceMessage,
+                raceSuccessTick = state.raceSuccessTick,
+                isRaceActionApplying = state.isRaceActionApplying,
                 cycleOverview = state.cycleOverview,
+                cycleOverviewError = state.cycleOverviewError,
                 maxHeartRateOffer = state.maxHeartRateOffer,
                 restingHeartRateOffer = state.restingHeartRateOffer,
                 showCalibrationHint = state.showCalibrationHint,
-                onCycleClick = { cycleOpen = true },
+                onCycleClick = onCycleClick,
                 onEdit = onEdit,
                 onCalibrate = onCalibrate,
                 onOpenHealth = onOpenHealth,
@@ -274,10 +289,10 @@ internal fun ProfileContent(
 private fun ProfileDetails(
     profile: AthleteProfile,
     tutorialUpdateAvailable: Boolean,
-    health: ProfileHealthSummary,
+    health: ProfileHealthSummary?,
+    healthCheckFailed: Boolean,
     today: LocalDate?,
-    now: Instant?,
-    zone: ZoneId,
+    healthLastSyncLabel: String?,
     replan: ReplanUiState,
     raceEvents: List<com.meucoach.core.model.RaceEvent>,
     raceRecovery: RaceRecoveryUi?,
@@ -285,7 +300,10 @@ private fun ProfileDetails(
     raceProjection: com.meucoach.core.domain.race.RaceTargetProjection?,
     racePrediction: com.meucoach.core.domain.race.RacePredictionResult?,
     raceMessage: String?,
+    raceSuccessTick: Long,
+    isRaceActionApplying: Boolean,
     cycleOverview: com.meucoach.core.domain.cycle.CycleOverview?,
+    cycleOverviewError: Boolean = false,
     maxHeartRateOffer: MaxHeartRateUpdateOffer?,
     restingHeartRateOffer: RestingHeartRateUpdateOffer?,
     showCalibrationHint: Boolean = false,
@@ -320,18 +338,38 @@ private fun ProfileDetails(
     startToRunContent: @Composable () -> Unit = {},
 ) {
     val colors = McTheme.colors
+    val bottomBarClearance = LocalBottomBarClearance.current
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding()
+            .navigationBarsPadding()
             .testTag("profile-list"),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 28.dp),
+        contentPadding = PaddingValues(
+            start = 20.dp,
+            end = 20.dp,
+            top = 20.dp,
+            bottom = 28.dp + bottomBarClearance,
+        ),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        item {
+        item(key = "profile-header") {
             Column {
-                Text(text = "PERFIL", style = McTextStyles.overline, color = colors.textTertiary)
-                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(text = "PERFIL", style = McTextStyles.overline, color = colors.textTertiary)
+                    McTextButton(
+                        text = "Editar perfil",
+                        onClick = onEdit,
+                        trailingArrow = true,
+                        contentColor = colors.textSecondary,
+                        modifier = Modifier.testTag("profile-edit-button"),
+                    )
+                }
+                Spacer(modifier = Modifier.height(4.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -347,6 +385,8 @@ private fun ProfileDetails(
                             text = profile.name?.takeIf { it.isNotBlank() } ?: "Seu perfil",
                             style = MaterialTheme.typography.headlineLarge,
                             color = colors.textPrimary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
                         )
                         Text(
                             text = "Esses dados ajustam suas zonas, sua carga e suas metas.",
@@ -357,9 +397,9 @@ private fun ProfileDetails(
                 }
             }
         }
-        item { startToRunContent() }
+        item(key = "start-to-run") { startToRunContent() }
         if (replan.suggestion != null) {
-            item {
+            item(key = "replan") {
                 ReplanSuggestionCard(
                     state = replan,
                     onAccept = onReplanAccept,
@@ -369,7 +409,7 @@ private fun ProfileDetails(
             }
         } else {
             replan.message?.let { message ->
-                item {
+                item(key = "replan") {
                     ReplanMessageCard(
                         message = message,
                         onDismiss = onReplanConsumeMessage,
@@ -385,7 +425,7 @@ private fun ProfileDetails(
             levelGraduation.nextLevel != null ||
             levelGraduation.isLoading
         if (showLevelGraduation) {
-            item {
+            item(key = "level") {
                 LevelGraduationSection(
                     state = levelGraduation,
                     onAccept = onLevelAccept,
@@ -395,7 +435,7 @@ private fun ProfileDetails(
                 )
             }
         }
-        item {
+        item(key = "summary") {
             McCard {
                 SummaryRow("Idade", today?.let { ageLabel(profile, it) } ?: "—")
                 SummaryRow("Sexo", sexLabel(profile.sex))
@@ -416,18 +456,21 @@ private fun ProfileDetails(
                 )
             }
         }
-        item { McSectionHeader(title = "Objetivo") }
-        item {
+        item(key = "goal-header") { McSectionHeader(title = "Objetivo") }
+        item(key = "goal") {
             McCard(variant = McCardVariant.INSET) {
-                SummaryRow("Meta de tempo", goalLabel(profile))
+                val plannedRace = raceEvents.any { it.status == RaceStatus.PLANNED }
+                SummaryRow("Tipo de meta", goalLabel(profile))
                 if (profile.goal != null) {
-                    SummaryRow("Data da prova", targetDateLabel(profile))
-                    SummaryRow("Tempo que você quer completar", targetTimeLabel(profile.goal?.targetTimeSec))
+                    SummaryRow(
+                        if (plannedRace) "Data da meta (registro)" else "Data da meta",
+                        targetDateLabel(profile),
+                    )
+                    SummaryRow("Tempo alvo", targetTimeLabel(profile.goal?.targetTimeSec))
                 }
-                SummaryRow("Disponibilidade", availabilityLabel(profile))
+                SummaryRow("Tempo disponível (teto)", availabilityLabel(profile))
                 SummaryRow("Longão preferido", longRunPreferenceLabel(profile))
                 SummaryRow("Treino forte preferido", qualityPreferenceLabel(profile))
-                val plannedRace = raceEvents.any { it.status == RaceStatus.PLANNED }
                 when {
                     plannedRace -> {
                         Spacer(modifier = Modifier.height(8.dp))
@@ -454,7 +497,7 @@ private fun ProfileDetails(
                 }
             }
         }
-        item {
+        item(key = "race") {
             RaceEventCard(
                 events = raceEvents,
                 activities = raceActivities,
@@ -462,7 +505,14 @@ private fun ProfileDetails(
                 prediction = racePrediction,
                 recovery = raceRecovery,
                 message = raceMessage,
+                today = today,
+                hasLegacyRaceGoal = profile.goal?.let { goal ->
+                    goal.type.isRace && goal.targetDate != null
+                } == true,
+                isApplying = isRaceActionApplying,
+                raceSuccessTick = raceSuccessTick,
                 cycleOverview = cycleOverview,
+                cycleOverviewError = cycleOverviewError,
                 onCycleClick = onCycleClick,
                 onSave = onRaceSave,
                 onComplete = onRaceComplete,
@@ -472,9 +522,9 @@ private fun ProfileDetails(
                 onConsumeMessage = onRaceConsumeMessage,
             )
         }
-        item { McSectionHeader(title = "Seu limite de esforço") }
+        item(key = "calibration-header") { McSectionHeader(title = "Seu limite de esforço") }
         if (showCalibrationHint) {
-            item {
+            item(key = "calibration-hint") {
                 FirstRunTipCard(
                     tipId = FirstRunTipIds.CALIBRATION_HINT,
                     title = stringResource(R.string.tour_tip_calibration_hint_title),
@@ -484,7 +534,7 @@ private fun ProfileDetails(
                 )
             }
         }
-        item {
+        item(key = "calibration") {
             val hasCalibration =
                 profile.vdot != null ||
                     profile.lactateThresholdHeartRate != null ||
@@ -501,11 +551,17 @@ private fun ProfileDetails(
                     profile.thresholdPace?.let { SummaryRow("Ritmo no limite", "${it.format()} /km") }
                 } else {
                     Text(
-                        text = "Se você já sabe sua FC de limite, informe em Editar perfil. " +
+                        text = "Se você já sabe sua FC no limite, informe em Editar perfil. " +
                             "Ou calibre com uma prova recente ou um treino de 30 min.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.textSecondary,
                     )
+                }
+                profile.vdotCalibratedAt?.let {
+                    SummaryRow("Última calibração", calibrationDateLabel(it))
+                }
+                profile.vdotSource?.let {
+                    SummaryRow("Origem da calibração", calibrationSourceLabel(it))
                 }
                 Spacer(modifier = Modifier.height(12.dp))
                 McSecondaryButton(
@@ -517,8 +573,8 @@ private fun ProfileDetails(
                 )
             }
         }
-        item { McSectionHeader(title = "Rotina") }
-        item {
+        item(key = "routine-header") { McSectionHeader(title = "Rotina") }
+        item(key = "routine") {
             McCard(variant = McCardVariant.INSET) {
                 profile.restingHeartRate?.let { SummaryRow("FC de repouso", "$it bpm") }
                 profile.maxHeartRateObserved?.let { SummaryRow("FC máxima vista", "$it bpm") }
@@ -554,9 +610,8 @@ private fun ProfileDetails(
                 profile.city?.let { SummaryRow("Cidade", it) }
             }
         }
-        item { McSectionHeader(title = "Saúde e dados") }
-        item {
-            val connected = isHealthConnectConnected(health.status, health.hasPermissions)
+        item(key = "health-header") { McSectionHeader(title = "Saúde e dados") }
+        item(key = "health") {
             McCard(variant = McCardVariant.INSET) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -580,22 +635,25 @@ private fun ProfileDetails(
                     McTextButton(
                         text = "Abrir",
                         onClick = onOpenHealth,
+                        contentColor = colors.textSecondary,
                         modifier = Modifier.testTag("profile-open-health"),
                     )
                 }
-                Spacer(modifier = Modifier.height(10.dp))
-                McPill(
-                    text = healthConnectStatusLabel(
-                        status = health.status,
-                        hasPermissions = health.hasPermissions,
-                        storedDays = health.storedDays,
-                    ),
-                    containerColor = if (connected) colors.accentSoft else colors.surface,
-                    contentColor = if (connected) colors.accentText else colors.textSecondary,
-                    modifier = Modifier.testTag("profile-health-status"),
-                )
-                now?.let { current ->
-                    healthConnectLastSyncLabel(health.lastSyncedAt, current, zone)?.let { label ->
+                val summary = health
+                if (summary != null) {
+                    val connected = isHealthConnectConnected(summary.status, summary.hasPermissions)
+                    Spacer(modifier = Modifier.height(10.dp))
+                    McPill(
+                        text = healthConnectStatusLabel(
+                            status = summary.status,
+                            hasPermissions = summary.hasPermissions,
+                            storedDays = summary.storedDays,
+                        ),
+                        containerColor = if (connected) colors.accentSoft else colors.surface,
+                        contentColor = if (connected) colors.textPrimary else colors.textSecondary,
+                        modifier = Modifier.testTag("profile-health-status"),
+                    )
+                    healthLastSyncLabel?.let { label ->
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             text = label,
@@ -603,10 +661,18 @@ private fun ProfileDetails(
                             color = colors.textTertiary,
                         )
                     }
+                } else if (healthCheckFailed) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = "Não foi possível verificar a Saúde agora.",
+                        style = McTextStyles.caption,
+                        color = colors.textSecondary,
+                        modifier = Modifier.testTag("profile-health-error"),
+                    )
                 }
             }
         }
-        item {
+        item(key = "data") {
             McCard(variant = McCardVariant.INSET) {
                 Text(
                     text = "Dados, clima e Coach",
@@ -630,8 +696,14 @@ private fun ProfileDetails(
                 )
             }
         }
-        item { McSectionHeader(title = "Ajuda") }
-        item {
+        item(key = "reminders-header") { McSectionHeader(title = "Lembretes") }
+        item(key = "reminders") {
+            NotificationReminderCard(
+                preferredTrainingTimeMinutes = profile.preferredTrainingTimeMinutes,
+            )
+        }
+        item(key = "help-header") { McSectionHeader(title = "Ajuda") }
+        item(key = "guide") {
             McCard(variant = McCardVariant.INSET) {
                 Text(
                     text = stringResource(R.string.profile_guide_title),
@@ -654,7 +726,7 @@ private fun ProfileDetails(
                 )
             }
         }
-        item {
+        item(key = "tutorial") {
             McCard(variant = McCardVariant.INSET) {
                 Text(
                     text = "Rever o tutorial de boas-vindas",
@@ -694,16 +766,6 @@ private fun ProfileDetails(
                         .testTag("profile-show-checklist"),
                 )
             }
-        }
-        item { NotificationReminderCard() }
-        item {
-            McPrimaryButton(
-                text = "Editar perfil",
-                onClick = onEdit,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("profile-edit-button"),
-            )
         }
     }
 }
@@ -750,6 +812,7 @@ private fun ProfileUpdateOffer(
             text = dismissLabel,
             onClick = onDismiss,
             trailingArrow = false,
+            contentColor = colors.textSecondary,
             modifier = Modifier.testTag("$tagPrefix-dismiss"),
         )
     }

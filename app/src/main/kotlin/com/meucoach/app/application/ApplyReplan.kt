@@ -66,6 +66,7 @@ class ApplyReplan @Inject constructor(
                     today = request.today,
                     targetVersion = WeeklyPlanGenerator.ENGINE_VERSION,
                     experience = context.input.profile.experience,
+                    raceContextHash = request.suggestion.raceContextHash,
                 )
             ) {
                 is PlanUpgradeOutcome.Applied -> ApplyReplanResult.Applied(outcome.version)

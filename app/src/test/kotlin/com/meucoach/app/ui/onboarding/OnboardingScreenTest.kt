@@ -23,6 +23,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.Density
 import com.meucoach.app.ui.common.TargetTimeParts
 import com.meucoach.app.ui.common.TargetTimeUnit
+import com.meucoach.app.ui.profile.ProfileTestFixtures
 import com.meucoach.core.designsystem.theme.McTheme
 import com.meucoach.core.model.GoalType
 import com.meucoach.core.model.Pace
@@ -185,10 +186,10 @@ class OnboardingScreenTest {
 
         compose.onNodeWithTag("onboarding-list")
             .performScrollToNode(hasTestTag("birth-date-field"))
-        compose.onNodeWithTag("birth-date-field").performTextInput("01111988")
+        compose.onNodeWithTag("birth-date-field").performTextInput("01111993")
 
-        compose.onNodeWithTag("birth-date-field").assertTextContains("01/11/1988")
-        assertThat(state.form.birthDate).isEqualTo("01111988")
+        compose.onNodeWithTag("birth-date-field").assertTextContains("01/11/1993")
+        assertThat(state.form.birthDate).isEqualTo("01111993")
     }
 
     @Test
@@ -361,11 +362,11 @@ class OnboardingScreenTest {
                         step = 2,
                         form = form(),
                         manualCalibrationConfirmation = ManualCalibrationConfirmation(
-                            manualLthr = 185,
+                            manualLthr = 182,
                             manualPace = Pace.fromSecondsPerKm(376),
                             candidateLthr = 164,
                             candidatePace = Pace.fromSecondsPerKm(376),
-                            lthrDeltaBpm = 21,
+                            lthrDeltaBpm = 18,
                             paceDeltaSecPerKm = 0,
                         ),
                     ),
@@ -382,7 +383,7 @@ class OnboardingScreenTest {
         }
 
         compose.onNodeWithTag("manual-calibration-confirm-dialog").assertIsDisplayed()
-        compose.onNodeWithText("você informou 185 bpm", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("você informou 182 bpm", substring = true).assertIsDisplayed()
         compose.onNodeWithTag("manual-calibration-confirm").performClick()
         compose.onNodeWithTag("manual-calibration-cancel").performClick()
 
@@ -721,15 +722,11 @@ class OnboardingScreenTest {
     )
 
     private fun form(goalType: GoalType = GoalType.FIVE_K) = OnboardingForm(
-        birthDate = "01011988",
+        birthDate = ProfileTestFixtures.BIRTH_DATE_COMPACT,
         goalType = goalType,
         targetDate = "14032027",
-        timezone = "America/Sao_Paulo",
+        timezone = ProfileTestFixtures.TIMEZONE,
     )
 
-    private fun existingProfile() = com.meucoach.core.model.AthleteProfile(
-        id = "athlete-1",
-        birthDate = java.time.LocalDate.of(1988, 1, 1),
-        sex = com.meucoach.core.model.Sex.MALE,
-    )
+    private fun existingProfile() = ProfileTestFixtures.profile()
 }

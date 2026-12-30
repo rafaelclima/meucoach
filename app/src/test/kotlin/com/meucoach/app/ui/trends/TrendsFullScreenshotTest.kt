@@ -7,6 +7,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performScrollToNode
 import com.meucoach.app.screenshot.CHART_SETTLE_MILLIS
 import com.meucoach.app.screenshot.captureStableScreenshot
+import com.meucoach.app.ui.profile.ProfileTestFixtures
 import com.meucoach.core.designsystem.theme.McTheme
 import com.meucoach.core.domain.load.DailyLoad
 import com.meucoach.core.domain.load.LoadMetric
@@ -21,11 +22,10 @@ import com.meucoach.core.domain.trends.IntensityDistribution
 import com.meucoach.core.domain.trends.PaceHeartRatePoint
 import com.meucoach.core.domain.trends.WeeklyIntensity
 import com.meucoach.core.domain.trends.WeeklyVolume
-import com.meucoach.core.model.AthleteProfile
 import com.meucoach.core.model.DataConfidence
 import com.meucoach.core.model.Pace
 import com.meucoach.core.model.ReadinessLevel
-import com.meucoach.core.model.Sex
+import com.meucoach.core.model.WeeklyAvailability
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -101,11 +101,15 @@ class TrendsFullScreenshotTest {
         compose.waitForIdle()
     }
 
-    private fun profile() = AthleteProfile(
-        id = "athlete-1",
-        birthDate = LocalDate.of(1988, 1, 1),
-        sex = Sex.MALE,
-        timezone = "America/Sao_Paulo",
+    private fun profile() = ProfileTestFixtures.profile().copy(
+        name = null,
+        heightCm = null,
+        weightKg = null,
+        restingHeartRate = null,
+        maxHeartRateObserved = null,
+        goal = null,
+        city = null,
+        weeklyAvailability = WeeklyAvailability(),
     )
 
     private fun snapshot(): LoadSnapshot {

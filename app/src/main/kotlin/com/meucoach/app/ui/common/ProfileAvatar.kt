@@ -1,6 +1,6 @@
 package com.meucoach.app.ui.common
 
-import android.graphics.BitmapFactory
+import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -11,20 +11,31 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.meucoach.app.profile.ProfilePhotoSampling
 import com.meucoach.core.designsystem.theme.McTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.util.Locale
+import kotlin.math.ceil
 
 /**
  * Profile picture with a graceful fallback: initial of the name, then "M".
  * Shared by the home header, profile screen and onboarding preview.
+ *
+ * The bitmap is decoded off the main thread, downscaled to the displayed size.
+ * New saves use a unique path per photo, so the path key alone invalidates the
+ * preview when the photo changes.
  */
 @Composable
 fun ProfileAvatar(
@@ -35,9 +46,18 @@ fun ProfileAvatar(
     contentDescription: String? = "Foto de perfil",
 ) {
     val colors = McTheme.colors
-    val bitmap = remember(avatarPath) {
-        avatarPath?.let { path -> runCatching { BitmapFactory.decodeFile(path) }.getOrNull() }
+    val density = LocalDensity.current
+    val targetPx = remember(size, density.density) {
+        ceil(size.value * density.density).toInt().coerceAtLeast(1)
     }
+    val bitmap by produceState<Bitmap?>(null, avatarPath, targetPx) {
+        value = if (avatarPath.isNullOrBlank()) {
+            null
+        } else {
+            withContext(Dispatchers.IO) { ProfilePhotoSampling.decodeFile(avatarPath, targetPx) }
+        }
+    }
+    val imageBitmap = remember(bitmap) { bitmap?.asImageBitmap() }
     Box(
         modifier = modifier
             .size(size)
@@ -46,9 +66,9 @@ fun ProfileAvatar(
             .border(1.dp, colors.borderSubtle, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
-        if (bitmap != null) {
+        if (imageBitmap != null) {
             Image(
-                bitmap = bitmap.asImageBitmap(),
+                bitmap = imageBitmap,
                 contentDescription = contentDescription,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop,

@@ -71,6 +71,7 @@ class UpgradeWeekOnOpening @Inject constructor(
                         today = context.today,
                         targetVersion = WeeklyPlanGenerator.ENGINE_VERSION,
                         experience = context.input.profile.experience,
+                        raceContextHash = result.suggestion.raceContextHash,
                     )
                 ) {
                     is PlanUpgradeOutcome.Applied ->

@@ -13,7 +13,11 @@ import com.meucoach.core.data.repository.RaceEventOutcome
 import com.meucoach.core.data.repository.RaceEventRepository
 import com.meucoach.core.data.repository.SaveActivityResult
 import com.meucoach.core.data.repository.SessionExecutionRepository
+import com.meucoach.core.domain.prescription.CompletedRace
+import com.meucoach.core.domain.prescription.RacePlan
+import com.meucoach.core.domain.prescription.RecoveryWindow
 import com.meucoach.core.domain.race.RaceAutoCompletionRejection
+import com.meucoach.core.domain.replan.PlanningFingerprints
 import com.meucoach.core.model.ActivityModality
 import com.meucoach.core.model.ActivitySource
 import com.meucoach.core.model.ExecutionSource
@@ -274,6 +278,31 @@ class AutoCompleteRaceFromActivityTest {
         assertThat(outcome).isInstanceOf(RaceEventOutcome.Rejected::class.java)
         assertThat(raceEvents.getById(event.id)?.status).isEqualTo(RaceStatus.COMPLETED)
         assertThat(declines.declinedActivityIds()).isEmpty()
+    }
+
+    @Test
+    fun `auto completion changes the race context read by the next evaluation`(): Unit = runBlocking {
+        val event = createRace()
+        val activeEvent = raceEvents.getById(event.id)!!
+        val before = PlanningFingerprints.raceContextHash(
+            race = RacePlan.from(activeEvent),
+            raceTargetTimeSec = activeEvent.targetTimeSec,
+            eventDates = setOf(raceDate),
+        )
+        val activityId = saveRun(raceDate, meters = 10_000.0)
+
+        val result = autoComplete.evaluate(activityId)
+
+        assertThat(result).isInstanceOf(RaceAutoCompletionResult.Completed::class.java)
+        val completed = raceEvents.getById(event.id)!!
+        val recovery = RecoveryWindow(CompletedRace(completed.id, completed.distance, completed.targetDate))
+        val after = PlanningFingerprints.raceContextHash(
+            race = null,
+            raceTargetTimeSec = null,
+            eventDates = setOf(raceDate),
+            recovery = recovery,
+        )
+        assertThat(after).isNotEqualTo(before)
     }
 
     private suspend fun createRace(): RaceEvent =

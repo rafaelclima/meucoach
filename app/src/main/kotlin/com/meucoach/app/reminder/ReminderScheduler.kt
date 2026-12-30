@@ -35,11 +35,15 @@ object ReminderTimes {
     const val DEFAULT_WORKOUT_MINUTES = 7 * 60
     const val DEFAULT_CHECK_IN_MINUTES = 18 * 60
 
-    fun checkIn(profile: AthleteProfile?): ReminderClock =
-        clock(profile?.preferredTrainingTimeMinutes, CHECK_IN_LEAD_MINUTES, DEFAULT_CHECK_IN_MINUTES)
+    fun checkIn(profile: AthleteProfile?): ReminderClock = checkIn(profile?.preferredTrainingTimeMinutes)
 
-    fun workout(profile: AthleteProfile?): ReminderClock =
-        clock(profile?.preferredTrainingTimeMinutes, WORKOUT_LEAD_MINUTES, DEFAULT_WORKOUT_MINUTES)
+    fun checkIn(preferredTrainingTimeMinutes: Int?): ReminderClock =
+        clock(preferredTrainingTimeMinutes, CHECK_IN_LEAD_MINUTES, DEFAULT_CHECK_IN_MINUTES)
+
+    fun workout(profile: AthleteProfile?): ReminderClock = workout(profile?.preferredTrainingTimeMinutes)
+
+    fun workout(preferredTrainingTimeMinutes: Int?): ReminderClock =
+        clock(preferredTrainingTimeMinutes, WORKOUT_LEAD_MINUTES, DEFAULT_WORKOUT_MINUTES)
 
     private fun clock(trainingMinutes: Int?, leadMinutes: Int, fallbackMinutes: Int): ReminderClock {
         val minutes = trainingMinutes?.let { (it - leadMinutes).coerceAtLeast(0) } ?: fallbackMinutes

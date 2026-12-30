@@ -253,6 +253,8 @@ internal class SessionAnticipationWriter(
             lastEvaluatedFingerprintVersion = suggestion.expectedFingerprintVersion,
             lastEvaluatedFingerprint = suggestion.expectedFingerprint,
             temporalContextHash = suggestion.expectedTemporalContextHash,
+            lastEvaluatedRaceContextHash = suggestion.raceContextHash
+                ?: stored.lastEvaluatedRaceContextHash,
             weeklyMinutes = mergedSessions.sumOf { it.durationMin ?: 0 },
             longRunMinutes = mergedSessions.firstOrNull { it.type == WorkoutType.LONG }?.durationMin,
             qualityCount = mergedSessions.count { it.type == WorkoutType.QUALITY },

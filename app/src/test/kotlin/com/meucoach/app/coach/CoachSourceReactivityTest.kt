@@ -103,7 +103,8 @@ class CoachSourceReactivityTest {
         checkIns = CheckInRepository(database, clock)
         plans = TrainingPlanRepository(database, clock)
         executions = SessionExecutionRepository(database, clock)
-        raceEvents = RaceEventRepository(database, clock)
+        // Fixture: prova da semana fechada (12/11) entre 09/11 e 18/11.
+        raceEvents = RaceEventRepository(database, clock, todayProvider = { closedMonday })
         activities = ActivityRepository(
             database = database,
             clock = clock,

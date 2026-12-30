@@ -10,7 +10,9 @@ import com.meucoach.core.data.repository.ActivityRepository
 import com.meucoach.core.data.repository.CheckInRepository
 import com.meucoach.core.data.repository.DailyMetricsRepository
 import com.meucoach.core.data.repository.DailyPrescriptionRepository
+import com.meucoach.core.data.repository.NewRaceEvent
 import com.meucoach.core.data.repository.ProfileRepository
+import com.meucoach.core.data.repository.RaceEventOutcome
 import com.meucoach.core.data.repository.RaceEventRepository
 import com.meucoach.core.data.repository.SessionExecutionRepository
 import com.meucoach.core.data.repository.TrainingPlanRepository
@@ -31,6 +33,7 @@ import com.meucoach.core.domain.replan.SessionMove
 import com.meucoach.core.domain.replan.TemporaryAvailability
 import com.meucoach.core.model.CompletionEvidence
 import com.meucoach.core.model.DataConfidence
+import com.meucoach.core.model.RaceDistance
 import com.meucoach.core.model.SessionDayPreferences
 import kotlinx.coroutines.runBlocking
 import org.assertj.core.api.Assertions.assertThat
@@ -205,6 +208,35 @@ class ApplyReplanTest {
         assertThat(fresh).isInstanceOf(EvaluateReplanResult.Suggestion::class.java)
         assertThat((fresh as EvaluateReplanResult.Suggestion).suggestion.expectedInputsHash)
             .isNotEqualTo(evaluated.suggestion.expectedInputsHash)
+        assertThat(plans.getWeekRecord(REPLAN_WEEK_START)!!.version).isEqualTo(1)
+        assertThat(database.weeklyPlanRevisionDao().getAll()).isEmpty()
+    }
+
+    @Test
+    fun `re-evaluates when the race context changed before acceptance`(): Unit = runBlocking {
+        profiles.saveProfile(replanProfile())
+        checkIns.save(replanCheckIn())
+        plans.saveWeek(replanPlan())
+        val evaluated = evaluate(explicit = true) as EvaluateReplanResult.Suggestion
+
+        val created = RaceEventRepository(database, clock).create(
+            NewRaceEvent(RaceDistance.TEN_K, REPLAN_WEEK_START.plusDays(4), 3_000),
+        )
+        assertThat(created).isInstanceOf(RaceEventOutcome.Saved::class.java)
+        val outcome = apply(
+            ApplyReplanRequest(
+                suggestion = evaluated.suggestion,
+                candidate = evaluated.candidate,
+                today = REPLAN_TODAY,
+                explicit = true,
+            ),
+        )
+
+        assertThat(outcome).isInstanceOf(ApplyReplanResult.Stale::class.java)
+        val fresh = (outcome as ApplyReplanResult.Stale).reevaluated
+        assertThat(fresh).isInstanceOf(EvaluateReplanResult.Suggestion::class.java)
+        assertThat((fresh as EvaluateReplanResult.Suggestion).suggestion.causes)
+            .contains(ReplanCause.RACE_CHANGED)
         assertThat(plans.getWeekRecord(REPLAN_WEEK_START)!!.version).isEqualTo(1)
         assertThat(database.weeklyPlanRevisionDao().getAll()).isEmpty()
     }

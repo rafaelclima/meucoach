@@ -58,6 +58,58 @@ class NavigationTest {
         compose.onNodeWithTag("screen-today").assertIsDisplayed()
     }
 
+    @Test
+    fun `guide opens the profile tab instead of popping back to data`() {
+        compose.setContent { GuideProfileApp() }
+
+        compose.onNodeWithTag("open-data").performClick()
+        compose.onNodeWithTag("screen-data").assertIsDisplayed()
+        compose.onNodeWithTag("open-guide").performClick()
+        compose.onNodeWithTag("screen-guide").assertIsDisplayed()
+        compose.onNodeWithTag("guide-open-profile").performClick()
+        compose.onNodeWithTag("screen-profile").assertIsDisplayed()
+    }
+
+    @Composable
+    private fun GuideProfileApp() {
+        val nav = rememberNavController()
+        NavHost(navController = nav, startDestination = "today") {
+            composable("today") {
+                Text(
+                    text = "Open data",
+                    modifier = Modifier
+                        .testTag("open-data")
+                        .clickable { nav.navigate("profile/data") },
+                )
+            }
+            composable("profile/data") {
+                Column {
+                    Text(text = "Data", modifier = Modifier.testTag("screen-data"))
+                    Text(
+                        text = "Open guide",
+                        modifier = Modifier
+                            .testTag("open-guide")
+                            .clickable { nav.navigate("profile/guide") },
+                    )
+                }
+            }
+            composable("profile/guide") {
+                Column {
+                    Text(text = "Guide", modifier = Modifier.testTag("screen-guide"))
+                    Text(
+                        text = "Open profile",
+                        modifier = Modifier
+                            .testTag("guide-open-profile")
+                            .clickable { nav.navigateToTab("profile") },
+                    )
+                }
+            }
+            composable("profile") {
+                Text(text = "Profile", modifier = Modifier.testTag("screen-profile"))
+            }
+        }
+    }
+
     @Composable
     private fun TestApp() {
         val nav = rememberNavController()

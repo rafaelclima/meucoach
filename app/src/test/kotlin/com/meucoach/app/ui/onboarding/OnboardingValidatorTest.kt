@@ -2,11 +2,10 @@ package com.meucoach.app.ui.onboarding
 
 import com.meucoach.app.ui.common.TargetTimeParts
 import com.meucoach.app.ui.common.TargetTimeUnit
-import com.meucoach.core.model.AthleteProfile
+import com.meucoach.app.ui.profile.ProfileTestFixtures
 import com.meucoach.core.model.Experience
 import com.meucoach.core.model.GoalType
 import com.meucoach.core.model.Pace
-import com.meucoach.core.model.Sex
 import com.meucoach.core.model.TrainingGoal
 import com.meucoach.core.model.VdotSource
 import com.meucoach.core.model.WeeklyAvailability
@@ -25,21 +24,21 @@ class OnboardingValidatorTest {
         val profile = OnboardingValidator.toProfile(form(), id = "athlete-1", today = today)
 
         assertThat(profile.id).isEqualTo("athlete-1")
-        assertThat(profile.birthDate).isEqualTo(LocalDate.of(1988, 1, 1))
-        assertThat(profile.heightCm).isEqualTo(174.0)
-        assertThat(profile.weightKg).isEqualTo(97.0)
-        assertThat(profile.restingHeartRate).isEqualTo(58)
-        assertThat(profile.maxHeartRateObserved).isEqualTo(187)
+        assertThat(profile.birthDate).isEqualTo(LocalDate.of(1993, 4, 12))
+        assertThat(profile.heightCm).isEqualTo(168.0)
+        assertThat(profile.weightKg).isEqualTo(71.4)
+        assertThat(profile.restingHeartRate).isEqualTo(62)
+        assertThat(profile.maxHeartRateObserved).isEqualTo(184)
         assertThat(profile.weeklyAvailability.totalMinutes).isEqualTo(180)
-        assertThat(profile.city).isEqualTo("Natal")
-        assertThat(profile.latitude).isEqualTo(-5.79)
-        assertThat(profile.longitude).isEqualTo(-35.21)
+        assertThat(profile.city).isEqualTo("Cidade Fictícia")
+        assertThat(profile.latitude).isNull()
+        assertThat(profile.longitude).isNull()
         assertThat(profile.goal).isEqualTo(
             TrainingGoal(
                 type = GoalType.FIVE_K,
                 targetDate = LocalDate.of(2027, 3, 14),
                 targetDistanceM = 5_000.0,
-                targetTimeSec = 1_800,
+                targetTimeSec = 2_200,
             ),
         )
     }
@@ -66,12 +65,7 @@ class OnboardingValidatorTest {
 
     @Test
     fun `keeps legacy coordinates when an unknown city is not changed`() {
-        val existing = AthleteProfile(
-            id = "athlete-1",
-            name = "Rafael",
-            birthDate = LocalDate.of(1988, 1, 1),
-            sex = Sex.MALE,
-            timezone = "America/Sao_Paulo",
+        val existing = ProfileTestFixtures.profile().copy(
             city = "Atlantis",
             latitude = -5.80,
             longitude = -35.20,
@@ -127,30 +121,19 @@ class OnboardingValidatorTest {
 
     @Test
     fun `round-trips editing without losing calibration or location`() {
-        val existing = AthleteProfile(
-            id = "athlete-1",
-            name = "Rafael",
-            birthDate = LocalDate.of(1988, 1, 1),
-            sex = Sex.MALE,
-            heightCm = 174.0,
-            weightKg = 97.0,
-            restingHeartRate = 58,
-            maxHeartRateObserved = 187,
+        val existing = ProfileTestFixtures.profile().copy(
             lactateThresholdHeartRate = 180,
             thresholdPace = Pace.fromSecondsPerKm(364),
             vdot = 31.0,
             experience = Experience.BEGINNER,
-            timezone = "America/Sao_Paulo",
-            weeklyAvailability = WeeklyAvailability(mapOf(DayOfWeek.MONDAY to 40, DayOfWeek.SATURDAY to 90)),
             goal = TrainingGoal(
                 type = GoalType.HALF_MARATHON,
                 targetDate = LocalDate.of(2027, 8, 15),
                 targetDistanceM = 21_097.5,
                 targetTimeSec = 7_200,
             ),
-            city = "Natal",
-            latitude = -5.79,
-            longitude = -35.21,
+            latitude = -10.5,
+            longitude = -35.5,
         )
 
         val rebuilt = OnboardingValidator.toProfile(
@@ -165,15 +148,7 @@ class OnboardingValidatorTest {
 
     @Test
     fun `round-trip preserves calibration provenance`() {
-        val existing = AthleteProfile(
-            id = "athlete-1",
-            name = "Rafael",
-            birthDate = LocalDate.of(1988, 1, 1),
-            sex = Sex.MALE,
-            heightCm = 174.0,
-            weightKg = 97.0,
-            restingHeartRate = 58,
-            maxHeartRateObserved = 187,
+        val existing = ProfileTestFixtures.profile().copy(
             lactateThresholdHeartRate = 180,
             thresholdPace = Pace.fromSecondsPerKm(364),
             vdot = 31.0,
@@ -182,10 +157,8 @@ class OnboardingValidatorTest {
             vdotReferenceDistanceM = 5_000.0,
             vdotReferenceDurationSec = 1_859,
             experience = Experience.BEGINNER,
-            timezone = "America/Sao_Paulo",
             weeklyAvailability = WeeklyAvailability(mapOf(DayOfWeek.MONDAY to 40)),
             goal = TrainingGoal(type = GoalType.GENERAL_FITNESS),
-            city = "Natal",
         )
 
         val rebuilt = OnboardingValidator.toProfile(
@@ -204,34 +177,25 @@ class OnboardingValidatorTest {
 
     @Test
     fun `manual lthr edit records manual provenance and derives vdot from the pair pace`() {
-        val existing = AthleteProfile(
-            id = "athlete-1",
-            name = "Rafael",
-            birthDate = LocalDate.of(1988, 1, 1),
-            sex = Sex.MALE,
-            heightCm = 174.0,
-            weightKg = 97.0,
-            restingHeartRate = 58,
-            maxHeartRateObserved = 187,
+        val existing = ProfileTestFixtures.profile().copy(
             lactateThresholdHeartRate = 164,
             thresholdPace = Pace.fromSecondsPerKm(376),
             vdot = 30.8318,
             vdotSource = VdotSource.TRAINING_ESTIMATE,
             vdotCalibratedAt = LocalDate.of(2026, 10, 20),
             experience = Experience.INTERMEDIATE,
-            timezone = "America/Sao_Paulo",
             weeklyAvailability = WeeklyAvailability(mapOf(DayOfWeek.MONDAY to 40)),
             goal = TrainingGoal(type = GoalType.GENERAL_FITNESS),
         )
 
         val rebuilt = OnboardingValidator.toProfile(
-            form = OnboardingValidator.fromProfile(existing).copy(lactateThresholdHeartRate = "185"),
+            form = OnboardingValidator.fromProfile(existing).copy(lactateThresholdHeartRate = "182"),
             id = existing.id,
             existing = existing,
             today = today,
         )
 
-        assertThat(rebuilt.lactateThresholdHeartRate).isEqualTo(185)
+        assertThat(rebuilt.lactateThresholdHeartRate).isEqualTo(182)
         assertThat(rebuilt.thresholdPace).isEqualTo(Pace.fromSecondsPerKm(376))
         assertThat(rebuilt.vdotSource).isEqualTo(VdotSource.MANUAL)
         assertThat(rebuilt.vdotCalibratedAt).isEqualTo(today)
@@ -242,22 +206,13 @@ class OnboardingValidatorTest {
 
     @Test
     fun `manual threshold pace edit derives vdot and records manual provenance`() {
-        val existing = AthleteProfile(
-            id = "athlete-1",
-            name = "Rafael",
-            birthDate = LocalDate.of(1988, 1, 1),
-            sex = Sex.MALE,
-            heightCm = 174.0,
-            weightKg = 97.0,
-            restingHeartRate = 58,
-            maxHeartRateObserved = 187,
+        val existing = ProfileTestFixtures.profile().copy(
             lactateThresholdHeartRate = 180,
             thresholdPace = Pace.fromSecondsPerKm(364),
             vdot = 31.0,
             vdotSource = VdotSource.TRAINING_ESTIMATE,
             vdotCalibratedAt = LocalDate.of(2026, 10, 20),
             experience = Experience.INTERMEDIATE,
-            timezone = "America/Sao_Paulo",
             weeklyAvailability = WeeklyAvailability(mapOf(DayOfWeek.MONDAY to 40)),
             goal = TrainingGoal(type = GoalType.GENERAL_FITNESS),
         )
@@ -285,10 +240,7 @@ class OnboardingValidatorTest {
         assertInvalid(2, form().copy(thresholdPace = "1600"), OnboardingField.THRESHOLD_PACE)
         assertThat(
             OnboardingValidator.fromProfile(
-                AthleteProfile(
-                    id = "athlete-1",
-                    birthDate = LocalDate.of(1988, 1, 1),
-                    sex = Sex.MALE,
+                ProfileTestFixtures.profile().copy(
                     thresholdPace = Pace.fromSecondsPerKm(376),
                 ),
             ).thresholdPace,
@@ -422,7 +374,7 @@ class OnboardingValidatorTest {
         assertInvalid(2, form().copy(restingHeartRate = "20"), OnboardingField.RESTING_HEART_RATE)
         assertInvalid(2, form().copy(maxHeartRateObserved = "90"), OnboardingField.MAX_HEART_RATE)
         assertInvalid(2, form().copy(maxHeartRateObserved = "58"), OnboardingField.MAX_HEART_RATE)
-        assertInvalid(2, form().copy(timezone = "Natal/RN"), OnboardingField.TIMEZONE)
+        assertInvalid(2, form().copy(timezone = "Cidade/RN"), OnboardingField.TIMEZONE)
         assertInvalid(2, form().copy(city = "A"), OnboardingField.CITY)
     }
 
@@ -746,11 +698,7 @@ class OnboardingValidatorTest {
 
     @Test
     fun `last race tier A only applies on the first save`() {
-        val existing = AthleteProfile(
-            id = "athlete-1",
-            name = "Rafael",
-            birthDate = LocalDate.of(1988, 1, 1),
-            sex = Sex.MALE,
+        val existing = ProfileTestFixtures.profile().copy(
             lactateThresholdHeartRate = 180,
             thresholdPace = Pace.fromSecondsPerKm(364),
             vdot = 31.0,
@@ -758,8 +706,9 @@ class OnboardingValidatorTest {
             vdotCalibratedAt = LocalDate.of(2026, 10, 20),
             vdotReferenceDistanceM = 5_000.0,
             vdotReferenceDurationSec = 1_859,
-            timezone = "America/Sao_Paulo",
             weeklyAvailability = WeeklyAvailability(mapOf(DayOfWeek.MONDAY to 40)),
+            goal = null,
+            city = null,
         )
         val form = OnboardingValidator.fromProfile(existing).copy(
             alreadyRunning = true,
@@ -794,23 +743,26 @@ class OnboardingValidatorTest {
     }
 
     private fun form() = OnboardingForm(
-        name = "Rafael",
-        birthDate = "01/01/1988",
-        sex = Sex.MALE,
-        heightCm = "174",
-        weightKg = "97",
+        name = ProfileTestFixtures.NAME,
+        birthDate = ProfileTestFixtures.BIRTH_DATE_TEXT,
+        sex = ProfileTestFixtures.sex,
+        heightCm = ProfileTestFixtures.HEIGHT_TEXT,
+        weightKg = ProfileTestFixtures.WEIGHT_TEXT,
         experience = Experience.BEGINNER,
         goalType = GoalType.FIVE_K,
         targetDate = "14/03/2027",
-        targetTimeParts = TargetTimeParts(minutes = "30", seconds = "00"),
+        targetTimeParts = TargetTimeParts(
+            minutes = ProfileTestFixtures.TARGET_TIME_MINUTES_TEXT,
+            seconds = ProfileTestFixtures.TARGET_TIME_SECONDS_TEXT,
+        ),
         availabilityMinutes = mapOf(
             DayOfWeek.MONDAY to "40",
             DayOfWeek.WEDNESDAY to "50",
             DayOfWeek.SATURDAY to "90",
         ),
-        restingHeartRate = "58",
-        maxHeartRateObserved = "187",
-        timezone = "America/Sao_Paulo",
-        city = "Natal",
+        restingHeartRate = ProfileTestFixtures.RESTING_HEART_RATE_TEXT,
+        maxHeartRateObserved = ProfileTestFixtures.MAX_HEART_RATE_TEXT,
+        timezone = ProfileTestFixtures.TIMEZONE,
+        city = ProfileTestFixtures.CITY,
     )
 }

@@ -135,6 +135,7 @@ object CoachGatewayCoverage {
                 "lastEvaluatedFingerprintVersion" to internal,
                 "lastEvaluatedFingerprint" to internal,
                 "temporalContextHash" to internal,
+                "lastEvaluatedRaceContextHash" to internal,
                 "generatorVersion" to exposed,
             ),
         ),

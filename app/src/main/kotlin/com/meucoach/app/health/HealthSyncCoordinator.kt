@@ -81,19 +81,19 @@ class HealthSyncCoordinator @Inject constructor(
                         lastError = null,
                     )
                 }
-                val status = source.status()
-                if (status != HealthConnectStatus.AVAILABLE) {
+                val access = source.statusAndGrantedPermissions()
+                if (access.status != HealthConnectStatus.AVAILABLE) {
                     _gate.value = HealthSyncGate.Failed("Health Connect indisponível no aparelho.")
                     _state.update {
                         it.copy(
                             isSyncing = false,
-                            unavailable = status == HealthConnectStatus.UNAVAILABLE,
+                            unavailable = access.status == HealthConnectStatus.UNAVAILABLE,
                             lastAttemptAt = store.lastAttemptAt(),
                         )
                     }
                     return@launch
                 }
-                val missing = source.requiredPermissions - source.grantedPermissions()
+                val missing = source.requiredPermissions - access.grantedPermissions
                 if (missing.isNotEmpty()) {
                     _gate.value = HealthSyncGate.Failed("Permissão do Health Connect pendente.")
                     _state.update {

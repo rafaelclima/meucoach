@@ -17,6 +17,7 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import com.meucoach.app.application.ReplanChangeKind
 import com.meucoach.app.application.todayState
 import com.meucoach.app.firstrun.FirstRunTipStore
+import com.meucoach.app.ui.profile.ProfileTestFixtures
 import com.meucoach.app.ui.replan.ReplanChangeUi
 import com.meucoach.app.ui.replan.ReplanUiState
 import com.meucoach.app.ui.replan.ReplanVersionChangeUi
@@ -36,7 +37,6 @@ import com.meucoach.core.domain.prescription.TargetKind
 import com.meucoach.core.domain.prescription.WeeklyPlan
 import com.meucoach.core.domain.prescription.WorkoutType
 import com.meucoach.core.domain.today.TodayDecision
-import com.meucoach.core.model.AthleteProfile
 import com.meucoach.core.model.DailyCheckIn
 import com.meucoach.core.model.DailyMetrics
 import com.meucoach.core.model.DailyMetricsSource
@@ -45,7 +45,6 @@ import com.meucoach.core.model.Experience
 import com.meucoach.core.model.Pace
 import com.meucoach.core.model.RaceDistance
 import com.meucoach.core.model.RaceEvent
-import com.meucoach.core.model.Sex
 import com.meucoach.core.model.WeeklyAvailability
 import org.junit.Before
 import org.junit.Rule
@@ -536,7 +535,7 @@ class TodayScreenshotTest {
             ),
             weather = weather,
             header = raced.header.copy(
-                cityLabel = if (weather != null) "Natal" else raced.header.cityLabel,
+                cityLabel = if (weather != null) ProfileTestFixtures.CITY else raced.header.cityLabel,
             ),
             workout = raced.workout.copy(
                 treadmillHeatOverrideAvailable = treadmillHeatOverrideAvailable,
@@ -901,16 +900,15 @@ class TodayScreenshotTest {
         )
     }
 
-    private fun profile(today: LocalDate) = AthleteProfile(
-        id = "athlete-1",
-        birthDate = LocalDate.of(1988, 1, 1),
-        sex = Sex.MALE,
-        restingHeartRate = 58,
-        maxHeartRateObserved = 187,
+    private fun profile(today: LocalDate) = ProfileTestFixtures.profile().copy(
+        name = null,
+        heightCm = null,
+        weightKg = null,
+        goal = null,
+        city = null,
         lactateThresholdHeartRate = 180,
         thresholdPace = Pace.fromSecondsPerKm(360),
         experience = Experience.INTERMEDIATE,
-        timezone = "America/Sao_Paulo",
         weeklyAvailability = WeeklyAvailability(mapOf(today.dayOfWeek to 45)),
     )
 }

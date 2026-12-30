@@ -338,7 +338,8 @@ class RoomCoachDataGatewayTest {
     @Test
     fun `get_progress planned volume uses the same eligible sessions as adherence`(): Unit = runBlocking {
         val raceDay = LocalDate.of(2026, 12, 9)
-        val races = RaceEventRepository(database, clock)
+        // Fixture: prova de uma semana histórica anterior ao dia do relógio.
+        val races = RaceEventRepository(database, clock, todayProvider = { LocalDate.of(2026, 12, 9) })
         val plannedRace = requireNotNull(races.getPlanned())
         assertThat(races.update(plannedRace.id, NewRaceEvent(RaceDistance.FIVE_K, raceDay)))
             .isInstanceOf(RaceEventOutcome.Saved::class.java)
@@ -366,7 +367,8 @@ class RoomCoachDataGatewayTest {
     @Test
     fun `get_progress has no plan when every session is excluded`(): Unit = runBlocking {
         val raceDay = LocalDate.of(2026, 12, 9)
-        val races = RaceEventRepository(database, clock)
+        // Fixture: prova de uma semana histórica anterior ao dia do relógio.
+        val races = RaceEventRepository(database, clock, todayProvider = { LocalDate.of(2026, 12, 9) })
         val plannedRace = requireNotNull(races.getPlanned())
         assertThat(races.update(plannedRace.id, NewRaceEvent(RaceDistance.FIVE_K, raceDay)))
             .isInstanceOf(RaceEventOutcome.Saved::class.java)
@@ -1472,7 +1474,8 @@ class RoomCoachDataGatewayTest {
     }
 
     private suspend fun seedRaces() {
-        val races = RaceEventRepository(database, clock)
+        // Fixture: prova encerrada histórica (06/12) anterior ao dia do relógio (23/12).
+        val races = RaceEventRepository(database, clock, todayProvider = { LocalDate.of(2026, 12, 1) })
         val custom = (
             races.create(
                 com.meucoach.core.data.repository.NewRaceEvent(

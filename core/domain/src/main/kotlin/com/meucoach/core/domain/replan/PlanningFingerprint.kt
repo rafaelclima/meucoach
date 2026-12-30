@@ -1,5 +1,7 @@
 package com.meucoach.core.domain.replan
 
+import com.meucoach.core.domain.prescription.RacePlan
+import com.meucoach.core.domain.prescription.RecoveryWindow
 import com.meucoach.core.model.AthleteProfile
 import com.meucoach.core.model.Experience
 import com.meucoach.core.model.GoalType
@@ -91,6 +93,7 @@ data class PlanningFingerprint(val version: String, val hash: String, val snapsh
 object PlanningFingerprints {
     const val VERSION = "planning-v1"
     const val TEMPORAL_CONTEXT_VERSION = "planning-context-v1"
+    const val RACE_CONTEXT_VERSION = "race-context-v1"
 
     fun of(profile: AthleteProfile): PlanningFingerprint {
         val snapshot = PlanningProfileSnapshot(
@@ -125,6 +128,38 @@ object PlanningFingerprints {
      */
     fun mesoHash(phase: String, strongStreak: Int, totalStrong: Int): String =
         sha256("meso-v1|phase=$phase|streak=$strongStreak|total=$totalStrong")
+
+    /**
+     * Stable projection of the RaceEvent context that can change the week or
+     * its guardrails (ADR 0031 amendment): active `PLANNED` race (id,
+     * distance, date and declared target time while active), every event date
+     * (sorted, because they block sessions) and the governing recovery window.
+     * `updatedAt`, completion source/activity and other bookkeeping stay out.
+     * When no active event exists the legacy goal target time is ignored: the
+     * legacy goal projection belongs to the profile fingerprint.
+     */
+    fun raceContextHash(
+        race: RacePlan?,
+        raceTargetTimeSec: Int?,
+        eventDates: Set<LocalDate>,
+        recovery: RecoveryWindow? = null,
+    ): String = sha256(
+        buildString {
+            append(RACE_CONTEXT_VERSION)
+            append("|race=").append(
+                race?.let { "${it.eventId},${it.distance.name},${it.targetDate}" } ?: "null",
+            )
+            append("|raceTargetTime=").append(
+                if (race != null) raceTargetTimeSec?.toString() ?: "null" else "null",
+            )
+            append("|eventDates=").append(eventDates.sorted().joinToString(","))
+            append("|recovery=").append(
+                recovery?.let {
+                    "${it.race.eventId},${it.race.distance.name},${it.race.raceDate}"
+                } ?: "null",
+            )
+        },
+    )
 }
 
 /** Everything a `NoChange` or accepted revision needs to persist as the evaluated checkpoint. */
@@ -134,6 +169,8 @@ data class PlanEvaluationCheckpoint(
     val profileSnapshot: PlanningProfileSnapshot,
     val temporalContextHash: String,
     val availabilityHash: String,
+    /** Last evaluated RaceEvent context; `null` on legacy/partial checkpoints. */
+    val raceContextHash: String? = null,
 ) {
     init {
         require(fingerprintVersion.isNotBlank()) { "Checkpoint version must not be blank" }

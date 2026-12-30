@@ -1,9 +1,13 @@
 package com.meucoach.core.domain.replan
 
+import com.meucoach.core.domain.prescription.CompletedRace
+import com.meucoach.core.domain.prescription.RacePlan
+import com.meucoach.core.domain.prescription.RecoveryWindow
 import com.meucoach.core.model.AthleteProfile
 import com.meucoach.core.model.Experience
 import com.meucoach.core.model.GoalType
 import com.meucoach.core.model.Pace
+import com.meucoach.core.model.RaceDistance
 import com.meucoach.core.model.Sex
 import com.meucoach.core.model.TrainingGoal
 import com.meucoach.core.model.Units
@@ -124,6 +128,76 @@ class PlanningFingerprintTest {
                 targetDate = monday.plusDays(20),
             ),
         )
+    }
+
+    @Test
+    fun `race context hash is stable across event date order`() {
+        val race = RacePlan("race-1", RaceDistance.TEN_K, monday.plusDays(5))
+        val recovery = RecoveryWindow(
+            CompletedRace("race-0", RaceDistance.FIVE_K, monday.minusDays(2)),
+        )
+        val first = PlanningFingerprints.raceContextHash(
+            race = race,
+            raceTargetTimeSec = 3_000,
+            eventDates = linkedSetOf(monday.plusDays(5), monday.plusDays(8)),
+            recovery = recovery,
+        )
+        val second = PlanningFingerprints.raceContextHash(
+            race = race,
+            raceTargetTimeSec = 3_000,
+            eventDates = setOf(monday.plusDays(8), monday.plusDays(5)),
+            recovery = recovery,
+        )
+
+        assertThat(first).isEqualTo(second)
+        assertThat(first).isNotBlank()
+    }
+
+    @Test
+    fun `race context hash changes with date distance target time event dates and recovery`() {
+        val race = RacePlan("race-1", RaceDistance.TEN_K, monday.plusDays(5))
+        val dates = setOf(monday.plusDays(5))
+        val base = PlanningFingerprints.raceContextHash(race, 3_000, dates)
+
+        assertThat(
+            PlanningFingerprints.raceContextHash(
+                race.copy(targetDate = monday.plusDays(6)),
+                3_000,
+                setOf(monday.plusDays(6)),
+            ),
+        ).isNotEqualTo(base)
+        assertThat(
+            PlanningFingerprints.raceContextHash(
+                race.copy(distance = RaceDistance.FIVE_K),
+                3_000,
+                dates,
+            ),
+        ).isNotEqualTo(base)
+        assertThat(PlanningFingerprints.raceContextHash(race, 2_400, dates)).isNotEqualTo(base)
+        assertThat(
+            PlanningFingerprints.raceContextHash(
+                race,
+                3_000,
+                dates + monday.plusDays(8),
+            ),
+        ).isNotEqualTo(base)
+        assertThat(
+            PlanningFingerprints.raceContextHash(
+                race,
+                3_000,
+                dates,
+                RecoveryWindow(CompletedRace("race-0", RaceDistance.FIVE_K, monday.minusDays(1))),
+            ),
+        ).isNotEqualTo(base)
+        assertThat(
+            PlanningFingerprints.raceContextHash(null, 3_000, dates),
+        ).isNotEqualTo(base)
+    }
+
+    @Test
+    fun `legacy target time does not change race context without an active event`() {
+        assertThat(PlanningFingerprints.raceContextHash(null, 3_000, emptySet()))
+            .isEqualTo(PlanningFingerprints.raceContextHash(null, null, emptySet()))
     }
 
     private fun profile(
