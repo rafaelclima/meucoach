@@ -126,6 +126,10 @@ Use o MCP **Context7** para documentação atual de bibliotecas (Compose, Room, 
 
 A skill do projeto em `.opencode/skills/brazilian-humanizer/` (upstream MIT, commit `3621c28`) é a referência de estilo para auditar/reescrever textos PT-BR com cara de IA: resíduos de chatbot, calques do inglês, gerúndios vazios, vocabulário clichê, aquecimento e moral da história. Vale para copy de usuário, prompts do Coach e docs de produto — sempre subordinada ao ADR 0071 (voz sem culpa, um nome por conceito, lista negra de jargão) e à preservação de fatos/números/citações. O travessão (`—`) é convenção editorial e voz oral da casa: não purgar por esta skill.
 
+## 11B. Skills Android/Compose adotadas
+
+Vendorizadas em `.opencode/skills/` por sub-skill pinada (proveniência em `UPSTREAM.md` de cada uma, Apache-2.0): `litert-lm`, `edge-to-edge`, `testing-setup` (google/android/skills), `roborazzi` (takahirom/roborazzi, autor da lib), `kotlin-concurrency-and-flow`, `compose-performance` (+ deps `gradle-run`, `compose-state-and-effects`) (chrisbanes/skills). São referência de implementação/revisão (LiteRT-LM do Coach Livre, insets, estratégia de testes/Roborazzi, concorrência/Flow e diagnóstico de recomposição/estabilidade), sempre subordinadas às regras deste arquivo: em conflito, prevalecem a guarda de memória (um build pesado por vez), os ADRs 0097/0099 (contrato pinado do Coach Livre) e os gates existentes (`check`, Kover, goldens).
+
 ## 12. O que NÃO fazer
 
 - Não implementar social, backend, widgets ou Zepp antes da fase definida.
