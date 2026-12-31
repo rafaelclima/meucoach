@@ -139,7 +139,7 @@ class DataResetCoordinatorTest {
 
         override suspend fun warmUp() = Unit
 
-        override fun close() {
+        override suspend fun close() {
             closed = true
         }
     }

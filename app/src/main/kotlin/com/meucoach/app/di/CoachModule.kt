@@ -48,7 +48,9 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import java.time.Clock
 import javax.inject.Singleton
 
@@ -115,7 +117,7 @@ object CoachModule {
 
         override suspend fun warmUp() = engine.warmUp()
 
-        override fun close() = engine.close()
+        override suspend fun close() = withContext(Dispatchers.IO) { engine.close() }
     }
 
     @Provides

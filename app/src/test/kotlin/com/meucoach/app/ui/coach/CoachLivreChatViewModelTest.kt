@@ -152,9 +152,7 @@ import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.After
-import org.junit.AfterClass
 import org.junit.Before
-import org.junit.BeforeClass
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -170,23 +168,10 @@ import java.time.ZoneOffset
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class CoachLivreChatViewModelTest {
+    // Fresh dispatcher per test instance: a companion-shared scheduler leaks
+    // virtual time and pending delayed tasks between tests (TESTING.md T-06).
     @OptIn(ExperimentalCoroutinesApi::class)
-    companion object {
-        private val dispatcher = UnconfinedTestDispatcher()
-
-        @BeforeClass
-        @JvmStatic
-        fun setUpClass() {
-            Dispatchers.setMain(dispatcher)
-        }
-
-        @AfterClass
-        @JvmStatic
-        fun tearDownClass() {
-            dispatcher.scheduler.advanceUntilIdle()
-            Dispatchers.resetMain()
-        }
-    }
+    private val dispatcher = UnconfinedTestDispatcher()
 
     private lateinit var plans: MutableStateFlow<CoachPlanContext?>
     private lateinit var reviews: MutableStateFlow<WeeklyReview?>
@@ -209,6 +194,7 @@ class CoachLivreChatViewModelTest {
     @OptIn(ExperimentalCoroutinesApi::class)
     @Before
     fun setUp() {
+        Dispatchers.setMain(dispatcher)
         val context = ApplicationProvider.getApplicationContext<Context>()
         plans = MutableStateFlow(null)
         reviews = MutableStateFlow(null)
@@ -268,6 +254,7 @@ class CoachLivreChatViewModelTest {
         dispatcher.scheduler.advanceUntilIdle()
         shadowOf(Looper.getMainLooper()).idle()
         database.close()
+        Dispatchers.resetMain()
     }
 
     private fun viewModel(

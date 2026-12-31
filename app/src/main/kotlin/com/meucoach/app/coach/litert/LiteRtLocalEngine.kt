@@ -198,14 +198,9 @@ class LiteRtLocalEngine @Inject constructor(
             activationDataType = activationDataTypeForEval,
         )
         val created = Engine(config)
-        try {
-            created.initialize()
-        } catch (error: Throwable) {
-            // Engine.close() throws "Engine is not initialized" after a failed
-            // initialize; never mask the real init failure behind that.
-            runCatching { created.close() }
-            throw error
-        }
+        // A failed initialize leaves the engine uninitialized: it is never
+        // stored and never closed (close throws once initialize failed).
+        created.initialize()
         return created
     }
 

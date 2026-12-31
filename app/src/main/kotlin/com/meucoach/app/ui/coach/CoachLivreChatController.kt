@@ -176,10 +176,29 @@ internal class CoachLivreChatController(
         }
     }
 
+    /**
+     * True while a previous answer is still in flight. A previous job whose
+     * answer already reached a terminal state is only finishing bounded
+     * session cleanup (its attachment may already be published and tappable);
+     * cancel it so a new question is never silently dropped in that window.
+     * Its detached closes still run, and the job's finally only clears
+     * [activeJob] when it still owns it.
+     */
+    private fun previousAnswerInFlight(): Boolean {
+        val job = activeJob ?: return false
+        if (!job.isActive) return false
+        val terminal = _state.value.answer is CoachLivreAnswerState.Done ||
+            _state.value.answer is CoachLivreAnswerState.Cancelled ||
+            _state.value.answer is CoachLivreAnswerState.Error
+        if (!terminal) return true
+        job.cancel()
+        return false
+    }
+
     fun send(text: String) {
         val clean = text.trim()
         if (clean.isEmpty()) return
-        if (activeJob?.isActive == true) return
+        if (previousAnswerInFlight()) return
         lastQuestion = clean
         cancelRequested = false
         // Preparing is published synchronously so the UI leaves the terminal
@@ -195,7 +214,7 @@ internal class CoachLivreChatController(
 
     fun retry() {
         val question = lastQuestion ?: return
-        if (activeJob?.isActive == true) return
+        if (previousAnswerInFlight()) return
         cancelRequested = false
         _state.update {
             it.copy(answer = CoachLivreAnswerState.Preparing, attachment = null)

@@ -51,9 +51,11 @@ import com.meucoach.core.domain.coach.gateway.WeeklyPlanDto
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.Test
@@ -286,6 +288,25 @@ class CoachLivreEngineTest {
         assertThat(events.filterIsInstance<CoachLivreEvent.TextDelta>().map { it.text })
             .containsExactly("Primeiro ")
         assertThat(events.last()).isEqualTo(CoachLivreEvent.Cancelled)
+        Unit
+    }
+
+    @Test
+    fun `collector cancellation during speaker streaming closes both sessions`() = runBlocking {
+        val backend = FakeBackend()
+        val gateway = FakeGateway()
+        backend.plannerResponses += """{"calls":[]}"""
+        backend.speakerChunks = listOf("Primeiro ", "segundo.")
+        backend.speakerEntered = CompletableDeferred()
+        backend.speakerGate = CompletableDeferred()
+        val engine = CoachLivreEngine(backend, gateway, nowMillis = { 0L })
+
+        val job = launch { engine.answer(request()).toList() }
+        backend.speakerEntered!!.await()
+        job.cancelAndJoin()
+
+        assertThat(backend.sessions).hasSize(2)
+        assertThat(backend.sessions.all { it.closed }).isTrue()
         Unit
     }
 
@@ -1045,6 +1066,11 @@ class CoachLivreEngineTest {
                 if (index == 0 && backend.cancelSpeakerAfterFirst) {
                     backend.onFirstSpeakerChunk?.invoke()
                 }
+                val gate = backend.speakerGate
+                if (index == 0 && gate != null) {
+                    backend.speakerEntered?.complete(Unit)
+                    gate.await()
+                }
             }
         }
 
@@ -1066,6 +1092,8 @@ class CoachLivreEngineTest {
         var completeCalls = 0
         var plannerGate: CompletableDeferred<Unit>? = null
         var plannerEntered: CompletableDeferred<Unit>? = null
+        var speakerGate: CompletableDeferred<Unit>? = null
+        var speakerEntered: CompletableDeferred<Unit>? = null
         var cancelSpeakerAfterFirst = false
         var onFirstSpeakerChunk: (() -> Unit)? = null
         var failCompleteOnCall = -1

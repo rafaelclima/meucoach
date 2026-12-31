@@ -103,6 +103,11 @@ internal class StoryStudioController @Inject constructor(
     private val _state = MutableStateFlow(StoryStudioState())
     val state: StateFlow<StoryStudioState> = _state.asStateFlow()
 
+    /** Serializes updateState's read-transform-assign: a recompute completion
+     *  resumed off the caller's thread must not publish a stale snapshot over
+     *  a recipe edit that landed while it was computing. */
+    private val stateLock = Any()
+
     private val _photoFilm = MutableStateFlow<PhotoFilmExportUiState>(PhotoFilmExportUiState.Idle)
 
     /** Foto viva progress lives outside the detail state so ticks only touch the Studio card (PER-06). */
@@ -199,11 +204,13 @@ internal class StoryStudioController @Inject constructor(
     internal fun currentLthr(): Int? = lthr
 
     internal fun updateState(transform: (StoryStudioState) -> StoryStudioState) {
-        val previous = _state.value
-        val next = transform(previous)
-        if (next == previous) return
-        _state.value = next
-        attachment?.onStateChanged?.invoke(next)
+        synchronized(stateLock) {
+            val previous = _state.value
+            val next = transform(previous)
+            if (next == previous) return
+            _state.value = next
+            attachment?.onStateChanged?.invoke(next)
+        }
     }
 
     internal fun updateStudio(transform: (StoryStudioUiState) -> StoryStudioUiState) {

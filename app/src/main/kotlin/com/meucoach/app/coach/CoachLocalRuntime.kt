@@ -10,5 +10,5 @@ interface CoachLocalRuntime {
 
     suspend fun warmUp()
 
-    fun close()
+    suspend fun close()
 }

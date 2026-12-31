@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
@@ -181,6 +182,11 @@ class CoachLivreEngine(
             Log.w(TAG, "livre error=${error.javaClass.simpleName}")
             emit(CoachLivreEvent.Error(CoachLivreErrorKind.INFERENCE))
         } finally {
+            // Cleanup must still run when the collector is cancelled (screen
+            // destroyed, routing timeout), but wrapping the whole close in
+            // NonCancellable wedges the bounded closes' withTimeoutOrNull
+            // under test dispatchers; closeSessions tolerates cancellation
+            // per session instead (each close still launches detached).
             closeSessions()
         }
     }
@@ -555,6 +561,8 @@ class CoachLivreEngine(
             ?: throw CoachLivreInferenceException()
     }
 
+    @Suppress("SwallowedException") // Cancellation of the collector must not skip
+    // the second bounded close; each close launches detached on IO first.
     private suspend fun closeSessions() {
         val planner = plannerSession
         val speaker = speakerSession
@@ -568,8 +576,19 @@ class CoachLivreEngine(
         // withTimeoutOrNull alone still waits for a non-cooperative blocking
         // native call, so the close runs in its own scope and is abandoned
         // (leaked thread) if it stalls past the bound.
-        closeBounded(planner)
-        closeBounded(speaker)
+        // A cancelled collector must not skip the second close: each bounded
+        // close launches its native close detached on IO before suspending,
+        // so tolerating CancellationException here still runs both closes.
+        try {
+            closeBounded(planner)
+        } catch (cancelled: CancellationException) {
+            // fall through to the speaker close
+        }
+        try {
+            closeBounded(speaker)
+        } catch (cancelled: CancellationException) {
+            // both closes were launched detached; nothing else to clean
+        }
     }
 
     private suspend fun closeBounded(session: CoachLivreSession?) {
