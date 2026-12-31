@@ -84,7 +84,7 @@ class RacePaceIntegrationTest {
         val peakBlock = quality.structure!!.blocks.single { it.kind == BlockKind.RACE_PACE }
         assertThat(peakBlock.workDistanceM).isNull()
         assertThat(peakBlock.workSec).isNotNull
-        assertThat(quality.rationale).contains("Sem previsão recente", "sem inventar ritmo")
+        assertThat(quality.rationale).contains("Sem previsão recente", "sem ritmo fixo")
     }
 
     @Test

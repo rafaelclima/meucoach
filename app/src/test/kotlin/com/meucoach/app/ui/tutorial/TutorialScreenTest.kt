@@ -44,7 +44,7 @@ class TutorialScreenTest {
         compose.onNodeWithText("Você corre. Eu ajusto.").assertIsDisplayed()
 
         compose.onNodeWithTag("tutorial-next").performClick()
-        compose.onNodeWithText("Cinco lugares, um por pergunta.").assertIsDisplayed()
+        compose.onNodeWithText("Cinco áreas, uma por pergunta.").assertIsDisplayed()
         compose.onNodeWithTag("tour-tab-coach").performClick()
         compose.onNodeWithText("Coach · Por que assim?").assertIsDisplayed()
 

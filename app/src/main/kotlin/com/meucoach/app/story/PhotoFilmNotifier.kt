@@ -34,7 +34,7 @@ object PhotoFilmNotification {
         return when {
             progress <= 0f -> "Preparando o vídeo…"
             percent >= 100 -> "Finalizando…"
-            etaSec != null -> "$percent% · cerca de ${etaSec}s restantes"
+            etaSec != null -> "$percent% · cerca de $etaSec segundos restantes"
             else -> "$percent% concluído"
         }
     }
@@ -58,7 +58,7 @@ class PhotoFilmNotifier @Inject constructor(@ApplicationContext context: Context
                 "Foto viva",
                 NotificationManager.IMPORTANCE_LOW,
             ).apply {
-                description = "Resultado da geração do vídeo da foto viva."
+                description = "Avisa quando o vídeo da foto viva fica pronto."
                 setShowBadge(false)
             },
         )

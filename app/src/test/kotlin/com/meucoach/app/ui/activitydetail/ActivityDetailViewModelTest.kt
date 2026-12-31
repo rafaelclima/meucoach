@@ -641,7 +641,7 @@ class ActivityDetailViewModelTest {
             assertThat(after.activity?.imported?.modality).isEqualTo(ActivityModality.TREADMILL)
             assertThat(after.activity?.imported?.inclinePercent).isEqualTo(2.0)
             assertThat(after.comparison?.paceVerdict).isNull()
-            assertThat(after.insights.single().message).contains("troca de velocidade do cinto")
+            assertThat(after.insights.single().message).contains("mudança de velocidade na esteira")
             assertThat(after.calibrationCandidate).isNull()
             assertThat(after.storyStudio.plan).isNotNull()
             assertThat(after.storyStudio.artPlan).isNotNull()

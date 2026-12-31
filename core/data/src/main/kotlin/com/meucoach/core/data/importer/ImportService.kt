@@ -258,7 +258,7 @@ class ImportService(
             job.copy(
                 status = ImportJobStatus.TRASH_CONFLICT,
                 activityId = activityId,
-                errorMessage = "Corrida na lixeira. Restaure-a em Dados e serviços antes de importar de novo.",
+                errorMessage = "Corrida na lixeira. Restaure a corrida em Dados e serviços antes de importar de novo.",
                 finishedAt = clock.instant().toEpochMilli(),
             ),
         )

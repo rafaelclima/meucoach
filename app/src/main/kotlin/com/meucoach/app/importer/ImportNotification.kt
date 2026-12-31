@@ -47,7 +47,7 @@ object ImportNotification {
 
         is ImportResult.TrashConflict -> ImportNotificationMessage(
             title = "Corrida na lixeira",
-            body = "$fileName já existe na lixeira. Restaure-a em Dados e serviços antes de importar de novo.",
+            body = "$fileName já existe na lixeira. Restaure a corrida em Dados e serviços antes de importar de novo.",
             deepLink = DEEP_LINK_DATA,
         )
 

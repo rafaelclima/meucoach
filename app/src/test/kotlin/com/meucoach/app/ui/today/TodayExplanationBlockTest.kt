@@ -38,7 +38,7 @@ class TodayExplanationBlockTest {
 
         val block = explanation.qualityBlock
         assertThat(block).isNotNull()
-        assertThat(block?.title).isEqualTo("Qualidade a confirmar")
+        assertThat(block?.title).isEqualTo("Treino forte a confirmar")
         assertThat(block?.detail).isEqualTo("check-in subjetivo de hoje ainda não foi respondido")
         assertThat(block?.hint).isEqualTo("Faça o check-in de hoje para liberar o treino forte.")
     }

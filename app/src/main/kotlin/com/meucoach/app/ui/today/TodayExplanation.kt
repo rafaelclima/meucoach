@@ -266,18 +266,16 @@ internal fun planLowConfidenceNote(plan: WeeklyPlan): String? {
 
 private fun planConfidenceNote(confidence: DataConfidence): String = when (confidence) {
     DataConfidence.LOW ->
-        "A confiança é calculada quando a semana é montada. Com dados parciais, o plano segue " +
-            "conservador e não libera progressão.\n\nEla só é reavaliada quando chegam dados novos; " +
-            "o restante entra no plano da próxima."
+        "Confiança baixa: com dados parciais, o plano segue conservador e não libera progressão." +
+            "\n\nEla só é reavaliada quando chegam dados novos; o restante entra no plano da próxima."
 
     DataConfidence.MEDIUM ->
-        "A confiança é calculada quando a semana é montada e fica no máximo média: a semana é uma " +
-            "estimativa conservadora.\n\nEla só é reavaliada quando chegam dados novos; o restante " +
-            "entra no plano da próxima."
+        "A confiança fica no máximo média: a semana é uma estimativa conservadora." +
+            "\n\nEla só é reavaliada quando chegam dados novos; o restante entra no plano da próxima."
 
     DataConfidence.HIGH ->
-        "A confiança é calculada quando a semana é montada. Ela só é reavaliada quando chegam " +
-            "dados novos; o restante entra no plano da próxima."
+        "A confiança desta semana é alta." +
+            "\n\nEla só é reavaliada quando chegam dados novos; o restante entra no plano da próxima."
 }
 
 private fun ReadinessComponent.label(): String = when (this) {

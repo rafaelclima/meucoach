@@ -234,7 +234,7 @@ class TodayCheckInEntryTest {
                     rules = emptyList(),
                     evidence = emptyList(),
                     qualityBlock = QualityBlockUi(
-                        title = "Qualidade a confirmar",
+                        title = "Treino forte a confirmar",
                         detail = "você ainda não respondeu o check-in de hoje",
                         hint = "Faça o check-in de hoje para liberar o treino forte.",
                     ),

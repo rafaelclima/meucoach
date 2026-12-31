@@ -118,8 +118,8 @@ class NotificationReminderCardTest {
         }
 
         compose.onNodeWithText(
-            "Lembretes locais: check-in às 03:30, treino às 03:45 e resumo da semana aos domingos. " +
-                "Sem cobrança.",
+            "Lembretes locais: um para o check-in às 03:30, outro para o treino às 03:45 " +
+                "e um resumo da semana aos domingos. Sem cobrança.",
         ).assertIsDisplayed()
     }
 
@@ -132,8 +132,8 @@ class NotificationReminderCardTest {
         }
 
         compose.onNodeWithText(
-            "Lembretes locais: check-in às 18:30, treino às 18:45 e resumo da semana aos domingos. " +
-                "Sem cobrança.",
+            "Lembretes locais: um para o check-in às 18:30, outro para o treino às 18:45 " +
+                "e um resumo da semana aos domingos. Sem cobrança.",
         ).assertIsDisplayed()
     }
 
@@ -144,8 +144,8 @@ class NotificationReminderCardTest {
         }
 
         compose.onNodeWithText(
-            "Lembretes locais: check-in às 18:00, treino às 07:00 e resumo da semana aos domingos. " +
-                "Sem cobrança.",
+            "Lembretes locais: um para o check-in às 18:00, outro para o treino às 07:00 " +
+                "e um resumo da semana aos domingos. Sem cobrança.",
         ).assertIsDisplayed()
     }
 

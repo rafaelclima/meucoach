@@ -786,7 +786,7 @@ class TodayPlanTest {
         compose.onNodeWithTag("explanation-title").assertTextEquals("Por que este plano?")
         compose.onNodeWithText("Plano · confiança baixa").assertIsDisplayed()
         compose
-            .onNodeWithText("A confiança é calculada quando a semana é montada", substring = true)
+            .onNodeWithText("só é reavaliada quando chegam dados novos", substring = true)
             .assertIsDisplayed()
         compose.onNodeWithText("O QUE USEI").performScrollTo().assertIsDisplayed()
         compose

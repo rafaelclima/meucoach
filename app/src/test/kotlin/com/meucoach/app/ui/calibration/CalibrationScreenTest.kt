@@ -141,9 +141,9 @@ class CalibrationScreenTest {
         )
 
         compose.onNodeWithTag("calibration-list")
-            .performScrollToNode(hasText("treino planejado de qualidade", substring = true))
+            .performScrollToNode(hasText("treino planejado forte", substring = true))
         compose.onNodeWithTag("calibration-prefill-structured").assertIsDisplayed()
-        compose.onNodeWithText("treino planejado de qualidade (ritmo de prova)", substring = true)
+        compose.onNodeWithText("treino planejado forte (ritmo de prova)", substring = true)
             .assertIsDisplayed()
         compose.onNodeWithText("não é um teste contínuo", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Confirme se foi um esforço máximo e contínuo", substring = true)
@@ -170,7 +170,7 @@ class CalibrationScreenTest {
         compose.onNodeWithTag("calibration-list")
             .performScrollToNode(hasText("ficaram fora da estimativa", substring = true))
         compose.onNodeWithText(
-            "1 treino recente ligado a uma sessão planejada de qualidade ou longão ficou fora da estimativa.",
+            "1 treino recente ligado a um treino forte planejado ou longão ficou fora da estimativa.",
         ).assertIsDisplayed()
         compose.onNodeWithText(
             "2 treinos recentes ficaram fora da estimativa: 1 de esteira e 1 sem modalidade declarada.",

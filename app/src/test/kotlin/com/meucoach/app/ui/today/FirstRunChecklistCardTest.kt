@@ -86,7 +86,7 @@ class FirstRunChecklistCardTest {
         )
 
         compose.onNodeWithTag("checklist-done-line").assertIsDisplayed()
-        compose.onNodeWithText("Setup pronto — o resto você liga quando quiser.").assertIsDisplayed()
+        compose.onNodeWithText("Pronto para começar — o resto você liga quando quiser.").assertIsDisplayed()
     }
 
     @Test

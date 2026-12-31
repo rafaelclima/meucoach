@@ -17,7 +17,7 @@ import javax.inject.Singleton
  * cloud use asks again.
  */
 object CoachLivreCloudConsent {
-    const val CURRENT_VERSION = 1
+    const val CURRENT_VERSION = 2
     const val TITLE = "Ativar o Coach na nuvem?"
 
     val PARAGRAPHS: List<String> = listOf(
@@ -25,8 +25,8 @@ object CoachLivreCloudConsent {
             "a conversa (suas mensagens e as respostas do Coach), o contexto do dia sem seu " +
             "nome (data, fuso e estágio do treino) e os resultados das 15 ferramentas de " +
             "leitura (perfil, treino, plano, saúde, check-in, sono, provas e progresso) para " +
-            "a DeepSeek via proxy do Coach.",
-        "A chave da DeepSeek fica só no servidor. O proxy não guarda a conversa, mas a " +
+            "a DeepSeek, pelo servidor do Coach.",
+        "A chave da DeepSeek fica só nesse servidor. Ele não guarda a conversa, mas a " +
             "retenção e o processamento pela DeepSeek são desconhecidos e não podem ser " +
             "verificados pelo app.",
         "No modo Preferir no aparelho, nada é enviado: o Coach lê seus dados locais somente " +

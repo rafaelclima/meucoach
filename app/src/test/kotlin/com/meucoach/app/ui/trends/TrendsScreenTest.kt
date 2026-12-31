@@ -289,8 +289,8 @@ class TrendsScreenTest {
         )
 
         val list = compose.onNodeWithTag("trends-list")
-        list.performScrollToNode(hasText("8 de 28 dias de histórico; ACWR em calibração"))
-        compose.onNodeWithText("8 de 28 dias de histórico; ACWR em calibração").assertIsDisplayed()
+        list.performScrollToNode(hasText("8 de 28 dias de histórico; aumento em calibração"))
+        compose.onNodeWithText("8 de 28 dias de histórico; aumento em calibração").assertIsDisplayed()
         compose.onNodeWithText("1,60", substring = true).assertDoesNotExist()
 
         list.performScrollToNode(hasText("Aumento em calibração: sem alerta de carga"))

@@ -312,7 +312,7 @@ class ImportServiceTest {
             val job = database.importJobDao().findById(second.jobId)
             assertThat(job?.status).isEqualTo(ImportJobStatus.TRASH_CONFLICT)
             assertThat(job?.errorMessage).isEqualTo(
-                "Corrida na lixeira. Restaure-a em Dados e serviços antes de importar de novo.",
+                "Corrida na lixeira. Restaure a corrida em Dados e serviços antes de importar de novo.",
             )
         }
     }

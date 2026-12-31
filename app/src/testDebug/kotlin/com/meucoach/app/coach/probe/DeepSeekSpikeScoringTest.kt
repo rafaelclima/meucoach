@@ -86,7 +86,7 @@ class DeepSeekSpikeScoringTest {
         assertThat(prompt).contains("horas e minutos")
         assertThat(prompt).contains("calculate")
         assertThat(prompt).contains("get_chat_history")
-        assertThat(CoachLivrePrompts.VERSION).isEqualTo(1)
+        assertThat(CoachLivrePrompts.VERSION).isEqualTo(2)
     }
 
     @Test

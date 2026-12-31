@@ -348,7 +348,7 @@ private fun StepHeader(step: Int, isEditing: Boolean) {
     }
     val description = when (step) {
         0 -> "Esses dados ficam no seu aparelho e ajustam seu treino."
-        1 -> "Escolha um objetivo (ex.: prova) ou apenas foque no hábito. Os dias são opcionais se não for prova."
+        1 -> "Escolha um objetivo (ex.: prova) ou foque no hábito. Os dias são opcionais se não for prova."
         else -> "Seu fuso e cidade ajudam a interpretar datas e clima local."
     }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -506,7 +506,7 @@ private fun aboutStep(
     )
     Text(
         text = "A base inicial é a mesma para iniciante e intermediário. " +
-            "O nível muda os estímulos a partir da fase de construção.",
+            "O nível muda o que vem a partir da fase de construção.",
         style = MaterialTheme.typography.bodyMedium,
         color = McTheme.colors.textSecondary,
     )

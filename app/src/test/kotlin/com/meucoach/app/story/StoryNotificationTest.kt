@@ -9,7 +9,7 @@ class StoryNotificationTest {
         assertThat(StoryNotification.progressText(progress = 0f, etaSec = null))
             .isEqualTo("Preparando o mapa…")
         assertThat(StoryNotification.progressText(progress = 0.42f, etaSec = 15))
-            .isEqualTo("42% · cerca de 15s restantes")
+            .isEqualTo("42% · cerca de 15 segundos restantes")
         assertThat(StoryNotification.progressText(progress = 0.42f, etaSec = null))
             .isEqualTo("42% concluído")
         assertThat(StoryNotification.progressText(progress = 1f, etaSec = 0))

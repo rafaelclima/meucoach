@@ -119,8 +119,9 @@ as decisões `DP-*` e as fatias `CP-*` contra código, docs e documentação ofi
 - **Limites do loop local** (`CoachToolLoopPolicy.kt`): `MAX_CALLS = 8`, `MAX_ROUNDS = 4`,
   `TOTAL_DEADLINE_MS = 60_000`.
 - **Orçamento de contexto local** (`ContextWindowPlanner.kt`): `CONTEXT_TOKENS = 4096`,
-  `SPEAKER_SYSTEM_MAX = 700`, `SNAPSHOT_MAX = 120`, `SUMMARY_MAX = 250`,
-  `RECENT_TURNS_MAX = 700`, `TOOL_FACTS_MAX = 1000`, `OUTPUT_RESERVE = 800`,
+  `SPEAKER_SYSTEM_MAX = 820` (cláusulas de voz do brazilian-humanizer, 30/12/2026),
+  `SNAPSHOT_MAX = 120`, `SUMMARY_MAX = 250`,
+  `RECENT_TURNS_MAX = 600` (rebalanceio da mesma revisão), `TOOL_FACTS_MAX = 1000`, `OUTPUT_RESERVE = 800`,
   `MARGIN_TOKENS = 500`, `PLANNER_FIXED_MAX = 1600`.
 - **Proveniência:** `CoachProvenance.kt` já tem `TRANSPORT_LOCAL = "local"` e
   `TRANSPORT_PROXY = "proxy"`; `CoachLivreChatController.kt:367` grava hoje

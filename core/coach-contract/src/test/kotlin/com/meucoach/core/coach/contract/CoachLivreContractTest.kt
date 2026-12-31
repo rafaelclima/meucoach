@@ -8,7 +8,7 @@ import java.security.MessageDigest
 class CoachLivreContractTest {
     @Test
     fun `livre version is independent from the legacy version`() {
-        assertThat(CoachLivrePrompts.VERSION).isEqualTo(1)
+        assertThat(CoachLivrePrompts.VERSION).isEqualTo(2)
         assertThat(CoachSystemPrompts.VERSION).isEqualTo(4)
     }
 
@@ -193,6 +193,6 @@ class CoachLivreContractTest {
     }
 
     private companion object {
-        const val EXPECTED_FINGERPRINT = "956cfce9778bcd156e4c2e363ec30a54124d922386235e5c0bc651b86df96abd"
+        const val EXPECTED_FINGERPRINT = "30eb77bbda455c3d327255964657eb4c5683fe60a1af8d65811ad827dda6c5ef"
     }
 }

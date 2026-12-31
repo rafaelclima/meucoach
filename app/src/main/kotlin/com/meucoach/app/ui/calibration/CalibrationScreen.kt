@@ -158,7 +158,7 @@ internal fun CalibrationContent(
                                 )
                                 Text(
                                     text = "Por enquanto, o esforço e o tempo são o seu alvo; não há " +
-                                        "pace ou FC inventados. O teste de 30 min só entra depois da " +
+                                        "ritmo ou FC inventados. O teste de 30 min só entra depois da " +
                                         "formatura (25 min contínuos ou 12 semanas).",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = colors.textSecondary,
@@ -536,20 +536,20 @@ private fun warningLabel(warning: CalibrationWarning): String = when (warning) {
         "A FC máxima informada parece baixa para este esforço; priorize a FC no limite."
 
     CalibrationWarning.NO_RECENT_PERFORMANCE ->
-        "Sem performance recente. Faça um teste de 30 min para calibrar."
+        "Sem prova recente. Faça um teste de 30 min para calibrar."
 
     CalibrationWarning.NO_EFFORT_HEART_RATE ->
-        "Sem FC média do esforço, a FC no limite não foi estimada."
+        "Sem FC média do esforço, não consegui estimar a FC no limite."
 
     CalibrationWarning.PERFORMANCE_DURATION_OUT_OF_RANGE ->
-        "A performance está fora da faixa válida (1–100 km, 8–180 min)."
+        "O esforço está fora da faixa válida (1–100 km, 8–180 min)."
 
     CalibrationWarning.NO_SUSTAINED_EFFORT ->
         "Nenhum treino contínuo recente de 20–35 min com FC pôde estimar o limite; " +
-            "treinos planejados de qualidade ou longão ficam fora. Faça um teste de 30 min."
+            "treinos fortes planejados ou longão ficam fora. Faça um teste de 30 min."
 
     CalibrationWarning.EFFORT_PACE_OUT_OF_RANGE ->
-        "O treino sustentado tem ritmo fora da faixa válida; nada foi estimado."
+        "O treino sustentado tem ritmo fora da faixa válida; não estimei nada."
 }
 
 private val PT_BR = Locale.forLanguageTag("pt-BR")

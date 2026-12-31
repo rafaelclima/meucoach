@@ -227,10 +227,10 @@ class CalibrationFormTest {
     fun `formats structured exclusion copy with pluralization`() {
         assertThat(structuredExclusionText(0)).isNull()
         assertThat(structuredExclusionText(1)).isEqualTo(
-            "1 treino recente ligado a uma sessão planejada de qualidade ou longão ficou fora da estimativa.",
+            "1 treino recente ligado a um treino forte planejado ou longão ficou fora da estimativa.",
         )
         assertThat(structuredExclusionText(2)).isEqualTo(
-            "2 treinos recentes ligados a sessões planejadas de qualidade ou longão ficaram fora da estimativa.",
+            "2 treinos recentes ligados a treinos fortes planejados ou longão ficaram fora da estimativa.",
         )
     }
 
@@ -244,7 +244,7 @@ class CalibrationFormTest {
         )
         val long = structuredPrefillWarning(CalibrationSessionLink(WorkoutType.LONG))
 
-        assertThat(quality).contains("treino planejado de qualidade (ritmo de prova)")
+        assertThat(quality).contains("treino planejado forte (ritmo de prova)")
         assertThat(quality).contains("não é um teste contínuo")
         assertThat(quality).contains("esforço máximo e contínuo de 25 a 35 min")
         assertThat(long).contains("longão planejado")

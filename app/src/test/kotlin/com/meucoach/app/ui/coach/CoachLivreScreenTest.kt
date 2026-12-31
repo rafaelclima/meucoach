@@ -155,7 +155,7 @@ class CoachLivreScreenTest {
         // Nameless profile: greeting without any placeholder name.
         state.value = CoachLivreUiState(athleteName = null)
         compose.waitForIdle()
-        compose.onNodeWithText("Oi! Pergunta sobre seus treinos", substring = true).assertExists()
+        compose.onNodeWithText("Oi! Me pergunta dos seus treinos", substring = true).assertExists()
         compose.onNodeWithText("Oi, Marina!", substring = true).assertDoesNotExist()
     }
 
@@ -647,7 +647,7 @@ class CoachLivreScreenTest {
             ),
         )
 
-        compose.onNodeWithContentDescription("Digite sua mensagem para o Coach").assertExists()
+        compose.onNodeWithContentDescription("Escreve sua mensagem para o Coach").assertExists()
         compose.onNodeWithContentDescription("Enviar mensagem")
             .assertHasClickAction()
             .assertHeightIsAtLeast(48.dp)
@@ -723,8 +723,8 @@ class CoachLivreScreenTest {
         assertThat(CoachLivreLabels.periodLabel("2026-12")).isEqualTo("12/2026")
 
         assertThat(CoachLivreLabels.greeting("Marina")).startsWith("Oi, Marina!")
-        assertThat(CoachLivreLabels.greeting(null)).startsWith("Oi! Pergunta")
-        assertThat(CoachLivreLabels.greeting("  ")).startsWith("Oi! Pergunta")
+        assertThat(CoachLivreLabels.greeting(null)).startsWith("Oi! Me pergunta")
+        assertThat(CoachLivreLabels.greeting("  ")).startsWith("Oi! Me pergunta")
     }
 
     private fun weekPlanFixture(): WeeklyPlan = WeeklyPlan(

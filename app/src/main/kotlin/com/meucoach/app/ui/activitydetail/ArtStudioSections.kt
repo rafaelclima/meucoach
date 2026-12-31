@@ -190,7 +190,7 @@ internal fun ArtBackgroundSection(
             modifier = Modifier.selectableGroup(),
         ) {
             McChoiceChip(
-                text = "Com scrim",
+                text = "Com faixa escura",
                 selected = scrimOn,
                 onClick = { actions.onScrim(ArtScrimMode.ON) },
                 enabled = controlsEnabled,
@@ -198,7 +198,7 @@ internal fun ArtBackgroundSection(
                 modifier = Modifier.testTag("art-scrim-on"),
             )
             McChoiceChip(
-                text = "Sem scrim",
+                text = "Sem faixa escura",
                 selected = !scrimOn,
                 onClick = { actions.onScrim(ArtScrimMode.OFF) },
                 enabled = controlsEnabled,
@@ -208,7 +208,7 @@ internal fun ArtBackgroundSection(
         }
         Spacer(modifier = Modifier.height(8.dp))
         Text(
-            text = "Sem scrim deixa o texto direto na foto; confira o contraste.",
+            text = "Sem a faixa, o texto fica direto na foto; confira se está legível.",
             style = McTextStyles.caption,
             color = colors.textTertiary,
             modifier = Modifier

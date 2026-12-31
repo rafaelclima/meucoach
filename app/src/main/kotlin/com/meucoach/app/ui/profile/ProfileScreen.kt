@@ -681,8 +681,8 @@ private fun ProfileDetails(
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "Exporte ou apague seus dados, ligue a previsão do tempo e escolha o " +
-                        "motor e o modelo do Coach. Nada sai deste aparelho sem uma ação sua.",
+                    text = "Exporte ou apague seus dados, ligue a previsão do tempo e escolha onde o " +
+                        "Coach responde e qual modelo usar. Nada sai deste aparelho sem uma ação sua.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.textSecondary,
                 )

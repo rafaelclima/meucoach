@@ -21,7 +21,7 @@ import javax.inject.Inject
 object CoachModelNotification {
     const val PROGRESS_ID = 2_004
     const val RESULT_ID = 2_005
-    const val COMPLETED = "O modelo do Coach offline foi baixado e conferido."
+    const val COMPLETED = "Baixei e conferi o modelo do Coach offline. Ele já está pronto para usar."
 
     fun progress(bytes: Long, total: Long): String {
         if (total <= 0L) return "Preparando o download…"
@@ -50,7 +50,7 @@ class CoachModelNotifier @Inject constructor(@ApplicationContext context: Contex
                 "Coach offline",
                 NotificationManager.IMPORTANCE_LOW,
             ).apply {
-                description = "Download do modelo que roda no aparelho."
+                description = "Baixa o modelo do Coach para usar sem internet."
                 setShowBadge(false)
             },
         )

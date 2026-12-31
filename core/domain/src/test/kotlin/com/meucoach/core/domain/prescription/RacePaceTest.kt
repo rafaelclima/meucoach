@@ -147,7 +147,7 @@ class RacePaceTest {
         assertThat(plan.rpe).isEqualTo(RacePaceResolver.RACE_PACE_RPE)
         assertThat(plan.blockTarget).isEqualTo("RPE ${RacePaceResolver.RACE_PACE_RPE}")
         assertThat(plan.goalGap).isNull()
-        assertThat(plan.note).contains("Sem previsão recente", "sem inventar ritmo")
+        assertThat(plan.note).contains("Sem previsão recente", "sem ritmo fixo")
     }
 
     @Test
@@ -157,7 +157,7 @@ class RacePaceTest {
 
         assertThat(plan.paceTarget).isNull()
         assertThat(plan.rpe).isEqualTo(RacePaceResolver.RACE_PACE_RPE)
-        assertThat(plan.note).contains("calibração vencida", "Recalibre")
+        assertThat(plan.note).contains("calibração desatualizada", "Recalibre")
     }
 
     @Test

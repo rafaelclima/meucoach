@@ -35,7 +35,7 @@ class ImportNotifier @Inject constructor(@ApplicationContext context: Context) {
                 "Importação de treinos",
                 NotificationManager.IMPORTANCE_LOW,
             ).apply {
-                description = "Resultado da importação de arquivos FIT, TCX e GPX."
+                description = "Avisa quando a importação de FIT, TCX ou GPX termina."
                 setShowBadge(false)
             },
         )

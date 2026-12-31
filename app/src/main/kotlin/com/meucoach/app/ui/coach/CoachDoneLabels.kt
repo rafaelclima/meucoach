@@ -17,6 +17,6 @@ object CoachDoneLabels {
     fun cheer(context: CoachNextContext): String? {
         context.todaySession?.takeIf { it.status == SessionStatus.DONE } ?: return null
         if (context.subject is CoachNextSubject.Race) return null
-        return "Boa! Treino concluído."
+        return "Boa! Treino feito."
     }
 }

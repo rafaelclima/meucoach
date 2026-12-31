@@ -334,8 +334,8 @@ class ProfileScreenTest {
         val list = compose.onNodeWithTag("profile-list")
         list.performScrollToNode(hasText("Lembretes locais:", substring = true))
         compose.onNodeWithText(
-            "Lembretes locais: check-in às 18:00, treino às 07:00 e resumo da semana aos domingos. " +
-                "Sem cobrança.",
+            "Lembretes locais: um para o check-in às 18:00, outro para o treino às 07:00 " +
+                "e um resumo da semana aos domingos. Sem cobrança.",
         ).assertIsDisplayed()
         list.performScrollToNode(hasText("Ajuda"))
         compose.onNodeWithText("Ajuda").assertIsDisplayed()
@@ -354,7 +354,10 @@ class ProfileScreenTest {
 
         val list = compose.onNodeWithTag("profile-list")
         list.performScrollToNode(hasText("check-in às 03:30", substring = true))
-        compose.onNodeWithText("check-in às 03:30, treino às 03:45", substring = true).assertIsDisplayed()
+        compose.onNodeWithText(
+            "um para o check-in às 03:30, outro para o treino às 03:45",
+            substring = true,
+        ).assertIsDisplayed()
     }
 
     @Test

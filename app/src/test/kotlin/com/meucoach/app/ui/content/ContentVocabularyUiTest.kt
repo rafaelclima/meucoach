@@ -9,10 +9,16 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.core.app.ApplicationProvider
 import com.meucoach.app.coach.CoachNextContext
+import com.meucoach.app.ui.calibration.modalityExclusionText
+import com.meucoach.app.ui.calibration.structuredExclusionText
+import com.meucoach.app.ui.calibration.structuredPrefillWarning
 import com.meucoach.app.ui.coach.CoachDoneLabels
 import com.meucoach.app.ui.coach.CoachImportLabels
 import com.meucoach.app.ui.coach.CoachProgressLabels
 import com.meucoach.app.ui.common.RacePredictionBlock
+import com.meucoach.app.ui.common.consequenceLabel
+import com.meucoach.app.ui.common.label
+import com.meucoach.app.ui.common.modalityProvenanceLabel
 import com.meucoach.app.ui.common.readinessLabel
 import com.meucoach.app.ui.common.readinessLabelLowercase
 import com.meucoach.app.ui.profile.ageLabel
@@ -27,6 +33,7 @@ import com.meucoach.app.ui.profile.targetTimeLabel
 import com.meucoach.app.ui.review.WeeklyReviewFormat
 import com.meucoach.app.ui.today.CycleOverviewFormat
 import com.meucoach.core.designsystem.theme.McTheme
+import com.meucoach.core.domain.calibration.CalibrationSessionLink
 import com.meucoach.core.domain.coach.CoachNextSubject
 import com.meucoach.core.domain.coach.CoachProgressSummary
 import com.meucoach.core.domain.cycle.CycleDeload
@@ -42,6 +49,7 @@ import com.meucoach.core.domain.prescription.PlannedSession
 import com.meucoach.core.domain.prescription.PrescriptionAdjustment
 import com.meucoach.core.domain.prescription.PrescriptionTargets
 import com.meucoach.core.domain.prescription.QualityBlockReason
+import com.meucoach.core.domain.prescription.QualityKind
 import com.meucoach.core.domain.prescription.SessionStatus
 import com.meucoach.core.domain.prescription.TargetKind
 import com.meucoach.core.domain.prescription.WorkoutType
@@ -61,11 +69,13 @@ import com.meucoach.core.domain.review.WeeklyReviewStatus
 import com.meucoach.core.domain.review.WeeklySleep
 import com.meucoach.core.domain.review.WeeklyVolume
 import com.meucoach.core.domain.trends.WeeklyIntensity
+import com.meucoach.core.model.ActivityModality
 import com.meucoach.core.model.AthleteProfile
 import com.meucoach.core.model.CompletionEvidence
 import com.meucoach.core.model.DataConfidence
 import com.meucoach.core.model.Experience
 import com.meucoach.core.model.GoalType
+import com.meucoach.core.model.ModalitySource
 import com.meucoach.core.model.Pace
 import com.meucoach.core.model.RaceDistance
 import com.meucoach.core.model.RaceEvent
@@ -114,6 +124,70 @@ class ContentVocabularyUiTest {
             }
         assertThat(texts).isNotEmpty()
         UiVocabularyGate.assertClean(texts, STRINGS)
+    }
+
+    @Test
+    fun `modality copy stays clean`() {
+        val texts = ActivityModality.entries.flatMap { modality ->
+            listOf(
+                CheckedText("$MODALITY_SELECTOR [label $modality]", modality.label()),
+                CheckedText(
+                    "$MODALITY_SELECTOR [consequence $modality]",
+                    modality.consequenceLabel(),
+                ),
+                CheckedText(
+                    "$MODALITY_SELECTOR [provenance $modality user]",
+                    modalityProvenanceLabel(modality, ModalitySource.USER),
+                ),
+                CheckedText(
+                    "$MODALITY_SELECTOR [provenance $modality parser]",
+                    modalityProvenanceLabel(modality, ModalitySource.PARSER),
+                ),
+                CheckedText(
+                    "$MODALITY_SELECTOR [provenance $modality none]",
+                    modalityProvenanceLabel(modality, null),
+                ),
+            )
+        }
+        assertThat(texts).isNotEmpty()
+        UiVocabularyGate.assertClean(texts, MODALITY_SELECTOR)
+    }
+
+    @Test
+    fun `calibration form copy stays clean`() {
+        val texts = mutableListOf<CheckedText>()
+        QualityKind.entries.forEach { kind ->
+            texts += CheckedText(
+                "$CALIBRATION_FORM [prefill quality $kind]",
+                structuredPrefillWarning(CalibrationSessionLink(WorkoutType.QUALITY, kind)) ?: "Sem aviso",
+            )
+        }
+        texts += CheckedText(
+            "$CALIBRATION_FORM [prefill long]",
+            structuredPrefillWarning(CalibrationSessionLink(WorkoutType.LONG)) ?: "Sem aviso",
+        )
+        texts += CheckedText(
+            "$CALIBRATION_FORM [exclusion one]",
+            structuredExclusionText(1) ?: "Sem exclusão",
+        )
+        texts += CheckedText(
+            "$CALIBRATION_FORM [exclusion many]",
+            structuredExclusionText(2) ?: "Sem exclusão",
+        )
+        texts += CheckedText(
+            "$CALIBRATION_FORM [modality exclusion treadmill]",
+            modalityExclusionText(treadmill = 1, unknown = 0) ?: "Sem exclusão",
+        )
+        texts += CheckedText(
+            "$CALIBRATION_FORM [modality exclusion unknown]",
+            modalityExclusionText(treadmill = 0, unknown = 2) ?: "Sem exclusão",
+        )
+        texts += CheckedText(
+            "$CALIBRATION_FORM [modality exclusion both]",
+            modalityExclusionText(treadmill = 1, unknown = 1) ?: "Sem exclusão",
+        )
+        assertThat(texts).isNotEmpty()
+        UiVocabularyGate.assertClean(texts, CALIBRATION_FORM)
     }
 
     @Test
@@ -864,6 +938,8 @@ class ContentVocabularyUiTest {
     private companion object {
         val TODAY: LocalDate = LocalDate.of(2026, 11, 2)
         const val STRINGS = "app/src/main/res/values/strings.xml"
+        const val MODALITY_SELECTOR = "app/src/main/kotlin/com/meucoach/app/ui/common/ModalitySelector.kt"
+        const val CALIBRATION_FORM = "app/src/main/kotlin/com/meucoach/app/ui/calibration/CalibrationForm.kt"
         const val READINESS_LABELS = "app/src/main/kotlin/com/meucoach/app/ui/common/ReadinessLabels.kt"
         const val PROFILE_LABELS = "app/src/main/kotlin/com/meucoach/app/ui/profile/ProfileLabels.kt"
         const val DAY_PREFERENCE_COPY = "app/src/main/kotlin/com/meucoach/app/ui/common/DayPreferencePicker.kt"

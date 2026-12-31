@@ -43,11 +43,11 @@ fun ActivityModality.consequenceLabel(): String = when (this) {
         "O ritmo da rua calibra e disputa os recordes de rua."
 
     ActivityModality.TREADMILL ->
-        "O ritmo da esteira não calibra o pace de rua nem disputa os recordes de rua. " +
+        "O ritmo da esteira não calibra o ritmo da rua nem disputa os recordes de rua. " +
             "Volume e carga contam igual."
 
     ActivityModality.UNKNOWN ->
-        "Sem declarar, este treino não calibra pace nem entra nos recordes de ritmo."
+        "Sem declarar, este treino não calibra ritmo nem entra nos recordes de ritmo."
 }
 
 /** Who stated the modality, in user-facing words. */

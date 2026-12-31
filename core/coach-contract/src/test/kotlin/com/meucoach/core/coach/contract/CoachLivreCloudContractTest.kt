@@ -11,7 +11,7 @@ class CoachLivreCloudContractTest {
     @Test
     fun `cloud prompt has no fixed name or on-device claim and keeps literal limits`() {
         val prompt = CoachLivrePrompts.CLOUD_SYSTEM
-        assertThat(CoachLivrePrompts.CLOUD_VERSION).isEqualTo(1)
+        assertThat(CoachLivrePrompts.CLOUD_VERSION).isEqualTo(2)
         assertThat(prompt).doesNotContain(
             "Rafael",
             "Marina",

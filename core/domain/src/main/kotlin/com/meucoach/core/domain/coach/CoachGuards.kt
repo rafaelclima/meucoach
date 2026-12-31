@@ -67,7 +67,7 @@ object CoachGuards {
                 CoachGuard(
                     kind = CoachGuardKind.RECOVERY,
                     title = "Recuperação até $end.",
-                    detail = "Teto de $cap min, sem qualidade nem longão.",
+                    detail = "Teto de $cap min, sem treino forte nem longão.",
                 ),
             )
         }
@@ -80,15 +80,15 @@ object CoachGuards {
                     CoachGuard(
                         kind = CoachGuardKind.RACE_WEEK,
                         title = "Semana de prova.",
-                        detail = "Micro-dose mantida até $label.",
+                        detail = "Dose pequena mantida até $label.",
                     ),
                 )
             } else if (days <= taperDays(event.distance)) {
                 add(
                     CoachGuard(
                         kind = CoachGuardKind.TAPER,
-                        title = "Taper para $label.",
-                        detail = "Volume reduzido, intensidade em micro-dose.",
+                        title = "Reta final para $label.",
+                        detail = "Volume reduzido, intensidade em dose pequena.",
                     ),
                 )
             }
@@ -100,7 +100,7 @@ object CoachGuards {
                 CoachGuard(
                     kind = CoachGuardKind.STALE_SOURCE,
                     title = "Dados desatualizados.",
-                    detail = "Última importação há mais de 14 dias — qualidade pausada até atualizar.",
+                    detail = "Última importação há mais de 14 dias — treino forte pausado até atualizar.",
                 ),
             )
 
@@ -114,8 +114,8 @@ object CoachGuards {
                         add(
                             CoachGuard(
                                 kind = CoachGuardKind.MONOTONY,
-                                title = "Semana monótona.",
-                                detail = "Varie os estímulos — monotonia acima do limite.",
+                                title = "Semana repetitiva.",
+                                detail = "Varie os estímulos — dias muito parecidos.",
                             ),
                         )
                     }
@@ -137,7 +137,7 @@ object CoachGuards {
                 CoachGuard(
                     kind = CoachGuardKind.NO_AVAILABILITY,
                     title = "Sem dias configurados.",
-                    detail = "Usando base de 30 min, confiança baixa.",
+                    detail = "Base de 30 min, confiança baixa.",
                 ),
             )
         }
@@ -146,7 +146,7 @@ object CoachGuards {
     private fun calibration(load: LoadSnapshot) = CoachGuard(
         kind = CoachGuardKind.CALIBRATION,
         title = "Base de carga em calibração.",
-        detail = "${load.objectiveDaysWithLoad} de 28 dias com carga objetiva.",
+        detail = "${load.objectiveDaysWithLoad} de 28 dias com FC ou ritmo.",
     )
 
     private fun nearestPlanned(races: List<RaceEvent>, today: LocalDate): RaceEvent? = races

@@ -195,8 +195,8 @@ internal fun ComparisonHelpSheet(onDismiss: () -> Unit, modifier: Modifier = Mod
             )
             HelpItem(
                 title = "Ritmo e economia",
-                description = "Ritmo é a média simples das corridas com pace, sem ponderar pela duração. " +
-                    "Metros por batimento usa pace e FC médios por corrida — um proxy de economia, não " +
+                description = "Ritmo é a média simples das corridas com ritmo, sem ponderar pela duração. " +
+                    "Metros por batimento usa ritmo e FC médios por corrida — uma aproximação da economia, não " +
                     "uma medida direta; compare condições parecidas. Rua e esteira ficam separadas.",
             )
             HelpItem(

@@ -21,7 +21,7 @@ object ExplanationCatalog {
         "R-READY-04" to RuleExplanation("R-READY-04", "Sono curto bloqueia treino forte"),
         "R-READY-06" to RuleExplanation(
             "R-READY-06",
-            "Sem o check-in de hoje, o treino forte não é liberado",
+            "Sem o check-in de hoje, o treino forte não sai",
         ),
         "R-LOAD-03" to RuleExplanation(
             "R-LOAD-03",
@@ -113,11 +113,11 @@ object ExplanationCatalog {
         ),
         "R-LVL-01" to RuleExplanation(
             "R-LVL-01",
-            "Você já tem consistência para subir para intermediário. Você aceita?",
+            "Você já tem consistência para subir para intermediário. Aceita?",
         ),
         "R-LVL-02" to RuleExplanation(
             "R-LVL-02",
-            "Você já tem carga estável e prova para subir para avançado. Você aceita?",
+            "Você já tem carga estável e prova para subir para avançado. Aceita?",
         ),
         "R-PER-01" to RuleExplanation(
             "R-PER-01",
@@ -141,7 +141,7 @@ object ExplanationCatalog {
         ),
         "R-START-01" to RuleExplanation(
             "R-START-01",
-            "Começo: caminhada-corrida por adesão, sem treino forte, longão ou acelerações",
+            "Começo: caminhada-corrida conforme você completa as sessões, sem treino forte, longão ou acelerações",
         ),
         "R-START-02" to RuleExplanation(
             "R-START-02",
@@ -175,11 +175,11 @@ object ExplanationCatalog {
         ),
         "R-FEEDBACK-02" to RuleExplanation(
             "R-FEEDBACK-02",
-            "Aderência ao plano do dia resumida em estrelas",
+            "Aderência ao plano do dia em estrelas",
         ),
         "R-REVIEW-01" to RuleExplanation(
             "R-REVIEW-01",
-            "A semana é um retrato do que aconteceu; o que falta de dado aparece como falta",
+            "A semana mostra o que aconteceu; o que falta de dado aparece como falta",
         ),
         "R-TRENDS-01" to RuleExplanation(
             "R-TRENDS-01",

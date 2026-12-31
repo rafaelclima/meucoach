@@ -90,9 +90,9 @@ class CoachLivreCloudConsentStoreTest {
         } // store version mismatch
         assertCorrupt {
             it.putInt(SharedPreferencesCoachLivreCloudConsentStore.KEY_STORE_VERSION, 1)
-                .putInt(SharedPreferencesCoachLivreCloudConsentStore.KEY_ACCEPTED_TEXT_VERSION, 2)
+                .putInt(SharedPreferencesCoachLivreCloudConsentStore.KEY_ACCEPTED_TEXT_VERSION, 1)
                 .putBoolean(SharedPreferencesCoachLivreCloudConsentStore.KEY_ACTIVATED, true)
-        } // text version mismatch asks again
+        } // old text version (v1) mismatch asks again under v2
         assertCorrupt {
             it.putString(SharedPreferencesCoachLivreCloudConsentStore.KEY_STORE_VERSION, "1")
                 .putInt(SharedPreferencesCoachLivreCloudConsentStore.KEY_ACCEPTED_TEXT_VERSION, 1)
@@ -145,7 +145,7 @@ class CoachLivreCloudConsentStoreTest {
         assertThat(text).contains("respostas")
         assertThat(text).contains("contexto do dia sem seu nome")
         assertThat(text).contains("15 ferramentas de leitura")
-        assertThat(text).contains("DeepSeek via proxy")
+        assertThat(text).contains("DeepSeek, pelo servidor do Coach")
         assertThat(text).contains("retenção")
         assertThat(text).contains("desconhecidos")
         assertThat(text).contains("Preferir no aparelho, nada é enviado")

@@ -35,7 +35,7 @@ class GuideScreenTest {
         val list = compose.onNodeWithTag("guide-list")
 
         val chapters = listOf(
-            Chapter("Como o Coach decide", "guide-coach-action"),
+            Chapter("Quem decide o treino", "guide-coach-action"),
             Chapter("Corridas", "guide-runs-action"),
             Chapter("Saúde", "guide-health-action"),
             Chapter("Calibração", "guide-calibration-action"),

@@ -118,12 +118,12 @@ class OnboardingScreenTest {
     }
 
     @Test
-    fun `experience copy says the level changes stimuli from build`() {
+    fun `experience copy says the level changes what comes from build`() {
         setContent(state = step(0))
 
         compose.onNodeWithTag("onboarding-list")
-            .performScrollToNode(hasText("O nível muda os estímulos a partir da fase de construção", substring = true))
-        compose.onNodeWithText("O nível muda os estímulos a partir da fase de construção", substring = true)
+            .performScrollToNode(hasText("O nível muda o que vem a partir da fase de construção", substring = true))
+        compose.onNodeWithText("O nível muda o que vem a partir da fase de construção", substring = true)
             .assertIsDisplayed()
     }
 

@@ -108,7 +108,7 @@ class ActivityInsightsCalculatorTest {
             ActivityModality.TREADMILL,
         ).single()
 
-        assertThat(insight.message).contains("troca de velocidade do cinto")
+        assertThat(insight.message).contains("mudança de velocidade na esteira")
         assertThat(insight.message).doesNotContain("calor")
     }
 
@@ -123,7 +123,7 @@ class ActivityInsightsCalculatorTest {
         )
 
         val drift = insights.single { it.ruleId == ActivityInsightRules.HEART_RATE_DRIFT }
-        assertThat(drift.message).contains("Fadiga pode explicar")
+        assertThat(drift.message).contains("Pode ser fadiga")
         assertThat(drift.message).doesNotContain("Calor", "desidratação")
     }
 
@@ -145,7 +145,7 @@ class ActivityInsightsCalculatorTest {
             ),
             ActivityModality.OUTDOOR,
         ).single { it.ruleId == ActivityInsightRules.HEART_RATE_DRIFT }
-        assertThat(drift.message).contains("Calor")
+        assertThat(drift.message).contains("calor")
     }
 
     @Test
@@ -167,7 +167,7 @@ class ActivityInsightsCalculatorTest {
             ),
             ActivityModality.UNKNOWN,
         ).single { it.ruleId == ActivityInsightRules.HEART_RATE_DRIFT }
-        assertThat(drift.message).contains("Fadiga pode explicar")
+        assertThat(drift.message).contains("Pode ser fadiga")
         assertThat(drift.message).doesNotContain("calor", "Calor", "desidratação")
     }
 
@@ -459,7 +459,7 @@ class ActivityInsightsCalculatorTest {
         val treadmill = calculator.calculateForActivity(
             activity(durationSec = 600, samples = samples, modality = ActivityModality.TREADMILL),
         ).single()
-        assertThat(treadmill.message).contains("troca de velocidade do cinto")
+        assertThat(treadmill.message).contains("mudança de velocidade na esteira")
         assertThat(treadmill.message).doesNotContain("calor")
 
         val unknown = calculator.calculateForActivity(

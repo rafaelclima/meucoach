@@ -158,13 +158,13 @@ internal fun CoachOfflineContent(
                         )
                         Text(
                             text = if (state.localRoutingBuildEnabled) {
-                                "Escolha o motor e gerencie o modelo do Coach offline. O modelo local " +
+                                "Escolha onde o Coach responde e gerencie o modelo offline. O modelo local " +
                                     "roda no aparelho; é uma versão beta que usa mais bateria e pode " +
                                     "esquentar nas respostas."
                             } else {
-                                "Escolha o motor e gerencie o modelo do Coach offline. Neste build, " +
-                                    "o switch legado do Coach offline fica desligado; o Motor do Coach " +
-                                    "acima segue a preferência escolhida e só usa a nuvem após o aceite."
+                                "Escolha onde o Coach responde e gerencie o modelo offline. Nesta " +
+                                    "versão, o Coach offline fica desligado. A preferência de resposta " +
+                                    "vale e a nuvem só entra depois do aceite."
                             },
                             style = MaterialTheme.typography.bodyMedium,
                             color = colors.textSecondary,
@@ -173,7 +173,7 @@ internal fun CoachOfflineContent(
                     }
                 }
                 item {
-                    MotorPreferenceSection(
+                    RoutingPreferenceSection(
                         state = state,
                         onSelectRouting = onSelectRouting,
                         onRevokeCloudConsent = onRevokeCloudConsent,
@@ -303,7 +303,7 @@ internal fun CoachOfflineContent(
                 Text(
                     text = "O ${state.model.displayName} será removido deste aparelho. " +
                         "Os outros modelos instalados continuam disponíveis; se nenhum sobrar, " +
-                        "o Coach deixa de ter o modelo local e mostra um erro tipado quando " +
+                        "o Coach deixa de ter o modelo local e mostra um erro explicando o que faltou quando " +
                         "não houver nuvem ativada. Você pode baixar de novo quando quiser.",
                 )
             },
@@ -387,7 +387,7 @@ private fun CloudConsentDialog(onAccept: () -> Unit, onDecline: () -> Unit) {
 }
 
 @Composable
-private fun MotorPreferenceSection(
+private fun RoutingPreferenceSection(
     state: CoachOfflineUiState,
     onSelectRouting: (CoachLivreRoutingPreference) -> Unit,
     onRevokeCloudConsent: () -> Unit,
@@ -396,13 +396,13 @@ private fun MotorPreferenceSection(
     val colors = McTheme.colors
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
-            text = "Motor do Coach",
+            text = "Onde o Coach responde",
             style = MaterialTheme.typography.titleMedium,
             color = colors.textPrimary,
             modifier = Modifier.semantics { heading() },
         )
         Text(
-            text = "Esta é a preferência de motor do Coach e fica guardada neste aparelho. " +
+            text = "Esta preferência fica guardada neste aparelho. " +
                 "O modelo local continua sendo baixado, ligado e apagado em Coach offline abaixo.",
             style = McTextStyles.caption,
             color = colors.textSecondary,
@@ -415,8 +415,8 @@ private fun MotorPreferenceSection(
                 title = "Automático (DeepSeek quando disponível)",
                 description = when {
                     !state.cloudConfigured ->
-                        "A nuvem não está configurada neste build; o Coach responde no aparelho " +
-                            "ou mostra um erro tipado, sem chamar a nuvem."
+                        "A nuvem não está configurada nesta versão; o Coach responde no aparelho " +
+                            "ou mostra um erro explicando o que faltou, sem chamar a nuvem."
 
                     state.cloudActivated ->
                         "Tenta a nuvem primeiro. Se a nuvem falhar antes da primeira palavra e " +
@@ -441,7 +441,7 @@ private fun MotorPreferenceSection(
                 testTag = "coach-routing-local",
             )
         }
-        MotorStatusCopy(
+        RoutingStatusCopy(
             state = state,
             onAcceptUpdatedConsent = { onSelectRouting(CoachLivreRoutingPreference.AUTO) },
             onRevokeCloudConsent = onRevokeCloudConsent,
@@ -450,7 +450,7 @@ private fun MotorPreferenceSection(
 }
 
 @Composable
-private fun MotorStatusCopy(
+private fun RoutingStatusCopy(
     state: CoachOfflineUiState,
     onAcceptUpdatedConsent: () -> Unit,
     onRevokeCloudConsent: () -> Unit,
@@ -458,23 +458,32 @@ private fun MotorStatusCopy(
     val colors = McTheme.colors
     when {
         !state.cloudConfigured -> Text(
-            text = "A nuvem não está configurada neste build. O Coach responde no aparelho; " +
-                "sem o modelo local instalado e ligado, uma pergunta mostra um erro tipado em " +
-                "vez de sair do aparelho.",
+            text = "A nuvem não está configurada nesta versão. O Coach responde no aparelho; " +
+                "sem o modelo local instalado e ligado, uma pergunta mostra um erro " +
+                "explicando o que faltou em vez de sair do aparelho.",
             style = McTextStyles.caption,
             color = colors.textSecondary,
             modifier = Modifier.testTag("coach-routing-cloud-unavailable"),
         )
 
-        state.preference == CoachLivreRoutingPreference.AUTO && state.cloudActivated -> Text(
-            text = "Nuvem ativada: a pergunta, a conversa, o contexto do dia sem seu nome e os " +
-                "resultados das 15 ferramentas de leitura (perfil, treino, plano, saúde, " +
-                "check-in, sono, provas e progresso) são enviados à DeepSeek via proxy. A " +
-                "retenção no provedor é desconhecida. No modo Preferir no aparelho, nada é enviado.",
-            style = McTextStyles.caption,
-            color = colors.textSecondary,
-            modifier = Modifier.testTag("coach-routing-cloud-active"),
-        )
+        state.preference == CoachLivreRoutingPreference.AUTO && state.cloudActivated -> Column(
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                text = "Nuvem ativada: pergunta, conversa, contexto do dia sem nome e " +
+                    "resultados das 15 ferramentas de leitura vão para a DeepSeek: " +
+                    "perfil, treino, plano, saúde, check-in, sono, provas e progresso.",
+                style = McTextStyles.caption,
+                color = colors.textSecondary,
+                modifier = Modifier.testTag("coach-routing-cloud-active"),
+            )
+            Text(
+                text = "A retenção no provedor é desconhecida. No modo Preferir no aparelho, " +
+                    "nada é enviado.",
+                style = McTextStyles.caption,
+                color = colors.textSecondary,
+            )
+        }
 
         state.preference == CoachLivreRoutingPreference.AUTO -> Column(
             verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -498,7 +507,8 @@ private fun MotorStatusCopy(
 
         else -> {
             val localCopy = "Preferir no aparelho: nada do Coach é enviado. O modelo local " +
-                "precisa estar instalado e ligado; sem isso, uma pergunta mostra um erro tipado." +
+                "precisa estar instalado e ligado; sem isso, uma pergunta mostra um erro " +
+                "explicando o que faltou." +
                 if (state.cloudActivated) {
                     " A nuvem está ativada pelo aviso aceito, mas não é usada enquanto você " +
                         "escolher Preferir no aparelho."
@@ -517,13 +527,13 @@ private fun MotorStatusCopy(
     if (!state.localModelReady) {
         Text(
             text = if (!state.enabled) {
-                "Coach offline desligado: o Automático não tem fallback no aparelho; se a " +
-                    "nuvem falhar, o Coach mostra um erro tipado. Os cards e resumos " +
-                    "determinísticos do app continuam vindo do motor de treino."
+                "Coach offline desligado: o Automático não tem o modelo local como reserva; se a " +
+                    "nuvem falhar, o Coach mostra um erro explicando o que faltou. Os cards e resumos " +
+                    "determinísticos do app continuam vindo do plano."
             } else {
-                "Nenhum modelo local instalado: o Automático não tem fallback no aparelho; se " +
-                    "a nuvem falhar, o Coach mostra um erro tipado. Os cards e resumos " +
-                    "determinísticos do app continuam vindo do motor de treino."
+                "Nenhum modelo local instalado: o Automático não tem o modelo local como reserva; se " +
+                    "a nuvem falhar, o Coach mostra um erro explicando o que faltou. Os cards e resumos " +
+                    "determinísticos do app continuam vindo do plano."
             },
             style = McTextStyles.caption,
             color = colors.textTertiary,
@@ -930,8 +940,8 @@ private fun InstalledStatus(
             "Com o Coach offline ligado, o modelo local pode responder no aparelho sem " +
                 "enviar seus treinos."
         } else {
-            "Este build desliga o switch legado do Coach offline; o modelo fica instalado, " +
-                "mas não é usado por esse switch."
+            "Nesta versão, o Coach offline fica desligado; o modelo fica instalado, " +
+                "mas não é usado."
         },
         style = McTextStyles.caption,
         color = colors.textSecondary,
@@ -951,9 +961,9 @@ private fun InstalledStatus(
             )
             Text(
                 text = when {
-                    !routingBuildEnabled -> "Desligado neste build: o switch legado não liga o modelo local."
+                    !routingBuildEnabled -> "Desligado nesta versão: o modelo local não é ligado."
                     state.enabled -> "Ligado: o modelo local pode ser usado no aparelho."
-                    else -> "Desligado: o modelo local não é usado nem como fallback."
+                    else -> "Desligado: o modelo local não é usado nem como reserva."
                 },
                 style = McTextStyles.caption,
                 color = colors.textTertiary,
@@ -969,7 +979,7 @@ private fun InstalledStatus(
                     contentDescription = if (routingBuildEnabled) {
                         "Usar o Coach offline"
                     } else {
-                        "Coach offline desligado neste build"
+                        "Coach offline desligado nesta versão"
                     }
                 },
         )
@@ -990,7 +1000,7 @@ private fun UnsupportedStatus(state: CoachOfflineUiState) {
     val colors = McTheme.colors
     Text(
         text = "Seu aparelho não comporta o Coach offline. O Coach responde no aparelho com " +
-            "erro tipado ou usa a nuvem apenas no modo Automático ativado e configurado.",
+            "um erro explicando o que faltou ou usa a nuvem apenas no modo Automático ativado e configurado.",
         style = McTextStyles.caption,
         color = colors.textSecondary,
     )

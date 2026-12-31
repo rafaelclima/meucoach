@@ -29,7 +29,7 @@ class CoachDoneLabelsTest {
     fun `treino de hoje feito comemora sem citar o titulo`() {
         val cheer = CoachDoneLabels.cheer(trainingContext(doneSession()))
 
-        assertThat(cheer).isEqualTo("Boa! Treino concluído.")
+        assertThat(cheer).isEqualTo("Boa! Treino feito.")
     }
 
     @Test

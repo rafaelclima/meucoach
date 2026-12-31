@@ -34,19 +34,19 @@ internal object CoachLivreLabels {
     const val TRACE_TITLE = "Dados usados nesta resposta"
 
     /** Shown inside the expanded trace when no tool was consulted. */
-    const val TRACE_EMPTY = "Nenhuma consulta foi feita — resposta de conhecimento geral."
+    const val TRACE_EMPTY = "Nenhuma consulta foi feita. Resposta de conhecimento geral."
 
     /** Shown inside the expanded trace when facts were summarized to fit. */
-    const val TRACE_TRUNCATED = "Algumas consultas foram resumidas para caber na resposta."
+    const val TRACE_TRUNCATED = "Resumi algumas consultas para a resposta caber."
 
     /** Short closing line of a cancelled answer. */
-    const val CANCELLED = "Resposta cancelada. Nada foi guardado."
+    const val CANCELLED = "Você cancelou a resposta. Não guardei nada."
 
     /** Greeting of the empty conversation; the name comes from the profile. */
     fun greeting(athleteName: String?): String = if (athleteName.isNullOrBlank()) {
-        "Oi! Pergunta sobre seus treinos, corridas ou recuperação."
+        "Oi! Me pergunta dos seus treinos, das corridas ou da recuperação."
     } else {
-        "Oi, ${athleteName.trim()}! Pergunta sobre seus treinos, corridas ou recuperação."
+        "Oi, ${athleteName.trim()}! Me pergunta dos seus treinos, das corridas ou da recuperação."
     }
 
     /** Empty-state guidance under the greeting. */
@@ -57,7 +57,7 @@ internal object CoachLivreLabels {
     fun errorCopy(kind: CoachLivreErrorKind): String = when (kind) {
         CoachLivreErrorKind.MODEL_UNAVAILABLE ->
             "O modelo do Coach ainda não está instalado neste aparelho. " +
-                "Baixe em Dados e serviços para conversar no aparelho ou ative o modo nuvem."
+                "Baixa o modelo em Dados e serviços para conversar no aparelho ou ativa o modo nuvem."
 
         CoachLivreErrorKind.BUSY ->
             "Já estou respondendo outra pergunta. Espera só um instante e tenta de novo."
@@ -66,7 +66,7 @@ internal object CoachLivreLabels {
             "Demorou demais e não consegui terminar. Tenta de novo?"
 
         CoachLivreErrorKind.INFERENCE ->
-            "Algo falhou aqui dentro e não consegui responder. Tenta de novo?"
+            "Não consegui responder agora. Tenta de novo?"
 
         CoachLivreErrorKind.CONTEXT_OVERFLOW ->
             "A conversa ficou longa demais para responder agora. " +

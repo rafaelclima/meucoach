@@ -166,13 +166,13 @@ fun structuredPrefillWarning(link: CalibrationSessionLink?): String? {
     if (link == null || !link.isStructured) return null
     val planned = when (link.type) {
         WorkoutType.QUALITY -> when (link.qualityKind) {
-            QualityKind.STRIDES_ONLY -> "treino planejado de qualidade (acelerações)"
-            QualityKind.CONTINUOUS -> "treino planejado de qualidade (ritmo contínuo)"
-            QualityKind.INTERVALS -> "treino planejado de qualidade (intervalado)"
-            QualityKind.FARTLEK -> "treino planejado de qualidade (fartlek)"
-            QualityKind.HILLS -> "treino planejado de qualidade (subidas)"
-            QualityKind.RACE_PACE -> "treino planejado de qualidade (ritmo de prova)"
-            null -> "treino planejado de qualidade"
+            QualityKind.STRIDES_ONLY -> "treino planejado forte (acelerações)"
+            QualityKind.CONTINUOUS -> "treino planejado forte (ritmo forte)"
+            QualityKind.INTERVALS -> "treino planejado forte (intervalado)"
+            QualityKind.FARTLEK -> "treino planejado forte (fartlek)"
+            QualityKind.HILLS -> "treino planejado forte (subidas)"
+            QualityKind.RACE_PACE -> "treino planejado forte (ritmo de prova)"
+            null -> "treino planejado forte"
         }
 
         WorkoutType.LONG -> "longão planejado"
@@ -188,9 +188,9 @@ fun structuredExclusionText(structured: Int): String? {
     require(structured >= 0) { "Excluded structured effort count must not be negative" }
     if (structured == 0) return null
     return if (structured == 1) {
-        "1 treino recente ligado a uma sessão planejada de qualidade ou longão ficou fora da estimativa."
+        "1 treino recente ligado a um treino forte planejado ou longão ficou fora da estimativa."
     } else {
-        "$structured treinos recentes ligados a sessões planejadas de qualidade ou longão " +
+        "$structured treinos recentes ligados a treinos fortes planejados ou longão " +
             "ficaram fora da estimativa."
     }
 }

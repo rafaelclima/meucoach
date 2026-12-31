@@ -92,7 +92,7 @@ class ReminderNotifierTest {
             ReminderMessage(
                 id = ReminderContent.WEEK_PREVIEW_ID,
                 kind = ReminderKind.WEEK_PREVIEW,
-                title = "Próxima semana pronta",
+                title = "Sua próxima semana",
                 body = "4 dias, 120 min",
                 deepLink = DEEP_LINK_TODAY,
             ),

@@ -224,7 +224,7 @@ class CompleteSessionTest {
         )
         assertThat(past).isInstanceOf(CompleteSessionResult.Completed::class.java)
         assertThat((past as CompleteSessionResult.Completed).warning)
-            .contains("Concluindo um treino")
+            .contains("Você está concluindo o treino")
     }
 
     @Test
@@ -415,7 +415,7 @@ class CompleteSessionTest {
         )
 
         assertThat(result).isInstanceOf(CompleteSessionResult.Completed::class.java)
-        assertThat((result as CompleteSessionResult.Completed).warning).contains("Concluindo um treino")
+        assertThat((result as CompleteSessionResult.Completed).warning).contains("Você está concluindo o treino")
         assertThat(session(yesterday).completionEvidence).isEqualTo(CompletionEvidence.GUIDED)
     }
 

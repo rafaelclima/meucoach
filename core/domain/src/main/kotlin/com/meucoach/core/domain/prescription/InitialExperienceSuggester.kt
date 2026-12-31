@@ -18,7 +18,7 @@ object InitialExperienceSuggester {
         if (!coldStartValid) return null
         return Suggestion(
             to = Experience.INTERMEDIATE,
-            reason = "Com prova ou estimativa recente, você já pode para intermediário " +
+            reason = "Com prova ou estimativa recente, já dá para você subir para intermediário " +
                 "e ganhar 1 treino forte curto por semana.",
         )
     }

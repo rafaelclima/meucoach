@@ -178,7 +178,7 @@ private fun unavailableLabel(reason: RacePredictionUnavailable): String = when (
         "Sem previsão: calibre com uma prova, um teste de 30 min ou pelos treinos."
 
     RacePredictionUnavailable.STALE_CALIBRATION ->
-        "Sem previsão: calibração vencida; recalibre para atualizar."
+        "Sem previsão: calibração desatualizada; recalibre para atualizar."
 
     RacePredictionUnavailable.LOW_CONFIDENCE ->
         "Sem previsão: recalibre para registrar a origem da calibração."

@@ -22,7 +22,7 @@
   "acwr": 1.6,
   "monotony": 0.6324555320336759,
   "strain": 126.49110640673517,
-  "calibrationNote": "8 de 28 dias de histórico; ACWR em calibração",
+  "calibrationNote": "8 de 28 dias de histórico; aumento em calibração",
   "gate": {
     "eligible": true,
     "ruleId": "R-PER-03"

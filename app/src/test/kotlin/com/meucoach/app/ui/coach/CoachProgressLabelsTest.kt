@@ -62,10 +62,10 @@ class CoachProgressLabelsTest {
 
         assertThat(CoachProgressLabels.vdotLine(fresh, today)).isEqualTo("Índice de aptidão 31 (prova em 24/10).")
         assertThat(CoachProgressLabels.vdotLine(stale, today)).isEqualTo(
-            "Sem índice de aptidão recente — você corre pelo esforço percebido.",
+            "Sem índice de aptidão recente. Você corre pelo esforço percebido.",
         )
         assertThat(CoachProgressLabels.vdotLine(null, today)).isEqualTo(
-            "Sem índice de aptidão recente — você corre pelo esforço percebido.",
+            "Sem índice de aptidão recente. Você corre pelo esforço percebido.",
         )
     }
 

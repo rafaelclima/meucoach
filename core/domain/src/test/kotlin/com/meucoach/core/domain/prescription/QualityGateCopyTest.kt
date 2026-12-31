@@ -17,7 +17,7 @@ class QualityGateCopyTest {
 
     @Test
     fun `matches the FR-412 card copy`() {
-        assertThat(QualityBlockReason.SUBJECTIVE_MISSING.cardTitle()).isEqualTo("Qualidade a confirmar")
+        assertThat(QualityBlockReason.SUBJECTIVE_MISSING.cardTitle()).isEqualTo("Treino forte a confirmar")
         assertThat(QualityBlockReason.ACWR_HIGH.cardTitle()).isEqualTo("Hoje é fácil")
         assertThat(QualityBlockReason.LOAD_STALE.cardTitle()).isEqualTo("Carga em calibração")
         assertThat(QualityBlockReason.LOAD_INSUFFICIENT.cardTitle()).isEqualTo("Carga em calibração")

@@ -41,7 +41,7 @@ fun QualityBlockReason.cardTitle(): String = when (this) {
     QualityBlockReason.ILLNESS_OR_RED_READINESS -> "Hoje é descanso"
     QualityBlockReason.PAIN_TOLERANCE -> "Dor em um ponto: hoje é fácil"
     QualityBlockReason.BEGINNER_GUARD -> "Base primeiro"
-    QualityBlockReason.SUBJECTIVE_MISSING -> "Qualidade a confirmar"
+    QualityBlockReason.SUBJECTIVE_MISSING -> "Treino forte a confirmar"
     QualityBlockReason.SHORT_SLEEP -> "Hoje é fácil"
     QualityBlockReason.LOW_READINESS -> "Hoje é fácil"
     QualityBlockReason.RECOVERY_WINDOW -> "Recuperação: fácil e curto"

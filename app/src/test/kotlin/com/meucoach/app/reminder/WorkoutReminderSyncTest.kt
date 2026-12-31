@@ -108,7 +108,7 @@ class WorkoutReminderSyncTest {
                     delay(10)
                 }
             }
-            assertThat(notificationBody()).contains("Ajustado para hoje")
+            assertThat(notificationBody()).contains("Seu treino de hoje mudou")
         } finally {
             scope.cancel()
         }

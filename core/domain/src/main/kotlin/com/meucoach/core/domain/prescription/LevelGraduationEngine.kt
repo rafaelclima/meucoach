@@ -329,7 +329,7 @@ object LevelGraduationEngine {
 
         MISSING_ILLNESS -> "14 dias sem doença ou lesão"
 
-        MISSING_READINESS -> "prontidão atual fora do vermelho"
+        MISSING_READINESS -> "prontidão atual acima de Baixa"
 
         MISSING_LONG_RUN -> "longão real de pelo menos $LONG_RUN_60_MIN min"
 

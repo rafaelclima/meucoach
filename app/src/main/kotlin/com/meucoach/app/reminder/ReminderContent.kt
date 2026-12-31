@@ -44,8 +44,7 @@ object ReminderContent {
             id = CHECK_IN_ID,
             kind = ReminderKind.CHECK_IN,
             title = "Check-in de hoje",
-            body = "Registre sono, energia e dor antes do treino. " +
-                "Isso ajusta a leitura da sua prontidão.",
+            body = "Registre sono, energia e dor antes do treino e eu leio sua prontidão a partir disso.",
             deepLink = DEEP_LINK_CHECK_IN,
         )
     }
@@ -88,7 +87,7 @@ object ReminderContent {
         if (prescription.plannedType == null) return null
         val adjusted = prescription.differsFromPlan
         val body = if (adjusted) {
-            "Ajustado para hoje. ${prescription.rationale}"
+            "Seu treino de hoje mudou. ${prescription.rationale}"
         } else {
             prescription.prescribedDurationMin
                 ?.let { "$it min · ${prescription.rationale}" }
@@ -117,7 +116,7 @@ object ReminderContent {
         }
         val body = when (event.status) {
             RaceStatus.PLANNED ->
-                "Seu dia de prova chegou. Abra o Hoje para concluir a prova ou registrar o que aconteceu."
+                "Seu dia de prova chegou. Abra o Hoje para concluir a prova ou marcar que não compareceu."
 
             RaceStatus.COMPLETED -> "O evento de hoje já foi concluído. Nada de treino extra no mesmo dia."
 
@@ -149,9 +148,9 @@ object ReminderContent {
         return ReminderMessage(
             id = WEEK_PREVIEW_ID,
             kind = ReminderKind.WEEK_PREVIEW,
-            title = "Próxima semana pronta",
+            title = "Sua próxima semana",
             body = "${plan.sessions.size} dias, ${plan.weeklyMinutes} min$strong. " +
-                "Prévia: pode mudar até segunda.",
+                "Pode mudar até segunda-feira; toque para ver.",
             deepLink = DEEP_LINK_TODAY,
         )
     }

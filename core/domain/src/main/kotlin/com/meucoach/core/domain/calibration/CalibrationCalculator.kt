@@ -183,7 +183,7 @@ object CalibrationCalculator {
             ruleId = "R-CAL-01",
             evidenceIds = EVIDENCE,
             warnings = warnings,
-            recommendation = "Use os ritmos de treino e as zonas de FC pelo seu limite de esforço. " +
+            recommendation = "Os ritmos de treino e as zonas de FC saem do seu limite de esforço. " +
                 "Recalibre em 6–8 semanas.",
         )
     }
@@ -278,8 +278,8 @@ object CalibrationCalculator {
                 ruleId = "R-CAL-02",
                 evidenceIds = EVIDENCE,
                 warnings = warnings,
-                recommendation = "Complete 2 semanas de base e faça um teste de 30 min guiado " +
-                    "antes de prescrever intensidade.",
+                recommendation = "Complete 2 semanas de base e faça um teste de 30 min guiado. " +
+                    "Só depois vêm os treinos fortes.",
                 excludedTreadmillEfforts = excludedTreadmill,
                 excludedUnknownEfforts = excludedUnknown,
                 excludedStructuredEfforts = excludedStructured,
@@ -324,7 +324,7 @@ object CalibrationCalculator {
             evidenceIds = EVIDENCE,
             warnings = warnings,
             recommendation = "Estimativa pelo seu melhor esforço sustentado de 20–35 min, " +
-                "fora de treinos planejados de qualidade ou longão. " +
+                "fora de treinos fortes ou longões planejados. " +
                 "Confirme com um teste de 30 min quando possível; até lá, ajuste pelo esforço percebido.",
             excludedTreadmillEfforts = excludedTreadmill,
             excludedUnknownEfforts = excludedUnknown,

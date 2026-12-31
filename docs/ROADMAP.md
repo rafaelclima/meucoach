@@ -1195,6 +1195,7 @@ persistido mantém a redação antiga (ADR 0071 §2.7).
 | T-09 | Fuso e cidade em lista fixa do Brasil: avaliar campo livre ou lista completa | Fase 2 |
 | T-10 | Gate de goldens estável: `CartesianChartModel` síncrono no Vico e `ChartRenderTest` com asserção de pixels; sem flake em 5 execuções sob carga | **Concluído em 12/11/2026** |
 | T-11 | Importação resiliente (BUG-11): job terminal garantido, retry limitado a falhas transitórias, reconciliação de jobs interrompidos e notificação de falha sem job | **Concluído em 12/11/2026** |
+| T-12 | Copy persistida do motor via brazilian-humanizer: reescrever rationale/títulos/`decisionDetail` de `WeeklyPlanGenerator`/`DailyPrescriptionEngine`/`QualityGate`/`WeeklyPlanQuality`/`SessionLibrary`/`WorkoutStructure`/`PlanReplanner` (vazamentos críticos mapeados em 30/12/2026: `VDOT`/`taper`/`pace`/`micro-dose`/`bloco`/`motor`/`carga objetiva`, auto-comentários “o app não inventa…”), com bumps `weekly-plan-v23` + `daily-prescription-v16` (ADR 0071 §2.7), goldens `per-horizon`/`day-preferences`/`per-quality` e alinhamento do `GLOSSARY.md`; junto, estender o gate `ContentVocabularyUiTest` para `CoachOffline`/`DataManagement`/`Profile`/`ArtStudio` (literais inline em `LazyColumn` hoje fora do escopo) | Fatia própria após 30/12/2026 |
 
 ## Critérios de saída do MVP
 

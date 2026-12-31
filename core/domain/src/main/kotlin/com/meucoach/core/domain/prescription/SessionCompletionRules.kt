@@ -51,7 +51,7 @@ object SessionCompletionRules {
             return SessionCompletionDecision.Blocked("Esta sessão pertence a uma semana anterior.")
         }
         val warning = if (sessionDate.isBefore(today)) {
-            "Concluindo um treino de ${sessionDate.dayOfMonth}/${sessionDate.monthValue} — " +
+            "Você está concluindo o treino de ${sessionDate.dayOfMonth}/${sessionDate.monthValue} — " +
                 "o registro vale para aquele dia."
         } else {
             null

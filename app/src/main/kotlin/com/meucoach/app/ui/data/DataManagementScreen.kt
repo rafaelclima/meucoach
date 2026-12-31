@@ -146,7 +146,7 @@ internal fun DataManagementContent(
                         )
                         Text(
                             text = "Seus dados ficam guardados neste aparelho. Aqui você também " +
-                                "escolhe o motor do Coach (no aparelho ou nuvem sob aceite), o " +
+                                "escolhe onde o Coach responde (no aparelho ou nuvem sob aceite), o " +
                                 "modelo offline, o clima e leva um backup.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = colors.textSecondary,
@@ -165,7 +165,7 @@ internal fun DataManagementContent(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Motor do Coach e Coach offline",
+                                    text = "Onde o Coach responde e Coach offline",
                                     style = MaterialTheme.typography.titleMedium,
                                     color = colors.textPrimary,
                                 )

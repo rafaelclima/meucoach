@@ -17,30 +17,30 @@
     <string name="guide_overline">GUIA</string>
     <string name="guide_title">Guia do MeuCoach</string>
     <string name="guide_intro">Capítulos curtos para entender o que cada área faz. Toque em abrir para ir à tela real.</string>
-    <string name="guide_coach_title">Como o Coach decide</string>
+    <string name="guide_coach_title">Quem decide o treino</string>
     <string name="guide_coach_body">O plano é calculado no aparelho. Se você ativar a IA, ela recebe só pergunta e resumo — sem nome nem mapa — e nunca escolhe carga, ritmo ou sessão.</string>
     <string name="guide_coach_today">Abrir Hoje</string>
     <string name="guide_coach_coach">Abrir Coach</string>
     <string name="guide_runs_title">Corridas</string>
-    <string name="guide_runs_body">Importe FIT, TCX ou GPX pelo botão ou compartilhando o arquivo. O detalhe mostra trechos, amostras e comparação com o planejado quando houver vínculo. O Health Connect não importa corridas nesta versão.</string>
+    <string name="guide_runs_body">Importe FIT, TCX ou GPX pelo botão ou compartilhando o arquivo. O detalhe mostra trechos, amostras e comparação com o planejado quando houver vínculo. O Health Connect não importa corridas.</string>
     <string name="guide_runs_action">Abrir Corridas</string>
     <string name="guide_health_title">Saúde</string>
     <string name="guide_health_body">O Health Connect é opcional e só lê sono, FC de repouso, variabilidade cardíaca e oxigenação, se você autorizar. Não lê corridas. Sem ele, você pode importar um CSV.</string>
     <string name="guide_health_action">Abrir Saúde</string>
     <string name="guide_calibration_title">Calibração</string>
-    <string name="guide_calibration_body">Calibrar é opcional. Com uma prova ou esforço recente, o Coach usa ritmo e zonas; sem referência, usa esforço percebido e não inventa números.</string>
+    <string name="guide_calibration_body">Calibrar é opcional. Com uma prova ou esforço recente, o Coach usa ritmo e zonas; sem referência, usa só o esforço percebido.</string>
     <string name="guide_calibration_action">Calibrar</string>
     <string name="guide_trends_title">Tendências</string>
     <string name="guide_trends_body">Carga, consistência, prontidão e a revisão da última semana ficam mais úteis com histórico. Semana sem dados aparece como ausência, não como nota zero.</string>
     <string name="guide_trends_action">Abrir Tendências</string>
     <string name="guide_race_title">Provas e lembretes</string>
-    <string name="guide_race_body">Cadastre a prova no Perfil para o dia e a semana respeitarem o evento. Os lembretes são opcionais e só pedem notificação quando você ativa.</string>
+    <string name="guide_race_body">Cadastre a prova no Perfil para o dia e a semana respeitarem o evento. Os lembretes são opcionais e só peço permissão para notificar se você ativar os lembretes.</string>
     <string name="guide_race_action">Abrir Perfil</string>
     <string name="guide_data_title">Dados e privacidade</string>
-    <string name="guide_data_body">O plano é calculado no aparelho. Se você ativar a IA, ela recebe a pergunta e o resumo descrito no consentimento; nome e mapa ficam de fora. Se ligar o clima local, enviamos só as coordenadas aproximadas da cidade ao Open-Meteo; nenhum treino ou dado de saúde. O arquivo exportado é uma cópia para consulta, não restauração.</string>
+    <string name="guide_data_body">O plano é calculado no aparelho. Se você ativar a IA, ela recebe a pergunta e o resumo do consentimento; nome e mapa ficam de fora.\n\nSe ligar o clima local, enviamos só as coordenadas aproximadas da cidade ao Open-Meteo, sem treino nem dado de saúde. O arquivo exportado é uma cópia para consulta, não restauração.</string>
     <string name="guide_data_action">Exportar ou apagar dados</string>
     <string name="guide_story_title">Story e Arte</string>
-    <string name="guide_story_body">Depois de abrir uma corrida, o detalhe oferece Story e Arte. A arte estática funciona offline; story com mapa precisa de rede. Isso é visual e não muda o treino.</string>
+    <string name="guide_story_body">Depois de abrir uma corrida, o detalhe oferece Story e Arte. A arte estática funciona offline; story com mapa precisa de rede. Nenhuma das duas muda seu treino.</string>
     <string name="guide_story_action">Abrir Corridas</string>
     <string name="profile_guide_title">Guia do MeuCoach</string>
     <string name="profile_guide_body">Capítulos curtos sobre Hoje, Corridas, Saúde, calibração, Tendências, provas, dados e Story/Arte. Abra a tela real quando quiser.</string>
@@ -59,7 +59,7 @@
     <string name="tutorial_scene_1_overline">SEU PLANO</string>
     <string name="tutorial_scene_1_title">Sua semana está pronta.</string>
     <string name="tutorial_scene_1_title_name">%1$s, sua semana está pronta.</string>
-    <string name="tutorial_scene_1_body">Montei sua semana com base no seu objetivo. Cada treino vem com o porquê — e muda se o seu descanso pedir.</string>
+    <string name="tutorial_scene_1_body">Montei sua semana a partir do seu objetivo. Cada treino vem com o porquê — e muda se o seu descanso pedir.</string>
     <string name="tutorial_scene_1_trust">O plano é calculado no aparelho. A IA do Coach é opcional e recebe só pergunta e resumo, sem nome nem mapa.</string>
     <string name="tutorial_scene_1_title_loading">Montando sua semana…</string>
     <string name="tutorial_scene_1_body_loading">Buscando seu plano e o treino de hoje.</string>
@@ -67,7 +67,7 @@
     <string name="tutorial_scene_1_body_empty">Marque os dias que cabem na sua rotina para eu montar seu plano. Você pode ajustar depois no Perfil.</string>
     <string name="tutorial_scene_1_action_profile">Escolher dias</string>
     <string name="tutorial_scene_1_title_race">Hoje é dia de prova.</string>
-    <string name="tutorial_scene_1_body_race">A semana segue como contexto, mas hoje a prova é a decisão do dia — sem treino prescrito.</string>
+    <string name="tutorial_scene_1_body_race">A semana segue só como contexto. Hoje vale a prova, sem treino prescrito.</string>
     <string name="tutorial_scene_1_loading">Montando sua semana…</string>
     <string name="tutorial_scene_1_empty_title">Sua semana ainda não está pronta.</string>
     <string name="tutorial_scene_1_empty_body">Ajuste seus dias disponíveis em Perfil para eu montar o plano.</string>
@@ -83,20 +83,20 @@
     <string name="tutorial_scene_2_visual">O PORQUÊ</string>
     <string name="tutorial_scene_2_overline">O PORQUÊ</string>
     <string name="tutorial_scene_2_title">Você corre. Eu ajusto.</string>
-    <string name="tutorial_scene_2_body">Sono, carga e check-in mudam a recomendação. Sem dados suficientes, eu fico conservador — não invento.</string>
+    <string name="tutorial_scene_2_body">Sono, carga e check-in mudam a recomendação. Sem dados suficientes, a recomendação fica conservadora.</string>
     <string name="tutorial_scene_2_cta">Entendi</string>
     <string name="tutorial_scene_2_step_1_title">Você corre</string>
     <string name="tutorial_scene_2_step_1_body">Você importa FIT, TCX ou GPX</string>
     <string name="tutorial_scene_2_step_2_title">Eu leio esforço e descanso</string>
     <string name="tutorial_scene_2_step_2_body">Carga, sono e check-in</string>
     <string name="tutorial_scene_2_step_3_title">Você recebe o próximo treino</string>
-    <string name="tutorial_scene_2_step_3_body">Com o porquê, não só o como</string>
+    <string name="tutorial_scene_2_step_3_body">Com o porquê e o como.</string>
     <string name="tutorial_scene_2_readiness">Prontidão %1$s</string>
 
     <string name="tutorial_scene_3_visual">PRÓXIMO PASSO</string>
     <string name="tutorial_scene_3_overline">PRÓXIMO PASSO</string>
     <string name="tutorial_scene_3_title">Comece com um check-in rápido.</string>
-    <string name="tutorial_scene_3_body">Ele ajuda a ajustar o treino de hoje. Importar uma corrida e conectar o Health Connect deixam o coach mais preciso.</string>
+    <string name="tutorial_scene_3_body">Ele ajuda a ajustar o treino de hoje. Importe uma corrida e conecte o Health Connect para o Coach acertar mais.</string>
     <string name="tutorial_scene_3_cta_checkin">Fazer check-in agora</string>
     <string name="tutorial_scene_3_cta_import">Importar uma corrida</string>
     <string name="tutorial_scene_3_cta_health">Conectar Health Connect</string>
@@ -124,7 +124,7 @@
     <string name="tour_welcome_hero_a11y">Rota de corrida desenhada em verde-lima</string>
     <string name="tour_welcome_data_link">Como usamos seus dados</string>
     <string name="tour_scene_3_overline">MAPA DO APP</string>
-    <string name="tour_scene_3_title">Cinco lugares, um por pergunta.</string>
+    <string name="tour_scene_3_title">Cinco áreas, uma por pergunta.</string>
     <string name="tour_scene_3_body">Hoje: o que faço agora. Corridas: o que eu fiz. Coach: por que assim. Tendências: estou evoluindo? Saúde: como recupero?</string>
     <string name="tour_scene_3_today">Hoje · O que faço agora?</string>
     <string name="tour_scene_3_runs">Corridas · O que eu fiz?</string>
@@ -141,20 +141,20 @@
     <string name="tour_scene_4_step_2_body">Só com os fatos do plano — nunca escolhe o treino.</string>
     <string name="tour_scene_2_start_body">Caminhada e corrida leves, no seu ritmo de conversa.</string>
     <string name="tour_spotlight_readiness_body">Sua prontidão de hoje, com o que faltou. Dado ausente não é recuperação ruim.</string>
-    <string name="tour_spotlight_workout_body">Treino de hoje, com o porquê. Toque em Por quê para auditar a decisão.</string>
-    <string name="tour_spotlight_plan_body">A semana é intenção; o dia é a autoridade. Aqui você ajusta dias sem reescrever o passado.</string>
+    <string name="tour_spotlight_workout_body">Treino de hoje, com o porquê. Toque em Por quê para ver o motivo.</string>
+    <string name="tour_spotlight_plan_body">O plano organiza a semana. O treino de hoje é o que vale para hoje. Aqui você ajusta dias sem mexer no que já passou.</string>
     <string name="tour_spotlight_tabs_body">Suas cinco áreas ficam aqui. O Perfil fica no avatar, lá em cima.</string>
     <string name="tour_spotlight_understood">Entendi</string>
     <string name="tour_spotlight_readiness_title">Prontidão de hoje</string>
     <string name="tour_spotlight_workout_title">Treino de hoje</string>
     <string name="tour_spotlight_plan_title">Plano da semana</string>
     <string name="tour_spotlight_tabs_title">Cinco áreas</string>
-    <string name="tour_spotlight_readiness_start_body">Sua prontidão de hoje, com o que faltou. Sem os dados, ela fica conservadora — nunca inventa.</string>
+    <string name="tour_spotlight_readiness_start_body">Sua prontidão de hoje, com o que faltou. Sem os dados, ela fica conservadora.</string>
     <string name="tour_spotlight_workout_start_body">Caminhada e corrida leves, no tempo total do treino. Toque em Por quê para ver o porquê.</string>
     <string name="tour_spotlight_skip_all">Pular tudo</string>
     <string name="tour_spotlight_tabs_cta">Ver meu treino de hoje</string>
     <string name="tour_tip_first_import_title">Corrida importada</string>
-    <string name="tour_tip_first_import_body">Corrida importada. Abra a corrida para ver o resumo, os gráficos e a comparação com o plano quando houver.</string>
+    <string name="tour_tip_first_import_body">Abra a corrida para ver o resumo, os gráficos e a comparação com o plano quando houver.</string>
     <string name="tour_tip_run_detail_story_title">Sua corrida em detalhe</string>
     <string name="tour_tip_health_connected_title">Health Connect conectado</string>
     <string name="tour_tip_coach_first_open_title">O Coach explica o porquê</string>
@@ -166,7 +166,7 @@
 
     <!-- Checklist de primeiro uso -->
     <string name="checklist_title">PRIMEIROS PASSOS</string>
-    <string name="checklist_done_line">Setup pronto — o resto você liga quando quiser.</string>
+    <string name="checklist_done_line">Pronto para começar — o resto você liga quando quiser.</string>
     <string name="checklist_progress">%1$d de %2$d</string>
     <!-- "passos" concorda com o total (fixo em 2 no FirstRunChecklistState), não com o concluído: PluralsCandidate é falso positivo aqui (T-12). -->
     <string name="checklist_a11y" tools:ignore="PluralsCandidate">%1$d de %2$d passos concluídos</string>
@@ -180,7 +180,7 @@
     <string name="first_run_tip_checkin_body">O treino de hoje já considera este check-in.</string>
 
     <!-- Perfil · lembretes -->
-    <string name="profile_reminders_body">Lembretes locais: check-in às %1$s, treino às %2$s e resumo da semana aos domingos. Sem cobrança.</string>
+    <string name="profile_reminders_body">Lembretes locais: um para o check-in às %1$s, outro para o treino às %2$s e um resumo da semana aos domingos. Sem cobrança.</string>
     <string name="profile_reminders_enable">Ativar lembretes</string>
     <string name="profile_reminders_enabled">Lembretes ativados</string>
     <string name="profile_reminders_settings">Abrir configurações</string>

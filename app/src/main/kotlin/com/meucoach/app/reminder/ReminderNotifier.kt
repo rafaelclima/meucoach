@@ -29,7 +29,7 @@ class ReminderNotifier @Inject constructor(@ApplicationContext context: Context)
                 "Lembretes de treino",
                 NotificationManager.IMPORTANCE_DEFAULT,
             ).apply {
-                description = "Check-in diário e treino do dia."
+                description = "Check-in, treino do dia, prova e resumo da semana."
             },
         )
     }

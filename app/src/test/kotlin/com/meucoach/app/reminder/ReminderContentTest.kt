@@ -89,7 +89,7 @@ class ReminderContentTest {
         val message = ReminderContent.workout(today, plan, prescription)!!
 
         assertThat(message.title).isEqualTo("Treino de hoje: Fácil — prontidão moderada")
-        assertThat(message.body).contains("Ajustado para hoje", "24 min", "Hoje: fácil")
+        assertThat(message.body).contains("Seu treino de hoje mudou", "24 min", "Hoje: fácil")
         assertThat(message.body).doesNotContain("Intervalado · 40 min")
     }
 
@@ -136,7 +136,7 @@ class ReminderContentTest {
 
         assertThat(message.id).isEqualTo(ReminderContent.WORKOUT_ID)
         assertThat(message.title).contains("Fácil")
-        assertThat(message.body).contains("Ajustado para hoje")
+        assertThat(message.body).contains("Seu treino de hoje mudou")
     }
 
     @Test
@@ -234,8 +234,8 @@ class ReminderContentTest {
         val message = ReminderContent.weekPreview(nextPlan, nextMonday)!!
 
         assertThat(message.kind).isEqualTo(ReminderKind.WEEK_PREVIEW)
-        assertThat(message.title).isEqualTo("Próxima semana pronta")
-        assertThat(message.body).contains("40 min", "1 treino forte", "pode mudar até segunda")
+        assertThat(message.title).isEqualTo("Sua próxima semana")
+        assertThat(message.body).contains("40 min", "1 treino forte", "Pode mudar até segunda-feira; toque para ver")
         assertThat(message.deepLink).isEqualTo(DEEP_LINK_TODAY)
         assertThat(ReminderContent.weekPreview(nextPlan, nextMonday.plusWeeks(1))).isNull()
         assertThat(ReminderContent.weekPreview(nextPlan.copy(sessions = emptyList()), nextMonday)).isNull()

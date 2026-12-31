@@ -1614,7 +1614,7 @@ class ArtStudioContentTest {
         compose.onNode(
             hasContentDescription(
                 "Prévia da arte 4:5, texto branco, traçado coral, fonte Geist, " +
-                    "fundo foto, métricas sem scrim, layout Pôster, texto 100%",
+                    "fundo foto, métricas sem faixa escura, layout Pôster, texto 100%",
             ),
         ).assertExists()
     }
@@ -1635,7 +1635,7 @@ class ArtStudioContentTest {
         compose.onNodeWithTag("art-scrim-off").performScrollTo().performClick()
 
         assertThat(scrim).isEqualTo(ArtScrimMode.OFF)
-        compose.onNodeWithText("Sem scrim deixa o texto direto na foto; confira o contraste.")
+        compose.onNodeWithText("Sem a faixa, o texto fica direto na foto; confira se está legível.")
             .assertExists()
     }
 
@@ -1673,7 +1673,7 @@ class ArtStudioContentTest {
         compose.onNode(
             hasContentDescription(
                 "Prévia da arte 4:5, texto branco, traçado lima, fonte Inter, " +
-                    "fundo foto, métricas sem scrim, layout Topo, texto 100%",
+                    "fundo foto, métricas sem faixa escura, layout Topo, texto 100%",
             ),
         ).assertExists()
     }
@@ -1860,7 +1860,7 @@ class ArtStudioContentTest {
         compose.onNode(
             hasContentDescription(
                 "Prévia da arte 4:5, texto branco, traçado lima, fonte Inter, " +
-                    "fundo foto, métricas com scrim, layout Centro, texto 100%",
+                    "fundo foto, métricas com faixa escura, layout Centro, texto 100%",
             ),
         ).assertExists()
     }

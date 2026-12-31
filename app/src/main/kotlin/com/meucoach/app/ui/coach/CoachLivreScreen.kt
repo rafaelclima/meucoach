@@ -339,8 +339,8 @@ internal fun CoachLivreClearDialog(onConfirm: () -> Unit, onDismiss: () -> Unit,
         title = { Text(text = "Apagar a conversa?") },
         text = {
             Text(
-                text = "As mensagens desta conversa serão removidas deste aparelho. " +
-                    "Treinos, perfil e check-ins não serão alterados.",
+                text = "Vou apagar as mensagens desta conversa deste aparelho. " +
+                    "Não mudo seus treinos, seu perfil nem seus check-ins.",
             )
         },
         confirmButton = {
@@ -811,9 +811,9 @@ internal fun CoachLivreComposerBar(
                 onValueChange = { draft = it },
                 modifier = Modifier
                     .weight(1f)
-                    .semantics { contentDescription = "Digite sua mensagem para o Coach" }
+                    .semantics { contentDescription = "Escreve sua mensagem para o Coach" }
                     .testTag("coach-livre-input"),
-                placeholder = { Text(text = "Digite sua mensagem…") },
+                placeholder = { Text(text = "Escreve sua mensagem…") },
                 minLines = 1,
                 maxLines = 4,
                 shape = MaterialTheme.shapes.medium,
@@ -915,17 +915,15 @@ internal fun CoachLivreHowItWorksSheet(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "O Coach lê seus dados locais (corridas, plano, check-ins, sono e " +
-                        "provas) por consultas somente leitura e responde em texto livre. Ele " +
-                        "nunca altera seu plano — ajustes passam pelas telas de confirmação, " +
-                        "com desfazer.",
+                    text = "O Coach consulta seus dados no aparelho para responder. " +
+                        "Ele não muda seu plano sozinho. Qualquer ajuste passa pela tela de " +
+                        "confirmação e pode ser desfeito.",
                 )
                 Text(
                     text = "No modo Preferir no aparelho, nada sai do aparelho. No modo " +
-                        "Automático com a nuvem ativada em Dados e serviços, a pergunta, a " +
-                        "conversa, o contexto do dia sem seu nome e os resultados dessas " +
-                        "consultas são enviados à DeepSeek via proxy; a retenção no provedor " +
-                        "é desconhecida.",
+                        "Automático, se você ativar a nuvem em Dados e serviços, eu envio a " +
+                        "pergunta, a conversa, o contexto do dia sem seu nome e os resultados " +
+                        "dessas consultas para a DeepSeek. A retenção no provedor é desconhecida.",
                 )
                 Text(
                     text = "A conversa fica guardada neste aparelho até você apagar. O Coach " +

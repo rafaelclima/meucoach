@@ -159,15 +159,15 @@ class ActivityInsightsCalculator {
     }
 
     private fun fadeCause(modality: ActivityModality): String = when (modality) {
-        ActivityModality.TREADMILL -> "Pode ser fadiga, largada forte ou troca de velocidade do cinto."
+        ActivityModality.TREADMILL -> "Pode ser fadiga, largada forte ou mudança de velocidade na esteira."
         ActivityModality.OUTDOOR -> "Pode ser fadiga, calor ou largada forte."
         ActivityModality.UNKNOWN -> "Pode ser fadiga ou largada forte."
     }
 
     private fun driftCause(modality: ActivityModality): String = when (modality) {
-        ActivityModality.TREADMILL -> "Fadiga pode explicar; não é diagnóstico."
-        ActivityModality.OUTDOOR -> "Calor, desidratação ou fadiga podem explicar; não é diagnóstico."
-        ActivityModality.UNKNOWN -> "Fadiga pode explicar; não é diagnóstico."
+        ActivityModality.TREADMILL -> "Pode ser fadiga; não é diagnóstico."
+        ActivityModality.OUTDOOR -> "Pode ser calor, desidratação ou fadiga; não é diagnóstico."
+        ActivityModality.UNKNOWN -> "Pode ser fadiga; não é diagnóstico."
     }
 
     private fun pacingInsight(

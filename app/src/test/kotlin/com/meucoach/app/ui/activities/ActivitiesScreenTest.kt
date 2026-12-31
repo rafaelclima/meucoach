@@ -466,7 +466,7 @@ class ActivitiesScreenTest {
         compose.onNodeWithTag("first-run-tip-first-import").assertIsDisplayed()
         compose.onNodeWithText("Corrida importada").assertIsDisplayed()
         compose.onNodeWithText(
-            "Corrida importada. Abra a corrida para ver o resumo, os gráficos e a comparação com o plano " +
+            "Abra a corrida para ver o resumo, os gráficos e a comparação com o plano " +
                 "quando houver.",
         ).assertIsDisplayed()
     }

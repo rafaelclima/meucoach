@@ -144,7 +144,7 @@ class ImportNotificationTest {
 
         assertThat(message.title).isEqualTo("Corrida na lixeira")
         assertThat(message.body).isEqualTo(
-            "corrida.fit já existe na lixeira. Restaure-a em Dados e serviços antes de importar de novo.",
+            "corrida.fit já existe na lixeira. Restaure a corrida em Dados e serviços antes de importar de novo.",
         )
         assertThat(message.deepLink).isEqualTo("meucoach://data")
     }

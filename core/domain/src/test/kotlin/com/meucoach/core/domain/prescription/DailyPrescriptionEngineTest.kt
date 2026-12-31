@@ -101,7 +101,7 @@ class DailyPrescriptionEngineTest {
         )
 
         assertThat(prescription.adjustment).isEqualTo(PrescriptionAdjustment.DOWNGRADE)
-        assertThat(prescription.title).isEqualTo("Qualidade a confirmar")
+        assertThat(prescription.title).isEqualTo("Treino forte a confirmar")
     }
 
     @Test

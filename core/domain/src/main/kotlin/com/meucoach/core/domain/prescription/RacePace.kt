@@ -165,35 +165,35 @@ object RacePaceResolver {
         val percent = abs(gap.percent)
         return when (gap.alignment) {
             GoalAlignment.AMBITIOUS ->
-                "Sua meta de $goal é $percent% mais rápida que a previsão atual ($predicted): " +
-                    "ela é ambiciosa. $current"
+                "Sua meta de $goal é $percent% mais rápida que a previsão atual ($predicted). " +
+                    "Ela é ambiciosa. $current"
 
             GoalAlignment.ALIGNED ->
                 if (percent == 0) {
-                    "Sua meta de $goal está alinhada com a previsão atual ($predicted): " +
-                        "ela é referência. $current"
+                    "Sua meta de $goal está alinhada com a previsão atual ($predicted). " +
+                        "Ela é referência. $current"
                 } else if (gap.percent < 0) {
                     "Sua meta de $goal é $percent% mais rápida que a previsão atual ($predicted), " +
-                        "dentro da faixa: ela é referência. $current"
+                        "dentro da faixa. Ela é referência. $current"
                 } else {
                     "Sua meta de $goal é $percent% mais lenta que a previsão atual ($predicted), " +
-                        "ainda dentro da faixa: ela é referência. $current"
+                        "ainda dentro da faixa. Ela é referência. $current"
                 }
 
             GoalAlignment.CONSERVATIVE ->
-                "Sua meta de $goal é $percent% mais lenta que a previsão atual ($predicted): " +
-                    "ela segue como referência. $current"
+                "Sua meta de $goal é $percent% mais lenta que a previsão atual ($predicted). " +
+                    "Ela segue como referência. $current"
         }
     }
 
     private fun unavailableNote(distance: RaceDistance, reason: RacePredictionUnavailable): String {
         val why = when (reason) {
             RacePredictionUnavailable.NO_VDOT -> "sem índice de aptidão calibrado"
-            RacePredictionUnavailable.STALE_CALIBRATION -> "calibração vencida"
+            RacePredictionUnavailable.STALE_CALIBRATION -> "calibração desatualizada"
             RacePredictionUnavailable.LOW_CONFIDENCE -> "calibração sem origem confiável"
         }
         return "Sem previsão recente de ${distance.label()} ($why): o treino forte vai pelo esforço " +
-            "$RACE_PACE_RPE de 10, sem inventar ritmo. " +
+            "$RACE_PACE_RPE de 10, sem ritmo fixo. " +
             "Recalibre com prova, teste de 30 min ou esforço sustentado."
     }
 

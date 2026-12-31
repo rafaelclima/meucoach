@@ -109,7 +109,7 @@ class CoachOfflineScreenTest {
     }
 
     @Test
-    fun `build without local routing keeps legacy switch disabled and explains motor choice`() {
+    fun `build without local routing keeps offline coach disabled and explains routing choice`() {
         setContent(
             state = baseState(
                 modelState = CoachModelState.Installed(installedInfo()),
@@ -117,11 +117,11 @@ class CoachOfflineScreenTest {
             ),
         )
 
-        compose.onNodeWithText("o switch legado do Coach offline fica desligado", substring = true)
+        compose.onNodeWithText("o Coach offline fica desligado", substring = true)
             .assertIsDisplayed()
         compose.onNodeWithTag("coach-offline-list")
             .performScrollToNode(hasTestTag("coach-offline-enable"))
-        compose.onNodeWithText("Desligado neste build: o switch legado não liga o modelo local.")
+        compose.onNodeWithText("Desligado nesta versão: o modelo local não é ligado.")
             .assertIsDisplayed()
         compose.onNodeWithTag("coach-offline-enable").assertIsNotEnabled()
     }
@@ -159,16 +159,16 @@ class CoachOfflineScreenTest {
         )
         compose.onNodeWithText(
             "Seu aparelho não comporta o Coach offline. O Coach responde no aparelho com " +
-                "erro tipado ou usa a nuvem apenas no modo Automático ativado e configurado.",
+                "um erro explicando o que faltou ou usa a nuvem apenas no modo Automático ativado e configurado.",
         ).assertIsDisplayed()
         compose.onNodeWithTag("coach-offline-download").assertDoesNotExist()
     }
 
     @Test
-    fun `default motor section selects prefer device and shows both options`() {
+    fun `default routing section selects prefer device and shows both options`() {
         setContent(state = baseState())
 
-        compose.onNodeWithText("Motor do Coach").assertIsDisplayed()
+        compose.onNodeWithText("Onde o Coach responde").assertIsDisplayed()
         compose.onNodeWithText("Preferir no aparelho").assertIsDisplayed()
         compose.onNodeWithText("Automático (DeepSeek quando disponível)").assertIsDisplayed()
         compose.onNodeWithTag("coach-routing-local").assertIsSelected()
@@ -227,7 +227,7 @@ class CoachOfflineScreenTest {
 
         compose.onNodeWithTag("coach-cloud-consent-dialog").assertExists()
         compose.onNodeWithText("Ativar o Coach na nuvem?").assertIsDisplayed()
-        compose.onNodeWithText("DeepSeek via proxy", substring = true).assertExists()
+        compose.onNodeWithText("DeepSeek, pelo servidor do Coach", substring = true).assertExists()
         compose.onNodeWithText("retenção e o processamento pela DeepSeek são desconhecidos", substring = true)
             .assertExists()
         compose.onNodeWithText("Preferir no aparelho, nada é enviado", substring = true).assertExists()
@@ -257,7 +257,7 @@ class CoachOfflineScreenTest {
         )
 
         compose.onNodeWithTag("coach-routing-auto").assertIsSelected()
-        compose.onNodeWithText("DeepSeek via proxy", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("vão para a DeepSeek", substring = true).assertIsDisplayed()
         compose.onNodeWithText("retenção no provedor é desconhecida", substring = true).assertIsDisplayed()
         compose.onNodeWithText("No modo Preferir no aparelho, nada é enviado", substring = true).assertIsDisplayed()
         compose.onNodeWithTag("coach-offline-list")
@@ -296,7 +296,7 @@ class CoachOfflineScreenTest {
 
         compose.onNodeWithTag("coach-routing-auto").assertIsNotEnabled()
         compose.onNodeWithText(
-            "A nuvem não está configurada neste build. O Coach responde no aparelho;",
+            "A nuvem não está configurada nesta versão. O Coach responde no aparelho;",
             substring = true,
         ).assertIsDisplayed()
         compose.onNodeWithTag("coach-routing-review-consent").assertDoesNotExist()
@@ -304,20 +304,20 @@ class CoachOfflineScreenTest {
     }
 
     @Test
-    fun `missing local model explains typed error fallback and deterministic cards`() {
+    fun `missing local model explains missing-model error and deterministic cards`() {
         setContent(state = baseState())
 
         compose.onNodeWithText(
-            "Nenhum modelo local instalado: o Automático não tem fallback no aparelho",
+            "Nenhum modelo local instalado: o Automático não tem o modelo local como reserva",
             substring = true,
         ).assertIsDisplayed()
         compose.onNodeWithTag("coach-routing-local-unavailable")
-            .assertTextContains("erro tipado", substring = true)
+            .assertTextContains("erro explicando o que faltou", substring = true)
             .assertTextContains("cards e resumos determinísticos do app", substring = true)
     }
 
     @Test
-    fun `disabled local model explains typed error fallback`() {
+    fun `disabled local model explains missing-model error`() {
         setContent(
             state = baseState(
                 modelState = CoachModelState.Installed(installedInfo()),
@@ -325,12 +325,15 @@ class CoachOfflineScreenTest {
             ),
         )
 
-        compose.onNodeWithText("Coach offline desligado: o Automático não tem fallback", substring = true)
+        compose.onNodeWithText(
+            "Coach offline desligado: o Automático não tem o modelo local como reserva",
+            substring = true,
+        )
             .assertIsDisplayed()
     }
 
     @Test
-    fun `motor options and revoke stay reachable at 200 percent`() {
+    fun `routing options and revoke stay reachable at 200 percent`() {
         var revoked = 0
         setContent(
             state = baseState(

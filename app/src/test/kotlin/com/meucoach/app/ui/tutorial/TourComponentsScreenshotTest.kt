@@ -85,7 +85,7 @@ class TourComponentsScreenshotTest {
                     TourSpotlightOverlay(
                         anchorRect = anchor,
                         title = "Treino de hoje",
-                        body = "Treino de hoje, com o porquê. Toque em Por quê para auditar a decisão.",
+                        body = "Treino de hoje, com o porquê. Toque em Por quê para ver o motivo.",
                         primaryLabel = "Entendi",
                         onPrimaryClick = {},
                         onSkipAll = {},

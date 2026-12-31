@@ -560,7 +560,9 @@ private fun ArtPreviewCard(
         }
         if (recipe.background == ArtBackgroundMode.PHOTO) {
             append(", fundo foto")
-            append(if (recipe.scrim == ArtScrimMode.ON) ", métricas com scrim" else ", métricas sem scrim")
+            append(
+                if (recipe.scrim == ArtScrimMode.ON) ", métricas com faixa escura" else ", métricas sem faixa escura",
+            )
         } else {
             append(", fundo transparente")
         }

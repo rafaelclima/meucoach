@@ -461,7 +461,7 @@ class ActivityDetailScreenTest {
         list.performScrollToNode(hasText("Onde foi esta corrida?"))
         compose.onNodeWithTag("modality-treadmill").performClick()
         compose.onNodeWithText(
-            "O ritmo da esteira não calibra o pace de rua nem disputa os recordes de rua. " +
+            "O ritmo da esteira não calibra o ritmo da rua nem disputa os recordes de rua. " +
                 "Volume e carga contam igual.",
         ).assertIsDisplayed()
         compose.onNodeWithTag("activity-modality-incline").performTextInput("1,5")
@@ -592,7 +592,7 @@ class ActivityDetailScreenTest {
         val list = compose.onNodeWithTag("activity-detail-list")
         list.performScrollToNode(hasText("Onde foi esta corrida?"))
         compose.onNodeWithText(
-            "Sem declarar, este treino não calibra pace nem entra nos recordes de ritmo.",
+            "Sem declarar, este treino não calibra ritmo nem entra nos recordes de ritmo.",
         ).assertIsDisplayed()
         compose.onNodeWithTag("modality-treadmill").performClick()
         compose.onNodeWithTag("modality-unknown").performClick()
@@ -694,7 +694,7 @@ class ActivityDetailScreenTest {
         list.performScrollToNode(hasTestTag("activity-calibration-structured"))
         compose.onNodeWithTag("activity-calibration-structured").assertIsDisplayed()
         compose.onNodeWithText(
-            "Esta corrida está ligada a um treino planejado de qualidade (intervalado) — " +
+            "Esta corrida está ligada a um treino planejado forte (intervalado) — " +
                 "não é um teste contínuo. Só use se foi um esforço máximo e contínuo de 25 a 35 min.",
         ).assertIsDisplayed()
     }

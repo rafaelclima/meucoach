@@ -68,7 +68,7 @@ class TodayExplanationLoadTest {
         )
 
         assertThat(explanation.missingData)
-            .contains("8 de 28 dias de histórico; ACWR em calibração")
+            .contains("8 de 28 dias de histórico; aumento em calibração")
     }
 
     private fun calibratingLoad() = LoadSnapshot(

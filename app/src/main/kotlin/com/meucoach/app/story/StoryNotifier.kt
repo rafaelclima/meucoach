@@ -33,7 +33,7 @@ object StoryNotification {
         return when {
             progress <= 0f -> "Preparando o mapa…"
             percent >= 100 -> "Finalizando…"
-            etaSec != null -> "$percent% · cerca de ${etaSec}s restantes"
+            etaSec != null -> "$percent% · cerca de $etaSec segundos restantes"
             else -> "$percent% concluído"
         }
     }
@@ -57,7 +57,7 @@ class StoryNotifier @Inject constructor(@ApplicationContext context: Context) {
                 "Story do treino",
                 NotificationManager.IMPORTANCE_LOW,
             ).apply {
-                description = "Resultado da geração do vídeo do treino."
+                description = "Avisa quando o vídeo do treino fica pronto."
                 setShowBadge(false)
             },
         )

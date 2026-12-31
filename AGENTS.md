@@ -122,6 +122,10 @@ Leia primeiro:
 
 Use o MCP **Context7** para documentação atual de bibliotecas (Compose, Room, Hilt, Health Connect, Ktor, Vico) antes de usar APIs novas. Não confie só na memória do modelo. Para versões, confira Google Maven/Maven Central.
 
+## 11A. Escrita PT-BR (brazilian-humanizer)
+
+A skill do projeto em `.opencode/skills/brazilian-humanizer/` (upstream MIT, commit `3621c28`) é a referência de estilo para auditar/reescrever textos PT-BR com cara de IA: resíduos de chatbot, calques do inglês, gerúndios vazios, vocabulário clichê, aquecimento e moral da história. Vale para copy de usuário, prompts do Coach e docs de produto — sempre subordinada ao ADR 0071 (voz sem culpa, um nome por conceito, lista negra de jargão) e à preservação de fatos/números/citações. O travessão (`—`) é convenção editorial e voz oral da casa: não purgar por esta skill.
+
 ## 12. O que NÃO fazer
 
 - Não implementar social, backend, widgets ou Zepp antes da fase definida.

@@ -32,11 +32,13 @@ object CoachContextBudget {
      * Pass 2 fixed block: speaker system prompt (CL-03 renders ~596 est.).
      * Revised in CL-09 (25/12/2026) from 650 to 680 after the pace-format
      * rule joined the speaker prompt (measured 669 est.), then to 700 after
-     * the sleep hours-and-minutes rule (measured 698 est. with a name); the
-     * full speaker budget still sums under the 4096 context with the margin
-     * intact.
+     * the sleep hours-and-minutes rule (measured 698 est. with a name), then
+     * to 820 after the brazilian-humanizer voice clauses (measured 801 est.
+     * with a name); [RECENT_TURNS_MAX] drops 700 to 600 in the same revision
+     * so the full speaker budget still sums under the 4096 context with the
+     * margin intact.
      */
-    const val SPEAKER_SYSTEM_MAX: Int = 700
+    const val SPEAKER_SYSTEM_MAX: Int = 820
 
     /** Automatic snapshot block (date, timezone, name, stage). */
     const val SNAPSHOT_MAX: Int = 120
@@ -44,8 +46,12 @@ object CoachContextBudget {
     /** Optional `CHAT_SUMMARY` context block (D-15: context, never a fact). */
     const val SUMMARY_MAX: Int = 250
 
-    /** Recent conversation turns kept in context. */
-    const val RECENT_TURNS_MAX: Int = 700
+    /**
+     * Recent conversation turns kept in context. Revised 700 to 600 when
+     * the speaker ceiling rose to 820 (humanizer voice clauses): oldest
+     * turns are cut first, so this is the block that absorbs the rebalance.
+     */
+    const val RECENT_TURNS_MAX: Int = 600
 
     /** Tool facts of the current answer, cumulative over all rounds. */
     const val TOOL_FACTS_MAX: Int = 1000

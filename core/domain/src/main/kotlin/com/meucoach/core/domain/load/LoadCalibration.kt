@@ -67,5 +67,5 @@ fun LoadSnapshot.acwrStatus(): AcwrStatus {
 fun LoadSnapshot.calibrationNote(): String? {
     if (acwrReliable) return null
     if (!coverage.sourceFresh || baselineDays <= 0) return null
-    return "$baselineDays de ${coverage.daysInWindow} dias de histórico; ACWR em calibração"
+    return "$baselineDays de ${coverage.daysInWindow} dias de histórico; aumento em calibração"
 }

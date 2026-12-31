@@ -128,7 +128,7 @@ class ReminderWorkerTest {
         val notification = Shadows.shadowOf(manager).allNotifications.single()
         val shadow = Shadows.shadowOf(notification)
         assertThat(shadow.contentTitle.toString()).isEqualTo("Treino de hoje: Base primeiro")
-        assertThat(shadow.contentText.toString()).contains("Ajustado para hoje", "Hoje: fácil")
+        assertThat(shadow.contentText.toString()).contains("Seu treino de hoje mudou", "Hoje: fácil")
         assertThat(shadow.contentText.toString()).doesNotContain("Treino de hoje: Intervalado")
         assertThat(prescriptions.getLatest(today)?.adjustment?.name).isNotEqualTo("KEEP")
     }
@@ -150,7 +150,7 @@ class ReminderWorkerTest {
         assertThat(result).isInstanceOf(ListenableWorker.Result.Success::class.java)
         val manager = context.getSystemService(NotificationManager::class.java)
         val notification = Shadows.shadowOf(manager).allNotifications.single()
-        assertThat(Shadows.shadowOf(notification).contentTitle.toString()).isEqualTo("Próxima semana pronta")
+        assertThat(Shadows.shadowOf(notification).contentTitle.toString()).isEqualTo("Sua próxima semana")
     }
 
     @Test

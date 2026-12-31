@@ -68,7 +68,7 @@ object CoachProgressLabels {
         val source = profile?.vdotSource
         val fresh = calibratedAt != null && !calibratedAt.isBefore(today.minusDays(VDOT_FRESH_DAYS))
         if (vdot == null || source == null || !fresh) {
-            return "Sem índice de aptidão recente — você corre pelo esforço percebido."
+            return "Sem índice de aptidão recente. Você corre pelo esforço percebido."
         }
         // `fresh` above already proves the date exists; `require` documents it.
         val calibrationDate = requireNotNull(calibratedAt) {

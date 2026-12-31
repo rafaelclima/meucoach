@@ -200,7 +200,7 @@ class WorkoutRecommender {
             "Hoje não há disponibilidade registrada. Descansar também é treino."
         } else {
             "Você tem $minutes min hoje, abaixo do mínimo de $MIN_EASY_MIN min para uma rodagem. " +
-                "Não vou inflar a sessão: hoje é descanso."
+                "Hoje é descanso."
         },
         ruleIds = listOf("R-DATA-01"),
         evidenceIds = listOf("EV-SEILER-2010"),
@@ -261,12 +261,12 @@ class WorkoutRecommender {
         val treadmill = if (treadmillAccess) " A esteira também é válida hoje." else ""
         val percent = ((HEAT_PACE_FACTOR - 1.0) * 100).roundToInt()
         val pace = if (hasPaceTarget) {
-            "ritmo alvo $percent% mais lento, sem mudar a FC; "
+            "ritmo alvo $percent% mais lento, sem mudar a FC. "
         } else {
-            "reduza o ritmo pelo esforço, sem mudar a FC; "
+            "reduza o ritmo pelo esforço, sem mudar a FC. "
         }
         return " Calor informado: $pace" +
-            "use a FC e o esforço percebido como guia e prefira sombra ou o início do dia " +
+            "Use a FC e o esforço percebido como guia, prefira sombra ou o início do dia " +
             "e beba água.$treadmill"
     }
 
