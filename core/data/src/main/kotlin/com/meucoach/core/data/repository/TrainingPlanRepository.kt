@@ -682,7 +682,7 @@ class TrainingPlanRepository(private val database: MeuCoachDatabase, private val
                 )
             if (stored.generatorVersion == targetVersion) {
                 return@withTransaction PlanUpgradeOutcome.Skipped(
-                    "O plano já está na versão atual do motor.",
+                    "O plano já está atualizado.",
                 )
             }
             val storedSessions = dao.getSessions(weekStart.toString())

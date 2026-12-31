@@ -302,10 +302,10 @@ class ReplanController(
     ): String? {
         val weekEnd = weekStart.plusDays(6)
         if (move.fromDate !in weekStart..weekEnd || move.toDate !in weekStart..weekEnd) {
-            return "Só é possível mover dentro da mesma semana."
+            return "Só dá para mover dentro da mesma semana."
         }
         if (!move.fromDate.isAfter(today) || move.toDate.isBefore(today)) {
-            return "Só é possível mover treinos futuros para hoje ou para outro dia futuro desta semana."
+            return "Só dá para mover treinos futuros para hoje ou para outro dia futuro desta semana."
         }
         // Exact duration comes from the stored week; the controller only knows
         // the availability fit. The replanner validates the same minutes.

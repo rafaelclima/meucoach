@@ -96,7 +96,7 @@ object StartToRunWeekGenerator {
 
     private fun rationale(week: Int, structure: WorkoutStructure, limitedByAvailability: Boolean): String {
         val fit = if (limitedByAvailability) {
-            " A disponibilidade do dia limitou a dose; a sessão foi encaixada sem inventar minutos."
+            " A disponibilidade do dia limitou a dose; a sessão ficou no tempo que cabe, sem minutos a mais."
         } else {
             ""
         }

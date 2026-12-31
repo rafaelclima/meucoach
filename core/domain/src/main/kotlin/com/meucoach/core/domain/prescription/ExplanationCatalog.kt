@@ -35,7 +35,7 @@ object ExplanationCatalog {
         "R-PLAN-03" to
             RuleExplanation(
                 "R-PLAN-03",
-                "O longão é a sessão mais longa da semana; 45 a 60 min, mirando 25–30% do volume",
+                "O longão é a sessão mais longa da semana; 45 a 60 min, com alvo de 25–30% do volume",
             ),
         "R-PLAN-04" to RuleExplanation("R-PLAN-04", "Descarga a cada 4ª semana de carga demonstrada"),
         "R-PLAN-05" to RuleExplanation("R-PLAN-05", "Redução de volume antes da prova"),

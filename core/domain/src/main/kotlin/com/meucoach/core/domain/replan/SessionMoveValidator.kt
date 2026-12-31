@@ -40,10 +40,10 @@ internal object SessionMoveValidator {
                 "Combine um ajuste por vez: primeiro o treino de dia, depois o outro ajuste."
 
             move.fromDate !in weekStart..weekEnd || move.toDate !in weekStart..weekEnd ->
-                "Só é possível mover dentro da mesma semana."
+                "Só dá para mover dentro da mesma semana."
 
             !move.fromDate.isAfter(input.today) || move.toDate.isBefore(input.today) ->
-                "Só é possível mover treinos futuros para hoje ou para outro dia futuro desta semana."
+                "Só dá para mover treinos futuros para hoje ou para outro dia futuro desta semana."
 
             else -> null
         }
@@ -74,7 +74,7 @@ internal object SessionMoveValidator {
             origin == null -> "Treino de origem não encontrado nesta semana."
 
             origin.status != SessionStatus.PLANNED ->
-                "Só é possível mover treinos planejados."
+                "Só dá para mover treinos planejados."
 
             origin.type == WorkoutType.REST -> "Dia de descanso não entra na mudança."
 

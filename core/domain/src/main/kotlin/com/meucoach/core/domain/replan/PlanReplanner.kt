@@ -51,7 +51,7 @@ class PlanReplanner(private val generator: WeeklyPlanGenerator = WeeklyPlanGener
         // The reverse transition (opting in) is explicit and may replace the
         // standard future with walk-run sessions.
         if (input.currentPlan.isStartToRun && input.startToRunWeek == null) {
-            return noChange("Esta semana é do Começo e não é replanejada pelo fluxo padrão.", input, availabilityHash)
+            return noChange("Esta semana é do Começo e o replanejamento padrão não vale aqui.", input, availabilityHash)
         }
         val fingerprint = input.planningFingerprint
         val intent = input.intent
@@ -74,7 +74,7 @@ class PlanReplanner(private val generator: WeeklyPlanGenerator = WeeklyPlanGener
             input.currentEvaluatedRaceContextHash != input.raceContextHash
 
         if (input.currentPlan.weekStart != currentWeekStart(input.today)) {
-            return noChange("Só é possível replanejar a semana vigente.", input, availabilityHash)
+            return noChange("Só dá para replanejar a semana vigente.", input, availabilityHash)
         }
         intentFailure(input, effectiveProfile.weeklyAvailability.minutesByDay)?.let { reason ->
             return noChange(reason, input, availabilityHash)
@@ -129,7 +129,7 @@ class PlanReplanner(private val generator: WeeklyPlanGenerator = WeeklyPlanGener
 
         if (input.profile.weeklyAvailability.minutesByDay.isEmpty()) {
             return noChange(
-                "Sem disponibilidade configurada; não é possível replanejar.",
+                "Sem disponibilidade configurada; não dá para replanejar.",
                 input,
                 availabilityHash,
             )
@@ -454,7 +454,7 @@ class PlanReplanner(private val generator: WeeklyPlanGenerator = WeeklyPlanGener
         return when {
             requestedMissed == null -> null
             eligibleMissedSessions(input).any { it.date == requestedMissed } -> null
-            else -> "Esse treino não está como perdido nesta semana. Escolha um treino que ficou para trás."
+            else -> "Esse treino não está marcado como perdido nesta semana. Escolha um treino que ficou para trás."
         }
     }
 
@@ -630,7 +630,7 @@ class PlanReplanner(private val generator: WeeklyPlanGenerator = WeeklyPlanGener
             candidateOther <= currentOther
         if (candidateVolume > currentVolume && !floorCorrection && !structuralLongChange) {
             return if (preferenceRequested) {
-                "O dia preferido tem mais tempo, mas o app não aumenta o volume no meio da semana. " +
+                "O dia preferido tem mais tempo, mas o volume não aumenta no meio da semana. " +
                     "A preferência vale para a próxima."
             } else {
                 "A revisão não pode aumentar o volume futuro da semana; ela não repõe treinos perdidos."
@@ -696,7 +696,7 @@ class PlanReplanner(private val generator: WeeklyPlanGenerator = WeeklyPlanGener
         if (causes.size != 1) {
             return if (causes.size > 1) {
                 val labels = causes.joinToString(" e ") { it.label() }
-                "Mais de um motivo motivou a revisão: $labels. " +
+                "Mais de um motivo levou à revisão: $labels. " +
                     "O restante da semana foi reorganizado sem repor carga."
             } else {
                 null
@@ -721,7 +721,7 @@ class PlanReplanner(private val generator: WeeklyPlanGenerator = WeeklyPlanGener
         when (trigger) {
             ReplanTrigger.ENGINE_UPGRADE ->
                 "Nova versão do plano disponível. " +
-                    "O restante da semana foi regenerado sem repor treinos perdidos."
+                    "O restante da semana foi refeito sem repor treinos perdidos."
 
             ReplanTrigger.DATA_READY ->
                 "Os dados da sincronização chegaram. " +

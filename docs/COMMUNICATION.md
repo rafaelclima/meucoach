@@ -341,8 +341,8 @@ a sessão tem, e a nota de redução só aparece quando a duração realmente ca
 | 25 min | `Aqueça 10 min em ritmo leve, corra 10 min em esforço moderado a forte e termine com 5 min em ritmo leve.` | Aquecimento + bloco + desaquecimento somam exatamente a duração. |
 | 45 min | `Aqueça 10 min em ritmo leve, corra 30 min em esforço moderado a forte e termine com 5 min em ritmo leve.` | O bloco cresce com o tempo disponível. |
 | Intervalos | `Aqueça 10 min em ritmo leve, faça 4 repetições de 3 min fortes com 2 min leves entre elas e complete o restante em ritmo leve.` | Repetições calculadas pela duração (3–5), sem “trote” nem “VO2max”. |
-| Taper | `Semana de prova: bloco mais curto, mesmo esforço.` / `menos repetições, mesmo esforço.` | Explica a redução; só aparece quando a duração realmente caiu. |
-| Descarga | `Semana de descarga: bloco mais curto, mesmo esforço.` | Mesma honestidade no deload. |
+| Taper | `Semana de prova: trecho mais curto, mesmo esforço.` / `menos repetições, mesmo esforço.` | Explica a redução; só aparece quando a duração realmente caiu. |
+| Descarga | `Semana de descarga: trecho mais curto, mesmo esforço.` | Mesma honestidade no deload. |
 | Esteira | `Na esteira, se preferir: use inclinação de 5% a 10% em esforço 8 de 10 ou a velocidade da sua faixa de limiar com inclinação de 1%.` | Opção clara; a velocidade vem do limiar calibrado, sem “Z3–Z4” no texto corrido. |
 | Pill do treino | `Forte · Z3–Z4` | Rótulo simples antes do código de zona. |
 

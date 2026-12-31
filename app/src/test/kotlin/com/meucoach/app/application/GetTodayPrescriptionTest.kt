@@ -96,7 +96,7 @@ class GetTodayPrescriptionTest {
 
         val upgraded = useCase(request(plan = plan()))
 
-        assertThat(upgraded.engineVersion).isEqualTo("daily-prescription-v15")
+        assertThat(upgraded.engineVersion).isEqualTo("daily-prescription-v16")
         assertThat(upgraded.id).isNotEqualTo(current.id)
         assertThat(repository.getLatest(today)?.id).isEqualTo(upgraded.id)
         assertThat(repository.getVersions(today)).hasSize(3)
@@ -213,7 +213,7 @@ class GetTodayPrescriptionTest {
         assertThat(prescription.prescribedType).isEqualTo(WorkoutType.EASY)
         assertThat(prescription.plannedDurationMin).isEqualTo(40)
         assertThat(prescription.prescribedDurationMin).isLessThanOrEqualTo(40)
-        assertThat(prescription.rationale).contains("iniciante")
+        assertThat(prescription.rationale).contains("Iniciante")
         assertThat(prescription.ruleIds).contains("R-PRESC-04", "R-PRESC-02")
         assertThat(prescription.evidenceIds).isNotEmpty
         assertThat(prescription.confidence).isEqualTo(DataConfidence.MEDIUM)

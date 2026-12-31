@@ -664,7 +664,7 @@ class WeekDayPreferenceSheetTest {
 
         compose.onNodeWithTag("day-pref-long-SATURDAY").performScrollTo().performClick()
         compose.onNodeWithText(
-            "Esse dia tem mais tempo, mas o app não aumenta o volume no meio da semana. " +
+            "Esse dia tem mais tempo, mas o volume não aumenta no meio da semana. " +
                 "A preferência vale para a próxima.",
         ).performScrollTo().assertIsDisplayed()
     }

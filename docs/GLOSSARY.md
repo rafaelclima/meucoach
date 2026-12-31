@@ -60,7 +60,7 @@ sem o nome canônico antes.
 | Variação de ritmo | **Fartlek** | “Variação por esforço percebido, sem ritmo fixo.” | — |
 | Treino em repetições | **Intervalado** | “Repetições fortes com recuperação leve entre elas.” | “VO2max”, “trote” |
 | Subidas | **Subidas** | “Subidas curtas e fortes, com recuperação caminhando.” | “Colinas” |
-| Ritmo de prova | **Pace de prova** | “Blocos no pace que você corre hoje, não na meta; a previsão manda.” | — |
+| Ritmo de prova | **Pace de prova** | “Trechos no ritmo que você corre hoje, não na meta: quem manda é a previsão do app.” | — |
 | Recuperação pós-prova | **Recuperação: fácil e curto** | “Sessão curta e leve, sem treino forte.” | — |
 | Descanso | **Descanso** | “Descansar também faz parte do treino.” | — |
 

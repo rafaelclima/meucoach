@@ -48,11 +48,11 @@ object SessionRelocator {
             fromDate == toDate -> "Escolha outro dia."
 
             fromDate !in weekStart..weekEnd || toDate !in weekStart..weekEnd ->
-                "Só é possível mover dentro da mesma semana."
+                "Só dá para mover dentro da mesma semana."
 
             origin == null -> "Treino de origem não encontrado nesta semana."
 
-            origin.status != SessionStatus.PLANNED -> "Só é possível mover treinos planejados."
+            origin.status != SessionStatus.PLANNED -> "Só dá para mover treinos planejados."
 
             origin.type == WorkoutType.REST -> "Dia de descanso não entra na mudança."
 
@@ -103,7 +103,7 @@ object SessionRelocator {
     }
 
     private fun moveNote(from: LocalDate, to: LocalDate): String =
-        "Movido de ${dayName(from)} para ${dayName(to)} com o mesmo tempo. "
+        "Você moveu de ${dayName(from)} para ${dayName(to)} com o mesmo tempo. "
 
     private fun dayName(date: LocalDate): String {
         val locale = Locale.forLanguageTag("pt-BR")

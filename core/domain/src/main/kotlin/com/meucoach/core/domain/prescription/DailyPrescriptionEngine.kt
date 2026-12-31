@@ -262,7 +262,7 @@ class DailyPrescriptionEngine {
                         adjustment = PrescriptionAdjustment.DOWNGRADE,
                         rationale = "Planejado: ${planned.title} (${planned.durationMin ?: "—"} min). " +
                             "Hoje: fácil, ${duration ?: "—"} min. Motivo: $reason. " +
-                            "${gate.unlockHint} Treino forte não foi prescrito hoje.",
+                            "${gate.unlockHint} Hoje o treino forte fica de fora.",
                         rules = rules + "R-PRESC-02" + gateRules +
                             if (painReduced) listOf("R-SAFE-01") else emptyList(),
                         evidence = evidence + gateEvidence,
@@ -504,7 +504,7 @@ class DailyPrescriptionEngine {
                 "em ritmo leve e conversável. Esses minutos não contam como corrida " +
                 "no volume de corrida." +
                 if (input.heatLevel == HeatLevel.HOT) {
-                    " Caminhada sem pace prescrito: guie pelo esforço conversável."
+                    " Caminhada sem ritmo prescrito: guie pelo esforço conversável."
                 } else {
                     ""
                 },
@@ -540,7 +540,7 @@ class DailyPrescriptionEngine {
             adjustment = PrescriptionAdjustment.REST,
             rationale = plannedNote + when {
                 painReasons.isNotEmpty() ->
-                    "Motivo: ${painReasons.joinToString("; ")}: sem treino hoje. " +
+                    "Motivo: ${painReasons.joinToString("; ")}. Sem treino hoje. " +
                         "Não corra por cima da dor; se persistir, procure avaliação."
 
                 illness ->
@@ -571,7 +571,7 @@ class DailyPrescriptionEngine {
         val evidence = baseEvidence(planned) +
             if (!history && gate != null) gate.evidenceIds else emptyList()
         val coldStartNote = if (!history && gate?.ruleId == "R-COLD-01") {
-            " Rampa de entrada: prova recente com VDOT libera esta qualidade curta; " +
+            " Com prova recente, seu índice de aptidão libera este treino forte curto; " +
                 "o volume segue mantido, sem progressão."
         } else {
             ""
@@ -586,7 +586,7 @@ class DailyPrescriptionEngine {
             adjustment = PrescriptionAdjustment.KEEP,
             rationale = if (history) {
                 "Plano mantido: ${planned.title}, ${planned.durationMin ?: "—"} min. " +
-                    "Histórico: o dia já foi encerrado e não é reavaliado."
+                    "Histórico: o dia já fechou; o plano não muda."
             } else {
                 "Plano mantido: ${planned.title}, ${planned.durationMin ?: "—"} min. " +
                     "Prontidão e carga permitem o treino forte de hoje.$coldStartNote"
@@ -661,7 +661,7 @@ class DailyPrescriptionEngine {
             },
             adjustment = PrescriptionAdjustment.NO_PLAN,
             rationale = "Sem plano para hoje: " + recommendation.rationale +
-                " O app não inventa alvos de um treino que não foi planejado.",
+                " " + noPlanTargetsNote(recommendation.type, recommendation.pace, recommendation.heartRate),
             ruleIds = (recommendation.ruleIds + "R-PRESC-03").distinct(),
             evidenceIds = recommendation.evidenceIds,
             confidence = DataConfidence.LOW,
@@ -687,6 +687,7 @@ class DailyPrescriptionEngine {
             heat = input.heatLevel,
         )
         val reason = painReasonsOf(input).joinToString("; ")
+        val closing = noPlanTargetsNote(WorkoutType.EASY, targets.pace, targets.heartRate)
         return DailyPrescription(
             date = input.date,
             plannedSessionId = null,
@@ -699,8 +700,7 @@ class DailyPrescriptionEngine {
             targets = targets,
             adjustment = PrescriptionAdjustment.NO_PLAN,
             rationale = "Sem plano para hoje: $reason pede um dia leve e curto, " +
-                "sem treino forte e sem aumentar a carga. O app não inventa alvos " +
-                "de um treino que não foi planejado." +
+                "sem treino forte e sem aumentar a carga. $closing" +
                 if (input.heatLevel == HeatLevel.HOT) {
                     " No calor, use a FC como guia, reduza o ritmo e prefira sombra " +
                         "ou o início do dia; beba água."
@@ -759,7 +759,7 @@ class DailyPrescriptionEngine {
             rationale = buildString {
                 append("Calor informado no check-in: hoje a corrida vira caminhada")
                 if (painReasons.isNotEmpty()) {
-                    append(", na duração já reduzida pelo motivo: ${painReasons.joinToString("; ")}")
+                    append(". A duração já reduzida vem do que você relatou: ${painReasons.joinToString("; ")}")
                 } else {
                     append(", mantendo o tempo total")
                 }
@@ -828,8 +828,8 @@ class DailyPrescriptionEngine {
             rationale = buildString {
                 append(
                     "Sem plano para hoje: o Começo prescreve caminhada-corrida, " +
-                        "com esforço conversável, em vez de corrida contínua. O app não inventa " +
-                        "pace nem FC.",
+                        "com esforço conversável, em vez de corrida contínua. Sem ritmo nem FC " +
+                        "prescritos.",
                 )
                 if (heatWalk) {
                     append(
@@ -838,7 +838,7 @@ class DailyPrescriptionEngine {
                     )
                 }
                 if (painReasons.isNotEmpty()) {
-                    append(" Motivo: ${painReasons.joinToString("; ")}: hoje é caminhada-corrida reduzida.")
+                    append(" Motivo: ${painReasons.joinToString("; ")}. Hoje é caminhada-corrida reduzida.")
                 }
             },
             ruleIds = (
@@ -855,6 +855,12 @@ class DailyPrescriptionEngine {
             structure = structure,
             appliedHeat = input.heatSignal.takeIf { heatWalk },
         )
+    }
+
+    private fun noPlanTargetsNote(type: WorkoutType, pace: PaceTarget?, heartRate: HeartRateTarget?): String = when {
+        type == WorkoutType.REST -> "Hoje não há treino nem alvo de ritmo ou FC."
+        pace == null && heartRate == null -> "Hoje você corre pelo esforço, sem alvo de ritmo nem FC."
+        else -> "Os alvos de ritmo e FC de hoje vêm da sua calibração, não de um plano."
     }
 
     private fun noPlanRest(input: DailyPrescriptionInput): DailyPrescription = DailyPrescription(
@@ -885,13 +891,13 @@ class DailyPrescriptionEngine {
     private fun noPlanTaperRest(input: DailyPrescriptionInput, race: RacePlan): DailyPrescription {
         val days = race.daysTo(input.date)
         val rationale = when {
-            days == 0L -> "Prova hoje: nenhuma sessão comum é prescrita."
+            days == 0L -> "Prova hoje: sem treino comum no plano."
 
             days == 1L -> "Véspera da prova: descanso. O plano não inclui treino hoje."
 
             else ->
                 "Sem plano para hoje: semana de prova em $days dias. " +
-                    "O plano desta semana já está montado; descansar preserva o taper. " +
+                    "O plano desta semana já está montado; descansar ajuda a chegar inteiro na prova. " +
                     "Se quiser correr, mantenha leve e curto, sem treino forte."
         }
         return DailyPrescription(
@@ -1126,7 +1132,7 @@ class DailyPrescriptionEngine {
         if (!acwrHigh && loadTrusted && !permitsQuality) {
             if (!monotonyOk) add("sua semana variou pouco")
             if (strainSpike) add("sua carga concentrou demais")
-            if (monotonyOk && !strainSpike) add("carga objetiva sem permissão para treino forte")
+            if (monotonyOk && !strainSpike) add("sua carga recente não libera treino forte")
         }
     }
 

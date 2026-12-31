@@ -86,7 +86,7 @@ class TaperVolumeFitTest {
         assertThat(plan.rationale).contains(
             "Alvo desta semana: 14 min",
             "Semana mínima",
-            "piso mínimo executável soma 25 min",
+            "mínimos de cada dia somam 25 min",
             "estímulo obrigatório foi mantido",
         )
     }

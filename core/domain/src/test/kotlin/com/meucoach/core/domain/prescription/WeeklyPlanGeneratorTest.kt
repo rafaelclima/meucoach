@@ -37,13 +37,13 @@ class WeeklyPlanGeneratorTest {
     }
 
     @Test
-    fun `weekly engine version is weekly-plan-v22`() {
+    fun `weekly engine version is weekly-plan-v23`() {
         // ADR 0087: the Start-path generator joins the same persisted engine
         // version so the standard upgrade path can detect stale weeks.
         // ADR 0090/T-37: the initial-dose ceiling for NO_HISTORY joins v18.
         // ADR 0090/T-38: the post-Start bridge joins v19.
         // ADR 0103: the imported-history volume seed (R-PLAN-17) joins v21.
-        assertThat(WeeklyPlanGenerator.ENGINE_VERSION).isEqualTo("weekly-plan-v22")
+        assertThat(WeeklyPlanGenerator.ENGINE_VERSION).isEqualTo("weekly-plan-v23")
     }
 
     @Test
@@ -149,7 +149,7 @@ class WeeklyPlanGeneratorTest {
         assertThat(plan.rationale).contains(
             "Semana mínima",
             "teto inicial de 110 min",
-            "pisos executáveis somam 150 min",
+            "mínimos de cada dia somam 150 min",
         )
         assertThat(plan.ruleIds).contains("R-PLAN-15")
         assertThat(plan.confidence).isEqualTo(DataConfidence.LOW)
@@ -2180,7 +2180,7 @@ class WeeklyPlanGeneratorTest {
         assertThat(quality.qualityKind).isEqualTo(QualityKind.FARTLEK)
         assertThat(quality.structure?.plannedSeconds).isLessThanOrEqualTo(30L * 60L)
         assertThat(quality.rationale)
-            .contains("Semana de descarga: bloco mais curto, mesmo esforço.")
+            .contains("Semana de descarga: trecho mais curto, mesmo esforço.")
         assertThat(plan.ruleIds).contains("R-PLAN-04")
     }
 
@@ -2911,7 +2911,7 @@ class WeeklyPlanGeneratorTest {
 
         assertThat(plan.sessions.map { it.date }).containsExactly(monday, monday.plusDays(2))
         assertThat(plan.sessions).noneMatch { it.date.isAfter(monday.plusDays(4)) }
-        assertThat(plan.rationale).contains("Dias de prova não recebem sessão de treino")
+        assertThat(plan.rationale).contains("Dia de prova fica sem treino")
         assertThat(plan.ruleIds).contains("R-PLAN-05", "R-PLAN-10")
     }
 
@@ -3110,7 +3110,7 @@ class WeeklyPlanGeneratorTest {
         assertThat(quality.durationMin).isEqualTo(25)
         assertThat(quality.title).isEqualTo("Acelerações curtas")
         assertThat(quality.qualityKind).isEqualTo(QualityKind.STRIDES_ONLY)
-        assertThat(quality.rationale).doesNotContain("bloco mais curto")
+        assertThat(quality.rationale).doesNotContain("trecho mais curto")
         assertThat(quality.rationale).contains("dose pequena", "Faça 6 × 20 s")
         assertThat(quality.ruleIds).contains("R-PLAN-05")
     }

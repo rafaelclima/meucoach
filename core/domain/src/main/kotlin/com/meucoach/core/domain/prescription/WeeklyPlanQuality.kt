@@ -315,7 +315,7 @@ internal fun qualityRationale(
 }
 
 internal fun qualityReductionNote(advanced: Boolean): String =
-    if (advanced) "menos repetições, mesmo esforço." else "bloco mais curto, mesmo esforço."
+    if (advanced) "menos repetições, mesmo esforço." else "trecho mais curto, mesmo esforço."
 
 internal fun describeStructure(structure: WorkoutStructure): String = structure.steps().joinToString(" ")
 

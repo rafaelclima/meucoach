@@ -415,7 +415,7 @@ data class WorkoutStructure(
         return when (block.kind) {
             BlockKind.WORK -> "Corrida contínua"
             BlockKind.RECOVERY -> "Corrida leve"
-            BlockKind.STRIDES -> "Strides"
+            BlockKind.STRIDES -> "Acelerações curtas"
             BlockKind.RACE_PACE -> "Pace de prova"
             BlockKind.WALK -> "Caminhada"
         }
@@ -424,7 +424,7 @@ data class WorkoutStructure(
     private fun workChildTitle(kind: BlockKind): String = when (kind) {
         BlockKind.WORK -> "Corrida"
         BlockKind.RECOVERY -> "Corrida leve"
-        BlockKind.STRIDES -> "Strides"
+        BlockKind.STRIDES -> "Acelerações curtas"
         BlockKind.RACE_PACE -> "Pace de prova"
         BlockKind.WALK -> "Caminhada"
     }
@@ -442,7 +442,7 @@ data class WorkoutStructure(
             BlockKind.STRIDES -> "$workLabel rápidos e soltos, sem tensão."
 
             BlockKind.RACE_PACE ->
-                "Corra $workLabel no ${block.target?.let(::targetPhrase) ?: "pace de prova"}."
+                "Corra $workLabel no ${block.target?.let(::targetPhrase) ?: "ritmo de prova"}."
 
             BlockKind.WORK ->
                 "Corra $workLabel${block.target?.let { " em ${targetPhrase(it)}" } ?: ""}."
@@ -483,7 +483,7 @@ data class WorkoutStructure(
 
             BlockKind.RACE_PACE ->
                 "Faça ${repetitions ?: 1} × $workLabel no " +
-                    "${target ?: "pace de prova"}$recovery."
+                    "${target ?: "ritmo de prova"}$recovery."
 
             BlockKind.WORK -> if (repetitions != null) {
                 val running = if (block.recoveryKind == BlockKind.WALK) " correndo" else ""

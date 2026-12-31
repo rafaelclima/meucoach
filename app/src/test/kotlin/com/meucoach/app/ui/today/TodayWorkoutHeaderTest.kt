@@ -128,6 +128,6 @@ class TodayWorkoutHeaderTest {
         inputsHash = "inputs-hash",
         qualityBlockReason = QualityBlockReason.LOW_READINESS,
         decisionDetail = "prontidão moderada (score 66)",
-        unlockHint = "Recupere até a prontidão ficar verde e confirme no check-in.",
+        unlockHint = "Recupere até a prontidão ficar Alta e confirme no check-in.",
     )
 }

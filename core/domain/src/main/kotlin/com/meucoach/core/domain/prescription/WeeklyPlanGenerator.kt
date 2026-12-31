@@ -267,8 +267,8 @@ class WeeklyPlanGenerator {
         )
         if (availability.isEmpty()) {
             return base.copy(
-                rationale = "Configure sua disponibilidade semanal para gerar um plano. " +
-                    "Sem isso, o app não inventa dias de treino.",
+                rationale = "Defina sua disponibilidade semanal no Perfil para gerar o plano. " +
+                    "Sem isso, não dá para montar dias de treino.",
             )
         }
 
@@ -330,8 +330,8 @@ class WeeklyPlanGenerator {
             val message = when {
                 slotDaysSkipped ->
                     "Sua disponibilidade restante é menor que o mínimo executável de " +
-                        "${SessionDayRules.MIN_EASY_MINUTES} min. O app não estica a sessão; " +
-                        "registre mais tempo em um dia para voltar a treinar."
+                        "${SessionDayRules.MIN_EASY_MINUTES} min. Registre mais tempo em um dia " +
+                        "para voltar a treinar."
 
                 daysAfterToday.isNotEmpty() && race != null ->
                     "Não há dias de treino antes da prova nesta semana. O próximo plano " +
@@ -1165,7 +1165,7 @@ class WeeklyPlanGenerator {
         val rationale = buildString {
             append("Etapa: ${MesoPhaseLabels.of(meso.phase)}. ")
             if (meso.fallbackUsed) {
-                append("Ainda não há histórico para posicionar esta semana; o app usa a sequência padrão. ")
+                append("Ainda não há histórico para posicionar esta semana; a semana segue a sequência padrão. ")
             }
             if (macroIntent != null) {
                 val totalBlocks = macroPlan.weeks.maxOf { it.blockIndex }
@@ -1254,12 +1254,12 @@ class WeeklyPlanGenerator {
                 )
             }
             if (eventDaysSkipped) {
-                append("Dias de prova não recebem sessão de treino. ")
+                append("Dia de prova fica sem treino. ")
             }
             if (slotDaysSkipped) {
                 append(
                     "Dias com menos de ${SessionDayRules.MIN_EASY_MINUTES} min ficam de fora: " +
-                        "o app não estica a sessão para caber. ",
+                        "não dá para esticar a sessão para caber. ",
                 )
             }
             if (dayTrimmed) {
@@ -1637,7 +1637,7 @@ class WeeklyPlanGenerator {
             duration >= floor && duration >= longestOther -> LongRunCopy(
                 title = LONG_RUN_TITLE,
                 rationale = "Longão em ritmo fácil: entre $floor e ${longRunCap(experience, demonstratedBase)} min, " +
-                    "mirando 25–30% do volume da semana.",
+                    "com alvo de 25–30% do volume da semana.",
                 decision = null,
             )
 
@@ -2229,8 +2229,7 @@ class WeeklyPlanGenerator {
                     "(${baseline.minutes} min) como referência."
 
             TaperBaselineSource.NO_HISTORY ->
-                "Semana de prova sem histórico de volume: o app não chuta o quanto cortar; " +
-                    "o volume segue sua agenda."
+                "Semana de prova sem histórico de volume: o corte segue a sua agenda."
         }
         val limit = when {
             target == null -> ""
@@ -2239,8 +2238,8 @@ class WeeklyPlanGenerator {
                 " A agenda limita esta semana a $availabilityCeiling min."
 
             deliveredMinutes > target ->
-                " Alvo desta semana: $target min. Semana mínima: o piso mínimo executável " +
-                    "soma $deliveredMinutes min e impede o corte completo; o estímulo obrigatório " +
+                " Alvo desta semana: $target min. Semana mínima: os mínimos de cada dia " +
+                    "somam $deliveredMinutes min e impedem o corte completo. O estímulo obrigatório " +
                     "foi mantido."
 
             else -> " Alvo desta semana: $target min."
@@ -2260,8 +2259,8 @@ class WeeklyPlanGenerator {
         longFloorMinutes: Int,
         deliveredMinutes: Int,
     ): String {
-        val base = "Primeira semana: ainda não há semana concluída com evidência para ajustar; " +
-            "a dose inicial fica limitada ao teto inicial de $ceilingMinutes min/semana, " +
+        val base = "Primeira semana: ainda não há semana concluída com evidência para ajustar. " +
+            "A dose inicial fica limitada ao teto inicial de $ceilingMinutes min/semana, " +
             "sem passar da sua disponibilidade de $availabilityCeilingMinutes min."
         if (deliveredMinutes <= ceilingMinutes) {
             return "$base Esta semana: $deliveredMinutes min."
@@ -2269,9 +2268,9 @@ class WeeklyPlanGenerator {
         val floorsSum = InitialDosePolicy.floorsSumMinutes(sessions, longFloorMinutes)
         val breakdown = initialFloorBreakdown(sessions, longFloorMinutes)
         val minimal = buildString {
-            append(" Semana mínima: os pisos executáveis somam $floorsSum min")
+            append(" Semana mínima: os mínimos de cada dia somam $floorsSum min")
             if (breakdown.isNotBlank()) append(" ($breakdown)")
-            append(" e ficam acima do teto inicial de $ceilingMinutes min; nenhum dia foi descartado.")
+            append(" e passam do teto inicial de $ceilingMinutes min. Nenhum dia foi descartado.")
         }
         return "$base$minimal Esta semana: $deliveredMinutes min."
     }
@@ -2324,7 +2323,7 @@ class WeeklyPlanGenerator {
         val deliveredHint = " Esta semana: $deliveredMinutes min."
         val minimalHint = if (minimalWeek) {
             " Semana mínima: o volume fica acima do alvo para preservar o piso do longão e a " +
-                "dose mínima de cada sessão; isso não é progressão."
+                "dose mínima de cada sessão. Isso não é progressão."
         } else {
             ""
         }
@@ -2437,14 +2436,14 @@ class WeeklyPlanGenerator {
 
     companion object {
         /** Version of the weekly generation rules; persisted with each plan revision. */
-        const val ENGINE_VERSION = "weekly-plan-v22"
+        const val ENGINE_VERSION = "weekly-plan-v23"
 
         private const val RECOVERY_TITLE = "Recuperação: fácil e curto"
         private const val LONG_RUN_TITLE = "Longão"
         private const val LONG_RUN_HONEST_TITLE = "Corrida mais longa"
         private const val TAPER_STRIDES_MAX_MIN = 25
         private const val TAPER_STRIDES_OMITTED = "Sem um dia de 20–25 min na semana da prova, " +
-            "esta semana fica sem acelerações; nenhum treino forte foi inventado."
+            "esta semana fica sem acelerações e sem treino forte."
 
         /** EASY curto após a prova na mesma semana (decisão do usuário 0, ADR 0043 §3.3). */
         private const val POST_RACE_EASY_MAX_MIN = 30

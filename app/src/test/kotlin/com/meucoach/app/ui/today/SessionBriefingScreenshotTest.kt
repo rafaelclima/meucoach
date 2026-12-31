@@ -215,7 +215,7 @@ class SessionBriefingScreenshotTest {
             ruleIds = listOf("R-PER-04"),
             evidenceIds = listOf("EV-DANIELS-2014"),
             confidence = DataConfidence.MEDIUM,
-            engineVersion = "daily-prescription-v15",
+            engineVersion = "daily-prescription-v16",
             inputsHash = "inputs-hash",
             structure = structure,
         )

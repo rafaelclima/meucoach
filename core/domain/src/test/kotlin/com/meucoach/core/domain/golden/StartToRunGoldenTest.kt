@@ -122,8 +122,8 @@ class StartToRunGoldenTest {
         assertThat(plans.first().ruleIds).contains("R-PLAN-03", "R-PLAN-15")
         assertThat(plans.first().ruleIds).doesNotContain("R-PLAN-14")
         assertThat(plans.first().rationale).contains("ponte")
-        // ADR 0103: seed joins v21; boosted session caps join v22.
-        assertThat(plans.first().engineVersion).isEqualTo("weekly-plan-v22")
+        // ADR 0071 §2.7: persisted engine copy bumps the weekly engine.
+        assertThat(plans.first().engineVersion).isEqualTo("weekly-plan-v23")
     }
 
     private fun profile() = AthleteProfile(

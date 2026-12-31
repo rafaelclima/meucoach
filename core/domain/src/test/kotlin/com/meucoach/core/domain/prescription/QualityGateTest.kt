@@ -79,7 +79,7 @@ class QualityGateTest {
         assertThat(eligibility.ruleId).isEqualTo("R-READY-03")
         assertThat(eligibility.detail).contains("moderada").contains("55")
         assertThat(eligibility.evidenceIds).contains("EV-SAW-2016")
-        assertThat(eligibility.unlockHint).contains("verde")
+        assertThat(eligibility.unlockHint).contains("Alta")
     }
 
     @Test
@@ -108,7 +108,7 @@ class QualityGateTest {
 
         assertThat(eligibility.reason).isEqualTo(QualityBlockReason.BEGINNER_GUARD)
         assertThat(eligibility.ruleId).isEqualTo("R-PRESC-04")
-        assertThat(eligibility.unlockHint).contains("graduação")
+        assertThat(eligibility.unlockHint).contains("Começo")
     }
 
     @Test

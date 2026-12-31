@@ -2,8 +2,7 @@
 
 Prova `FR-409`/ADR 0048 §2.2 e §6: o `PlanUpgrade` regenera só os dias
 estritamente futuros, preserva hoje/passado/`DONE` e adiciona no máximo
-1 oportunidade estrutural de qualidade, sem crescer volume, longão ou
-segunda qualidade.
+1 treino forte, sem crescer volume, longão ou um segundo treino forte.
 
 - Semana vigente `2026-11-02`, hoje `2026-11-04` (quarta).
 - Plano v6 armazenado: segunda fácil, **terça `DONE` manual**, quarta (hoje)

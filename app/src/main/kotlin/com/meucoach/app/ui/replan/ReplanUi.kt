@@ -203,7 +203,7 @@ private fun ReplanSuggestion.body(today: LocalDate?): String = when {
         "O treino vai para o novo dia com o mesmo tempo, sem aumentar a carga e sem mexer no que já passou."
 
     causes.size > 1 -> {
-        "Mais de um motivo motivou a revisão: ${causes.joinToString(" e ") { it.label() }}. " +
+        "Mais de um motivo levou à revisão: ${causes.joinToString(" e ") { it.label() }}. " +
             "Posso reorganizar só os próximos dias, sem repor carga e sem mexer no que já passou."
     }
 

@@ -325,7 +325,7 @@ object SessionLibrary {
         blurb = "Semana de prova: dose pequena para manter o estímulo, sem fadiga.",
         ruleIds = listOf(RULE_ID, "R-PER-04", "R-PLAN-05", "R-PLAN-10"),
         evidenceIds = listOf("EV-BOSQUET-2007", "EV-MUJIKA-2003"),
-        structure = stridesStructure(note = "Micro-dose de semana de prova; sem fadiga."),
+        structure = stridesStructure(note = "Dose pequena na semana de prova; sem fadiga."),
     )
 
     private fun stridesStructure(note: String): WorkoutStructure = structure(
@@ -486,7 +486,7 @@ object SessionLibrary {
             title = "Pace de prova ${distance.raceLabel()}",
             qualityKind = QualityKind.RACE_PACE,
             durationPolicy = DurationPolicy.QUALITY_SIZED,
-            blurb = "Blocos no ritmo que você corre hoje, não na meta: a previsão do app manda.",
+            blurb = "Trechos no ritmo que você corre hoje, não na meta: quem manda é a previsão do app.",
             ruleIds = QUALITY_RULES,
             evidenceIds = listOf("EV-DANIELS-2014", "EV-FOSTER-2001"),
             structure = structure(
@@ -498,7 +498,7 @@ object SessionLibrary {
                         workSec = shape.workSec,
                         recoverySec = shape.recoverySec,
                         target = distance.targetLabel(),
-                        note = "Pace atual, não a meta.",
+                        note = "Ritmo atual, não a meta.",
                     ),
                 ),
                 cooldownMin = 5,

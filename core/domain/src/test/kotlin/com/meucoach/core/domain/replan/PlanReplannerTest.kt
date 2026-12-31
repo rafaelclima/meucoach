@@ -2247,7 +2247,7 @@ class PlanReplannerTest {
                 intent = ReplanIntent(requestedMissedDate = saturday),
             ),
         ) as ReplanResult.NoChange
-        assertThat(futurePick.reason).contains("não está como perdido")
+        assertThat(futurePick.reason).contains("não está marcado como perdido")
 
         val illnessPick = planner.evaluate(
             input(
@@ -2258,7 +2258,7 @@ class PlanReplannerTest {
                 intent = ReplanIntent(requestedMissedDate = wednesday),
             ),
         ) as ReplanResult.NoChange
-        assertThat(illnessPick.reason).contains("não está como perdido")
+        assertThat(illnessPick.reason).contains("não está marcado como perdido")
     }
 
     // --- R-PLAN-12: day preferences in the current week -------------------
@@ -2491,7 +2491,7 @@ class PlanReplannerTest {
         val noChange = result as ReplanResult.NoChange
         assertThat(noChange.reason)
             .contains("mais tempo")
-            .contains("não aumenta o volume")
+            .contains("o volume não aumenta no meio da semana")
             .contains("próxima")
     }
 

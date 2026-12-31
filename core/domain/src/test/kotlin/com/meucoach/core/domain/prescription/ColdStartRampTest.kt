@@ -151,7 +151,10 @@ class ColdStartRampTest {
 
         assertThat(prescription.prescribedType).isEqualTo(WorkoutType.QUALITY)
         assertThat(prescription.ruleIds).contains("R-COLD-01")
-        assertThat(prescription.rationale).contains("Rampa de entrada")
+        assertThat(prescription.rationale).contains(
+            "Com prova recente, seu índice de aptidão libera este treino forte curto",
+            "o volume segue mantido, sem progressão",
+        )
     }
 
     @Test

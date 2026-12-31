@@ -1304,7 +1304,7 @@ class TrainingPlanRepositoryTest {
             session(monday, WorkoutType.EASY, 40, "Fácil de segunda"),
             session(monday.plusDays(2), WorkoutType.EASY, 40, "Fácil de quarta"),
             session(friday, WorkoutType.QUALITY, 40, "Tempo").copy(
-                rationale = "Movido de sábado para sexta com o mesmo tempo.",
+                rationale = "Você moveu de sábado para sexta com o mesmo tempo.",
                 ruleIds = listOf("R-PLAN-03", "R-PLAN-13"),
             ),
         ),

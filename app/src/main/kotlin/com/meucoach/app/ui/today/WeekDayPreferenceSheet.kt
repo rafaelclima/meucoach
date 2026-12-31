@@ -417,7 +417,7 @@ fun WeekDayPreferenceSheet(
                 }
                 if (volumeNote && error == null) {
                     Text(
-                        text = "Esse dia tem mais tempo, mas o app não aumenta o volume no meio da semana. " +
+                        text = "Esse dia tem mais tempo, mas o volume não aumenta no meio da semana. " +
                             "A preferência vale para a próxima.",
                         style = McTextStyles.caption,
                         color = colors.textSecondary,

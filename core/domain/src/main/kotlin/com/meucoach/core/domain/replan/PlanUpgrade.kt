@@ -102,7 +102,7 @@ object PlanUpgrade {
         currentFuture: List<PlannedSession>,
     ): String? = when {
         !needsUpgrade(current.engineVersion, targetVersion) ->
-            "O plano já está na versão atual do motor."
+            "O plano já está atualizado."
 
         regenerated.weekStart != current.weekStart ->
             "A semana regenerada pertence a outra semana."
@@ -142,7 +142,7 @@ object PlanUpgrade {
                 "A atualização não pode aumentar o volume futuro da semana."
 
             candidateQuality > currentQuality && !singleSlot ->
-                "A atualização adiciona no máximo uma oportunidade estrutural de qualidade."
+                "A atualização adiciona no máximo um treino forte."
 
             candidate.count { it.type == WorkoutType.LONG } > current.count { it.type == WorkoutType.LONG } ->
                 "A atualização não adiciona longão extra."

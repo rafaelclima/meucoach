@@ -27,6 +27,7 @@ class SessionRelocatorTest {
         assertThat(moved.ruleIds).contains(SessionRelocator.MOVE_RULE_ID)
         assertThat(moved.rationale).contains("quarta")
         assertThat(moved.rationale).contains("terça")
+        assertThat(moved.rationale).contains("Você moveu de quarta-feira para terça-feira com o mesmo tempo.")
         assertThat(applied.sessions.none { it.date == wednesday }).isTrue()
         assertThat(applied.sessions.sumOf { it.durationMin ?: 0 })
             .isEqualTo(current.sessions.sumOf { it.durationMin ?: 0 })

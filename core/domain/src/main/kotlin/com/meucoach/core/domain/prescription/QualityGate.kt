@@ -111,9 +111,9 @@ object QualityGate {
             ruleId = if (illness) "R-SAFE-01" else "R-READY-03",
             evidenceIds = listOf("EV-SAW-2016"),
             unlockHint = if (illness) {
-                "Recupere e refaça o check-in quando estiver sem dor ou doença."
+                "Refaça o check-in quando estiver sem dor ou doença."
             } else {
-                "Faça o check-in quando a prontidão não estiver vermelha."
+                "Faça o check-in quando a prontidão sair de Baixa."
             },
         )
     }
@@ -150,10 +150,10 @@ object QualityGate {
         if (context.profile.experience != Experience.BEGINNER) return null
         return blocked(
             reason = QualityBlockReason.BEGINNER_GUARD,
-            detail = "nível iniciante: o treino forte vem depois de você subir de nível",
+            detail = "No nível Iniciante, o treino forte vem depois de você subir de nível",
             ruleId = "R-PRESC-04",
             evidenceIds = listOf("EV-DANIELS-2014", "EV-SEILER-2010"),
-            unlockHint = "Conclua a graduação para liberar treino forte.",
+            unlockHint = "Termine o Começo para liberar o treino forte.",
         )
     }
 
@@ -190,7 +190,7 @@ object QualityGate {
             detail = "prontidão moderada (${context.readiness.score}/100)",
             ruleId = "R-READY-03",
             evidenceIds = listOf("EV-SAW-2016"),
-            unlockHint = "Recupere até a prontidão ficar verde e confirme no check-in.",
+            unlockHint = "Recupere até a prontidão ficar Alta e confirme no check-in.",
         )
     }
 
@@ -312,7 +312,7 @@ object QualityGate {
             detail = "carga desta semana mais que o dobro da sua base",
             ruleId = "R-LOAD-03",
             evidenceIds = listOf("EV-FOSTER-2001"),
-            unlockHint = "Reduza a concentração de carga desta semana.",
+            unlockHint = "Reduza a carga desta semana.",
         )
     }
 
@@ -388,6 +388,6 @@ object QualityGate {
 
     private const val RULE_ELIGIBLE = "R-PER-03"
     private const val RULE_COLD_START = "R-COLD-01"
-    private const val UNLOCK_LOAD = "Registre pelo menos 8 dias de carga objetiva nas últimas 4 semanas."
+    private const val UNLOCK_LOAD = "Registre pelo menos 8 dias com FC ou ritmo nas últimas 4 semanas."
     private val ELIGIBLE_EVIDENCE = listOf("EV-SEILER-2010", "EV-DANIELS-2014")
 }

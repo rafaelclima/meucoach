@@ -264,7 +264,7 @@ class RoomCoachDataGatewayTest {
         val prescription = result.data.prescription
         assertThat(prescription).isNotNull
         assertThat(prescription?.prescribedType).isEqualTo("EASY")
-        assertThat(prescription?.engineVersion).isEqualTo("daily-prescription-v15")
+        assertThat(prescription?.engineVersion).isEqualTo("daily-prescription-v16")
         assertThat(prescription?.ruleIds).contains("R-PRESC-01")
     }
 
@@ -1254,7 +1254,7 @@ class RoomCoachDataGatewayTest {
                 ruleIds = listOf("R-PRESC-01"),
                 evidenceIds = listOf("EV-ACSM-2018"),
                 confidence = DataConfidence.HIGH,
-                engineVersion = "daily-prescription-v15",
+                engineVersion = "daily-prescription-v16",
                 inputsHash = "hash-sintetico",
             ),
         )
@@ -1451,7 +1451,7 @@ class RoomCoachDataGatewayTest {
                 ruleIds = listOf("R-PRESC-01"),
                 evidenceIds = listOf("EV-ACSM-2018"),
                 confidence = DataConfidence.HIGH,
-                engineVersion = "daily-prescription-v15",
+                engineVersion = "daily-prescription-v16",
                 inputsHash = "hash-grade",
             ),
         )

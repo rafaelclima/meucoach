@@ -40,7 +40,7 @@ class WeeklyPlanAvailabilityTest {
 
         assertThat(plan.sessions.map { it.date.dayOfWeek })
             .doesNotContain(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY)
-        assertThat(plan.rationale).contains("20 min", "o app não estica")
+        assertThat(plan.rationale).contains("20 min", "não dá para esticar a sessão para caber")
         assertCeiling(plan, availability)
         assertStimulusHasStructure(plan)
     }

@@ -55,7 +55,7 @@ class BeginnerTaperStridesGoldenTest {
         assertThat(plan.sessions.none { it.title == "Acelerações curtas" }).isTrue()
         assertThat(plan.sessions.none { it.type == WorkoutType.QUALITY }).isTrue()
         assertThat(plan.qualityCount).isZero()
-        assertThat(plan.rationale).contains("sem acelerações", "nenhum treino forte foi inventado")
+        assertThat(plan.rationale).contains("sem acelerações", "sem treino forte")
         assertThat(plan.sessions.all { (it.durationMin ?: 0) <= 15 }).isTrue()
         assertThat(plan.sessions.none { it.structure == null && it.type == WorkoutType.QUALITY }).isTrue()
     }

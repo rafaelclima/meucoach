@@ -393,7 +393,7 @@ class DailyPrescriptionEngineTest {
         assertThat(prescription.plannedDurationMin).isEqualTo(quality.durationMin)
         assertThat(prescription.prescribedType).isEqualTo(WorkoutType.EASY)
         assertThat(prescription.prescribedDurationMin).isLessThanOrEqualTo(quality.durationMin!!)
-        assertThat(prescription.rationale).contains("iniciante")
+        assertThat(prescription.rationale).contains("Iniciante")
         assertThat(prescription.rationale).contains("Planejado:")
         assertThat(prescription.ruleIds).contains("R-PRESC-04", "R-PRESC-02")
         assertThat(prescription.evidenceIds).isNotEmpty
@@ -807,7 +807,7 @@ class DailyPrescriptionEngineTest {
         assertThat(prescription.prescribedType).isEqualTo(WorkoutType.REST)
         assertThat(prescription.prescribedDurationMin).isNull()
         assertThat(prescription.targets.isEmpty).isTrue()
-        assertThat(prescription.rationale).contains("semana de prova", "descansar", "taper")
+        assertThat(prescription.rationale).contains("semana de prova", "descansar", "chegar inteiro na prova")
         assertThat(prescription.ruleIds).contains("R-PLAN-05", "R-PLAN-10", "R-PRESC-03")
     }
 
@@ -1168,10 +1168,10 @@ class DailyPrescriptionEngineTest {
     }
 
     @Test
-    fun `daily engine version is daily-prescription-v15`() {
+    fun `daily engine version is daily-prescription-v16`() {
         // ADR 0048 §2.4: a new day contract; the stored previous version is
         // superseded by GetTodayPrescription, never overwritten.
-        assertThat(PrescriptionPolicy.ENGINE_VERSION).isEqualTo("daily-prescription-v15")
+        assertThat(PrescriptionPolicy.ENGINE_VERSION).isEqualTo("daily-prescription-v16")
     }
 
     @Test
