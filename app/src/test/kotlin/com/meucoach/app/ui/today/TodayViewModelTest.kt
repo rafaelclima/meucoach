@@ -306,28 +306,6 @@ class TodayViewModelTest {
     }
 
     @Test
-    fun `shows the habitual training time from the profile or nothing when uninformed`() {
-        assertThat(todayState(checkIn(), today = today).habitualTrainingTimeLabel).isNull()
-        assertThat(
-            todayState(checkIn(), profile = profile(), today = today).habitualTrainingTimeLabel,
-        ).isNull()
-        assertThat(
-            todayState(
-                checkIn(),
-                profile = profile().copy(preferredTrainingTimeMinutes = 18 * 60),
-                today = today,
-            ).habitualTrainingTimeLabel,
-        ).isEqualTo("18h")
-        assertThat(
-            todayState(
-                checkIn(),
-                profile = profile().copy(preferredTrainingTimeMinutes = 18 * 60 + 30),
-                today = today,
-            ).habitualTrainingTimeLabel,
-        ).isEqualTo("18h30")
-    }
-
-    @Test
     fun `without a load snapshot the acwr is not reliable`() {
         val state = todayState(checkIn(), profile = profile(), today = today)
 

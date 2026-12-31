@@ -77,15 +77,6 @@ internal fun Greeting(state: TodayUiState, onProfileClick: () -> Unit) {
                 style = McTextStyles.caption,
                 color = colors.textSecondary,
             )
-            state.habitualTrainingTimeLabel?.takeIf { it.isNotBlank() }?.let { label ->
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "Seu horário habitual: $label",
-                    style = McTextStyles.caption,
-                    color = colors.textSecondary,
-                    modifier = Modifier.testTag("today-habitual-time"),
-                )
-            }
         }
         // Toque de 48dp com miolo visual de 44dp: o ProfileAvatar desenha o
         // círculo; o botão mescla a inicial/foto num único "Abrir perfil".

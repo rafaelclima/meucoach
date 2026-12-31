@@ -210,11 +210,6 @@ data class TodayUiState(
      */
     val errorMessage: String? = null,
     /**
-     * Habitual training time from the profile ("18h"/"18h30", pt-BR); null
-     * when the profile does not inform it — never invented.
-     */
-    val habitualTrainingTimeLabel: String? = null,
-    /**
      * Adherence grade of today's completed session (ADR 0111), loaded in
      * reading by the ViewModel; null until loaded, when absent or on failure.
      */

@@ -445,22 +445,7 @@ class TodayScreenTest {
     }
 
     @Test
-    fun `habitual training time line shows under the date when present`() {
-        compose.setContent {
-            McTheme(darkTheme = true) {
-                TodayScreen(
-                    onMissingProfile = {},
-                    state = demoTodayUiState(today).copy(habitualTrainingTimeLabel = "18h30"),
-                )
-            }
-        }
-
-        compose.onNodeWithTag("today-habitual-time").assertIsDisplayed()
-        compose.onNodeWithText("Seu horário habitual: 18h30").assertIsDisplayed()
-    }
-
-    @Test
-    fun `habitual training time line is hidden when absent`() {
+    fun `habitual training time is not shown in the header`() {
         compose.setContent {
             McTheme(darkTheme = true) {
                 TodayScreen(
@@ -470,6 +455,7 @@ class TodayScreenTest {
             }
         }
 
+        compose.onNodeWithText("Seu horário habitual: 18h30").assertDoesNotExist()
         compose.onNodeWithTag("today-habitual-time").assertDoesNotExist()
     }
 

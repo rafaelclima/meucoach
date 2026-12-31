@@ -651,7 +651,6 @@ internal fun todayState(
         completionMessage = completionMessage,
         isSyncingData = isSyncingData,
         dataIncomplete = dataIncomplete,
-        habitualTrainingTimeLabel = formatHabitualTrainingTime(profile?.preferredTrainingTimeMinutes),
     )
 }
 
@@ -692,21 +691,6 @@ private fun raceDerived(
         },
         activityAvailable = event?.activityId?.let { id -> activities.any { it.id == id } } ?: false,
     )
-}
-
-/**
- * Habitual training time in pt-BR ("18h", "18h30"); null stays null — the
- * profile never invents a time. Minutes outside the profile's validated
- * range cannot occur here (AthleteProfile requires 0 until 1440).
- */
-private fun formatHabitualTrainingTime(minutes: Int?): String? = minutes?.let { total ->
-    val hours = total / 60
-    val remainder = total % 60
-    if (remainder == 0) {
-        "${hours}h"
-    } else {
-        "${hours}h${remainder.toString().padStart(2, '0')}"
-    }
 }
 
 private fun DailyPrescription.toWorkoutUi() = WorkoutUi(
