@@ -6,6 +6,9 @@
 - License: Apache-2.0 (`LICENSE` vendored alongside)
 - Vendored by sub-skill selection (2026-12-30). Substitutes the retired
   `compose-stability-diagnostics` skill (no longer in the repo): it covers
-  recomposition cost and compiler stability reports. Its cross-references
-  (`../gradle-run`, `../compose-state-and-effects`) are vendored too.
+  recomposition cost and compiler stability reports. The cross-reference to
+  `../compose-state-and-effects` is vendored too; `../gradle-run` is
+  intentionally NOT vendored — it mandates a Python wrapper around Gradle,
+  which conflicts with the project memory guard (wrapper `./gradlew` +
+  serialized flock, one heavy build at a time). Use the project entrypoint.
   See project `AGENTS.md` §11A/§11B.
